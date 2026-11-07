@@ -1,54 +1,31 @@
-name: Sync APK from upstream release
+name: Auto Sync Fork
 
 on:
   schedule:
-    - cron: "0 */6 * * *"
-  workflow_dispatch:
-
-permissions:
-  contents: write
-
-env:
-  UPSTREAM_REPO: "usuario/app"   # <- troque pelo repositório real
+    - cron: '0 0 * * *' # Executa diariamente à meia-noite
+  workflow_dispatch: # Permite executar manualmente no separador Actions
 
 jobs:
   sync:
-    runs-on: ubuntu-24.04
-
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # Obrigatório para o GitHub permitir atualizar o código
     steps:
-      - name: Sync latest upstream release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: beta-branch
+          fetch-depth: 0
+
+      - name: Configure Git identity
         run: |
-          set -euo pipefail
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
 
-          # Pega a release mais recente (inclui pre-releases, ignora drafts)
-          TAG="$(gh release list --repo "$UPSTREAM_REPO" --limit 1 --exclude-drafts --json tagName -q '.[0].tagName')"
-
-          if [ -z "$TAG" ]; then
-            echo "O repositório $UPSTREAM_REPO não possui nenhuma release"
-            exit 1
-          fi
-
-          NAME="$(gh release view "$TAG" --repo "$UPSTREAM_REPO" --json name -q .name)"
-          echo "Ultima release do original: $TAG"
-
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            echo "Release $TAG ja existe no meu repositorio, nada a fazer"
-            exit 0
-          fi
-
-          mkdir -p dl
-          gh release download "$TAG" --repo "$UPSTREAM_REPO" --pattern "*.apk" --dir dl
-
-          if ! ls dl/*.apk > /dev/null 2>&1; then
-            echo "A release $TAG do original nao tem arquivo .apk"
-            exit 1
-          fi
-
-          ls -lh dl
-
-          gh release create "$TAG" dl/*.apk \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "${NAME:-$TAG}" \
-            --notes "APK sincronizado da release $TAG de $UPSTREAM_REPO"
+      - name: Fetch upstream and merge
+        run: |
+          git remote add upstream https://github.com/9vsv6/Harbor.git
+          git fetch upstream beta-branch:upstream-beta
+          git checkout beta-branch
+          git merge upstream-beta --no-edit
+          git push origin beta-branch
