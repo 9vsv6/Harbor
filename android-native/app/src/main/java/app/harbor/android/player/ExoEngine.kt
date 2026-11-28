@@ -29,6 +29,16 @@ import androidx.media3.ui.PlayerView
 import app.harbor.android.data.AppSettings
 import app.harbor.android.data.Net
 import app.harbor.android.data.PlayerPrefs
+import app.harbor.android.data.Net.await
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import java.io.IOException
 import java.util.Locale
 
 /**
@@ -36,7 +46,11 @@ import java.util.Locale
  * subtitle collector (Renderers.kt) so Harbor can draw and shift every subtitle.
  */
 @OptIn(UnstableApi::class)
-class ExoEngine(context: Context, setup: EngineSetup) : Engine {
+class ExoEngine internal constructor(
+    context: Context,
+    setup: EngineSetup,
+    private val streamTypes: StreamTypeCache,
+) : Engine {
     override val name = "Media3"
     private val tv = app.harbor.android.perf.Perf.isTv
     private val cueStore = CueStore()
@@ -168,10 +182,33 @@ class ExoEngine(context: Context, setup: EngineSetup) : Engine {
         }
     }
 
-    /** Bumped by each load and by release, so a slow stream-type check can't start an old video. */
-    private var loadAttempt = 0
+    private val sourceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var sourceJob: Job? = null
+    private var probeKey: StreamProbeKey? = null
+    private var probe: Deferred<StreamType?>? = null
 
-    override fun load(url: String, headers: Map<String, String>, startMs: Long) {
+    internal fun cancelSourcePreparation() {
+        sourceJob?.cancel()
+        sourceJob = null
+        probe?.cancel()
+        probe = null
+        probeKey = null
+    }
+
+    internal fun prepareSource(url: String, headers: Map<String, String>, filename: String?): Job? {
+        val key = StreamProbeKey(url, headers)
+        if (probeKey == key) return probe
+        cancelSourcePreparation()
+        if (knownStreamType(url, filename) != null || streamTypes[key] != null) return null
+        // Until we know whether this is a manifest, Media3 would try to open it as a plain file.
+        probeKey = key
+        probe = sourceScope.async {
+            streamType(url, headers)?.also { streamTypes[key] = it }
+        }
+        return probe
+    }
+
+    override fun load(url: String, headers: Map<String, String>, startMs: Long, filename: String?) {
         main.removeCallbacks(firstFrameTimeout)
         waitingForFrame = false
         renderedFirstFrame = false
@@ -180,23 +217,31 @@ class ExoEngine(context: Context, setup: EngineSetup) : Engine {
         // Data sources read the factory's properties when they open, so this covers the new item.
         http.setUserAgent(headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: Net.USER_AGENT)
         http.setDefaultRequestProperties(headers.filterKeys { !it.equals("User-Agent", true) })
-        val attempt = ++loadAttempt
-        val uri = Uri.parse(url)
-        val fileType = uri.lastPathSegment.orEmpty().substringAfterLast('.', "").lowercase(Locale.ROOT)
-        if (Util.inferContentType(uri) != C.CONTENT_TYPE_OTHER || fileType in PLAIN_FILES || uri.scheme?.startsWith("http", ignoreCase = true) != true) {
-            start(MediaItem.fromUri(url), startMs)
+        sourceJob?.cancel()
+        val type = knownStreamType(url, filename) ?: streamTypes[StreamProbeKey(url, headers)]
+        if (type != null) {
+            cancelSourcePreparation()
+            start(mediaItem(url, type), startMs)
             return
         }
-        // No telling extension (/stream/abc?token=...): Media3 would take an HLS or DASH address for a
-        // plain file and fail. Ask the server what it is first.
+        prepareSource(url, headers, filename)
+        val pending = probe
         player.stop()
-        kotlin.concurrent.thread(isDaemon = true, name = "media3-stream-type") {
-            val mime = streamType(url, headers)
-            main.post {
-                if (attempt == loadAttempt) start(MediaItem.Builder().setUri(url).apply { if (mime != null) setMimeType(mime) }.build(), startMs)
-            }
+        sourceJob = sourceScope.launch {
+            val detected = pending?.await()
+            probe = null
+            probeKey = null
+            start(mediaItem(url, detected), startMs)
         }
     }
+
+    private fun mediaItem(url: String, type: StreamType?): MediaItem = MediaItem.Builder().setUri(url)
+        .setMimeType(when (type) {
+            StreamType.HLS -> MimeTypes.APPLICATION_M3U8
+            StreamType.DASH -> MimeTypes.APPLICATION_MPD
+            else -> null
+        })
+        .build()
 
     private fun start(item: MediaItem, startMs: Long) {
         renderedFirstFrame = false
@@ -308,7 +353,8 @@ class ExoEngine(context: Context, setup: EngineSetup) : Engine {
     override fun setShaders(paths: List<String>) {}
 
     override fun release() {
-        loadAttempt++
+        cancelSourcePreparation()
+        sourceScope.cancel()
         output.release()
         main.removeCallbacks(firstFrameTimeout)
         // The view lets go first, so nothing in it touches the released player during teardown.
@@ -333,28 +379,31 @@ private val UNPLAYABLE = setOf(
     PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED,
 )
 
-/** File endings that are plain video or audio files, so their addresses need no stream-type check. */
-private val PLAIN_FILES = setOf("mkv", "mp4", "m4v", "webm", "avi", "mov", "ts", "m2ts", "mpg", "mpeg", "flv", "wmv", "ogv", "3gp", "mp3", "m4a", "aac", "flac", "ogg", "opus", "wav", "aiff")
+private fun knownStreamType(url: String, filename: String?): StreamType? {
+    val uri = Uri.parse(url)
+    if (Util.inferContentType(uri) != C.CONTENT_TYPE_OTHER) return StreamType.DEFAULT
+    streamTypeFromFilename(uri.lastPathSegment)?.let { return it }
+    if (uri.scheme?.startsWith("http", ignoreCase = true) != true) return StreamType.DEFAULT
+    return streamTypeFromFilename(filename)
+}
 
 private val sniffClient by lazy { Net.client.newBuilder().callTimeout(3, java.util.concurrent.TimeUnit.SECONDS).build() }
 
-/** HLS or DASH when the server or the first bytes say so; null means treat it as a plain file. */
-private fun streamType(url: String, headers: Map<String, String>): String? = runCatching {
+private suspend fun streamType(url: String, headers: Map<String, String>): StreamType? = try {
     val request = okhttp3.Request.Builder().url(url).header("User-Agent", Net.USER_AGENT).header("Range", "bytes=0-2047")
         .apply { headers.forEach { (name, value) -> header(name, value) } }.build()
-    sniffClient.newCall(request).execute().use { response ->
-        if (!response.isSuccessful) return@use null
-        val type = response.header("Content-Type").orEmpty().lowercase(Locale.ROOT)
+    sniffClient.newCall(request).await { response ->
+        if (!response.isSuccessful) return@await null
         val bytes = ByteArray(2048)
         val read = response.body?.byteStream()?.read(bytes) ?: -1
-        val start = if (read > 0) String(bytes, 0, read, Charsets.ISO_8859_1).trimStart() else ""
-        when {
-            "mpegurl" in type || start.startsWith("#EXTM3U") -> MimeTypes.APPLICATION_M3U8
-            "dash+xml" in type || "<MPD" in start -> MimeTypes.APPLICATION_MPD
-            else -> null
-        }
+        val start = if (read > 0) String(bytes, 0, read, Charsets.ISO_8859_1) else ""
+        streamTypeFromProbe(response.header("Content-Type"), start)
     }
-}.getOrNull()
+} catch (_: IOException) {
+    null
+} catch (_: IllegalArgumentException) {
+    null
+}
 
 private fun audioDetail(format: Format): String? {
     val codec = when (format.sampleMimeType) {

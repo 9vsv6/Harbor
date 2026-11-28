@@ -1272,10 +1272,10 @@ class Repository(private val context: Context) {
     }
 
     /**
-     * Stremio's live place in `videoId`, read when playback starts, when it is newer than what
-     * this device knows (you watched on PC since the library was last loaded); else null.
+     * Fetches Stremio's live place in `videoId`. Compare it with current local progress when
+     * playback is about to use it, since the request can finish while the player is still preparing.
      */
-    suspend fun newerStremioResume(videoId: String, metaId: String): Long? {
+    internal suspend fun stremioResumeLookup(videoId: String, metaId: String): (() -> Long?)? {
         val account = _account.value.takeUnless { accounts.nuvioActive } ?: return null
         val id = metaId.substringBefore(':').takeIf { it.startsWith("tt") } ?: metaId.takeIf { it.startsWith("tmdb:") } ?: return null
         val item = runCatching { StremioApi.libraryItem(account.authKey, id) }.getOrNull() ?: return null
@@ -1287,10 +1287,13 @@ class Repository(private val context: Context) {
         val length = (state["duration"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.toLong() ?: 0L
         if (length > 0 && offset >= length * 0.95) return null
         val at = parseTime(state.string("lastWatched") ?: item.string("_mtime"))
-        val local = _resume.value[videoId]
-        val cached = _library.value.firstOrNull { it.id == metaId }?.state?.takeIf { (it.videoId ?: metaId) == videoId }
-        val known = maxOf(local?.updatedAt ?: 0, cached?.let { parseTime(it.lastWatched) } ?: 0)
-        return offset.takeIf { at > known }
+        return resume@{
+            if (_account.value != account || accounts.nuvioActive) return@resume null
+            val local = _resume.value[videoId]
+            val cached = _library.value.firstOrNull { it.id == metaId }?.state?.takeIf { (it.videoId ?: metaId) == videoId }
+            val known = maxOf(local?.updatedAt ?: 0, cached?.let { parseTime(it.lastWatched) } ?: 0)
+            offset.takeIf { at > known }
+        }
     }
 
     fun saveResume(videoId: String, positionMs: Long, durationMs: Long, meta: Meta? = null, video: Video? = null) {

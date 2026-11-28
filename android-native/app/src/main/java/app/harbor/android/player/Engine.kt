@@ -47,7 +47,7 @@ interface Engine {
     val view: View
     var listener: EngineListener?
 
-    fun load(url: String, headers: Map<String, String>, startMs: Long)
+    fun load(url: String, headers: Map<String, String>, startMs: Long, filename: String? = null)
     fun play()
     fun pause()
     val isPlaying: Boolean

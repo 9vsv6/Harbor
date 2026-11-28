@@ -13,6 +13,9 @@ import app.harbor.android.data.Net
 import app.harbor.android.data.PlayerPrefs
 import app.harbor.android.perf.Perf
 import dev.jdtech.mpv.MPVLib
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -66,32 +69,46 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
     private val pcmFilters = mpv.getPropertyString("af").orEmpty()
     private val pcmChannels = mpv.getPropertyString("audio-channels") ?: "auto-safe"
 
+    internal data class Files(val cache: File, val shaders: File?, val fonts: File, val certificates: File?)
+
     companion object {
+        internal suspend fun prepareFiles(context: Context): Files? = withContext(Dispatchers.IO) {
+            try {
+                val cache = context.cacheDir
+                val shaders = File(cache, "mpv-shader-cache").takeIf { it.isDirectory || it.mkdirs() }
+                Files(cache, shaders, subtitleFontsDir(context), caBundle(context))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Couldn't prepare mpv files", e)
+                null
+            }
+        }
+
         private val STANDARD_RATES = listOf(23.976, 24.0, 25.0, 29.97, 30.0, 48.0, 50.0, 59.94, 60.0, 120.0)
         private const val TAG = "HarborMpv"
         private const val ARABIC_FONT = "Noto Sans Arabic"
 
         /** Null when libmpv can't start here; the player then falls back to Media3. */
-        fun create(context: Context, setup: EngineSetup): MpvEngine? = runCatching {
+        internal fun create(context: Context, setup: EngineSetup, files: Files): MpvEngine? = runCatching {
             // libass finds fonts through fontconfig, whose cache goes under XDG_CACHE_HOME. Unset on
             // Android, so every start rescanned all of /system/fonts before the first subtitle showed.
-            runCatching { android.system.Os.setenv("XDG_CACHE_HOME", context.cacheDir.absolutePath, true) }
+            runCatching { android.system.Os.setenv("XDG_CACHE_HOME", files.cache.absolutePath, true) }
             val mpv = MPVLib.create(context.applicationContext) ?: error("libmpv didn't start")
-            configure(context, mpv, setup)
+            configure(context, mpv, setup, files)
             mpv.init()
             // Applied after init, as mpv-android does: no window until there is a surface.
             mpv.setOptionString("force-window", "no")
             MpvEngine(context, mpv, setup.settings)
         }.onFailure { Log.w(TAG, "mpv unavailable, using Media3", it) }.getOrNull()
 
-        private fun configure(context: Context, mpv: MPVLib, setup: EngineSetup) {
+        private fun configure(context: Context, mpv: MPVLib, setup: EngineSetup, files: Files) {
             val s = setup.settings
             fun opt(name: String, value: String) = mpv.setOptionString(name, value)
             opt("config", "no")
             opt("vo", "null")
             opt("gpu-context", "android")
-            val shaderCache = File(context.cacheDir, "mpv-shader-cache")
-            if (shaderCache.isDirectory || shaderCache.mkdirs()) opt("gpu-shader-cache-dir", shaderCache.absolutePath)
+            files.shaders?.let { opt("gpu-shader-cache-dir", it.absolutePath) }
             opt("opengl-es", "yes")
             // Auto: hardware decoding straight into GPU textures (AImageReader), so shaders and
             // subtitles still apply; the copy-back path next, then software.
@@ -152,7 +169,7 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
             opt("volume-max", "${(s.volumeBoostMax * 100).coerceIn(100, 300)}")
             audioFilters(s).takeIf { it.isNotEmpty() }?.let { opt("af", it) }
             opt("tls-verify", "yes")
-            caBundle(context)?.let { opt("tls-ca-file", it.absolutePath) }
+            files.certificates?.let { opt("tls-ca-file", it.absolutePath) }
             // A server that stops answering fails the stream after this long instead of freezing the player.
             opt("network-timeout", "30")
             opt("cache", "yes")
@@ -177,7 +194,7 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
             if (setup.subtitleLanguages.isEmpty()) opt("sid", "no") else opt("slang", setup.subtitleLanguages.joinToString(","))
             opt("sub-ass-override", if (s.assOverride == "font") "yes" else s.assOverride)
             // Fonts you uploaded, and Harbor's Arabic face (see rtlFont), for subtitles drawn by libass.
-            opt("sub-fonts-dir", subtitleFontsDir(context).absolutePath)
+            opt("sub-fonts-dir", files.fonts.absolutePath)
             if (s.hideSdh) opt("sub-filter-sdh", "yes")
             opt("sub-auto", "no")
             opt("user-agent", Net.USER_AGENT)
@@ -207,6 +224,7 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
          * libass otherwise draws Arabic in whatever fallback the phone has, and some phones' fallback
          * fonts lose the spaces between words.
          */
+        @Synchronized
         private fun subtitleFontsDir(context: Context): File {
             val dir = File(context.filesDir, "fonts").apply { mkdirs() }
             runCatching {
@@ -222,6 +240,7 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
          * mpv's TLS needs a CA file: written once from the phone's own trusted certificates, plus
          * ISRG Root X2, which Android before 14 lacks (see network_security_config.xml).
          */
+        @Synchronized
         internal fun caBundle(context: Context): File? = runCatching {
             val file = File(context.filesDir, "cacert-2.pem")
             if (file.exists() && System.currentTimeMillis() - file.lastModified() < 7L * 86_400_000) return file
@@ -520,7 +539,7 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
 
     // ---- Playback ----
 
-    override fun load(url: String, headers: Map<String, String>, startMs: Long) {
+    override fun load(url: String, headers: Map<String, String>, startMs: Long, filename: String?) {
         cover.visibility = View.VISIBLE
         seenLines.clear()
         awaitingStart = true
