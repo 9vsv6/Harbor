@@ -292,7 +292,7 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
                         else -> top
                     },
                     // TV: keep the last row out of the 5% overscan band at the bottom edge.
-                    bottom = if (Perf.isTv) TvInsets.SafeY + 32.dp else 32.dp,
+                    bottom = if (Perf.isTv) TvInsets.SafeY + 32.dp else 32.dp + LocalBarInset.current,
                 ),
                 verticalArrangement = Arrangement.spacedBy(28.dp),
                 modifier = Modifier.fillMaxSize(),

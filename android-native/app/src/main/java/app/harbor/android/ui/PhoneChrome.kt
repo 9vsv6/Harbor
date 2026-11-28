@@ -175,3 +175,6 @@ fun AccountMenu(profile: Profile?, items: List<AccountItem>, onSwitch: () -> Uni
         }
     }
 }
+
+/** How tall the phone's floating tab bar is (0 where it isn't shown): lists leave this much room at their end. */
+val LocalBarInset = androidx.compose.runtime.compositionLocalOf { 0.dp }

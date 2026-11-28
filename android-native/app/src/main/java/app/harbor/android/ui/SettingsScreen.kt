@@ -343,7 +343,7 @@ fun SettingsScreen(repository: Repository, onOpenAddons: () -> Unit, onExit: () 
         } else if (group == null) {
             Column(Modifier.fillMaxSize()) {
                 SettingsHeader("Settings", null, query) { query = it }
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 40.dp)) {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 40.dp + LocalBarInset.current)) {
                     if (query.isNotBlank()) SearchResults(query) { open(groupOf(it), it) }
                     else SettingsRail(repository, onOpenAddons, selected = null, selectedSection = null, onOpen = { g, s -> open(g, s) })
                 }
@@ -432,7 +432,7 @@ private fun TabletRail(repository: Repository, onOpenAddons: () -> Unit, current
 private fun PhoneGroupList(repository: Repository, group: Group, onOpen: (Section) -> Unit) {
     val profile by repository.activeProfile.collectAsState()
     val harbor by repository.accounts.harbor.collectAsState()
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 40.dp + LocalBarInset.current), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (group == Group.Account) Row(
             Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -467,7 +467,7 @@ private fun PhoneGroupList(repository: Repository, group: Group, onOpen: (Sectio
 private fun PhoneSectionPage(section: Section, repository: Repository, onOpenAddons: () -> Unit) {
     val settings by repository.settings.collectAsState()
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 48.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 48.dp + LocalBarInset.current),
         verticalArrangement = Arrangement.spacedBy(22.dp),
     ) {
         if (section !in SELF_TITLED && section.sub.isNotBlank()) Text(section.sub, color = HarborColors.InkMuted, fontSize = 15.5.sp, lineHeight = 22.sp)
@@ -618,7 +618,7 @@ private fun GroupContent(
         onTargetShown()
     }
     Column(
-        Modifier.fillMaxSize().verticalScroll(scroll).padding(start = horizontal, end = horizontal, top = 6.dp, bottom = 48.dp),
+        Modifier.fillMaxSize().verticalScroll(scroll).padding(start = horizontal, end = horizontal, top = 6.dp, bottom = 48.dp + LocalBarInset.current),
     ) {
         group.shown.forEachIndexed { index, section ->
             Column(

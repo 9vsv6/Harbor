@@ -327,7 +327,7 @@ private fun MetaTab(entries: List<Entry>, onOpen: (Meta) -> Unit, inList: (Strin
         } }
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 112.dp * HarborDisplay.settings.posterScale),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 32.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 32.dp + LocalBarInset.current),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -447,7 +447,7 @@ private fun SectionsGrid(loaded: LoadedSections?, onOpen: (Meta) -> Unit) {
         sections.none { it.second.isNotEmpty() } -> EmptyState("Nothing here yet", "Your list on this service is empty.")
         else -> LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 112.dp * HarborDisplay.settings.posterScale),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 32.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 32.dp + LocalBarInset.current),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -512,7 +512,7 @@ private fun EntriesTab(
         .filter { query.isBlank() || it.meta.name.contains(query.trim(), ignoreCase = true) }
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 150.dp),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 32.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 32.dp + LocalBarInset.current),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {

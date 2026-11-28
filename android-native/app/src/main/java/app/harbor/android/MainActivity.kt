@@ -334,8 +334,11 @@ private fun HarborRoot(repository: Repository) {
             }
         },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding())) {
+        // The phone's floating bar sits over the page: pages run underneath it and leave this much
+        // room at the end of their lists (LocalBarInset), so nothing stays hidden behind it.
+        Box(Modifier.fillMaxSize()) {
             androidx.compose.runtime.CompositionLocalProvider(
+                app.harbor.android.ui.LocalBarInset provides padding.calculateBottomPadding(),
                 app.harbor.android.ui.LocalOpenList provides { id: String -> nav.navigate("list/${enc(id)}") },
                 app.harbor.android.ui.LocalOpenPage provides { route: String -> nav.navigate(route) { launchSingleTop = true } },
                 // Phones: the top bar's Search and your picture.
@@ -626,7 +629,7 @@ private fun TabBar(route: String?, view: BrowseView, onSelect: (app.harbor.andro
         else -> app.harbor.android.ui.PhoneSection.Home
     }
     // A floating pill (the user's pick): the open tab is a white capsule with its name; the others are icons.
-    Box(Modifier.fillMaxWidth().background(HarborColors.Canvas).navigationBarsPadding().padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 10.dp)) {
+    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 10.dp)) {
         Row(
             Modifier.fillMaxWidth().height(58.dp).clip(RoundedCornerShape(50))
                 .background(HarborColors.Elevated)
