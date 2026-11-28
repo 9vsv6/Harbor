@@ -1,24 +1,48 @@
 package app.harbor.android
 
+import android.app.ActivityManager
 import android.app.Application
+import android.content.ComponentCallbacks2
 import app.harbor.android.data.Repository
 import app.harbor.android.data.Tmdb
 import app.harbor.android.ui.HarborDisplay
+import app.harbor.android.ui.tv.TvEnrich
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 
+internal fun usesSmallerImageCache(isLowRamDevice: Boolean, memoryClassMb: Int): Boolean =
+    isLowRamDevice || memoryClassMb <= 256
+
 class HarborApp : Application(), coil.ImageLoaderFactory {
+    private val smallerImageCache by lazy {
+        getSystemService(ActivityManager::class.java)?.let {
+            usesSmallerImageCache(it.isLowRamDevice, it.memoryClass)
+        } ?: false
+    }
+
     // Posters and backdrops stay on disk between launches: art at a given address never changes,
     // so the cache is used as is instead of asking each server whether it still may.
     override fun newImageLoader(): coil.ImageLoader = coil.ImageLoader.Builder(this)
         .okHttpClient(app.harbor.android.data.Net.client)
-        .memoryCache { coil.memory.MemoryCache.Builder(this).maxSizePercent(0.25).build() }
-        .diskCache { coil.disk.DiskCache.Builder().directory(cacheDir.resolve("image_cache")).maxSizeBytes(768L * 1024 * 1024).build() }
+        .memoryCache { coil.memory.MemoryCache.Builder(this).maxSizePercent(if (smallerImageCache) 0.10 else 0.25).build() }
+        .diskCache {
+            coil.disk.DiskCache.Builder()
+                .directory(cacheDir.resolve("image_cache"))
+                .maxSizeBytes((if (smallerImageCache) 192L else 768L) * 1024 * 1024)
+                .build()
+        }
         .respectCacheHeaders(false)
         // TV boxes and low-memory phones: posters at half the memory, which on screen looks the same.
         .allowRgb565(app.harbor.android.perf.Perf.tier == app.harbor.android.perf.DeviceTier.LOW)
         .components { add(coil.decode.SvgDecoder.Factory()) }
         .build()
+
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        // Coil trims its own memory cache through its registered component callbacks.
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) TvEnrich.clearCache()
+    }
 
     lateinit var repository: Repository
         private set

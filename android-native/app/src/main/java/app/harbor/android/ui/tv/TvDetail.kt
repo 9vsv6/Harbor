@@ -186,13 +186,14 @@ fun TvCrewRow(cells: List<Pair<String, String>>) {
 /** Big Picture's cast row: a portrait, the name, and the part they play. */
 @Composable
 fun TvCastRow(cast: List<CastMember>) {
+    val shown = remember(cast) { cast.take(24) }
     Column(verticalArrangement = Arrangement.spacedBy(u(6f))) {
         TvSectionTitle("Cast")
         GutterRow { LazyRow(
             contentPadding = PaddingValues(horizontal = TvInsets.Gutter, vertical = u(8f)),
             horizontalArrangement = Arrangement.spacedBy(u(10f)),
         ) {
-            items(cast.take(24)) { person ->
+            items(shown) { person ->
                 val openPage = app.harbor.android.ui.LocalOpenPage.current
                 TvTileBox(u(96f), 96f / 190f, u(4f), null, onFocused = {}, onClick = { openPage(app.harbor.android.ui.PeopleRoutes.person(person.id, person.name)) }) { _ ->
                     Column(Modifier.fillMaxSize()) {
@@ -216,13 +217,14 @@ fun TvCastRow(cast: List<CastMember>) {
 /** A row of posters with Big Picture's tiles ("More Like This", "You Might Also Like"). */
 @Composable
 fun TvPosterRow(title: String, metas: List<Meta>, onOpen: (Meta) -> Unit) {
+    val shown = remember(metas) { metas.distinctBy { it.id }.take(24) }
     Column(verticalArrangement = Arrangement.spacedBy(u(6f))) {
         TvSectionTitle(title)
         GutterRow { LazyRow(
             contentPadding = PaddingValues(horizontal = TvInsets.Gutter, vertical = u(8f)),
             horizontalArrangement = Arrangement.spacedBy(u(14f)),
         ) {
-            items(metas.distinctBy { it.id }.take(24), key = { it.id }) { meta -> PosterTile(meta, null, {}, onClick = { onOpen(meta) }) }
+            items(shown, key = { it.id }) { meta -> PosterTile(meta, null, {}, onClick = { onOpen(meta) }) }
         } }
     }
 }
