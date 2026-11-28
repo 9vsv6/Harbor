@@ -68,8 +68,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.harbor.android.data.AnimeInfo
+import app.harbor.android.data.Awards
+import app.harbor.android.data.CardIds
 import app.harbor.android.data.CwItem
 import app.harbor.android.data.Meta
+import app.harbor.android.data.SharedRequests
+import app.harbor.android.data.Tmdb
+import app.harbor.android.data.posterEnrichmentSlots
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -80,6 +86,31 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.size.Precision
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.withPermit
+
+private object CardEnrichment {
+    private const val TTL_MS = 30 * 60_000L
+    private val identities = SharedRequests<Triple<String, String, String?>, String>(256, TTL_MS, cancelWhenUnused = true)
+    private val ratings = SharedRequests<Pair<String, String>, String>(256, TTL_MS, cancelWhenUnused = true)
+    val awards = SharedRequests<String, String>(256, TTL_MS, cancelWhenUnused = true)
+
+    suspend fun imdbFor(meta: Meta, key: String?, anime: Boolean = false): String? {
+        val known = if (anime) AnimeInfo.cachedImdb(meta.id) else CardIds.knownImdb(meta)
+        if (known != null) return known
+        val prefix = meta.id.substringBefore(':')
+        if (anime && prefix !in AnimeIdPrefixes || !anime && (prefix != "tmdb" || key.isNullOrBlank())) return null
+        return identities.get(Triple(meta.id, meta.type, key.takeUnless { anime })) {
+            posterEnrichmentSlots.withPermit {
+                if (anime) AnimeInfo.imdbFor(meta.id) else CardIds.imdbFor(meta, key)
+            }
+        }
+    }
+
+    suspend fun rating(imdb: String, type: String): String? = CardIds.knownRating(imdb)
+        ?: ratings.get(imdb to type) {
+            posterEnrichmentSlots.withPermit { CardIds.cinemetaRating(imdb, type) }
+        }
+}
 
 /** The browse views Harbor's phone app switches between from the top-right pill. */
 enum class BrowseView(val label: String, val icon: ImageVector, val glyph: Int) {
@@ -281,6 +312,24 @@ private fun GlassCircle(icon: ImageVector, description: String, tint: Color, onC
     ) { Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(22.dp)) }
 }
 
+@Composable
+internal fun rememberContinueWatchingTitle(meta: Meta): String {
+    val key = HarborDisplay.tmdbKey
+    val languages = HarborDisplay.textLanguages
+    val imdb = AnimeInfo.cachedImdb(meta.id)
+    var title by remember(meta.id, meta.type, key, languages) {
+        mutableStateOf(if (key != null) imdb?.let { Tmdb.cachedTitleName(it, meta.type) } else null)
+    }
+    if (key != null && title == null) {
+        LaunchedEffect(meta.id, meta.type, key, languages) {
+            val id = imdb ?: (if (Tmdb.localizes) CardEnrichment.imdbFor(meta, key, anime = true) else null)
+                ?: return@LaunchedEffect
+            title = Tmdb.titleName(key, id, meta.type)
+        }
+    }
+    return title ?: meta.name
+}
+
 /** The title's logo when it has one, else its name in large type. */
 @Composable
 fun TitleArt(meta: Meta, maxHeight: Int) {
@@ -366,12 +415,14 @@ fun PosterTile(meta: Meta, modifier: Modifier = Modifier, onClick: () -> Unit) {
     // Anime (Kitsu, MAL, AniList ids) through the anime id map's IMDb id.
     val tmdbKey = HarborDisplay.tmdbKey
     val languages = HarborDisplay.textLanguages
-    val imdb = app.harbor.android.data.AnimeInfo.cachedImdb(meta.id)
-    var local by remember(meta.id, languages) { mutableStateOf(imdb?.let { app.harbor.android.data.Tmdb.cachedLocal(it, meta.type) }) }
-    if (tmdbKey != null && local == null && app.harbor.android.data.Tmdb.localizesCards) {
-        LaunchedEffect(meta.id, tmdbKey, languages) {
-            val id = imdb ?: app.harbor.android.data.AnimeInfo.imdbFor(meta.id) ?: return@LaunchedEffect
-            local = runCatching { app.harbor.android.data.Tmdb.localized(tmdbKey, id, meta.type) }.getOrNull()
+    val imdb = AnimeInfo.cachedImdb(meta.id)
+    var local by remember(meta.id, meta.type, tmdbKey, languages) {
+        mutableStateOf(imdb?.let { Tmdb.cachedLocal(it, meta.type) })
+    }
+    if (tmdbKey != null && local == null && Tmdb.localizesCards) {
+        LaunchedEffect(meta.id, meta.type, tmdbKey, languages) {
+            val id = imdb ?: CardEnrichment.imdbFor(meta, tmdbKey, anime = true) ?: return@LaunchedEffect
+            local = Tmdb.localized(tmdbKey, id, meta.type)
         }
     }
     val ownPoster = local?.second ?: meta.poster
@@ -504,6 +555,7 @@ fun ContinueWatchingRow(
 @Composable
 private fun CwCard(item: CwItem, onOpen: () -> Unit, onDismiss: () -> Unit) {
     val artwork = rememberContinueWatchingArtwork(item.meta)
+    val title = rememberContinueWatchingTitle(item.meta)
     val progress = item.fraction ?: if (item.durationMs > 0) (item.positionMs.toFloat() / item.durationMs).coerceIn(0f, 1f) else 0f
     val episode = if (item.season != null && item.episode != null) {
         if (item.meta.id.startsWith("kitsu:")) "Ep ${item.episode}" else "S${item.season} · E${item.episode}"
@@ -569,7 +621,7 @@ private fun CwCard(item: CwItem, onOpen: () -> Unit, onDismiss: () -> Unit) {
             ) { Icon(Icons.Rounded.Close, "Remove from Continue watching", tint = Color(0xE6FFFFFF), modifier = Modifier.size(17.dp)) }
         }
         Text(
-            item.meta.name,
+            title,
             color = HarborColors.InkMuted,
             fontSize = 13.sp,
             fontWeight = FontWeight.Medium,
@@ -597,12 +649,14 @@ private fun remainingLabel(ms: Long): String {
 @Composable
 private fun CardBadges(meta: Meta, modifier: Modifier) {
     val display = HarborDisplay.settings
-    var award by remember(meta.id) { mutableStateOf<String?>(null) }
-    if (display.showCardBadges || display.showAwardBadge) {
-        val key = HarborDisplay.tmdbKey
-        LaunchedEffect(meta.id, key) {
-            val imdb = app.harbor.android.data.CardIds.imdbFor(meta, key) ?: return@LaunchedEffect
-            award = runCatching { app.harbor.android.data.Awards.cardLabel(imdb) }.getOrNull()
+    val key = HarborDisplay.tmdbKey
+    var award by remember(meta.id, meta.type, key) {
+        mutableStateOf(CardIds.knownImdb(meta)?.let { CardEnrichment.awards.cached(it) })
+    }
+    if ((display.showCardBadges || display.showAwardBadge) && award == null) {
+        LaunchedEffect(meta.id, meta.type, key) {
+            val imdb = CardEnrichment.imdbFor(meta, key) ?: return@LaunchedEffect
+            award = CardEnrichment.awards.get(imdb) { posterEnrichmentSlots.withPermit { Awards.cardLabel(imdb) } }
         }
     }
     var dub by remember(meta.id) { mutableStateOf(false) }
@@ -657,18 +711,17 @@ private fun BadgePill(text: String, glyph: String?, award: Boolean = false) {
 private fun ScoreStack(meta: Meta, modifier: Modifier) {
     val display = HarborDisplay.settings
     val anime = meta.id.substringBefore(':') in AnimeIdPrefixes
-    val ids = app.harbor.android.data.CardIds
-    val known = remember(meta.id) { ids.knownImdb(meta) }
+    val known = remember(meta.id, meta.type) { CardIds.knownImdb(meta) }
     // The row's own score, else Cinemeta's for the IMDb id (a TMDB row has none).
-    var imdbRating by remember(meta.id) {
-        mutableStateOf(meta.imdbRating?.takeIf { it.isNotBlank() } ?: known?.let { ids.knownRating(it) })
+    var imdbRating by remember(meta.id, meta.type, meta.imdbRating) {
+        mutableStateOf(meta.imdbRating?.takeIf { it.isNotBlank() } ?: known?.let { CardIds.knownRating(it) })
     }
-    var simkl by remember(meta.id) { mutableStateOf(known?.let { app.harbor.android.data.SimklCards.cached(it) }) }
+    var simkl by remember(meta.id, meta.type) { mutableStateOf(known?.let { app.harbor.android.data.SimklCards.cached(it) }) }
     val key = HarborDisplay.tmdbKey
     if (!anime && (display.showSimklBadge && simkl == null || display.showRatingBadge && imdbRating == null)) {
-        LaunchedEffect(meta.id, key, display.showSimklBadge, display.showRatingBadge) {
-            val imdb = ids.imdbFor(meta, key) ?: return@LaunchedEffect
-            if (display.showRatingBadge && imdbRating == null) imdbRating = ids.cinemetaRating(imdb, meta.type)
+        LaunchedEffect(meta.id, meta.type, key, display.showSimklBadge, display.showRatingBadge) {
+            val imdb = CardEnrichment.imdbFor(meta, key) ?: return@LaunchedEffect
+            if (display.showRatingBadge && imdbRating == null) imdbRating = CardEnrichment.rating(imdb, meta.type)
             if (display.showSimklBadge && simkl == null) simkl = app.harbor.android.data.SimklCards.score(imdb)
         }
     }

@@ -3,8 +3,12 @@ package app.harbor.android
 import android.app.Application
 import app.harbor.android.data.Repository
 import app.harbor.android.data.Tmdb
+import app.harbor.android.ui.BrowseView
 import app.harbor.android.ui.HarborDisplay
+import app.harbor.android.ui.HomeCache
+import app.harbor.android.ui.TrackerRows
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class HarborApp : Application(), coil.ImageLoaderFactory {
@@ -30,11 +34,8 @@ class HarborApp : Application(), coil.ImageLoaderFactory {
         // Before anything reads the device profile (Coil's loader is built on the first image).
         app.harbor.android.perf.Perf.init(this)
         app.harbor.android.data.Curated.init(this)
-        // The curated lists and last launch's Home rows are parsed now, off the main thread, so the
-        // first Home frame doesn't wait on them; started before the rest of the setup below, so it
-        // has as long as possible to finish before Home first asks for them.
+        // Start parsing curated lists before Home asks for them.
         Thread({
-            app.harbor.android.ui.HomeCache.preload(this)
             app.harbor.android.data.Curated.lists()
         }, "harbor-warmup").apply { priority = Thread.NORM_PRIORITY - 1 }.start()
         app.harbor.android.data.StreamFit.init(this)
@@ -53,6 +54,13 @@ class HarborApp : Application(), coil.ImageLoaderFactory {
         app.harbor.android.data.TitleSubs.init(this)
         // Look-and-feel settings reach every screen, the player's too, through HarborDisplay.
         val main = MainScope()
+        main.launch {
+            repository.ready.first { it }
+            val settings = repository.settings.value
+            val view = BrowseView.Home
+            HomeCache.load(this@HarborApp, HomeCache.key(view, repository.tmdbKey.value != null, settings))
+            HomeCache.load(this@HarborApp, HomeCache.trackerFile(TrackerRows.key(view, settings, repository.trackers.value)))
+        }
         main.launch {
             repository.settings.collect {
                 app.harbor.android.i18n.I18n.load(this@HarborApp, it.appLanguage)

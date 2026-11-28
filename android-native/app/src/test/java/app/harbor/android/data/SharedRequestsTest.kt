@@ -2,11 +2,14 @@ package app.harbor.android.data
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.yield
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -22,13 +25,51 @@ class SharedRequestsTest {
         val shared = requests()
         val calls = AtomicInteger()
         val gate = CompletableDeferred<Unit>()
-        val first = async { shared.get("a") { calls.incrementAndGet(); gate.await(); "season" } }
-        val second = async { shared.get("a") { calls.incrementAndGet(); "other" } }
-        yield()
+        val first = async(start = CoroutineStart.UNDISPATCHED) { shared.get("a") { calls.incrementAndGet(); gate.await(); "season" } }
+        val second = async(start = CoroutineStart.UNDISPATCHED) { shared.get("a") { calls.incrementAndGet(); "other" } }
         gate.complete(Unit)
         assertEquals("season", first.await())
         assertEquals("season", second.await())
         assertEquals(1, calls.get())
+    }
+
+    @Test
+    fun inFlightWorkSurvivesExpiryAndCachePressure() = runBlocking {
+        val shared = requests(max = 1)
+        val gate = CompletableDeferred<Unit>()
+        val first = async(start = CoroutineStart.UNDISPATCHED) { shared.get("a") { gate.await(); "shared" } }
+        assertEquals("b", shared.get("b") { "b" })
+        now = 1_000
+        val second = async(start = CoroutineStart.UNDISPATCHED) { shared.get("a") { "duplicate" } }
+        gate.complete(Unit)
+        assertEquals("shared", first.await())
+        assertEquals("shared", second.await())
+        assertEquals("shared", shared.cached("a"))
+        assertEquals(1, shared.size)
+    }
+
+    @Test
+    fun optionalCancellationWaitsForTheLastCaller() = runBlocking {
+        val shared = SharedRequests<String, String>(4, 1_000, cancelWhenUnused = true)
+        val started = CompletableDeferred<Unit>()
+        val stopped = CompletableDeferred<Unit>()
+        val first = async(start = CoroutineStart.UNDISPATCHED) {
+            shared.get("a") {
+                started.complete(Unit)
+                try {
+                    awaitCancellation()
+                } finally {
+                    stopped.complete(Unit)
+                }
+            }
+        }
+        val second = async(start = CoroutineStart.UNDISPATCHED) { shared.get("a") { "duplicate" } }
+        withTimeout(3_000) { started.await() }
+        first.cancelAndJoin()
+        assertEquals(false, stopped.isCompleted)
+        second.cancelAndJoin()
+        withTimeout(3_000) { stopped.await() }
+        assertEquals("fresh", shared.get("a") { "fresh" })
     }
 
     @Test
