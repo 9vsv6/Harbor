@@ -111,8 +111,9 @@ object AddonClient {
      * it and the page shown again on the way back ask for the same (often large) entry within moments
      * of each other, and one request now answers them all. Few are kept, as a long series' entry is big.
      */
-    private const val META_ADDON_TIMEOUT_MS = 2_000L
-    private const val META_TIMEOUT_MS = 7_000L
+    // Generous enough for a long series' entry on a slow TV box; a stuck addon still gives way to the next.
+    private const val META_ADDON_TIMEOUT_MS = 6_000L
+    private const val META_TIMEOUT_MS = 15_000L
     private val metaRequests = SharedRequests<String, Meta>(max = 8, ttlMs = 2 * 60_000L, cancelWhenUnused = true)
 
     /** Full metadata from the first addon that has it. */
