@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -47,12 +48,17 @@ import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -115,6 +121,21 @@ class TvRow(
 
 class TvService(val key: String, val name: String, val logo: String, val tint: Color, val onOpen: () -> Unit)
 
+internal fun posterOccurrenceKeys(metas: List<Meta>): List<String> {
+    val occurrences = HashMap<String, Int>()
+    return metas.map { meta ->
+        val occurrence = occurrences.getOrDefault(meta.id, 0)
+        occurrences[meta.id] = occurrence + 1
+        "${meta.id}:$occurrence"
+    }
+}
+
+internal fun posterFocusIndex(keys: List<String>, focusedKey: String?, previousIndex: Int): Int {
+    if (focusedKey == null || keys.getOrNull(previousIndex) == focusedKey) return previousIndex
+    // A retained poster can move without emitting a new focus event.
+    return keys.indexOf(focusedKey).takeIf { it >= 0 } ?: previousIndex
+}
+
 /** The brand tints of Harbor PC's lib/providers/streaming.ts. */
 val TvServiceTints: Map<String, Color> = mapOf(
     "netflix" to 0xFFE50914, "disney" to 0xFF0E47A1, "hulu" to 0xFF1CE783, "prime" to 0xFF00A8E1,
@@ -147,6 +168,8 @@ internal object TvEnrich {
     private fun key(id: String) = "$id|${Tmdb.languageKey}"
 
     fun cached(id: String): Meta? = cache[key(id)]
+
+    fun clearCache() = cache.clear()
 
     suspend fun load(meta: Meta, tmdbKey: String?, metaAddons: suspend () -> List<app.harbor.android.data.Addon>): Meta {
         val cacheKey = key(meta.id)
@@ -205,38 +228,33 @@ fun TvBigPictureHome(
     if (shown.isEmpty()) return
     // The spotlight's subject: the focused card's title, seeded with the first card of the first row.
     val seed = shown.first().let { it.cw.firstOrNull()?.meta ?: it.metas.firstOrNull() }
-    var subject by remember(viewKey) { mutableStateOf(seed) }
-    if (subject == null && seed != null) subject = seed
+    val subject = remember(viewKey) { mutableStateOf(seed) }
     // On the streaming row the spotlight names the service instead (bp-section's band identity).
-    var band by remember(viewKey) { mutableStateOf<TvService?>(null) }
+    val band = remember(viewKey) { mutableStateOf<TvService?>(null) }
     // By key, not position: rows that arrive above (Continue watching, trackers) shift the positions.
     var activeKey by remember(viewKey) { mutableStateOf<String?>(null) }
-    val activeRow = shown.indexOfFirst { it.key == activeKey }.coerceAtLeast(0)
+    val activeRow = remember(shown, viewKey) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            val key = activeKey
+            shown.indexOfFirst { it.key == key }.coerceAtLeast(0)
+        }
+    }
     // Up asks the row above for the ring by hand: it has scrolled out of the rail, so the focus search
     // would pass over it to the top bar.
     var focusRowAbove by remember { mutableStateOf<String?>(null) }
+    val onFocusMeta: (Meta) -> Unit = remember(subject, band) { { subject.value = it; band.value = null } }
+    val onFocusService: (TvService) -> Unit = remember(band) { { band.value = it } }
     val firstFocus = remember { FocusRequester() }
 
     // No page colour here: the backdrop below paints it inside its own layer.
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val unit = (maxHeight.value / 540f).coerceIn(0.8f, 2.2f)
         CompositionLocalProvider(LocalUnit provides unit) {
-            val enriched = rememberEnriched(subject, tmdbKey, metaAddons)
-            val service = band
-            // The top bar's fade (TvShell draws it on other pages) is painted inside the backdrop's layer.
-            val topBar = HarborDisplay.settings.tvNavSide != "left"
-            val barFade = if (topBar) TvInsets.BarHeight + 24.dp else null
-            if (service != null) ServiceAmbient(service, barFade) else TvAmbient(enriched, barFade)
             val railTop = u(246f)
-            // The title and its words stay below the top bar, however tall the logo.
-            val spotlight = Modifier.fillMaxWidth().height(railTop - u(26f)).padding(top = if (topBar) TvInsets.BarHeight else 0.dp)
-            if (service != null) ServiceSpotlight(service, spotlight)
-            else Spotlight(enriched, spotlight)
+            TvHomeSpotlight(subject, band, seed, tmdbKey, metaAddons, railTop)
             // The rail: rows below the spotlight, scrolled by the remote alone.
             val listState = rememberLazyListState()
-            LaunchedEffect(activeRow) {
-                if (Perf.motion) listState.animateScrollToItem(activeRow) else listState.scrollToItem(activeRow)
-            }
+            FollowActiveRow(activeRow, listState)
             CompositionLocalProvider(LocalBringIntoViewSpec provides NoScroll) {
                 LazyColumn(
                     state = listState,
@@ -246,11 +264,17 @@ fun TvBigPictureHome(
                     modifier = Modifier.fillMaxSize().padding(top = railTop),
                 ) {
                     itemsIndexed(shown, key = { _, row -> row.key }) { index, row ->
+                        val position by remember(index, activeRow) {
+                            derivedStateOf(structuralEqualityPolicy()) { index.compareTo(activeRow.value) }
+                        }
+                        val takeFocus by remember(row.key) {
+                            derivedStateOf(structuralEqualityPolicy()) { focusRowAbove == row.key }
+                        }
                         // Rows above step out of the way; rows below wait, dimmed, until the ring reaches them.
                         val alpha by animateFloatAsState(
-                            when {
-                                index < activeRow -> 0f
-                                index > activeRow -> 0.42f
+                            when (position) {
+                                -1 -> 0f
+                                1 -> 0.42f
                                 else -> 1f
                             },
                             tween(if (Perf.motion) 160 else 0), label = "rowfade",
@@ -268,12 +292,12 @@ fun TvBigPictureHome(
                                 },
                         ) {
                             TvRailRow(
-                                row, active = index == activeRow,
-                                takeFocus = focusRowAbove == row.key,
+                                row, active = position == 0,
+                                takeFocus = takeFocus,
                                 onFocusTaken = { focusRowAbove = null },
                                 firstFocus = if (index == 0) firstFocus else null,
-                                onFocusMeta = { subject = it; band = null },
-                                onFocusService = { band = it },
+                                onFocusMeta = onFocusMeta,
+                                onFocusService = onFocusService,
                                 onOpen = onOpen, onResume = onResume,
                             )
                         }
@@ -303,13 +327,47 @@ fun TvBigPictureHome(
 }
 
 @Composable
+private fun TvHomeSpotlight(
+    subject: MutableState<Meta?>,
+    band: State<TvService?>,
+    seed: Meta?,
+    tmdbKey: String?,
+    metaAddons: suspend () -> List<app.harbor.android.data.Addon>,
+    railTop: Dp,
+) {
+    val current = subject.value
+    if (current == null && seed != null) {
+        SideEffect { if (subject.value == null) subject.value = seed }
+    }
+    val enriched = rememberEnriched(current ?: seed, tmdbKey, metaAddons)
+    val service = band.value
+    // The top bar's fade (TvShell draws it on other pages) is painted inside the backdrop's layer.
+    val topBar = HarborDisplay.settings.tvNavSide != "left"
+    val barFade = if (topBar) TvInsets.BarHeight + 24.dp else null
+    if (service != null) ServiceAmbient(service, barFade) else TvAmbient(enriched, barFade)
+    // The title and its words stay below the top bar, however tall the logo.
+    val spotlight = Modifier.fillMaxWidth().height(railTop - u(26f)).padding(top = if (topBar) TvInsets.BarHeight else 0.dp)
+    if (service != null) ServiceSpotlight(service, spotlight)
+    else Spotlight(enriched, spotlight)
+}
+
+@Composable
+private fun FollowActiveRow(activeRow: State<Int>, listState: LazyListState) {
+    val index = activeRow.value
+    LaunchedEffect(index) {
+        if (Perf.motion) listState.animateScrollToItem(index) else listState.scrollToItem(index)
+    }
+}
+
+@Composable
 private fun rememberEnriched(meta: Meta?, tmdbKey: String?, metaAddons: suspend () -> List<app.harbor.android.data.Addon>): Meta? {
     var out by remember { mutableStateOf(meta) }
     LaunchedEffect(meta?.id, HarborDisplay.textLanguages) {
         if (meta == null) { out = null; return@LaunchedEffect }
         // The copy changes on the frame focus lands; the details catch up a moment later.
-        out = TvEnrich.cached(meta.id) ?: meta
-        if (TvEnrich.cached(meta.id) != null) return@LaunchedEffect
+        val cached = TvEnrich.cached(meta.id)
+        out = cached ?: meta
+        if (cached != null) return@LaunchedEffect
         delay(180) // A held key passes over cards without fetching each one.
         out = TvEnrich.load(meta, tmdbKey, metaAddons)
     }
@@ -465,15 +523,18 @@ private fun TvRailRow(
     var armed by remember { mutableStateOf(false) }
     LaunchedEffect(armed) { if (armed) runCatching { seeAll.requestFocus() } }
     val count = row.cw.size.takeIf { it > 0 } ?: row.services.size.takeIf { it > 0 } ?: row.metas.size
+    val posterKeys = remember(row.metas) { posterOccurrenceKeys(row.metas) }
     // Kept while the row is out of the rail, so coming back up lands on the card you left.
     var focusedIndex by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(-1) }
+    var focusedPosterKey by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    fun lastFocusedIndex() = posterFocusIndex(posterKeys, focusedPosterKey, focusedIndex)
     val cardFocus = remember { mutableMapOf<Int, FocusRequester>() }
     fun cardRequester(i: Int) = if (i == 0 && firstFocus != null) firstFocus else cardFocus.getOrPut(i) { FocusRequester() }
     if (takeFocus) LaunchedEffect(Unit) {
         // The row may still be coming back into the rail: try for a few frames.
         repeat(20) {
             // The row can be shorter now (a finished title left Continue watching): the nearest card.
-            val target = focusedIndex.coerceIn(0, (count - 1).coerceAtLeast(0))
+            val target = lastFocusedIndex().coerceIn(0, (count - 1).coerceAtLeast(0))
             if (runCatching { cardRequester(target).requestFocus() }.isSuccess) { focusedIndex = target; onFocusTaken(); return@LaunchedEffect }
             delay(16)
         }
@@ -502,19 +563,23 @@ private fun TvRailRow(
                 modifier = Modifier.onPreviewKeyEvent { e ->
                     // Right from the last card reaches the header's link (bp-row-header's see-all).
                     if (e.type == KeyEventType.KeyDown && e.key.nativeKeyCode == (if (rtl) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT) &&
-                        focusedIndex == count - 1 && row.onAction != null
+                        row.onAction != null && lastFocusedIndex() == count - 1
                     ) { armed = true; true } else false
                 },
             ) {
                 when {
                     row.cw.isNotEmpty() -> itemsIndexed(row.cw, key = { _, it -> it.meta.id }) { i, item ->
-                        CwTile(item, cardRequester(i), { focusedIndex = i; onFocusMeta(item.meta) }) { onResume(item) }
+                        CwTile(item, cardRequester(i), { focusedIndex = i; focusedPosterKey = null; onFocusMeta(item.meta) }) { onResume(item) }
                     }
                     row.services.isNotEmpty() -> itemsIndexed(row.services, key = { _, it -> it.key }) { i, service ->
-                        ServiceTile(service, cardRequester(i)) { focusedIndex = i; onFocusService(service) }
+                        ServiceTile(service, cardRequester(i)) { focusedIndex = i; focusedPosterKey = null; onFocusService(service) }
                     }
-                    else -> itemsIndexed(row.metas, key = { i, it -> "${it.id}-$i" }) { i, meta ->
-                        PosterTile(meta, cardRequester(i), { focusedIndex = i; onFocusMeta(meta) }) { onOpen(meta) }
+                    else -> itemsIndexed(row.metas, key = { i, _ -> posterKeys[i] }) { i, meta ->
+                        PosterTile(meta, cardRequester(i), {
+                            focusedIndex = i
+                            focusedPosterKey = posterKeys[i]
+                            onFocusMeta(meta)
+                        }) { onOpen(meta) }
                     }
                 }
             }
@@ -558,9 +623,11 @@ private fun RowHeader(row: TvRow, active: Boolean, seeAll: FocusRequester, armed
 }
 
 /** The card coming forward on focus: a 3 % lift, a 2 dp gap in the void and a 2 dp light ring (bp-tokens). */
+private const val FOCUSED_TILE_SCALE = 1.03f
+
 @Composable
 internal fun Modifier.bpFocus(focused: Boolean, radius: Dp): Modifier {
-    val scale by animateFloatAsState(if (focused) 1.03f else 1f, tween(if (Perf.motion) 190 else 0), label = "lift")
+    val scale by animateFloatAsState(if (focused) FOCUSED_TILE_SCALE else 1f, tween(if (Perf.motion) 190 else 0), label = "lift")
     val density = LocalDensity.current
     val r = with(density) { radius.toPx() }
     val gap = with(density) { 2.dp.toPx() }
@@ -675,8 +742,14 @@ private fun CwTile(item: CwItem, focus: FocusRequester?, onFocused: () -> Unit, 
     val service = app.harbor.android.ui.rememberServiceArtwork(artwork.meta, landscape = true)
     var serviceFailed by remember(service) { mutableStateOf(false) }
     val art = if (serviceFailed) artwork.image else service ?: artwork.image
-    TvTileBox(u(221f), 16f / 9f, u(4f), requester, onFocused, onClick = { TvReturnFocus.mark(item.meta.id); onClick() }) {
-        val request = remember(art) { art?.let { ImageRequest.Builder(context).data(it).size(640, 360).precision(Precision.INEXACT).build() } }
+    val width = u(221f)
+    // Allow for the focus lift so the same decode serves both focused and unfocused cards.
+    val decodeWidth = with(LocalDensity.current) { (width * FOCUSED_TILE_SCALE).roundToPx() }.coerceIn(1, 640)
+    val decodeHeight = with(LocalDensity.current) { (width * FOCUSED_TILE_SCALE * (9f / 16f)).roundToPx() }.coerceIn(1, 360)
+    TvTileBox(width, 16f / 9f, u(4f), requester, onFocused, onClick = { TvReturnFocus.mark(item.meta.id); onClick() }) {
+        val request = remember(context, art, decodeWidth, decodeHeight) {
+            art?.let { ImageRequest.Builder(context).data(it).size(decodeWidth, decodeHeight).precision(Precision.INEXACT).build() }
+        }
         if (request != null) AsyncImage(request, null, contentScale = ContentScale.Crop, onError = {
             if (art == service) serviceFailed = true else artwork.onError(it.result.request.data as? String)
         }, modifier = Modifier.fillMaxSize())
