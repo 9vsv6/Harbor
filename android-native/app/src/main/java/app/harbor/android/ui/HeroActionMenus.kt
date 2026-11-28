@@ -28,6 +28,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import app.harbor.android.data.*
 import app.harbor.android.R
 import app.harbor.android.i18n.I18n
@@ -176,6 +178,17 @@ internal fun LibrarySplitButton(repository: Repository, meta: Meta, listed: Bool
 @Composable
 internal fun HeroTrackerControls(repository: Repository, meta: Meta, version: Int, asMenu: Boolean, onUpdated: () -> Unit) {
     val trackers by repository.trackers.collectAsState()
+    val watchedVersion by repository.trackerStatusVersion.collectAsState()
+    var resumeVersion by remember { mutableIntStateOf(0) }
+    var paused by remember { mutableStateOf(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { paused = true }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (paused) {
+            paused = false
+            resumeVersion++
+        }
+    }
+    val refresh = watchedVersion to resumeVersion
     val pmdb by repository.accounts.pmdb.collectAsState()
     val listId by repository.accounts.pmdbListId.collectAsState()
     val profile by repository.activeProfile.collectAsState()
@@ -187,7 +200,7 @@ internal fun HeroTrackerControls(repository: Repository, meta: Meta, version: In
     val controls: @Composable () -> Unit = {
         if (meta.type == "anime" || AnimeDetect.isAnime(meta)) {
             trackers.anilist?.takeIf { it.accessToken != null }?.let { auth ->
-                HeroTrackerControl("AniList", asMenu, listOf(meta.id, auth, profile, version), HeroTrackerActions.anilistStatuses,
+                HeroTrackerControl("AniList", asMenu, listOf(meta.id, auth, profile, version), refresh, HeroTrackerActions.anilistStatuses,
                     load = { val id = HeroTrackerActions.anilistId(meta.id) ?: error("AniList identity unavailable."); id to HeroTrackerActions.anilistState(auth, id) },
                     write = { id, state, status ->
                         if (status == null) HeroTrackerActions.removeAnilist(auth, state.entryId ?: error("AniList did not confirm removal."), ::guard)
@@ -195,7 +208,7 @@ internal fun HeroTrackerControls(repository: Repository, meta: Meta, version: In
                     }, onUpdated = onUpdated)
             }
             trackers.mal?.takeIf { it.accessToken != null }?.let { auth ->
-                HeroTrackerControl("MyAnimeList", asMenu, listOf(meta.id, auth, profile, version), MalLibrary.statuses,
+                HeroTrackerControl("MyAnimeList", asMenu, listOf(meta.id, auth, profile, version), refresh, MalLibrary.statuses,
                     load = { val id = Mal.malId(meta.id) ?: error("MyAnimeList identity unavailable."); id to repository.withMal { HeroTrackerActions.malState(it, id) } },
                     write = { id, _, status ->
                         if (status == null) repository.withMal { HeroTrackerActions.removeMal(it, id, ::guard) }
@@ -205,7 +218,7 @@ internal fun HeroTrackerControls(repository: Repository, meta: Meta, version: In
         }
         trackers.simkl?.takeIf { it.accessToken != null }?.let { auth ->
             val statuses = HeroTrackerActions.simklStatuses.filter { meta.type != "movie" || it.first in setOf("plantowatch", "completed", "dropped") }
-            HeroTrackerControl("Simkl", asMenu, listOf(meta.id, auth, profile, version), statuses,
+            HeroTrackerControl("Simkl", asMenu, listOf(meta.id, auth, profile, version), refresh, statuses,
                 load = { 0 to repository.withSimkl { HeroTrackerActions.simklState(it, meta) } },
                 write = { _, state, status ->
                     if (status == null) check(!state.watched) { "Unchanged: Simkl removal also deletes watched history. Manage this title in Simkl." }
@@ -215,7 +228,7 @@ internal fun HeroTrackerControls(repository: Repository, meta: Meta, version: In
         pmdb?.let { session ->
             var target by remember(meta.id, session) { mutableStateOf<PmdbTarget?>(null) }
             var listName by remember(meta.id, session, listId) { mutableStateOf("Watchlist") }
-            HeroTrackerControl("PMDB", asMenu, listOf(meta.id, session, profile, listId, version), emptyList(),
+            HeroTrackerControl("PMDB", asMenu, listOf(meta.id, session, profile, listId, version), refresh, emptyList(),
                 load = {
                     val t = HeroTrackerActions.pmdbTarget(session, meta) ?: error("No verified PublicMetaDB identity is available for this title.")
                     target = t
@@ -229,16 +242,16 @@ internal fun HeroTrackerControls(repository: Repository, meta: Meta, version: In
         val traktImdb = meta.id.substringBefore(':').takeIf { it.startsWith("tt") }
         if (traktImdb != null) trackers.trakt?.takeIf { it.accessToken != null }?.let { auth ->
             val type = if (meta.type == "movie") "movie" else "series"
-            HeroTrackerControl("Trakt", asMenu, listOf(meta.id, auth, profile, version), emptyList(),
+            HeroTrackerControl("Trakt", asMenu, listOf(meta.id, auth, profile, version), refresh, emptyList(),
                 load = { 0 to HeroTrackerState(if (repository.withTrakt { Trakt.inWatchlist(it, traktImdb, type) }) "listed" else null) },
                 label = { state -> I18n.tr(if (state.status == null) "Add to Trakt watchlist" else "Remove from Trakt watchlist") },
                 write = { _, state, _ -> guard(); repository.withTrakt { Trakt.setWatchlist(it, traktImdb, type, state.status == null) } }, onUpdated = onUpdated)
         }
         if (asMenu && meta.type == "movie" && HeroTrackerActions.ids(meta.id)?.containsKey("imdb") == true) {
-            trackers.trakt?.takeIf { it.accessToken != null }?.let { auth ->
+            trackers.trakt?.takeIf { it.accessToken != null }?.let {
                 HeroMenuItem("Mark watched on Trakt", logo = R.drawable.logo_trakt) {
                     coroutine.launch {
-                        try { guard(); repository.withTrakt { Trakt.history(it, meta.id, meta.type, true) }; onUpdated() }
+                        try { guard(); repository.withTrakt { Trakt.markWatched(it, meta.id, meta.type) }; onUpdated() }
                         catch (e: CancellationException) { throw e }
                         catch (_: Exception) { Toast.makeText(context, I18n.tr("The action could not be completed."), Toast.LENGTH_LONG).show() }
                     }
@@ -252,25 +265,29 @@ internal fun HeroTrackerControls(repository: Repository, meta: Meta, version: In
 
 @Composable
 private fun HeroTrackerControl(
-    provider: String, asMenu: Boolean, keys: List<Any?>, statuses: List<Pair<String, String>>,
+    provider: String, asMenu: Boolean, keys: List<Any?>, refresh: Pair<Int, Int>, statuses: List<Pair<String, String>>,
     load: suspend () -> Pair<Int, HeroTrackerState>,
     label: ((HeroTrackerState) -> String)? = null,
     write: suspend (Int, HeroTrackerState, String?) -> Unit, onUpdated: () -> Unit,
 ) {
     var state by remember(keys) { mutableStateOf<Pair<Int, HeroTrackerState>?>(null) }
+    var loadedRefresh by remember(keys) { mutableStateOf<Pair<Int, Int>?>(null) }
     var error by remember(keys) { mutableStateOf<String?>(null) }
     var open by remember(keys) { mutableStateOf(false) }
     var busy by remember(keys) { mutableStateOf(false) }
     val coroutine = rememberCoroutineScope()
     val context = LocalContext.current
-    LaunchedEffect(keys) {
-        try { state = load() }
-        catch (e: CancellationException) { throw e }
+    LaunchedEffect(keys, refresh) {
+        try {
+            state = load()
+            loadedRefresh = refresh
+            error = null
+        } catch (e: CancellationException) { throw e }
         catch (_: Exception) { error = "The action could not be completed." }
     }
     fun run(status: String?) {
         val current = state ?: return
-        if (busy) return
+        if (busy || loadedRefresh != refresh) return
         busy = true
         coroutine.launch {
             try { write(current.first, current.second, status); open = false; onUpdated() }

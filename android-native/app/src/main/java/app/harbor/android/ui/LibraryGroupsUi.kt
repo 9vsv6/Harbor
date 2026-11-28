@@ -375,18 +375,19 @@ private fun GroupDetail(
     val keys by repository.providerKeys.collectAsState()
     val trackers by repository.trackers.collectAsState()
     val mdblistKey = keys[ProviderKey.MDBLIST]
-    val trakt = trackers.trakt?.takeIf { it.accessToken != null }
+    val traktAccount = trackers.trakt?.takeIf { it.accessToken != null }?.let { it.clientId to it.user }
+    val profile by repository.activeProfile.collectAsState()
     val states = remember(group.id) { mutableMapOf<String, ListState>() }
     group.lists.forEach { list ->
         val state = states.getOrPut(list.id) { ListState() }
         key(list.id) {
-            LaunchedEffect(list.url, refresh, mdblistKey, trakt?.accessToken) {
+            LaunchedEffect(list.url, refresh, mdblistKey, traktAccount, profile) {
                 val current = ++state.generation
                 state.loading = true
                 state.error = ""
                 state.page = ListPage(emptyList())
                 try {
-                    state.page = LibraryGroups.page(mdblistKey, trakt, list.url, refresh = refresh > 0)
+                    state.page = LibraryGroups.page(repository, mdblistKey, list.url, refresh = refresh > 0)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -405,7 +406,7 @@ private fun GroupDetail(
         state.error = ""
         scope.launch {
             try {
-                val next = LibraryGroups.page(mdblistKey, trakt, list.url, cursor)
+                val next = LibraryGroups.page(repository, mdblistKey, list.url, cursor)
                 if (current != state.generation) return@launch
                 val previous = state.page
                 val seen = previous.items.map { "${it.type}:${it.id}" }.toSet()

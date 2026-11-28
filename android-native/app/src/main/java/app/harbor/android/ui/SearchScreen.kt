@@ -204,17 +204,28 @@ internal object SearchMemory {
     fun put(query: String, metas: List<Meta>) { last = query.trim() to metas }
 }
 
-/** 0: the title starts with the search, 1: has it as a word or part, 2: anything else (an alias or a description match). */
-private fun searchRank(name: String, query: String): Int {
-    fun norm(s: String) = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replace(Regex("""\p{M}+"""), "").lowercase().replace(Regex("""[^\p{L}\p{N}]+"""), " ").trim()
-    val n = norm(name)
-    val q = norm(query)
-    return when {
-        q.isEmpty() -> 0
-        n.startsWith(q) -> 0
-        n.contains(q) -> 1
-        else -> 2
-    }
+private val searchMarks = Regex("""\p{M}+""")
+private val searchSeparators = Regex("""[^\p{L}\p{N}]+""")
+
+private fun normalizeSearchTitle(title: String) = java.text.Normalizer.normalize(title, java.text.Normalizer.Form.NFD)
+    .replace(searchMarks, "").lowercase().replace(searchSeparators, " ").trim()
+
+internal fun rankSearchResults(results: List<Meta>, query: String, topMatch: Meta? = null): List<Meta> {
+    val q = normalizeSearchTitle(query)
+    val top = topMatch?.let { match -> results.firstOrNull { it.id == match.id } ?: match }
+    val candidates = if (top == null) results else listOf(top) + results.filterNot { it.id == top.id }
+    if (q.isEmpty()) return candidates
+    return candidates.map { meta ->
+        val name = normalizeSearchTitle(meta.name)
+        val rank = when {
+            name == q -> 0
+            name.startsWith(q) -> 1
+            // Keep TMDB first within its tier, including when it matches by an alias.
+            meta === top || name.contains(q) -> 2
+            else -> 3
+        }
+        meta to rank
+    }.sortedBy { it.second }.map { it.first }
 }
 
 /**
@@ -240,13 +251,7 @@ internal suspend fun searchCatalogs(repository: Repository, q: String): List<Met
             }.awaitAll()
             .let { lists -> (0 until (lists.maxOfOrNull { it.size } ?: 0)).flatMap { i -> lists.mapNotNull { it.getOrNull(i) } } }
             .distinctBy { it.id }
-            .sortedBy { searchRank(it.name, q) }
-            .let { list ->
-                // TMDB's match leads (as the addons list it, when they have it); without one, the addons' order stands.
-                val top = tmdbTop?.await() ?: return@let list
-                val own = list.firstOrNull { it.id == top.id }
-                listOf(own ?: top) + (list - setOfNotNull(own))
-            }
+            .let { rankSearchResults(it, q, tmdbTop?.await()) }
     }
     val tmdb = repository.tmdbKey.value
     return if (tmdb != null && app.harbor.android.data.Tmdb.localizes) {

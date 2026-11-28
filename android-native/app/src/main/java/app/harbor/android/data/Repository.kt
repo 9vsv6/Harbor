@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
@@ -541,7 +542,12 @@ class Repository(private val context: Context) {
         val (action, what, progress) = step
         val label = if (what.episode != null && what.type != "movie") "Episode ${what.episode}" else "Movie"
         // A stop past 80% is a watch on Trakt and Simkl, which the player's sync indicator shows.
-        fun done(service: String) { if (action == "stop" && progress >= TrackerPolicy.TRACKER_COUNTS_PCT) syncEvents.tryEmit("$service · $label synced") }
+        fun done(service: String) {
+            if (action == "stop" && progress >= TrackerPolicy.TRACKER_COUNTS_PCT) {
+                _trackerStatusVersion.update { it + 1 }
+                syncEvents.tryEmit("$service · $label synced")
+            }
+        }
         if (trackers.trakt?.accessToken != null && TrackerPolicy.traktIds(what) != null) scope.launch {
             if (owner != keyTrackers) return@launch
             if (action != "stop") { runCatching { withTrakt { Trakt.scrobble(it, action, what, progress) } }; return@launch }
@@ -1229,17 +1235,30 @@ class Repository(private val context: Context) {
         return true
     }
 
+    private val _trackerStatusVersion = MutableStateFlow(0)
+    internal val trackerStatusVersion = _trackerStatusVersion.asStateFlow()
+
     /** "Mark watched" on a film: kept here and added to Trakt's and Simkl's history when connected. */
     fun toggleWatched(meta: Meta) {
         val on = meta.id !in _shelves.value.watched
         editShelves { s -> s.copy(watched = if (on) s.watched + meta.id else s.watched - meta.id) }
         accounts.markWatched(meta, on)
-        if (on && meta.type == "movie") refract.enqueue(meta.id, movie = true)
-        val id = meta.id.substringBefore(':').takeIf { it.startsWith("tt") } ?: Regex("^tmdb:(?:movie|tv|series):\\d+").find(meta.id)?.value ?: return
+        if (!on) {
+            _trackerStatusVersion.update { it + 1 }
+            return
+        }
+        if (meta.type == "movie") refract.enqueue(meta.id, movie = true)
+        val id = meta.id.substringBefore(':').takeIf { it.startsWith("tt") } ?: Regex("^tmdb:(?:movie|tv|series):\\d+").find(meta.id)?.value
         val trackers = _trackers.value
+        if (id == null || (trackers.trakt?.accessToken == null && trackers.simkl?.accessToken == null)) {
+            _trackerStatusVersion.update { it + 1 }
+            return
+        }
+        val owner = keyTrackers
         scope.launch {
-            if (trackers.trakt?.accessToken != null) runCatching { withTrakt { Trakt.history(it, id, meta.type, on) } }
-            if (trackers.simkl?.accessToken != null) runCatching { withSimkl { Simkl.history(it, id, meta.type, on) } }
+            if (owner == keyTrackers && trackers.trakt?.accessToken != null) runCatching { withTrakt { Trakt.markWatched(it, id, meta.type) } }
+            if (owner == keyTrackers && trackers.simkl?.accessToken != null) runCatching { withSimkl { Simkl.markWatched(it, id, meta.type) } }
+            if (owner == keyTrackers) _trackerStatusVersion.update { it + 1 }
         }
     }
 
@@ -1349,7 +1368,7 @@ class Repository(private val context: Context) {
                     else -> accounts.pmdb.value?.let { it.username ?: it.apiKey.takeLast(6) }
                 }
             },
-            trakt = { _trackers.value.trakt }, simkl = { _trackers.value.simkl }, pmdb = { accounts.pmdb.value },
+            withTrakt = { block -> withTrakt(block) }, simkl = { _trackers.value.simkl }, pmdb = { accounts.pmdb.value },
         )
     }
 
