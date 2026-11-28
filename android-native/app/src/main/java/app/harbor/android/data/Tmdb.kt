@@ -506,14 +506,14 @@ object Tmdb {
         } }.awaitAll() }
     }
 
-    private val localCache = java.util.concurrent.ConcurrentHashMap<String, Pair<String?, String?>>()
+    private val localRequests = SharedRequests<String, Pair<String?, String?>>(max = 256, ttlMs = 30 * 60_000L, cancelWhenUnused = true)
     private val localGate = kotlinx.coroutines.sync.Semaphore(6)
 
     /** A title's name and poster in your languages, if already looked up this run. */
-    fun cachedLocal(imdb: String, type: String): Pair<String?, String?>? = localCache[localKey(imdb, type)]
+    fun cachedLocal(imdb: String, type: String): Pair<String?, String?>? = localRequests.cached(localKey(imdb, type, titleLang, posterLang))
 
     /** Per language: after you change the title or poster language, cards ask again. */
-    private fun localKey(imdb: String, type: String) = "$type:$imdb|$titleLang|$posterLang"
+    private fun localKey(imdb: String, type: String, title: String?, poster: String) = "$type:$imdb|$title|$poster"
 
     /**
      * An IMDb title (a library item, an addon's catalog) in your title and poster languages, as Harbor
@@ -521,26 +521,23 @@ object Tmdb {
      * English. Null parts keep the addon's own title or poster.
      */
     suspend fun localized(key: String, imdb: String, type: String): Pair<String?, String?> {
-        val cacheKey = localKey(imdb, type)
-        localCache[cacheKey]?.let { return it }
+        val title = titleLang
+        val poster = posterLang
+        val cacheKey = localKey(imdb, type, title, poster)
         // Title language "Original title": the name it was first released under.
-        val original = titleLang == null
-        val tl = if (original) "en-US" else titleLang?.takeIf { base(it) != "en" }
-        val pl = posterLang.takeIf { posterBase != "en" }
-        if (tl == null && pl == null) return (null to null).also { localCache[cacheKey] = it }
-        val result = localGate.withPermit {
-            suspend fun find(lang: String): JsonObject? = runCatching {
-                val o = get(key, "/find/$imdb", mapOf("external_source" to "imdb_id"), lang)
-                ((if (type == "movie") o["movie_results"] else o["tv_results"]) as? JsonArray)?.firstOrNull()?.jsonObject
-            }.getOrNull()
-            val forTitle = tl?.let { find(it) }
-            val forPoster = if (pl != null && tl != null && base(pl) == base(tl)) forTitle else pl?.let { find(it) }
-            val posterId = forPoster?.get("id")?.jsonPrimitive?.intOrNull
-            (forTitle?.let { if (original) it.string("original_title") ?: it.string("original_name") else it.string("title") ?: it.string("name") }?.takeIf { it.isNotBlank() }) to
-                posterId?.let { posterIn(key, if (type == "movie") "movie" else "tv", it) }
-        }
-        localCache[cacheKey] = result
-        return result
+        val tl = if (title == null) "en-US" else title.takeIf { base(it) != "en" }
+        val pl = poster.takeIf { base(it) != "en" }
+        return localRequests.get(cacheKey) {
+            if (tl == null && pl == null) return@get null to null
+            posterEnrichmentSlots.withPermit {
+                suspend fun find(lang: String): JsonObject? = runCatching { findTitle(key, imdb, type, lang) }.getOrNull()
+                val forTitle = tl?.let { find(it) }
+                val forPoster = if (pl != null && tl != null && base(pl) == base(tl)) forTitle else pl?.let { find(it) }
+                val posterId = forPoster?.get("id")?.jsonPrimitive?.intOrNull
+                (forTitle?.let { if (title == null) it.string("original_title") ?: it.string("original_name") else it.string("title") ?: it.string("name") }?.takeIf { it.isNotBlank() }) to
+                    posterId?.let { posterIn(key, if (type == "movie") "movie" else "tv", it, base(poster)) }
+            }
+        } ?: (null to null)
     }
 
     /**
@@ -548,11 +545,11 @@ object Tmdb {
      * own. Not TMDB's language answer: with no poster in that language it gives the original's,
      * which for anime is the Japanese one.
      */
-    private suspend fun posterIn(key: String, kind: String, id: Int): String? {
-        val images = runCatching { get(key, "/$kind/$id/images", mapOf("include_image_language" to "$posterBase,en,null")) }.getOrNull() ?: return null
+    private suspend fun posterIn(key: String, kind: String, id: Int, preferred: String = posterBase): String? {
+        val images = runCatching { get(key, "/$kind/$id/images", mapOf("include_image_language" to "$preferred,en,null")) }.getOrNull() ?: return null
         val posters = (images["posters"] as? JsonArray).orEmpty().map { it.jsonObject }
         fun lang(o: JsonObject) = (o["iso_639_1"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
-        val pick = posters.firstOrNull { lang(it) == posterBase } ?: posters.firstOrNull { lang(it) == "en" } ?: posters.firstOrNull { lang(it) == null }
+        val pick = posters.firstOrNull { lang(it) == preferred } ?: posters.firstOrNull { lang(it) == "en" } ?: posters.firstOrNull { lang(it) == null }
         return pick?.string("file_path")?.let { "$IMAGES/w342$it" }
     }
 
@@ -568,6 +565,33 @@ object Tmdb {
 
     fun cachedDetails(imdbId: String, type: String): TmdbDetails? = synchronized(detailsCache) { detailsCache[detailsKey(imdbId, type)] }
 
+    private val titleNames = SharedRequests<String, String>(max = 128, ttlMs = 30 * 60_000L, cancelWhenUnused = true)
+
+    fun cachedTitleName(imdb: String, type: String): String? =
+        cachedDetails(imdb, type)?.title?.takeIf { it.isNotBlank() } ?: titleNames.cached(detailsKey(imdb, type))
+
+    /** Continue Watching uses the same translations as Detail without fetching its cast and rails. */
+    suspend fun titleName(key: String, imdb: String, type: String): String? {
+        cachedTitleName(imdb, type)?.let { return it }
+        val cacheKey = detailsKey(imdb, type)
+        val title = titleLang
+        val requestLanguage = language
+        return titleNames.get(cacheKey) {
+            posterEnrichmentSlots.withPermit {
+                val id = findTitle(key, imdb, type, requestLanguage)?.get("id")?.jsonPrimitive?.intOrNull
+                    ?: return@withPermit null
+                val kind = if (type == "movie") "movie" else "tv"
+                val data = get(key, "/$kind/$id", mapOf("append_to_response" to "translations"), requestLanguage)
+                titleIn(data, title, requestLanguage)
+            }
+        }
+    }
+
+    private suspend fun findTitle(key: String, imdb: String, type: String, lang: String = language): JsonObject? {
+        val found = get(key, "/find/$imdb", mapOf("external_source" to "imdb_id"), lang)
+        return found[if (type == "movie") "movie_results" else "tv_results"].arrayOrNull?.firstOrNull().objectOrNull
+    }
+
     /** Everything Harbor's detail page shows from TMDB, for an IMDb title. */
     suspend fun details(key: String, imdbId: String, type: String): TmdbDetails? {
         cachedDetails(imdbId, type)?.let { return it }
@@ -578,13 +602,8 @@ object Tmdb {
     }
 
     private suspend fun fetchDetails(key: String, imdbId: String, type: String): TmdbDetails? {
-        val found = get(key, "/find/$imdbId", mapOf("external_source" to "imdb_id"))
-        val (kind, result) = if (type == "movie") {
-            "movie" to (found["movie_results"] as? JsonArray)?.firstOrNull()
-        } else {
-            "tv" to (found["tv_results"] as? JsonArray)?.firstOrNull()
-        }
-        val id = result.objectOrNull?.get("id")?.jsonPrimitive?.intOrNull ?: return null
+        val kind = if (type == "movie") "movie" else "tv"
+        val id = findTitle(key, imdbId, type)?.get("id")?.jsonPrimitive?.intOrNull ?: return null
         val lang = posterBase
         val d = get(
             key,
@@ -745,18 +764,18 @@ object Tmdb {
     }
 
     /** The title in the title language, from TMDB's translations; the release title for "Original". */
-    private fun titleIn(d: JsonObject): String? {
-        val original = d.string("original_title") ?: d.string("original_name")
-        val main = d.string("title") ?: d.string("name")
-        val lang = titleLang ?: return original ?: main
-        if (base(lang) == base(language)) return main ?: original
+    private fun titleIn(d: JsonObject, title: String? = titleLang, requestLanguage: String = language): String? {
+        val original = (d.string("original_title") ?: d.string("original_name"))?.takeIf { it.isNotBlank() }
+        val main = (d.string("title") ?: d.string("name"))?.takeIf { it.isNotBlank() }
+        val lang = title ?: return original ?: main
+        if (base(lang) == base(requestLanguage)) return main ?: original
         val country = lang.substringAfter('-', "").uppercase()
         val translations = (d["translations"].objectOrNull?.get("translations") as? JsonArray).orEmpty().map { it.jsonObject }
             .filter { it.string("iso_639_1") == base(lang) }
         val pick = translations.firstOrNull { country.isNotEmpty() && it.string("iso_3166_1") == country } ?: translations.firstOrNull()
         val translated = pick?.get("data").objectOrNull?.let { it.string("title") ?: it.string("name") }?.takeIf { it.isNotBlank() }
         // TMDB leaves a translation's title empty when it's the same as the original.
-        return translated ?: if (base(lang) == d.string("original_language")) original else main ?: original
+        return translated ?: if (base(lang) == d.string("original_language")) original ?: main else main ?: original
     }
 
     /** A backdrop in the poster language when it differs from the description language. */

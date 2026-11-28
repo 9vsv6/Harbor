@@ -11,6 +11,20 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 
+/** Tries providers in precedence order, giving each only its share of the total wait. */
+internal suspend fun <A, M : Any> firstMetadata(
+    addons: List<A>,
+    perAddonMs: Long,
+    overallMs: Long,
+    load: suspend (A) -> M?,
+): M? = withTimeoutOrNull(overallMs) {
+    for (addon in addons) {
+        val meta = withTimeoutOrNull(perAddonMs) { load(addon) }
+        if (meta != null) return@withTimeoutOrNull meta
+    }
+    null
+}
+
 /** Talks the Stremio addon protocol to any installed addon. */
 object AddonClient {
     /** Used before sign-in, and kept as the metadata source if an account has none. */
@@ -97,22 +111,24 @@ object AddonClient {
      * it and the page shown again on the way back ask for the same (often large) entry within moments
      * of each other, and one request now answers them all. Few are kept, as a long series' entry is big.
      */
-    private val metaRequests = SharedRequests<String, Meta>(max = 8, ttlMs = 2 * 60_000L)
+    private const val META_ADDON_TIMEOUT_MS = 2_000L
+    private const val META_TIMEOUT_MS = 7_000L
+    private val metaRequests = SharedRequests<String, Meta>(max = 8, ttlMs = 2 * 60_000L, cancelWhenUnused = true)
 
     /** Full metadata from the first addon that has it. */
-    suspend fun meta(addons: List<Addon>, type: String, id: String): Meta? {
-        for (addon in addons.filter { it.manifest.supports("meta", type, id) }) {
-            val url = path(addon, "meta", type, id)
-            val meta = metaRequests.get(url) {
+    suspend fun meta(addons: List<Addon>, type: String, id: String): Meta? = firstMetadata(
+        addons.filter { it.manifest.supports("meta", type, id) }, META_ADDON_TIMEOUT_MS, META_TIMEOUT_MS,
+    ) { addon ->
+        val url = path(addon, "meta", type, id)
+        metaRequests.get(url) {
+            withTimeoutOrNull(META_ADDON_TIMEOUT_MS) {
                 val body = fetch(url)
                 withContext(Net.parseDispatcher) {
                     // Episode lists key on the id: an addon that repeats one would crash the title page.
                     body["meta"]?.let { Net.json.decodeFromJsonElement(Meta.serializer(), it) }?.let { m -> m.copy(videos = m.videos?.distinctBy { v -> v.id }) }
                 }
             }
-            if (meta != null) return meta
         }
-        return null
     }
 
     data class AddonStreams(val addon: Addon, val streams: List<Stream>, val error: String? = null)

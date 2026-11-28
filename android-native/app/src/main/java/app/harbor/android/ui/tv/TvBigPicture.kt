@@ -671,6 +671,7 @@ private fun CwTile(item: CwItem, focus: FocusRequester?, onFocused: () -> Unit, 
     }
     // The card's art: the title's backdrop once the details know it.
     val artwork = app.harbor.android.ui.rememberContinueWatchingArtwork(item.meta)
+    val title = app.harbor.android.ui.rememberContinueWatchingTitle(item.meta)
     val service = app.harbor.android.ui.rememberServiceArtwork(artwork.meta, landscape = true)
     var serviceFailed by remember(service) { mutableStateOf(false) }
     val art = if (serviceFailed) artwork.image else service ?: artwork.image
@@ -686,12 +687,12 @@ private fun CwTile(item: CwItem, focus: FocusRequester?, onFocused: () -> Unit, 
             if (logo != null && !badLogo) {
                 val tone = app.harbor.android.ui.rememberToneLogo(logo)
                 AsyncImage(
-                    tone.request, item.meta.name, contentScale = ContentScale.Fit, alignment = Alignment.BottomStart,
+                    tone.request, title, contentScale = ContentScale.Fit, alignment = Alignment.BottomStart,
                     colorFilter = tone.filter, onSuccess = tone.onSuccess, onError = { badLogo = true },
                     modifier = Modifier.heightIn(max = u(24f)).fillMaxWidth(0.76f),
                 )
             } else {
-                Text(item.meta.name, color = HarborColors.Ink, fontSize = s(11.5f), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(title, color = HarborColors.Ink, fontSize = s(11.5f), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Row(
                 Modifier.clip(RoundedCornerShape(u(4f))).background(Color(0xB30E0F11)).padding(horizontal = u(6f), vertical = u(2.5f)),

@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.harbor.android.data.Addon
 import app.harbor.android.data.AddonClient
+import app.harbor.android.data.AppSettings
 import app.harbor.android.data.CatalogDef
 import app.harbor.android.data.CwItem
 import app.harbor.android.data.Meta
@@ -128,10 +129,21 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
     }
 
     val context = androidx.compose.ui.platform.LocalContext.current
-    val cacheKey = HomeCache.key(view, tmdbKey != null, homeLanguages, textLanguages)
-    // Last launch's rows show at once; fresh ones replace them when they're ready.
-    // Composition only takes what is in memory (the launch warm-up has usually read it); a row set
-    // still on disk is read off the main thread first thing in the effect below.
+    val trackers by repository.trackers.collectAsState()
+    val settings = HarborDisplay.settings
+    val cacheKey = HomeCache.key(view, tmdbKey != null, settings)
+    val trackerKey = TrackerRows.key(view, settings, trackers)
+    val trackerFile = HomeCache.trackerFile(trackerKey)
+    val activeCacheKeys = remember(tmdbKey != null, settings, trackers) {
+        BrowseView.entries.flatMap {
+            listOf(
+                HomeCache.key(it, tmdbKey != null, settings),
+                HomeCache.trackerFile(TrackerRows.key(it, settings, trackers)),
+            )
+        }.toSet()
+    }
+    LaunchedEffect(activeCacheKeys) { HomeCache.prune(context, activeCacheKeys) }
+    // Warm only the row sets in use. If this is a cold start, read them before fetching fresh rows.
     if (rows[view] == null) HomeCache.peek(cacheKey)?.let { rows[view] = it }
     // Fresh rows are fetched at most every 15 minutes per row set, not on every return to Home.
     val refreshKey = "$cacheKey|${addons.joinToString(",") { it.manifest.id }}"
@@ -183,8 +195,8 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
         }
         fresh?.takeIf { it.isNotEmpty() }?.let {
             rows[view] = it
-            HomeRefresh.mark(refreshKey)
             HomeCache.write(context, cacheKey, it)
+            HomeRefresh.mark(refreshKey)
         }
         // Nothing loaded and nothing saved (offline on a first launch): say so instead of a spinner
         // that never ends. The rows load again when the connection comes back and the addons reload.
@@ -195,9 +207,6 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
     }
 
     // Letterboxd, Simkl and MyAnimeList rows, loaded beside the catalogs.
-    val trackers by repository.trackers.collectAsState()
-    val trackerKey = TrackerRows.key(view, HarborDisplay.settings, trackers)
-    val trackerFile = "trackers-${trackerKey.hashCode()}"
     var trackerRows by remember(trackerKey) { mutableStateOf(TrackerRows.cached(trackerKey) ?: HomeCache.peek(trackerFile).orEmpty()) }
     LaunchedEffect(trackerKey) {
         if (TrackerRows.cached(trackerKey) != null) return@LaunchedEffect
@@ -698,49 +707,90 @@ private suspend fun cinemetaRows(metaAddons: List<Addon>): List<CatalogRow> = co
  */
 object HomeRefresh {
     private const val TTL_MS = 15 * 60_000L
-    private val fetchedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val fetchedAt = object : LinkedHashMap<String, Long>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Long>?) = size > 16
+    }
 
-    fun isFresh(key: String): Boolean = fetchedAt[key]?.let { android.os.SystemClock.elapsedRealtime() - it < TTL_MS } ?: false
+    fun isFresh(key: String): Boolean = synchronized(fetchedAt) {
+        fetchedAt[key]?.let { android.os.SystemClock.elapsedRealtime() - it < TTL_MS } ?: false
+    }
 
     fun mark(key: String) {
-        fetchedAt[key] = android.os.SystemClock.elapsedRealtime()
+        synchronized(fetchedAt) { fetchedAt[key] = android.os.SystemClock.elapsedRealtime() }
     }
 }
 
 /** Home rows as last loaded, kept on disk so the next launch shows them straight away. */
 object HomeCache {
-    private val memory = java.util.concurrent.ConcurrentHashMap<String, List<CatalogRow>>()
+    private const val MAX_ROW_SETS = 8
+    private const val RETAIN_MS = 30 * 24 * 60 * 60_000L
+    private val memory = object : LinkedHashMap<String, List<CatalogRow>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<CatalogRow>>?) = size > MAX_ROW_SETS
+    }
     private val serializer = kotlinx.serialization.builtins.ListSerializer(CatalogRow.serializer())
-
-    /** One reader per row set: Home asking while the warm-up thread is reading it waits for that read. */
-    private val locks = java.util.concurrent.ConcurrentHashMap<String, Any>()
-
-    /** Reads every saved row set ahead of time, off the main thread, so Home only finds them in memory. */
-    fun preload(context: android.content.Context) {
-        java.io.File(context.filesDir, "home-rows").listFiles()?.forEach { f -> readFile(f.name.removeSuffix(".json"), f) }
-    }
-
-    private fun readFile(key: String, f: java.io.File): List<CatalogRow>? = memory[key] ?: synchronized(locks.getOrPut(key) { Any() }) {
-        memory[key] ?: runCatching { app.harbor.android.data.Net.json.decodeFromString(serializer, f.readText()) }.getOrNull()
-            ?.takeIf { it.isNotEmpty() }?.let { memory.putIfAbsent(key, it) ?: it }
-    }
+    private val diskLock = Any()
+    private var lastPrunedFor: Set<String>? = null
 
     /** What is already in memory, for composition (which must not read files). */
-    fun peek(key: String): List<CatalogRow>? = memory[key]
+    fun peek(key: String): List<CatalogRow>? = synchronized(memory) { memory[key] }
 
-    /** The saved row set, read from disk off the main thread when it isn't in memory yet. */
-    suspend fun load(context: android.content.Context, key: String): List<CatalogRow>? = memory[key]
-        ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { readFile(key, file(context, key)) }
+    /** Read just the requested row set off the main thread, ahead of its refresh. */
+    suspend fun load(context: android.content.Context, key: String): List<CatalogRow>? = peek(key)
+        ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            synchronized(diskLock) {
+                peek(key) ?: runCatching {
+                    val bytes = atomicFile(context, key).readFully()
+                    app.harbor.android.data.Net.json.decodeFromString(serializer, bytes.toString(Charsets.UTF_8))
+                }.getOrNull()?.takeIf { it.isNotEmpty() }?.also { rows -> synchronized(memory) { memory[key] = rows } }
+            }
+        }
 
-    fun key(view: BrowseView, tmdb: Boolean, languages: List<String>, language: String?) =
-        "${view.name}-${if (tmdb) "tmdb" else "free"}-${(languages.joinToString(",") + "|" + language.orEmpty()).hashCode()}"
+    fun key(view: BrowseView, tmdb: Boolean, settings: AppSettings): String {
+        val language = "${settings.metadataLanguage}|${settings.titleLanguage}|${settings.imageLanguage}|${settings.translateTitles}|${settings.translateOverviews}"
+        val variant = (settings.homeLanguages.joinToString(",") + "|" + language).hashCode()
+        return "${view.name}-${if (tmdb) "tmdb" else "free"}-$variant"
+    }
 
-    private fun file(context: android.content.Context, key: String) = java.io.File(java.io.File(context.filesDir, "home-rows").apply { mkdirs() }, "$key.json")
+    fun trackerFile(key: String) = "trackers-${key.hashCode()}"
+
+    private fun directory(context: android.content.Context) = java.io.File(context.filesDir, "home-rows")
+
+    private fun atomicFile(context: android.content.Context, key: String) =
+        android.util.AtomicFile(java.io.File(directory(context), "$key.json"))
+
+    suspend fun prune(context: android.content.Context, active: Set<String>) =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            synchronized(diskLock) {
+                if (lastPrunedFor == active) return@synchronized
+                val cutoff = System.currentTimeMillis() - RETAIN_MS
+                directory(context).listFiles()?.forEach { file ->
+                    if (!file.isFile || file.extension != "json" || file.nameWithoutExtension in active ||
+                        file.lastModified() !in 1 until cutoff
+                    ) return@forEach
+                    android.util.AtomicFile(file).delete()
+                    synchronized(memory) { memory.remove(file.nameWithoutExtension) }
+                }
+                lastPrunedFor = active
+            }
+        }
 
     suspend fun write(context: android.content.Context, key: String, rows: List<CatalogRow>) {
-        memory[key] = rows
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            runCatching { file(context, key).writeText(app.harbor.android.data.Net.json.encodeToString(serializer, rows)) }
+            synchronized(diskLock) {
+                synchronized(memory) { memory[key] = rows }
+                runCatching {
+                    val bytes = app.harbor.android.data.Net.json.encodeToString(serializer, rows).toByteArray()
+                    val file = atomicFile(context, key)
+                    val stream = file.startWrite()
+                    try {
+                        stream.write(bytes)
+                        file.finishWrite(stream)
+                    } catch (e: java.io.IOException) {
+                        file.failWrite(stream)
+                        throw e
+                    }
+                }
+            }
         }
     }
 }

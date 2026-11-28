@@ -302,9 +302,10 @@ fun DetailScreen(
         val current = meta
         // Built once per change of what they're made from: new copies on every recomposition of this
         // screen (the bar below appearing as the page scrolls, say) made the whole page recompose.
-        val shownMeta = remember(current, art, harborImdb, scores, cinemetaImdb) {
+        val shownMeta = remember(current, details?.title, art, harborImdb, scores, cinemetaImdb) {
             current?.let { c ->
                 c.copy(
+                    name = details?.title?.takeIf { it.isNotBlank() } ?: c.name,
                     logo = c.logo ?: art?.logo,
                     background = c.background ?: art?.backdrop,
                     imdbRating = harborImdb ?: scores.firstOrNull { it.source == "IMDb" }?.value?.let(::validImdbRating) ?: cinemetaImdb
@@ -793,7 +794,7 @@ private fun Hero(
                         modifier = Modifier.heightIn(max = if (wide) 120.dp else 92.dp).widthIn(max = if (wide) 520.dp else 300.dp),
                     )
                 } else HeroTitle(meta.name, wide)
-            } else HeroTitle(details?.title ?: meta.name, wide)
+            } else HeroTitle(meta.name, wide)
 
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 meta.year?.let { Fact(it) }
