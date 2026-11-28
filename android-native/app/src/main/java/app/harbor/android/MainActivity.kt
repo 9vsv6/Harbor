@@ -1,5 +1,6 @@
 package app.harbor.android
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -610,8 +611,8 @@ private fun HarborRoot(repository: Repository) {
 }
 
 /**
- * The phone's tab bar: Home, Movies, Shows, Anime and Discover, each with its name, the open one in
- * Harbor's accent. Search and your picture live in the top bar.
+ * The phone's tab bar, a floating pill: Home, Discover, Movies, Shows and Anime as icons, the open one
+ * a white capsule with its name. Search and your picture live in the top bar.
  */
 @Composable
 private fun TabBar(route: String?, view: BrowseView, onSelect: (app.harbor.android.ui.PhoneSection) -> Unit) {
@@ -624,28 +625,37 @@ private fun TabBar(route: String?, view: BrowseView, onSelect: (app.harbor.andro
         view == BrowseView.Anime -> app.harbor.android.ui.PhoneSection.Anime
         else -> app.harbor.android.ui.PhoneSection.Home
     }
-    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().background(HarborColors.Canvas)) {
-    Box(Modifier.fillMaxWidth().height(1.dp).background(HarborColors.EdgeSoft))
-    Row(
-        Modifier.fillMaxWidth().navigationBarsPadding().height(62.dp).padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        sections.forEach { section ->
-            val on = section == current
-            val tint = if (on) HarborColors.Accent else HarborColors.InkSubtle
-            androidx.compose.foundation.layout.Column(
-                Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(12.dp)).clickable { onSelect(section) },
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Icon(androidx.compose.ui.res.painterResource(section.glyph), null, tint = tint, modifier = Modifier.size(23.dp))
-                app.harbor.android.i18n.Text(
-                    section.label, color = tint, fontSize = 11.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
-                    maxLines = 1, modifier = Modifier.padding(top = 3.dp),
-                )
+    // A floating pill (the user's pick): the open tab is a white capsule with its name; the others are icons.
+    Box(Modifier.fillMaxWidth().background(HarborColors.Canvas).navigationBarsPadding().padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 10.dp)) {
+        Row(
+            Modifier.fillMaxWidth().height(58.dp).clip(RoundedCornerShape(50))
+                .background(HarborColors.Elevated)
+                .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(50))
+                .padding(horizontal = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            sections.forEach { section ->
+                val on = section == current
+                Row(
+                    Modifier.height(44.dp).clip(RoundedCornerShape(50))
+                        .background(if (on) HarborColors.Ink else Color.Transparent)
+                        .clickable(onClickLabel = app.harbor.android.i18n.I18n.tr(section.label)) { onSelect(section) }
+                        .animateContentSize()
+                        .padding(horizontal = if (on) 16.dp else 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    Icon(
+                        androidx.compose.ui.res.painterResource(section.glyph),
+                        if (on) null else app.harbor.android.i18n.I18n.tr(section.label),
+                        tint = if (on) HarborColors.Canvas else HarborColors.InkSubtle,
+                        modifier = Modifier.size(21.dp),
+                    )
+                    if (on) app.harbor.android.i18n.Text(section.label, color = HarborColors.Canvas, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                }
             }
         }
-    }
     }
 }
 
