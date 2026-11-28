@@ -47,6 +47,10 @@ import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.CastSession
 import com.google.android.gms.cast.framework.SessionManagerListener
 import com.google.android.gms.cast.framework.media.RemoteMediaClient
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.combine
@@ -66,6 +70,12 @@ import java.util.Locale
 class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     private lateinit var engine: Engine
     private lateinit var engineSetup: EngineSetup
+    private val streamTypes = StreamTypeCache()
+    private var mpvFiles: MpvEngine.Files? = null
+    private var playbackJob: Job? = null
+    private var mpvSwitchJob: Job? = null
+    private var openingResume: Deferred<(() -> Long?)?>? = null
+    private var preparingSource = false
     /** Seek-bar previews for the playing video (Seekr, else frames from the video). */
     private val previews by lazy { SeekPreview(lifecycleScope) }
     private var seekrAskedFor = ""
@@ -121,6 +131,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     private var onlineUrl: String? = null
     private var offlineRecovery = false
     private var castContext: CastContext? = null
+    private var pendingCastSession: CastSession? = null
     private var remotePositionMs = 0L
     private var anime4kJob: Job? = null
     /** Anime4K picked in this player: applies even to live action with "Anime only" on. */
@@ -147,6 +158,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        openingResume = requestResume(intent)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         // Newer Android (16+) sends Back here rather than as a key: it closes a menu, then (on a TV)
         // the controls, before it leaves, as dispatchKeyEvent does on older versions.
@@ -182,8 +194,27 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             settings = settings,
         )
         engineSetup = setup
-        // TVs start on Media3 (the TV's own hardware decoders); mpv takes over only for what Media3 can't play.
-        engine = (if (PlayerEngineChoice.startsOnMpv(settings.engine, state.tv, shaders = false)) MpvEngine.create(this, setup) else null) ?: ExoEngine(this, setup)
+        lifecycleScope.launch {
+            // TVs start on Media3 (the TV's own hardware decoders); mpv takes over only for what Media3 can't play.
+            val mpv = if (PlayerEngineChoice.startsOnMpv(settings.engine, state.tv, shaders = false)) createMpv() else null
+            if (isFinishing || isDestroyed) {
+                mpv?.release()
+                return@launch
+            }
+            engine = mpv ?: createMedia3()
+            setUpPlayer()
+        }
+    }
+
+    private suspend fun createMpv(setup: EngineSetup = engineSetup): MpvEngine? {
+        val files = mpvFiles ?: MpvEngine.prepareFiles(applicationContext)?.also { mpvFiles = it } ?: return null
+        if (isFinishing || isDestroyed) return null
+        return MpvEngine.create(this, setup, files)
+    }
+
+    private fun createMedia3(setup: EngineSetup = engineSetup) = ExoEngine(this, setup, streamTypes)
+
+    private fun setUpPlayer() {
         engine.listener = this
         state.engineName = engine.name
         androidx.core.content.ContextCompat.registerReceiver(this, noisy, android.content.IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
@@ -208,7 +239,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
 
         engine.setSpeed(prefs.speed)
         state.speed = prefs.speed
-        state.fit = Fit.entries.firstOrNull { it.name == settings.defaultFit } ?: Fit.Fit
+        state.fit = Fit.entries.firstOrNull { it.name == engineSetup.settings.defaultFit } ?: Fit.Fit
         engine.setFit(state.fit)
         // mpv draws subtitles itself: keep its style in step with the settings and the controls.
         lifecycleScope.launch {
@@ -223,13 +254,30 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         // Picked something else while this player was in picture-in-picture.
-        saveResume()
+        if (::engine.isInitialized) saveResume()
         setIntent(intent)
-        start(intent)
+        openingResume?.cancel()
+        openingResume = requestResume(intent)
+        if (::engine.isInitialized) start(intent)
     }
+
+    private fun requestResume(intent: Intent): Deferred<(() -> Long?)?>? {
+        if (intent.getStringExtra(EXTRA_URL) == null || !repository.settings.value.resumePlayback) return null
+        val titleId = intent.getStringExtra(EXTRA_META).orEmpty()
+        return requestResume(intent.getStringExtra(EXTRA_VIDEO) ?: titleId, titleId)
+    }
+
+    private fun requestResume(videoId: String, titleId: String) =
+        lifecycleScope.async(start = CoroutineStart.UNDISPATCHED) { repository.stremioResumeLookup(videoId, titleId) }
 
     private fun start(intent: Intent) {
         if (intent.getStringExtra(EXTRA_URL) == null) return finish()
+        playbackJob?.cancel()
+        mpvSwitchJob?.cancel()
+        playbackAttempt++
+        preparingSource = false
+        pendingCastSession = null
+        (engine as? ExoEngine)?.cancelSourcePreparation()
         val request = ++titleRequest
         titleJob?.cancel()
         waitingForTitle = false
@@ -288,7 +336,9 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         anime4kChosenHere = false
         meta = knownMeta
         updateAnime4KButton()
-        begin(videoId, url)
+        val resumeRequest = openingResume
+        openingResume = null
+        begin(videoId, url, resumeRequest = resumeRequest)
         val expectedMeta = metaId
         val expectedType = type
         val request = titleRequest
@@ -320,7 +370,17 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     }
 
     /** Starts `videoId` from `url`, resuming where this device or Stremio left off. */
-    private fun begin(videoId: String, url: String, startAt: Long? = null, keepEngine: Boolean = false, preferLocal: Boolean = true) {
+    private fun begin(
+        videoId: String,
+        url: String,
+        startAt: Long? = null,
+        keepEngine: Boolean = false,
+        preferLocal: Boolean = true,
+        resumeRequest: Deferred<(() -> Long?)?>? = null,
+    ) {
+        playbackJob?.cancel()
+        mpvSwitchJob?.cancel()
+        (engine as? ExoEngine)?.cancelSourcePreparation()
         clearAppliedAutoSync()
         cancelAutoSync()
         lastSyncFailed = false
@@ -332,36 +392,82 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         playbackAttempt++
         val attempt = playbackAttempt
         val openingMeta = metaId
-        val localResume = startAt ?: if (state.settings.resumePlayback) repository.resumeFor(videoId, metaId) else 0L
-        // Start the cloud request while the engine and render surface prepare. Load only once.
-        val remoteResume = if (startAt == null && state.settings.resumePlayback) lifecycleScope.async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
-            // A slow Stremio answer mustn't hold the video back: wait briefly, then start without it.
-            withTimeoutOrNull(if (localResume > 0) 500L else 1_500L) { repository.newerStremioResume(videoId, openingMeta) }
-        } else null
+        val resumeEnabled = startAt == null && state.settings.resumePlayback
+        val localResume = startAt ?: if (resumeEnabled) repository.resumeFor(videoId, openingMeta) else 0L
+        val cloud = if (resumeEnabled) resumeRequest ?: requestResume(videoId, openingMeta) else null
+        if (!resumeEnabled) resumeRequest?.cancel()
         fallbackPending = false
         anime4kJob?.cancel()
         state.videoId = videoId
-        if (!keepEngine) {
-            triedMpv = false
-            triedMedia3 = false
-            val settings = state.settings
-            val audioChanged = engineSetup.settings.audioPassthrough != settings.audioPassthrough ||
-                engineSetup.settings.audioPassthroughFormats != settings.audioPassthroughFormats
-            engineSetup = engineSetup.copy(settings = settings)
-            // A fallback belongs to one source; Automatic tries native decoding anew for each file.
-            if (settings.engine == "auto") {
-                if (PlayerEngineChoice.startsOnMpv("auto", state.tv, needsShaders(), isAnime(videoId))) {
-                    if (engine !is MpvEngine || audioChanged) replaceEngine(MpvEngine.create(this, engineSetup) ?: ExoEngine(this, engineSetup))
-                    triedMpv = true
-                } else if (engine is MpvEngine || audioChanged) replaceEngine(ExoEngine(this, engineSetup))
-            } else if (state.tv && engine is MpvEngine) replaceEngine(ExoEngine(this, engineSetup))
-            else if (audioChanged) {
-                val next = if (engine is MpvEngine) MpvEngine.create(this, engineSetup) else null
-                replaceEngine(next ?: ExoEngine(this, engineSetup))
+        state.buffering = true
+        state.error = null
+        preparingSource = true
+        val job = lifecycleScope.launch(start = CoroutineStart.LAZY) {
+            val remote = cloud?.let { request ->
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    // Keep the existing wait budget while the engine and source are being prepared.
+                    try {
+                        withTimeoutOrNull(if (localResume > 0) 500L else 1_500L) { request.await() }
+                    } finally {
+                        request.cancel()
+                    }
+                }
             }
+            val local = if (preferLocal && state.settings.preferOfflineDownloads) async(Dispatchers.IO) {
+                app.harbor.android.data.Downloads.local(applicationContext, videoId)
+            } else null
+            if (!keepEngine) preparePlaybackEngine(videoId)
+            val openingUrl = local?.await()?.let { android.net.Uri.fromFile(it).toString() } ?: url
+            if (isFinishing || isDestroyed) return@launch
+            preparingSource = false
+            openSource(videoId, url, openingUrl, startAt, localResume, remote, sameVideo, attempt, openingMeta)
         }
-        val local = if (preferLocal && state.settings.preferOfflineDownloads) app.harbor.android.data.Downloads.local(this, videoId) else null
-        state.currentUrl = local?.let { android.net.Uri.fromFile(it).toString() } ?: url
+        job.invokeOnCompletion { cloud?.cancel() }
+        playbackJob = job
+        job.start()
+    }
+
+    private suspend fun preparePlaybackEngine(videoId: String) {
+        triedMpv = false
+        triedMedia3 = false
+        val settings = state.settings
+        val audioChanged = engineSetup.settings.audioPassthrough != settings.audioPassthrough ||
+            engineSetup.settings.audioPassthroughFormats != settings.audioPassthroughFormats
+        val setup = engineSetup.copy(settings = settings)
+        // A fallback belongs to one source; Automatic tries native decoding anew for each file.
+        val next = if (settings.engine == "auto") {
+            if (PlayerEngineChoice.startsOnMpv("auto", state.tv, needsShaders(), isAnime(videoId))) {
+                triedMpv = true
+                if (engine !is MpvEngine || audioChanged) createMpv(setup) ?: createMedia3(setup) else null
+            } else if (engine is MpvEngine || audioChanged) createMedia3(setup) else null
+        } else if (state.tv && engine is MpvEngine) createMedia3(setup)
+        else if (audioChanged) {
+            val mpv = if (engine is MpvEngine) createMpv(setup) else null
+            mpv ?: createMedia3(setup)
+        } else null
+        engineSetup = setup
+        if (next != null) replaceEngine(next)
+    }
+
+    private fun CoroutineScope.openSource(
+        videoId: String,
+        url: String,
+        openingUrl: String,
+        startAt: Long?,
+        resume: Long,
+        remoteResume: Deferred<(() -> Long?)?>?,
+        sameVideo: Boolean,
+        attempt: Int,
+        openingMeta: String,
+    ) {
+        state.currentUrl = openingUrl
+        val openingHeaders = headers
+        val filename = currentStream?.behaviorHints?.filename
+        val sourceProbe = (engine as? ExoEngine)?.prepareSource(openingUrl, openingHeaders, filename)
+        pendingCastSession?.let { session ->
+            pendingCastSession = null
+            ticker.post { if (session.isConnected && attempt == playbackAttempt && !isFinishing && !isDestroyed) startCasting(session) }
+        }
         state.seekPreviewMs = null
         state.seekPreview = if (state.settings.seekPreviews) previews else null
         // Reading frames competes with playback on low-tier devices (most older TV boxes); Seekr's sprites are fine there.
@@ -370,7 +476,6 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         offlineRecovery = false
         state.hasPlayed = false
         state.sources = null
-        state.error = null
         state.ended = false
         state.skip = null
         segments = emptyList()
@@ -407,7 +512,6 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         endPreparedFor = ""
         endEarlySince = 0
         val settings = state.settings
-        val resume = localResume
         state.resumedFromMs = if (startAt == null && settings.resumeNotice && resume > 30_000) resume else 0
         pendingFraction = if (startAt == null && settings.resumePlayback && resume == 0L) repository.traktFraction(videoId)?.takeIf { it in 0.02f..0.95f } else null
         state.buffering = true
@@ -416,19 +520,18 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         pendingSeekMs = -1L
         pendingSeekSentAt = 0L
         loadStartMs = resume
-        val openingUrl = state.currentUrl
-        val openingHeaders = headers
-        lifecycleScope.launch {
+        launch {
             val remote = remoteResume?.await()
+            sourceProbe?.join()
             // Home pressed while this was preparing: the file loads (and plays) once the player is back.
             lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.STARTED) }
-            if (attempt != playbackAttempt || state.videoId != videoId || metaId != openingMeta) return@launch
-            val start = preparingSeekMs ?: remote ?: resume
+            if (attempt != playbackAttempt || state.videoId != videoId || metaId != openingMeta || isFinishing || isDestroyed) return@launch
+            val start = preparingSeekMs ?: remote?.invoke() ?: resume
             if (start > 0) pendingFraction = null
             loadStartMs = start
             state.resumedFromMs = if (startAt == null && settings.resumeNotice && start > 30_000) start else 0
             loadedVideoId = videoId
-            engine.load(openingUrl, openingHeaders, start)
+            engine.load(openingUrl, openingHeaders, start, filename)
             preparingPlayback = false
         }
         engine.setAudioDelay(state.audioDelayMs)
@@ -706,7 +809,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     }
 
     override fun onError(message: String) {
-        if (fallbackPending) return
+        if (preparingSource || fallbackPending) return
         // A file Media3 can't decode (4:4:4 or 10-bit anime, rare codecs) goes to mpv in place, on phones
         // as on TVs: before, choosing Media3 on a phone just showed "This source didn't play".
         val switchAllowed = state.settings.switchEngineOnError
@@ -720,8 +823,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             ticker.post {
                 // A source selection, retry or close can overtake this queued callback.
                 if (!isDestroyed && !isFinishing && attempt == playbackAttempt && engine === failedEngine) {
-                    fallbackPending = false
-                    if (!switchToMpv()) showError(message)
+                    switchToMpv(message)
                 }
             }
             return
@@ -769,21 +871,37 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         }
     }
 
-    /** Hands the current video to mpv, at the same position, in place of Media3. False if mpv can't start here. */
-    private fun switchToMpv(): Boolean {
-        val mpv = MpvEngine.create(this, engineSetup) ?: return false
-        // Media3 may fail before its first seek. Keep the explicitly requested position too.
-        val at = engine.positionMs.takeIf { it > 0 } ?: loadStartMs
-        replaceEngine(mpv)
-        begin(state.videoId, state.currentUrl, at, keepEngine = true)
-        updateAnime4KButton()
-        return true
+    /** Hands the current video to mpv, at the same position, in place of Media3. */
+    private fun switchToMpv(error: String? = null) {
+        val attempt = playbackAttempt
+        val previous = engine
+        fallbackPending = error != null
+        val job = lifecycleScope.launch(start = CoroutineStart.LAZY) {
+            val mpv = createMpv()
+            if (attempt != playbackAttempt || engine !== previous || isFinishing || isDestroyed) {
+                mpv?.release()
+                return@launch
+            }
+            fallbackPending = false
+            if (mpv == null) {
+                error?.let(::showError)
+                return@launch
+            }
+            // Media3 may fail before its first seek. Keep the explicitly requested position too.
+            val at = engine.positionMs.takeIf { it > 0 } ?: loadStartMs
+            mpvSwitchJob = null
+            replaceEngine(mpv)
+            begin(state.videoId, state.currentUrl, at, keepEngine = true)
+            updateAnime4KButton()
+        }
+        mpvSwitchJob = job
+        job.start()
     }
 
     /** Hands the current video to Media3, at the same position, in place of mpv. */
     private fun switchToMedia3() {
         val at = engine.positionMs.takeIf { it > 0 } ?: loadStartMs
-        replaceEngine(ExoEngine(this, engineSetup))
+        replaceEngine(createMedia3())
         begin(state.videoId, state.currentUrl, at, keepEngine = true)
         updateAnime4KButton()
     }
@@ -1226,6 +1344,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     private fun needsShaders() = PlayerEngineChoice.needsShaders(state.settings, prefs.anime4kMode, isAnime(), anime4kChosenHere, app.harbor.android.perf.Perf.playerLowEnd)
 
     private fun applyAnime4K() {
+        if (preparingSource) return
         // Metadata may only now identify an IMDb title as anime, or the user just enabled Anime4K.
         if (state.settings.engine == "auto" && engine !is MpvEngine && needsShaders()) {
             if (!triedMpv) {
@@ -1296,6 +1415,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     private var backPressHandled = false
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (!::engine.isInitialized) return super.dispatchKeyEvent(event)
         val code = event.keyCode
         if (state.inPip || state.castingTo != null) return super.dispatchKeyEvent(event)
         state.keyAt = System.currentTimeMillis()
@@ -2309,7 +2429,10 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     }
 
     override fun retry() {
-        if (waitingForTitle) return
+        if (waitingForTitle || preparingSource) return
+        playbackJob?.cancel()
+        mpvSwitchJob?.cancel()
+        (engine as? ExoEngine)?.cancelSourcePreparation()
         offlineRecovery = false
         playbackAttempt++
         fallbackPending = false
@@ -2319,9 +2442,17 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         state.error = null
         state.buffering = true
         loadStartMs = position
-        loadedVideoId = state.videoId
-        preparingPlayback = false
-        engine.load(state.currentUrl, headers, position)
+        val attempt = playbackAttempt
+        preparingPlayback = true
+        val filename = currentStream?.behaviorHints?.filename
+        playbackJob = lifecycleScope.launch {
+            (engine as? ExoEngine)?.prepareSource(state.currentUrl, headers, filename)?.join()
+            lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.STARTED) }
+            if (attempt != playbackAttempt || isFinishing || isDestroyed) return@launch
+            loadedVideoId = state.videoId
+            preparingPlayback = false
+            engine.load(state.currentUrl, headers, position, filename)
+        }
     }
 
     // ---- Picture-in-picture and lifecycle ----
@@ -2380,6 +2511,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
 
     override fun onStop() {
         super.onStop()
+        if (!::engine.isInitialized) return
         if (!isInPictureInPictureMode && !isChangingConfigurations) cancelAutoSync()
         saveResume()
         if (!isInPictureInPictureMode && state.castingTo == null) engine.pause()
@@ -2430,6 +2562,10 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
 
     private fun startCasting(session: CastSession) {
         if (waitingForTitle) return
+        if (preparingSource) {
+            pendingCastSession = session
+            return
+        }
         val client = session.remoteMediaClient ?: return
         // A downloaded file lives on this phone: the Chromecast can only play the source it came from.
         val castUrl = state.currentUrl.takeUnless { it.startsWith("file:") || it.startsWith("content:") } ?: onlineUrl
@@ -2532,13 +2668,15 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         ticker.removeCallbacks(tick)
         ticker.removeCallbacks(settleSeek)
         ticker.removeCallbacks(hideSeekPreview)
-        stopScrobble()
-        saveResume()
-        runCatching { unregisterReceiver(noisy) }
-        dropAudioFocus()
-        engine.listener = null
-        engine.release()
-        previews.release()
+        if (::engine.isInitialized) {
+            stopScrobble()
+            saveResume()
+            runCatching { unregisterReceiver(noisy) }
+            dropAudioFocus()
+            engine.listener = null
+            engine.release()
+            previews.release()
+        }
         super.onDestroy()
     }
 
