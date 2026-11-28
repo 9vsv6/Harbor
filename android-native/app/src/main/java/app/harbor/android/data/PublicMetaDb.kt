@@ -3,6 +3,7 @@ package app.harbor.android.data
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
@@ -105,7 +106,7 @@ object PublicMetaDb {
     suspend fun verify(apiKey: String): Boolean = runCatching {
         request(PmdbSession(apiKey.trim()), "/api/external/ratings?tmdb_id=550&media_type=movie")
         true
-    }.getOrDefault(false)
+    }.onFailure { if (it is CancellationException) throw it }.getOrDefault(false)
 
     // ---- Mappings (mappings.ts): TMDB ↔ IMDb and the other ids, cached for the session ----
 
@@ -122,6 +123,8 @@ object PublicMetaDb {
         } catch (e: ApiError) {
             if (e.status != 404) return null
             null
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             return null
         }
@@ -135,7 +138,7 @@ object PublicMetaDb {
         extToTmdb[key]?.let { return it }
         val found = runCatching {
             extractTmdb(parse(request(session, "/api/external/mappings/lookup?id_type=${enc(idType)}&id_value=${enc(idValue)}")), 0)
-        }.getOrNull() ?: return null
+        }.onFailure { if (it is CancellationException) throw it }.getOrNull() ?: return null
         extToTmdb[key] = found
         if (idType == "imdb") tmdbToImdb["${found.second ?: "tv"}:${found.first}"] = idValue
         return found
@@ -338,7 +341,7 @@ object PublicMetaDb {
     suspend fun resumePoints(session: PmdbSession): List<PmdbResumePoint> {
         val out = mutableListOf<PmdbResumePoint>()
         for (page in 1..10) {
-            val res = runCatching { parse(request(session, "/api/external/resume?page=$page&perPage=100")) }.getOrNull() ?: break
+            val res = runCatching { parse(request(session, "/api/external/resume?page=$page&perPage=100")) }.onFailure { if (it is CancellationException) throw it }.getOrNull() ?: break
             val rows = items(res)
             out += rows.mapNotNull { o ->
                 PmdbResumePoint(
@@ -380,10 +383,7 @@ object PublicMetaDb {
             findResumeId(session, target)?.let { request(session, "/api/external/resume/${enc(it)}", "DELETE") } ?: throw e
             parse(request(session, "/api/external/resume", "POST", body)) as? JsonObject
         }
-        if (res?.str("action") == "completed") {
-            runCatching { markWatched(session, target) }
-            findResumeId(session, target)?.let { runCatching { request(session, "/api/external/resume/${enc(it)}", "DELETE") } }
-        }
+        if (res?.str("action") == "completed") complete(session, target)
     }
 
     /**
@@ -392,13 +392,13 @@ object PublicMetaDb {
      */
     suspend fun complete(session: PmdbSession, target: PmdbTarget) {
         markWatched(session, target)
-        findResumeId(session, target)?.let { id -> runCatching { request(session, "/api/external/resume/${enc(id)}", "DELETE") } }
+        findResumeId(session, target)?.let { id -> runCatching { request(session, "/api/external/resume/${enc(id)}", "DELETE") }.onFailure { if (it is CancellationException) throw it } }
     }
 
     private suspend fun findResumeId(session: PmdbSession, target: PmdbTarget): String? {
         val movie = target.mediaType == "movie"
         for (page in 1..3) {
-            val res = runCatching { parse(request(session, "/api/external/resume?page=$page&perPage=100")) }.getOrNull() ?: return null
+            val res = runCatching { parse(request(session, "/api/external/resume?page=$page&perPage=100")) }.onFailure { if (it is CancellationException) throw it }.getOrNull() ?: return null
             items(res).firstOrNull { o ->
                 o.int("tmdb_id") == target.tmdbId && o.str("media_type") == target.mediaType &&
                     (o.int("season") ?: 0) == (if (movie) 0 else target.season ?: 0) &&

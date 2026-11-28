@@ -45,6 +45,7 @@ import androidx.compose.material3.Icon
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -80,6 +81,8 @@ import app.harbor.android.data.Simkl
 import app.harbor.android.data.Trakt
 import app.harbor.android.data.watched
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** Harbor's library tabs (views/library.tsx); the tracker ones show only when you're signed in. */
 private enum class LibTab(val label: String) {
@@ -195,15 +198,15 @@ fun LibraryScreen(
             LibTab.Groups -> MyGroupsTab(repository, selectedGroup, { selectedGroup = it }, onOpen)
             LibTab.Favorites -> MetaTab(shelves.favorites.map { Entry(it, 0L) }, onOpen, inList = { repository.inMyList(it) }, groupByYear = true)
             LibTab.Trakt -> SectionsGrid(
-                sectionsFor(tab) {
+                sectionsFor(tab, trackers.trakt?.let { it.user ?: it.accessToken }) {
                     if (trackers.trakt?.accessToken == null) return@sectionsFor emptyList()
                     loadAll(listOf("Watchlist" to { repository.withTrakt { Trakt.watchlist(it) } }, "Watched" to { repository.withTrakt { Trakt.watched(it) } }))
                 },
                 onOpen,
             )
             LibTab.Simkl -> SectionsGrid(
-                sectionsFor(tab) {
-                    val auth = trackers.simkl ?: return@sectionsFor emptyList()
+                sectionsFor(tab, trackers.simkl) {
+                    if (trackers.simkl == null) return@sectionsFor emptyList()
                     loadAll(listOf("watching" to "Watching", "plantowatch" to "Plan to Watch", "completed" to "Completed").map { (status, title) ->
                         title to suspend { listOf("shows", "anime", "movies").flatMap { kind -> repository.withSimkl { Simkl.list(it, kind, status) } } }
                     })
@@ -212,27 +215,31 @@ fun LibraryScreen(
             )
             LibTab.Letterboxd -> SectionsGrid(
                 // PC's tab: your Letterboxd watchlist, whichever lists Home shows.
-                sectionsFor(tab) { listOf("Watchlist" to Letterboxd.watchlist(settings.letterboxd, trackers.letterboxd)) },
+                sectionsFor(tab, settings.letterboxd to trackers.letterboxd) { listOf("Watchlist" to Letterboxd.watchlist(settings.letterboxd, trackers.letterboxd)) },
                 onOpen,
             )
             LibTab.PublicMetaDb -> PmdbLibraryTab(repository) { metas ->
                 MetaTab(metas.map { Entry(it, 0L) }, onOpen, inList = { repository.inMyList(it) }, groupByYear = true)
             }
-            LibTab.AniList -> EntriesTab(
-                tab,
-                load = { trackers.anilist?.let { AniListLibrary.entries(it) }.orEmpty() },
-                statuses = AniListLibrary.statuses,
-                save = { e, status, progress -> trackers.anilist?.let { AniListLibrary.save(it, e.mediaId, status, progress) } },
-                setPrivate = { e, isPrivate -> check(trackers.anilist?.let { AniListLibrary.save(it, e.mediaId, isPrivate = isPrivate) } == true) },
-                onOpen = onOpen,
-            )
-            LibTab.Mal -> EntriesTab(
-                tab,
-                load = { if (trackers.mal == null) emptyList() else repository.withMal { MalLibrary.entries(it) } },
-                statuses = MalLibrary.statuses,
-                save = { e, status, progress -> trackers.mal?.let { runCatching { repository.withMal { MalLibrary.save(it, e.mediaId, status, progress) } } } },
-                onOpen = onOpen,
-            )
+            LibTab.AniList -> key(trackers.anilist) {
+                EntriesTab(
+                    tab,
+                    load = { trackers.anilist?.let { AniListLibrary.entries(it) }.orEmpty() },
+                    statuses = AniListLibrary.statuses,
+                    save = { e, status, progress -> check(trackers.anilist?.let { AniListLibrary.save(it, e.mediaId, status, progress) } == true) },
+                    setPrivate = { e, isPrivate -> check(trackers.anilist?.let { AniListLibrary.save(it, e.mediaId, isPrivate = isPrivate) } == true) },
+                    onOpen = onOpen,
+                )
+            }
+            LibTab.Mal -> key(trackers.mal?.let { it.user ?: it.accessToken }) {
+                EntriesTab(
+                    tab,
+                    load = { if (trackers.mal == null) emptyList() else repository.withMal { MalLibrary.entries(it) } },
+                    statuses = MalLibrary.statuses,
+                    save = { e, status, progress -> repository.withMal { MalLibrary.save(it, e.mediaId, status, progress) } },
+                    onOpen = onOpen,
+                )
+            }
         }
     }
 }
@@ -419,9 +426,9 @@ private fun ListsTab(repository: Repository, onOpen: (Meta) -> Unit) {
 private class LoadedSections(val sections: List<Pair<String, List<Meta>>>, val error: String? = null)
 
 @Composable
-private fun sectionsFor(key: LibTab, load: suspend () -> List<Pair<String, List<Meta>>>): LoadedSections? {
-    var sections by remember(key) { mutableStateOf<LoadedSections?>(null) }
-    LaunchedEffect(key) {
+private fun sectionsFor(key: LibTab, account: Any?, load: suspend () -> List<Pair<String, List<Meta>>>): LoadedSections? {
+    var sections by remember(key, account) { mutableStateOf<LoadedSections?>(null) }
+    LaunchedEffect(key, account) {
         sections = try { LoadedSections(load()) }
         catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (e: Exception) { LoadedSections(emptyList(), e.message ?: e.javaClass.simpleName) }
@@ -485,26 +492,37 @@ private fun EntriesTab(
     var entries by remember(key) { mutableStateOf<List<ListEntry>?>(null) }
     var kind by rememberSaveable { mutableStateOf(Kind.All) }
     var query by rememberSaveable { mutableStateOf("") }
-    LaunchedEffect(key) { entries = runCatching { load() }.getOrDefault(emptyList()) }
+    LaunchedEffect(key) {
+        entries = try { load().distinctBy { it.mediaId } }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) { emptyList() }
+    }
     val list = entries ?: run { Loading(Modifier.padding(top = 80.dp)); return }
     if (list.isEmpty()) { EmptyState("Nothing here yet", "Your list on this service is empty, or it couldn't be reached."); return }
-    fun update(e: ListEntry, status: String? = null, progress: Int? = null) {
-        // Against the latest list, so quick taps each count (not all from the same old number).
-        entries = entries?.map { if (it.mediaId == e.mediaId) it.copy(status = status ?: it.status, progress = progress ?: it.progress) else it }
-        scope.launch { save(e, status, progress) }
-    }
-    /** One episode more or less, from the progress as it is now. */
-    fun step(e: ListEntry, by: Int) {
-        val now = entries?.firstOrNull { it.mediaId == e.mediaId }?.progress ?: e.progress
-        val next = (now + by).coerceAtLeast(0).let { n -> e.episodes?.let { n.coerceAtMost(it) } ?: n }
-        if (next != now) update(e, progress = next)
-    }
-    fun updatePrivate(e: ListEntry, isPrivate: Boolean) {
-        val save = setPrivate ?: return
-        entries = entries?.map { if (it.mediaId == e.mediaId) it.copy(isPrivate = isPrivate) else it }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val saves = remember { Mutex() }
+    fun update(e: ListEntry, status: String? = null, step: Int = 0, isPrivate: Boolean? = null) {
         scope.launch {
-            // A failed save puts the flag back, as Harbor's commitPrivate does.
-            if (runCatching { save(e, isPrivate) }.isFailure) entries = entries?.map { if (it.mediaId == e.mediaId) it.copy(isPrivate = e.isPrivate) else it }
+            saves.withLock {
+                val current = entries?.firstOrNull { it.mediaId == e.mediaId } ?: return@withLock
+                val progress = if (step == 0) null else {
+                    val next = (current.progress.toLong() + step).coerceIn(0L, current.episodes?.coerceAtLeast(0)?.toLong() ?: Int.MAX_VALUE.toLong()).toInt()
+                    next.takeIf { it != current.progress } ?: return@withLock
+                }
+                try {
+                    if (isPrivate != null) checkNotNull(setPrivate)(current, isPrivate)
+                    else save(current, status, progress)
+                    entries = entries?.map {
+                        if (it.mediaId == e.mediaId) it.copy(
+                            status = status ?: it.status, progress = progress ?: it.progress, isPrivate = isPrivate ?: it.isPrivate,
+                        ) else it
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    android.widget.Toast.makeText(context, "Could not save the list change.", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
         }
     }
     val movies = list.count { it.meta.type == "movie" }
@@ -539,18 +557,18 @@ private fun EntriesTab(
                             }
                         }
                     }
-                    StatusMenu(statuses, e.status, e.isPrivate.takeIf { setPrivate != null }, { updatePrivate(e, it) }) { update(e, status = it) }
+                    StatusMenu(statuses, e.status, e.isPrivate.takeIf { setPrivate != null }, { update(e, isPrivate = it) }) { update(e, status = it) }
                     Row(
                         Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(10.dp)).background(HarborColors.Surface),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(Icons.Rounded.Remove, "One less", tint = if (e.progress > 0) HarborColors.Ink else HarborColors.InkSubtle,
-                            modifier = Modifier.size(40.dp).clickable(enabled = e.progress > 0) { step(e, -1) }.padding(10.dp))
+                            modifier = Modifier.size(40.dp).clickable(enabled = e.progress > 0) { update(e, step = -1) }.padding(10.dp))
                         Text("${e.progress} / ${e.episodes ?: "?"}", color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp,
                             modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
                         val more = e.episodes == null || e.progress < e.episodes
                         Icon(Icons.Rounded.Add, "One more", tint = if (more) HarborColors.Ink else HarborColors.InkSubtle,
-                            modifier = Modifier.size(40.dp).clickable(enabled = more) { step(e, 1) }.padding(10.dp))
+                            modifier = Modifier.size(40.dp).clickable(enabled = more) { update(e, step = 1) }.padding(10.dp))
                     }
                 }
             }

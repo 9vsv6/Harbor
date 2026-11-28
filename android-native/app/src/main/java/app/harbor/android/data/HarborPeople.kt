@@ -109,7 +109,7 @@ object HarborPeople {
             cursor?.let { add("cursor=${HarborSocial.enc(it)}") }
         }.joinToString("&")
         val d = HarborSocial.call("GET", "/social/users?$params", token) as? JsonObject ?: return Page(emptyList(), 0, null)
-        val people = d["users"].objects().mapNotNull(::person)
+        val people = d["users"].objects().mapNotNull(::person).distinctBy { it.handle }
         return Page(people, d.int("total") ?: people.size, d.str("nextCursor"))
     }
 
@@ -158,7 +158,7 @@ object HarborPeople {
             Friend(o.str("id"), handle, o.str("alias") ?: handle, o.str("avatarUrl"),
                 o.str("presence") ?: o.str("status")?.takeIf { it in setOf("online", "away", "dnd", "offline") } ?: if (o.bool("online")) "online" else "offline",
                 o.str("slogan"))
-        }
+        }.distinctBy { it.handle }
     }
 
     suspend fun pending(token: String): List<Pending> {
@@ -168,7 +168,7 @@ object HarborPeople {
             val from = o.obj("from") ?: return@mapNotNull null
             val handle = from.str("handle") ?: return@mapNotNull null
             Pending(o.str("edgeId") ?: return@mapNotNull null, handle, from.str("alias") ?: handle, from.str("avatarUrl"), o.str("createdAt").orEmpty())
-        }
+        }.distinctBy { it.edgeId }
     }
 
     suspend fun requestFriend(handle: String, token: String) { HarborSocial.call("POST", "/social/friends/request", token, buildJsonObject { put("handle", handle.trim().lowercase()) }) }
@@ -186,7 +186,7 @@ object HarborPeople {
             Conversation(o.str("id") ?: return@mapNotNull null, HarborSocial.author(other), other?.str("id"), other?.str("presence"),
                 last?.let { if (it.bool("deleted")) "Message deleted" else it.str("body") }, last?.bool("mine") == true,
                 o.int("unread") ?: 0, o.bool("muted"), o.str("at").orEmpty())
-        }
+        }.distinctBy { it.id }
         return Inbox(list, d.int("unread") ?: list.sumOf { it.unread })
     }
 

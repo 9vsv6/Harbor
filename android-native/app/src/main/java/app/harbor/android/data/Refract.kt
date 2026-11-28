@@ -304,7 +304,7 @@ class RefractSync(
     }
 
     private suspend fun flushNow() {
-        if (!flushLock.tryLock()) return
+        flushLock.lock()
         try {
             val (owner, key) = active() ?: return
             repeat(16) {
@@ -351,16 +351,16 @@ class RefractSync(
                 }
             }
         } finally {
-            flushLock.unlock()
-            planRetry()
+            try { planRetry() } finally { flushLock.unlock() }
         }
     }
 
     /** While Harbor is open, wakes up for the next pending watch (at most an hour away). */
     private fun planRetry() {
+        retryJob?.cancel()
+        retryJob = null
         val owner = active()?.first ?: return
         val next = synchronized(storeLock) { read(owner) }.pending.minOfOrNull { it.nextAt } ?: return
-        retryJob?.cancel()
         retryJob = scope.launch {
             delay((next - System.currentTimeMillis()).coerceIn(1_000, HOUR))
             flushNow()

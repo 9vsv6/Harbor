@@ -179,43 +179,46 @@ object AudioSync {
         suspend fun decode(start: Float, len: Float): FloatArray {
             heardAudio[start to len]?.let { return it }
             coroutineContext.ensureActive()
-            val file = withContext(Dispatchers.IO) { File.createTempFile("harbor-sync-", ".pcm", cacheDir) }
-            suspend fun fetch(): String? {
-                file.delete()
-                // Through Harbor's HTTPS bridge on old Android, as the mpv player does: there mpv's own
-                // TLS stalls after connecting and every stretch would time out with nothing read.
-                return withContext(reading) { nativeDecode(NetRelay.forMpv(url), headerField, audioTrack.orEmpty(), start, len, file.path, 75f, caFile?.path.orEmpty()) }
-            }
+            var temp: File? = null
             try {
-            var error = fetch()
-            coroutineContext.ensureActive()
-            // The source has answered before: one dropped request shouldn't cost a whole stretch.
-            if (error != null && decodedAny && error != "cancelled" && error != "timed out") {
-                error = fetch()
-                coroutineContext.ensureActive()
-            }
-            if (error == "timed out") {
-                // A slow host: the reader fetches the video along with the audio, and a minute of a
-                // big file can take longer than the limit. What arrived still counts.
-                val partial = withContext(Dispatchers.IO) { readFloats(file) }
-                android.util.Log.i("HarborSync", "audio $start+$len timed out with ${partial.size / 16_000} s read")
-                if (partial.size >= 16_000 * 10) {
-                    decodedAny = true
-                    heardAudio[start to len] = partial
-                    return partial
+                val file = withContext(Dispatchers.IO) { File.createTempFile("harbor-sync-", ".pcm", cacheDir).also { temp = it } }
+                suspend fun fetch(): String? {
+                    // Through Harbor's HTTPS bridge on old Android, as the mpv player does: there mpv's own
+                    // TLS stalls after connecting and every stretch would time out with nothing read.
+                    return withContext(reading) {
+                        file.delete()
+                        nativeDecode(NetRelay.forMpv(url), headerField, audioTrack.orEmpty(), start, len, file.path, 75f, caFile?.path.orEmpty())
+                    }
                 }
-            }
-            if (error != null) {
-                android.util.Log.i("HarborSync", "audio $start+$len not read: $error")
-                // Two stretches and nothing at all: this source won't share its audio (some hosts
-                // serve a file to one connection only, and the video is playing from it).
-                if (++failures >= 2 && !decodedAny) throw Failure("This source doesn't let Harbor read its audio while it plays. Try another source, or live sync.")
-                return FloatArray(0)
-            }
-            return withContext(Dispatchers.IO) { readFloats(file) }.also {
-                if (it.size >= 16_000 * 5) { decodedAny = true; heardAudio[start to len] = it }
-            }
-            } finally { withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { file.delete() } }
+                var error = fetch()
+                coroutineContext.ensureActive()
+                // The source has answered before: one dropped request shouldn't cost a whole stretch.
+                if (error != null && decodedAny && error != "cancelled" && error != "timed out") {
+                    error = fetch()
+                    coroutineContext.ensureActive()
+                }
+                if (error == "timed out") {
+                    // A slow host: the reader fetches the video along with the audio, and a minute of a
+                    // big file can take longer than the limit. What arrived still counts.
+                    val partial = withContext(Dispatchers.IO) { readFloats(file) }
+                    android.util.Log.i("HarborSync", "audio $start+$len timed out with ${partial.size / 16_000} s read")
+                    if (partial.size >= 16_000 * 10) {
+                        decodedAny = true
+                        heardAudio[start to len] = partial
+                        return partial
+                    }
+                }
+                if (error != null) {
+                    android.util.Log.i("HarborSync", "audio $start+$len not read: $error")
+                    // Two stretches and nothing at all: this source won't share its audio (some hosts
+                    // serve a file to one connection only, and the video is playing from it).
+                    if (++failures >= 2 && !decodedAny) throw Failure("This source doesn't let Harbor read its audio while it plays. Try another source, or live sync.")
+                    return FloatArray(0)
+                }
+                return withContext(Dispatchers.IO) { readFloats(file) }.also {
+                    if (it.size >= 16_000 * 5) { decodedAny = true; heardAudio[start to len] = it }
+                }
+            } finally { withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { temp?.delete() } }
         }
         // One stretch after another: the audio reader can't run two at once in one app (side by
         // side, every read timed out). `done` counts them in as they arrive.
@@ -277,7 +280,8 @@ object AudioSync {
                 val target = audioLanguage.ifEmpty { "en" }
                 val nearLines = TranslatedAlignment.near(cues, windows)
                 translation = kotlinx.coroutines.CoroutineScope(Dispatchers.IO + kotlinx.coroutines.SupervisorJob()).async {
-                    runCatching { TranslatedAlignment.translate(nearLines.map { it.text }, target) }.getOrDefault(emptyMap())
+                    runCatching { TranslatedAlignment.translate(nearLines.map { it.text }, target) }
+                        .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrDefault(emptyMap())
                 }
                 suspend fun translated(): Result? {
                     val lines = kotlinx.coroutines.withTimeoutOrNull(20_000) { translation?.await() } ?: return null

@@ -48,6 +48,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -99,14 +100,17 @@ fun SocialScreen(repository: Repository, onBack: (() -> Unit)?) {
     val harbor by repository.accounts.harbor.collectAsState()
     var tab by rememberSaveable { mutableStateOf(SocialTab.People) }
     var profileOf by remember { mutableStateOf<String?>(null) }
-    var chat by remember(harbor?.user?.username) { mutableStateOf<Pair<String, String>?>(null) }
-    var editing by remember { mutableStateOf(false) }
+    var chat by remember(harbor?.user?.id) { mutableStateOf<Pair<String, String>?>(null) }
+    var editing by remember(harbor?.user?.id) { mutableStateOf(false) }
     val unread = rememberUnread(repository, harbor)
 
     Column(Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding()) {
         val open = chat
-        if (open != null && harbor != null) {
-            ChatView(repository, open.first, open.second, onBack = { chat = null })
+        val account = harbor
+        if (open != null && account != null) {
+            key(account.user.id, open.first) {
+                ChatView(repository, open.first, open.second, onBack = { chat = null })
+            }
             return@Column
         }
         Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 12.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -149,7 +153,9 @@ fun SocialScreen(repository: Repository, onBack: (() -> Unit)?) {
         }
     }
     profileOf?.let { handle ->
-        ProfileDialog(repository, handle, harbor, onClose = { profileOf = null }) { id, name -> profileOf = null; chat = id to name }
+        key(handle, harbor?.user?.id) {
+            ProfileDialog(repository, handle, harbor, onClose = { profileOf = null }) { id, name -> profileOf = null; chat = id to name }
+        }
     }
     if (editing && harbor != null) EditProfile(repository, harbor!!) { editing = false }
 }
@@ -161,7 +167,7 @@ private fun rememberUnread(repository: Repository, harbor: HarborSession?): Int 
     LaunchedEffect(harbor?.token) {
         if (harbor == null) return@LaunchedEffect
         while (true) {
-            runCatching { repository.accounts.withHarbor { s -> HarborPeople.inbox(s.token) } }.onSuccess { unread = it.unread }
+            catchingSocial { repository.accounts.withHarbor { s -> HarborPeople.inbox(s.token) } }.onSuccess { unread = it.unread }
             delay(30_000)
         }
     }
@@ -315,12 +321,13 @@ private data class Filters(
 private fun PeopleTab(repository: Repository, harbor: HarborSession?, onOpen: (String) -> Unit) {
     var filters by remember { mutableStateOf(Filters()) }
     var custom by rememberSaveable { mutableStateOf(false) }
-    var people by remember { mutableStateOf<List<HarborPeople.Person>?>(null) }
-    var total by remember { mutableIntStateOf(0) }
-    var next by remember { mutableStateOf<String?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var loadingMore by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
+    val request = Triple(filters, harbor?.token, attempt)
+    var people by remember(request) { mutableStateOf<List<HarborPeople.Person>?>(null) }
+    var total by remember(request) { mutableIntStateOf(0) }
+    var next by remember(request) { mutableStateOf<String?>(null) }
+    var error by remember(request) { mutableStateOf<String?>(null) }
+    var loadingMore by remember(request) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val signedIn = harbor != null
     suspend fun load(cursor: String?) = HarborPeople.discover(
@@ -328,11 +335,10 @@ private fun PeopleTab(repository: Repository, harbor: HarborSession?, onOpen: (S
         match = filters.minMatch != null, minMatch = filters.minMatch ?: 50, minShared = filters.minShared, cursor = cursor, canvas = filters.canvas,
     )
     val tooShort = filters.query.trim().removePrefix("@").length == 1
-    LaunchedEffect(filters, harbor?.token, attempt) {
+    LaunchedEffect(request) {
         if (tooShort) return@LaunchedEffect
         delay(300)
-        people = null; error = null
-        runCatching { load(null) }
+        catchingSocial { load(null) }
             .onSuccess { people = it.people; total = it.total; next = it.next }
             .onFailure { error = it.message; people = emptyList() }
     }
@@ -420,7 +426,7 @@ private fun PeopleTab(repository: Repository, harbor: HarborSession?, onOpen: (S
                                 Pill(null, if (loadingMore) "Loading..." else "Load more", enabled = !loadingMore) {
                                     loadingMore = true
                                     scope.launch {
-                                        runCatching { load(cursor) }.onSuccess { page -> people = (people.orEmpty() + page.people).distinctBy { it.handle }; next = page.next }
+                                        catchingSocial { load(cursor) }.onSuccess { page -> people = (people.orEmpty() + page.people).distinctBy { it.handle }; next = page.next }
                                         loadingMore = false
                                     }
                                 }
@@ -437,7 +443,7 @@ private fun PeopleTab(repository: Repository, harbor: HarborSession?, onOpen: (S
  * Profile summaries already read, so each card paints its owner's card look once. They hold your
  * friend status with that person, so they are kept per signed-in account.
  */
-private val summaries = mutableStateMapOf<String, HarborPeople.Profile?>()
+private val summaries = mutableStateMapOf<String, HarborPeople.Profile>()
 
 private fun summaryKey(harbor: HarborSession?, handle: String) = (harbor?.user?.id ?: "") + "|" + handle.lowercase()
 
@@ -453,8 +459,12 @@ private fun PersonCard(repository: Repository, p: HarborPeople.Person, harbor: H
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val key = summaryKey(harbor, p.handle)
+    var loading by remember(key, harbor?.token) { mutableStateOf(!summaries.containsKey(key)) }
     LaunchedEffect(key, harbor?.token) {
-        if (!summaries.containsKey(key)) summaries[key] = runCatching { HarborPeople.profile(p.handle, harbor?.token) }.getOrNull()
+        if (!summaries.containsKey(key)) {
+            catchingSocial { HarborPeople.profile(p.handle, harbor?.token) }.getOrNull()?.let { summaries[key] = it }
+        }
+        loading = false
     }
     val summary = summaries[key]
     var relationship by remember(key, summary == null) { mutableStateOf(summary?.friendStatus?.takeIf { it != "none" } ?: p.friendStatus) }
@@ -463,7 +473,7 @@ private fun PersonCard(repository: Repository, p: HarborPeople.Person, harbor: H
         if (busy || harbor == null || relationship == "friends" || relationship == "blocked") return
         busy = true
         scope.launch {
-            runCatching {
+            catchingSocial {
                 repository.accounts.withHarbor { s ->
                     when (relationship) {
                         "outgoing" -> { HarborPeople.removeFriend(p.handle, s.token); "none" }
@@ -475,7 +485,7 @@ private fun PersonCard(repository: Repository, p: HarborPeople.Person, harbor: H
             busy = false
         }
     }
-    ProfileCardPanel(p.name, p.handle, p.avatar, p.verified, summary, loading = !summaries.containsKey(key), p.memberSince, p.showJoinDate, onOpen = { onOpen(p.handle) }) {
+    ProfileCardPanel(p.name, p.handle, p.avatar, p.verified, summary, loading = loading, p.memberSince, p.showJoinDate, onOpen = { onOpen(p.handle) }) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Star, null, tint = HarborColors.InkMuted, modifier = Modifier.size(13.dp))
@@ -507,13 +517,13 @@ private fun FriendsTab(repository: Repository, harbor: HarborSession, onOpen: (S
     var showAll by rememberSaveable { mutableStateOf(false) }
     var failure by remember(harbor.token) { mutableStateOf<String?>(null) }
     LaunchedEffect(harbor.token, reload) {
-        runCatching { repository.accounts.withHarbor { s -> HarborPeople.pending(s.token) } }.onSuccess { pending = it }
-        runCatching { repository.accounts.withHarbor { s -> HarborPeople.friends(s.token) } }
+        catchingSocial { repository.accounts.withHarbor { s -> HarborPeople.pending(s.token) } }.onSuccess { pending = it }
+        catchingSocial { repository.accounts.withHarbor { s -> HarborPeople.friends(s.token) } }
             .onSuccess { friends = it; failure = null }.onFailure { failure = it.message ?: "Could not load friends."; friends = emptyList() }
     }
     fun act(block: suspend (String) -> Unit) {
         scope.launch {
-            runCatching { repository.accounts.withHarbor { s -> block(s.token) } }.onSuccess { reload++ }
+            catchingSocial { repository.accounts.withHarbor { s -> block(s.token) } }.onSuccess { reload++ }
                 .onFailure { Toast.makeText(context, it.message ?: "Something went wrong.", Toast.LENGTH_SHORT).show() }
         }
     }
@@ -598,7 +608,7 @@ private fun InboxTab(repository: Repository, harbor: HarborSession, onOpen: (Str
     var failure by remember(harbor.token) { mutableStateOf<String?>(null) }
     LaunchedEffect(harbor.token) {
         while (true) {
-            runCatching { repository.accounts.withHarbor { s -> HarborPeople.inbox(s.token) } }.onSuccess { inbox = it; failure = null }
+            catchingSocial { repository.accounts.withHarbor { s -> HarborPeople.inbox(s.token) } }.onSuccess { inbox = it; failure = null }
                 .onFailure { failure = it.message ?: "Could not load messages."; if (inbox == null) inbox = HarborPeople.Inbox(emptyList(), 0) }
             delay(15_000)
         }
@@ -668,6 +678,8 @@ private fun ChatView(repository: Repository, conversationId: String, name: Strin
     val scope = rememberCoroutineScope()
     var messages by remember(conversationId) { mutableStateOf<List<HarborPeople.Message>?>(null) }
     var older by remember(conversationId) { mutableStateOf<String?>(null) }
+    var haveFirstPage by remember(conversationId) { mutableStateOf(false) }
+    var loadingOlder by remember(conversationId) { mutableStateOf(false) }
     var draft by remember(conversationId) { mutableStateOf("") }
     var reacting by remember { mutableStateOf<String?>(null) }
     var sending by remember { mutableStateOf(false) }
@@ -675,12 +687,15 @@ private fun ChatView(repository: Repository, conversationId: String, name: Strin
     androidx.activity.compose.BackHandler(onBack = onBack)
     LaunchedEffect(conversationId) {
         while (true) {
-            runCatching { repository.accounts.withHarbor { s -> HarborPeople.messages(conversationId, s.token) } }
+            catchingSocial { repository.accounts.withHarbor { s -> HarborPeople.messages(conversationId, s.token) } }
                 .onSuccess { page ->
                     val fresh = HarborPeople.mergeMessages(messages, page.messages)
                     if (fresh != messages) messages = fresh
-                    if (older == null) older = page.next
-                    runCatching { repository.accounts.withHarbor { s -> HarborPeople.markRead(conversationId, s.token) } }
+                    if (!haveFirstPage) {
+                        older = page.next
+                        haveFirstPage = true
+                    }
+                    catchingSocial { repository.accounts.withHarbor { s -> HarborPeople.markRead(conversationId, s.token) } }
                 }
                 .onFailure { if (messages == null) messages = emptyList() }
             delay(8_000)
@@ -690,7 +705,7 @@ private fun ChatView(repository: Repository, conversationId: String, name: Strin
     fun react(m: HarborPeople.Message, emoji: String) {
         val on = m.reactions.none { it.emoji == emoji && it.mine }
         scope.launch {
-            runCatching { repository.accounts.withHarbor { s -> HarborPeople.react(m.id, emoji, on, s.token) } }
+            catchingSocial { repository.accounts.withHarbor { s -> HarborPeople.react(m.id, emoji, on, s.token) } }
                 .onSuccess { updated -> updated?.let { u -> messages = messages?.map { if (it.id == u.id) u else it } } }
         }
     }
@@ -706,10 +721,18 @@ private fun ChatView(repository: Repository, conversationId: String, name: Strin
             older?.let { cursor ->
                 item {
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Pill(Icons.Rounded.ArrowUpward, "Load older messages", color = HarborColors.InkMuted) {
+                        Pill(Icons.Rounded.ArrowUpward, "Load older messages", color = HarborColors.InkMuted, enabled = !loadingOlder) {
+                            loadingOlder = true
                             scope.launch {
-                                runCatching { repository.accounts.withHarbor { s -> HarborPeople.messages(conversationId, s.token, cursor) } }
-                                    .onSuccess { page -> messages = (page.messages + messages.orEmpty()).distinctBy { it.id }.sortedBy { it.at }; older = page.next }
+                                try {
+                                    catchingSocial { repository.accounts.withHarbor { s -> HarborPeople.messages(conversationId, s.token, cursor) } }
+                                        .onSuccess { page ->
+                                            messages = HarborPeople.mergeMessages(page.messages, messages.orEmpty())
+                                            older = page.next
+                                        }
+                                } finally {
+                                    loadingOlder = false
+                                }
                             }
                         }
                     }
@@ -773,11 +796,15 @@ private fun ChatView(repository: Repository, conversationId: String, name: Strin
             Box(
                 Modifier.size(40.dp).clip(CircleShape).background(HarborColors.Accent.copy(alpha = if (draft.isBlank() || sending) 0.4f else 1f))
                     .clickable(enabled = draft.isNotBlank() && !sending) {
-                        val body = draft.trim()
+                        val submittedDraft = draft
+                        val body = submittedDraft.trim()
                         sending = true
                         scope.launch {
-                            runCatching { repository.accounts.withHarbor { s -> HarborPeople.send(conversationId, body, s.token) } }
-                                .onSuccess { sent -> draft = ""; sent?.let { messages = HarborPeople.mergeMessages(messages, listOf(it)) } }
+                            catchingSocial { repository.accounts.withHarbor { s -> HarborPeople.send(conversationId, body, s.token) } }
+                                .onSuccess { sent ->
+                                    if (draft == submittedDraft) draft = ""
+                                    sent?.let { messages = HarborPeople.mergeMessages(messages, listOf(it)) }
+                                }
                                 .onFailure { Toast.makeText(context, it.message ?: "Couldn't send the message.", Toast.LENGTH_SHORT).show() }
                             sending = false
                         }
@@ -797,7 +824,7 @@ private fun InvitesTab(repository: Repository, harbor: HarborSession) {
     var invites by remember(harbor.token) { mutableStateOf<List<HarborPeople.Invite>?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     LaunchedEffect(harbor.token, reload) {
-        runCatching { repository.accounts.withHarbor { s -> HarborPeople.invites(s.token) } }.onSuccess { invites = it }.onFailure { invites = emptyList() }
+        catchingSocial { repository.accounts.withHarbor { s -> HarborPeople.invites(s.token) } }.onSuccess { invites = it }.onFailure { invites = emptyList() }
     }
     val pending = invites?.filter { it.incoming && it.status == "pending" && !it.expired }
     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 120.dp)) {
@@ -818,7 +845,7 @@ private fun InvitesTab(repository: Repository, harbor: HarborSession) {
                     }
                     Pill(null, "Decline", color = HarborColors.InkMuted) {
                         scope.launch {
-                            runCatching { repository.accounts.withHarbor { s -> HarborPeople.declineInvite(inv.id, s.token) } }.onSuccess { reload++ }
+                            catchingSocial { repository.accounts.withHarbor { s -> HarborPeople.declineInvite(inv.id, s.token) } }.onSuccess { reload++ }
                                 .onFailure { Toast.makeText(context, app.harbor.android.i18n.I18n.tr("That invitation could not be handled."), Toast.LENGTH_SHORT).show() }
                         }
                     }
@@ -839,7 +866,7 @@ private fun ProfileDialog(repository: Repository, handle: String, harbor: Harbor
     var failed by remember(handle) { mutableStateOf(false) }
     var relationship by remember(handle) { mutableStateOf("none") }
     LaunchedEffect(handle, harbor?.token) {
-        runCatching { HarborPeople.profile(handle, harbor?.token) }
+        catchingSocial { HarborPeople.profile(handle, harbor?.token) }
             .onSuccess { profile = it; failed = it == null; relationship = it?.friendStatus ?: "none" }.onFailure { failed = true }
     }
     Dialog(onDismissRequest = onClose) {
@@ -855,7 +882,7 @@ private fun ProfileDialog(repository: Repository, handle: String, harbor: Harbor
                     if (p != null && harbor != null && !p.isOwner) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Pill(Icons.Rounded.Mail, "Message", color = HarborColors.Canvas, background = HarborColors.Accent) {
                             scope.launch {
-                                runCatching { repository.accounts.withHarbor { s -> HarborPeople.openConversation(p.id, s.token) } }
+                                catchingSocial { repository.accounts.withHarbor { s -> HarborPeople.openConversation(p.id, s.token) } }
                                     .onSuccess { onChat(it, p.name) }
                                     .onFailure { Toast.makeText(context, it.message ?: "Couldn't open the conversation.", Toast.LENGTH_SHORT).show() }
                             }
@@ -865,13 +892,13 @@ private fun ProfileDialog(repository: Repository, handle: String, harbor: Harbor
                             "outgoing" -> Pill(null, "Requested", color = HarborColors.InkMuted, enabled = false) {}
                             "incoming" -> Pill(Icons.Rounded.PersonAdd, "Accept request") {
                                 scope.launch {
-                                    runCatching { repository.accounts.withHarbor { s -> HarborPeople.accept(p.friendEdgeId ?: error("Could not update friendship."), s.token) } }
+                                    catchingSocial { repository.accounts.withHarbor { s -> HarborPeople.accept(p.friendEdgeId ?: error("Could not update friendship."), s.token) } }
                                         .onSuccess { relationship = "friends"; noteRelationship(harbor, p.handle, "friends") }.onFailure { Toast.makeText(context, it.message, Toast.LENGTH_SHORT).show() }
                                 }
                             }
                             else -> Pill(Icons.Rounded.PersonAdd, "Add") {
                                 scope.launch {
-                                    runCatching { repository.accounts.withHarbor { s -> HarborPeople.requestFriend(p.handle, s.token) } }
+                                    catchingSocial { repository.accounts.withHarbor { s -> HarborPeople.requestFriend(p.handle, s.token) } }
                                         .onSuccess { relationship = "outgoing"; noteRelationship(harbor, p.handle, "outgoing") }.onFailure { Toast.makeText(context, it.message ?: "Could not update friendship.", Toast.LENGTH_SHORT).show() }
                                 }
                             }
@@ -942,7 +969,7 @@ private fun EditProfile(repository: Repository, harbor: HarborSession, onClose: 
                 Pill(null, "Cancel", color = HarborColors.InkMuted, onClick = onClose)
                 Pill(null, "Save", color = HarborColors.Canvas, background = HarborColors.Accent, enabled = loaded) {
                     scope.launch {
-                        runCatching { repository.accounts.withHarbor { s -> HarborPeople.updateProfile(s.token, slogan.trim(), showJoin, accent) } }
+                        catchingSocial { repository.accounts.withHarbor { s -> HarborPeople.updateProfile(s.token, slogan.trim(), showJoin, accent) } }
                             .onSuccess { onClose() }
                             .onFailure { Toast.makeText(context, it.message ?: "Couldn't save your profile.", Toast.LENGTH_SHORT).show() }
                     }
@@ -950,4 +977,12 @@ private fun EditProfile(repository: Repository, harbor: HarborSession, onClose: 
             }
         }
     }
+}
+
+private inline fun <T> catchingSocial(block: () -> T): Result<T> = try {
+    Result.success(block())
+} catch (e: kotlinx.coroutines.CancellationException) {
+    throw e
+} catch (e: Exception) {
+    Result.failure(e)
 }

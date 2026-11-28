@@ -9,6 +9,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import kotlinx.serialization.json.intOrNull
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import okhttp3.MediaType.Companion.toMediaType
@@ -100,7 +101,7 @@ object Letterboxd {
             error("Letterboxd did not return a watchlist for this username. Check the username is correct and public.")
         }
         catalogs.size
-    }
+    }.onFailure { if (it is CancellationException) throw it }
 
     sealed class LoginResult {
         data class Success(val session: LetterboxdSession) : LoginResult()
@@ -129,6 +130,8 @@ object Letterboxd {
         val body = runCatching { Net.json.parseToJsonElement(e.body).jsonObject }.getOrNull()
         if (body?.string("code") == "2FA_REQUIRED") LoginResult.TwoFactor
         else LoginResult.Failed(body?.string("error") ?: if (e.code == 401) "Wrong username or password." else "Stremboxd error (${e.code}).")
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: Exception) {
         LoginResult.Failed(e.message ?: "Could not reach Stremboxd. Check your connection.")
     }
@@ -155,7 +158,7 @@ object Letterboxd {
             poster = o.string("poster") ?: "https://images.metahub.space/poster/medium/$id/img",
             background = o.string("background"),
             description = o.string("description"),
-            releaseInfo = o["year"]?.jsonPrimitive?.content ?: o.string("releaseInfo"),
+            releaseInfo = o.string("year") ?: o.string("releaseInfo"),
             imdbRating = o.string("imdbRating"),
         )
     }
@@ -171,7 +174,7 @@ object Letterboxd {
         val names = runCatching {
             val manifest = if (full) getJson("$BASE/stremio/${session!!.userId}/manifest.json") else getJson("$BASE/$segment/manifest.json")
             (manifest["catalogs"] as? JsonArray).orEmpty().associate { it.jsonObject.string("id") to it.jsonObject.string("name") }
-        }.getOrDefault(emptyMap())
+        }.onFailure { if (it is CancellationException) throw it }.getOrDefault(emptyMap())
         val order = catalogs.map { it.id }
         val visible = s.selectedCatalogs.filter { it !in s.hiddenCatalogs }
             .filter { id -> full || catalogs.firstOrNull { it.id == id }?.fullOnly != true }
@@ -181,7 +184,7 @@ object Letterboxd {
                 // Full mode names liked films "letterboxd-liked-films".
                 val real = if (full && id == "letterboxd-liked") "letterboxd-liked-films" else id
                 val url = if (full) "$BASE/stremio/${session!!.userId}/catalog/movie/$real.json" else "$BASE/$segment/catalog/movie/$real.json"
-                val metas = runCatching { (getJson(url)["metas"] as? JsonArray).orEmpty().mapNotNull { toMeta(it.jsonObject) } }.getOrDefault(emptyList())
+                val metas = runCatching { (getJson(url)["metas"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(::toMeta) } }.onFailure { if (it is CancellationException) throw it }.getOrDefault(emptyList())
                 if (metas.size < 4) return@async null
                 val list = s.listRefs.firstOrNull { "letterboxd-list-${it.id}" == id }
                 val title = names[real] ?: list?.let { l -> l.name + (l.owner?.let { " · $it" } ?: "") } ?: defaultNames[id] ?: id
@@ -203,7 +206,7 @@ object Letterboxd {
         // The watchlist is asked for even when Home doesn't show it.
         val url = if (full) "$BASE/stremio/${session!!.userId}/catalog/movie/letterboxd-watchlist.json"
             else "$BASE/${config(s.copy(selectedCatalogs = (s.selectedCatalogs + "letterboxd-watchlist").distinct()))}/catalog/movie/letterboxd-watchlist.json"
-        return (getJson(url)["metas"] as? JsonArray).orEmpty().mapNotNull { toMeta(it.jsonObject) }
+        return (getJson(url)["metas"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(::toMeta) }
     }
 
     /** What the signed-in member has done with a film, and the signed links that change it. */
@@ -270,7 +273,7 @@ object Letterboxd {
             original.queryParameterNames.filter { it != "set" }.forEach { appendQueryParameter(it, original.getQueryParameter(it)) }
             appendQueryParameter("set", on.toString())
         }.build().toString()
-        runCatching { Net.get(url) }
+        runCatching { Net.get(url) }.onFailure { if (it is CancellationException) throw it }
     }
 
     /** Rates a film (0.5–5) or removes the rating, through the signed rate link. */
@@ -283,7 +286,7 @@ object Letterboxd {
             appendQueryParameter("tok", u.getQueryParameter("tok").orEmpty())
             appendQueryParameter("rating", rating?.let { "%.1f".format(java.util.Locale.US, it) } ?: "remove")
         }.build().toString()
-        runCatching { Net.get(submit) }
+        runCatching { Net.get(submit) }.onFailure { if (it is CancellationException) throw it }
     }
 
     private fun JsonArray?.orEmpty(): List<kotlinx.serialization.json.JsonElement> = this ?: emptyList()

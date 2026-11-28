@@ -1890,10 +1890,18 @@ private fun BackupSection(repository: Repository) {
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { target ->
         if (target == null) return@rememberLauncherForActivityResult
         scope.launch {
-            runCatching {
+            try {
                 val json = repository.exportBackup()
-                withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(target)?.use { it.write(json.toByteArray()) } }
-            }.onSuccess { say("Backup saved") }.onFailure { say("Backup failed: ${it.message}") }
+                withContext(Dispatchers.IO) {
+                    val output = context.contentResolver.openOutputStream(target) ?: error("Couldn't open the file")
+                    output.use { it.write(json.toByteArray()) }
+                }
+                say("Backup saved")
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                say("Backup failed: ${e.message}")
+            }
         }
     }
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { source ->
@@ -1902,7 +1910,10 @@ private fun BackupSection(repository: Repository) {
             runCatching {
                 val json = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(source)?.use { it.readBytes().decodeToString() } } ?: error("Couldn't read the file")
                 repository.importBackup(json)
-            }.onSuccess { say(it) }.onFailure { say(it.message ?: "Restore failed") }
+            }.onSuccess { say(it) }.onFailure {
+                if (it is kotlinx.coroutines.CancellationException) throw it
+                say(it.message ?: "Restore failed")
+            }
         }
     }
 
