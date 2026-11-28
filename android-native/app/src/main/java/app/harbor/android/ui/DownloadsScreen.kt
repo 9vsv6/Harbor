@@ -53,6 +53,8 @@ import app.harbor.android.data.SavedDownload
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.delay
 
 private enum class DownloadFilter(val label: String) { All("All"), Active("Active"), Saved("Saved"), Issues("Issues") }
@@ -76,6 +78,17 @@ fun DownloadsScreen(onBack: (() -> Unit)?, onPlay: (SavedDownload) -> Unit) {
     var retrying by remember { mutableStateOf(false) }
     var batchStatus by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val refreshLock = remember { Mutex() }
+    suspend fun refresh() = refreshLock.withLock {
+        try {
+            states = withContext(Dispatchers.IO) { Downloads.states(context) }
+            loading = false
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Keep the last known statuses and let the next poll retry.
+        }
+    }
     val repository = (context.applicationContext as app.harbor.android.HarborApp).repository
     fun toggle(id: Long) { selected = if (id in selected) selected - id else selected + id }
     LaunchedEffect(filter) { selected = emptySet() }
@@ -89,13 +102,13 @@ fun DownloadsScreen(onBack: (() -> Unit)?, onPlay: (SavedDownload) -> Unit) {
             scope.launch {
                 withContext(Dispatchers.IO) { items.forEach { Downloads.remove(context, it) } }
                 selected = selected - items.map { it.downloadId }.toSet()
-                states = withContext(Dispatchers.IO) { Downloads.states(context) }
+                refresh()
             }
         }) { Text("Delete / cancel") } },
         dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmDelete = false }) { Text("Back") } },
     )
     // The system download manager has no callbacks for progress; read it every second.
-    LaunchedEffect(Unit) { while (true) { states = withContext(Dispatchers.IO) { Downloads.states(context) }; loading = false; delay(1_000) } }
+    LaunchedEffect(context) { while (true) { refresh(); delay(1_000) } }
     val active = states.count { !it.finished && !it.failed }
     val saved = states.filter { it.finished }.sumOf { it.total }
     val shown = states.filter {
@@ -152,9 +165,18 @@ fun DownloadsScreen(onBack: (() -> Unit)?, onPlay: (SavedDownload) -> Unit) {
                         retrying = true
                         scope.launch {
                             var done = 0
-                            items.forEach { item -> runCatching { withContext(Dispatchers.IO) { Downloads.retry(context, repository, item) } }.onSuccess { done++ } }
+                            items.forEach { item ->
+                                try {
+                                    withContext(Dispatchers.IO) { Downloads.retry(context, repository, item) }
+                                    done++
+                                } catch (e: kotlinx.coroutines.CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    // The batch summary counts only completed retries.
+                                }
+                            }
                             batchStatus = "$done of ${items.size} downloads restarted"
-                            retrying = false; selected = emptySet(); states = withContext(Dispatchers.IO) { Downloads.states(context) }
+                            retrying = false; selected = emptySet(); refresh()
                         }
                     }) { Text(if (retrying) "Retrying…" else "Retry failed") } }
                     item { androidx.compose.material3.TextButton(enabled = selected.isNotEmpty() && !retrying, onClick = { confirmDelete = true }) { Text("Delete / cancel selected") } }
@@ -175,7 +197,7 @@ fun DownloadsScreen(onBack: (() -> Unit)?, onPlay: (SavedDownload) -> Unit) {
                 onSelect = { toggle(state.item.downloadId) }, onPlay = { onPlay(state.item) }, onDelete = {
                 scope.launch {
                     withContext(Dispatchers.IO) { Downloads.remove(context, state.item) }
-                    states = withContext(Dispatchers.IO) { Downloads.states(context) }
+                    refresh()
                 }
             })
         }

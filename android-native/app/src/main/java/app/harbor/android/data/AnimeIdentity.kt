@@ -2,14 +2,16 @@ package app.harbor.android.data
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import android.system.Os
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -45,8 +47,8 @@ object AnimeIdentity {
     val state = _state.asStateFlow()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
-    @Volatile private var db: SQLiteDatabase? = null
-    private val cache = java.util.concurrent.ConcurrentHashMap<String, Map<String, String>>()
+    private var db: SQLiteDatabase? = null
+    private val cache = mutableMapOf<String, Map<String, String>>()
 
     private fun file(context: Context) = File(context.filesDir, "anime-identity.db")
 
@@ -61,7 +63,7 @@ object AnimeIdentity {
     }
 
     /** The other sites' ids for the same anime, as "scheme:id" (itself included), when the database is installed. */
-    fun aliases(metaId: String): Set<String> {
+    @Synchronized fun aliases(metaId: String): Set<String> {
         val scheme = metaId.substringBefore(':').takeIf { it in setOf("kitsu", "mal", "anilist", "anidb", "simkl") } ?: return emptySet()
         val id = metaId.substringAfter(':').substringBefore(':').takeIf { it.all(Char::isDigit) && it.isNotEmpty() } ?: return emptySet()
         val key = "$scheme:$id"
@@ -84,7 +86,7 @@ object AnimeIdentity {
         if (!s.busy && (!s.installed || System.currentTimeMillis() - s.builtAt > WEEK)) download(context)
     }
 
-    fun cancel() { job?.cancel() }
+    @Synchronized fun cancel() { job?.cancel() }
 
     @Synchronized fun remove(context: Context) {
         job?.cancel()
@@ -92,33 +94,41 @@ object AnimeIdentity {
         cache.clear()
         file(context).delete()
         File(context.filesDir, "anime-identity.db-journal").delete()
-        File(context.filesDir, "anime-identity.db.part").delete()
-        File(context.filesDir, "anime-identity.db.part-journal").delete()
+        if (job == null) clearBuildFiles(context)
         _state.value = State()
     }
 
     /** Downloads the latest release, verifies its digest and builds the database beside the old one. */
     @Synchronized fun download(context: Context) {
-        if (_state.value.busy) return
+        if (job != null) return
         val app = context.applicationContext
         _state.value = _state.value.copy(busy = true, progress = "Checking the latest release…", error = null)
-        job = scope.launch {
-            val result = runCatching { build(app) }
-            val f = file(app)
-            if (result.isSuccess) {
-                synchronized(this@AnimeIdentity) { db?.close(); db = null; cache.clear() }
-                init(app)
-            } else {
-                val e = result.exceptionOrNull()
-                _state.value = _state.value.copy(busy = false, progress = null,
-                    error = if (e is kotlinx.coroutines.CancellationException) null else "Couldn't build the anime identity database: ${e?.message ?: "unknown error"}")
-                if (!f.isFile) _state.value = _state.value.copy(installed = false)
+        job = scope.async { build(app) }
+        job?.invokeOnCompletion { failure ->
+            synchronized(this@AnimeIdentity) {
+                clearBuildFiles(app)
+                if (_state.value.busy) {
+                    val message = failure?.takeUnless { it is CancellationException }?.let {
+                        "Couldn't build the anime identity database: ${it.message ?: "unknown error"}"
+                    }
+                    _state.value = _state.value.copy(busy = false, progress = null, error = message)
+                }
+                job = null
             }
-            _state.value = _state.value.copy(busy = false, progress = null)
         }
     }
 
+    private fun clearBuildFiles(context: Context) {
+        File(context.cacheDir, "anime-identity.jsonl.zst").delete()
+        File(context.filesDir, "anime-identity.db.part").delete()
+        File(context.filesDir, "anime-identity.db.part-journal").delete()
+    }
+
     private suspend fun build(context: Context) = withContext(Dispatchers.IO) {
+        fun progress(message: String) = synchronized(this@AnimeIdentity) {
+            coroutineContext.ensureActive()
+            _state.value = _state.value.copy(progress = message)
+        }
         val release = Net.json.parseToJsonElement(Net.get(RELEASE)).jsonObject
         // The tag is always "latest"; the publish date says which dataset this is.
         val version = (release["published_at"] as? JsonPrimitive)?.contentOrNull?.substringBefore('T')
@@ -129,7 +139,7 @@ object AnimeIdentity {
         val expected = asset["digest"]?.jsonPrimitive?.contentOrNull?.removePrefix("sha256:")?.lowercase()
             ?: error("the release has no SHA-256 digest")
         val pack = File(context.cacheDir, "anime-identity.jsonl.zst")
-        _state.value = _state.value.copy(progress = "Downloading…")
+        progress("Downloading…")
         val digest = MessageDigest.getInstance("SHA-256")
         Net.client.newCall(Request.Builder().url(url).build()).execute().use { r ->
             check(r.isSuccessful) { "download failed (HTTP ${r.code})" }
@@ -142,15 +152,15 @@ object AnimeIdentity {
                         coroutineContext.ensureActive()
                         val n = input.read(buf); if (n < 0) break
                         out.write(buf, 0, n); digest.update(buf, 0, n); total += n
-                        _state.value = _state.value.copy(progress = "Downloading… ${total / 1_048_576} MB")
+                        progress("Downloading… ${total / 1_048_576} MB")
                     }
                 }
             }
         }
         val actual = digest.digest().joinToString("") { "%02x".format(it) }
-        check(actual == expected) { pack.delete(); "the download didn't match its SHA-256 digest" }
+        check(actual == expected) { "the download didn't match its SHA-256 digest" }
 
-        _state.value = _state.value.copy(progress = "Building the database…")
+        progress("Building the database…")
         val temp = File(context.filesDir, "anime-identity.db.part")
         temp.delete()
         val out = SQLiteDatabase.openOrCreateDatabase(temp, null)
@@ -159,27 +169,31 @@ object AnimeIdentity {
             out.execSQL("CREATE TABLE identities(scheme TEXT NOT NULL, id TEXT NOT NULL, entry INTEGER NOT NULL, PRIMARY KEY(scheme, id))")
             out.execSQL("CREATE TABLE entries(entry INTEGER PRIMARY KEY, title TEXT, type TEXT, episodes INTEGER)")
             out.execSQL("CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT)")
-            val identity = out.compileStatement("INSERT OR IGNORE INTO identities(scheme, id, entry) VALUES(?,?,?)")
-            val entry = out.compileStatement("INSERT INTO entries(entry, title, type, episodes) VALUES(?,?,?,?)")
             out.beginTransaction()
             try {
-                com.github.luben.zstd.ZstdInputStream(pack.inputStream().buffered()).bufferedReader().use { reader ->
-                    reader.readLine() // The first line describes the dataset (its update date and licence).
-                    while (true) {
-                        val line = reader.readLine() ?: break
-                        if (line.isBlank()) continue
-                        if (entries % 2000 == 0) { coroutineContext.ensureActive(); _state.value = _state.value.copy(progress = "Building the database… $entries titles") }
-                        val o = runCatching { Net.json.parseToJsonElement(line).jsonObject }.getOrNull() ?: continue
-                        entries++
-                        entry.bindLong(1, entries.toLong())
-                        (o["title"] as? JsonPrimitive)?.contentOrNull?.let { entry.bindString(2, it) } ?: entry.bindNull(2)
-                        (o["type"] as? JsonPrimitive)?.contentOrNull?.let { entry.bindString(3, it) } ?: entry.bindNull(3)
-                        (o["episodes"] as? JsonPrimitive)?.intOrNull?.let { entry.bindLong(4, it.toLong()) } ?: entry.bindNull(4)
-                        entry.executeInsert()
-                        (o["sources"] as? JsonArray).orEmpty().forEach { source ->
-                            val (scheme, id) = parse((source as? JsonPrimitive)?.contentOrNull ?: return@forEach) ?: return@forEach
-                            identity.bindString(1, scheme); identity.bindString(2, id); identity.bindLong(3, entries.toLong())
-                            identity.executeInsert()
+                out.compileStatement("INSERT OR IGNORE INTO identities(scheme, id, entry) VALUES(?,?,?)").use { identity ->
+                    out.compileStatement("INSERT INTO entries(entry, title, type, episodes) VALUES(?,?,?,?)").use { entry ->
+                        pack.inputStream().buffered().use { input ->
+                            com.github.luben.zstd.ZstdInputStream(input).bufferedReader().use { reader ->
+                                reader.readLine() // The first line describes the dataset (its update date and licence).
+                                while (true) {
+                                    val line = reader.readLine() ?: break
+                                    if (line.isBlank()) continue
+                                    if (entries % 2000 == 0) progress("Building the database… $entries titles")
+                                    val o = runCatching { Net.json.parseToJsonElement(line).jsonObject }.getOrNull() ?: continue
+                                    entries++
+                                    entry.bindLong(1, entries.toLong())
+                                    (o["title"] as? JsonPrimitive)?.contentOrNull?.let { entry.bindString(2, it) } ?: entry.bindNull(2)
+                                    (o["type"] as? JsonPrimitive)?.contentOrNull?.let { entry.bindString(3, it) } ?: entry.bindNull(3)
+                                    (o["episodes"] as? JsonPrimitive)?.intOrNull?.let { entry.bindLong(4, it.toLong()) } ?: entry.bindNull(4)
+                                    entry.executeInsert()
+                                    (o["sources"] as? JsonArray).orEmpty().forEach { source ->
+                                        val (scheme, id) = parse((source as? JsonPrimitive)?.contentOrNull ?: return@forEach) ?: return@forEach
+                                        identity.bindString(1, scheme); identity.bindString(2, id); identity.bindLong(3, entries.toLong())
+                                        identity.executeInsert()
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -191,13 +205,14 @@ object AnimeIdentity {
             } finally { out.endTransaction() }
         } finally {
             out.close()
-            pack.delete()
         }
         // Swapped in whole: a failed build leaves the previous database as it was.
         synchronized(this@AnimeIdentity) {
+            coroutineContext.ensureActive()
+            Os.rename(temp.path, file(context).path)
             db?.close(); db = null
-            check(temp.renameTo(file(context)) || run { file(context).delete(); temp.renameTo(file(context)) }) { "couldn't save the database" }
-            File(context.filesDir, "anime-identity.db.part-journal").delete()
+            cache.clear()
+            init(context)
         }
     }
 

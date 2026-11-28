@@ -336,10 +336,11 @@ class SubtitleFile(private val cues: List<Cue>) {
         private fun parseSami(text: String): SubtitleFile {
             val body = Regex("</BODY>", RegexOption.IGNORE_CASE).split(text).first()
             val syncs = Regex("<SYNC[^>]*?Start\\s*=\\s*[\"']?(\\d+)[^>]*>", RegexOption.IGNORE_CASE).findAll(body).toList()
-            val starts = syncs.mapIndexed { i, m ->
+            val starts = syncs.mapIndexedNotNull { i, m ->
+                val start = m.groupValues[1].toLongOrNull() ?: return@mapIndexedNotNull null
                 val end = syncs.getOrNull(i + 1)?.range?.first ?: body.length
                 val words = cleanLines(plain(body.substring(m.range.last + 1, end).replace(breaks, "\n")).replace('\u00A0', ' '))
-                m.groupValues[1].toLong() to words
+                start to words
             }
             val cues = ArrayList<Cue>()
             starts.forEachIndexed { i, (start, words) ->
@@ -359,11 +360,12 @@ class SubtitleFile(private val cues: List<Cue>) {
                 val v = value?.trim() ?: return null
                 Regex("^(\\d+):(\\d{2}):(\\d{2})(?:[.,](\\d+))?$").matchEntire(v)?.let { m ->
                     val (h, mi, s, f) = m.destructured
-                    return ((h.toLong() * 60 + mi.toLong()) * 60 + s.toLong()) * 1000 + (if (f.isEmpty()) 0 else ("0.$f".toDouble() * 1000).toLong())
+                    return millis("$h:$mi:$s.${f.take(3).padEnd(3, '0')}")
                 }
                 Regex("^(\\d+):(\\d{2}):(\\d{2}):(\\d+(?:\\.\\d+)?)$").matchEntire(v)?.let { m ->
                     val (h, mi, s, f) = m.destructured
-                    return ((h.toLong() * 60 + mi.toLong()) * 60 + s.toLong()) * 1000 + (f.toDouble() * 1000 / frameRate).toLong()
+                    val start = millis("$h:$mi:$s.000") ?: return null
+                    return start + (f.toDouble() * 1000 / frameRate).toLong()
                 }
                 val m = Regex("^(\\d+(?:\\.\\d+)?)(h|ms|m|s|f|t)$").matchEntire(v) ?: return null
                 val n = m.groupValues[1].toDouble()
@@ -388,13 +390,17 @@ class SubtitleFile(private val cues: List<Cue>) {
         private fun parseMicroDvd(text: String): SubtitleFile {
             val lines = microDvdLine.findAll(text).toList()
             val first = lines.firstOrNull()
-            val declared = first?.takeIf { (it.groupValues[1].toLongOrNull() ?: 9) <= 1 }?.groupValues?.get(3)?.trim()?.toDoubleOrNull()
-            val fps = declared?.takeIf { it in 5.0..120.0 } ?: 23.976
+            val declared = first?.takeIf {
+                it.groupValues[1] in setOf("0", "1") && it.groupValues[1] == it.groupValues[2]
+            }?.groupValues?.get(3)?.trim()?.toDoubleOrNull()?.takeIf { it in 5.0..120.0 }
+            val fps = declared ?: 23.976
             val cues = ArrayList<Cue>()
             for (m in lines) {
                 if (declared != null && m === first) continue
-                val start = (m.groupValues[1].toLong() * 1000 / fps).toLong()
-                val end = m.groupValues[2].toLongOrNull()?.let { (it * 1000 / fps).toLong() } ?: (start + 3_000)
+                val start = m.groupValues[1].toLongOrNull()?.let { (it * 1000.0 / fps).toLong() } ?: continue
+                val endFrame = m.groupValues[2]
+                val end = if (endFrame.isEmpty()) start + 3_000
+                else endFrame.toLongOrNull()?.let { (it * 1000.0 / fps).toLong() } ?: continue
                 val words = cleanLines(m.groupValues[3].replace(Regex("\\{[^}]*\\}"), "").replace('|', '\n'))
                 if (end > start && words.isNotBlank()) cues.add(Cue(start, end, words))
             }
@@ -406,8 +412,10 @@ class SubtitleFile(private val cues: List<Cue>) {
         private fun parseMpl2(text: String): SubtitleFile {
             val cues = ArrayList<Cue>()
             for (m in mpl2Line.findAll(text)) {
-                val start = m.groupValues[1].toLong() * 100
-                val end = m.groupValues[2].toLongOrNull()?.let { it * 100 } ?: (start + 3_000)
+                fun ms(frame: String) = frame.toLongOrNull()?.takeIf { it <= Long.MAX_VALUE / 100 }?.times(100)
+                val start = ms(m.groupValues[1]) ?: continue
+                val endFrame = m.groupValues[2]
+                val end = if (endFrame.isEmpty()) start + 3_000 else ms(endFrame) ?: continue
                 val words = cleanLines(m.groupValues[3].split('|').joinToString("\n") { it.trim().removePrefix("/") })
                 if (end > start && words.isNotBlank()) cues.add(Cue(start, end, words))
             }

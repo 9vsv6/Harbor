@@ -1,7 +1,6 @@
 package app.harbor.android.data
 
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import app.harbor.android.data.Net.await
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -43,11 +42,11 @@ object HarborSocial {
         return Author(handle, o.str("displayName")?.takeIf { it.isNotBlank() } ?: handle, o.str("avatarUrl"), (o["verified"] as? JsonPrimitive)?.booleanOrNull == true)
     }
 
-    internal suspend fun call(method: String, path: String, token: String?, body: JsonObject? = null): JsonElement? = withContext(Dispatchers.IO) {
+    internal suspend fun call(method: String, path: String, token: String?, body: JsonObject? = null): JsonElement? {
         val builder = Request.Builder().url(API + path).header("Accept", "application/json")
         token?.let { builder.header("Authorization", "Bearer $it") }
         builder.method(method, body?.toString()?.toRequestBody(jsonType) ?: if (method == "POST" || method == "PATCH") ByteArray(0).toRequestBody(jsonType) else null)
-        Net.client.newCall(builder.build()).execute().use { r ->
+        return Net.client.newCall(builder.build()).await { r ->
             val text = r.body?.string().orEmpty()
             val parsed = runCatching { Net.json.parseToJsonElement(text) }.getOrNull()
             if (!r.isSuccessful) {

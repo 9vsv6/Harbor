@@ -53,7 +53,7 @@ object Downloads {
     fun canSave(stream: Stream): Boolean {
         val url = stream.url ?: return false
         if (!stream.direct) return false
-        val path = url.substringBefore('?').lowercase()
+        val path = Uri.parse(url).path.orEmpty().lowercase()
         return !path.endsWith(".m3u8") && !path.endsWith(".mpd")
     }
 
@@ -68,7 +68,8 @@ object Downloads {
         // Never the same file as another download (two episodes saved under one title, say).
         var target = File(dir, name)
         var n = 2
-        while (target.exists() || saved(context).any { it.file == target.absolutePath }) {
+        val reservedPaths = saved(context).mapTo(HashSet()) { it.file }
+        while (target.exists() || target.absolutePath in reservedPaths) {
             target = File(dir, name.substringBeforeLast('.') + " ($n)." + ext)
             n++
         }
@@ -107,10 +108,13 @@ object Downloads {
     }
 
     /** Cancels or deletes a download, and its file. */
+    @Synchronized
     fun remove(context: Context, item: SavedDownload) {
+        val items = saved(context)
+        if (items.none { it.downloadId == item.downloadId }) return
         runCatching { (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).remove(item.downloadId) }
         runCatching { File(item.file).delete() }
-        synchronized(this) { store(context, saved(context).filterNot { it.downloadId == item.downloadId }) }
+        store(context, items.filterNot { it.downloadId == item.downloadId })
     }
 
     /** A finished download of this video, to play instead of streaming. */
@@ -139,9 +143,12 @@ object Downloads {
             prefer = item.addonId?.let { it to item.sourceName }, accounts = repository.debridAccounts())
         val ready = Playback.best(ranked, repository.debrid.value, accounts = repository.debridAccounts()) ?: error("No source is available for ${item.title}.")
         require(canSave(Stream(url = ready.url))) { "This source cannot be saved as a file." }
-        val replacement = enqueue(context, ready.url, item.metaId, item.type, item.videoId, item.title, item.poster,
-            ready.stream.behaviorHints?.proxyHeaders?.request.orEmpty(), ready.addonId, Playback.streamKey(ready.stream))
-        if (replacement != item.downloadId) remove(context, item)
-        return replacement
+        return synchronized(this) {
+            check(saved(context).any { it.downloadId == item.downloadId }) { "This download was already removed." }
+            val replacement = enqueue(context, ready.url, item.metaId, item.type, item.videoId, item.title, item.poster,
+                ready.stream.behaviorHints?.proxyHeaders?.request.orEmpty(), ready.addonId, Playback.streamKey(ready.stream))
+            if (replacement != item.downloadId) remove(context, item)
+            replacement
+        }
     }
 }

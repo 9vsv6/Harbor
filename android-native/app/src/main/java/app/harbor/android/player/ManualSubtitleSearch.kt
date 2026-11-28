@@ -23,15 +23,16 @@ import app.harbor.android.ui.HarborColors
 
 @Composable
 internal fun ManualSubtitleSearch(state: PlayerState, actions: PlayerActions, onClose: () -> Unit) {
-    val current = state.episodes.firstOrNull { it.id == state.videoId }
-    var query by remember { mutableStateOf(state.meta?.name ?: state.title) }
-    var season by remember { mutableStateOf((current?.season ?: 1).toString()) }
-    var episode by remember { mutableStateOf((current?.episode ?: 1).toString()) }
-    var results by remember { mutableStateOf<List<Subtitle>?>(null) }
-    var pending by remember { mutableIntStateOf(0) }
-    var revision by remember { mutableIntStateOf(0) }
-    var active by remember { mutableStateOf(true) }
-    DisposableEffect(Unit) { onDispose { active = false } }
+    val videoId = state.videoId
+    val current = state.episodes.firstOrNull { it.id == videoId }
+    var query by remember(videoId) { mutableStateOf(state.meta?.name ?: state.title) }
+    var season by remember(videoId) { mutableStateOf((current?.season ?: 1).toString()) }
+    var episode by remember(videoId) { mutableStateOf((current?.episode ?: 1).toString()) }
+    var results by remember(videoId) { mutableStateOf<List<Subtitle>?>(null) }
+    var pending by remember(videoId) { mutableIntStateOf(0) }
+    var revision by remember(videoId) { mutableIntStateOf(0) }
+    var active by remember(videoId) { mutableStateOf(true) }
+    DisposableEffect(videoId) { onDispose { active = false } }
     Dialog(onDismissRequest = onClose) {
         Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().heightIn(max = 520.dp).clip(RoundedCornerShape(18.dp))
             .background(HarborColors.Surface).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

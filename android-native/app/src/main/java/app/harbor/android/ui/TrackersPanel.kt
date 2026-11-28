@@ -394,21 +394,26 @@ private fun MalConnect(repository: Repository, auth: TrackerAuth?) {
         uri.openUri(Mal.authorizeUrl(clientId, verifier, state))
     }
     fun finish(pasted: String) {
+        if (busy) return
         val verifier = prefs.getString("verifier", null) ?: run { error = "Session expired. Start over and authorize again."; return }
         // A link back from MyAnimeList must belong to this attempt (auth.ts requireState).
         Regex("[?&]state=([^&#]+)").find(pasted)?.groupValues?.get(1)?.let { returned ->
             if (returned != prefs.getString("state", null)) { error = "This authorization belongs to another attempt. Authorize again."; return }
         }
-        val id = clientId.ifBlank { prefs.getString("client", "").orEmpty() }
+        val id = prefs.getString("client", "").orEmpty()
+        val authorizedSecret = prefs.getString("secret", null)?.ifBlank { null }
         busy = true
         error = null
         scope.launch {
-            runCatching { Mal.signIn(id, secret.ifBlank { prefs.getString("secret", null) }, pasted, verifier) }
+            runCatching { Mal.signIn(id, authorizedSecret, pasted, verifier) }
                 .onSuccess { signed ->
                     prefs.edit().clear().apply()
                     repository.updateTrackers { it.copy(mal = signed) }
                 }
-                .onFailure { error = "Couldn't connect to MyAnimeList: ${it.message?.take(120)}" }
+                .onFailure {
+                    if (it is kotlinx.coroutines.CancellationException) throw it
+                    error = "Couldn't connect to MyAnimeList: ${it.message?.take(120)}"
+                }
             busy = false
         }
     }
@@ -762,6 +767,7 @@ private fun DeviceConnect(
     val ready = clientId.isNotBlank() && (!needsSecret || secret.isNotBlank())
 
     fun connect(own: Boolean = true) {
+        if (job?.isCompleted == false) return
         error = null
         val id = if (own) clientId else builtInClientId.orEmpty()
         val key = if (own) secret.ifBlank { null } else null
@@ -772,7 +778,10 @@ private fun DeviceConnect(
                 val signedIn = await(id, key, device)
                 onSave(signedIn)
                 after()
-            }.onFailure { if (it !is kotlinx.coroutines.CancellationException) error = it.message ?: "Sign-in failed" }
+            }.onFailure {
+                if (it is kotlinx.coroutines.CancellationException) throw it
+                error = it.message ?: "Sign-in failed"
+            }
             code = null
         }
     }
@@ -788,6 +797,7 @@ private fun DeviceConnect(
                 }
                 HGhostButton(onClick = {
                     job?.cancel()
+                    job = null
                     code = null
                 }) { Text("Cancel") }
             }

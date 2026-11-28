@@ -67,6 +67,22 @@ class SubtitleFormatsTest {
         SubtitleFile.parse("{1}{1}25.000\n{25}{75}{y:i}Hello\n{100}{150}World|again\n"),
     )
 
+    @Test fun microDvdKeepsNumericDialogueAtTheStart() {
+        val file = SubtitleFile.parse("{1}{25}42\n{25}{75}Hello\n")
+        assertEquals(listOf("42", "Hello"), file.lines.map { it.text })
+    }
+
+    @Test fun oversizedTimestampsDoNotDropValidCues() {
+        val huge = "999999999999999999999999"
+        val inputs = listOf(
+            "<SAMI><SYNC Start=$huge>Bad<SYNC Start=1000>Hello<SYNC Start=3000>&nbsp;</SAMI>",
+            "<tt><p begin=\"$huge:00:00.001\" dur=\"2s\">Bad</p><p begin=\"00:00:01.000\" dur=\"2s\">Hello</p></tt>",
+            "{$huge}{75}Bad\n{1}{25}Hello\n",
+            "[$huge][30]Bad\n[10][30]Hello\n",
+        )
+        for (input in inputs) assertEquals(listOf("Hello"), SubtitleFile.parse(input).lines.map { it.text })
+    }
+
     @Test fun mpl2() = assertTwoCues(SubtitleFile.parse("[10][30]Hello\n[40][60]/World|again\n"))
 
     @Test fun subViewer() = assertTwoCues(

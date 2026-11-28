@@ -1630,7 +1630,8 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             val (findType, findId) = if (q.isEmpty() || q.equals(state.title, true) || q.equals(state.meta?.name, true)) {
                 type to SubtitleSearchTarget.videoId(metaId, type != "movie", season, episode)
             } else {
-                val hit = runCatching { app.harbor.android.ui.searchCatalogs(repository, q) }.getOrDefault(emptyList())
+                val hit = runCatching { app.harbor.android.ui.searchCatalogs(repository, q) }
+                    .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrDefault(emptyList())
                     .firstOrNull { it.id.startsWith("tt") } ?: run { onResults(emptyList(), 0); return@launch }
                 if (hit.type == "movie") "movie" to hit.id
                 else "series" to SubtitleSearchTarget.videoId(hit.id, true, season, episode)
@@ -1639,7 +1640,16 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             val searchSeason = season.takeIf { findType != "movie" }
             val searchEpisode = episode.takeIf { findType != "movie" }
             var found = emptyList<app.harbor.android.data.Subtitle>()
-            val addons = async { withTimeoutOrNull(20_000) { AddonClient.subtitles(repository.addons.value, findType, findId) }.orEmpty() }
+            suspend fun search(block: suspend () -> List<app.harbor.android.data.Subtitle>): List<app.harbor.android.data.Subtitle> = try {
+                block()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                emptyList()
+            }
+            val addons = async {
+                search { withTimeoutOrNull(20_000) { AddonClient.subtitles(repository.addons.value, findType, findId) }.orEmpty() }
+            }
             val native = async {
                 val p = findId.split(':')
                 val imdb = p.first().takeIf { it.startsWith("tt") } ?: return@async emptyList()
@@ -1648,7 +1658,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
                     imdb = imdb, series = findType != "movie", season = searchSeason, episode = searchEpisode,
                     languages = (listOf(prefs.subLanguage) + settings.subtitleFallbacks + settings.secondarySubLanguage).filter { it.isNotEmpty() },
                 )
-                withTimeoutOrNull(25_000) { app.harbor.android.data.SubtitleSources.search(cacheDir, query2, settings, repository.providerKeys.value) }.orEmpty()
+                search { withTimeoutOrNull(25_000) { app.harbor.android.data.SubtitleSources.search(cacheDir, query2, settings, repository.providerKeys.value) }.orEmpty() }
             }
             found = (found + addons.await()).distinctBy { it.url }
             if (state.videoId != openingVideo) return@launch
@@ -1789,7 +1799,8 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         val found = mutableListOf<Pair<AudioSync.Result, Boolean>>()
         for (ref in candidates) {
             kotlinx.coroutines.yield()
-            val cues = runCatching { SubtitleFile.load(ref.url, ref.lang, season, episode).lines }.getOrNull() ?: continue
+            val cues = runCatching { SubtitleFile.load(ref.url, ref.lang, season, episode).lines }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull() ?: continue
             val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { ReferenceSync.solve(target, cues) } ?: continue
             val sameRelease = ReleaseMatch.matches(listOfNotNull(ref.label, ref.release, ref.id).joinToString(" "), video)
             if (sameRelease) return result.copy(method = "the ${languageName(language)} subtitle made for this release")

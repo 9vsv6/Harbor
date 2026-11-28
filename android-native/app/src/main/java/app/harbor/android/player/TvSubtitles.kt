@@ -283,17 +283,18 @@ private fun TracksLane(state: PlayerState, prefs: PlayerPrefs, actions: PlayerAc
 
 @Composable
 private fun FindLane(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions) {
-    var query by remember { mutableStateOf(state.meta?.name ?: state.title) }
+    val videoId = state.videoId
+    var query by remember(videoId) { mutableStateOf(state.meta?.name ?: state.title) }
     val current = state.episodes.firstOrNull { it.id == state.videoId }
-    var season by remember(state.videoId) { mutableIntStateOf(current?.season ?: 1) }
-    var episode by remember(state.videoId) { mutableIntStateOf(current?.episode ?: 1) }
-    var results by remember { mutableStateOf<List<Subtitle>?>(null) }
-    var pending by remember { mutableIntStateOf(0) }
-    var hideHi by remember { mutableStateOf(false) }
-    var forcedOnly by remember { mutableStateOf(false) }
-    var runs by remember { mutableIntStateOf(1) }
+    var season by remember(videoId) { mutableIntStateOf(current?.season ?: 1) }
+    var episode by remember(videoId) { mutableIntStateOf(current?.episode ?: 1) }
+    var results by remember(videoId) { mutableStateOf<List<Subtitle>?>(null) }
+    var pending by remember(videoId) { mutableIntStateOf(0) }
+    var hideHi by remember(videoId) { mutableStateOf(false) }
+    var forcedOnly by remember(videoId) { mutableStateOf(false) }
+    var runs by remember(videoId) { mutableIntStateOf(1) }
     val first = remember { FocusRequester() }
-    LaunchedEffect(runs) {
+    LaunchedEffect(videoId, runs) {
         results = null
         pending = 2
         // Only this search's answers count: a slower earlier search can't overwrite a newer one.
