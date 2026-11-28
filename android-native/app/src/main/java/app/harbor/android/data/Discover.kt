@@ -1,5 +1,6 @@
 package app.harbor.android.data
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -355,14 +356,23 @@ object Discover {
 
     private const val HARBOR_TRAKT = "71ef7ea86333eab031c8830f8200df1f2f16ef9a3335a67470be4950ac80b925"
 
-    private suspend fun traktRows(path: String, clientId: String?, token: String?): List<JsonObject> = runCatching {
-        val request = Request.Builder().url("https://api.trakt.tv$path")
-            .header("trakt-api-version", "2")
-            .header("trakt-api-key", clientId?.takeIf { it.isNotBlank() } ?: HARBOR_TRAKT)
-            .apply { token?.let { header("Authorization", "Bearer $it") } }
-            .build()
-        Net.parseElement(Net.call(request)).jsonArray.mapNotNull { it as? JsonObject }
-    }.getOrDefault(emptyList())
+    private suspend fun traktRows(path: String, clientId: String? = null, repository: Repository? = null): List<JsonObject> {
+        suspend fun load(auth: TrackerAuth?): List<JsonObject> {
+            val request = Request.Builder().url("https://api.trakt.tv$path")
+                .header("trakt-api-version", "2")
+                .header("trakt-api-key", (auth?.clientId ?: clientId)?.takeIf { it.isNotBlank() } ?: HARBOR_TRAKT)
+                .apply { auth?.accessToken?.let { header("Authorization", "Bearer $it") } }
+                .build()
+            return Net.parseElement(Net.call(request)).jsonArray.mapNotNull { it as? JsonObject }
+        }
+        return try {
+            if (repository == null) load(null) else repository.withTrakt { load(it) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
 
     private fun JsonObject.imdb() = (this["ids"] as? JsonObject)?.string("imdb")
     private fun JsonObject.rating() = this["rating"]?.jsonPrimitive?.doubleOrNull ?: 0.0
@@ -371,13 +381,13 @@ object Discover {
      * My Trakt (calendar-sources.ts fetchTraktCalendar): your Trakt calendar's episodes and
      * films. Trakt's feed only looks forward, up to six months.
      */
-    suspend fun traktCalendar(auth: TrackerAuth, month: YearMonth): List<CalendarItem> = coroutineScope {
+    suspend fun traktCalendar(repository: Repository, month: YearMonth): List<CalendarItem> = coroutineScope {
         val today = LocalDate.now()
         val ahead = ChronoUnit.MONTHS.between(YearMonth.from(today), month)
         if (ahead < 0 || ahead > 6) return@coroutineScope emptyList()
         val days = maxOf(31, (ahead + 1) * 31)
-        val shows = async { traktRows("/calendars/my/shows/$today/$days?extended=full", auth.clientId, auth.accessToken) }
-        val movies = async { traktRows("/calendars/my/movies/$today/$days?extended=full", auth.clientId, auth.accessToken) }
+        val shows = async { traktRows("/calendars/my/shows/$today/$days?extended=full", repository = repository) }
+        val movies = async { traktRows("/calendars/my/movies/$today/$days?extended=full", repository = repository) }
         val episodes = shows.await().mapNotNull { r ->
             val show = r["show"] as? JsonObject ?: return@mapNotNull null
             val ep = r["episode"] as? JsonObject ?: return@mapNotNull null
@@ -400,8 +410,8 @@ object Discover {
 
     /** Trakt anticipated (fetchAnticipatedCalendar): Trakt's most anticipated premieres and films landing this month. */
     suspend fun anticipatedCalendar(clientId: String?, month: YearMonth): List<CalendarItem> = coroutineScope {
-        val shows = async { traktRows("/shows/anticipated?extended=full&limit=100", clientId, null) }
-        val movies = async { traktRows("/movies/anticipated?extended=full&limit=100", clientId, null) }
+        val shows = async { traktRows("/shows/anticipated?extended=full&limit=100", clientId) }
+        val movies = async { traktRows("/movies/anticipated?extended=full&limit=100", clientId) }
         fun items(rows: List<JsonObject>, key: String, dateKey: String, type: String) = rows.mapNotNull { r ->
             val o = r[key] as? JsonObject ?: return@mapNotNull null
             val imdb = o.imdb() ?: return@mapNotNull null

@@ -1,6 +1,7 @@
 package app.harbor.android.data
 
 import android.content.SharedPreferences
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -24,7 +25,7 @@ class CwProviderClear(
     private val owner: () -> String,
     /** The connected account (a stable name) for "trakt", "simkl" or "publicmetadb", or null. */
     private val account: (String) -> String?,
-    private val trakt: () -> TrackerAuth?,
+    private val withTrakt: suspend (suspend (TrackerAuth) -> Boolean) -> Boolean,
     private val simkl: () -> TrackerAuth?,
     private val pmdb: () -> PmdbSession?,
 ) {
@@ -76,14 +77,14 @@ class CwProviderClear(
             val queue = synchronized(this) { read(key) }
             val due = queue.filter { it.nextAt <= now }
             if (due.isEmpty()) return
-            // One live list per provider for this pass.
-            val lists = mutableMapOf<String, Result<Pair<List<PlaybackRecord>, Boolean>>>()
+            // One live list per provider account for this pass.
+            val lists = mutableMapOf<Pair<String, String>, Result<Pair<List<PlaybackRecord>, Boolean>>>()
             val done = mutableSetOf<String>()
             val retry = mutableMapOf<String, Job>()
             for (job in due) {
                 // A destructive retry never runs under another account or profile.
                 if (account(job.provider) != job.account || owner() != key) continue
-                val outcome = runCatching { withTimeout(TIMEOUT_MS) { clear(job, lists) } }
+                val outcome = runCatching { withTimeout(TIMEOUT_MS) { clear(job, key, lists) } }
                 val expired = now - job.addedAt > TTL_MS
                 when {
                     outcome.getOrNull() == true -> done += keyOf(job)
@@ -107,23 +108,37 @@ class CwProviderClear(
     }
 
     /** True when nothing of this title is left on the provider; false to retry later. */
-    private suspend fun clear(job: Job, lists: MutableMap<String, Result<Pair<List<PlaybackRecord>, Boolean>>>): Boolean {
+    private suspend fun clear(
+        job: Job, key: String, lists: MutableMap<Pair<String, String>, Result<Pair<List<PlaybackRecord>, Boolean>>>,
+    ): Boolean {
         if (job.provider == "publicmetadb") {
             val session = pmdb() ?: return false
             val harborId = job.match.ids.firstOrNull { it.startsWith("tt") } ?: job.match.ids.firstOrNull { it.startsWith("tmdb:") } ?: return true
             val target = PublicMetaDb.target(session, harborId, job.match.type, job.match.season, job.match.episode) ?: return true
             return PublicMetaDb.clearResume(session, target)
         }
-        val auth = (if (job.provider == "trakt") trakt() else simkl())?.takeIf { it.accessToken != null } ?: return false
-        val (records, complete) = lists.getOrPut(job.provider) {
-            runCatching { if (job.provider == "trakt") Trakt.playbackRecords(auth) else Simkl.playbackRecords(auth) }
-        }.getOrThrow()
-        val hits = records.filter { matches(job.match, it) }
-        for (record in hits) {
-            if (job.provider == "trakt") Trakt.deletePlayback(auth, record.id) else Simkl.deletePlayback(auth, record.id)
+        val isTrakt = job.provider == "trakt"
+        fun stillCurrent() = owner() == key && account(job.provider) == job.account
+        suspend fun clearRecords(auth: TrackerAuth): Boolean {
+            if (!stillCurrent() || (auth.user ?: auth.clientId) != job.account) return false
+            val (records, complete) = lists.getOrPut(job.provider to job.account) {
+                runCatching { if (isTrakt) Trakt.playbackRecords(auth) else Simkl.playbackRecords(auth) }
+                    .onFailure {
+                        // A 401 must escape the cache so the renewed call can load the records again.
+                        if (it is CancellationException || (isTrakt && it is Net.HttpError && it.code == 401)) throw it
+                    }
+            }.getOrThrow()
+            val hits = records.filter { matches(job.match, it) }
+            for (record in hits) {
+                if (!stillCurrent()) return false
+                if (isTrakt) Trakt.deletePlayback(auth, record.id) else Simkl.deletePlayback(auth, record.id)
+            }
+            // Not found in a list that may go on: unverified, so try again later (until it expires).
+            return hits.isNotEmpty() || complete
         }
-        // Not found in a list that may go on: unverified, so try again later (until it expires).
-        return hits.isNotEmpty() || complete
+        if (isTrakt) return withTrakt { clearRecords(it) }
+        val auth = simkl()?.takeIf { it.accessToken != null } ?: return false
+        return clearRecords(auth)
     }
 
     private fun planRetry(key: String) {

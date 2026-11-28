@@ -128,17 +128,33 @@ object LibraryGroups {
     private const val HARBOR_TRAKT_CLIENT = "71ef7ea86333eab031c8830f8200df1f2f16ef9a3335a67470be4950ac80b925"
 
     /** A page of the list's titles, cached for 15 minutes unless `refresh`. Errors carry Harbor's messages. */
-    suspend fun page(mdblistKey: String?, trakt: TrackerAuth?, url: String, cursor: String? = null, refresh: Boolean = false): ListPage {
+    suspend fun page(repository: Repository, mdblistKey: String?, url: String, cursor: String? = null, refresh: Boolean = false): ListPage {
         val parsed = parseListUrl(url) ?: error("Enter an MDBList or Trakt list URL.")
-        val signedIn = trakt?.accessToken
-        val cacheKey = listOf(parsed.path, cursor.orEmpty(), if (parsed.source == Source.Trakt) signedIn.orEmpty() else mdblistKey.orEmpty()).joinToString("|")
-        if (!refresh) synchronized(cache) { cache[cacheKey] }?.takeIf { it.expires > System.currentTimeMillis() }?.let { return it.page }
-        val page = when (parsed.source) {
-            Source.MdbList -> mdblist(mdblistKey, parsed, cursor)
-            Source.Trakt -> trakt(trakt?.takeIf { signedIn != null }, parsed, cursor)
+        suspend fun load(auth: TrackerAuth? = null): ListPage {
+            val credential = if (parsed.source == Source.Trakt) auth?.accessToken else mdblistKey
+            val cacheKey = listOf(parsed.path, cursor.orEmpty(), credential.orEmpty()).joinToString("|")
+            if (!refresh) synchronized(cache) { cache[cacheKey] }?.takeIf { it.expires > System.currentTimeMillis() }?.let { return it.page }
+            val page = when (parsed.source) {
+                Source.MdbList -> mdblist(mdblistKey, parsed, cursor)
+                Source.Trakt -> trakt(auth, parsed, cursor)
+            }
+            synchronized(cache) { cache[cacheKey] = Cached(page, System.currentTimeMillis() + 15 * 60_000) }
+            return page
         }
-        synchronized(cache) { cache[cacheKey] = Cached(page, System.currentTimeMillis() + 15 * 60_000) }
-        return page
+        if (parsed.source == Source.MdbList) return load()
+        return try {
+            if (repository.trackers.value.trakt?.accessToken != null) repository.withTrakt { load(it) } else load()
+        } catch (e: Net.HttpError) {
+            error(
+                when (e.code) {
+                    401, 403, 404 -> "Trakt list not found or private. Connect the owning Trakt account in Settings."
+                    429 -> "Trakt rate limit reached. Please try again later."
+                    else -> "Could not load this Trakt list. Please try again."
+                },
+            )
+        } catch (e: java.io.IOException) {
+            error("Could not load this Trakt list. Please try again.")
+        }
     }
 
     private suspend fun mdblist(key: String?, list: ListUrl, cursor: String?): ListPage {
@@ -209,19 +225,7 @@ object LibraryGroups {
             .header("trakt-api-key", auth?.clientId ?: HARBOR_TRAKT_CLIENT)
             .apply { auth?.accessToken?.let { header("Authorization", "Bearer $it") } }
             .build()
-        val rows = try {
-            Net.json.parseToJsonElement(Net.call(request)) as? JsonArray ?: error("Could not load this Trakt list. Please try again.")
-        } catch (e: Net.HttpError) {
-            error(
-                when (e.code) {
-                    401, 403, 404 -> "Trakt list not found or private. Connect the owning Trakt account in Settings."
-                    429 -> "Trakt rate limit reached. Please try again later."
-                    else -> "Could not load this Trakt list. Please try again."
-                },
-            )
-        } catch (e: java.io.IOException) {
-            error("Could not load this Trakt list. Please try again.")
-        }
+        val rows = Net.json.parseToJsonElement(Net.call(request)) as? JsonArray ?: error("Could not load this Trakt list. Please try again.")
         val metas = rows.mapNotNull { e ->
             val row = e as? JsonObject ?: return@mapNotNull null
             val kind = row.text("type")?.takeIf { it == "movie" || it == "show" } ?: return@mapNotNull null

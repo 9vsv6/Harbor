@@ -720,15 +720,15 @@ private fun syncBody(id: String, type: String, rating: Int? = null) = syncBodyJs
 suspend fun Trakt.rate(auth: TrackerAuth, imdb: String, type: String, rating: Int?) =
     traktCall(traktRequest(auth, if (rating == null) "/sync/ratings/remove" else "/sync/ratings").post(syncBody(imdb, type, rating)).build())
 
-/** Adds a title to (or removes it from) Trakt's watch history. */
-suspend fun Trakt.history(auth: TrackerAuth, imdb: String, type: String, watched: Boolean) =
-    traktCall(traktRequest(auth, if (watched) "/sync/history" else "/sync/history/remove").post(syncBody(imdb, type)).build())
+/** Adds a title to Trakt's watch history. */
+suspend fun Trakt.markWatched(auth: TrackerAuth, id: String, type: String) =
+    traktCall(traktRequest(auth, "/sync/history").post(syncBody(id, type)).build())
 
 suspend fun Simkl.rate(auth: TrackerAuth, imdb: String, type: String, rating: Int?) =
     Simkl.send(simklRequest(auth, if (rating == null) "/sync/ratings/remove" else "/sync/ratings").post(syncBody(imdb, type, rating)).build())
 
-suspend fun Simkl.history(auth: TrackerAuth, imdb: String, type: String, watched: Boolean) =
-    Simkl.send(simklRequest(auth, if (watched) "/sync/history" else "/sync/history/remove").post(syncBody(imdb, type)).build())
+suspend fun Simkl.markWatched(auth: TrackerAuth, id: String, type: String) =
+    Simkl.send(simklRequest(auth, "/sync/history").post(syncBody(id, type)).build())
 
 private fun traktRequest(auth: TrackerAuth, path: String) = Request.Builder().url("https://api.trakt.tv$path")
     .header("trakt-api-version", "2")

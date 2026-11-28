@@ -122,6 +122,8 @@ fun CalendarScreen(repository: Repository, onBack: (() -> Unit)?, onOpen: (Meta)
     val addons by repository.addons.collectAsState()
     val trackers by repository.trackers.collectAsState()
     val trakt = trackers.trakt?.takeIf { it.accessToken != null }
+    val traktAccount = trakt?.let { it.clientId to it.user }
+    val profile by repository.activeProfile.collectAsState()
     val hideAnime = HarborDisplay.settings.hideAnime
 
     var month by rememberSaveable { mutableStateOf(YearMonth.now()) }
@@ -136,9 +138,9 @@ fun CalendarScreen(repository: Repository, onBack: (() -> Unit)?, onOpen: (Meta)
     var items by remember { mutableStateOf<List<CalendarItem>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     // My Trakt shows only while Trakt is connected, as Harbor's switcher.
-    LaunchedEffect(trakt) { if (source == CalendarSource.Trakt && trakt == null) source = CalendarSource.Library }
+    LaunchedEffect(traktAccount) { if (source == CalendarSource.Trakt && traktAccount == null) source = CalendarSource.Library }
 
-    LaunchedEffect(month, source, animeDub, tmdbKey, trakt, addons, library.size, myList.size) {
+    LaunchedEffect(month, source, animeDub, tmdbKey, traktAccount, profile, addons, library.size, myList.size) {
         if (source == CalendarSource.Library && addons.isEmpty()) return@LaunchedEffect
         items = null
         error = null
@@ -149,11 +151,14 @@ fun CalendarScreen(repository: Repository, onBack: (() -> Unit)?, onOpen: (Meta)
             when (source) {
                 CalendarSource.Library -> Discover.libraryCalendar(shows, repository.metaAddons(), month, movies)
                 CalendarSource.All -> tmdbKey?.let { Discover.allUpcoming(it, month) }.orEmpty()
-                CalendarSource.Trakt -> trakt?.let { Discover.traktCalendar(it, month) }.orEmpty()
+                CalendarSource.Trakt -> if (traktAccount != null) Discover.traktCalendar(repository, month) else emptyList()
                 CalendarSource.Anticipated -> Discover.anticipatedCalendar(trackers.trakt?.clientId, month)
                 CalendarSource.Anime -> if (animeDub) Discover.animeDubCalendar(month) else Discover.animeCalendar(month, trackers.anilist?.accessToken)
             }.sortedWith(compareBy({ it.date }, { it.atMs ?: 0L }))
-        }.onFailure { error = it.message ?: "Failed to load" }.getOrDefault(emptyList())
+        }.onFailure {
+            if (it is kotlinx.coroutines.CancellationException) throw it
+            error = it.message ?: "Failed to load"
+        }.getOrDefault(emptyList())
     }
 
     val savedNames = remember(library, myList) {
