@@ -100,8 +100,9 @@ fun DownloadsScreen(onBack: (() -> Unit)?, onPlay: (SavedDownload) -> Unit) {
             val items = states.filter { it.item.downloadId in selected }.map { it.item }
             confirmDelete = false
             scope.launch {
-                withContext(Dispatchers.IO) { items.forEach { Downloads.remove(context, it) } }
-                selected = selected - items.map { it.downloadId }.toSet()
+                val removed = withContext(Dispatchers.IO) { items.filter { Downloads.remove(context, it) } }
+                selected = selected - removed.map { it.downloadId }.toSet()
+                if (removed.size != items.size) batchStatus = "Couldn't delete some downloads"
                 refresh()
             }
         }) { Text("Delete / cancel") } },
@@ -160,8 +161,8 @@ fun DownloadsScreen(onBack: (() -> Unit)?, onPlay: (SavedDownload) -> Unit) {
                         val shows = states.filter { it.item.downloadId in selected }.map { it.item.metaId }.toSet()
                         selected = shown.filter { it.item.metaId in shows }.map { it.item.downloadId }.toSet()
                     }) { Text("Select series") } }
-                    item { androidx.compose.material3.TextButton(enabled = !retrying && states.any { it.failed && it.item.downloadId in selected }, onClick = {
-                        val items = states.filter { it.failed && it.item.downloadId in selected }.map { it.item }
+                    item { androidx.compose.material3.TextButton(enabled = !retrying && states.any { it.failed && !it.item.deletePending && it.item.downloadId in selected }, onClick = {
+                        val items = states.filter { it.failed && !it.item.deletePending && it.item.downloadId in selected }.map { it.item }
                         retrying = true
                         scope.launch {
                             var done = 0
@@ -194,9 +195,16 @@ fun DownloadsScreen(onBack: (() -> Unit)?, onPlay: (SavedDownload) -> Unit) {
         }
         items(shown, key = { it.item.downloadId }) { state ->
             DownloadRow(state, selecting = selecting, selected = state.item.downloadId in selected,
-                onSelect = { toggle(state.item.downloadId) }, onPlay = { onPlay(state.item) }, onDelete = {
-                scope.launch {
-                    withContext(Dispatchers.IO) { Downloads.remove(context, state.item) }
+                onSelect = { toggle(state.item.downloadId) }, onPlay = {
+                    scope.launch {
+                        val item = withContext(Dispatchers.IO) {
+                            runCatching { Downloads.playable(context, state.item) }.getOrNull()
+                        }
+                        if (item != null) onPlay(item) else refresh()
+                    }
+                }, onDelete = {
+                    scope.launch {
+                    if (!withContext(Dispatchers.IO) { Downloads.remove(context, state.item) }) batchStatus = "Couldn't delete the download"
                     refresh()
                 }
             })
@@ -220,9 +228,10 @@ private fun DownloadRow(state: DownloadState, selecting: Boolean, selected: Bool
             Text(
                 when {
                     state.finished -> "Saved  ·  ${bytes(state.total)}"
-                    state.failed -> "Couldn't download"
-                    state.paused -> "Paused  ·  waiting for the network"
+                    state.failed -> state.issue ?: "Couldn't download"
+                    state.paused -> state.issue ?: "Paused  ·  waiting for the network"
                     state.total > 0 -> "${bytes(state.done)} of ${bytes(state.total)}  ·  ${(state.progress * 100).toInt()}%"
+                    state.done > 0 -> "${bytes(state.done)} downloaded"
                     else -> "Starting…"
                 },
                 color = if (state.failed) androidx.compose.ui.graphics.Color(0xFFF87171) else HarborColors.InkMuted,

@@ -111,5 +111,5 @@ interface Engine {
     /** The file's chapters, in order; empty when it has none or the engine can't read them. */
     fun chapters(): List<Chapter> = emptyList()
 
-    fun release()
+    fun release(onReleased: () -> Unit = {})
 }

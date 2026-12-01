@@ -70,6 +70,9 @@ class HarborApp : Application(), coil.ImageLoaderFactory {
         }, "harbor-warmup").apply { priority = Thread.NORM_PRIORITY - 1 }.start()
         app.harbor.android.data.StreamFit.init(this)
         repository = Repository(this)
+        repository.appScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { app.harbor.android.data.Downloads.resume(this@HarborApp) }
+        }
         app.harbor.android.data.WhisperModel.init(this)
         app.harbor.android.data.SileroModel.init(this)
         app.harbor.android.data.MoonshineModels.init(this)

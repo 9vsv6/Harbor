@@ -126,15 +126,18 @@ class SeekPreview(private val scope: CoroutineScope) {
         return withContext(local) { localFrame(step * LOCAL_STEP_MS + LOCAL_STEP_MS / 2)?.also { frames.put(step, it) } }
     }
 
-    fun release() {
+    fun afterLocalReads(action: () -> Unit) {
+        if (localThread.isShutdown) action() else localThread.execute(action)
+    }
+
+    fun release(onReleased: () -> Unit = {}) {
         cues = emptyList()
         localAllowed = false
         // On the executor itself: a cancelled scope would skip the release and leak the retriever.
-        runCatching {
-            localThread.execute {
-                runCatching { retriever?.release() }
-                retriever = null
-            }
+        afterLocalReads {
+            runCatching { retriever?.release() }
+            retriever = null
+            onReleased()
         }
         localThread.shutdown()
     }
