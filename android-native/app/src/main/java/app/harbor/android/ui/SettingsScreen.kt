@@ -122,6 +122,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.harbor.android.data.ProviderKey
+import app.harbor.android.data.MAX_BACKUP_BYTES
+import app.harbor.android.data.readBoundedText
 import app.harbor.android.data.Languages
 import app.harbor.android.data.Lang
 import app.harbor.android.data.AppSettings
@@ -1951,7 +1953,9 @@ private fun BackupSection(repository: Repository) {
         if (source == null) return@rememberLauncherForActivityResult
         scope.launch {
             runCatching {
-                val json = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(source)?.use { it.readBytes().decodeToString() } } ?: error("Couldn't read the file")
+                val json = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(source)?.use { it.readBoundedText(MAX_BACKUP_BYTES, "That backup is too large") }
+                } ?: error("Couldn't read the file")
                 repository.importBackup(json)
             }.onSuccess { say(it) }.onFailure {
                 if (it is kotlinx.coroutines.CancellationException) throw it

@@ -26,7 +26,9 @@ class HarborImport(private val repository: Repository, private val context: Cont
     private val done = linkedMapOf<String, Int>()
 
     private fun raw(key: String) = (data[key] as? JsonPrimitive)?.contentOrNull
-    private fun parsed(key: String): JsonElement? = raw(key)?.let { runCatching { Net.json.parseToJsonElement(it) }.getOrNull() }
+    private fun parsed(key: String): JsonElement? = raw(key)?.let {
+        runCatching { requireJsonLimits(it); Net.json.parseToJsonElement(it) }.getOrNull()
+    }
     private fun count(what: String, n: Int = 1) { if (n > 0) done[what] = (done[what] ?: 0) + n }
 
     suspend fun run(): String {
@@ -86,12 +88,16 @@ class HarborImport(private val repository: Repository, private val context: Cont
         var keys = 0
         key("tmdbKey")?.let { runCatching { repository.setTmdbKey(it) }.onSuccess { keys++ } }
         key("omdbKey")?.let { runCatching { repository.setOmdbKey(it) }.onSuccess { keys++ } }
-        key("rpdbKey")?.let { runCatching { repository.setRpdbKey(it) }.onSuccess { keys++ } }
+        val restoredRpdb = key("rpdbKey")?.let { value ->
+            runCatching { repository.setRpdbKey(value) }.onSuccess { keys++ }.isSuccess
+        } == true
         listOf(
             "tvdbKey" to ProviderKey.TVDB, "mdblistKey" to ProviderKey.MDBLIST, "fanartKey" to ProviderKey.FANART,
             "subdlApiKey" to ProviderKey.SUBDL, "subsourceApiKey" to ProviderKey.SUBSOURCE, "opensubtitlesApiKey" to ProviderKey.OPENSUBTITLES,
         ).forEach { (h, ours) -> key(h)?.let { repository.setProviderKey(ours, it); keys++ } }
-        key("posterBaseUrl")?.let { repository.setProviderKey(ProviderKey.POSTERS, it); keys++ }
+        key("posterBaseUrl")?.takeIf {
+            PosterService.canRestoreCustomUrl(it, repository.providerKeys.value[ProviderKey.POSTERS], !restoredRpdb && repository.rpdbKey.value != null)
+        }?.let { repository.setProviderKey(ProviderKey.POSTERS, it); keys++ }
         count("API keys", keys)
         // Every debrid key Harbor has, for the services this app doesn't have one for yet.
         listOf("rdKey" to DebridService.RealDebrid, "tbKey" to DebridService.TorBox, "adKey" to DebridService.AllDebrid, "pmKey" to DebridService.Premiumize, "dlKey" to DebridService.DebridLink)
@@ -356,8 +362,11 @@ class HarborImport(private val repository: Repository, private val context: Cont
             v.startsWith("/avatars/") || v.startsWith("/kids/avatars/") -> "file:///android_asset" + v
             v.startsWith("http://") || v.startsWith("https://") -> v
             v.startsWith("data:image") -> runCatching {
-                val bytes = Base64.decode(v.substringAfter("base64,"), Base64.DEFAULT)
-                val ext = v.substringAfter("data:image/").substringBefore(';').ifEmpty { "png" }
+                val ext = backupAvatarExtension(v.substringAfter("data:image/").substringBefore(';')) ?: return null
+                val encoded = v.substringAfter(";base64,", "")
+                if (encoded.isEmpty() || encoded.length > MAX_ENCODED_AVATAR) return null
+                val bytes = Base64.decode(encoded, Base64.DEFAULT)
+                if (bytes.size > MAX_AVATAR_BYTES) return null
                 val file = File(File(context.filesDir, "avatars").apply { mkdirs() }, "$profileId.$ext")
                 file.writeBytes(bytes)
                 file.toURI().toString()

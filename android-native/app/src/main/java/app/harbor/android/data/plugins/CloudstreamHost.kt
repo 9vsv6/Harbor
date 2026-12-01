@@ -4,6 +4,8 @@ import android.content.Context
 import app.harbor.android.data.ProxyHeaders
 import app.harbor.android.data.Stream
 import app.harbor.android.data.StreamHints
+import app.harbor.android.data.readBoundedText
+import app.harbor.android.data.requireJsonLimits
 import com.lagradost.cloudstream3.APIHolder
 import com.lagradost.cloudstream3.AnimeLoadResponse
 import com.lagradost.cloudstream3.Episode
@@ -75,9 +77,15 @@ object CloudstreamHost {
         runCatching { extractorApis.toList().filter { it.sourcePlugin == path }.forEach { extractorApis.remove(it) } }
     }
 
+    internal fun checkManifest(file: File) {
+        require(readManifest(file).optString("pluginClassName").isNotBlank()) { "The extension names no plugin class" }
+    }
+
     private fun readManifest(file: File): JSONObject = ZipFile(file).use { zip ->
         val entry = zip.getEntry("manifest.json") ?: error("The extension has no manifest.json")
-        JSONObject(zip.getInputStream(entry).bufferedReader().use { it.readText() })
+        val text = zip.getInputStream(entry).use { it.readBoundedText(128 * 1024L, "Extension manifest is too large") }
+        requireJsonLimits(text)
+        JSONObject(text)
     }
 
     /** What a provider is asked for: a film, or one episode of a series. */

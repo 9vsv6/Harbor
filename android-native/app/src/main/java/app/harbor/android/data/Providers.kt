@@ -317,6 +317,23 @@ object PosterService {
         listOf(settings.imageLanguage.takeUnless { it == "null" || it == "original" }.orEmpty(), settings.metadataLanguage, settings.appLanguage, device)
             .firstOrNull { it.isNotBlank() && it != "system" }?.let { LanguageCodes.code(it).substringBefore('-').lowercase() }.orEmpty()
 
+    private enum class CustomPoster { Template, BetterPosters, Pictorium, PostersPlus, Rpdb }
+
+    private fun customPoster(base: String) = when {
+        '{' in base -> CustomPoster.Template
+        base.contains("btttr.cc", true) -> CustomPoster.BetterPosters
+        base.contains("pictorium", true) -> CustomPoster.Pictorium
+        base.contains("postersplus", true) || base.contains("elfhosted", true) -> CustomPoster.PostersPlus
+        else -> CustomPoster.Rpdb
+    }
+
+    /** A merged backup can restore its own key, but should not redirect a key already on this device. */
+    internal fun canRestoreCustomUrl(url: String, current: String?, retainsKey: Boolean): Boolean {
+        if (!retainsKey || customPoster(url) != CustomPoster.Rpdb) return true
+        val base = url.trim().trimEnd('/')
+        return base == current?.trim()?.trimEnd('/') || base == "https://api.ratingposterdb.com"
+    }
+
     /** The poster to show for `meta`, or null to keep the addon's. */
     fun poster(meta: Meta, rpdbKey: String?, custom: String?, landscape: Boolean = false, language: String = "", altId: String? = null): String? {
         val primary = parse(meta) ?: return null
@@ -327,14 +344,13 @@ object PosterService {
         if (!base.isNullOrEmpty()) {
             // Better Posters has no wide renderer: TV cards keep their metadata backdrop.
             if (landscape && base.contains("btttr.cc", true)) return null
-            if ('{' in base) return template(base, ids, landscape, language)
-            val host = base.lowercase()
-            return when {
-                "btttr.cc" in host -> lang(ids.imdb?.let { "$base/poster/imdb/poster-default/$it.jpg" })
-                "pictorium" in host -> null // Its per-space template is required.
-                "postersplus" in host || "elfhosted" in host -> if (ids.imdb != null && ids.tmdb != null)
+            return when (customPoster(base)) {
+                CustomPoster.Template -> template(base, ids, landscape, language)
+                CustomPoster.BetterPosters -> lang(ids.imdb?.let { "$base/poster/imdb/poster-default/$it.jpg" })
+                CustomPoster.Pictorium -> null // Its per-space template is required.
+                CustomPoster.PostersPlus -> if (ids.imdb != null && ids.tmdb != null)
                     lang("${base.removeSuffix("/poster")}/poster?tmdb_id=${ids.tmdb}&imdb_id=${ids.imdb}&type=${ids.type}" + if (landscape) "&shape=landscape" else "") else null
-                else -> rpdbKey?.let { lang(rpdb(base, it, ids, landscape)) }
+                CustomPoster.Rpdb -> rpdbKey?.let { lang(rpdb(base, it, ids, landscape)) }
             }
         }
         return rpdbKey?.let { lang(rpdb("https://api.ratingposterdb.com", it, ids, landscape)) }

@@ -245,7 +245,7 @@ internal suspend fun searchCatalogs(repository: Repository, q: String): List<Met
             .map { (addon, catalog) ->
                 async {
                     runCatching { AddonClient.catalog(addon, catalog, mapOf("search" to q)) }
-                        .onFailure { android.util.Log.w("HarborSearch", "${addon.manifest.name}/${catalog.id} failed", it) }
+                        .onFailure { android.util.Log.w("HarborSearch", "Addon search failed (${it.javaClass.simpleName})") }
                         .getOrDefault(emptyList())
                 }
             }.awaitAll()

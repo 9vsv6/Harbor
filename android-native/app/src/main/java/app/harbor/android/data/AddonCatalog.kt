@@ -1,5 +1,7 @@
 package app.harbor.android.data
 
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+
 import android.net.Uri
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -104,3 +106,6 @@ object AddonCatalog {
 }
 
 private fun JsonArray?.orEmpty(): List<kotlinx.serialization.json.JsonElement> = this ?: emptyList()
+
+internal fun addonBrowserUrl(value: String): String? =
+    value.toHttpUrlOrNull()?.takeIf { it.username.isEmpty() && it.password.isEmpty() }?.toString()

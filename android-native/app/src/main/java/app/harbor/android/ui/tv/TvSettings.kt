@@ -915,10 +915,20 @@ private fun TvConnect(repository: Repository, anyConnected: Boolean, hasTmdb: Bo
     var note by remember { mutableStateOf<String?>(null) }
     val back = remember { FocusRequester() }
     val context = androidx.compose.ui.platform.LocalContext.current
-    DisposableEffect(Unit) {
-        // The phone's Harbor sends its whole setup; it replaces this TV's, as restoring a backup does.
-        PhoneSetup.startReceiving(context) { backup -> repository.importBackup(backup) }
-        onDispose { PhoneSetup.stopReceiving() }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle, repository) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_START -> PhoneSetup.startReceiving(context) { backup -> repository.importBackup(backup) }
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> PhoneSetup.stopReceiving()
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            PhoneSetup.stopReceiving()
+        }
     }
     Column(Modifier.fillMaxSize().padding(top = u(8f), bottom = u(40f))) {
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(u(25f))) {
@@ -954,6 +964,8 @@ private fun TvConnect(repository: Repository, anyConnected: Boolean, hasTmdb: Bo
                             o == null -> "Getting a code ready…"
                             o.received -> "Done. Your setup came over${o.from?.let { " from $it" } ?: ""}."
                             o.lockedOut -> "Too many wrong codes. Open this page again for a new one."
+                            o.expired -> "The code expired. Open this page again for a new one."
+                            o.applyFailed -> "The setup could not be restored. Open this page again to retry."
                             url == null -> "Connect the TV to your home network to set it up from a phone."
                             else -> "Scan with your phone, or open Harbor on it and choose Send to a TV. Your phone's sign-ins and settings come over the home network."
                         },

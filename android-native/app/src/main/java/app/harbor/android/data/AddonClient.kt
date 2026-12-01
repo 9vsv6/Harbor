@@ -9,6 +9,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonArray
 
 /** Tries providers in precedence order, giving each only its share of the total wait. */
@@ -46,16 +47,22 @@ object AddonClient {
     /** How long a stream addon may take before it's skipped (Settings → Sources → Addon timeout). */
     @Volatile var streamTimeoutMs = 20_000L
 
+    private const val MAX_MANIFEST_BYTES = 1024 * 1024L
+    private const val MAX_RESOURCE_BYTES = 16 * 1024 * 1024L
+    private val manifestClient by lazy { Net.client.newBuilder().callTimeout(45, java.util.concurrent.TimeUnit.SECONDS).build() }
+
     private val manifestRequests = ManifestRequests(
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO),
         fetch = { url ->
             val request = okhttp3.Request.Builder().url(url).header("User-Agent", Net.USER_AGENT)
                 .header("Accept", "application/json").build()
             with(Net) {
-                client.newCall(request).await { response ->
+                manifestClient.newCall(request).await { response ->
                     if (response.code == 429) throw ManifestRequests.RateLimited(response.header("Retry-After"))
                     if (!response.isSuccessful) throw java.io.IOException("Manifest fetch failed (HTTP ${response.code}). Check the URL.")
-                    response.body?.string().orEmpty()
+                    val body = response.body?.byteStream()?.readBoundedText(MAX_MANIFEST_BYTES, "Addon manifest is too large").orEmpty()
+                    requireJsonLimits(body)
+                    body
                 }
             }
         },
@@ -88,13 +95,16 @@ object AddonClient {
     /** One retry: the first request on a fresh connection sometimes fails on mobile networks. */
     private suspend fun fetch(url: String, client: okhttp3.OkHttpClient = Net.client): JsonObject {
         val body = try {
-            Net.get(url, client)
+            Net.get(url, client, MAX_RESOURCE_BYTES)
         } catch (e: java.io.IOException) {
             if (e.message?.startsWith("HTTP 4") == true) throw e
             kotlinx.coroutines.delay(400)
-            Net.get(url, client)
+            Net.get(url, client, MAX_RESOURCE_BYTES)
         }
-        return Net.parseObject(body)
+        return withContext(Net.parseDispatcher) {
+            requireJsonLimits(body)
+            Net.json.parseToJsonElement(body).jsonObject
+        }
     }
 
     suspend fun catalog(addon: Addon, catalog: CatalogDef, extra: Map<String, String> = emptyMap()): List<Meta> {

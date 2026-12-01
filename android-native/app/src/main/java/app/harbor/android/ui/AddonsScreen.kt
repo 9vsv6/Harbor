@@ -119,14 +119,14 @@ fun AddonsScreen(repository: Repository, onBack: () -> Unit) {
     var detail by remember { mutableStateOf<CatalogAddon?>(null) }
     var installedDetail by remember { mutableStateOf<Addon?>(null) }
     var install by remember { mutableStateOf<InstallTarget?>(null) }
-    var addByUrl by remember { mutableStateOf(false) }
+    var addByUrl by remember { mutableStateOf<String?>(null) }
     var toast by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     // A stremio:// link from a configure page lands here to be installed.
     LaunchedEffect(pending) {
         pending?.let {
-            install = InstallTarget.FromUrl(it)
+            addByUrl = it
             repository.pendingInstall.value = null
         }
     }
@@ -169,7 +169,7 @@ fun AddonsScreen(repository: Repository, onBack: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp)) {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
                     Text("Addons", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = HarborColors.Ink, modifier = Modifier.weight(1f))
-                    IconButton(onClick = { addByUrl = true }) { Icon(Icons.Rounded.Link, contentDescription = "Add by URL") }
+                    IconButton(onClick = { addByUrl = "" }) { Icon(Icons.Rounded.Link, contentDescription = "Add by URL") }
                 }
                 SearchField(query) {
                     query = it
@@ -240,9 +240,9 @@ fun AddonsScreen(repository: Repository, onBack: () -> Unit) {
             },
         )
     }
-    if (addByUrl) {
-        AddByUrlDialog(onDismiss = { addByUrl = false }) { url ->
-            addByUrl = false
+    addByUrl?.let { initialUrl ->
+        AddByUrlDialog(initialUrl, onDismiss = { addByUrl = null }) { url ->
+            addByUrl = null
             install = InstallTarget.FromUrl(url)
         }
     }
@@ -579,7 +579,7 @@ private fun InstalledPane(
                     if (addon.manifest.configurable) {
                         Row(
                             Modifier.clip(RoundedCornerShape(50)).background(HarborColors.Elevated)
-                                .clickable { uri.openUri(AddonCatalog.configureUrl(addon.transportUrl)) }.padding(horizontal = 12.dp, vertical = 8.dp),
+                                .clickable { uri.openAddonUrl(AddonCatalog.configureUrl(addon.transportUrl)) }.padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
@@ -652,8 +652,8 @@ private fun CatalogDetail(addon: CatalogAddon, installed: Boolean, onBack: () ->
     DetailFrame(addon.manifest, addon.background, onBack) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             InstallPill(installed, onInstall, large = true)
-            if (addon.configurable) TextButton(onClick = { uri.openUri(addon.configureUrl ?: AddonCatalog.configureUrl(addon.manifestUrl)) }) { Text("Configure") }
-            TextButton(onClick = { uri.openUri(addon.pageUrl) }) { Text("Website") }
+            if (addon.configurable) TextButton(onClick = { uri.openAddonUrl(addon.configureUrl ?: AddonCatalog.configureUrl(addon.manifestUrl)) }) { Text("Configure") }
+            TextButton(onClick = { uri.openAddonUrl(addon.pageUrl) }) { Text("Website") }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Stars(addon.stars)
@@ -670,7 +670,7 @@ private fun InstalledDetail(addon: Addon, protected: Boolean, onBack: () -> Unit
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (addon.manifest.configurable) {
                 Box(
-                    Modifier.clip(RoundedCornerShape(50)).background(Color.White).clickable { uri.openUri(AddonCatalog.configureUrl(addon.transportUrl)) }
+                    Modifier.clip(RoundedCornerShape(50)).background(Color.White).clickable { uri.openAddonUrl(AddonCatalog.configureUrl(addon.transportUrl)) }
                         .padding(horizontal = 20.dp, vertical = 11.dp),
                 ) { Text("Configure", color = Color.Black, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
             }
@@ -738,14 +738,14 @@ private fun InstallSheet(
         confirmButton = {
             val m = manifest
             if (m != null && error == null) {
-                if (m.configurationRequired) TextButton(onClick = { onDismiss(); uri.openUri(configureUrl) }) { Text("Configure") }
+                if (m.configurationRequired) TextButton(onClick = { onDismiss(); uri.openAddonUrl(configureUrl) }) { Text("Configure") }
                 else TextButton(onClick = { onInstall(url) }) { Text("Install") }
             }
         },
         dismissButton = {
             Row {
                 val m = manifest
-                if (m != null && !m.configurationRequired && m.configurable) TextButton(onClick = { onDismiss(); uri.openUri(configureUrl) }) { Text("Configure") }
+                if (m != null && !m.configurationRequired && m.configurable) TextButton(onClick = { onDismiss(); uri.openAddonUrl(configureUrl) }) { Text("Configure") }
                 TextButton(onClick = onDismiss) { Text("Cancel") }
             }
         },
@@ -753,8 +753,8 @@ private fun InstallSheet(
 }
 
 @Composable
-private fun AddByUrlDialog(onDismiss: () -> Unit, onSubmit: (String) -> Unit) {
-    var url by remember { mutableStateOf("") }
+private fun AddByUrlDialog(initialUrl: String, onDismiss: () -> Unit, onSubmit: (String) -> Unit) {
+    var url by remember(initialUrl) { mutableStateOf(initialUrl) }
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = HarborColors.Elevated,
@@ -830,3 +830,7 @@ private fun resourceLabel(name: String) = when (name) {
 }
 
 private fun resourceSummary(manifest: Manifest) = manifest.resourceNames.joinToString(", ") { resourceLabel(it) }
+
+private fun androidx.compose.ui.platform.UriHandler.openAddonUrl(value: String) {
+    app.harbor.android.data.addonBrowserUrl(value)?.let(::openUri)
+}

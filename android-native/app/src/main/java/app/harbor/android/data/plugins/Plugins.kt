@@ -6,6 +6,8 @@ import app.harbor.android.data.Addon
 import app.harbor.android.data.AddonClient
 import app.harbor.android.data.Manifest
 import app.harbor.android.data.Net
+import app.harbor.android.data.requireJsonLimits
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -99,7 +101,15 @@ object Plugins {
         return branches.flatMap { b -> files.map { if (b == null) it else it.replace("/BRANCH/", "/$b/") } }.distinct()
     }
 
-    private suspend fun fetchJson(url: String): JsonElement = Net.json.parseToJsonElement(Net.get(url))
+    private suspend fun fetchJson(url: String): JsonElement {
+        val body = Net.get(extensionHttpsUrl(url).toString(), Net.httpsClient, maxBytes = 4 * 1024 * 1024L)
+        requireJsonLimits(body)
+        return Net.json.parseToJsonElement(body)
+    }
+
+    private fun extensionHttpsUrl(value: String) =
+        value.toHttpUrlOrNull()?.takeIf { it.isHttps && it.username.isEmpty() && it.password.isEmpty() }
+            ?: error("Extensions and their repository lists must use HTTPS")
 
     private fun JsonElement?.str() = (this as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
     private fun JsonElement?.strList(): List<String> = when (this) {
@@ -252,29 +262,35 @@ object Plugins {
             val id = idFor(repo.url, entry.id)
             val files = File(dir, "files").apply { mkdirs() }
             val target = File(files, id.replace(Regex("[^A-Za-z0-9._-]"), "_") + ".cs3")
-            // An extension is code that runs in the app: never fetched over plain http.
-            require(android.net.Uri.parse(entry.entry).scheme.equals("https", true)) { "This extension isn't offered over https" }
-            val bytes = Net.client.newCall(Request.Builder().url(entry.entry).header("User-Agent", Net.USER_AGENT).build()).execute().use { res ->
-                check(res.isSuccessful) { "Download failed (${res.code})" }
-                val body = res.body ?: error("Empty download")
-                check(body.contentLength() <= MAX_PLUGIN_BYTES) { "That extension is too large" }
-                body.byteStream().use { input ->
-                    val out = java.io.ByteArrayOutputStream()
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) {
-                        val n = input.read(buffer)
-                        if (n < 0) break
-                        out.write(buffer, 0, n)
-                        check(out.size() <= MAX_PLUGIN_BYTES) { "That extension is too large" }
+            val request = Request.Builder().url(extensionHttpsUrl(entry.entry)).header("User-Agent", Net.USER_AGENT).build()
+            val part = File.createTempFile("extension-", ".part", files)
+            try {
+                Net.httpsClient.newCall(request).execute().use { res ->
+                    check(res.isSuccessful) { "Download failed (${res.code})" }
+                    val body = res.body ?: error("Empty download")
+                    check(body.contentLength() <= MAX_PLUGIN_BYTES) { "That extension is too large" }
+                    body.byteStream().use { input ->
+                        part.outputStream().use { output ->
+                            check(input.read() == 'P'.code && input.read() == 'K'.code) { "That download isn't an extension archive" }
+                            output.write(byteArrayOf('P'.code.toByte(), 'K'.code.toByte()))
+                            val buffer = ByteArray(64 * 1024)
+                            var total = 2L
+                            while (true) {
+                                val n = input.read(buffer)
+                                if (n < 0) break
+                                total += n
+                                check(total <= MAX_PLUGIN_BYTES) { "That extension is too large" }
+                                output.write(buffer, 0, n)
+                            }
+                        }
                     }
-                    out.toByteArray()
                 }
+                CloudstreamHost.checkManifest(part)
+                CloudstreamHost.unload(id)
+                java.nio.file.Files.move(part.toPath(), target.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            } finally {
+                part.delete()
             }
-            check(bytes.size > 4 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()) { "That download isn't an extension archive" }
-            CloudstreamHost.unload(id)
-            if (target.exists()) { target.setWritable(true); target.delete() }
-            val part = File(files, "${target.name}.part").apply { writeBytes(bytes) }
-            if (!part.renameTo(target)) { part.delete(); error("Couldn't save the extension") }
             val now = System.currentTimeMillis()
             var plugin = InstalledPlugin(
                 id = id, entryId = entry.id, repoUrl = repo.url, repoName = repo.name, name = entry.name, version = entry.version,

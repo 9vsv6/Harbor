@@ -102,7 +102,7 @@ class SeekPreview(private val scope: CoroutineScope) {
                 if (seekrFor != videoId) return@runCatching
                 scale = lookup["scale"]?.jsonPrimitive?.doubleOrNull?.takeIf { it > 0 } ?: 1.0
                 cues = parsed
-            }.onFailure { android.util.Log.i("HarborSeekr", "no Seekr previews: ${it.message}") }
+            }.onFailure { android.util.Log.i("HarborSeekr", "no Seekr previews: ${it.javaClass.simpleName}") }
         }
     }
 
@@ -186,7 +186,7 @@ class SeekPreview(private val scope: CoroutineScope) {
             bitmap?.asImageBitmap()
         }.onFailure {
             // This source can't be read for frames (a stream format or a server the reader can't use): stop trying.
-            android.util.Log.i("HarborSeekPreview", "no frames from this source: ${it.javaClass.simpleName}: ${it.message}")
+            android.util.Log.i("HarborSeekPreview", "no frames from this source: ${it.javaClass.simpleName}")
             localFailed = true
         }.getOrNull()
     }

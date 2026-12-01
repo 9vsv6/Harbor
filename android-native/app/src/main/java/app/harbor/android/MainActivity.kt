@@ -170,16 +170,23 @@ class MainActivity : ComponentActivity() {
 
     /** stremio://…/manifest.json from an addon's configure page: open the Addons page to install it. */
     private fun handleLink(intent: Intent?) {
-        intent?.data?.takeIf { it.scheme == "harbor" && it.host == "mal" }?.let { app.harbor.android.data.Mal.incoming.value = it.toString(); return }
-        // A TV's setup QR code, scanned with the phone's camera: ask to send this phone's setup to it.
-        intent?.data?.takeIf { it.scheme == "harbor" && it.host == "send-to-tv" }?.let { uri ->
-            val host = uri.getQueryParameter("h")?.takeIf { h -> Regex("^[0-9a-fA-F.:]{3,45}$").matches(h) } ?: return
-            val port = uri.getQueryParameter("p")?.toIntOrNull()?.takeIf { it in 1024..65535 } ?: app.harbor.android.data.PhoneSetup.PORT
-            app.harbor.android.ui.IncomingTvLink.value = app.harbor.android.ui.TvLink(host, port, uri.getQueryParameter("c").orEmpty().take(16))
+        val link = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.data ?: return
+        val url = link.toString()
+        if (url.length > 8192) return
+        if (link.scheme == "harbor" && link.host == "mal") {
+            app.harbor.android.data.Mal.incoming.value = url
             return
         }
-        val link = intent?.data?.takeIf { it.scheme == "stremio" } ?: return
-        (application as HarborApp).repository.pendingInstall.value = link.toString()
+        if (link.scheme == "harbor" && link.host == "send-to-tv") {
+            val host = link.getQueryParameter("h")?.takeIf(app.harbor.android.data.PhoneSetupProtocol::isPrivateAddress) ?: return
+            val port = link.getQueryParameter("p")
+            if (port != null && port != app.harbor.android.data.PhoneSetup.PORT.toString()) return
+            app.harbor.android.ui.IncomingTvLink.value = app.harbor.android.ui.TvLink(host)
+            return
+        }
+        if (link.scheme == "stremio" && link.isHierarchical && !link.host.isNullOrBlank() && link.userInfo == null) {
+            (application as HarborApp).repository.pendingInstall.value = url
+        }
     }
 }
 
