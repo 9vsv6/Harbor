@@ -26,7 +26,55 @@ internal object SubtitlePicker {
         val season: Int?,
         val episode: Int?,
         val episodeEnd: Int?,
+        val group: String? = null,
+        val resolution: String? = null,
+        val hdr: Set<String> = emptySet(),
+        val proper: Boolean = false,
+        val repack: Boolean = false,
     )
+
+    /** How well a subtitle fits the playing file (release-match.ts releaseAffinity). */
+    enum class Confidence(val rank: Int) { Incompatible(0), Low(1), Medium(2), High(3) }
+    data class Match(val confidence: Confidence, val score: Int, val sourceRank: Int) {
+        /** PC's compatibility percent (releaseCompatibilityPercent), shown beside each subtitle. */
+        val percent: Int get() {
+            val evidence = maxOf(0, score).toDouble()
+            fun band(base: Double, span: Double, cap: Double, lo: Int, hi: Int) =
+                Math.round(base + minOf(evidence, cap) / cap * span).toInt().coerceIn(lo, hi)
+            return when (confidence) {
+                Confidence.High -> band(75.0, 24.0, 240.0, 75, 99)
+                Confidence.Medium -> band(50.0, 24.0, 120.0, 50, 74)
+                Confidence.Low -> band(20.0, 29.0, 100.0, 20, 49)
+                Confidence.Incompatible -> band(0.0, 19.0, 100.0, 0, 19)
+            }
+        }
+    }
+
+    private val knownGroups = listOf(
+        "EVO", "RARBG", "YTS", "YIFY", "FGT", "PSA", "TBS", "GALAXYRG", "GALAXYTV", "MEGUSTA", "ION10", "EZTV", "NTB", "FLUX",
+        "TEPES", "KOGI", "SMURF", "RZEROX", "D3G", "TGX", "SPARKS", "AMIABLE", "GECKOS", "DRONES", "CMRG", "PAHE", "QXR", "TIGOLE",
+        "JOY", "FRAMESTOR", "HDMANIACS", "WIKI", "DON", "EBP", "BLURANIUM", "3L", "BMF", "TRUFFLE", "SICFOI", "PMTP", "KINGS",
+        "CAKES", "SUCCESSFULCRAB", "ELITE", "TOMMY", "MZABI", "PLAYWEB", "XEBEC", "SEV", "NOSIVID", "TVSMASH", "MINX", "EDITH", "TEAMHD",
+    ).map { it to Regex("(^|[^A-Z0-9])$it([^A-Z0-9]|$)") }
+    private val notGroups = Regex("^(MKV|MP4|AVI|SRT|ASS|SSA|VTT|1080P|720P|2160P|X264|X265|H264|H265|HEVC|AAC|DTS|DDP5|WEB)$")
+    private val hdrPatterns = listOf(
+        "dv" to Regex("""\b(dv|dovi|dolby[. _-]?vision)\b""", RegexOption.IGNORE_CASE),
+        "hdr10plus" to Regex("""\b(hdr10\+|hdr10plus)""", RegexOption.IGNORE_CASE),
+        "hdr" to Regex("""\bhdr(?!10)\b""", RegexOption.IGNORE_CASE),
+        "hlg" to Regex("""\bhlg\b""", RegexOption.IGNORE_CASE),
+    )
+    private val trailingGroup = Regex("""[-.]([A-Za-z0-9]{3,20})(?:\.[a-z0-9]{2,4})?\s*$""")
+    private val resolutionPattern = Regex("""\b(2160p|1080p|720p|576p|480p)\b""", RegexOption.IGNORE_CASE)
+    private val fourK = Regex("""\b(4k|uhd)\b""", RegexOption.IGNORE_CASE)
+    private val properPattern = Regex("""\bproper\b""", RegexOption.IGNORE_CASE)
+    private val repackPattern = Regex("""\brepack\b""", RegexOption.IGNORE_CASE)
+
+    private fun group(text: String): String? {
+        val upper = text.uppercase()
+        knownGroups.firstOrNull { it.second.containsMatchIn(upper) }?.let { return it.first }
+        val trailing = trailingGroup.find(text)?.groupValues?.get(1)?.uppercase()
+        return trailing?.takeUnless { notGroups.matches(it) }
+    }
 
     private val sourcePatterns = listOf(
         "remux" to Regex("""\bremux\b""", RegexOption.IGNORE_CASE),
@@ -68,6 +116,11 @@ internal object SubtitlePicker {
             season = season,
             episode = episode,
             episodeEnd = if (episode != null) maxOf(episode, end ?: episode) else null,
+            group = group(text),
+            resolution = resolutionPattern.find(text)?.groupValues?.get(1)?.lowercase() ?: "2160p".takeIf { fourK.containsMatchIn(text) },
+            hdr = hdrPatterns.filter { it.second.containsMatchIn(text) }.map { it.first }.toSet(),
+            proper = properPattern.containsMatchIn(text),
+            repack = repackPattern.containsMatchIn(text),
         )
     }
 
@@ -78,6 +131,61 @@ internal object SubtitlePicker {
     }
 
     private fun text(sub: Subtitle) = listOfNotNull(sub.release, sub.label, sub.id, sub.url).joinToString(" ")
+
+    private fun sourceRank(want: String?, got: String?): Int {
+        if (want == null || got == null) return 1
+        val a = affinity(want, got)
+        return if (a >= 1.0) 3 else if (a >= 0.75) 2 else 1
+    }
+
+    /** PC's releaseAffinity: a score from the release details both share, and how sure it is. */
+    fun match(sub: Subtitle, video: Tags, season: Int? = null, episode: Int? = null): Match {
+        val t = tags(text(sub))
+        var score = 0
+        var incompatible = false
+        var episodeMatch = false
+        var editionMatch = false
+        val wantSeason = season ?: video.season
+        val wantEpisode = episode ?: video.episode
+        if (wantSeason != null && wantEpisode != null && t.season != null && t.episode != null) {
+            val end = t.episodeEnd ?: t.episode
+            if (t.season == wantSeason && wantEpisode >= t.episode && wantEpisode <= end) { score += 80; episodeMatch = true }
+            else { score -= 300; incompatible = true }
+        }
+        val groupMatch = video.group != null && video.group == t.group
+        if (groupMatch) score += 120
+        if (video.source != null && t.source != null) {
+            val aff = affinity(video.source, t.source)
+            when {
+                aff >= 1.0 -> score += 45
+                aff >= 0.75 -> score += Math.round(45 * aff).toInt()
+                else -> { score -= 30; incompatible = true }
+            }
+        } else if (video.source != null) score += 2
+        if (video.resolution != null && t.resolution != null) score += if (video.resolution == t.resolution) 8 else -4
+        if (video.hdr.isNotEmpty() && (t.hdr intersect video.hdr).isNotEmpty()) score += 10
+        val ve = video.editions - "remastered"
+        val se = t.editions - "remastered"
+        when {
+            ve.isNotEmpty() && se.isNotEmpty() -> if ((ve intersect se).isNotEmpty()) { score += 25; editionMatch = true } else { score -= 25; incompatible = true }
+            ve.isNotEmpty() -> score -= 10
+            se.isNotEmpty() -> score -= 15
+        }
+        if (video.proper && t.proper) score += 6 else if (video.proper != t.proper) score -= 3
+        if (video.repack && t.repack) score += 4
+        if (sub.hearingImpaired) score -= 25
+        val rank = sourceRank(video.source, t.source)
+        val confidence = when {
+            incompatible -> Confidence.Incompatible
+            groupMatch || (rank == 3 && (episodeMatch || editionMatch)) -> Confidence.High
+            rank >= 2 -> Confidence.Medium
+            else -> Confidence.Low
+        }
+        return Match(confidence, score, rank)
+    }
+
+    /** The percent shown beside a subtitle for the playing file. */
+    fun percent(sub: Subtitle, video: String, season: Int?, episode: Int?): Int = match(sub, tags(video), season, episode).percent
 
     /** PC's "incompatible": another episode, a kind of release whose timing doesn't fit, or another cut. */
     fun incompatible(sub: Subtitle, video: Tags, season: Int?, episode: Int?): Boolean {
@@ -109,13 +217,19 @@ internal object SubtitlePicker {
      * The order everything is considered in: your languages first, then (within a language) the
      * closest match to the playing file, keeping each source's own order otherwise.
      */
-    private fun order(all: List<Subtitle>, langs: List<String>, video: String): List<Subtitle> =
-        all.withIndex().sortedWith(
+    fun order(all: List<Subtitle>, langs: List<String>, video: String): List<Subtitle> {
+        // PC's compareSubtitleMatch: how sure, then the kind of release, then the score, then downloads.
+        val videoTags = tags(video)
+        val matches = all.associate { it.url to match(it, videoTags) }
+        return all.withIndex().sortedWith(
             compareByDescending<IndexedValue<Subtitle>> { langScore(it.value.lang, langs) }
-                .thenByDescending { ReleaseMatch.score(text(it.value), video) }
+                .thenByDescending { matches.getValue(it.value.url).confidence.rank }
+                .thenByDescending { matches.getValue(it.value.url).sourceRank }
+                .thenByDescending { matches.getValue(it.value.url).score }
                 .thenByDescending { it.value.downloads }
                 .thenBy { it.index },
         ).map { it.value }
+    }
 
     /** Round-robin across sources: each source's best, then each one's second, until [limit]. */
     private fun spread(list: List<Subtitle>, limit: Int): List<Subtitle> {

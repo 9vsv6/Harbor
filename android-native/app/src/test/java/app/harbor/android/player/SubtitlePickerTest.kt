@@ -53,4 +53,31 @@ class SubtitlePickerTest {
         val picked = SubtitlePicker.pick(list, listOf("ar", "en"), video, null, null)
         assertEquals(listOf("ar", "en", "fr"), picked.map { it.lang })
     }
+
+    @Test fun matchPercentFollowsPc() {
+        val tags = SubtitlePicker.tags(video)
+        val sameGroup = SubtitlePicker.match(sub(1, "a", "Interstellar.2014.2160p.UHD.BluRay.REMUX-FraMeSToR"), tags)
+        assertEquals(SubtitlePicker.Confidence.High, sameGroup.confidence)
+        assertTrue(sameGroup.percent in 75..99)
+        val bluray = SubtitlePicker.match(sub(2, "a", "Interstellar 2014 1080p BluRay"), tags)
+        assertEquals(SubtitlePicker.Confidence.Medium, bluray.confidence)
+        assertTrue(bluray.percent in 50..74)
+        val bare = SubtitlePicker.match(sub(3, "a", "Interstellar"), tags)
+        assertEquals(SubtitlePicker.Confidence.Low, bare.confidence)
+        assertTrue(bare.percent in 20..49)
+        val dvd = SubtitlePicker.match(sub(4, "a", "Interstellar DVDScr"), tags)
+        assertEquals(SubtitlePicker.Confidence.Incompatible, dvd.confidence)
+        assertTrue(dvd.percent in 0..19)
+    }
+
+    @Test fun closestMatchComesFirst() {
+        val list = listOf(sub(1, "a", "Interstellar"), sub(2, "b", "Interstellar 1080p BluRay"), sub(3, "c", "Interstellar REMUX-FraMeSToR"))
+        assertEquals(listOf(3, 2, 1), SubtitlePicker.order(list, listOf("ar"), video).map { it.id!!.substringAfter('-').toInt() })
+    }
+
+    @Test fun searchLabelRoundTrips() {
+        assertEquals("Show S01E02", subtitleSearchLabel("Show", 1, 2))
+        assertEquals(Triple("Show", 1, 2), parseSubtitleQuery("Show S01E02"))
+        assertEquals(Triple("Interstellar", null, null), parseSubtitleQuery("Interstellar"))
+    }
 }

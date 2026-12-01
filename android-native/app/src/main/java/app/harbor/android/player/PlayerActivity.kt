@@ -1192,26 +1192,22 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         val on = (state.subChoice as? SubChoice.Addon)?.subtitle
         val keep = state.addonSubs.orEmpty().filter { it.url !in allUrls } + listOfNotNull(on?.takeIf { s -> picked.none { it.url == s.url } })
         state.allAddonSubs = all
+        state.subLanguages = subLanguages()
+        state.videoRelease = video
         state.addonSubs = (picked + keep).distinctBy { it.url }
-        state.moreSubs = SubtitlePicker.remaining(all, state.addonSubs.orEmpty(), subLanguages(), video, playingSeason(), playingEpisode())
-    }
-
-    override fun showMoreSubtitles() {
-        val shown = state.addonSubs.orEmpty()
-        val video = videoRelease()
-        val more = SubtitlePicker.more(state.allAddonSubs, shown, subLanguages(), video, playingSeason(), playingEpisode())
-        state.addonSubs = shown + more
-        state.moreSubs = SubtitlePicker.remaining(state.allAddonSubs, state.addonSubs.orEmpty(), subLanguages(), video, playingSeason(), playingEpisode())
     }
 
     private fun loadAddonSubtitles(videoId: String) {
         state.addonSubs = null
         state.allAddonSubs = emptyList()
-        state.moreSubs = 0
+        state.subLanguages = subLanguages()
+        state.videoRelease = videoRelease()
         if (!state.settings.subtitleAddons) {
             state.addonSubs = emptyList()
+            state.subSearching = false
             return
         }
+        state.subSearching = true
         lifecycleScope.launch {
             val subs = withTimeoutOrNull(15_000) { AddonClient.subtitles(repository.addons.value, type, videoId) }.orEmpty()
             if (state.videoId != videoId) return@launch
@@ -1219,6 +1215,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             maybeAutoSelectAddon(engine.textTracks())
             // Harbor's own sources (SubDL, Subsource, Wyzie, OpenSubtitles) join in as they arrive.
             val native = withTimeoutOrNull(25_000) { nativeSubtitles(videoId) }.orEmpty()
+            if (state.videoId == videoId) state.subSearching = false
             if (state.videoId != videoId || native.isEmpty()) return@launch
             showSubs(state.allAddonSubs + native)
             // What's on (nothing, or only the video's default track) isn't in your languages: these may have one.

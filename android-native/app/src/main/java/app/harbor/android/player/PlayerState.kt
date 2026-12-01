@@ -96,8 +96,11 @@ class PlayerState {
     var addonSubs by mutableStateOf<List<Subtitle>?>(null)
     /** Everything the subtitle sources found; [addonSubs] lists Harbor PC's pick of it (SubtitlePicker). */
     var allAddonSubs by mutableStateOf<List<Subtitle>>(emptyList())
-    /** How many more "Find more subtitles" can add from [allAddonSubs]. */
-    var moreSubs by mutableIntStateOf(0)
+    /** While Harbor is still asking every subtitle source (PC's "Searching every source for more subtitles…"). */
+    var subSearching by mutableStateOf(false)
+    /** Your subtitle languages, in order, and the playing file's release name, for ranking subtitles. */
+    var subLanguages by mutableStateOf<List<String>>(emptyList())
+    var videoRelease by mutableStateOf("")
     var subChoice by mutableStateOf<SubChoice>(SubChoice.Off)
     var subDelayMs by mutableLongStateOf(0)
     /** Subtitle events showing now, already shifted by the sync offset. */

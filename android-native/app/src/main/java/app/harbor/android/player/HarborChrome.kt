@@ -847,8 +847,8 @@ private enum class SubTab(val label: String) { All("All"), Embedded("Embedded"),
 
 @Composable
 private fun ColumnScope.SubtitlesPopover(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions) {
+    // Harbor PC's "Find more subtitles": the search opens inside the menu, in place of the list.
     var searching by remember { mutableStateOf(false) }
-    if (searching) ManualSubtitleSearch(state, actions) { searching = false }
     var tab by remember { mutableStateOf(SubTab.All) }
     var language by remember { mutableStateOf<String?>(null) }
     // Only your subtitle languages, as Harbor PC lists them (and what's on); every language when
@@ -875,8 +875,8 @@ private fun ColumnScope.SubtitlesPopover(state: PlayerState, prefs: PlayerPrefs,
         total.takeIf { it > 0 },
         onClose = { state.panel = null },
         actions = {
-            Box(Modifier.size(32.dp).clip(CircleShape).clickable { searching = true }, contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Search, "Find more", tint = Muted, modifier = Modifier.size(17.dp))
+            Box(Modifier.size(32.dp).clip(CircleShape).clickable { searching = !searching }, contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Search, if (searching) "Hide search" else "Find more subtitles", tint = if (searching) Color.White else Muted, modifier = Modifier.size(17.dp))
             }
             if (state.subChoice != SubChoice.Off) SyncMenu(state, actions)
             Box(Modifier.size(32.dp).clip(CircleShape).clickable { state.panel = Panel.SubStyle }, contentAlignment = Alignment.Center) {
@@ -917,8 +917,17 @@ private fun ColumnScope.SubtitlesPopover(state: PlayerState, prefs: PlayerPrefs,
                 }
             }
             Box(Modifier.width(1.dp).fillMaxHeight().background(Color(0x14FFFFFF)))
-            // Right: All / Embedded / External, then the list.
-            Column(Modifier.weight(1f)) {
+            // Right: All / Embedded / External, then the list (or, as PC, the search in its place).
+            if (searching) SubtitleSearchPanel(state, actions, Modifier.weight(1f))
+            else Column(Modifier.weight(1f)) {
+                if (state.subSearching) Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    androidx.compose.material3.CircularProgressIndicator(Modifier.size(12.dp), color = Subtle, strokeWidth = 1.5.dp)
+                    Text("Searching every source for more subtitles…", color = Subtle, fontSize = 11.5.sp)
+                }
                 Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     SubTab.entries.forEach { entry ->
                         val count = when (entry) {
@@ -984,30 +993,28 @@ private fun ColumnScope.SubtitlesPopover(state: PlayerState, prefs: PlayerPrefs,
                                         ).joinToString(" · "),
                                         language = sub.lang,
                                         selected = (state.subChoice as? SubChoice.Addon)?.subtitle?.url == sub.url,
-                                        trailing = "${start + i + 1}",
+                                        trailing = "${start + i + 1}" + SubtitlePicker.percent(sub, state.videoRelease, state.videoId.split(':').getOrNull(1)?.toIntOrNull(), state.videoId.split(':').getOrNull(2)?.toIntOrNull())
+                                            .takeIf { it > 0 && state.videoRelease.isNotBlank() }?.let { "  $it%" }.orEmpty(),
                                     ) { actions.selectSubtitle(SubChoice.Addon(sub)) }
                                 }
                             }
-                        }
-                    }
-                    // Harbor PC's "Find more subtitles": the next ones the first pick left out.
-                    if (showExternal && state.moreSubs > 0) item(key = "more") {
-                        Row(
-                            Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(10.dp)).clickable { actions.showMoreSubtitles() }
-                                .padding(horizontal = 12.dp, vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(9.dp),
-                        ) {
-                            Icon(Icons.Rounded.Search, null, tint = Muted, modifier = Modifier.size(16.dp))
-                            Text("Find more subtitles", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                            Text("${state.moreSubs}", color = Subtle, fontSize = 11.sp)
                         }
                     }
                     if (state.subLoading) item { MenuNote("Loading subtitle…") }
                 }
             }
         }
-        if (state.subChoice != SubChoice.Off) SyncOffset("Sync Offset", state.subDelayMs, listOf(100, 1000)) { actions.setSubDelay(it) }
+        // PC's footer: Find more subtitles, or Hide search while it's open.
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x14FFFFFF)))
+        Row(
+            Modifier.fillMaxWidth().clickable { searching = !searching }.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(Icons.Rounded.Search, null, tint = Muted, modifier = Modifier.size(14.dp))
+            Text(if (searching) "Hide search" else "Find more subtitles", color = Muted, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+        }
+        if (!searching && state.subChoice != SubChoice.Off) SyncOffset("Sync Offset", state.subDelayMs, listOf(100, 1000)) { actions.setSubDelay(it) }
     }
 }
 
