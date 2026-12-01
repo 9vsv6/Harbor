@@ -1977,7 +1977,13 @@ private fun BackupSection(repository: Repository) {
         }
     }
     SettingsSection("Backup & restore", "Saves your profiles, lists, progress, settings and sign-ins to a file. It holds your account keys, so keep it private. Restore also takes a backup from Harbor or Harbor on the desktop: every profile with its picture, settings, keys, addons, watchlist, watch positions and tracker sign-ins come over.") {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Android TV has no file picker (only a stub that says files aren't supported), so on a TV
+        // these buttons led nowhere: it points to the phone instead.
+        if (app.harbor.android.perf.Perf.isTv) Text(
+            "A TV can't open or save files. To bring a setup or backup over, open Harbor on your phone, restore it there, then use Send to a TV (or Settings, Setup, Set up from a phone here).",
+            color = HarborColors.InkMuted, fontSize = 15.sp, lineHeight = 21.sp,
+        )
+        else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             HButton(onClick = { exporter.launch("harbor-backup.json") }) { Text("Back up") }
             HGhostButton(onClick = { importer.launch(arrayOf("application/json", "*/*")) }) { Text("Restore") }
         }
@@ -2129,7 +2135,7 @@ private fun EssentialsPage(repository: Repository, settings: AppSettings, set: (
     }
 }
 
-private fun maskEmail(email: String): String {
+internal fun maskEmail(email: String): String {
     val local = email.substringBefore('@')
     val domain = email.substringAfter('@', "")
     if (domain.isEmpty()) return email

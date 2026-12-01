@@ -920,7 +920,8 @@ private fun TvConnect(repository: Repository, anyConnected: Boolean, hasTmdb: Bo
                     fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
                 )
                 Status("TMDB", if (hasTmdb) "Connected" else "Artwork, rows and collections", hasTmdb)
-                Status("Stremio", stremio?.let { if (it.isBlank()) "Signed in" else "Signed in as $it" } ?: "Your Stremio library", stremio != null)
+                // The address hidden as on the phone and PC: a TV screen is seen by the whole room.
+                Status("Stremio", stremio?.let { if (it.isBlank()) "Signed in" else "Signed in as ${app.harbor.android.ui.maskEmail(it)}" } ?: "Your Stremio library", stremio != null)
                 Status("Harbor account", harbor?.let { "Signed in as $it" } ?: "Sync, themes and friends", harbor != null)
             }
             Row(
