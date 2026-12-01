@@ -1175,8 +1175,39 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         }
     }
 
+    private fun subLanguages() = (listOf(prefs.subLanguage) + state.settings.subtitleFallbacks + state.settings.secondarySubLanguage).filter { it.isNotEmpty() }
+    private fun playingSeason() = state.videoId.split(':').getOrNull(1)?.toIntOrNull()
+    private fun playingEpisode() = state.videoId.split(':').getOrNull(2)?.toIntOrNull()
+
+    /**
+     * Keeps everything found and lists Harbor PC's pick of it (SubtitlePicker): nothing for another
+     * episode, release kind or cut, up to 15 per language shared across sources. The subtitle that's
+     * on and ones you added by hand stay listed.
+     */
+    private fun showSubs(found: List<app.harbor.android.data.Subtitle>) {
+        val all = ranked(found.distinctBy { it.url })
+        val video = videoRelease()
+        val picked = SubtitlePicker.pick(all, subLanguages(), video, playingSeason(), playingEpisode())
+        val allUrls = all.map { it.url }.toSet()
+        val on = (state.subChoice as? SubChoice.Addon)?.subtitle
+        val keep = state.addonSubs.orEmpty().filter { it.url !in allUrls } + listOfNotNull(on?.takeIf { s -> picked.none { it.url == s.url } })
+        state.allAddonSubs = all
+        state.addonSubs = (picked + keep).distinctBy { it.url }
+        state.moreSubs = SubtitlePicker.remaining(all, state.addonSubs.orEmpty(), subLanguages(), video, playingSeason(), playingEpisode())
+    }
+
+    override fun showMoreSubtitles() {
+        val shown = state.addonSubs.orEmpty()
+        val video = videoRelease()
+        val more = SubtitlePicker.more(state.allAddonSubs, shown, subLanguages(), video, playingSeason(), playingEpisode())
+        state.addonSubs = shown + more
+        state.moreSubs = SubtitlePicker.remaining(state.allAddonSubs, state.addonSubs.orEmpty(), subLanguages(), video, playingSeason(), playingEpisode())
+    }
+
     private fun loadAddonSubtitles(videoId: String) {
         state.addonSubs = null
+        state.allAddonSubs = emptyList()
+        state.moreSubs = 0
         if (!state.settings.subtitleAddons) {
             state.addonSubs = emptyList()
             return
@@ -1184,12 +1215,12 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         lifecycleScope.launch {
             val subs = withTimeoutOrNull(15_000) { AddonClient.subtitles(repository.addons.value, type, videoId) }.orEmpty()
             if (state.videoId != videoId) return@launch
-            state.addonSubs = ranked(subs.distinctBy { it.url })
+            showSubs(subs)
             maybeAutoSelectAddon(engine.textTracks())
             // Harbor's own sources (SubDL, Subsource, Wyzie, OpenSubtitles) join in as they arrive.
             val native = withTimeoutOrNull(25_000) { nativeSubtitles(videoId) }.orEmpty()
             if (state.videoId != videoId || native.isEmpty()) return@launch
-            state.addonSubs = ranked((state.addonSubs.orEmpty() + native).distinctBy { it.url })
+            showSubs(state.allAddonSubs + native)
             // What's on (nothing, or only the video's default track) isn't in your languages: these may have one.
             // Late sources may still give a first subtitle; replacing one that's on is Harbor's
             // "Upgrade subtitles when better ones load" (off keeps the current track).
@@ -2197,7 +2228,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         rebuffers = 0
         showSource()
         // Another file: other subtitles are now the ones made for it.
-        state.addonSubs?.let { state.addonSubs = ranked(it) }
+        if (state.addonSubs != null) showSubs(state.allAddonSubs)
         if (videoId != state.videoId) stalledKeys.clear()
         begin(videoId, ready.url, startAt, preferLocal = videoId != state.videoId)
     }

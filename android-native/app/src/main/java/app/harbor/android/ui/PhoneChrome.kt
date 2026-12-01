@@ -142,7 +142,8 @@ fun AccountMenu(profile: Profile?, items: List<AccountItem>, onSwitch: () -> Uni
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss),
     ) {
         Column(
-            Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(end = 12.dp, top = PhoneSectionBarHeight - 4.dp).width(236.dp)
+            // It ends above the floating tab bar, so the bar never covers its last rows (a phone held sideways).
+            Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(end = 12.dp, top = PhoneSectionBarHeight - 4.dp, bottom = LocalBarInset.current + 8.dp).width(236.dp)
                 .clip(RoundedCornerShape(18.dp)).background(HarborColors.Elevated)
                 .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(18.dp))
                 // Taps on the card stay on the card.

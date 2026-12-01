@@ -990,6 +990,19 @@ private fun ColumnScope.SubtitlesPopover(state: PlayerState, prefs: PlayerPrefs,
                             }
                         }
                     }
+                    // Harbor PC's "Find more subtitles": the next ones the first pick left out.
+                    if (showExternal && state.moreSubs > 0) item(key = "more") {
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(10.dp)).clickable { actions.showMoreSubtitles() }
+                                .padding(horizontal = 12.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(9.dp),
+                        ) {
+                            Icon(Icons.Rounded.Search, null, tint = Muted, modifier = Modifier.size(16.dp))
+                            Text("Find more subtitles", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                            Text("${state.moreSubs}", color = Subtle, fontSize = 11.sp)
+                        }
+                    }
                     if (state.subLoading) item { MenuNote("Loading subtitle…") }
                 }
             }

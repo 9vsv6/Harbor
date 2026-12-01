@@ -94,6 +94,10 @@ class PlayerState {
     var audioTracks by mutableStateOf<List<TrackOption>>(emptyList())
     var embeddedSubs by mutableStateOf<List<TrackOption>>(emptyList())
     var addonSubs by mutableStateOf<List<Subtitle>?>(null)
+    /** Everything the subtitle sources found; [addonSubs] lists Harbor PC's pick of it (SubtitlePicker). */
+    var allAddonSubs by mutableStateOf<List<Subtitle>>(emptyList())
+    /** How many more "Find more subtitles" can add from [allAddonSubs]. */
+    var moreSubs by mutableIntStateOf(0)
     var subChoice by mutableStateOf<SubChoice>(SubChoice.Off)
     var subDelayMs by mutableLongStateOf(0)
     /** Subtitle events showing now, already shifted by the sync offset. */

@@ -122,6 +122,8 @@ interface PlayerActions {
     fun stepSubtitleSize(direction: Int)
     fun selectSubtitle(choice: SubChoice)
     fun setSubDelay(delayMs: Long)
+    /** Harbor PC's "Find more subtitles": lists the next ones the first pick left out. */
+    fun showMoreSubtitles() {}
     /**
      * Big Picture's Find more: subtitles for a title you type (this one by default), from every
      * subtitle addon and Harbor's own sources. `onResults` runs as each group arrives, with how many

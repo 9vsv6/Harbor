@@ -316,7 +316,8 @@ private fun HarborRoot(repository: Repository) {
         modifier = Modifier.weight(1f),
         containerColor = Color.Transparent,
         bottomBar = {
-            if (phoneBar && !wide) TabBar(route, browseView) { section ->
+            // Hidden while the account menu is open, so the menu (and its dimmed backdrop) sits above everything.
+            if (phoneBar && !wide && !accountOpen) TabBar(route, browseView) { section ->
                 accountOpen = false
                 val view = when (section) {
                     app.harbor.android.ui.PhoneSection.Home -> BrowseView.Home
@@ -629,9 +630,15 @@ private fun TabBar(route: String?, view: BrowseView, onSelect: (app.harbor.andro
         else -> app.harbor.android.ui.PhoneSection.Home
     }
     // A floating pill (the user's pick): the open tab is a white capsule with its name; the others are icons.
-    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 10.dp)) {
+    // A phone held sideways has little height: the pill is shorter, narrower and centred there.
+    val sideways = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenHeightDp < 480 && it.screenWidthDp > it.screenHeightDp }
+    Box(
+        Modifier.fillMaxWidth().navigationBarsPadding()
+            .padding(start = 14.dp, end = 14.dp, top = if (sideways) 4.dp else 6.dp, bottom = if (sideways) 6.dp else 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
         Row(
-            Modifier.fillMaxWidth().height(58.dp).clip(RoundedCornerShape(50))
+            Modifier.then(if (sideways) Modifier.widthIn(max = 440.dp) else Modifier).fillMaxWidth().height(if (sideways) 48.dp else 58.dp).clip(RoundedCornerShape(50))
                 .background(HarborColors.Elevated)
                 .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(50))
                 .padding(horizontal = 7.dp),
@@ -641,7 +648,7 @@ private fun TabBar(route: String?, view: BrowseView, onSelect: (app.harbor.andro
             sections.forEach { section ->
                 val on = section == current
                 Row(
-                    Modifier.height(44.dp).clip(RoundedCornerShape(50))
+                    Modifier.height(if (sideways) 36.dp else 44.dp).clip(RoundedCornerShape(50))
                         .background(if (on) HarborColors.Ink else Color.Transparent)
                         .clickable(onClickLabel = app.harbor.android.i18n.I18n.tr(section.label)) { onSelect(section) }
                         .animateContentSize()
