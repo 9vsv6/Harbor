@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -76,6 +77,7 @@ import app.harbor.android.data.CalendarItem
 import app.harbor.android.data.Discover
 import app.harbor.android.data.Meta
 import app.harbor.android.data.Repository
+import app.harbor.android.data.SimklSchedule
 import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
 import java.time.DayOfWeek
@@ -92,16 +94,19 @@ private enum class CalendarSource(val label: String, val icon: ImageVector) {
     All("All upcoming", Icons.Rounded.Public),
     Trakt("My Trakt", Icons.Rounded.TrendingUp),
     Anticipated("Trakt anticipated", Icons.Rounded.TrendingUp),
+    Simkl("My Simkl", Icons.AutoMirrored.Rounded.TrendingUp),
+    SimklPremieres("Simkl premieres", Icons.AutoMirrored.Rounded.TrendingUp),
     Anime("Anime", Icons.Rounded.AutoAwesome),
 }
 
 /** All upcoming's type filters (calendar/utils.ts FILTERS); Anime lives in its own source there. */
-private enum class CalendarFilter(val label: String) { All("All"), Movie("Movies"), Tv("TV") }
+private enum class CalendarFilter(val label: String) { All("All"), Movie("Movies"), Tv("TV"), Anime("Anime") }
 
 private fun CalendarFilter.keeps(item: CalendarItem) = when (this) {
     CalendarFilter.All -> true
     CalendarFilter.Movie -> item.kind == "movie"
     CalendarFilter.Tv -> item.kind != "movie" && item.kind != "anime"
+    CalendarFilter.Anime -> item.kind == "anime"
 }
 
 private fun normalizeName(s: String) = s.lowercase().replace(Regex("[’‘“”'\"`]"), "").replace(Regex("[^a-z0-9]+"), " ").trim()
@@ -123,6 +128,8 @@ fun CalendarScreen(repository: Repository, onBack: (() -> Unit)?, onOpen: (Meta)
     val trackers by repository.trackers.collectAsState()
     val trakt = trackers.trakt?.takeIf { it.accessToken != null }
     val traktAccount = trakt?.let { it.clientId to it.user }
+    val tv = app.harbor.android.perf.Perf.isTv
+    val simkl = trackers.simkl?.takeIf { it.accessToken != null && !tv }
     val profile by repository.activeProfile.collectAsState()
     val hideAnime = HarborDisplay.settings.hideAnime
 
@@ -133,14 +140,19 @@ fun CalendarScreen(repository: Repository, onBack: (() -> Unit)?, onOpen: (Meta)
     var large by remember { mutableStateOf(prefs.getBoolean("largePosters", false)) }
     var animeDub by rememberSaveable { mutableStateOf(false) }
     var filter by rememberSaveable { mutableStateOf(CalendarFilter.All) }
+    var premiereFilter by rememberSaveable { mutableStateOf(CalendarFilter.All) }
     var watchlistOnly by rememberSaveable { mutableStateOf(false) }
     var dayModal by remember { mutableStateOf<LocalDate?>(null) }
     var items by remember { mutableStateOf<List<CalendarItem>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     // My Trakt shows only while Trakt is connected, as Harbor's switcher.
-    LaunchedEffect(traktAccount) { if (source == CalendarSource.Trakt && traktAccount == null) source = CalendarSource.Library }
+    LaunchedEffect(traktAccount, simkl) {
+        if (source == CalendarSource.Trakt && traktAccount == null ||
+            source in setOf(CalendarSource.Simkl, CalendarSource.SimklPremieres) && simkl == null
+        ) source = CalendarSource.Library
+    }
 
-    LaunchedEffect(month, source, animeDub, tmdbKey, traktAccount, profile, addons, library.size, myList.size) {
+    LaunchedEffect(month, source, animeDub, tmdbKey, traktAccount, simkl, profile, addons, library.size, myList.size, hideAnime && source == CalendarSource.Simkl) {
         if (source == CalendarSource.Library && addons.isEmpty()) return@LaunchedEffect
         items = null
         error = null
@@ -153,6 +165,14 @@ fun CalendarScreen(repository: Repository, onBack: (() -> Unit)?, onOpen: (Meta)
                 CalendarSource.All -> tmdbKey?.let { Discover.allUpcoming(it, month) }.orEmpty()
                 CalendarSource.Trakt -> if (traktAccount != null) Discover.traktCalendar(repository, month) else emptyList()
                 CalendarSource.Anticipated -> Discover.anticipatedCalendar(trackers.trakt?.clientId, month)
+                CalendarSource.Simkl -> if (simkl == null) emptyList() else {
+                    val titles = repository.withSimkl { SimklSchedule.tracked(it) }
+                        .filter { !hideAnime || !it.anime }
+                        .map { it.meta }
+                    val (films, series) = titles.partition { it.type == "movie" }
+                    Discover.libraryCalendar(series, repository.metaAddons(), month, films)
+                }
+                CalendarSource.SimklPremieres -> if (simkl == null) emptyList() else SimklSchedule.premieres(month)
                 CalendarSource.Anime -> if (animeDub) Discover.animeDubCalendar(month) else Discover.animeCalendar(month, trackers.anilist?.accessToken)
             }.sortedWith(compareBy({ it.date }, { it.atMs ?: 0L }))
         }.onFailure {
@@ -166,9 +186,13 @@ fun CalendarScreen(repository: Repository, onBack: (() -> Unit)?, onOpen: (Meta)
             .map { (name, type) -> "${normalizeName(name)}::${if (type == "series") "tv" else "movie"}" }.toSet()
     }
     val all = items.orEmpty().filter { !hideAnime || it.kind != "anime" }
-    val filtered = if (source != CalendarSource.All) all else all.filter { item ->
-        filter.keeps(item) && item.kind != "anime" &&
-            (!watchlistOnly || "${normalizeName(item.meta.name)}::${if (item.kind == "movie") "movie" else "tv"}" in savedNames)
+    val filtered = when (source) {
+        CalendarSource.All -> all.filter { item ->
+            filter.keeps(item) && item.kind != "anime" &&
+                (!watchlistOnly || "${normalizeName(item.meta.name)}::${if (item.kind == "movie") "movie" else "tv"}" in savedNames)
+        }
+        CalendarSource.SimklPremieres -> all.filter(premiereFilter::keeps)
+        else -> all
     }
     val grouped = filtered.groupBy { it.date }
 
@@ -211,7 +235,13 @@ fun CalendarScreen(repository: Repository, onBack: (() -> Unit)?, onOpen: (Meta)
                 if (!wide) controls(Modifier.padding(top = 16.dp).fillMaxWidth())
 
                 // ---- The source switcher and its toggles ----
-                val sources = CalendarSource.entries.filter { it != CalendarSource.Trakt || trakt != null }
+                val sources = CalendarSource.entries.filter {
+                    when (it) {
+                        CalendarSource.Trakt -> trakt != null
+                        CalendarSource.Simkl, CalendarSource.SimklPremieres -> simkl != null
+                        else -> true
+                    }
+                }
                 Segmented(
                     sources.map { it.label to it.icon },
                     sources.indexOf(source),
@@ -222,11 +252,16 @@ fun CalendarScreen(repository: Repository, onBack: (() -> Unit)?, onOpen: (Meta)
                     ToggleChip("Start week on Monday", monday) { monday = !monday; prefs.edit().putBoolean("weekStartsMonday", monday).apply() }
                     Segmented(listOf("Default" to null, "Large" to null), if (large) 1 else 0) { large = it == 1; prefs.edit().putBoolean("largePosters", large).apply() }
                     if (source == CalendarSource.All) {
-                        CalendarFilter.entries.forEach { f ->
+                        CalendarFilter.entries.filter { it != CalendarFilter.Anime }.forEach { f ->
                             val count = if (f == CalendarFilter.All) filtered.size else all.count { f.keeps(it) && it.kind != "anime" }
                             ToggleChip(f.label, filter == f, count = count) { filter = f }
                         }
                         ToggleChip("Watchlist only", watchlistOnly, icon = if (watchlistOnly) Icons.Rounded.Star else Icons.Rounded.StarBorder) { watchlistOnly = !watchlistOnly }
+                    }
+                    if (source == CalendarSource.SimklPremieres) {
+                        CalendarFilter.entries.filter { !hideAnime || it != CalendarFilter.Anime }.forEach { f ->
+                            ToggleChip(f.label, premiereFilter == f, count = all.count(f::keeps)) { premiereFilter = f }
+                        }
                     }
                 }
             }
@@ -259,6 +294,8 @@ private fun emptyHeading(source: CalendarSource, dub: Boolean) = when (source) {
     CalendarSource.Library -> "Nothing from your library this month"
     CalendarSource.Trakt -> "Nothing on Trakt this month"
     CalendarSource.Anticipated -> "Nothing anticipated this month"
+    CalendarSource.Simkl -> "Nothing on Simkl this month"
+    CalendarSource.SimklPremieres -> "No Simkl premieres this month"
     CalendarSource.Anime -> if (dub) "No dubbed episodes this month" else "Nothing airing this month"
     CalendarSource.All -> "Nothing this month"
 }
@@ -267,6 +304,8 @@ private fun emptyBody(source: CalendarSource, dub: Boolean, filter: CalendarFilt
     CalendarSource.Library -> "Your saved shows have no episodes scheduled for this month. Switch to All upcoming to browse the full release calendar."
     CalendarSource.Trakt -> "Trakt has no upcoming releases for your watchlist this month. Past months and dates more than six months out aren't covered by Trakt's calendar feed."
     CalendarSource.Anticipated -> "None of Trakt's most-anticipated upcoming releases land in this month. Try a different month."
+    CalendarSource.Simkl -> "Your Simkl plan-to-watch list has no episodes airing this month. Switch to All upcoming to browse everything."
+    CalendarSource.SimklPremieres -> "Simkl lists no new shows or anime premiering this month. Try a different month."
     CalendarSource.Anime ->
         if (dub) "The dub schedule has no episodes releasing this month. Try a different month."
         else "AniList has no anime episodes scheduled to air this month. Try a different month."

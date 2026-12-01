@@ -292,9 +292,11 @@ private fun SimklPage(repository: Repository, settings: AppSettings, set: ((AppS
         AvatarToggle(repository, "Simkl", avatar, settings.useSimklAvatar) { v -> set { it.copy(useSimklAvatar = v) } }
         ToggleRow("Scrobble to Simkl", "Automatically track what you are playing and save watch progress in real-time.", settings.simklScrobble) { v -> set { it.copy(simklScrobble = v) } }
         ToggleRow("Display Simkl Community Ratings", "Display SIMKL community score badge on details pages.", settings.showSimklBadge) { v -> set { it.copy(showSimklBadge = v) } }
+        ToggleRow("Enable User Ratings", "Allow rating movies, shows, and anime directly using the star picker.", settings.simklEnableUserRatings) { v -> set { it.copy(simklEnableUserRatings = v) } }
     }
     SettingsSection("Home Rail Settings", "Choose which Simkl rails appear on your home screen.") {
-        ToggleRow("Show Simkl rails on Home", "Display your Watching and Plan to Watch rows on the home screen.", settings.simklHomeRails) { v -> set { it.copy(simklHomeRails = v) } }
+        ToggleRow("Show Simkl rails on Home", "Display your Watching, Plan to Watch, Up Next, and Trending rows on the home screen.", settings.simklHomeRails) { v -> set { it.copy(simklHomeRails = v) } }
+        ToggleRow("Show Up Next on Simkl rail", "Display upcoming episodes from your watching and plan-to-watch lists.", settings.simklUpNextRail) { v -> set { it.copy(simklUpNextRail = v) } }
         ToggleRow("Show Simkl Trending Today rail", "Display today's trending movies, TV shows, and anime from Simkl.", settings.simklTrendingRail) { v -> set { it.copy(simklTrendingRail = v) } }
     }
     if (settings.simklHomeRails) {

@@ -58,6 +58,15 @@ fun EpisodeReviewsDialog(repository: Repository, meta: Meta, video: Video, onClo
                 }
                 TextButton(onClick = onClose) { Text("Close") }
             }
+            val imdb = seriesId
+            if (!app.harbor.android.perf.Perf.isTv && HarborDisplay.settings.showTraktComments && imdb != null) {
+                val aired = meta.videos?.firstOrNull { it.id == video.id } ?: video
+                val season = aired.season
+                val number = aired.episode
+                if (season != null && season >= 0 && number != null && number > 0) {
+                    TraktPersonalRating(repository, meta, imdb, episode = season to number)
+                }
+            }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(listOf("liked" to "Most liked", "recent" to "Newest", "highest" to "Highest rated", "lowest" to "Lowest rated", "longest" to "Longest (loaded)")) { (id, label) ->
                     FilterChip(selected = sort == id, onClick = { if (!busy) sort = id }, label = { Text(label) })

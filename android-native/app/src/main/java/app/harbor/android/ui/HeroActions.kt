@@ -156,7 +156,7 @@ fun HeroActions(
         if (moreOpen) PhoneActionSheet(meta.name, onDismiss = { moreOpen = false }) {
             var trackerRows by remember { mutableStateOf(false) }
             Column(Modifier.onSizeChanged { trackerRows = it.height > 0 }) {
-                HeroTrackerControls(repository, meta, trackerVersion, asMenu = true) { trackerVersion++ }
+                HeroTrackerControls(repository, meta, trackerVersion, asMenu = true, allowRatings = true) { trackerVersion++ }
             }
             if (trackerRows) HorizontalDivider(Modifier.padding(vertical = 4.dp), color = HarborColors.EdgeSoft)
             val tall = 48.dp
@@ -180,7 +180,7 @@ fun HeroActions(
     }, library = {
         LibrarySplitButton(repository, meta, listed) { trackerVersion++ }
     }, trackers = {
-        HeroTrackerControls(repository, meta, trackerVersion, asMenu = false) { trackerVersion++ }
+        HeroTrackerControls(repository, meta, trackerVersion, asMenu = false, allowRatings = true) { trackerVersion++ }
     }, rate = {
         // Rate: the star, or your score once you've rated it.
         Box(
@@ -217,7 +217,7 @@ fun HeroActions(
                     // The divider only under tracker rows that are actually there.
                     var trackerRows by remember { mutableStateOf(false) }
                     Column(Modifier.onSizeChanged { trackerRows = it.height > 0 }) {
-                        HeroTrackerControls(repository, meta, trackerVersion, asMenu = true) { trackerVersion++; moreOpen = false }
+                        HeroTrackerControls(repository, meta, trackerVersion, asMenu = true, allowRatings = true) { trackerVersion++; moreOpen = false }
                     }
                     if (trackerRows) HorizontalDivider(Modifier.padding(vertical = 4.dp), color = HarborColors.EdgeSoft)
                 }

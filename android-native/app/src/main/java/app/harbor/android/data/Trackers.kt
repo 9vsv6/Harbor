@@ -138,7 +138,7 @@ object Trakt {
     private const val PROXY = "https://harborcommunity.site/api/trakt"
     private fun builtIn(auth: TrackerAuth) = auth.clientId == HARBOR_CLIENT && auth.clientSecret.isNullOrBlank()
 
-    private fun request(auth: TrackerAuth, path: String) = Request.Builder().url(API + path)
+    internal fun request(auth: TrackerAuth, path: String) = Request.Builder().url(API + path)
         .header("trakt-api-version", "2")
         .header("trakt-api-key", auth.clientId)
         .header("Content-Type", "application/json")
@@ -306,14 +306,7 @@ object Trakt {
 
     /** The Trakt watchlist, as titles (watchlist-sync.tsx's import). */
     suspend fun watchlist(auth: TrackerAuth): List<Meta> {
-        val list = Net.json.parseToJsonElement(traktCall(request(auth, "/sync/watchlist?sort=added,desc").build())) as? JsonArray ?: return emptyList()
-        return list.mapNotNull { element ->
-            val item = element.jsonObject
-            val (key, type) = when (item.string("type")) { "movie" -> "movie" to "movie"; "show" -> "show" to "series"; else -> return@mapNotNull null }
-            val entry = item[key].objectOrNull ?: return@mapNotNull null
-            val imdb = entry["ids"].objectOrNull?.string("imdb") ?: return@mapNotNull null
-            metahubMeta(imdb, type, entry.string("title").orEmpty())
-        }
+        return homeRail(auth, "/sync/watchlist?sort=added,desc", kind = "", wrapped = true)
     }
 
     /** Adds titles to the Trakt watchlist (watchlist-sync.tsx's export); returns how many Trakt took. */

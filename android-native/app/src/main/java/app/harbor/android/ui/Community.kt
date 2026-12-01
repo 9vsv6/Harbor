@@ -51,11 +51,12 @@ private val LetterboxdGreen = Color(0xFF00E054)
 
 /** Harbor's Trakt comments (trakt-comments.tsx): the most-liked first, spoilers hidden until tapped. */
 @Composable
-fun TraktCommentsSection(comments: List<TraktComment>, link: String, side: Dp) {
+internal fun TraktCommentsSection(comments: List<TraktComment>, link: String, side: Dp, rating: (@Composable () -> Unit)? = null) {
     var showAll by rememberSaveable { mutableStateOf(false) }
     val uri = LocalUriHandler.current
     Column(Modifier.padding(horizontal = side).widthIn(max = 900.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        SectionTitle("Comments", "${comments.size}", TraktRed, "trakt") { uri.openUri(link) }
+        SectionTitle(if (rating == null) "Comments" else "Trakt Comments", "${comments.size}", TraktRed, "trakt") { uri.openUri(link) }
+        rating?.invoke()
         (if (showAll) comments else comments.take(4)).forEach { c ->
             ReviewCard(
                 name = c.user,
