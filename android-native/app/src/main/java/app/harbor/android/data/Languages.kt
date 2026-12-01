@@ -2,14 +2,16 @@ package app.harbor.android.data
 
 /** A language as Harbor lists it (src/lib/subtitles/language.ts): code, English and native name, flag. */
 data class Lang(val code: String, val name: String, val native: String, val country: String) {
-    /** The flag as an emoji, from the country's two letters. */
-    val flag: String get() = country.uppercase().map { Character.toChars(0x1F1E6 + (it - 'A')).concatToString() }.joinToString("")
+    /** The flag as an emoji, from the country's two letters; empty where the language has no one country (as PC). */
+    val flag: String get() = if (country.length != 2 || country == "un") "" else country.uppercase().map { Character.toChars(0x1F1E6 + (it - 'A')).concatToString() }.joinToString("")
+    /** The flag and the English name, for pickers; just the name where there is no flag. */
+    val label: String get() = if (flag.isEmpty()) name else "$flag  $name"
 }
 
 object Languages {
     val all = listOf(
         Lang("en", "English", "English", "us"), Lang("es", "Spanish", "Español", "es"),
-        Lang("es-419", "Spanish (Latin America)", "Español (Latinoamérica)", "mx"), Lang("fr", "French", "Français", "fr"),
+        Lang("es-419", "Spanish (Latin America)", "Español (Latinoamérica)", "es"), Lang("fr", "French", "Français", "fr"),
         Lang("de", "German", "Deutsch", "de"), Lang("it", "Italian", "Italiano", "it"), Lang("ja", "Japanese", "日本語", "jp"),
         Lang("ko", "Korean", "한국어", "kr"), Lang("zh", "Chinese", "中文", "cn"), Lang("ru", "Russian", "Русский", "ru"),
         Lang("pt", "Portuguese", "Português", "pt"), Lang("pt-br", "Portuguese (Brazil)", "Português (Brasil)", "br"),
@@ -22,13 +24,13 @@ object Languages {
         Lang("ta", "Tamil", "தமிழ்", "in"), Lang("te", "Telugu", "తెలుగు", "in"), Lang("ml", "Malayalam", "മലയാളം", "in"),
         Lang("kn", "Kannada", "ಕನ್ನಡ", "in"), Lang("bn", "Bengali", "বাংলা", "bd"), Lang("mr", "Marathi", "मराठी", "in"),
         Lang("ur", "Urdu", "اردو", "pk"), Lang("ms", "Malay", "Bahasa Melayu", "my"), Lang("tl", "Filipino", "Filipino", "ph"),
-        Lang("fa", "Persian", "فارسی", "ir"), Lang("ku", "Kurdish", "Kurdî", "iq"), Lang("bg", "Bulgarian", "Български", "bg"),
+        Lang("fa", "Persian", "فارسی", "ir"), Lang("ku", "Kurdish", "Kurdî", ""), Lang("bg", "Bulgarian", "Български", "bg"),
         Lang("sr", "Serbian", "Српски", "rs"), Lang("hr", "Croatian", "Hrvatski", "hr"), Lang("sk", "Slovak", "Slovenčina", "sk"),
         Lang("sl", "Slovenian", "Slovenščina", "si"), Lang("lt", "Lithuanian", "Lietuvių", "lt"), Lang("lv", "Latvian", "Latviešu", "lv"),
-        Lang("et", "Estonian", "Eesti", "ee"), Lang("is", "Icelandic", "Íslenska", "is"), Lang("ca", "Catalan", "Català", "ad"),
+        Lang("et", "Estonian", "Eesti", "ee"), Lang("is", "Icelandic", "Íslenska", "is"), Lang("ca", "Catalan", "Català", "es"),
         Lang("sq", "Albanian", "Shqip", "al"), Lang("mk", "Macedonian", "Македонски", "mk"), Lang("ka", "Georgian", "ქართული", "ge"),
         Lang("hy", "Armenian", "Հայերեն", "am"), Lang("az", "Azerbaijani", "Azərbaycan", "az"), Lang("kk", "Kazakh", "Қазақ", "kz"),
-        Lang("sw", "Swahili", "Kiswahili", "ke"), Lang("af", "Afrikaans", "Afrikaans", "za"),
+        Lang("sw", "Swahili", "Kiswahili", "tz"), Lang("af", "Afrikaans", "Afrikaans", "za"),
     )
 
     /** Harbor's Home language tiles (views/settings/home-language-picker.tsx). */

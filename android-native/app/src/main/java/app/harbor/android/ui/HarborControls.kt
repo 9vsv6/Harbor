@@ -109,7 +109,7 @@ fun LanguageOrder(selected: List<String>, max: Int = 12, onChange: (List<String>
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Text("${i + 1}", color = HarborColors.InkSubtle, fontSize = 12.sp)
-                    Text(lang.flag, fontSize = 18.sp)
+                    if (lang.flag.isNotEmpty()) Text(lang.flag, fontSize = 18.sp)
                     Text(lang.name, color = HarborColors.Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)
                     if (i > 0) ChipIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Move ${lang.name} earlier") {
                         onChange(selected.toMutableList().apply { add(i - 1, removeAt(i)) })
@@ -150,7 +150,7 @@ fun LanguageOrder(selected: List<String>, max: Int = 12, onChange: (List<String>
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
-                                    Text(lang.flag, fontSize = 18.sp)
+                                    if (lang.flag.isNotEmpty()) Text(lang.flag, fontSize = 18.sp)
                                     Text(lang.name, color = HarborColors.Ink, fontSize = 15.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
@@ -191,7 +191,7 @@ fun LanguageTiles(codes: List<String>, selected: Set<String>, onToggle: (String)
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(lang.native, color = HarborColors.Ink, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(lang.flag, fontSize = 13.sp)
+                                    if (lang.flag.isNotEmpty()) Text(lang.flag, fontSize = 13.sp)
                                     Text(lang.name, color = HarborColors.InkSubtle, fontSize = 14.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }

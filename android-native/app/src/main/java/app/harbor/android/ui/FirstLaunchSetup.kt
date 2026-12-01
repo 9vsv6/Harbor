@@ -49,6 +49,8 @@ private val SetupTitles = listOf("Welcome to Harbor", "Choose your language", "B
 
 @Composable
 internal fun FirstLaunchSetup(repository: Repository, step: Int) {
+    // Phones and tablets use Harbor PC's setup layout; TV keeps this one.
+    if (!Perf.isTv) { PhoneFirstLaunchSetup(repository, step); return }
     val scope = rememberCoroutineScope()
     val settings by repository.settings.collectAsState()
     val prefs by repository.playerPrefs.collectAsState()

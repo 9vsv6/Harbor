@@ -1238,7 +1238,7 @@ private fun LanguageSection(repository: Repository, settings: AppSettings, set: 
         HarborHeading("Display language", "The language of Harbor's menus, buttons, and labels. Audio, subtitles, and title information have their own language settings.")
         DisplayLanguageGrid(settings.appLanguage) { v -> set { it.copy(appLanguage = v) } }
         // Each of these is its own choice: changing one leaves the others as they are.
-        val languages = Languages.all.map { it.code to "${it.flag}  ${it.name}" }
+        val languages = Languages.all.map { it.code to it.label }
         HarborHeading("Description language", "Story descriptions and episode synopses from TMDB, in this language. Titles and posters keep their own settings below (needs a TMDB key).")
         HarborSelect(
             listOf("" to if (settings.translateOverviews) "Same as the device" else "English (untranslated)") + languages,
@@ -1311,7 +1311,7 @@ private fun SubtitlesSection(repository: Repository, settings: AppSettings, set:
         }
         HarborHeading("Dual subtitles", "Show two subtitle languages at once. Useful for learning a language or watching together.")
         IconHeading(Icons.Outlined.Translate, "Second subtitle language", "Shown at the same time as your main subtitle (mpv).")
-        HarborSelect(listOf("" to "Off") + Languages.all.map { it.code to "${it.flag}  ${it.name}" }, settings.secondarySubLanguage) { v -> set { it.copy(secondarySubLanguage = v) } }
+        HarborSelect(listOf("" to "Off") + Languages.all.map { it.code to it.label }, settings.secondarySubLanguage) { v -> set { it.copy(secondarySubLanguage = v) } }
         if (settings.secondarySubLanguage.isNotEmpty()) {
             IconHeading(Icons.Outlined.FormatSize, "Second line size", "How big the second subtitle is next to the first.")
             TickSlider(settings.secondSubScale, listOf(0.6f, 0.7f, 0.8f, 0.85f, 0.9f, 1f), { "${(it * 100).toInt()}%" }, 0.85f) { v -> set { it.copy(secondSubScale = v) } }
@@ -1362,7 +1362,7 @@ private fun SubtitlesSection(repository: Repository, settings: AppSettings, set:
         val order = (listOf(prefs.subLanguage) + settings.subtitleFallbacks).filter { it.isNotEmpty() }.distinct()
         Text(
             if (order.isEmpty()) "No subtitle language yet. Add one under Subtitle languages."
-            else order.joinToString("  ·  ") { "${Languages.of(it).flag} ${Languages.of(it).name}" },
+            else order.joinToString("  ·  ") { Languages.of(it).label },
             color = HarborColors.InkMuted,
             fontSize = 15.5.sp,
         )
