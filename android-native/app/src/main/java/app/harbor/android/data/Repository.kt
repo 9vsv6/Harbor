@@ -280,7 +280,11 @@ class Repository(private val context: Context) {
             val aired = runCatching { AniListSchedule.times(item.meta.id) }.getOrDefault(emptyMap())
             aired[item.episode ?: -1]?.let { item.copy(airsAt = it * 1000) }
         }
-        val resolved = CwIdentities.resolve(ready + confirmed, _tmdbKey.value, accounts.pmdb.value)
+        // As PC's advancer: an episode finished elsewhere (Stremio's "1m left" from another device)
+        // becomes the next one, Up next, from the show's episode list.
+        val advanced = ready.map { item -> advanceFinished(item) ?: item }
+        if (advanced != ready) emit(ContinueWatching.merge(advanced + confirmed))
+        val resolved = CwIdentities.resolve(advanced + confirmed, _tmdbKey.value, accounts.pmdb.value)
         // "Repair Continue Watching identities": the offline database's verified aliases for native ids.
         val repaired = if (_settings.value.animeIdentityEnabled && _settings.value.animeIdentityRepairEnabled) resolved.map { item ->
             val native = ContinueWatching.nativeId(item) ?: return@map item
@@ -289,6 +293,38 @@ class Repository(private val context: Context) {
         } else resolved
         emit(ContinueWatching.merge(repaired))
     }.stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    /** Episode lists for advancing finished cards, per series, for this run of the app. */
+    private val cwEpisodes = java.util.concurrent.ConcurrentHashMap<String, List<Video>>()
+
+    /** The next episode, as an Up next card, for a series episode that was played to its end. */
+    private suspend fun advanceFinished(item: CwItem): CwItem? {
+        if (item.upNext || ContinueWatching.kind(item) != "series") return null
+        val season = item.season ?: return null
+        val episode = item.episode ?: return null
+        if (season < 1 || !item.meta.id.startsWith("tt")) return null
+        val done = item.fraction?.toDouble() ?: if (item.durationMs > 0) item.positionMs.toDouble() / item.durationMs else 0.0
+        if (done < LibraryProgress.FINISHED) return null
+        val episodes: List<Video> = cwEpisodes[item.meta.id] ?: run {
+            val meta = try {
+                kotlinx.coroutines.withTimeoutOrNull(8_000L) { AddonClient.meta(metaAddons(), "series", item.meta.id) }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                null
+            }
+            val list: List<Video> = meta?.videos.orEmpty()
+                .filter { v: Video -> (v.season ?: 0) >= 1 && v.episode != null }
+                .sortedWith(compareBy<Video>({ it.season }, { it.episode }))
+            if (list.isNotEmpty()) cwEpisodes[item.meta.id] = list
+            list
+        }
+        val at = episodes.indexOfFirst { it.season == season && it.episode == episode }
+        val next = episodes.getOrNull(at + 1)?.takeIf { at >= 0 } ?: return null
+        return item.copy(
+            videoId = next.id, positionMs = 0, durationMs = 0, fraction = null, season = next.season, episode = next.episode,
+            upNext = true, airsAt = next.released?.let(::parseTime)?.takeIf { it > 0 },
+        )
+    }
 
     private fun loadProfile(prefs: Preferences) {
         _autoPlay.value = prefs[keyAutoPlay] ?: true // Harbor plays the best source straight away (instantPlay).
