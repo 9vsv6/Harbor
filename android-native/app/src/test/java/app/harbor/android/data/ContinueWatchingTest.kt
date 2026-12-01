@@ -89,4 +89,16 @@ class ContinueWatchingTest {
             assertEquals(it, "show", ContinueWatching.titleKey(it))
         }
     }
+
+    @Test fun nextEpisodeReplacesAFinishedOneEvenWhenTheFinishedCopyIsNewer() {
+        val finished = card(at = 300, episode = 2, position = 99)
+        val next = card(at = 200, episode = 3, position = 0).copy(durationMs = 0, upNext = true)
+        assertEquals(3, ContinueWatching.merge(listOf(finished, next)).single().episode)
+    }
+
+    @Test fun anUnfinishedEpisodeStillBeatsAnOlderUpNextCard() {
+        val watching = card(at = 300, episode = 2, position = 40)
+        val next = card(at = 200, episode = 3, position = 0).copy(durationMs = 0, upNext = true)
+        assertEquals(2, ContinueWatching.merge(listOf(watching, next)).single().episode)
+    }
 }

@@ -80,6 +80,9 @@ data class CwItem(
 data class AnimeNext(
     val metaId: String, val name: String, val poster: String? = null, val background: String? = null,
     val videoId: String, val episode: Int, val finishedAt: Long,
+    /** A series' next episode (not anime): its season, and when it airs from the episode list. */
+    val season: Int? = null,
+    val airsAt: Long? = null,
 )
 
 data class Account(val authKey: String, val email: String)
@@ -263,7 +266,7 @@ class Repository(private val context: Context) {
         val since = System.currentTimeMillis() - 45L * 24 * 60 * 60_000
         val upNext = _animeNext.value.values.filter { it.finishedAt > since }.map { n ->
             CwItem(Meta(id = n.metaId, type = "series", name = n.name, poster = n.poster, background = n.background),
-                n.videoId, 0, 0, null, n.episode, n.finishedAt, upNext = true)
+                n.videoId, 0, 0, n.season, n.episode, n.finishedAt, upNext = true, airsAt = n.airsAt)
         }
         (local + remote + trakt + external + upNext)
             .filter { "${it.meta.id}@${it.videoId}" !in dismissed }
@@ -272,6 +275,8 @@ class Repository(private val context: Context) {
         emit(ContinueWatching.merge(ready))
         // An up-next episode shows only when AniList lists it: with its countdown before it airs.
         val confirmed = waiting.mapNotNull { item ->
+            // A series episode from its own episode list: shown as is (with its air date for a countdown).
+            if (item.season != null) return@mapNotNull item
             val aired = runCatching { AniListSchedule.times(item.meta.id) }.getOrDefault(emptyMap())
             aired[item.episode ?: -1]?.let { item.copy(airsAt = it * 1000) }
         }
@@ -1319,6 +1324,23 @@ class Repository(private val context: Context) {
         // Within the last 5% counts as finished: start from the beginning next time.
         val finished = durationMs > 0 && positionMs >= durationMs * 0.95
         if (LibraryProgress.finished(positionMs, durationMs) && meta != null && videoId !in _shelves.value.watched) setWatched(listOf(videoId), true)
+        // A series episode played to its end: the next one waits in Continue watching, as PC's
+        // advancer does. The finished episode's card (Stremio's "1m left") gave way to nothing before.
+        if (finished && meta != null && !Regex("^(?:kitsu|mal|anilist):").containsMatchIn(videoId)) {
+            val episodes = meta.videos.orEmpty().filter { (it.season ?: 0) >= 1 && it.episode != null }
+                .sortedWith(compareBy({ it.season }, { it.episode }))
+            val at = episodes.indexOfFirst { it.id == videoId }
+            episodes.getOrNull(at + 1)?.takeIf { at >= 0 }?.let { next ->
+                val entry = AnimeNext(
+                    meta.id, meta.name, meta.poster, meta.background, next.id, next.episode ?: 0, System.currentTimeMillis(),
+                    season = next.season, airsAt = next.released?.let(::parseTime)?.takeIf { it > 0 },
+                )
+                val updated = (_animeNext.value + (meta.id to entry)).entries.sortedByDescending { it.value.finishedAt }.take(40).associate { it.key to it.value }
+                _animeNext.value = updated
+                val key = stringPreferencesKey(profileKey("animeUpNext"))
+                queueProfileWrite(key.name) { it[key] = Net.json.encodeToString(animeNextSerializer, updated) }
+            }
+        }
         if (finished && meta != null) Regex("^((?:kitsu|mal|anilist):\\d+):(\\d+)$").matchEntire(videoId)?.let { m ->
             val episode = m.groupValues[2].toInt() + 1
             val entry = AnimeNext(meta.id, meta.name, meta.poster, meta.background, "${m.groupValues[1]}:$episode", episode, System.currentTimeMillis())

@@ -536,8 +536,13 @@ private fun BottomPills(state: PlayerState, prefs: PlayerPrefs, actions: PlayerA
             app.harbor.android.data.SkipSegment.Kind.Outro -> s.autoSkipOutro
             app.harbor.android.data.SkipSegment.Kind.Ad -> s.autoSkipAd
         }
-        if (skip != null && s.showSkipButton && !autoSkips) SegmentPill(skip, state, actions)
         val next = state.next
+        // Harbor PC's skip pill: the credits with an episode after them count down to it in their last
+        // seconds (the Up next card), so the card isn't hidden behind "Skip credits" all the way to the end.
+        val outroNext = skip?.kind == app.harbor.android.data.SkipSegment.Kind.Outro && next != null
+        val finalLeadMs = (if (s.nextEpisodeLeadSec > 0) s.nextEpisodeLeadSec else 15) * 1_000L
+        val outroCountdown = outroNext && state.durationMs > 0 && state.durationMs - state.positionMs <= finalLeadMs
+        if (skip != null && s.showSkipButton && !autoSkips && !outroCountdown) SegmentPill(skip, state, actions)
         val upNext by remember(next, skip, s, state.ended, state.creditsAtMs, state.liveSync) {
             derivedStateOf {
                 val remaining = state.durationMs - state.positionMs
@@ -547,7 +552,8 @@ private fun BottomPills(state: PlayerState, prefs: PlayerPrefs, actions: PlayerA
                     else -> 45_000L
                 }
                 next != null && state.durationMs > 0 && (remaining <= leadMs || state.ended) &&
-                    (skip == null || !s.showSkipButton) && state.liveSync == null
+                    (skip == null || !s.showSkipButton || (skip.kind == app.harbor.android.data.SkipSegment.Kind.Outro && remaining <= finalLeadMs)) &&
+                    state.liveSync == null
             }
         }
         if (upNext) UpNext(next!!, state, actions)
@@ -575,7 +581,9 @@ private fun SegmentPill(skip: app.harbor.android.data.SkipSegment, state: Player
     if (window > 0 && elapsed >= window) return
     val progress = if (window > 0) (elapsed.toFloat() / window).coerceIn(0f, 1f)
         else SkipPillProgress.segment(skip.startMs, skip.endMs, appearedAt, state.positionMs)
-    Pill(skip.kind.label, primary = false, progress = progress) { actions.skipSegment() }
+    // As PC: the credits of an episode with one after it say "Next episode" (the button plays it).
+    val label = if (skip.kind == app.harbor.android.data.SkipSegment.Kind.Outro && state.next != null) "Next episode" else skip.kind.label
+    Pill(label, primary = false, progress = progress) { actions.skipSegment() }
 }
 
 private fun adClock(ms: Long): String {

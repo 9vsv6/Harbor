@@ -106,6 +106,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     private var headers: Map<String, String> = emptyMap()
     private var subtitleFile: SubtitleFile? = null
     private var subtitleJob: Job? = null
+    private var nearEndCheckedFor = ""
     private var segments: List<SkipSegment> = emptyList()
     private var segmentsFor = ""
     private val autoSkipped = mutableSetOf<SkipSegment>()
@@ -602,6 +603,18 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
                 seekrAskedFor = state.videoId
                 previews.startSeekr(state.settings.seekrApiKey, metaId, type, state.videoId, duration)
             }
+            // A saved place at the very end (an episode played to its credits, or Stremio's spot from
+            // another device): starting there ran the last seconds and jumped to the next episode.
+            if (duration > 0 && nearEndCheckedFor != state.videoId + "|" + state.currentUrl) {
+                nearEndCheckedFor = state.videoId + "|" + state.currentUrl
+                val start = loadStartMs
+                if (start > 0 && start >= duration - maxOf(30_000L, duration * 3 / 100) && !playingStub()) {
+                    seekNow(0, byUser = false)
+                    state.resumedFromMs = 0
+                    state.hint = "You'd reached the end, so it starts from the beginning."
+                    state.hintIcon = 0
+                }
+            }
             endScreenTick(position, duration)
             // The advisory shows once per video, as soon as playback is under way.
             if (position > 300 && advisoryShownFor != state.videoId && (state.advisory.isNotEmpty() || state.advisoryRating != null)) {
@@ -615,6 +628,16 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
                     seekNow(target, byUser = false)
                     state.resumedFromMs = target
                 }
+            }
+            // A debrid stand-in clip (StubClip), seen as soon as its length is known: pause and offer
+            // the other sources, rather than letting it run 30 s and end. Nothing below counts it.
+            if (duration > 0 && playingStub()) {
+                if (stubNoticeFor != state.videoId + "|" + state.currentUrl) {
+                    engine.pause()
+                    noticeStub()
+                }
+                ticker.postDelayed(this, 250)
+                return
             }
             // AniList and MyAnimeList: an anime episode counts as watched at 70%, as PC; after 90 s a planned title is Watching.
             if (!animeWatching && position >= app.harbor.android.data.TrackerPolicy.ANIME_WATCHING_SEC * 1000L && state.videoId.startsWith("kitsu:")) {
@@ -670,6 +693,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
                 }
             }
             val active = segments.firstOrNull { position >= it.startMs && position < it.endMs - SkipPillProgress.END_GUARD_MS }
+                ?.takeUnless { playingStub() }
             state.skip = active
             val settings = state.settings
             val autoSkip = when (active?.kind) {
@@ -769,6 +793,12 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
 
     override fun onEnded() {
         if (preparingPlayback) return
+        // A stand-in clip ended: not watched, no next episode; pick a real source instead.
+        if (playingStub()) {
+            state.controlsVisible = true
+            noticeStub()
+            return
+        }
         state.ended = true
         // The finish reaches Stremio as "watched".
         syncStremio()
@@ -2247,7 +2277,8 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
 
     override fun playSource(source: RankedStream) {
         // Null when the last source never opened: the new one then starts from your saved place, not 0:00.
-        val position = engine.positionMs.takeIf { it > 0 }
+        // Also null after a debrid stand-in clip (StubClip): its position isn't a place in the episode.
+        val position = engine.positionMs.takeIf { it > 0 && !playingStub() }
         state.panel = null
         state.hint = "Switching source…"
         state.hintIcon = 0
@@ -2733,6 +2764,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
 
     /** "start" when playback begins or resumes, "pause" when it stops; the session drops repeats. */
     private fun scrobble(action: String) {
+        if (playingStub()) return
         val duration = engine.durationMs.takeIf { it > 0 } ?: return
         val step = if (action == "start") scrobbleTarget()?.let { scrobbleSession.play(it, progressPercent(), duration / 1000.0) }
         else scrobbleSession.pause(progressPercent())
@@ -2741,6 +2773,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
 
     /** Played to the end: "stop" with how far it got. */
     private fun endScrobble() {
+        if (playingStub()) return
         scrobbleSession.ended(progressPercent())?.let(repository::scrobble)
     }
 
@@ -2749,7 +2782,51 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         scrobbleSession.close(progressPercent())?.let(repository::scrobble)
     }
 
+    /** The debrid service's stand-in clip rather than the title (StubClip): nothing about it is kept. */
+    private fun playingStub(): Boolean {
+        return StubClip.isStub(engine.durationMs, meta?.runtime)
+    }
+
+    private var stubNoticeFor = ""
+
+    /** Says so once per source and opens the sources, so another one can be picked. */
+    private fun noticeStub() {
+        val key = state.videoId + "|" + state.currentUrl
+        if (stubNoticeFor == key) return
+        stubNoticeFor = key
+        // Instant play: straight on to a source that's ready (cached ones first), as a stalled one does.
+        if (repository.autoPlay.value) {
+            val videoId = state.videoId
+            currentStreamKey?.let { stalledKeys += "$currentAddonId|$it" }
+            state.hint = "That source isn't ready yet (still downloading on your debrid service): trying a ready one…"
+            state.hintIcon = 0
+            lifecycleScope.launch {
+                val candidates = (state.sources ?: rankedHere(videoId).also { state.sources = it })
+                    .filter { "${it.addon.manifest.id}|${Playback.streamKey(it.stream)}" !in stalledKeys }
+                    .sortedByDescending { app.harbor.android.data.Ranking.traits(it.stream).cached }
+                val debrid = repository.debrid.value
+                for (candidate in candidates.take(3)) {
+                    val ready = runCatching { Playback.resolve(candidate.stream, debrid, candidate.addon.manifest.id, repository.debridAccounts()) }.getOrNull() ?: continue
+                    if (state.videoId != videoId) return@launch
+                    val sources = state.sources
+                    // From your saved place in the episode, not the stand-in clip's.
+                    switchTo(videoId, ready, startAt = null)
+                    state.sources = sources
+                    return@launch
+                }
+                state.hint = "This source isn't ready yet: your debrid service is still downloading it. Pick another source."
+                state.panel = Panel.Sources
+            }
+            return
+        }
+        state.hint = "This source isn't ready yet: your debrid service is still downloading it. Pick another source."
+        state.hintIcon = 0
+        state.panel = Panel.Sources
+        loadSources()
+    }
+
     private fun saveResume() {
+        if (playingStub()) return
         if (!ResumeGuard.canSave(preparingPlayback, waitingForTitle, loadedVideoId, state.videoId)) return
         val duration = engine.durationMs.takeIf { it > 0 } ?: return
         if (state.videoId.isNotEmpty()) {
@@ -2762,6 +2839,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
 
     /** Your place in this title, written to your Stremio library too (StremioSync), as Harbor PC does. */
     private fun syncStremio() {
+        if (playingStub()) return
         val account = repository.account.value ?: return
         // In Nuvio mode, progress belongs to the Nuvio account instead.
         if (repository.accounts.shared.value.provider == "nuvio") return

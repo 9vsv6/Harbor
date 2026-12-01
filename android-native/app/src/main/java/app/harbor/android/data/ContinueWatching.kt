@@ -31,10 +31,16 @@ object ContinueWatching {
         .lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "")
 
     fun further(incoming: CwItem, existing: CwItem): Boolean {
-        if (incoming.updatedAt != existing.updatedAt) return incoming.updatedAt > existing.updatedAt
         fun rank(item: CwItem): Long = if ((item.season ?: 0) >= 1 && (item.episode ?: 0) >= 1) item.season!!.toLong() * 100_000 + item.episode!! else -1
-        if (rank(incoming) != rank(existing)) return rank(incoming) > rank(existing)
         fun progress(item: CwItem) = item.fraction?.toDouble() ?: if (item.durationMs > 0) (item.positionMs.toDouble() / item.durationMs).coerceAtMost(1.0) else 0.0
+        // The next episode beats the one it follows once that one is finished, whichever was written
+        // last (Stremio's copy of the finished episode lands a moment after the up-next card).
+        fun nextAfterFinished(next: CwItem, done: CwItem) =
+            next.upNext && rank(next) > rank(done) && rank(done) >= 0 && progress(done) >= LibraryProgress.FINISHED
+        if (nextAfterFinished(incoming, existing)) return true
+        if (nextAfterFinished(existing, incoming)) return false
+        if (incoming.updatedAt != existing.updatedAt) return incoming.updatedAt > existing.updatedAt
+        if (rank(incoming) != rank(existing)) return rank(incoming) > rank(existing)
         return progress(incoming) > progress(existing)
     }
 
