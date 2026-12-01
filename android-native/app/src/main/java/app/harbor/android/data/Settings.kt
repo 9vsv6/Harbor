@@ -129,7 +129,7 @@ data class AppSettings(
     /** Harbor hides the lock by default on desktop; on a phone it's the screen-lock button. */
     val screenLock: Boolean = false,
     /** "Fit", "Fill" or "Stretch". */
-    val defaultFit: String = "Fit",
+    val defaultFit: String = "Fill",
 
     // ---- Playback: between episodes ----
     val autoPlayNextEpisode: Boolean = true,

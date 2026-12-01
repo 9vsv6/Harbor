@@ -239,7 +239,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
 
         engine.setSpeed(prefs.speed)
         state.speed = prefs.speed
-        state.fit = Fit.entries.firstOrNull { it.name == engineSetup.settings.defaultFit } ?: Fit.Fit
+        state.fit = Fit.entries.firstOrNull { it.name == engineSetup.settings.defaultFit } ?: Fit.Fill
         engine.setFit(state.fit)
         // mpv draws subtitles itself: keep its style in step with the settings and the controls.
         lifecycleScope.launch {

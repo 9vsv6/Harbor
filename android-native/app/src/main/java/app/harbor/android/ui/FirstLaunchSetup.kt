@@ -108,7 +108,11 @@ internal fun FirstLaunchSetup(repository: Repository, step: Int) {
                                 0 -> {
                                     SetupBody("A few quick choices to make Harbor yours. Connect your accounts, choose your sources, and set your languages. You can skip any step and change it later in Settings.")
                                     WelcomeCards(compact)
-                                    SetupBody(if (Perf.isTv) "Built for your remote. Use the arrows to move and OK to choose." else "Browse on your phone or tablet, and keep watching on your TV.")
+                                    if (!Perf.isTv) SetupBody("Browse on your phone or tablet, and keep watching on your TV.")
+                                    if (Perf.isTv) {
+                                        SetupBody("Where should the menu sit? Use the arrows and OK to choose; you can change it later in Settings.")
+                                        TvMenuPositionChoice(settings.tvNavSide) { side -> repository.updateSettings { it.copy(tvNavSide = side) } }
+                                    }
                                     if (Perf.isTv) HGhostButton(onClick = { pane = "phone" }) { Text("Set up from a phone") }
                                 }
                                 1 -> {
@@ -348,4 +352,49 @@ private fun SetupLanguagePicker(options: List<Pair<String, String>>, selected: S
         }
     }, confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+}
+
+
+/** TV: the menu along the top (Big Picture's bar) or down the left side, each with a small picture of it. */
+@Composable
+private fun TvMenuPositionChoice(current: String, onPick: (String) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        listOf("top" to "Top bar", "left" to "Left side").forEach { (side, label) ->
+            val on = (current == "left") == (side == "left")
+            val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+            val focused by source.collectIsFocusedAsState()
+            val shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+            Column(
+                Modifier.width(200.dp).clip(shape).background(if (on) HarborColors.Elevated else HarborColors.Surface)
+                    .border(if (focused) 3.dp else 2.dp, when { focused -> HarborColors.Ink; on -> HarborColors.Accent; else -> HarborColors.EdgeSoft }, shape)
+                    .semantics { selected = on }
+                    .clickable(interactionSource = source, indication = androidx.compose.foundation.LocalIndication.current) { onPick(side) }
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                // A small picture of the screen: the menu, then rows of posters.
+                val preview = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
+                Box(Modifier.fillMaxWidth().height(60.dp).clip(preview).background(HarborColors.Canvas)) {
+                    val bar = HarborColors.Ink.copy(alpha = if (on) 0.85f else 0.45f)
+                    val tile = HarborColors.Ink.copy(alpha = 0.14f)
+                    if (side == "left") Box(Modifier.align(Alignment.CenterStart).padding(5.dp).width(18.dp).fillMaxHeight().clip(androidx.compose.foundation.shape.RoundedCornerShape(5.dp)).background(bar))
+                    else Box(Modifier.align(Alignment.TopCenter).padding(5.dp).fillMaxWidth().height(11.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(5.dp)).background(bar))
+                    Column(
+                        Modifier.fillMaxSize().padding(start = if (side == "left") 30.dp else 6.dp, top = if (side == "left") 6.dp else 22.dp, end = 6.dp, bottom = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        repeat(2) {
+                            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                repeat(4) { Box(Modifier.weight(1f).fillMaxHeight().clip(androidx.compose.foundation.shape.RoundedCornerShape(3.dp)).background(tile)) }
+                            }
+                        }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    if (on) Icon(Icons.Rounded.Check, null, tint = HarborColors.Accent, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+    }
 }
