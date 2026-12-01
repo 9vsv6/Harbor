@@ -401,7 +401,7 @@ fun Rail(title: String, list: List<Meta>, onOpen: (Meta) -> Unit, onSeeAll: (() 
     if (metas.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         RailHeader(title, onSeeAll)
-        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyRow(state = rememberRowStart(metas.firstOrNull()?.let { it.type + it.id }), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             val width = 124.dp * HarborDisplay.settings.posterScale
             items(metas, key = { it.type + it.id }, contentType = { "poster" }) { meta -> PosterTile(meta, Modifier.width(width)) { onOpen(meta) } }
         }
@@ -433,6 +433,8 @@ fun PosterTile(meta: Meta, modifier: Modifier = Modifier, onClick: () -> Unit) {
     // RPDB has no poster for some titles: fall back to the addon's.
     var rpdbFailed by remember(rpdb) { mutableStateOf(false) }
     val poster = if (rpdbFailed) ownPoster else rpdb
+    // The title's own poster didn't load either (a dead link): its name on the tile instead of a blank card.
+    var posterFailed by remember(poster) { mutableStateOf(false) }
     // Only the tiles whose answer changes redraw when My List or Watched changes, not every poster on screen.
     val inMyList by remember(meta.id) { derivedStateOf { meta.id in HarborDisplay.myListIds } }
     val watched by remember(meta.id) { derivedStateOf { meta.id in HarborDisplay.watchedIds } }
@@ -454,8 +456,9 @@ fun PosterTile(meta: Meta, modifier: Modifier = Modifier, onClick: () -> Unit) {
                     error = if (poster == ownPoster) TilePlaceholder else null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
-                    onError = { if (poster != ownPoster) rpdbFailed = true },
+                    onError = { if (poster != ownPoster) rpdbFailed = true else posterFailed = true },
                 )
+                if (posterFailed) Text(title, color = HarborColors.InkMuted, fontSize = 12.sp, modifier = Modifier.align(Alignment.Center).padding(8.dp))
             } else {
                 Text(title, color = HarborColors.InkMuted, fontSize = 12.sp, modifier = Modifier.align(Alignment.Center).padding(8.dp))
             }
@@ -494,11 +497,13 @@ fun PosterTile(meta: Meta, modifier: Modifier = Modifier, onClick: () -> Unit) {
 
 /** "Top 10 Today": big outlined numbers behind the posters. */
 @Composable
-fun RankRail(title: String, metas: List<Meta>, onOpen: (Meta) -> Unit) {
+fun RankRail(title: String, list: List<Meta>, onOpen: (Meta) -> Unit) {
+    // A title listed twice would give two rows the same key, which crashes a lazy list.
+    val metas = remember(list) { list.distinctBy { it.type + it.id } }
     if (metas.size < 6) return
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         RailHeader(title, null)
-        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        LazyRow(state = rememberRowStart(metas.firstOrNull()?.let { it.type + it.id }), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             itemsIndexed(metas.take(10), key = { _, m -> m.type + m.id }) { i, meta ->
                 Box(Modifier.width(150.dp).height(176.dp).clickable { onOpen(meta) }) {
                     Text(
@@ -546,7 +551,7 @@ fun ContinueWatchingRow(
         else androidx.compose.foundation.layout.Box(
             Modifier.combinedClickable(onClickLabel = null, onLongClickLabel = "Copy CW diagnostics", onClick = {}, onLongClick = onCopyDiagnostics),
         ) { RailHeader(title, null) }
-        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyRow(state = rememberRowStart(items.firstOrNull()?.meta?.id), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(items, key = { it.meta.id }) { item -> CwCard(item, { onOpen(item) }, { onDismiss(item) }) }
         }
     }
@@ -774,4 +779,20 @@ internal fun countdown(airsAt: Long, now: Long = System.currentTimeMillis()): St
         hours > 0 -> "in ${hours}h ${minutes}m"
         else -> "in ${maxOf(1, minutes)}m"
     }
+}
+
+
+/**
+ * A row's scroll position that starts at its first item whenever the list arrives or its first item
+ * changes. A keyed lazy row otherwise keeps the old first item in view, so a fresh list in another
+ * order (the saved Home rows swapping for new ones, Continue watching after you watch something)
+ * opened part-way along the row.
+ */
+@Composable
+private fun rememberRowStart(firstKey: String?): androidx.compose.foundation.lazy.LazyListState {
+    val state = androidx.compose.foundation.lazy.rememberLazyListState()
+    LaunchedEffect(firstKey) {
+        if (state.firstVisibleItemIndex != 0 || state.firstVisibleItemScrollOffset != 0) state.scrollToItem(0)
+    }
+    return state
 }

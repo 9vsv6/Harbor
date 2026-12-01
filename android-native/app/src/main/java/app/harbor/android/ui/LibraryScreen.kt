@@ -2,6 +2,9 @@
 
 package app.harbor.android.ui
 
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -175,11 +178,49 @@ fun LibraryScreen(
             (if (repository.accounts.nuvioActive) nuvioLibrary else myList).map { Entry(it, 0L) }).distinctBy { it.meta.id }
     }
 
-    Column(Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding()) {
-        Header(tab, tabs, settings.libraryHiddenTabs, { hiddenTab ->
-            repository.updateSettings { it.copy(libraryHiddenTabs = LibraryTabs.toggle(it.libraryHiddenTabs, hiddenTab.id)) }
-            if (hiddenTab == tab && hiddenTab.id !in settings.libraryHiddenTabs) tab = LibTab.Library
-        }) { tab = it }
+    // Phone and tablet: the header (title, words, tabs) slides away as the list scrolls up and comes
+    // back on the way down, so the posters get the screen; it took nearly half a phone and stayed put.
+    val collapse = !app.harbor.android.perf.Perf.isTv
+    var headerPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var headerOffset by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    LaunchedEffect(tab) { headerOffset = 0f }
+    val headerScroll = remember {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            override fun onPreScroll(available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+                if (available.y >= 0f || headerPx == 0) return androidx.compose.ui.geometry.Offset.Zero
+                val next = (headerOffset + available.y).coerceIn(-headerPx.toFloat(), 0f)
+                val used = next - headerOffset
+                headerOffset = next
+                return androidx.compose.ui.geometry.Offset(0f, used)
+            }
+            override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+                if (available.y <= 0f) return androidx.compose.ui.geometry.Offset.Zero
+                val next = (headerOffset + available.y).coerceIn(-headerPx.toFloat(), 0f)
+                val used = next - headerOffset
+                headerOffset = next
+                return androidx.compose.ui.geometry.Offset(0f, used)
+            }
+        }
+    }
+    Column(
+        Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding()
+            .then(if (collapse) Modifier.nestedScroll(headerScroll) else Modifier),
+    ) {
+        Box(
+            if (!collapse) Modifier else Modifier.clipToBounds().layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints)
+                headerPx = placeable.height
+                val shown = (placeable.height + headerOffset.toInt()).coerceAtLeast(0)
+                layout(placeable.width, shown) { placeable.place(0, headerOffset.toInt()) }
+            },
+        ) {
+            Column {
+                Header(tab, tabs, settings.libraryHiddenTabs, { hiddenTab ->
+                    repository.updateSettings { it.copy(libraryHiddenTabs = LibraryTabs.toggle(it.libraryHiddenTabs, hiddenTab.id)) }
+                    if (hiddenTab == tab && hiddenTab.id !in settings.libraryHiddenTabs) tab = LibTab.Library
+                }) { tab = it }
+            }
+        }
         when (tab) {
             LibTab.Library -> MetaTab(all, onOpen, inList = { repository.inMyList(it) }, groupByYear = true)
             LibTab.Watchlist -> MetaTab(all.filter { entry ->

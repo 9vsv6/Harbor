@@ -303,7 +303,9 @@ private fun HarborRoot(repository: Repository) {
     // Tablets get Harbor's desktop layout: a rail down the left instead of the floating tab bar.
     // No background here: the window background (themes.xml) is already the Canvas colour.
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-    val wide = tv || (maxWidth >= 720.dp && app.harbor.android.ui.tabletLayout())
+    // The screen's width from its configuration: maxWidth is measured with the density the window
+    // started with, so after Display size changed in Android's settings a tablet kept the phone layout.
+    val wide = tv || (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp >= 720.dp && app.harbor.android.ui.tabletLayout())
     // Phones: Discover is one of the top bar's sections, so the tab bar stays with it.
     val phoneBar = showBar || (!wide && route == "discover")
     Row(Modifier.fillMaxSize()) {

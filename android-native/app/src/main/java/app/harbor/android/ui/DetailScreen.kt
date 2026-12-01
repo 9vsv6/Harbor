@@ -262,7 +262,10 @@ fun DetailScreen(
         }.getOrNull()
     }
     val listState = rememberLazyListState()
-    val scrolled by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
+    // The header (backdrop, title, buttons, overview) is one tall item: the bar comes in once a good
+    // part of it has scrolled away, not only after all of it, or the page ran under Back and the clock.
+    val barAfterPx = with(androidx.compose.ui.platform.LocalDensity.current) { (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.38f).roundToPx() }
+    val scrolled by remember(barAfterPx) { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > barAfterPx } }
 
     LaunchedEffect(addons, builtins, type, id) {
         if (addons.isEmpty() || fetched) return@LaunchedEffect
@@ -343,7 +346,8 @@ fun DetailScreen(
         // TV: Big Picture's top bar sits over the page and the remote's Back key goes back.
         if (!app.harbor.android.perf.Perf.isTv) {
         // Past the hero, a solid bar keeps the page out from under the status bar and Back.
-        if (scrolled) Box(Modifier.fillMaxWidth().background(HarborColors.Canvas.copy(alpha = 0.97f)).statusBarsPadding().height(60.dp))
+        // Tall enough on a tablet to sit behind its search box too, which is lower and taller than Back.
+        if (scrolled) Box(Modifier.fillMaxWidth().background(HarborColors.Canvas.copy(alpha = 0.97f)).statusBarsPadding().height(if (tabletLayout()) 88.dp else 60.dp))
         // Harbor's "← Back".
         Row(
             Modifier.statusBarsPadding().padding(start = 14.dp, top = 8.dp).clip(RoundedCornerShape(50)).background(Color(0x66000000))
@@ -975,8 +979,9 @@ private fun CastRail(cast: List<CastMember>, total: Int, side: Dp, wide: Boolean
         LazyRow(contentPadding = PaddingValues(horizontal = side), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             items(cast) { person ->
                 val openPage = LocalOpenPage.current
+                // No clip on the whole card: its rounded corners cut the first letter off the name below the photo.
                 Column(
-                    Modifier.width(width).clip(RoundedCornerShape(18.dp))
+                    Modifier.width(width)
                         .clickable { openPage(PeopleRoutes.person(person.id, person.name)) },
                     verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {

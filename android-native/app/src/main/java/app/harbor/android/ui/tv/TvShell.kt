@@ -113,9 +113,11 @@ internal fun TvShell(
                 // page scrolls its text up under the bar, so there the bar's band is near solid.
                 val detail = route == DETAIL_ROUTE
                 Box(
-                    Modifier.fillMaxWidth().height(TvInsets.BarHeight + if (detail) 36.dp else 24.dp)
+                    Modifier.fillMaxWidth().height(TvInsets.BarHeight + if (detail) 64.dp else 24.dp)
                         .background(
-                            if (detail) Brush.verticalGradient(0f to Color(0xF20E0F11), 0.72f to Color(0xD90E0F11), 1f to Color.Transparent)
+                            // Solid where the bar's icons are, so the title, scores and buttons scrolling up under
+                            // them no longer show through between the icons; then a short fade.
+                            if (detail) Brush.verticalGradient(0f to Color(0xFF0E0F11), 0.7f to Color(0xFA0E0F11), 1f to Color.Transparent)
                             else Brush.verticalGradient(0f to Color(0xCC0E0F11), 1f to Color.Transparent),
                         ),
                 )
