@@ -1,9 +1,8 @@
-//! Auto sync by audio, from Harbor PC's src-tauri/src/subsync: the same speech detector
-//! (vad_dsp.rs + hysteresis) and the same cue-to-speech correlation (correlate.rs).
+//! Subtitle synchronization using speech intervals from short, decoded audio windows.
 //!
 //! The desktop decodes with the ffmpeg program; here a second, headless libmpv instance (the
 //! one the player ships) writes the audio of a few short windows as mono 16 kHz floats. A phone
-//! can't fetch a fifth of a film, so the correlation only counts the windows that were heard.
+//! can't fetch a fifth of a film, so the matcher only counts audio that was heard.
 
 use std::ffi::{c_char, c_double, c_int, c_void, CString};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -14,6 +13,10 @@ use jni::sys::{jfloat, jfloatArray, jstring};
 use jni::JNIEnv;
 use realfft::num_complex::Complex;
 use realfft::RealFftPlanner;
+
+#[path = "subsync_match.rs"]
+mod matcher;
+use matcher::solve;
 
 pub const SR: u32 = 16000;
 pub const HOP: usize = 160;
@@ -88,6 +91,24 @@ fn ramp(x: f32, lo: f32, hi: f32) -> f32 {
     clamp01((x - lo) / (hi - lo))
 }
 
+fn high_pass(pcm: &[f32]) -> impl Iterator<Item = f32> + '_ {
+    // The desktop PCM decoder applies a two-pole 40 Hz high-pass filter.
+    let (sin, cos) = (std::f32::consts::TAU * 40.0 / SR as f32).sin_cos();
+    let alpha = sin * std::f32::consts::FRAC_1_SQRT_2;
+    let b0 = (1.0 + cos) / (2.0 * (1.0 + alpha));
+    let a1 = -2.0 * cos / (1.0 + alpha);
+    let a2 = (1.0 - alpha) / (1.0 + alpha);
+    let (mut s1, mut s2) = (0.0, 0.0);
+    let initial = pcm.first().copied().unwrap_or_default();
+    pcm.iter().map(move |&sample| {
+        let sample = sample - initial;
+        let value = b0 * sample + s1;
+        s1 = -2.0 * b0 * sample - a1 * value + s2;
+        s2 = b0 * sample - a2 * value;
+        value
+    })
+}
+
 fn frame_features(pcm: &[f32], cfg: &VadConfig) -> Vec<Frame> {
     let n = pcm.len();
     if n < WIN {
@@ -108,17 +129,31 @@ fn frame_features(pcm: &[f32], cfg: &VadConfig) -> Vec<Frame> {
     let mut spec = fwd.make_output_vec();
     let mut power = inv.make_input_vec();
     let mut acf = inv.make_output_vec();
+    let mut fwd_scratch = fwd.make_scratch_vec();
+    let mut inv_scratch = inv.make_scratch_vec();
+    let mut samples = high_pass(pcm);
+    let mut filtered = [0.0; WIN];
+    for (sample, value) in filtered.iter_mut().zip(&mut samples) {
+        *sample = value;
+    }
     let mut out = Vec::with_capacity(n_frames);
     for f in 0..n_frames {
-        let base = f * HOP;
+        if f > 0 {
+            filtered.copy_within(HOP.., 0);
+            for (sample, value) in filtered[WIN - HOP..].iter_mut().zip(&mut samples) {
+                *sample = value;
+            }
+        }
         let mut e = 0.0f32;
         for i in 0..WIN {
-            let s = pcm[base + i];
+            let s = filtered[i];
             e += s * s;
             buf[i] = s * win[i];
         }
         let energy_db = 20.0 * ((e / WIN as f32).sqrt() + 1e-9).log10();
-        if fwd.process(&mut buf, &mut spec).is_err() {
+        if energy_db < cfg.energy_floor_db
+            || fwd.process_with_scratch(&mut buf, &mut spec, &mut fwd_scratch).is_err()
+        {
             out.push(Frame { energy_db, flatness: 1.0, harmonicity: 0.0 });
             continue;
         }
@@ -133,7 +168,9 @@ fn frame_features(pcm: &[f32], cfg: &VadConfig) -> Vec<Frame> {
         for k in 0..power.len() {
             power[k] = Complex { re: spec[k].norm_sqr(), im: 0.0 };
         }
-        let harmonicity = if inv.process(&mut power, &mut acf).is_ok() && acf[0] > 1e-9 {
+        let harmonicity = if inv.process_with_scratch(&mut power, &mut acf, &mut inv_scratch).is_ok()
+            && acf[0] > 1e-9
+        {
             let z = acf[0];
             let mut peak = 0.0f32;
             for lag in lag_lo..=lag_hi {
@@ -153,33 +190,53 @@ fn modulation_ratio(env: &[f32], cfg: &VadConfig) -> Vec<f32> {
     let half = ((cfg.mod_win_ms as f32 / 1000.0) * ENV_HZ / 2.0) as usize;
     let lag_lo = (ENV_HZ / 6.0).round() as usize;
     let lag_hi = (ENV_HZ / 3.0).round() as usize;
-    let ref_hi = (ENV_HZ / 0.7).round().min(n as f32) as usize;
-    let mut out = vec![0.0f32; n];
-    for c in 0..n {
-        let w = &env[c.saturating_sub(half)..(c + half).min(n)];
-        let m = w.iter().sum::<f32>() / w.len().max(1) as f32;
-        let var = w.iter().map(|&v| (v - m) * (v - m)).sum::<f32>() / w.len().max(1) as f32;
-        if var < 0.1 || w.len() < 4 {
-            continue;
-        }
-        let acf_at = |lag: usize| -> f32 {
-            let mut acc = 0.0f32;
-            for i in 0..(w.len() - lag) {
-                acc += (w[i] - m) * (w[i + lag] - m);
-            }
-            acc / (w.len() - lag).max(1) as f32 / var
-        };
-        let mut syll = 0.0f32;
-        for lag in lag_lo..=lag_hi.min(w.len() - 1) {
-            syll = syll.max(acf_at(lag));
-        }
-        let mut refb = 1e-6f32;
-        for lag in 1..=ref_hi.min(w.len() - 1) {
-            refb = refb.max(acf_at(lag).abs());
-        }
-        out[c] = clamp01(syll / refb);
+    let ref_hi = ((ENV_HZ / 0.7).round() as usize).min(n.saturating_sub(1));
+    let mut sum = vec![0.0; n + 1];
+    let mut squares = vec![0.0; n + 1];
+    for (i, &value) in env.iter().enumerate() {
+        let value = f64::from(value);
+        sum[i + 1] = sum[i] + value;
+        squares[i + 1] = squares[i] + value * value;
     }
-    out
+    let windows: Vec<_> = env.iter().enumerate().filter_map(|(i, &energy)| {
+        let start = i.saturating_sub(half);
+        let end = (i + half).min(n);
+        if energy < cfg.energy_floor_db || end - start < 4 {
+            return None;
+        }
+        let length = (end - start) as f64;
+        let mean = (sum[end] - sum[start]) / length;
+        let variance = (squares[end] - squares[start]) / length - mean * mean;
+        (variance >= 0.1).then_some((i, start, end, mean, variance))
+    }).collect();
+    let mut syllable = vec![0.0f32; n];
+    if windows.is_empty() {
+        return syllable;
+    }
+    let mut reference = vec![1e-6f32; n];
+    let mut products = vec![0.0; n + 1];
+    // Reuse each lag's product sums across neighboring envelope windows.
+    for lag in 1..=ref_hi {
+        for (i, (&a, &b)) in env.iter().zip(&env[lag..]).enumerate() {
+            products[i + 1] = products[i] + f64::from(a) * f64::from(b);
+        }
+        for &(i, start, end, mean, variance) in &windows {
+            if end - start <= lag {
+                continue;
+            }
+            let tail = end - lag;
+            let count = (tail - start) as f64;
+            let pair_sum = (sum[tail] - sum[start]) + (sum[end] - sum[start + lag]);
+            let covariance = (products[tail] - products[start] - mean * pair_sum) / count + mean * mean;
+            let correlation = (covariance / variance) as f32;
+            reference[i] = reference[i].max(correlation.abs());
+            if (lag_lo..=lag_hi).contains(&lag) {
+                syllable[i] = syllable[i].max(correlation);
+            }
+        }
+    }
+    syllable.iter_mut().zip(reference).for_each(|(syll, reference)| *syll = clamp01(*syll / reference));
+    syllable
 }
 
 pub fn heuristic_probs(pcm: &[f32], cfg: &VadConfig) -> Vec<f32> {
@@ -230,15 +287,16 @@ pub fn hysteresis(probs: &[f32], frame_ms: f32, cfg: &VadConfig, origin_sec: f32
             sil_run += 1;
             if sil_run >= min_sil {
                 let seg_end = i - sil_run + 1;
-                if seg_end > seg_start + min_speech {
+                if seg_end - seg_start >= min_speech {
                     raw.push((seg_start, seg_end));
                 }
                 in_speech = false;
             }
         }
     }
-    if in_speech && probs.len() > seg_start + min_speech {
-        raw.push((seg_start, probs.len()));
+    let seg_end = probs.len() - sil_run;
+    if in_speech && seg_end - seg_start >= min_speech {
+        raw.push((seg_start, seg_end));
     }
     let mut out: Vec<(f32, f32)> = Vec::new();
     for (s, e) in raw {
@@ -259,196 +317,13 @@ pub fn hysteresis(probs: &[f32], frame_ms: f32, cfg: &VadConfig, origin_sec: f32
 
 /// Speech in `pcm` (mono 16 kHz) that starts at `origin_sec` of the film.
 pub fn speech_intervals(pcm: &[f32], origin_sec: f32) -> Vec<(f32, f32)> {
+    if !origin_sec.is_finite() || pcm.iter().any(|sample| !sample.is_finite()) {
+        return Vec::new();
+    }
     let cfg = VadConfig::default();
     let probs = heuristic_probs(pcm, &cfg);
     let end = origin_sec + pcm.len() as f32 / SR as f32;
     hysteresis(&probs, HOP as f32 * 1000.0 / SR as f32, &cfg, origin_sec, end)
-}
-
-// ---- Correlation (correlate.rs), counting only the windows that were heard ----
-
-pub const GRID_HZ: f32 = 100.0;
-const MAX_LAG_SEC: f32 = 60.0;
-// z over the normalised curve runs lower than over the desktop's raw correlation.
-const Z_MIN: f32 = 4.5;
-const DOMINANCE_MIN: f32 = 1.2;
-const CONF_MIN: f32 = 0.45;
-// When most windows agree on the offset by themselves.
-const AGREED_CONF_MIN: f32 = 0.2;
-const AGREED_DOMINANCE_MIN: f32 = 1.15;
-
-#[derive(Debug)]
-pub struct SyncResult {
-    pub offset_sec: f32,
-    pub ratio: f32,
-    pub confidence: f32,
-}
-
-fn ratios() -> Vec<f32> {
-    let base = [1.0f32, 1.25, 0.8, 1.0427, 1.00092, 1.04167];
-    let mut v: Vec<f32> = Vec::new();
-    for &r in base.iter() {
-        if !v.iter().any(|x| (x - r).abs() < 1e-5) {
-            v.push(r);
-        }
-        let inv = 1.0 / r;
-        if (inv - 1.0).abs() > 1e-4 && !v.iter().any(|x| (x - inv).abs() < 1e-5) {
-            v.push(inv);
-        }
-    }
-    v
-}
-
-fn rasterize(intervals: &[(f32, f32)], scale: f32, len: usize) -> Vec<f32> {
-    let mut m = vec![0f32; len];
-    for &(a, b) in intervals {
-        let s = (a * scale * GRID_HZ).round().max(0.0) as usize;
-        let e = (b * scale * GRID_HZ).round().max(0.0) as usize;
-        for x in m.iter_mut().take(e.min(len)).skip(s.min(len)) {
-            *x = 1.0;
-        }
-    }
-    m
-}
-
-struct Xcorr {
-    m: usize,
-    fwd: std::sync::Arc<dyn realfft::RealToComplex<f32>>,
-    inv: std::sync::Arc<dyn realfft::ComplexToReal<f32>>,
-}
-
-impl Xcorr {
-    fn new(n: usize, max_lag: usize) -> Self {
-        let m = (n + max_lag + 1).next_power_of_two();
-        let mut planner = RealFftPlanner::<f32>::new();
-        Xcorr { m, fwd: planner.plan_fft_forward(m), inv: planner.plan_fft_inverse(m) }
-    }
-
-    fn spectrum(&self, x: &[f32]) -> Vec<Complex<f32>> {
-        let mut buf = self.fwd.make_input_vec();
-        buf[..x.len()].copy_from_slice(x);
-        let mut spec = self.fwd.make_output_vec();
-        let _ = self.fwd.process(&mut buf, &mut spec);
-        spec
-    }
-
-    /// res[max_lag + l] = Σ_j a[j]·b[j − l], as correlate.rs's fft_xcorr.
-    fn corr(&self, a: &[Complex<f32>], b: &[Complex<f32>], max_lag: usize) -> Vec<f32> {
-        let mut prod: Vec<Complex<f32>> = a.iter().zip(b.iter()).map(|(&x, &y)| x * y.conj()).collect();
-        let mut out = self.inv.make_output_vec();
-        if self.inv.process(&mut prod, &mut out).is_err() {
-            return vec![0f32; 2 * max_lag + 1];
-        }
-        let norm = self.m as f32;
-        let mut res = vec![0f32; 2 * max_lag + 1];
-        for l in 0..=max_lag {
-            res[max_lag + l] = out[l] / norm;
-            if l > 0 {
-                res[max_lag - l] = out[self.m - l] / norm;
-            }
-        }
-        res
-    }
-}
-
-/// The offset (and frame-rate ratio) that lays the cues over the speech heard in `windows`:
-/// a film second `t` shows cue time `(t − offset) / ratio`.
-pub fn solve(speech: &[(f32, f32)], windows: &[(f32, f32)], cues: &[(f32, f32)], total_sec: f32) -> Option<SyncResult> {
-    let len = ((total_sec * GRID_HZ).round() as usize).max(1);
-    if cues.len() < 4 || speech.is_empty() || windows.is_empty() || len < 2 {
-        return None;
-    }
-    let max_lag = (MAX_LAG_SEC * GRID_HZ) as usize;
-    let amask = rasterize(speech, 1.0, len);
-    let wmask = rasterize(windows, 1.0, len);
-    let n = wmask.iter().sum::<f32>();
-    let sx = amask.iter().sum::<f32>();
-    if n < GRID_HZ * 30.0 || sx < GRID_HZ * 5.0 {
-        return None;
-    }
-    let xc = Xcorr::new(len, max_lag);
-    let aspec = xc.spectrum(&amask);
-    let wspec = xc.spectrum(&wmask);
-    let mut best: Option<(f32, isize, f32, f32, f32)> = None;
-    for r in ratios() {
-        let bspec = xc.spectrum(&rasterize(cues, r, len));
-        let ncc = ncc_curve(&xc, &aspec, &wspec, &bspec, sx, n, max_lag);
-        let (pidx, z, dom) = peak_stats(&ncc);
-        let lag = pidx as isize - max_lag as isize;
-        let c = ncc[pidx];
-        if best.map(|(_, _, bc, _, _)| c > bc).unwrap_or(true) {
-            best = Some((r, lag, c, z, dom));
-        }
-    }
-    let (ratio, lag, ncc, z, dom) = best?;
-    let offset_sec = lag as f32 / GRID_HZ;
-    if offset_sec.abs() >= MAX_LAG_SEC {
-        return None;
-    }
-    // Each window on its own: how many put the subtitle at the same place. Speech found in a
-    // phone's few windows is patchy, so a weak overall match counts when the windows agree; a
-    // chance peak lands anywhere in two minutes of lags, so two agreeing by chance is rare.
-    let bspec = xc.spectrum(&rasterize(cues, ratio, len));
-    let mut agree = 0;
-    for &(ws, we) in windows {
-        let wk = rasterize(&[(ws, we)], 1.0, len);
-        let ak: Vec<f32> = amask.iter().zip(wk.iter()).map(|(a, w)| a * w).collect();
-        let (nk, sk) = (wk.iter().sum::<f32>(), ak.iter().sum::<f32>());
-        if nk < GRID_HZ * 10.0 || sk < GRID_HZ * 1.0 {
-            continue;
-        }
-        let curve = ncc_curve(&xc, &xc.spectrum(&ak), &xc.spectrum(&wk), &bspec, sk, nk, max_lag);
-        let (pk, _, _) = peak_stats(&curve);
-        if (pk as isize - max_lag as isize - lag).abs() <= (GRID_HZ * 0.5) as isize {
-            agree += 1;
-        }
-    }
-    let strong = ncc >= CONF_MIN && z >= Z_MIN && dom >= DOMINANCE_MIN;
-    let agreed = windows.len() >= 2 && agree >= 2.max((windows.len() + 1) / 2) && ncc >= AGREED_CONF_MIN && dom >= AGREED_DOMINANCE_MIN;
-    if !strong && !agreed {
-        return None;
-    }
-    Some(SyncResult { offset_sec, ratio, confidence: ncc })
-}
-
-/// Normalised correlation at every lag, over the heard samples only (masks are 0/1).
-fn ncc_curve(xc: &Xcorr, aspec: &[Complex<f32>], wspec: &[Complex<f32>], bspec: &[Complex<f32>], sx: f32, n: f32, max_lag: usize) -> Vec<f32> {
-    let sxy = xc.corr(aspec, bspec, max_lag);
-    let sy = xc.corr(wspec, bspec, max_lag);
-    let var_x = sx - sx * sx / n;
-    sxy.iter()
-        .zip(sy.iter())
-        .map(|(&xy, &y)| {
-            let y = y.max(0.0);
-            let d = (var_x * (y - y * y / n)).max(0.0).sqrt();
-            // Fewer than three seconds of cues over the windows: nothing to go on.
-            if d < 1e-6 || y < GRID_HZ * 3.0 { 0.0 } else { (xy - sx * y / n) / d }
-        })
-        .collect()
-}
-
-fn peak_stats(corr: &[f32]) -> (usize, f32, f32) {
-    let n = corr.len();
-    let mut peak = f32::MIN;
-    let mut pidx = 0;
-    for (i, &v) in corr.iter().enumerate() {
-        if v > peak {
-            peak = v;
-            pidx = i;
-        }
-    }
-    let mean = corr.iter().sum::<f32>() / n as f32;
-    let var = corr.iter().map(|&v| (v - mean).powi(2)).sum::<f32>() / n as f32;
-    let z = (peak - mean) / var.sqrt().max(1e-9);
-    let guard = GRID_HZ as usize;
-    let mut second = f32::MIN;
-    for (i, &v) in corr.iter().enumerate() {
-        if ((i + guard) < pidx || i > (pidx + guard)) && v > second {
-            second = v;
-        }
-    }
-    let dominance = if second > 1e-6 { peak / second } else { f32::INFINITY };
-    (pidx, z, dominance)
 }
 
 // ---- Audio from a second, headless libmpv ----
@@ -749,4 +624,36 @@ mod tests {
     fn silence_has_no_speech() {
         assert!(speech_intervals(&vec![0.0f32; SR as usize * 4], 0.0).is_empty());
     }
+
+    #[test]
+    fn detects_modulated_voice_above_rumble() {
+        let pcm: Vec<_> = (0..SR * 6).map(|i| {
+            let phase = std::f32::consts::TAU * i as f32 / SR as f32;
+            let voice = [150.0, 300.0, 450.0, 600.0].iter().map(|hz| (hz * phase).sin()).sum::<f32>();
+            0.3 * (12.0 * phase).sin() + 0.025 * (1.0 + (4.0 * phase).sin()) * voice
+        }).collect();
+        let spans = speech_intervals(&pcm, 90.0);
+        assert!(spans.iter().map(|(a, b)| b - a).sum::<f32>() > 1.0, "{spans:?}");
+        assert!(spans.iter().all(|&(a, b)| a >= 90.0 && b <= 96.0));
+    }
+
+    #[test]
+    fn steady_harmonic_music_has_no_speech() {
+        let pcm: Vec<_> = (0..SR * 6).map(|i| {
+            let phase = std::f32::consts::TAU * i as f32 / SR as f32;
+            0.05 * [220.0, 440.0, 660.0, 880.0].iter().map(|hz| (hz * phase).sin()).sum::<f32>()
+        }).collect();
+        assert!(speech_intervals(&pcm, 0.0).is_empty());
+    }
+
+    #[test]
+    fn trailing_silence_does_not_promote_a_short_blip() {
+        let mut probs = vec![0.0; 100];
+        probs[80..85].fill(1.0);
+        assert!(hysteresis(&probs, 10.0, &VadConfig::default(), 0.0, 1.0).is_empty());
+    }
 }
+
+#[cfg(test)]
+#[path = "subsync_cases.rs"]
+mod cases;
