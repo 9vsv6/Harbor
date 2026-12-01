@@ -867,7 +867,7 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
         else mpv.command(arrayOf("change-list", "glsl-shaders", "set", paths.joinToString(":")))
     }
 
-    override fun release() {
+    override fun release(onReleased: () -> Unit) {
         output.release()
         surface.holder.removeCallback(this)
         calls.shutdownNow()
@@ -880,6 +880,7 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
             runCatching { calls.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS) }
             runCatching { subtitleWork.awaitTermination(15, java.util.concurrent.TimeUnit.SECONDS) }
             runCatching { mpv.destroy() }
+            onReleased()
         }, "mpv-release").apply { isDaemon = true }.start()
     }
 }

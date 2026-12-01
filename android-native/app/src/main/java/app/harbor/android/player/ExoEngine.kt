@@ -352,7 +352,7 @@ class ExoEngine internal constructor(
     override val supportsShaders = false
     override fun setShaders(paths: List<String>) {}
 
-    override fun release() {
+    override fun release(onReleased: () -> Unit) {
         cancelSourcePreparation()
         sourceScope.cancel()
         output.release()
@@ -360,6 +360,7 @@ class ExoEngine internal constructor(
         // The view lets go first, so nothing in it touches the released player during teardown.
         playerView.player = null
         player.release()
+        onReleased()
     }
 }
 

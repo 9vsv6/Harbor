@@ -230,7 +230,7 @@ fun StreamsScreen(
 
     LaunchedEffect(addons, type, videoId, debridKeys, refreshKey, settings.streamFilter, settings.streamSort, settings.safetyFilter, settings.streamLanguages, settings.torrentsDisabled, settings.requireStreamLanguage, settings.animePreferImdbStreams) {
         if (!autoPlayed && settings.preferOfflineDownloads) {
-            val local = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.harbor.android.data.Downloads.localReady(downloadContext, videoId) }
+            val local = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.harbor.android.data.Downloads.localReady(downloadContext, metaId, type, videoId) }
             if (local != null) { autoPlayed = true; loading = false; onPlay(local); return@LaunchedEffect }
         }
         if (refreshKey > 0) ranked = null
@@ -437,15 +437,22 @@ fun StreamsScreen(
                 else -> items(shown, key = { Playback.rowKey(it) }) { item ->
                     val last = remembered != null && item.addon.manifest.id == remembered.first &&
                         (remembered.second == null || Playback.streamKey(item.stream) == remembered.second) && item === shown.first()
-                    SourceCard(item, wide, last, settings, item.stream.playable(debrid != null), onDownload = {
+                    SourceCard(item, wide, last, settings, item.stream.playable(debrid != null), onDownload = { onFinished ->
                         val ctx = downloadContext
                         scope.launch {
-                            val result = runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                app.harbor.android.data.Downloads.enqueue(ctx, item.stream.url!!, metaId, type, videoId, title, null,
-                                    item.stream.behaviorHints?.proxyHeaders?.request.orEmpty(), item.addon.manifest.id, Playback.streamKey(item.stream))
-                            } }
-                            result.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException) throw it }
-                            android.widget.Toast.makeText(ctx, if (result.isSuccess) "Downloading. It's in Downloads." else "Couldn't start download. Check storage and try again.", android.widget.Toast.LENGTH_SHORT).show()
+                            try {
+                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                    app.harbor.android.data.Downloads.enqueue(ctx, item.stream.url!!, metaId, type, videoId, title, null,
+                                        item.stream.behaviorHints?.proxyHeaders?.request.orEmpty(), item.addon.manifest.id, Playback.streamKey(item.stream))
+                                }
+                                android.widget.Toast.makeText(ctx, "It's in Downloads.", android.widget.Toast.LENGTH_SHORT).show()
+                            } catch (error: kotlinx.coroutines.CancellationException) {
+                                throw error
+                            } catch (_: Exception) {
+                                android.widget.Toast.makeText(ctx, "Couldn't start download. Check storage and try again.", android.widget.Toast.LENGTH_SHORT).show()
+                            } finally {
+                                onFinished()
+                            }
                         }
                     }) { play(item) }
                 }
@@ -603,7 +610,7 @@ private fun FacetMenuItem(label: String, count: Int, selected: Boolean, badge: I
 /** stremio-row.tsx: logo, the addon's own text, badges, copy link and the round Play button. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SourceCard(item: RankedStream, wide: Boolean, last: Boolean, settings: app.harbor.android.data.AppSettings, playable: Boolean, onDownload: (() -> Unit)? = null, onPlay: () -> Unit) {
+private fun SourceCard(item: RankedStream, wide: Boolean, last: Boolean, settings: app.harbor.android.data.AppSettings, playable: Boolean, onDownload: ((onFinished: () -> Unit) -> Unit)? = null, onPlay: () -> Unit) {
     val stream = item.stream
     val clipboard = LocalClipboardManager.current
     var expanded by remember { mutableStateOf(HarborDisplay.settings.pickerFullDescription) }
@@ -614,7 +621,10 @@ private fun SourceCard(item: RankedStream, wide: Boolean, last: Boolean, setting
             // Harbor's download button: saves a direct source for offline play.
             if (onDownload != null && app.harbor.android.data.Downloads.canSave(stream)) {
                 Box(
-                    Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).clickable(enabled = !saving) { saving = true; onDownload() },
+                    Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).clickable(enabled = !saving) {
+                        saving = true
+                        onDownload { saving = false }
+                    },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(

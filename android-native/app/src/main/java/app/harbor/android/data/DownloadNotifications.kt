@@ -1,0 +1,50 @@
+package app.harbor.android.data
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import app.harbor.android.MainActivity
+
+internal object DownloadNotifications {
+    private const val CHANNEL = "offline-downloads"
+
+    fun progress(context: Context, item: SavedDownload, done: Long, total: Long) {
+        val percent = if (total > 0) (done.coerceIn(0, total) * 100 / total).toInt() else 0
+        notify(context, item, "Downloading", "active") {
+            setOngoing(true)
+            setProgress(100, percent, total <= 0)
+        }
+    }
+
+    fun completed(context: Context, item: SavedDownload) =
+        notify(context, item, "Download complete", "saved") { setAutoCancel(true) }
+
+    fun dismiss(context: Context, id: Long, both: Boolean = false) {
+        runCatching {
+            val manager = context.getSystemService(NotificationManager::class.java)
+            manager.cancel("active-$id", 1)
+            if (both) manager.cancel("saved-$id", 1)
+        }
+    }
+
+    private fun notify(context: Context, item: SavedDownload, label: String, tag: String, build: Notification.Builder.() -> Unit) {
+        runCatching {
+            val manager = context.getSystemService(NotificationManager::class.java)
+            if (!manager.areNotificationsEnabled()) return
+            manager.createNotificationChannel(NotificationChannel(CHANNEL, "Downloads", NotificationManager.IMPORTANCE_LOW))
+            val launch = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+            val notification = Notification.Builder(context, CHANNEL)
+                .setSmallIcon(android.R.drawable.stat_sys_download)
+                .setContentTitle(item.title)
+                .setContentText(label)
+                .setContentIntent(launch)
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setOnlyAlertOnce(true)
+                .apply(build).build()
+            manager.notify("$tag-${item.downloadId}", 1, notification)
+        }
+    }
+}

@@ -28,8 +28,11 @@ import androidx.lifecycle.lifecycleScope
 import app.harbor.android.HarborApp
 import app.harbor.android.data.AdSkip
 import app.harbor.android.data.AddonClient
+import app.harbor.android.data.DownloadPlayback
+import app.harbor.android.data.Downloads
 import app.harbor.android.data.Meta
 import app.harbor.android.data.Net
+import app.harbor.android.data.OfflineFile
 import app.harbor.android.data.Playback
 import app.harbor.android.data.PlayerPrefs
 import app.harbor.android.data.RankedStream
@@ -47,6 +50,7 @@ import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.CastSession
 import com.google.android.gms.cast.framework.SessionManagerListener
 import com.google.android.gms.cast.framework.media.RemoteMediaClient
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -56,6 +60,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
@@ -129,6 +134,12 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     private var originalAudio: String? = null
     private var predownloadFor = ""
     private var predownloadAt = 0L
+    private var predownloadSatisfied = ""
+    private var predownloadJob: Job? = null
+    private val downloadPlayback = DownloadPlayback()
+    private var currentOffline: OfflineFile? = null
+    private val obsoleteOffline = mutableListOf<OfflineFile>()
+    private val releasingEngines = mutableListOf<Deferred<Unit>>()
     private var onlineUrl: String? = null
     private var offlineRecovery = false
     private var castContext: CastContext? = null
@@ -393,6 +404,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         playbackAttempt++
         val attempt = playbackAttempt
         val openingMeta = metaId
+        val openingType = type
         val resumeEnabled = startAt == null && state.settings.resumePlayback
         val localResume = startAt ?: if (resumeEnabled) repository.resumeFor(videoId, openingMeta) else 0L
         val cloud = if (resumeEnabled) resumeRequest ?: requestResume(videoId, openingMeta) else null
@@ -414,13 +426,32 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
                     }
                 }
             }
-            val local = if (preferLocal && state.settings.preferOfflineDownloads) async(Dispatchers.IO) {
-                app.harbor.android.data.Downloads.local(applicationContext, videoId)
+            val path = url.takeIf { it.startsWith("file:") }?.let { android.net.Uri.parse(it).path }
+            val preferSaved = preferLocal && state.settings.preferOfflineDownloads
+            val local = if (path != null || preferSaved) async(Dispatchers.IO) {
+                try {
+                    val required = path != null && Downloads.isDownloadPath(applicationContext, path)
+                    required to if (required || path == null) Downloads.acquire(applicationContext, downloadPlayback,
+                        openingMeta, openingType, videoId, path) else null
+                } catch (error: kotlinx.coroutines.CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    (path != null) to null
+                }
             } else null
             if (!keepEngine) preparePlaybackEngine(videoId)
-            val openingUrl = local?.await()?.let { android.net.Uri.fromFile(it).toString() } ?: url
+            val (required, offline) = local?.await() ?: (false to null)
             if (isFinishing || isDestroyed) return@launch
             preparingSource = false
+            if (required && offline == null) {
+                preparingPlayback = false
+                state.buffering = false
+                state.error = "Saved download is no longer available"
+                return@launch
+            }
+            currentOffline?.let { obsoleteOffline += it }
+            currentOffline = offline
+            val openingUrl = offline?.let { android.net.Uri.fromFile(java.io.File(it.item.file)).toString() } ?: url
             openSource(videoId, url, openingUrl, startAt, localResume, remote, sameVideo, attempt, openingMeta)
         }
         job.invokeOnCompletion { cloud?.cancel() }
@@ -462,7 +493,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         openingMeta: String,
     ) {
         state.currentUrl = openingUrl
-        val openingHeaders = headers
+        val openingHeaders = if (currentOffline != null) emptyMap() else headers
         val filename = currentStream?.behaviorHints?.filename
         val sourceProbe = (engine as? ExoEngine)?.prepareSource(openingUrl, openingHeaders, filename)
         pendingCastSession?.let { session ->
@@ -472,7 +503,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         state.seekPreviewMs = null
         state.seekPreview = if (state.settings.seekPreviews) previews else null
         // Reading frames competes with playback on low-tier devices (most older TV boxes); Seekr's sprites are fine there.
-        previews.load(state.currentUrl, headers, allowLocal = state.settings.seekPreviews && app.harbor.android.perf.Perf.tier != app.harbor.android.perf.DeviceTier.LOW)
+        previews.load(state.currentUrl, openingHeaders, allowLocal = state.settings.seekPreviews && app.harbor.android.perf.Perf.tier != app.harbor.android.perf.DeviceTier.LOW)
         onlineUrl = url.takeUnless { it.startsWith("file:") || it.startsWith("content:") } ?: onlineUrl.takeIf { sameVideo }
         offlineRecovery = false
         state.hasPlayed = false
@@ -776,6 +807,13 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         if (playing) holdAudioFocus()
         // Playing means whatever error was showing no longer applies.
         if (playing) {
+            if (obsoleteOffline.isNotEmpty()) {
+                val obsolete = obsoleteOffline.toList()
+                obsoleteOffline.clear()
+                val previewsReady = CompletableDeferred<Unit>()
+                previews.afterLocalReads { previewsReady.complete(Unit) }
+                releaseDownloads(releasingEngines.toList() + previewsReady, obsolete)
+            }
             state.error = null
             state.hasPlayed = true
             // Replayed from the end: it isn't over any more, and a queued "next" mustn't take you away.
@@ -804,11 +842,9 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         syncStremio()
         endScrobble()
         // Harbor's "Delete after I finish watching", for a downloaded file.
-        if (state.settings.deleteAfterWatching && state.currentUrl.startsWith("file:")) {
-            val path = android.net.Uri.parse(state.currentUrl).path
-            lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                app.harbor.android.data.Downloads.saved(this@PlayerActivity).firstOrNull { it.file == path }?.let { app.harbor.android.data.Downloads.remove(this@PlayerActivity, it) }
-            }
+        val watched = currentOffline?.item
+        if (state.settings.deleteAfterWatching && watched != null) {
+            repository.appScope.launch(Dispatchers.IO) { Downloads.remove(applicationContext, watched) }
         }
         state.controlsVisible = state.endScreen == null
         val queuedNext = app.harbor.android.data.PlayQueue.after(queueItemId)
@@ -875,7 +911,9 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         }
         if (state.currentUrl.startsWith("file:") && !offlineRecovery) {
             offlineRecovery = true
-            app.harbor.android.data.Downloads.markUnplayable(this, state.videoId)
+            currentOffline?.item?.let { item ->
+                repository.appScope.launch(Dispatchers.IO) { runCatching { Downloads.markUnplayable(applicationContext, item) } }
+            }
             val attempt = playbackAttempt
             val position = engine.positionMs.takeIf { it > 0 } ?: loadStartMs
             lifecycleScope.launch {
@@ -941,7 +979,10 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         val old = engine
         old.listener = null
         playerRoot.removeView(old.view)
-        old.release()
+        releasingEngines.removeAll { it.isCompleted }
+        val released = CompletableDeferred<Unit>()
+        releasingEngines += released
+        old.release { released.complete(Unit) }
         engine = next
         next.listener = this
         state.engineName = next.name
@@ -2104,7 +2145,8 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         val key = "${state.videoId}|${next.id}"
         if (!state.settings.allowFutureEpisodes && app.harbor.android.data.ReleaseCountdowns.upcoming(next.released)) return
         val now = System.currentTimeMillis()
-        if (predownloadFor == key && now - predownloadAt < 60_000) return
+        if (predownloadSatisfied == key || predownloadJob?.isActive == true ||
+            predownloadFor == key && now - predownloadAt < 60_000) return
         predownloadFor = key
         predownloadAt = now
         val expectedVideo = state.videoId
@@ -2114,15 +2156,23 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         val kind = type
         val title = state.title
         val poster = meta?.poster
-        lifecycleScope.launch {
-            runCatching {
-                if (kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.harbor.android.data.Downloads.states(this@PlayerActivity) }.any { it.item.videoId == next.id && !it.failed }) return@launch
-                val ranked = Playback.preferSource(Playback.ranked(repository.addons.value, kind, next.id, repository.debrid.value, state.settings, accounts = repository.debridAccounts()), ref, repository.debrid.value != null)
-                val ready = Playback.best(ranked, repository.debrid.value, accounts = repository.debridAccounts()) ?: return@launch
-                if (!state.settings.autoDownloadNext || state.videoId != expectedVideo || app.harbor.android.data.AudioChoices.scope(repository) != scope) return@launch
-                if (app.harbor.android.data.Downloads.canSave(app.harbor.android.data.Stream(url = ready.url)))
-                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.harbor.android.data.Downloads.enqueue(this@PlayerActivity, ready.url, show, kind, next.id,
-                        "$title · ${episodeCode(next)}", poster, ready.stream.behaviorHints?.proxyHeaders?.request.orEmpty(), ready.addonId, Playback.streamKey(ready.stream)) }
+        predownloadJob = lifecycleScope.launch {
+            try {
+                if (!withContext(Dispatchers.IO) { Downloads.hasDownload(applicationContext, show, kind, next.id) }) {
+                    val ranked = Playback.preferSource(Playback.ranked(repository.addons.value, kind, next.id, repository.debrid.value, state.settings, accounts = repository.debridAccounts()), ref, repository.debrid.value != null)
+                    val ready = Downloads.resolve(ranked, repository) ?: return@launch
+                    if (!state.settings.autoDownloadNext || state.videoId != expectedVideo || metaId != show ||
+                        app.harbor.android.data.AudioChoices.scope(repository) != scope) return@launch
+                    withContext(Dispatchers.IO) {
+                        Downloads.enqueue(applicationContext, ready.url, show, kind, next.id, "$title · ${episodeCode(next)}", poster,
+                            ready.stream.behaviorHints?.proxyHeaders?.request.orEmpty(), ready.addonId, Playback.streamKey(ready.stream))
+                    }
+                }
+                predownloadSatisfied = key
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                // The next eligible playback tick can retry source selection.
             }
         }
     }
@@ -2130,14 +2180,25 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     override fun downloadEpisode(video: Video) {
         lifecycleScope.launch {
             state.hint = "Finding a download for ${episodeCode(video)}…"
-            val item = app.harbor.android.data.SavedDownload(0, metaId, type, video.id, "${state.title} · ${episodeCode(video)}", meta?.poster, "", addonId = currentAddonId, sourceName = currentStreamKey)
-            runCatching {
-                val ranked = Playback.preferSource(rankedHere(video.id), currentRef(), repository.debrid.value != null)
-                val ready = Playback.best(ranked, repository.debrid.value, accounts = repository.debridAccounts()) ?: error("No source found")
-                require(app.harbor.android.data.Downloads.canSave(app.harbor.android.data.Stream(url = ready.url))) { "This source is a live playlist and cannot be downloaded." }
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.harbor.android.data.Downloads.enqueue(this@PlayerActivity, ready.url, item.metaId, item.type, item.videoId, item.title, item.poster,
-                    ready.stream.behaviorHints?.proxyHeaders?.request.orEmpty(), ready.addonId, Playback.streamKey(ready.stream)) }
-            }.onSuccess { state.hint = "Episode added to Downloads" }.onFailure { state.hint = it.message ?: "Couldn't start download" }
+            val show = metaId
+            val kind = type
+            val title = "${state.title} · ${episodeCode(video)}"
+            val poster = meta?.poster
+            try {
+                if (!withContext(Dispatchers.IO) { Downloads.hasDownload(applicationContext, show, kind, video.id) }) {
+                    val ranked = Playback.preferSource(rankedHere(video.id), currentRef(), repository.debrid.value != null)
+                    val ready = Downloads.resolve(ranked, repository) ?: error("No downloadable source found")
+                    withContext(Dispatchers.IO) {
+                        Downloads.enqueue(applicationContext, ready.url, show, kind, video.id, title, poster,
+                            ready.stream.behaviorHints?.proxyHeaders?.request.orEmpty(), ready.addonId, Playback.streamKey(ready.stream))
+                    }
+                }
+                state.hint = "Episode is in Downloads"
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                state.hint = "Couldn't start download"
+            }
         }
     }
 
@@ -2172,7 +2233,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             val remembered = repository.preferredRelease(metaId, video.id)
             // A failed lookup (no network, say) mustn't leave Next locked for the rest of the video.
             val ready = try {
-                val local = if (settings.preferOfflineDownloads) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.harbor.android.data.Downloads.localReady(this@PlayerActivity, video.id) } else null
+                val local = if (settings.preferOfflineDownloads) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Downloads.localReady(this@PlayerActivity, metaId, type, video.id) } else null
                 val prefer = if (keep) null else repository.preferredSource(metaId)
                 if (local != null) {
                     saveResume()
@@ -2246,7 +2307,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         Playback.sourceRef(currentStream ?: app.harbor.android.data.Stream(name = currentStreamKey), currentAddonId)
 
     private fun switchTo(videoId: String, ready: Ready, startAt: Long?) {
-        ready.addonId?.let { repository.rememberRelease(metaId, videoId, ready.stream, it) }
+        if (!ready.url.startsWith("file:")) ready.addonId?.let { repository.rememberRelease(metaId, videoId, ready.stream, it) }
         currentStream = ready.stream
         headers = ready.stream.behaviorHints?.proxyHeaders?.request.orEmpty()
         currentAddonId = ready.addonId ?: currentAddonId
@@ -2744,10 +2805,24 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             runCatching { unregisterReceiver(noisy) }
             dropAudioFocus()
             engine.listener = null
-            engine.release()
-            previews.release()
+            val engineReleased = CompletableDeferred<Unit>()
+            val previewsReleased = CompletableDeferred<Unit>()
+            engine.release { engineReleased.complete(Unit) }
+            previews.release { previewsReleased.complete(Unit) }
+            releaseDownloads(releasingEngines.toList() + engineReleased + previewsReleased)
+        } else {
+            releaseDownloads(emptyList())
         }
         super.onDestroy()
+    }
+
+    private fun releaseDownloads(readers: List<Deferred<Unit>>, obsolete: List<OfflineFile>? = null) {
+        val context = applicationContext
+        val playback = downloadPlayback
+        repository.appScope.launch(Dispatchers.IO) {
+            readers.forEach { it.await() }
+            runCatching { Downloads.release(context, playback, obsolete) }
+        }
     }
 
     // ---- Trackers (Trakt, Simkl) ----

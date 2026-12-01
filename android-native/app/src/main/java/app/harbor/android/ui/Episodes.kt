@@ -294,14 +294,34 @@ private suspend fun downloadSeason(context: android.content.Context, repository:
     val debrid = repository.debrid.value
     val settings = repository.settings.value
     var queued = 0
+    var existing = 0
     for (v in episodes) {
-        val ranked = runCatching { Playback.ranked(repository.addons.value, meta.type, v.id, debrid, settings, prefer = repository.preferredSource(meta.id), accounts = repository.debridAccounts()) }.getOrDefault(emptyList())
-        val ready = Playback.best(ranked, debrid, accounts = repository.debridAccounts()) ?: continue
-        runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Downloads.enqueue(context, ready.url, meta.id, meta.type, v.id, "${meta.name} S${v.season}E${v.episode}", meta.poster,
-            ready.stream.behaviorHints?.proxyHeaders?.request.orEmpty(), ready.addonId, Playback.streamKey(ready.stream)) } }.onSuccess { queued++ }
+        try {
+            if (kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Downloads.hasDownload(context, meta.id, meta.type, v.id) }) {
+                existing++
+                continue
+            }
+            val ranked = Playback.ranked(repository.addons.value, meta.type, v.id, debrid, settings,
+                prefer = repository.preferredSource(meta.id), accounts = repository.debridAccounts())
+            val ready = Downloads.resolve(ranked, repository) ?: continue
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                Downloads.enqueue(context, ready.url, meta.id, meta.type, v.id, "${meta.name} S${v.season}E${v.episode}", meta.poster,
+                    ready.stream.behaviorHints?.proxyHeaders?.request.orEmpty(), ready.addonId, Playback.streamKey(ready.stream))
+            }
+            queued++
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            // Keep trying the remaining episodes.
+        }
     }
     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-        Toast.makeText(context, if (queued == 0) "No downloadable sources found" else "$queued of ${episodes.size} episodes downloading", Toast.LENGTH_LONG).show()
+        val message = when {
+            queued > 0 -> "$queued of ${episodes.size} episodes added to Downloads"
+            existing > 0 -> "$existing of ${episodes.size} episodes already in Downloads"
+            else -> "Couldn't find or start a downloadable source"
+        }
+        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
     }
 }
 
