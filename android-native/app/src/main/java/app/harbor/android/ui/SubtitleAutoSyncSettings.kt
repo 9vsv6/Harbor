@@ -18,17 +18,14 @@ import app.harbor.android.i18n.Text
 @Composable
 fun SubtitleAutoSyncSettings(repository: Repository) {
     val settings by repository.settings.collectAsState()
-    ToggleRow("Auto sync (Experimental)", "Match downloaded subtitles to the film's audio from the player's Sync menu. Experimental: it can take a few minutes and doesn't work with every subtitle. Off by default.", settings.autoSyncExperimental) {
-        repository.updateSettings { s -> s.copy(autoSyncExperimental = it) }
-    }
-    if (!settings.autoSyncExperimental) return
-    ToggleRow("Auto-sync subtitles", "Match downloaded text subtitles to the audio when they load. Embedded tracks keep their timing. Off by default.", settings.subtitleAutoSync) {
+    ToggleRow("Auto-sync subtitles", "When a subtitle runs early or late, Harbor measures the speech and corrects the timing on its own. Off by default.", settings.subtitleAutoSync) {
         repository.updateSettings { s -> s.copy(subtitleAutoSync = it) }
     }
-    ToggleRow("Apply audio-based corrections automatically", "Apply reliable corrections directly. Other suggestions still need review. Off keeps every correction for your approval.", settings.autoSyncApplyCorrections) {
+    if (!settings.subtitleAutoSync) return
+    ToggleRow("Apply audio-based corrections automatically", "Apply reliable timing corrections estimated from the audio automatically. Leave off to review these suggestions yourself.", settings.autoSyncApplyCorrections) {
         repository.updateSettings { s -> s.copy(autoSyncApplyCorrections = it) }
     }
-    ToggleRow("Smart resync with speech recognition", "Use an optional speech model for difficult matches and Try again: Moonshine for its languages, Whisper Tiny for the rest. Speech stays on this device.", settings.subtitleAutoSyncAsr) {
+    ToggleRow("Smart resync with speech recognition", "Transcribe brief speech samples on your device to synchronize difficult subtitles. Harbor uses an installed model matching your audio track and asks before downloading a missing one.", settings.subtitleAutoSyncAsr) {
         repository.updateSettings { s -> s.copy(subtitleAutoSyncAsr = it) }
     }
     if (settings.subtitleAutoSyncAsr) ToggleRow("Always use the speech model", "Skip the quick speech-timing check and match the words right away. Slower, more accurate.", settings.autoSyncAlwaysSpeech) {
@@ -105,6 +102,7 @@ private fun MoonshinePanel(repository: Repository) {
         HarborHeading("Manage Moonshine models", "Download only the languages you want. Models remain installed between playback sessions; switching languages does not trigger a download. Silero works without Moonshine models.")
         val installed = manage in models.installed
         val downloading = models.downloading == manage
+        val checking = manage in models.checking
         when {
             !app.harbor.android.data.Moonshine.available -> Text("Moonshine isn't available on this device.", color = HarborColors.InkMuted, fontSize = 14.sp)
             downloading -> {
@@ -117,13 +115,14 @@ private fun MoonshinePanel(repository: Repository) {
                 if (total != null) LinearProgressIndicator(progress = { (models.received.toFloat() / total).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
                 else LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
+            checking -> Text("Verifying the installed model…", color = HarborColors.InkMuted, fontSize = 14.sp)
             installed -> Text("Language model installed", color = androidx.compose.ui.graphics.Color(0xFF4ADE80), fontSize = 14.sp)
             else -> Text("Language model not installed", color = HarborColors.InkMuted, fontSize = 14.sp)
         }
         models.error?.takeIf { it.first == manage && !downloading }?.let { Text(it.second, color = HarborColors.InkMuted, fontSize = 14.sp) }
         HarborSelect(languages, manage) { manage = it }
         if (app.harbor.android.data.Moonshine.available) {
-            val enabled = models.inUse != manage && (models.downloading == null || downloading)
+            val enabled = !checking && models.inUse != manage && (models.downloading == null || downloading)
             val act = {
                 when {
                     downloading -> app.harbor.android.data.MoonshineModels.cancelDownload()
@@ -133,9 +132,11 @@ private fun MoonshinePanel(repository: Repository) {
             }
             val label = when {
                 models.inUse == manage -> "Model in use"
+                checking -> "Verifying model…"
                 downloading -> "Cancel download"
                 installed -> "Remove model"
                 models.downloading != null -> "Downloading ${app.harbor.android.data.Moonshine.name(models.downloading!!)}…"
+                models.error?.first == manage -> "Retry download"
                 else -> "Download model"
             }
             // As PC: downloading is the main action; Remove and Cancel are secondary.

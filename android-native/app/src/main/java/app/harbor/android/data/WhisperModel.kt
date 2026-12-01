@@ -7,13 +7,8 @@ import java.util.Locale
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import okhttp3.Call
-import okhttp3.Callback
 import okhttp3.Request
-import okhttp3.Response
 import java.io.IOException
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 /** Optional multilingual Tiny model, downloaded only when the user presses Download model. */
 object WhisperModel : SpeechModel(77_691_713L,
@@ -44,8 +39,12 @@ open class SpeechModel(val BYTES: Long, val SHA256: String, private val filename
         _state.value = State(installed = destination?.let { it.isFile && it.length() == BYTES } == true)
     }
     @Synchronized fun acquire(): File? {
-        val file = destination?.takeIf { it.isFile && it.length() == BYTES } ?: return null
         if (_state.value.inUse) return null
+        val file = destination?.takeIf { it.isFile && it.length() == BYTES }
+        if (file == null) {
+            _state.value = _state.value.copy(installed = false)
+            return null
+        }
         _state.value = _state.value.copy(inUse = true)
         return file
     }
@@ -56,71 +55,129 @@ open class SpeechModel(val BYTES: Long, val SHA256: String, private val filename
         _state.value = _state.value.copy(installed = !removed, received = 0,
             error = if (removed) null else "Couldn't remove the model. Try again.")
     }
-    fun cancelDownload() { job?.cancel() }
+    @Synchronized fun cancelDownload() { job?.cancel() }
 
     @Synchronized fun download(context: Context) {
         init(context)
-        if (job?.isActive == true || _state.value.installed) return
+        if (job?.isCompleted == false || _state.value.installed) return
+        val dest = destination ?: return
         _state.value = _state.value.copy(downloading = true, received = 0, error = null)
-        job = scope.launch {
-            val dest = destination!!
+        val download = scope.launch(start = CoroutineStart.LAZY) {
+            val owner = coroutineContext.job
             val part = File(dest.parentFile, "${filename.substringBeforeLast('.')}.${System.nanoTime()}.part")
+            var error: String? = null
             try {
-                dest.parentFile?.mkdirs()
-                check((dest.parentFile?.usableSpace ?: 0) >= BYTES + 10_000_000) { "Not enough storage for the speech model." }
-                var downloaded = false
+                requireModelSpace(dest.parentFile!!, BYTES)
+                var failure: IOException? = null
                 for (url in urls) {
-                    currentCoroutineContext().ensureActive()
-                    try { transfer(url, part); downloaded = true; break }
-                    catch (e: CancellationException) { throw e }
-                    catch (_: Exception) { part.delete() }
+                    owner.ensureActive()
+                    try {
+                        val digest = MessageDigest.getInstance("SHA-256")
+                        val checksum = object : ModelChecksum {
+                            override fun update(bytes: ByteArray, length: Int) = digest.update(bytes, 0, length)
+
+                            override fun matches() = digest.digest().joinToString("") { "%02x".format(Locale.ROOT, it) } == SHA256
+                        }
+                        downloadModelFile(url, part, BYTES, checksum) { received ->
+                            synchronized(this@SpeechModel) {
+                                if (owner.isActive) _state.value = _state.value.copy(received = received)
+                            }
+                        }
+                        failure = null
+                        break
+                    } catch (e: IOException) {
+                        failure = e
+                        part.delete()
+                    }
                 }
-                check(downloaded) { "Couldn't download a verified model. Check your connection and try again." }
-                currentCoroutineContext().ensureActive()
+                failure?.let { throw it }
                 synchronized(this@SpeechModel) {
-                    check(part.renameTo(dest)) { "Couldn't save the speech model." }
+                    owner.ensureActive()
+                    if (!part.renameTo(dest)) throw ModelDownloadFailure("Couldn't save the speech model.")
                     _state.value = State(installed = true, received = BYTES)
                 }
-            } catch (e: CancellationException) {
-                _state.value = _state.value.copy(downloading = false, received = 0)
-                throw e
-            } catch (e: Exception) {
-                _state.value = _state.value.copy(downloading = false, received = 0, error = e.message ?: "Model download failed.")
-            } finally { part.delete() }
+            } catch (e: IOException) {
+                error = when {
+                    e is ModelDownloadFailure -> e.message
+                    dest.parentFile?.usableSpace?.let { it < MODEL_STORAGE_MARGIN } == true -> "Not enough storage for the speech model."
+                    else -> "Couldn't download the speech model. Check your connection and try again."
+                }
+            } finally {
+                part.delete()
+                synchronized(this@SpeechModel) {
+                    if (_state.value.downloading) {
+                        _state.value = State(error = error.takeIf { owner.isActive })
+                    }
+                }
+            }
         }
+        job = download
+        download.invokeOnCompletion {
+            synchronized(this) {
+                if (job == download && _state.value.downloading) _state.value = State()
+            }
+        }
+        download.start()
     }
 
-    private suspend fun transfer(url: String, part: File): Unit = suspendCancellableCoroutine { continuation ->
-        val call = Net.client.newCall(Request.Builder().url(url).header("User-Agent", Net.USER_AGENT).build())
-        continuation.invokeOnCancellation { call.cancel() }
-        call.enqueue(object : Callback {
-            override fun onFailure(call: Call, e: IOException) { if (continuation.isActive) continuation.resumeWithException(e) }
-            override fun onResponse(call: Call, response: Response) {
-                val result = runCatching { response.use { r ->
-                    check(r.isSuccessful) { "Model download failed (HTTP ${r.code})." }
-                    val body = r.body ?: error("Empty model download.")
-                    val digest = MessageDigest.getInstance("SHA-256")
-                    var received = 0L
-                    body.byteStream().use { input -> part.outputStream().use { output ->
+    fun size(bytes: Long = BYTES) = String.format(Locale.US, "%.1f MB", bytes / 1_048_576.0)
+}
+
+internal class ModelDownloadFailure(message: String) : IOException(message)
+
+internal const val MODEL_STORAGE_MARGIN = 10_000_000L
+
+internal interface ModelChecksum {
+    fun update(bytes: ByteArray, length: Int)
+    fun matches(): Boolean
+}
+
+internal suspend fun downloadModelFile(
+    url: String, part: File, bytes: Long, checksum: ModelChecksum, progress: (Long) -> Unit,
+) {
+    val job = currentCoroutineContext().job
+    val request = Request.Builder().url(url).header("User-Agent", Net.USER_AGENT).build()
+    val call = Net.client.newCall(request)
+    call.timeout().timeout(10, java.util.concurrent.TimeUnit.MINUTES)
+    with(Net) {
+        call.await { response ->
+            job.ensureActive()
+            if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
+            val body = response.body ?: throw IOException("Empty download")
+            val length = body.contentLength()
+            if (length >= 0 && length != bytes) throw ModelDownloadFailure("Incorrect model download size.")
+            try {
+                var received = 0L
+                var reported = 0L
+                body.byteStream().use { input ->
+                    part.outputStream().use { output ->
                         val buffer = ByteArray(64 * 1024)
                         while (true) {
-                            if (!continuation.isActive) throw IOException("Download cancelled")
-                            val n = input.read(buffer)
-                            if (n < 0) break
-                            if (!continuation.isActive) throw IOException("Download cancelled")
-                            received += n
-                            check(received <= BYTES) { "Incorrect model size." }
-                            output.write(buffer, 0, n); digest.update(buffer, 0, n)
-                            _state.value = _state.value.copy(received = received)
+                            job.ensureActive()
+                            val size = input.read(buffer)
+                            if (size < 0) break
+                            job.ensureActive()
+                            received += size
+                            if (received > bytes) throw ModelDownloadFailure("Incorrect model download size.")
+                            output.write(buffer, 0, size)
+                            checksum.update(buffer, size)
+                            if (received - reported >= 256 * 1024 || received == bytes) {
+                                progress(received)
+                                reported = received
+                            }
                         }
+                        if (received != bytes || !checksum.matches()) throw ModelDownloadFailure("Model checksum verification failed.")
                         output.fd.sync()
-                    } }
-                    check(received == BYTES && digest.digest().joinToString("") { "%02x".format(it) } == SHA256) { "Model verification failed." }
-                } }
-                if (continuation.isActive) result.fold({ continuation.resume(Unit) }, continuation::resumeWithException)
-                else part.delete()
+                    }
+                }
+            } finally {
+                if (!job.isActive) part.delete()
             }
-        })
+        }
     }
-    fun size(bytes: Long = BYTES) = String.format(Locale.US, "%.1f MB", bytes / 1_048_576.0)
+}
+
+internal fun requireModelSpace(directory: File, bytes: Long) {
+    if (!directory.isDirectory && !directory.mkdirs()) throw ModelDownloadFailure("Couldn't create the speech model folder.")
+    if (directory.usableSpace < bytes + MODEL_STORAGE_MARGIN) throw ModelDownloadFailure("Not enough storage for the speech model.")
 }

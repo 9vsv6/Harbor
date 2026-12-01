@@ -12,6 +12,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import app.harbor.android.data.Moonshine
+import app.harbor.android.data.MoonshineModels
 import app.harbor.android.data.WhisperModel
 import app.harbor.android.i18n.Text
 import java.util.Locale
@@ -28,37 +30,43 @@ internal fun AutoSyncDialogs(state: PlayerState, actions: PlayerActions) {
     }
     state.autoSyncError?.let error@{ message ->
         // A Moonshine language without its model (PC's prompt): download just that language here.
-        app.harbor.android.data.Moonshine.missingModelLanguage(message)?.let { language ->
+        Moonshine.missingModelLanguage(message)?.let { language ->
             val context = LocalContext.current
-            val models by app.harbor.android.data.MoonshineModels.state.collectAsState()
+            val models by MoonshineModels.state.collectAsState()
             val installed = language in models.installed
             val downloading = models.downloading == language
-            val name = app.harbor.android.data.Moonshine.name(language)
+            val checking = language in models.checking
+            val name = Moonshine.name(language)
             AlertDialog(onDismissRequest = actions::dismissAutoSync,
                 title = { Text(if (installed) "Speech model ready" else "Download the $name Moonshine model?") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(when {
                             installed -> "The $name Moonshine model is installed. Sync now to match the subtitle to the speech."
+                            checking -> "Verifying the installed $name Moonshine model…"
+                            models.downloading != null && !downloading -> "Another language model is downloading."
                             downloading -> "Downloading the $name Moonshine model…" + (if (models.files > 0) " File ${models.file} of ${models.files}." else "")
-                            else -> "$message Moonshine recognizes $name speech on this device, so Auto sync can match the subtitle to the words."
+                            else -> "Moonshine can match the subtitle to spoken $name. Download the model once to use it offline."
                         })
-                        if (downloading) models.total.takeIf { it > 0 }?.let { total ->
-                            LinearProgressIndicator(progress = { (models.received.toFloat() / total).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
-                        } ?: LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        if (downloading || checking) {
+                            val total = models.total.takeIf { downloading && it > 0 }
+                            if (total == null) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            else LinearProgressIndicator(progress = { (models.received.toFloat() / total).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+                        }
                         models.error?.takeIf { it.first == language && !downloading && !installed }?.let { Text(it.second) }
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = {
+                    TextButton(enabled = !checking && (models.downloading == null || downloading || installed), onClick = {
                         when {
                             installed -> { actions.dismissAutoSync(); actions.startAutoSync() }
-                            downloading -> app.harbor.android.data.MoonshineModels.cancelDownload()
-                            else -> app.harbor.android.data.MoonshineModels.download(context, language)
+                            downloading -> MoonshineModels.cancelDownload()
+                            else -> MoonshineModels.download(context, language)
                         }
                     }) { Text(when {
                         installed -> "Sync now"
                         downloading -> "Cancel download"
+                        checking -> "Verifying model…"
                         models.error?.first == language -> "Retry download"
                         else -> "Download model"
                     }) }
@@ -79,7 +87,7 @@ internal fun AutoSyncDialogs(state: PlayerState, actions: PlayerActions) {
                         Text(when {
                             model.installed -> "Whisper Tiny is installed. Sync now to match the subtitle to the speech."
                             model.downloading -> "Downloading Whisper Tiny… ${WhisperModel.size(model.received)} of ${WhisperModel.size()}"
-                            else -> "The audio alone wasn't enough to sync this subtitle. Whisper Tiny (${WhisperModel.size()}) recognizes speech on this device, so it can match subtitles in any language."
+                            else -> "Whisper Tiny (${WhisperModel.size()}) recognizes speech on this device. Download it once to use it offline."
                         })
                         if (model.downloading) LinearProgressIndicator(progress = { (model.received.toFloat() / WhisperModel.BYTES).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
                         model.error?.takeIf { !model.downloading && !model.installed }?.let { Text(it) }

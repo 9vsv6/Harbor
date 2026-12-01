@@ -212,8 +212,8 @@ fun TvSettings(repository: Repository, onOpenAddons: () -> Unit, onExit: () -> U
         val identity by app.harbor.android.data.AnimeIdentity.state.collectAsState()
         // Only once a category is open: on the list, every focus move would build options nobody sees.
         val controls = if (depth != 2) emptyList() else remember(active, settings, prefs, autoPlay, connected, update, identity, trackers) {
-            controlsFor(active, settings, prefs, autoPlay, connected) + (if (active == Cat.Subtitles && settings.autoSyncExperimental) listOf(
-                Control.Push("whisper", "Speech models", "Whisper Tiny and Silero speech detector")) else emptyList()) + (if (active == Cat.Setup) listOfNotNull(
+            controlsFor(active, settings, prefs, autoPlay, connected) + (if (active == Cat.Subtitles && settings.subtitleAutoSync) listOf(
+                Control.Push("whisper", "Speech models", "Moonshine, Whisper Tiny and Silero")) else emptyList()) + (if (active == Cat.Setup) listOfNotNull(
                 Control.Push("updates", "Updates", updateLine(version, update)),
             ) else emptyList()) + (if (active == Cat.Setup) trackerControls(trackers) else emptyList()) +
                 if (active == Cat.Home) homeExtras(settings, identity) else emptyList()
@@ -390,9 +390,8 @@ private fun subtitleLook(s: AppSettings, p: app.harbor.android.data.PlayerPrefs)
 
 /** Sync and timing (part of the one Subtitles page). */
 private fun subtitleTiming(s: AppSettings): List<Control> = buildList {
-        add(Control.Options("autoSyncExperimental", "Auto sync (Experimental)", onOff(s.autoSyncExperimental), OnOff))
-        if (s.autoSyncExperimental) {
-            add(Control.Options("subtitleAutoSync", "Auto-sync subtitles", onOff(s.subtitleAutoSync), OnOff))
+        add(Control.Options("subtitleAutoSync", "Auto-sync subtitles", onOff(s.subtitleAutoSync), OnOff))
+        if (s.subtitleAutoSync) {
             add(Control.Options("autoSyncApply", "Apply corrections automatically", onOff(s.autoSyncApplyCorrections), OnOff))
             add(Control.Options("autoSyncAsr", "Smart resync with speech recognition", onOff(s.subtitleAutoSyncAsr), OnOff))
             if (s.subtitleAutoSyncAsr) add(Control.Options("autoSyncAlwaysSpeech", "Always use the speech model", onOff(s.autoSyncAlwaysSpeech), OnOff))
@@ -565,7 +564,6 @@ private fun commit(repository: Repository, id: String, value: String) {
         "airingEnd" -> repository.updateSettings { it.copy(moreLikeThisOnAiringSeries = value == "on") }
         "seekPreviews" -> repository.updateSettings { it.copy(seekPreviews = value == "on") }
         "topMatch" -> repository.updateSettings { it.copy(searchTmdbTopMatch = value == "on") }
-        "autoSyncExperimental" -> repository.updateSettings { it.copy(autoSyncExperimental = value == "on") }
         "subtitleAutoSync" -> repository.updateSettings { it.copy(subtitleAutoSync = value == "on") }
         "autoSyncApply" -> repository.updateSettings { it.copy(autoSyncApplyCorrections = value == "on") }
         "autoSyncAsr" -> repository.updateSettings { it.copy(subtitleAutoSyncAsr = value == "on") }
