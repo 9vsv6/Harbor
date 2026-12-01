@@ -3,22 +3,20 @@ package app.harbor.android.data
 import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
-import android.util.Base64
+import android.os.SystemClock
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
-import java.net.HttpURLConnection
+import java.io.FilterInputStream
 import java.net.Inet4Address
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
+import java.net.Proxy
 import java.net.ServerSocket
 import java.net.Socket
-import java.net.URL
-import java.security.SecureRandom
-import javax.crypto.Cipher
-import javax.crypto.SecretKeyFactory
-import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.PBEKeySpec
-import javax.crypto.spec.SecretKeySpec
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,30 +24,30 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import okhttp3.HttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okio.buffer
+import okio.source
 
-/**
- * Setting up a TV from a phone, Harbor to Harbor on the home network, with nothing in between.
- *
- * The TV (the receiver) shows a code and a QR code while its Setup page is open, listens on port
- * 11471 and announces itself on the network. The phone (the sender) finds it, or scans the QR code
- * (a harbor://send-to-tv link that opens Harbor), and sends its whole setup (the same data as a
- * backup: settings, profiles, lists, progress and sign-ins), sealed with AES-GCM under a key made
- * from the code. Without the code the transfer can't be read or forged; eight bad tries lock it,
- * and a code lasts ten minutes.
- */
+/** Sends an AES-GCM authenticated Harbor backup between a phone and a TV on the LAN. */
 object PhoneSetup {
     const val PORT = 11471
     private const val SERVICE_TYPE = "_harbor-tv._tcp."
     private const val TTL_MS = 10 * 60 * 1000L
-    private const val MAX_FAILED = 8
-    private const val MAX_BODY = 32 * 1024 * 1024
-    private const val ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
-
-    // ---------------- The TV: receiving ----------------
+    private const val MAX_BODY = 12 * 1024 * 1024
+    private const val MAX_REPLY = 8 * 1024L
+    private const val REQUEST_MS = 30_000L
+    private const val IDLE_MS = 5_000L
+    private val sendClient by lazy {
+        Net.client.newBuilder().proxy(Proxy.NO_PROXY).followRedirects(false)
+            .connectTimeout(8, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).callTimeout(90, TimeUnit.SECONDS).build()
+    }
 
     data class Offer(
         val host: String?,
@@ -58,50 +56,79 @@ object PhoneSetup {
         val received: Boolean = false,
         val from: String? = null,
         val lockedOut: Boolean = false,
+        val expired: Boolean = false,
+        val applyFailed: Boolean = false,
     ) {
-        /** What the QR code holds: a link that opens Harbor on the phone, ready to send. */
-        val link: String? get() = host?.let { "harbor://send-to-tv?h=$it&p=$PORT&c=${code.replace(" ", "")}" }
+        val link: String? get() = host?.let { "harbor://send-to-tv?h=$it&p=$PORT" }
+    }
+
+    private class Session(
+        val server: ServerSocket,
+        val code: String,
+        val attempts: PhoneSetupAttempts,
+        val apply: suspend (String) -> Unit,
+    ) {
+        var client: Socket? = null
+        var expiry: ScheduledFuture<*>? = null
     }
 
     private val _offer = MutableStateFlow<Offer?>(null)
     val offer: StateFlow<Offer?> = _offer.asStateFlow()
-
-    @Volatile private var server: ServerSocket? = null
-    @Volatile private var token = ""
-    @Volatile private var failed = 0
-    private var receive: (suspend (String) -> Unit)? = null
+    private var session: Session? = null
+    private val timer by lazy {
+        ScheduledThreadPoolExecutor(1) { task -> Thread(task, "harbor-tv-setup-expiry").apply { isDaemon = true } }
+            .apply { removeOnCancelPolicy = true }
+    }
     private var nsd: NsdManager? = null
     private var registration: NsdManager.RegistrationListener? = null
 
-    /** Starts receiving (or keeps the running code). [onSetup] applies the setup the phone sent. */
     @Synchronized
     fun startReceiving(context: Context, onSetup: suspend (String) -> Unit) {
-        receive = onSetup
-        val current = _offer.value
-        if (server != null && current != null && System.currentTimeMillis() < current.expiresAt && !current.lockedOut && !current.received) return
-        stopReceiving()
-        token = mint(12)
-        failed = 0
-        val socket = runCatching { ServerSocket().apply { reuseAddress = true; bind(InetSocketAddress(PORT)) } }.getOrNull()
-        server = socket
-        _offer.value = Offer(
-            host = if (socket != null) lanAddress() else null,
-            code = token.chunked(4).joinToString(" "),
-            expiresAt = System.currentTimeMillis() + TTL_MS,
-        )
-        if (socket != null) {
-            Thread({ serve(socket) }, "harbor-tv-setup").apply { isDaemon = true }.start()
+        if (session != null) return
+        val code = PhoneSetupProtocol.mintCode()
+        val host = lanAddress()
+        val server = host?.let {
+            val socket = ServerSocket()
+            runCatching {
+                socket.reuseAddress = true
+                socket.bind(InetSocketAddress(it, PORT), 4)
+                socket
+            }.getOrElse { runCatching { socket.close() }; null }
+        }
+        _offer.value = Offer(host.takeIf { server != null }, code.chunked(4).joinToString(" "), System.currentTimeMillis() + TTL_MS)
+        if (server != null) {
+            val created = Session(server, code, PhoneSetupAttempts(SystemClock.elapsedRealtime() + TTL_MS), onSetup)
+            session = created
+            created.expiry = timer.schedule({ expire(created) }, TTL_MS, TimeUnit.MILLISECONDS)
+            Thread({ serve(created) }, "harbor-tv-setup").apply { isDaemon = true }.start()
             announce(context)
         }
     }
 
     @Synchronized
     fun stopReceiving() {
+        session?.let {
+            closeListener(it)
+            runCatching { it.client?.close() }
+        }
+        session = null
+        _offer.value = null
+    }
+
+    private fun closeListener(current: Session) {
         runCatching { registration?.let { nsd?.unregisterService(it) } }
         registration = null
-        runCatching { server?.close() }
-        server = null
-        _offer.value = null
+        nsd = null
+        current.expiry?.cancel(false)
+        runCatching { current.server.close() }
+    }
+
+    @Synchronized
+    private fun expire(current: Session) {
+        if (session !== current || current.server.isClosed) return
+        closeListener(current)
+        runCatching { current.client?.close() }
+        _offer.value = _offer.value?.copy(host = null, expired = true)
     }
 
     /** Lets phones on the network find this TV by name, so nobody has to type an address. */
@@ -123,20 +150,55 @@ object PhoneSetup {
         runCatching { manager.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener) }
     }
 
-    private fun serve(socket: ServerSocket) {
-        while (!socket.isClosed) {
-            val client = runCatching { socket.accept() }.getOrNull() ?: break
-            Thread({ runCatching { handle(client) }; runCatching { client.close() } }, "harbor-tv-setup-req").apply { isDaemon = true }.start()
+    private fun serve(current: Session) {
+        while (!current.server.isClosed) {
+            val client = runCatching { current.server.accept() }.getOrNull() ?: break
+            client.use {
+                val accepted = synchronized(this) {
+                    if (session !== current || current.server.isClosed) false
+                    else { current.client = client; true }
+                }
+                if (accepted) {
+                    try {
+                        handle(current, client)
+                    } catch (_: java.io.IOException) {
+                        // A disconnected, truncated or stalled request can be retried.
+                    } finally {
+                        synchronized(this) { current.client = null }
+                    }
+                }
+            }
         }
     }
 
-    private fun handle(client: Socket) {
-        client.soTimeout = 30_000
-        val input = BufferedInputStream(client.getInputStream())
+    private fun handle(current: Session, client: Socket) {
+        val deadline = SystemClock.elapsedRealtime() + REQUEST_MS
+        val input = BufferedInputStream(object : FilterInputStream(client.getInputStream()) {
+            private fun setTimeout() {
+                val remaining = deadline - SystemClock.elapsedRealtime()
+                if (remaining <= 0) throw java.net.SocketTimeoutException()
+                client.soTimeout = minOf(IDLE_MS, remaining).toInt()
+            }
+
+            override fun read(): Int {
+                setTimeout()
+                return super.read()
+            }
+
+            override fun read(bytes: ByteArray, offset: Int, length: Int): Int {
+                setTimeout()
+                return super.read(bytes, offset, length)
+            }
+        })
         val head = readHead(input) ?: return
         val lines = head.split("\r\n")
-        val (method, path) = lines.first().split(' ').let { (it.getOrNull(0) ?: "") to (it.getOrNull(1) ?: "/").substringBefore('?') }
-        val headers = lines.drop(1).mapNotNull { line -> line.indexOf(':').takeIf { it > 0 }?.let { line.substring(0, it).trim().lowercase() to line.substring(it + 1).trim() } }.toMap()
+        val request = lines.first().split(' ')
+        val method = request.getOrNull(0)
+        val path = request.getOrNull(1)?.substringBefore('?')
+        val headers = lines.drop(1).mapNotNull { line ->
+            val colon = line.indexOf(':')
+            if (colon <= 0) null else line.substring(0, colon).trim().lowercase() to line.substring(colon + 1).trim()
+        }
         val out = client.getOutputStream()
         fun reply(status: String, json: String) {
             val bytes = json.toByteArray()
@@ -144,42 +206,70 @@ object PhoneSetup {
             out.write(bytes)
             out.flush()
         }
+
         if (method == "GET" && path == "/harbor-tv") return reply("200 OK", """{"app":"harbor","name":${quote(android.os.Build.MODEL)}}""")
         if (method != "POST" || path != "/harbor-tv/setup") return reply("404 Not Found", """{"ok":false}""")
-        val length = headers["content-length"]?.toIntOrNull() ?: return reply("411 Length Required", """{"ok":false}""")
+        val types = headers.filter { it.first == "content-type" }
+        if (!types.singleOrNull()?.second?.substringBefore(';').equals("application/json", ignoreCase = true)) {
+            return reply("415 Unsupported Media Type", """{"ok":false}""")
+        }
+        val lengths = headers.filter { it.first == "content-length" }
+        if (lengths.size > 1 || headers.any { it.first == "transfer-encoding" }) return reply("400 Bad Request", """{"ok":false}""")
+        val length = lengths.singleOrNull()?.second?.toIntOrNull() ?: return reply("411 Length Required", """{"ok":false}""")
         if (length !in 1..MAX_BODY) return reply("413 Payload Too Large", """{"ok":false,"reason":"tooLarge"}""")
-        val body = ByteArray(length).also { var read = 0; while (read < length) { val n = input.read(it, read, length - read); if (n < 0) break; read += n } }
-        val (status, json) = accept(String(body))
+        if (!canAttempt(current)) return
+        val body = input.source().buffer().readUtf8(length.toLong())
+        val (status, json) = accept(current, body)
         reply(status, json)
     }
 
     @Synchronized
-    private fun gate(): String? {
-        val offer = _offer.value ?: return "closed"
-        if (offer.lockedOut) return "lockedOut"
-        if (offer.received) return "done"
-        if (System.currentTimeMillis() >= offer.expiresAt) return "expired"
-        return null
+    private fun canAttempt(current: Session): Boolean =
+        session === current && current.attempts.canAttempt(SystemClock.elapsedRealtime())
+
+    @Synchronized
+    private fun badCode(current: Session) {
+        if (!canAttempt(current)) return
+        current.attempts.recordFailure()
+        if (current.attempts.lockedOut) {
+            closeListener(current)
+            _offer.value = _offer.value?.copy(host = null, lockedOut = true)
+        }
     }
 
     @Synchronized
-    private fun badCode(): String {
-        failed++
-        if (failed >= MAX_FAILED) _offer.value = _offer.value?.copy(lockedOut = true)
-        return "badCode"
+    private fun claim(current: Session): Boolean {
+        if (session !== current || !current.attempts.claim(SystemClock.elapsedRealtime())) return false
+        closeListener(current)
+        return true
     }
 
-    private fun accept(body: String): Pair<String, String> {
-        gate()?.let { return "403 Forbidden" to """{"ok":false,"reason":"$it"}""" }
-        val sealed = runCatching { Net.json.parseToJsonElement(body) as JsonObject }.getOrNull() ?: return "400 Bad Request" to """{"ok":false,"reason":"badPayload"}"""
-        val plain = runCatching { open(sealed, token) }.getOrNull() ?: return "403 Forbidden" to """{"ok":false,"reason":"${badCode()}"}"""
-        val inner = runCatching { Net.json.parseToJsonElement(plain) as JsonObject }.getOrNull() ?: return "400 Bad Request" to """{"ok":false,"reason":"badPayload"}"""
-        val backup = inner["backup"]?.jsonPrimitive?.contentOrNull ?: return "400 Bad Request" to """{"ok":false,"reason":"badPayload"}"""
-        val from = inner["from"]?.jsonPrimitive?.contentOrNull?.take(60)
-        val error = runCatching { runBlocking { receive?.invoke(backup) } }.exceptionOrNull()
-        if (error != null) return "200 OK" to """{"ok":false,"reason":"applyFailed","message":${quote(error.message ?: "The TV couldn't use that")}}"""
-        _offer.value = _offer.value?.copy(received = true, from = from)
-        return "200 OK" to """{"ok":true}"""
+    private fun accept(current: Session, body: String): Pair<String, String> {
+        val badPayload = "400 Bad Request" to """{"ok":false,"reason":"badPayload"}"""
+        val closed = "403 Forbidden" to """{"ok":false,"reason":"closed"}"""
+        if (!canAttempt(current)) return closed
+        val envelope = runCatching {
+            requireJsonLimits(body, maxDepth = 2, maxSeparators = 16)
+            PhoneSetupProtocol.Envelope.parse(Net.json.parseToJsonElement(body) as JsonObject)
+        }.getOrNull() ?: return badPayload
+        val plain = runCatching { envelope.open(current.code) }.getOrNull() ?: run {
+            badCode(current)
+            return "403 Forbidden" to """{"ok":false,"reason":"badCode"}"""
+        }
+        val inner = runCatching {
+            requireJsonLimits(plain, maxDepth = 2, maxSeparators = 8)
+            Net.json.parseToJsonElement(plain) as JsonObject
+        }.getOrNull() ?: return badPayload
+        val backup = (inner["backup"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return badPayload
+        val from = (inner["from"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.take(60)
+        if (!claim(current)) return closed
+
+        val applied = runCatching { runBlocking { current.apply(backup) } }.isSuccess
+        synchronized(this) {
+            if (session === current) _offer.value = _offer.value?.copy(host = null, received = applied, from = from, applyFailed = !applied)
+        }
+        return if (applied) "200 OK" to """{"ok":true}"""
+        else "200 OK" to """{"ok":false,"reason":"applyFailed"}"""
     }
 
     // ---------------- The phone: sending ----------------
@@ -201,7 +291,8 @@ object PhoneSetup {
                     manager.resolveService(info, object : NsdManager.ResolveListener {
                         override fun onResolveFailed(info: NsdServiceInfo, code: Int) {}
                         override fun onServiceResolved(info: NsdServiceInfo) {
-                            val host = info.host?.hostAddress ?: return
+                            val host = info.host?.hostAddress?.takeIf(PhoneSetupProtocol::isPrivateAddress) ?: return
+                            if (info.port != PORT) return
                             found(Tv(info.serviceName, host, info.port))
                         }
                     })
@@ -214,67 +305,54 @@ object PhoneSetup {
 
     /** Sends [backup] to the TV at [host], sealed with the [code] the TV shows. Throws with what went wrong. */
     suspend fun send(host: String, port: Int, code: String, backup: String) = withContext(Dispatchers.IO) {
-        val clean = normalize(code)
-        require(clean.length == 12) { "The code on the TV has 12 letters and numbers" }
+        val clean = PhoneSetupProtocol.normalize(code)
+        require(PhoneSetupProtocol.validCode(clean)) { "The code on the TV has 12 letters and numbers" }
+        require(port == PORT) { "Use the Harbor setup port on the TV." }
+        val address = resolveTvAddress(host) ?: error("Use the TV's local network address.")
         val inner = buildJsonObject {
             put("backup", backup)
             put("from", android.os.Build.MODEL)
         }.toString()
-        val body = seal(inner, clean).toString().toByteArray()
-        val connection = (URL("http://$host:$port/harbor-tv/setup").openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"
-            doOutput = true
-            connectTimeout = 8_000
-            readTimeout = 60_000
-            setRequestProperty("Content-Type", "application/json")
-            setFixedLengthStreamingMode(body.size)
-        }
-        try {
-            connection.outputStream.use { it.write(body) }
-            val text = (if (connection.responseCode < 400) connection.inputStream else connection.errorStream)?.bufferedReader()?.readText().orEmpty()
-            val reply = runCatching { Net.json.parseToJsonElement(text) as JsonObject }.getOrNull()
-            if (reply?.get("ok")?.jsonPrimitive?.contentOrNull == "true") return@withContext
-            val reason = reply?.get("reason")?.jsonPrimitive?.contentOrNull
-            error(
-                when (reason) {
-                    "badCode" -> "That code isn't the one on the TV."
-                    "lockedOut" -> "Too many wrong codes. Open Setup on the TV again for a new one."
-                    "expired", "closed" -> "The TV's code has run out. Open Setup on the TV again."
-                    "done" -> "That TV already has a setup from this code."
-                    "applyFailed" -> reply["message"]?.jsonPrimitive?.contentOrNull ?: "The TV couldn't use it."
-                    else -> "The TV didn't take it (${connection.responseCode})."
-                },
-            )
-        } catch (e: java.io.IOException) {
+        require(inner.length <= MAX_BODY * 3 / 4) { "This setup is too large to send." }
+        val plain = inner.toByteArray()
+        require(plain.size <= MAX_BODY * 3 / 4 - 256) { "This setup is too large to send." }
+        val body = PhoneSetupProtocol.seal(plain, clean).toString().toByteArray()
+        val url = HttpUrl.Builder().scheme("http").host(address).port(port).addPathSegments("harbor-tv/setup").build()
+        val request = Request.Builder().url(url).post(body.toRequestBody("application/json".toMediaType())).build()
+        val (status, text) = try {
+            with(Net) {
+                sendClient.newCall(request).await { response ->
+                    response.code to response.body?.byteStream()?.readBoundedText(MAX_REPLY, "Invalid TV response").orEmpty()
+                }
+            }
+        } catch (_: java.io.IOException) {
             error("Couldn't reach the TV. Check that both are on the same Wi-Fi and the TV's Setup page is open.")
-        } finally {
-            connection.disconnect()
         }
+        val reply = runCatching {
+            requireJsonLimits(text, maxDepth = 4, maxSeparators = 32)
+            Net.json.parseToJsonElement(text) as JsonObject
+        }.getOrNull()
+        fun value(key: String) = (reply?.get(key) as? JsonPrimitive)?.contentOrNull
+        if (status == 200 && value("ok") == "true") return@withContext
+        error(
+            when (value("reason")) {
+                "badCode" -> "That code isn't the one on the TV."
+                "lockedOut" -> "Too many wrong codes. Open Setup on the TV again for a new one."
+                "expired", "closed" -> "The TV's code has run out. Open Setup on the TV again."
+                "done" -> "That TV already has a setup from this code."
+                "applyFailed" -> "The TV couldn't use it. Open Setup on the TV again to retry."
+                "tooLarge" -> "This setup is too large to send."
+                else -> "The TV didn't take it ($status)."
+            },
+        )
     }
 
-    // ---------------- Shared ----------------
-
-    fun normalize(code: String) = code.uppercase().replace(Regex("[^0-9A-Z]"), "").replace('O', '0').replace('I', '1').replace('L', '1')
-
-    private fun key(code: String, salt: ByteArray): SecretKeySpec {
-        val spec = PBEKeySpec(normalize(code).toCharArray(), salt, 120_000, 256)
-        return SecretKeySpec(SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded, "AES")
-    }
-
-    private fun seal(plain: String, code: String): JsonObject {
-        val random = SecureRandom()
-        val salt = ByteArray(16).also(random::nextBytes)
-        val iv = ByteArray(12).also(random::nextBytes)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key(code, salt), GCMParameterSpec(128, iv)) }
-        val data = cipher.doFinal(plain.toByteArray())
-        fun b64(b: ByteArray) = Base64.encodeToString(b, Base64.NO_WRAP)
-        return buildJsonObject { put("v", 1); put("s", b64(salt)); put("i", b64(iv)); put("d", b64(data)) }
-    }
-
-    private fun open(sealed: JsonObject, code: String): String {
-        fun b(k: String) = Base64.decode(sealed[k]!!.jsonPrimitive.content, Base64.NO_WRAP)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, key(code, b("s")), GCMParameterSpec(128, b("i"))) }
-        return String(cipher.doFinal(b("d")))
+    private fun resolveTvAddress(host: String): String? {
+        if (PhoneSetupProtocol.isPrivateAddress(host)) return host
+        if (host.length > 253 || !Regex("[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*").matches(host) || host.none { it.isLetter() }) return null
+        return runCatching {
+            InetAddress.getAllByName(host).firstNotNullOfOrNull { it.hostAddress?.takeIf(PhoneSetupProtocol::isPrivateAddress) }
+        }.getOrNull()
     }
 
     private fun readHead(input: BufferedInputStream): String? {
@@ -291,11 +369,6 @@ object PhoneSetup {
     }
 
     private fun quote(s: String) = Net.json.encodeToString(kotlinx.serialization.json.JsonPrimitive.serializer(), kotlinx.serialization.json.JsonPrimitive(s))
-
-    private fun mint(len: Int): String {
-        val random = SecureRandom()
-        return (1..len).map { ALPHABET[random.nextInt(ALPHABET.length)] }.joinToString("")
-    }
 
     /** The TV's address on the home network (Wi-Fi or Ethernet). */
     private fun lanAddress(): String? = runCatching {

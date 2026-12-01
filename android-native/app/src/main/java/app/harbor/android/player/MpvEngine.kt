@@ -202,7 +202,7 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
             s.mpvExtraOptions.lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }.forEach { line ->
                 val name = line.substringBefore('=').trim().removePrefix("--")
                 val value = line.substringAfter('=', "yes").trim()
-                if (name.isNotEmpty() && runCatching { mpv.setOptionString(name, value) }.getOrDefault(-1) < 0) Log.w(TAG, "mpv rejected option $line")
+                if (name.isNotEmpty() && runCatching { mpv.setOptionString(name, value) }.getOrDefault(-1) < 0) Log.w(TAG, "mpv rejected option $name")
             }
             val selection = AudioOutputCapabilities.initialSelection(context, s)
             opt("audio-spdif", selection.mpv.joinToString(","))

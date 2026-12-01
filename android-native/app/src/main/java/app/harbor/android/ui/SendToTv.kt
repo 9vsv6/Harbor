@@ -41,7 +41,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 /** A harbor://send-to-tv link from the TV's QR code: where the TV is and its code. */
-data class TvLink(val host: String, val port: Int, val code: String)
+data class TvLink(val host: String)
 
 /** Set when the phone's camera opens a TV's QR code link; the app then asks to send. */
 val IncomingTvLink = MutableStateFlow<TvLink?>(null)
@@ -57,8 +57,8 @@ fun SendToTvDialog(repository: Repository, link: TvLink?, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     val found = remember { mutableStateListOf<PhoneSetup.Tv>() }
     var host by remember(link) { mutableStateOf(link?.host.orEmpty()) }
-    var port by remember(link) { mutableStateOf(link?.port ?: PhoneSetup.PORT) }
-    var code by remember(link) { mutableStateOf(link?.code.orEmpty()) }
+    var port by remember(link) { mutableStateOf(PhoneSetup.PORT) }
+    var code by remember(link) { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var message by remember(link) { mutableStateOf<String?>(null) }
     var done by remember { mutableStateOf(false) }
@@ -84,7 +84,7 @@ fun SendToTvDialog(repository: Repository, link: TvLink?, onClose: () -> Unit) {
                 return@Column
             }
             Text(
-                "Open Settings → Setup → Accounts and TMDB on the TV, then pick it here and type the code it shows (or scan its QR code with this phone's camera). Everything goes over your home network. It replaces what's on the TV.",
+                "Open Settings → Setup → Accounts and TMDB on the TV. Pick it here or scan its QR code, then type the code shown on the TV. Everything goes over your home network. It replaces what's on the TV.",
                 color = HarborColors.InkMuted, fontSize = 13.5.sp, lineHeight = 19.sp,
             )
             if (found.isNotEmpty()) {

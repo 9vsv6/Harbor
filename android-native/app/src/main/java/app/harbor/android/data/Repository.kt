@@ -24,15 +24,17 @@ import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.SetSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 private val Context.store by preferencesDataStore(name = "harbor")
@@ -1598,19 +1600,25 @@ class Repository(private val context: Context) {
         }.toString()
     }
 
+    private val backupImportLock = kotlinx.coroutines.sync.Mutex()
+
     /**
      * Restores a backup: this app's own (replacing everything), or one exported from Harbor
      * or Harbor on the desktop (merged in). Returns what was brought over, for the toast.
      */
-    suspend fun importBackup(json: String): String {
-        val root = Net.json.parseToJsonElement(json) as? JsonObject ?: error("That file isn't a backup")
+    suspend fun importBackup(json: String): String = backupImportLock.withLock {
+        val root = withContext(Net.parseDispatcher) {
+            require(json.length <= MAX_BACKUP_BYTES) { "That backup is too large" }
+            requireJsonLimits(json)
+            Net.json.parseToJsonElement(json) as? JsonObject ?: error("That file isn't a backup")
+        }
         val format = (root["format"] as? kotlinx.serialization.json.JsonPrimitive)?.content
-        if (format == "harbor-backup") return importHarbor(root)
+        if (format == "harbor-backup") return@withLock importHarbor(root)
         // This app's own backups, and Lart's (the name it shipped under before), carry the same data.
         val app = (root["app"] as? kotlinx.serialization.json.JsonPrimitive)?.content
         if (app != "harbor-android" && app != "lart-native") error("That file isn't a Harbor backup")
         importNative(root)
-        return "Backup restored"
+        "Backup restored"
     }
 
     /**
@@ -1623,24 +1631,37 @@ class Repository(private val context: Context) {
 
     private suspend fun importNative(root: JsonObject) {
         val entries = root["prefs"] as? JsonObject ?: error("The backup is empty")
+        // Validate types and nested JSON before replacing any current preferences.
+        val values = entries.mapNotNull { (name, element) ->
+            val obj = element as? JsonObject ?: return@mapNotNull null
+            val value = obj["v"] as? JsonPrimitive ?: return@mapNotNull null
+            val type = (obj["t"] as? JsonPrimitive)?.content
+            if (type == null || type != nativeBackupPreferenceType(name)) return@mapNotNull null
+            val first = value.content.firstOrNull { !it.isWhitespace() }
+            if (type == "s" && (first == '{' || first == '[')) {
+                requireJsonLimits(value.content)
+            }
+            name to if (type == "b") (value.content == "true") else value.content
+        }
         // Profile pictures first, so the profiles that point at them find them.
         (root["avatars"] as? JsonObject)?.let { pictures ->
             val dir = java.io.File(context.filesDir, "avatars").apply { mkdirs() }
             for ((name, data) in pictures) {
-                if (!Regex("^[A-Za-z0-9._-]{1,80}$").matches(name)) continue
-                val bytes = runCatching { android.util.Base64.decode((data as kotlinx.serialization.json.JsonPrimitive).content, android.util.Base64.NO_WRAP) }.getOrNull() ?: continue
+                if (!isBackupAvatarName(name)) continue
+                val encoded = (data as? JsonPrimitive)?.contentOrNull ?: continue
+                if (encoded.length > MAX_ENCODED_AVATAR) continue
+                val bytes = runCatching { android.util.Base64.decode(encoded, android.util.Base64.NO_WRAP) }.getOrNull() ?: continue
+                if (bytes.size > MAX_AVATAR_BYTES) continue
                 runCatching { java.io.File(dir, name).writeBytes(bytes) }
             }
         }
         pendingProfileWrites.clear()
         context.store.edit { prefs ->
             prefs.clear()
-            for ((name, element) in entries) {
-                val obj = element as? JsonObject ?: continue
-                val value = (obj["v"] as? kotlinx.serialization.json.JsonPrimitive) ?: continue
-                when ((obj["t"] as? kotlinx.serialization.json.JsonPrimitive)?.content) {
-                    "s" -> prefs[stringPreferencesKey(name)] = value.content
-                    "b" -> prefs[booleanPreferencesKey(name)] = value.content == "true"
+            for ((name, value) in values) {
+                when (value) {
+                    is String -> prefs[stringPreferencesKey(name)] = value
+                    is Boolean -> prefs[booleanPreferencesKey(name)] = value
                 }
             }
         }
@@ -1655,7 +1676,7 @@ class Repository(private val context: Context) {
             context.store.edit { it[KEY_SETUP_STEP] = setup }
             _setupStep.value = setup
             val authKey = prefs[KEY_AUTH]
-            if (authKey != null) _account.value = Account(authKey, prefs[KEY_EMAIL] ?: "")
+            _account.value = authKey?.let { Account(it, prefs[KEY_EMAIL] ?: "") }
             val saved = prefs[KEY_DEBRID_KEYS]?.let { runCatching { Net.json.decodeFromString(stringMap, it) }.getOrNull() }.orEmpty()
                 .mapNotNull { (name, key) -> DebridService.entries.firstOrNull { it.name == name }?.let { it to key } }.toMap()
             // Older builds kept one key on its own.

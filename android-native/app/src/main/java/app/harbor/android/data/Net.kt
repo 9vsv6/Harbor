@@ -55,6 +55,8 @@ object Net {
         .dispatcher(Dispatcher().apply { maxRequests = 64; maxRequestsPerHost = 16 })
         .build()
 
+    val httpsClient by lazy { client.newBuilder().followSslRedirects(false).build() }
+
     /**
      * Runs the call and reads its response with `read`, off the main thread. Cancelling the
      * coroutine (a timeout, leaving the screen) aborts the request at once; a blocking
@@ -74,11 +76,13 @@ object Net {
         })
     }
 
-    suspend fun get(url: String, client: OkHttpClient = this.client): String {
+    suspend fun get(url: String, client: OkHttpClient = this.client, maxBytes: Long? = null): String {
         val request = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
         return client.newCall(request).await { response ->
-            if (!response.isSuccessful) throw IOException("HTTP ${response.code} for $url")
-            response.body?.string() ?: ""
+            if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
+            val body = response.body ?: return@await ""
+            if (maxBytes == null) body.string()
+            else body.byteStream().readBoundedText(maxBytes, "Response is too large")
         }
     }
 
@@ -103,7 +107,7 @@ object Net {
             .post(body.toRequestBody("application/json".toMediaType()))
             .build()
         return client.newCall(request).await { response ->
-            val text = response.body?.string() ?: throw IOException("Empty response from $url")
+            val text = response.body?.string() ?: throw IOException("Empty response")
             // Stremio answers its own errors as 200 with {error}; a 5xx is the server failing.
             if (response.code >= 500) throw HttpError(response.code, text)
             text

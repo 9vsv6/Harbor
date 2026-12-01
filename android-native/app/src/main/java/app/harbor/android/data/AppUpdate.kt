@@ -5,6 +5,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
+import android.content.pm.Signature
 import android.os.Build
 import android.provider.Settings
 import android.util.Log
@@ -22,6 +24,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import okhttp3.Request
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.File
 
 /**
@@ -30,6 +33,7 @@ import java.io.File
  */
 object AppUpdate {
     private const val TAG = "HarborUpdate"
+    private const val MAX_APK_BYTES = 256L * 1024 * 1024
     private const val RELEASES = "https://api.github.com/repos/9vsv6/Harbor/releases?per_page=30"
 
     data class Release(val version: String, val notes: String, val apkUrl: String, val sizeBytes: Long, val page: String)
@@ -78,7 +82,7 @@ object AppUpdate {
         status = runCatching { find(context) }.fold(
             onSuccess = { it?.let(Status::Available) ?: Status.UpToDate },
             onFailure = {
-                Log.w(TAG, "Update check failed", it)
+                Log.w(TAG, "Update check failed (${it.javaClass.simpleName})")
                 if (manual) Status.Failed("Couldn't reach GitHub. Try again later.") else Status.Idle
             },
         )
@@ -86,7 +90,7 @@ object AppUpdate {
 
     private suspend fun find(context: Context): Release? {
         val installed = installedVersion(context)
-        val list = Net.json.parseToJsonElement(Net.get(RELEASES)) as? JsonArray ?: return null
+        val list = Net.json.parseToJsonElement(Net.get(RELEASES, Net.httpsClient, maxBytes = 4 * 1024 * 1024L)) as? JsonArray ?: return null
         val suffix = abiSuffix(context)
         for (element in list) {
             val release = element as? JsonObject ?: continue
@@ -100,10 +104,13 @@ object AppUpdate {
             val asset = (release["assets"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.firstOrNull {
                 it["name"]?.jsonPrimitive?.contentOrNull == "Harbor_${version}_android$suffix.apk"
             } ?: return null // No APK for this device in that release.
+            val name = "Harbor_${version}_android$suffix.apk"
+            val apkUrl = asset["browser_download_url"]?.jsonPrimitive?.contentOrNull ?: return null
+            if (!isHarborReleaseAsset(apkUrl, tag, name)) return null
             return Release(
                 version = version,
                 notes = str("body").orEmpty().trim(),
-                apkUrl = asset["browser_download_url"]?.jsonPrimitive?.contentOrNull ?: return null,
+                apkUrl = apkUrl,
                 sizeBytes = asset["size"]?.jsonPrimitive?.longOrNull ?: 0L,
                 page = str("html_url") ?: "https://github.com/9vsv6/Harbor/releases",
             )
@@ -137,59 +144,86 @@ object AppUpdate {
         scope.launch {
             runCatching {
                 val file = download(app, release)
-                verify(app, file, release)
-                install(app, file)
-                status = Status.Available(release)
+                try {
+                    withContext(Dispatchers.IO) { verify(app, file, release) }
+                    install(app, file)
+                    status = Status.Available(release)
+                } finally {
+                    file.delete()
+                }
             }.onFailure {
-                Log.w(TAG, "Update failed", it)
+                Log.w(TAG, "Update failed (${it.javaClass.simpleName})")
                 status = Status.Failed(it.message?.takeIf { m -> m.startsWith("This download") } ?: "The update didn't download. Try again.")
             }
         }
     }
 
-    /** Only a newer Harbor goes to the installer, whatever the link pointed at. */
     @Suppress("DEPRECATION")
     private fun verify(context: Context, apk: File, release: Release) {
-        val info = context.packageManager.getPackageArchiveInfo(apk.path, 0)
-        val installed = context.packageManager.getPackageInfo(context.packageName, 0)
-        val newer = info != null && info.packageName == context.packageName &&
-            (if (Build.VERSION.SDK_INT >= 28) info.longVersionCode > installed.longVersionCode else info.versionCode > installed.versionCode)
-        if (!newer) {
-            apk.delete()
-            throw java.io.IOException("This download isn't a newer Harbor (${release.version}).")
-        }
+        val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
+        val info = context.packageManager.getPackageArchiveInfo(apk.path, flags)
+        val installed = context.packageManager.getPackageInfo(context.packageName, flags)
+        if (info == null || info.packageName != context.packageName ||
+            (if (Build.VERSION.SDK_INT >= 28) info.longVersionCode <= installed.longVersionCode else info.versionCode <= installed.versionCode)
+        ) throw java.io.IOException("This download isn't a newer Harbor (${release.version}).")
+
+        fun sameSet(a: Array<Signature>?, b: Array<Signature>?) = !a.isNullOrEmpty() && a.toSet() == b?.toSet()
+        val matchingSigner = if (Build.VERSION.SDK_INT >= 28) {
+            val expected = installed.signingInfo
+            val candidate = info.signingInfo
+            if (expected == null || candidate == null) false
+            else if (expected.hasMultipleSigners() || candidate.hasMultipleSigners()) {
+                sameSet(expected.apkContentsSigners, candidate.apkContentsSigners)
+            } else {
+                val signer = expected.apkContentsSigners?.singleOrNull()
+                signer != null && candidate.signingCertificateHistory?.contains(signer) == true
+            }
+        } else sameSet(installed.signatures, info.signatures)
+
+        if (!matchingSigner) throw java.io.IOException("This download isn't signed like the installed Harbor app.")
     }
 
     private suspend fun download(context: Context, release: Release): File = withContext(Dispatchers.IO) {
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() }
-        val target = File(dir, "Harbor_${release.version}.apk")
+        val target = File(dir, "harbor-update.apk")
+        val name = "Harbor_${release.version}_android${abiSuffix(context)}.apk"
+        check(isHarborReleaseAsset(release.apkUrl, "android-v${release.version}", name))
         val request = Request.Builder().url(release.apkUrl).header("User-Agent", Net.USER_AGENT).build()
-        Net.client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw java.io.IOException("HTTP ${response.code}")
-            val body = response.body ?: throw java.io.IOException("Empty download")
-            val total = body.contentLength().takeIf { it > 0 } ?: release.sizeBytes
-            body.byteStream().use { input ->
-                target.outputStream().use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    var done = 0L
-                    var shown = 0f
-                    while (true) {
-                        ensureActive()
-                        val read = input.read(buffer)
-                        if (read < 0) break
-                        output.write(buffer, 0, read)
-                        done += read
-                        val fraction = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f
-                        if (fraction - shown >= 0.01f) {
-                            shown = fraction
-                            status = Status.Downloading(release, fraction)
+        var complete = false
+        try {
+            Net.httpsClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) throw java.io.IOException("HTTP ${response.code}")
+                val body = response.body ?: throw java.io.IOException("Empty download")
+                val total = release.sizeBytes.takeIf { it > 0 } ?: body.contentLength()
+                check(total <= MAX_APK_BYTES) { "This download is too large." }
+                body.byteStream().use { input ->
+                    target.outputStream().use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        var done = 0L
+                        var shown = 0f
+                        while (true) {
+                            ensureActive()
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            done += read
+                            check(done <= MAX_APK_BYTES && (total <= 0 || done <= total)) { "This download is larger than expected." }
+                            output.write(buffer, 0, read)
+                            val fraction = if (total > 0) done.toFloat() / total else 0f
+                            if (fraction - shown >= 0.01f) {
+                                shown = fraction
+                                status = Status.Downloading(release, fraction)
+                            }
                         }
+                        check(done > 0 && (total <= 0 || done == total)) { "This download is incomplete." }
                     }
                 }
             }
+            complete = true
+            target
+        } finally {
+            if (!complete) target.delete()
         }
-        target
     }
 
     /** Streams the APK into a PackageInstaller session; Android then asks you to confirm. */
@@ -237,4 +271,11 @@ object AppUpdate {
             }
         }
     }
+}
+
+internal fun isHarborReleaseAsset(value: String, tag: String, asset: String): Boolean {
+    val url = value.toHttpUrlOrNull() ?: return false
+    return url.isHttps && url.host == "github.com" && url.port == 443 && url.username.isEmpty() && url.password.isEmpty() &&
+        url.query == null && url.fragment == null &&
+        url.pathSegments == listOf("9vsv6", "Harbor", "releases", "download", tag, asset)
 }
