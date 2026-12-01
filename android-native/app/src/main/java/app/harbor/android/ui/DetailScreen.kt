@@ -714,9 +714,17 @@ private fun DetailBody(
             if (meta.type == "movie" || meta.type == "series") item(key = "harbor-reviews") {
                 HarborReviewsSection(repository, meta, imdbId, side)
             }
-            if (HarborDisplay.settings.showTraktComments && comments.isNotEmpty()) {
+            val canRateOnTrakt = !tv && anime == null && !app.harbor.android.data.AnimeDetect.isAnime(meta) &&
+                (imdbId != null || (details?.tmdbId ?: 0) > 0 || meta.id.startsWith("tmdb:")) && trackers.trakt?.accessToken != null
+            if (HarborDisplay.settings.showTraktComments && (comments.isNotEmpty() || canRateOnTrakt)) {
                 item(key = "trakt") {
-                    TraktCommentsSection(comments, "https://trakt.tv/${if (meta.type == "movie") "movies" else "shows"}/$imdbId", side)
+                    val rating: (@Composable () -> Unit)? = if (canRateOnTrakt) {
+                        { TraktPersonalRating(repository, meta, imdbId, details?.tmdbId) }
+                    } else null
+                    val kind = if (meta.type == "movie") "movies" else "shows"
+                    val link = if (imdbId != null) "https://trakt.tv/$kind/$imdbId"
+                        else "https://trakt.tv/search/tmdb/${details?.tmdbId?.takeIf { it > 0 } ?: meta.id.substringAfterLast(':')}?id_type=${if (kind == "movies") "movie" else "show"}"
+                    TraktCommentsSection(comments, link, side, rating)
                 }
             }
             if (letterboxdSession != null && imdbId != null && meta.type == "movie") {

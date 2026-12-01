@@ -176,7 +176,10 @@ internal fun LibrarySplitButton(repository: Repository, meta: Meta, listed: Bool
 
 /** The same status controls occupy either the row or its overflow; no second tracker state store. */
 @Composable
-internal fun HeroTrackerControls(repository: Repository, meta: Meta, version: Int, asMenu: Boolean, onUpdated: () -> Unit) {
+internal fun HeroTrackerControls(
+    repository: Repository, meta: Meta, version: Int, asMenu: Boolean, allowRatings: Boolean = false, onUpdated: () -> Unit,
+) {
+    val settings by repository.settings.collectAsState()
     val trackers by repository.trackers.collectAsState()
     val watchedVersion by repository.trackerStatusVersion.collectAsState()
     var resumeVersion by remember { mutableIntStateOf(0) }
@@ -201,11 +204,17 @@ internal fun HeroTrackerControls(repository: Repository, meta: Meta, version: In
         if (meta.type == "anime" || AnimeDetect.isAnime(meta)) {
             trackers.anilist?.takeIf { it.accessToken != null }?.let { auth ->
                 HeroTrackerControl("AniList", asMenu, listOf(meta.id, auth, profile, version), refresh, HeroTrackerActions.anilistStatuses,
-                    load = { val id = HeroTrackerActions.anilistId(meta.id) ?: error("AniList identity unavailable."); id to HeroTrackerActions.anilistState(auth, id) },
+                    load = { val id = HeroTrackerActions.anilistId(meta.id) ?: error("AniList identity unavailable."); id to HeroTrackerActions.anilistState(auth, id, withOptions = allowRatings) },
                     write = { id, state, status ->
                         if (status == null) HeroTrackerActions.removeAnilist(auth, state.entryId ?: error("AniList did not confirm removal."), ::guard)
                         else { guard(); check(AniListLibrary.save(auth, id, status = status)) }
-                    }, onUpdated = onUpdated)
+                    },
+                    rate = if (allowRatings) ({ id, score -> guard(); TrackerRatings.writeAniList(auth, id, score) }) else null,
+                    updateOptions = if (allowRatings) ({ id, privacy, lists ->
+                        guard()
+                        HeroTrackerActions.setAnilistOptions(auth, id, privacy, lists)
+                    }) else null,
+                    onUpdated = onUpdated)
             }
             trackers.mal?.takeIf { it.accessToken != null }?.let { auth ->
                 HeroTrackerControl("MyAnimeList", asMenu, listOf(meta.id, auth, profile, version), refresh, MalLibrary.statuses,
@@ -213,7 +222,14 @@ internal fun HeroTrackerControls(repository: Repository, meta: Meta, version: In
                     write = { id, _, status ->
                         if (status == null) repository.withMal { HeroTrackerActions.removeMal(it, id, ::guard) }
                         else { guard(); repository.withMal { MalLibrary.save(it, id, status = status) } }
-                    }, onUpdated = onUpdated)
+                    },
+                    rate = if (allowRatings) ({ id, score ->
+                        repository.withMal { currentAuth ->
+                            check(repository.activeProfile.value == profile && repository.trackers.value.mal?.accessToken == currentAuth.accessToken)
+                            TrackerRatings.writeMal(currentAuth, id, score)
+                        }
+                    }) else null,
+                    onUpdated = onUpdated)
             }
         }
         trackers.simkl?.takeIf { it.accessToken != null }?.let { auth ->
@@ -223,7 +239,17 @@ internal fun HeroTrackerControls(repository: Repository, meta: Meta, version: In
                 write = { _, state, status ->
                     if (status == null) check(!state.watched) { "Unchanged: Simkl removal also deletes watched history. Manage this title in Simkl." }
                     repository.withSimkl { HeroTrackerActions.setSimkl(it, meta, status, ::guard) }
-                }, onUpdated = onUpdated)
+                },
+                readRating = if (allowRatings && settings.simklEnableUserRatings) ({
+                    val ids = HeroTrackerActions.simklIds(meta) ?: error("Simkl identity unavailable.")
+                    repository.withSimkl { TrackerRatings.readSimkl(it, if (meta.type == "movie") "movies" else "shows", ids) }
+                }) else null,
+                rate = if (allowRatings && settings.simklEnableUserRatings) ({ _, score ->
+                    val ids = HeroTrackerActions.simklIds(meta) ?: error("Simkl identity unavailable.")
+                    guard()
+                    repository.withSimkl { TrackerRatings.writeSimkl(it, if (meta.type == "movie") "movies" else "shows", ids, score) }
+                }) else null,
+                onUpdated = onUpdated)
         }
         pmdb?.let { session ->
             var target by remember(meta.id, session) { mutableStateOf<PmdbTarget?>(null) }
@@ -268,13 +294,18 @@ private fun HeroTrackerControl(
     provider: String, asMenu: Boolean, keys: List<Any?>, refresh: Pair<Int, Int>, statuses: List<Pair<String, String>>,
     load: suspend () -> Pair<Int, HeroTrackerState>,
     label: ((HeroTrackerState) -> String)? = null,
-    write: suspend (Int, HeroTrackerState, String?) -> Unit, onUpdated: () -> Unit,
+    write: suspend (Int, HeroTrackerState, String?) -> Unit,
+    readRating: (suspend () -> Double?)? = null,
+    rate: (suspend (Int, Int?) -> Unit)? = null,
+    updateOptions: (suspend (Int, Boolean?, List<String>?) -> Unit)? = null,
+    onUpdated: () -> Unit,
 ) {
     var state by remember(keys) { mutableStateOf<Pair<Int, HeroTrackerState>?>(null) }
     var loadedRefresh by remember(keys) { mutableStateOf<Pair<Int, Int>?>(null) }
     var error by remember(keys) { mutableStateOf<String?>(null) }
     var open by remember(keys) { mutableStateOf(false) }
     var busy by remember(keys) { mutableStateOf(false) }
+    var ratingBusy by remember(keys) { mutableStateOf(false) }
     val coroutine = rememberCoroutineScope()
     val context = LocalContext.current
     LaunchedEffect(keys, refresh) {
@@ -285,17 +316,27 @@ private fun HeroTrackerControl(
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { error = "The action could not be completed." }
     }
-    fun run(status: String?) {
+    fun run(action: suspend (Int, HeroTrackerState) -> Unit) {
         val current = state ?: return
-        if (busy || loadedRefresh != refresh) return
+        if (busy || ratingBusy || loadedRefresh != refresh) return
         busy = true
         coroutine.launch {
-            try { write(current.first, current.second, status); open = false; onUpdated() }
+            try { action(current.first, current.second) }
             catch (e: CancellationException) { throw e }
             catch (_: Exception) { Toast.makeText(context, I18n.tr("The action could not be completed."), Toast.LENGTH_LONG).show() }
             finally { busy = false }
         }
     }
+    fun setStatus(status: String?) = run { id, current ->
+        write(id, current, status)
+        open = false
+        onUpdated()
+    }
+    fun setOptions(privacy: Boolean? = null, lists: List<String>? = null) = run { id, current ->
+        updateOptions?.invoke(id, privacy, lists)
+        state = id to current.copy(isPrivate = privacy ?: current.isPrivate, lists = lists ?: current.lists)
+    }
+    val editable = !busy && !ratingBusy && loadedRefresh == refresh
     val current = state?.second
     if (current == null) {
         if (asMenu && error != null) Text("$provider: ${I18n.tr(error!!)}", color = HeroActionDanger, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
@@ -312,12 +353,40 @@ private fun HeroTrackerControl(
     val title = label?.invoke(current) ?: if (statusLabel == null) I18n.tr(if (provider == "MyAnimeList") "Add to MAL" else "Add to $provider")
         else if (asMenu) "$provider · $statusLabel" else statusLabel
     val menu: @Composable () -> Unit = {
-        statuses.forEach { (status, name) -> HeroMenuItem(name, current.status == status, enabled = !busy) { run(status) } }
-        HeroMenuItem("Remove from list", danger = true, enabled = !busy) { run(null) }
+        statuses.forEach { (status, name) -> HeroMenuItem(name, current.status == status, enabled = editable) { setStatus(status) } }
+        if (updateOptions != null) {
+            HorizontalDivider(Modifier.padding(vertical = 4.dp), color = HarborColors.EdgeSoft)
+            HeroMenuItem("Private", active = current.isPrivate, enabled = editable) { setOptions(privacy = !current.isPrivate) }
+            if (current.availableLists.isNotEmpty()) {
+                Text("Custom lists", color = HarborColors.InkSubtle, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 12.dp))
+                current.availableLists.forEach { name ->
+                    val included = name in current.lists
+                    HeroMenuItem(name, active = included, enabled = editable) {
+                        setOptions(lists = if (included) current.lists - name else current.lists + name)
+                    }
+                }
+            }
+        }
+        if (rate != null) {
+            val id = state?.first
+            if (id != null) {
+                HorizontalDivider(Modifier.padding(vertical = 4.dp), color = HarborColors.EdgeSoft)
+                Column(Modifier.padding(horizontal = 12.dp)) {
+                    Text("YOUR RATING", color = HarborColors.InkSubtle, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                    TrackerRatingPicker(
+                        keys + refresh, if (provider == "Simkl") "Rate on SIMKL" else "Rate on $provider",
+                        read = { readRating?.invoke() }, write = { rate(id, it) },
+                        initialScore = current.rating, ready = readRating == null,
+                        enabled = !busy && loadedRefresh == refresh, onBusyChange = { ratingBusy = it },
+                    )
+                }
+            }
+        }
+        HeroMenuItem("Remove from list", danger = true, enabled = editable) { setStatus(null) }
     }
     fun activate() {
-        if (statuses.isEmpty()) run(null)
-        else if (current.status == null) run(if (provider == "Simkl") "plantowatch" else if (provider == "AniList") "PLANNING" else "plan_to_watch")
+        if (statuses.isEmpty()) setStatus(null)
+        else if (current.status == null) setStatus(if (provider == "Simkl") "plantowatch" else if (provider == "AniList") "PLANNING" else "plan_to_watch")
         else open = !open
     }
     if (asMenu) {

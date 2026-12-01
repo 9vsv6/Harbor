@@ -274,7 +274,9 @@ data class AppSettings(
     val simklScrobble: Boolean = true,
     /** Simkl's community score on title pages. */
     val showSimklBadge: Boolean = true,
+    val simklEnableUserRatings: Boolean = true,
     val simklHomeRails: Boolean = false,
+    val simklUpNextRail: Boolean = false,
     val simklTrendingRail: Boolean = false,
     val simklMoviesPlan: Boolean = true,
     val simklShowsWatching: Boolean = true,

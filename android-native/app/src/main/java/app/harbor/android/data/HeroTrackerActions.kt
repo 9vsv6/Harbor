@@ -3,6 +3,7 @@ package app.harbor.android.data
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -15,7 +16,15 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
 internal data class HeroActionOutcome(val provider: String, val reason: String? = null)
-internal data class HeroTrackerState(val status: String? = null, val entryId: Int? = null, val watched: Boolean = false)
+internal data class HeroTrackerState(
+    val status: String? = null,
+    val entryId: Int? = null,
+    val watched: Boolean = false,
+    val rating: Double? = null,
+    val isPrivate: Boolean = false,
+    val lists: List<String> = emptyList(),
+    val availableLists: List<String> = emptyList(),
+)
 
 /** Only a planning entry without history may be removed: Simkl's removal also erases history. */
 internal fun simklLibraryIssue(state: HeroTrackerState, adding: Boolean): String? = when {
@@ -51,15 +60,19 @@ internal object HeroTrackerActions {
     private suspend fun post(provider: String, auth: TrackerAuth, path: String, body: JsonObject): JsonObject =
         Net.parseObject(send(provider, request(provider, auth, path).post(body.toString().toRequestBody(jsonType)).build()))
 
-    private suspend fun simklIds(meta: Meta): JsonObject? =
+    internal suspend fun simklIds(meta: Meta): JsonObject? =
         if (meta.id.substringBefore(':') in setOf("kitsu", "anilist", "anidb")) Mal.malId(meta.id)?.let { buildJsonObject { put("mal", it) } }
-        else ids(meta.id)
+        else ids(meta.id.substringBefore(':').takeIf { it.startsWith("tt") } ?: meta.id)
 
     internal fun simklState(data: JsonObject, target: JsonObject, bucket: String): HeroTrackerState {
         require(data.isEmpty() || listOf("movies", "shows", "anime").any { data[it] is JsonArray }) { "Simkl list could not be read." }
         require(data[bucket] == null || data[bucket] is JsonArray) { "Simkl list could not be read." }
         val entries = (data[bucket] as? JsonArray).orEmpty().map { it.jsonObject }.filter { entry ->
-            val node = (entry[if (bucket == "movies") "movie" else if (bucket == "anime") "anime" else "show"] as? JsonObject)
+            val node = when (bucket) {
+                "movies" -> entry["movie"]
+                "anime" -> entry["anime"] ?: entry["show"] ?: entry["movie"]
+                else -> entry["show"]
+            }.objectOrNull
             val entryIds = node?.get("ids") as? JsonObject
             target.any { (key, value) -> entryIds?.get(key)?.jsonPrimitive?.content == value.jsonPrimitive.content }
         }
@@ -128,7 +141,7 @@ internal object HeroTrackerActions {
 
     suspend fun anilistId(id: String): Int? = if (id.startsWith("anilist:")) ids(id)?.get("anilist")?.jsonPrimitive?.intOrNull else AnimeInfo.ids(id)?.anilist
 
-    private suspend fun anilist(auth: TrackerAuth, query: String, variables: JsonObject): JsonObject {
+    internal suspend fun anilist(auth: TrackerAuth, query: String, variables: JsonObject): JsonObject {
         val body = buildJsonObject { put("query", query); put("variables", variables) }
         val response = Net.parseObject(Net.call(Request.Builder().url("https://graphql.anilist.co")
             .header("Authorization", "Bearer ${auth.accessToken}").post(body.toString().toRequestBody(jsonType)).build()))
@@ -136,11 +149,44 @@ internal object HeroTrackerActions {
         return response["data"] as? JsonObject ?: error("The action could not be completed.")
     }
 
-    suspend fun anilistState(auth: TrackerAuth, mediaId: Int): HeroTrackerState {
-        val data = anilist(auth, "query(\$id:Int){Media(id:\$id){mediaListEntry{id status}}}", buildJsonObject { put("id", mediaId) })
+    suspend fun anilistState(auth: TrackerAuth, mediaId: Int, withOptions: Boolean = false): HeroTrackerState {
+        val fields = if (withOptions) "score(format:POINT_100) private customLists" else ""
+        val viewer = if (withOptions) "Viewer{mediaListOptions{animeList{customLists}}}" else ""
+        val data = anilist(auth, "query(\$id:Int){Media(id:\$id,type:ANIME){mediaListEntry{id status $fields}}$viewer}", buildJsonObject { put("id", mediaId) })
         val media = data["Media"] as? JsonObject ?: error("AniList identity unavailable.")
         val entry = media["mediaListEntry"] as? JsonObject ?: return HeroTrackerState()
-        return HeroTrackerState(entry.string("status") ?: error("The action could not be completed."), entry["id"]?.jsonPrimitive?.intOrNull)
+        val options = data["Viewer"].objectOrNull?.get("mediaListOptions").objectOrNull?.get("animeList").objectOrNull
+        return HeroTrackerState(
+            status = entry.string("status") ?: error("The action could not be completed."),
+            entryId = entry["id"]?.jsonPrimitive?.intOrNull,
+            rating = TrackerRatings.aniListScore(entry),
+            isPrivate = entry["private"]?.jsonPrimitive?.booleanOrNull == true,
+            lists = aniListListNames(entry["customLists"]),
+            availableLists = aniListListNames(options?.get("customLists")),
+        )
+    }
+
+    internal fun aniListListNames(value: kotlinx.serialization.json.JsonElement?): List<String> {
+        val data = if (value is JsonPrimitive && value.isString) {
+            runCatching { Net.json.parseToJsonElement(value.content) }.getOrNull()
+        } else value
+        return (data as? JsonArray).orEmpty().mapNotNull {
+            (it as? JsonPrimitive)?.takeIf { name -> name.isString && name.content.isNotBlank() }?.content
+        }
+    }
+
+    suspend fun setAnilistOptions(auth: TrackerAuth, mediaId: Int, isPrivate: Boolean?, lists: List<String>?) {
+        val vars = buildJsonObject {
+            put("id", mediaId)
+            isPrivate?.let { put("private", it) }
+            lists?.let { put("lists", JsonArray(it.map(::JsonPrimitive))) }
+        }
+        val data = anilist(
+            auth,
+            "mutation(\$id:Int!,\$private:Boolean,\$lists:[String]){SaveMediaListEntry(mediaId:\$id,private:\$private,customLists:\$lists){id}}",
+            vars,
+        )
+        check(data["SaveMediaListEntry"].objectOrNull?.get("id")?.jsonPrimitive?.intOrNull != null)
     }
 
     suspend fun removeAnilist(auth: TrackerAuth, entryId: Int, guard: () -> Unit) {
@@ -153,7 +199,7 @@ internal object HeroTrackerActions {
         val response = Net.parseObject(Net.call(Request.Builder().url("https://api.myanimelist.net/v2/anime/$mediaId?fields=my_list_status")
             .header("Authorization", "Bearer ${auth.accessToken}").build()))
         val entry = response["my_list_status"] as? JsonObject ?: return HeroTrackerState()
-        return HeroTrackerState(entry.string("status") ?: error("The action could not be completed."))
+        return HeroTrackerState(entry.string("status") ?: error("The action could not be completed."), rating = TrackerRatings.malScore(entry))
     }
 
     suspend fun removeMal(auth: TrackerAuth, mediaId: Int, guard: () -> Unit) {
@@ -168,13 +214,14 @@ internal object HeroTrackerActions {
     suspend fun membership(repository: Repository, meta: Meta, adding: Boolean, scope: String): List<HeroActionOutcome> {
         val profile = repository.profileKey("heroAction")
         val trackers = repository.trackers.value
+        var expectedTrackers = trackers
         val pmdb = repository.accounts.pmdb.value
         val listId = repository.accounts.pmdbListId.value
         val nuvio = repository.accounts.nuvioActive
         val nuvioAccount = repository.accounts.nuvio.value
         val nuvioSlot = repository.accounts.nuvioSlot.value
-        fun guard() {
-            check(repository.profileKey("heroAction") == profile && repository.trackers.value == trackers &&
+        fun guard(expected: TrackerSettings = expectedTrackers) {
+            check(repository.profileKey("heroAction") == profile && repository.trackers.value == expected &&
                 repository.accounts.pmdb.value == pmdb && repository.accounts.pmdbListId.value == listId &&
                 repository.accounts.nuvioActive == nuvio && repository.accounts.nuvio.value == nuvioAccount && repository.accounts.nuvioSlot.value == nuvioSlot
             ) { "The active profile changed. Open the menu again." }
@@ -191,10 +238,18 @@ internal object HeroTrackerActions {
         if (nuvio || !changed) repository.refract.watchlist(meta.id, meta.type, meta.id.takeIf { it.startsWith("tt") }, adding)
         results += HeroActionOutcome("Harbor")
         // PC's base library action syncs these providers; 'all' adds the anime list entries too.
-        trackers.trakt?.takeIf { it.accessToken != null }?.let { run("Trakt") { repository.withTrakt { auth -> setTrakt(auth, meta, adding, ::guard) }; null } }
+        trackers.trakt?.takeIf { it.accessToken != null }?.let { run("Trakt") {
+            repository.withTrakt { auth ->
+                val refreshed = expectedTrackers.copy(trakt = auth)
+                guard(refreshed)
+                expectedTrackers = refreshed
+                setTrakt(auth, meta, adding) { guard() }
+            }
+            null
+        } }
         trackers.simkl?.takeIf { it.accessToken != null }?.let { run("Simkl") { repository.withSimkl { auth ->
             val state = simklState(auth, meta)
-            simklLibraryIssue(state, adding) ?: run { setSimkl(auth, meta, if (adding) "plantowatch" else null, ::guard); null }
+            simklLibraryIssue(state, adding) ?: run { setSimkl(auth, meta, if (adding) "plantowatch" else null) { guard() }; null }
         }
         } }
         pmdb?.let { session -> run("PublicMetaDB") {
@@ -210,17 +265,20 @@ internal object HeroTrackerActions {
                     adding && state.status != null -> "AniList already has a status."
                     !adding && state.status == null -> "Not on AniList."
                     adding -> { guard(); check(AniListLibrary.save(auth, id, status = "PLANNING")) { "The action could not be completed." }; null }
-                    else -> { removeAnilist(auth, state.entryId ?: error("AniList did not confirm removal."), ::guard); null }
+                    else -> { removeAnilist(auth, state.entryId ?: error("AniList did not confirm removal.")) { guard() }; null }
                 }
             } }
             trackers.mal?.takeIf { it.accessToken != null }?.let { run("MyAnimeList") { repository.withMal { auth ->
+                val refreshed = expectedTrackers.copy(mal = auth)
+                guard(refreshed)
+                expectedTrackers = refreshed
                 val id = Mal.malId(meta.id) ?: return@withMal "MyAnimeList identity unavailable."
                 val state = malState(auth, id)
                 when {
                     adding && state.status != null -> "MyAnimeList already has a status."
                     !adding && state.status == null -> "Not on MyAnimeList."
                     adding -> { guard(); MalLibrary.save(auth, id, status = "plan_to_watch"); null }
-                    else -> { removeMal(auth, id, ::guard); null }
+                    else -> { removeMal(auth, id) { guard() }; null }
                 }
                 }
             } }

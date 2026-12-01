@@ -785,10 +785,17 @@ class Repository(private val context: Context) {
     fun markAnimeWatching(kitsuId: String) {
         val trackers = _trackers.value
         val settings = _settings.value
+        val profile = keyTrackers
         val anilist = trackers.anilist?.takeIf { it.accessToken != null }
-        if (settings.anilistAutoSync && anilist != null) scope.launch { runCatching { AniList.markWatching(anilist, kitsuId) } }
+        if (settings.anilistAutoSync && anilist != null) scope.launch {
+            if (profile != keyTrackers) return@launch
+            val moved = runCatching { AniList.markWatching(anilist, kitsuId) }.getOrNull() == true
+            if (moved && profile == keyTrackers) _trackerStatusVersion.update { it + 1 }
+        }
         if (settings.malAutoSync && trackers.mal?.accessToken != null) scope.launch {
-            runCatching { withMal { Mal.markWatching(it, "kitsu:$kitsuId") } }
+            if (profile != keyTrackers) return@launch
+            val moved = runCatching { withMal { Mal.markWatching(it, "kitsu:$kitsuId") } }.getOrNull() == true
+            if (moved && profile == keyTrackers) _trackerStatusVersion.update { it + 1 }
         }
     }
 
@@ -798,11 +805,15 @@ class Repository(private val context: Context) {
         val trackers = _trackers.value
         val settings = _settings.value
         // "Rewatched on AniList", as Harbor's sync toast words a counted rewatch.
-        fun emit(service: String, result: Result<TrackerSync?>) = when (result.getOrNull()) {
-            TrackerSync.Synced -> syncEvents.tryEmit("$service · Episode $episode synced")
-            TrackerSync.Rewatched -> syncEvents.tryEmit("Rewatched on $service · Episode $episode")
-            // As PC's sync indicator: a write that never reached the tracker says so.
-            null -> result.isFailure && profile == keyTrackers && syncEvents.tryEmit("$service · Episode $episode not synced")
+        fun emit(service: String, result: Result<TrackerSync?>) {
+            if (profile != keyTrackers) return
+            when (result.getOrNull()) {
+                TrackerSync.Synced -> syncEvents.tryEmit("$service · Episode $episode synced")
+                TrackerSync.Rewatched -> syncEvents.tryEmit("Rewatched on $service · Episode $episode")
+                // As PC's sync indicator: a write that never reached the tracker says so.
+                null -> if (result.isFailure) syncEvents.tryEmit("$service · Episode $episode not synced")
+            }
+            if (result.getOrNull() != null) _trackerStatusVersion.update { it + 1 }
         }
         // "Validate tracker scrobble targets": the online id map must agree with the offline database.
         suspend fun agrees(scheme: String): Boolean {
