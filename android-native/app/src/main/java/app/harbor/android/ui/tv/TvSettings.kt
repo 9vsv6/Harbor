@@ -454,6 +454,10 @@ private fun otherControls(cat: Cat, s: AppSettings, p: app.harbor.android.data.P
         Control.Options("hidePosterTitles", "Hide titles under posters", onOff(s.hidePosterTitles), OnOff),
         Control.Options("heroRotate", "Rotate the top title", onOff(s.heroAutoRotate), OnOff),
         Control.Options("hideWatched", "Hide watched in catalogs", onOff(s.hideWatched), OnOff),
+        Control.Options("cwAdvanceNext", "Continue watching · Move to the next episode", onOff(s.cwAdvanceNext), OnOff),
+        Control.Options("cwHideCaughtUp", "Continue watching · Remove shows once you're caught up", onOff(s.cwHideCaughtUp), OnOff),
+        Control.Options("cwEnd", "Continue watching · When the latest episode ends", s.cwEnd, listOf(Opt("hide", "Hide"), Opt("timer", "Timer"))),
+        Control.Options("cwPlayUnreleased", "Continue watching · Allow playing unreleased episodes", onOff(s.cwPlayUnreleased), OnOff),
         Control.Options("top10", "Top 10 row", onOff(s.showTop10), OnOff),
         Control.Options("libraryTab:watchlist", "Show tabs · Watchlist", onOff("watchlist" !in s.libraryHiddenTabs), OnOff),
         Control.Options("libraryTab:history", "Show tabs · History", onOff("history" !in s.libraryHiddenTabs), OnOff),
@@ -599,6 +603,10 @@ private fun commit(repository: Repository, id: String, value: String) {
         "cardTags" -> repository.updateSettings { it.copy(showCardBadges = value == "on") }
         "hidePosterTitles" -> repository.updateSettings { it.copy(hidePosterTitles = value == "on") }
         "hideWatched" -> repository.updateSettings { it.copy(hideWatched = value == "on") }
+        "cwAdvanceNext" -> repository.updateSettings { it.copy(cwAdvanceNext = value == "on") }
+        "cwHideCaughtUp" -> repository.updateSettings { it.copy(cwHideCaughtUp = value == "on") }
+        "cwEnd" -> repository.updateSettings { it.copy(cwEnd = value) }
+        "cwPlayUnreleased" -> repository.updateSettings { it.copy(cwPlayUnreleased = value == "on") }
         "top10" -> repository.updateSettings { it.copy(showTop10 = value == "on") }
         "navSide" -> repository.updateSettings { it.copy(tvNavSide = value) }
         "tvdbSeasonType" -> repository.updateSettings { it.copy(tvdbSeasonType = value) }

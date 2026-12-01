@@ -284,6 +284,14 @@ private fun HarborRoot(repository: Repository) {
         }
 
         override fun resume(item: CwItem) {
+            // PC: a caught-up show opens its page; an upcoming episode plays only with "Allow playing
+            // unreleased episodes" (on by default), else it says when it airs.
+            if (item.caughtUp) { open(item.meta); return }
+            val airsAt = item.airsAt
+            if (airsAt != null && airsAt > System.currentTimeMillis() && !repository.settings.value.cwPlayUnreleased) {
+                android.widget.Toast.makeText(context, app.harbor.android.ui.countdown(airsAt) ?: app.harbor.android.i18n.I18n.tr("Not out yet"), android.widget.Toast.LENGTH_SHORT).show()
+                return
+            }
             val episode = if (item.season != null && item.episode != null) " · S${item.season} · E${item.episode}" else ""
             nav.openStreams(item.meta.type, item.meta.id, item.videoId, item.meta.name + episode)
         }

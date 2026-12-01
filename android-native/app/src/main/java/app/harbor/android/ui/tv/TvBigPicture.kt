@@ -731,6 +731,7 @@ private fun CwTile(item: CwItem, focus: FocusRequester?, onFocused: () -> Unit, 
     } else null
     val left = when {
         // As on phones and PC: a countdown on an anime episode that hasn't aired yet, else "Up next".
+        item.caughtUp -> "Caught up"
         item.upNext -> item.airsAt?.let { app.harbor.android.ui.countdown(it) } ?: "Up next"
         item.source != null -> "Paused on ${item.source}"
         item.durationMs > 0 -> leftLabel(item.durationMs - item.positionMs)

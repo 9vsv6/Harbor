@@ -567,6 +567,7 @@ private fun CwCard(item: CwItem, onOpen: () -> Unit, onDismiss: () -> Unit) {
     } else null
     val remaining = when {
         // PC's countdown on an anime episode that hasn't aired yet, else "Up next".
+        item.caughtUp -> "Caught up"
         item.upNext -> item.airsAt?.let { countdown(it) } ?: "Up next"
         item.source != null -> "Paused on ${item.source}"
         item.durationMs > 0 -> remainingLabel(item.durationMs - item.positionMs)

@@ -304,6 +304,16 @@ data class AppSettings(
     val animeRoomOnly: Boolean = true,
     /** Drop titles you have watched from catalog rows. */
     val hideWatched: Boolean = false,
+
+    // ---- Continue watching, as Harbor PC (Settings > Library > Home) ----
+    /** A finished episode's card moves on to the next episode. */
+    val cwAdvanceNext: Boolean = true,
+    /** A show with every aired episode watched leaves the row (with the Timer, kept as "Caught up" when off). */
+    val cwHideCaughtUp: Boolean = true,
+    /** "When the latest episode ends": "hide" until the next one airs, or a "timer" counting down to it. */
+    val cwEnd: String = "hide",
+    /** Play an upcoming episode from its countdown card before it airs. */
+    val cwPlayUnreleased: Boolean = true,
     val libraryHiddenTabs: Set<String> = emptySet(),
     /** A check on the posters of titles you have watched. */
     val watchedBadge: Boolean = true,

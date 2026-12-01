@@ -1630,6 +1630,16 @@ private fun LibrarySection(repository: Repository, settings: AppSettings, set: (
         ToggleRow("New Episodes row", "The last two weeks of episodes from the shows you follow.", settings.newEpisodesRow) { v -> set { it.copy(newEpisodesRow = v) } }
         ToggleRow("Hide unreleased titles", null, settings.hideUnreleased) { v -> set { it.copy(hideUnreleased = v) } }
         ToggleRow("Hide watched titles in catalogs", "Films you have finished drop out of the rows.", settings.hideWatched) { v -> set { it.copy(hideWatched = v) } }
+        // Harbor PC's Continue Watching settings (library-panel/home-tab.tsx).
+        HarborHeading("Continue watching", "What happens to a show's card when you finish an episode.")
+        ToggleRow("Move to the next episode", "When you finish an episode, the Continue Watching card moves on to the next episode instead of sitting at 0 minutes left.", settings.cwAdvanceNext) { v -> set { it.copy(cwAdvanceNext = v) } }
+        ToggleRow("Remove shows once you're caught up", "On by default: once you've watched every episode that has aired, the show leaves Continue Watching and returns when a new episode drops. Turn it off to keep caught-up shows on the row.", settings.cwHideCaughtUp) { v -> set { it.copy(cwHideCaughtUp = v) } }
+        RowText("When the latest episode ends", "Hide until the next episode airs, or keep showing a countdown to when it drops.")
+        CheckList(
+            listOf(Triple("hide", "Hide", "The card comes back when the next episode is out."), Triple("timer", "Timer", "A countdown to the next episode's release.")),
+            settings.cwEnd,
+        ) { v -> set { it.copy(cwEnd = v) } }
+        ToggleRow("Allow playing unreleased episodes", "On by default: Continue Watching lets you play the next episode even when its release date is still in the future. Turn this off to block Play until it airs.", settings.cwPlayUnreleased) { v -> set { it.copy(cwPlayUnreleased = v) } }
         ToggleRow("Keep anime in the Anime room only", "Anime stays in the Anime view, out of Home, Movies and Shows.", settings.animeRoomOnly) { v -> set { it.copy(animeRoomOnly = v) } }
         HarborHeading("Continue Watching", null)
         ToggleRow("Trakt in Continue Watching", "Adds what you're watching elsewhere, from Trakt.", settings.traktInContinueWatching) { v -> set { it.copy(traktInContinueWatching = v) } }

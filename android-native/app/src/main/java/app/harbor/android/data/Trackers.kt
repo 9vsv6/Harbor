@@ -823,3 +823,37 @@ suspend fun Simkl.deletePlayback(auth: TrackerAuth, id: String) {
     try { Simkl.send(simklRequest(auth, "/sync/playback/${java.net.URLEncoder.encode(id, "UTF-8")}").delete().build()) }
     catch (e: Net.HttpError) { if (e.code != 404) throw e }
 }
+
+// ---------------- Watched episodes (Continue watching's advancer, as PC's watchedPredicate) ----------------
+
+/** A show's watched episodes on a tracker ("season:episode"), and whether the tracker has it as completed. */
+data class TrackedShow(val episodes: Set<String>, val completed: Boolean = false)
+
+private fun seasonEpisodes(seasons: JsonArray?): Set<String> = seasons.orEmpty().flatMap { s ->
+    val o = s as? JsonObject ?: return@flatMap emptyList()
+    val number = o["number"]?.jsonPrimitive?.intOrNull ?: return@flatMap emptyList()
+    (o["episodes"] as? JsonArray).orEmpty().mapNotNull { e -> (e as? JsonObject)?.get("number")?.jsonPrimitive?.intOrNull?.let { "$number:$it" } }
+}.toSet()
+
+/** Every show you've watched on Trakt, by IMDb id, with its watched episodes (/sync/watched/shows). */
+suspend fun Trakt.watchedShows(auth: TrackerAuth): Map<String, TrackedShow> =
+    (Net.json.parseToJsonElement(traktCall(traktRequest(auth, "/sync/watched/shows").build())) as? JsonArray).orEmpty().mapNotNull { e ->
+        val o = e as? JsonObject ?: return@mapNotNull null
+        val imdb = o["show"].objectOrNull?.get("ids").objectOrNull?.string("imdb")?.takeIf { it.startsWith("tt") } ?: return@mapNotNull null
+        imdb to TrackedShow(seasonEpisodes(o["seasons"] as? JsonArray))
+    }.toMap()
+
+/** Simkl's shows you're watching, have completed or put on hold, by IMDb id, with their watched episodes. */
+suspend fun Simkl.watchedShows(auth: TrackerAuth): Map<String, TrackedShow> {
+    val out = HashMap<String, TrackedShow>()
+    for (status in listOf("watching", "completed", "hold")) {
+        val json = runCatching { Net.json.parseToJsonElement(send(request(auth, "/sync/all-items/shows/$status?extended=full").build())) as? JsonObject }
+            .getOrNull() ?: continue
+        (json["shows"] as? JsonArray).orEmpty().forEach { e ->
+            val o = e as? JsonObject ?: return@forEach
+            val imdb = o["show"].objectOrNull?.get("ids").objectOrNull?.string("imdb")?.takeIf { it.startsWith("tt") } ?: return@forEach
+            out[imdb] = TrackedShow(seasonEpisodes(o["seasons"] as? JsonArray), completed = status == "completed")
+        }
+    }
+    return out
+}
