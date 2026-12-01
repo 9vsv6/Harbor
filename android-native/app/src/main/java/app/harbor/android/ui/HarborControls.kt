@@ -431,6 +431,7 @@ fun <T> PillChoice(options: List<Pair<T, String>>, selected: T, onPick: (T) -> U
  * Harbor's provider block (Subtitle sources): logo, name and line, an on/off switch, then
  * "<NAME> API KEY" with a Saved dot, a masked field with show/hide, and where to get one.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProviderKeyBlock(
     logo: String,
@@ -444,18 +445,30 @@ fun ProviderKeyBlock(
     onKey: (String?) -> Unit,
     hint: String,
     linkLabel: String,
+    /** The provider's own logo in assets/provider-logos, drawn instead of the letter badge. */
+    logoAsset: String? = null,
     onLink: () -> Unit,
 ) {
+    @Composable
+    fun Logo(size: androidx.compose.ui.unit.Dp, letterSize: androidx.compose.ui.unit.TextUnit) {
+        if (logoAsset != null) coil.compose.AsyncImage(
+            "file:///android_asset/provider-logos/$logoAsset", null, contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+            modifier = Modifier.size(size).clip(CircleShape),
+        )
+        else Box(Modifier.size(size).clip(CircleShape).background(logoColor), contentAlignment = Alignment.Center) {
+            Text(logo, color = Color.Black, fontSize = letterSize, fontWeight = FontWeight.Black)
+        }
+    }
     var text by remember(key) { mutableStateOf(key.orEmpty()) }
     var shown by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(30.dp).clip(CircleShape).background(logoColor), contentAlignment = Alignment.Center) {
-                Text(logo, color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.Black)
-            }
+            Logo(if (logoAsset != null) 24.dp else 30.dp, 15.sp)
             Column(Modifier.weight(1f).padding(start = 14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(name, color = HarborColors.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 Text(body, color = HarborColors.InkMuted, fontSize = 15.sp, lineHeight = 21.sp)
+                // As PC: a switched-on source without its key says so.
+                if (enabled && key.isNullOrBlank()) Text("Add an API key to use this source.", color = Color(0xFFE0A84A), fontSize = 13.5.sp)
             }
             androidx.compose.material3.Switch(
                 checked = enabled,
@@ -477,9 +490,7 @@ fun ProviderKeyBlock(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Box(Modifier.size(36.dp).clip(CircleShape).background(logoColor), contentAlignment = Alignment.Center) {
-                        Text(logo, color = Color.Black, fontSize = 17.sp, fontWeight = FontWeight.Black)
-                    }
+                    Logo(36.dp, 17.sp)
                     Box(Modifier.weight(1f)) {
                         if (text.isEmpty()) Text("Paste your API key", color = HarborColors.InkSubtle, fontSize = 16.sp)
                         BasicTextField(
@@ -499,7 +510,7 @@ fun ProviderKeyBlock(
                         modifier = Modifier.size(20.dp).clickable { shown = !shown },
                     )
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                FlowRow(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(hint + " ", color = HarborColors.InkSubtle, fontSize = 14.5.sp)
                     Text("$linkLabel ↗", color = HarborColors.Ink, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, modifier = Modifier.clickable(onClick = onLink))
                 }

@@ -95,6 +95,9 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import app.harbor.android.i18n.I18n
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -1331,41 +1334,71 @@ private fun SubtitlesSection(repository: Repository, settings: AppSettings, set:
     }
     // ---- Subtitle sources ----
     Part("Subtitle sources") {
-        HarborHeading("Subtitle sources", "Where Harbor looks for subtitles besides the video itself. Each one searches in your subtitle languages.")
-        ToggleRow("Subtitle addons", "OpenSubtitles v3 and any other subtitle addon you've installed.", settings.subtitleAddons) { v -> set { it.copy(subtitleAddons = v) } }
+        // Laid out as Harbor PC's Subtitle sources (sub-sources-panel.tsx): three groups, real logos,
+        // each key nested under its switch, then the shared language order.
+        HarborHeading("Subtitle sources", "Choose where Harbor searches for subtitles. Results from enabled sources appear together, with duplicates removed.")
         fun saveKey(name: String, value: String?) { scope.launch { repository.setProviderKey(name, value) } }
+        val open = LocalOpenSection.current
+        SettingsLabel("Built into Harbor", Modifier.padding(top = 8.dp))
+        ProviderKeyBlock(
+            "O", Color(0xFF7CC0F0), "OpenSubtitles", "Harbor's built-in OpenSubtitles.com search, with your own key (downloads count against its daily limit).",
+            settings.openSubtitlesEnabled, { v -> set { it.copy(openSubtitlesEnabled = v) } },
+            "OpenSubtitles API key", keys[ProviderKey.OPENSUBTITLES], { saveKey(ProviderKey.OPENSUBTITLES, it) },
+            "Create a consumer on OpenSubtitles.com to get one.", "Get a free key at opensubtitles.com", logoAsset = "opensubtitles.png",
+        ) { uri.openUri("https://www.opensubtitles.com/en/consumers") }
+        ProviderKeyBlock(
+            "W", Color(0xFFB794F4), "Wyzie", "A fast community subtitle index for extra coverage on newer or niche releases. Needs a free key.",
+            settings.wyzieEnabled, { v -> set { it.copy(wyzieEnabled = v) } },
+            "Wyzie API key", keys[ProviderKey.WYZIE], { saveKey(ProviderKey.WYZIE, it) },
+            "Wyzie answers only with a key.", "Claim a free key at wyzie.io", logoAsset = "wyzie.png",
+        ) { uri.openUri("https://store.wyzie.io/redeem") }
+
+        SettingsLabel("From your addons", Modifier.padding(top = 12.dp))
+        val addons by repository.addons.collectAsState()
+        val subAddons = addons.filter { a -> listOf("movie", "series").any { a.manifest.supports("subtitles", it) } }
+        LeadingToggle(
+            { Icon(painterResource(R.drawable.set_puzzle), null, tint = HarborColors.InkMuted, modifier = Modifier.size(20.dp)) },
+            "Subtitle addons",
+            if (subAddons.isEmpty()) "No subtitle addons installed yet." else I18n.tr("{count} installed. Their results are merged in with everything else.").replace("{count}", subAddons.size.toString()),
+            settings.subtitleAddons,
+        ) { v -> set { it.copy(subtitleAddons = v) } }
+        Row(
+            Modifier.fillMaxWidth().padding(start = 20.dp).clip(RoundedCornerShape(10.dp)).clickable { open(Section.Services) }.padding(vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(painterResource(R.drawable.set_package), null, tint = HarborColors.InkMuted, modifier = Modifier.size(20.dp))
+            RowText(
+                "Installed addons",
+                subAddons.joinToString(" · ") { it.manifest.name.trim().ifEmpty { it.transportUrl } }
+                    .ifEmpty { "None yet. This opens Streaming services, where subtitle addons are installed." },
+                Modifier.weight(1f).padding(horizontal = 14.dp),
+            )
+            Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(20.dp))
+        }
+
+        SettingsLabel("Needs an API key", Modifier.padding(top = 12.dp))
         ProviderKeyBlock(
             "S", Color(0xFFF5C518), "SUBDL", "Search SUBDL for subtitles in multiple languages. Requires an API key.",
             settings.subdlEnabled, { v -> set { it.copy(subdlEnabled = v) } },
             "SUBDL API key", keys[ProviderKey.SUBDL], { saveKey(ProviderKey.SUBDL, it) },
-            "SUBDL returns nothing until a key is saved here.", "Get a free key at subdl.com",
+            "SUBDL returns nothing until a key is saved here.", "Get a free key at subdl.com", logoAsset = "subdl.png",
         ) { uri.openUri("https://subdl.com/panel/api") }
         ProviderKeyBlock(
             "≡", Color(0xFF8BD5D0), "Subsource", "Search the Subsource community database. Requires an API key.",
             settings.subsourceEnabled, { v -> set { it.copy(subsourceEnabled = v) } },
             "Subsource API key", keys[ProviderKey.SUBSOURCE], { saveKey(ProviderKey.SUBSOURCE, it) },
-            "Subsource returns nothing until a key is saved here.", "Get your key at subsource.net",
+            "Subsource returns nothing until a key is saved here.", "Get your key at subsource.net", logoAsset = "subsource.png",
         ) { uri.openUri("https://subsource.net/api-docs") }
-        ProviderKeyBlock(
-            "W", Color(0xFFB794F4), "Wyzie", "Searches many subtitle sites at once. Needs a free key.",
-            settings.wyzieEnabled, { v -> set { it.copy(wyzieEnabled = v) } },
-            "Wyzie key", keys[ProviderKey.WYZIE], { saveKey(ProviderKey.WYZIE, it) },
-            "Wyzie answers only with a key.", "Claim a free key at wyzie.io",
-        ) { uri.openUri("https://store.wyzie.io/redeem") }
-        ProviderKeyBlock(
-            "O", Color(0xFF7CC0F0), "OpenSubtitles", "The OpenSubtitles.com API, with your own key (downloads count against its daily limit).",
-            settings.openSubtitlesEnabled, { v -> set { it.copy(openSubtitlesEnabled = v) } },
-            "OpenSubtitles API key", keys[ProviderKey.OPENSUBTITLES], { saveKey(ProviderKey.OPENSUBTITLES, it) },
-            "Create a consumer on OpenSubtitles.com to get one.", "opensubtitles.com/consumers",
-        ) { uri.openUri("https://www.opensubtitles.com/en/consumers") }
+
         HarborHeading("Preferred languages", "All subtitle sources use the same preferred language order.")
-        val order = (listOf(prefs.subLanguage) + settings.subtitleFallbacks).filter { it.isNotEmpty() }.distinct()
-        Text(
-            if (order.isEmpty()) "No subtitle language yet. Add one under Subtitle languages."
-            else order.joinToString("  ·  ") { Languages.of(it).label },
-            color = HarborColors.InkMuted,
-            fontSize = 15.5.sp,
-        )
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { open(Section.SubtitleLanguages) }.padding(vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(androidx.compose.material.icons.Icons.Outlined.Translate, null, tint = HarborColors.InkMuted, modifier = Modifier.size(20.dp))
+            RowText("Subtitle language order", "Pick which languages Harbor looks for first, and which ones it falls back to.", Modifier.weight(1f).padding(horizontal = 14.dp))
+            Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(20.dp))
+        }
     }
     // ---- Subtitle timing ----
     Part("Subtitle timing") {
@@ -2003,31 +2036,78 @@ private fun EssentialsPage(repository: Repository, settings: AppSettings, set: (
     }
     HarborHeading("Essentials", "Four things worth checking once.")
     val email = account?.email
-    Line(
-        "Stremio account",
-        if (email != null) "Signed in as ${if (reveal) email else maskEmail(email)}. Your library, add-ons and watch history sync with Stremio."
-        else "Sign in to sync your library, add-ons and watch history with Stremio.",
-        null, { open(Section.Stremio) },
-    ) {
-        if (email != null) Text(if (reveal) "Hide" else "Show", color = HarborColors.InkSubtle, fontSize = 14.sp, modifier = Modifier.clickable { reveal = !reveal }.padding(8.dp))
+    // As PC: the address hidden behind an eye, and Open beside it, rather than a whole-row link.
+    RowRule()
+    Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        RowText(
+            "Stremio account",
+            if (email != null) I18n.tr("Signed in as {email}. Your library, add-ons and watch history sync with Stremio.").replace("{email}", if (reveal) email else maskEmail(email))
+            else "Sign in to sync your library, add-ons and watch history with Stremio.",
+            Modifier.weight(1f).padding(end = 12.dp),
+        )
+        if (email != null) Box(
+            Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = I18n.tr(if (reveal) "Hide email address" else "Show email address")) { reveal = !reveal },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                if (reveal) androidx.compose.material.icons.Icons.Rounded.VisibilityOff else androidx.compose.material.icons.Icons.Rounded.Visibility,
+                I18n.tr(if (reveal) "Hide email address" else "Show email address"), tint = HarborColors.InkSubtle, modifier = Modifier.size(19.dp),
+            )
+        }
+        Box(
+            Modifier.padding(start = 6.dp).height(44.dp).clip(RoundedCornerShape(10.dp)).background(HarborColors.Raised)
+                .clickable { open(Section.Stremio) }.padding(horizontal = 18.dp),
+            contentAlignment = Alignment.Center,
+        ) { Text("Open", color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
     }
-    val metaKeys = listOf(tmdb != null, keys[ProviderKey.FANART] != null, keys[ProviderKey.TVDB] != null, omdb != null, rpdb != null)
-    Line(
-        "Metadata providers",
-        "TMDB, Fanart, TVDB, OMDb and RPDB supply posters, artwork and ratings. Adding your own free keys makes artwork load faster and more completely.",
-        "${metaKeys.count { it }} of ${metaKeys.size}", { open(Section.Metadata) },
+    val metaKeys = listOf(
+        "tmdb.png" to (tmdb != null), "fanarttv.svg" to (keys[ProviderKey.FANART] != null), "tvdb.svg" to (keys[ProviderKey.TVDB] != null),
+        "omdb.png" to (omdb != null), "rpdb.png" to (rpdb != null),
     )
+    val metaCount = I18n.tr("{n} of {total}").replace("{n}", metaKeys.count { it.second }.toString()).replace("{total}", metaKeys.size.toString())
+    // Each provider's logo, bright when its key is set and dimmed grey when not.
+    val metaLogos: @Composable () -> Unit = {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            metaKeys.forEach { (logo, on) ->
+                coil.compose.AsyncImage(
+                    "file:///android_asset/provider-logos/$logo", null, contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                    colorFilter = if (on) null else androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0f) }),
+                    alpha = if (on) 1f else 0.3f,
+                    modifier = Modifier.size(24.dp).clip(RoundedCornerShape(6.dp)),
+                )
+            }
+        }
+    }
+    val metaTitle = "Metadata providers"
+    val metaBody = "TMDB, Fanart, TVDB, OMDb and RPDB supply posters, artwork and ratings. Adding your own free keys makes artwork load faster and more completely."
+    if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600) Line(metaTitle, metaBody, metaCount, { open(Section.Metadata) }) { metaLogos() }
+    else {
+        // A phone has no room beside the text: the logos and count go on their own line under it.
+        RowRule()
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { open(Section.Metadata) }.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                RowText(metaTitle, metaBody)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    metaLogos()
+                    Text(metaCount, color = HarborColors.InkMuted, fontSize = 15.5.sp, modifier = Modifier.padding(start = 10.dp))
+                }
+            }
+            Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(20.dp))
+        }
+    }
     Line(
         "Player engine",
-        "Automatic starts with Android's own player (Media3) and uses mpv when needed.",
+        "Automatic starts with Android's own player (Media3) and uses mpv when needed. Pick one yourself if playback misbehaves.",
         app.harbor.android.player.PlayerEngineChoice.label(settings.engine), { open(Section.Engine) },
     )
     val langs = settings.streamLanguages
     Line(
         "Preferred languages",
         "Harbor puts streams, audio tracks and subtitles in these languages first. Leave it empty to accept anything.",
-        when (langs.size) { 0 -> "Any"; 1 -> langs.first(); else -> "${langs.size} languages" }, { open(Section.WhatYouSee) },
-    )
+        when (langs.size) { 0 -> "Any"; 1 -> langs.first(); else -> I18n.tr("{n} languages").replace("{n}", langs.size.toString()) }, { open(Section.WhatYouSee) },
+    ) {
+        langs.firstOrNull()?.let { Languages.byName(it)?.flag }?.takeIf { it.isNotEmpty() }?.let { Text(it, fontSize = 18.sp) }
+    }
 
     HarborHeading("When you press Play", "Pick one. You can change it any time.")
     RowRule()
@@ -2217,4 +2297,22 @@ private fun AnimeIdentityRows(settings: AppSettings, set: ((AppSettings) -> AppS
     }
     ToggleRow("Repair Continue Watching identities", "Joins cards that name the same anime through different sites, using only verified matches.", settings.animeIdentityRepairEnabled) { v -> set { it.copy(animeIdentityRepairEnabled = v) } }
     ToggleRow("Validate tracker scrobble targets", "Before AniList or MyAnimeList records an episode, checks the title against the offline database and skips it when they disagree.", settings.animeIdentityLiveScrobbleEnabled) { v -> set { it.copy(animeIdentityLiveScrobbleEnabled = v) } }
+}
+
+
+/** A switch row with something in front of it, as PC's ToggleRow with `leading`. */
+@Composable
+private fun LeadingToggle(leading: @Composable () -> Unit, title: String, body: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        leading()
+        RowText(title, body, Modifier.weight(1f).padding(horizontal = 14.dp))
+        androidx.compose.material3.Switch(
+            checked = checked,
+            onCheckedChange = onChange,
+            colors = androidx.compose.material3.SwitchDefaults.colors(
+                checkedTrackColor = HarborColors.Ink, checkedThumbColor = HarborColors.Canvas,
+                uncheckedTrackColor = HarborColors.Raised, uncheckedThumbColor = HarborColors.InkSubtle, uncheckedBorderColor = Color.Transparent,
+            ),
+        )
+    }
 }
