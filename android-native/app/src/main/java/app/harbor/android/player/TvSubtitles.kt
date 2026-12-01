@@ -410,8 +410,7 @@ private fun SyncLane(state: PlayerState, actions: PlayerActions) {
     LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = u(18f)), verticalArrangement = Arrangement.spacedBy(u(4f))) {
         item {
             Rail {
-                // Auto sync is experimental: its chip shows once it's turned on in Settings.
-                val autoSync = state.settings.autoSyncExperimental || busy
+                val autoSync = state.settings.subtitleAutoSync || busy
                 Label(if (autoSync) "Auto sync" else "Sync")
                 if (autoSync) Chip(if (busy) "Cancel sync" else "Auto sync", Icons.Rounded.Timer, requester = first) {
                     if (busy) actions.cancelAutoSync() else if (!off) actions.startAutoSync()

@@ -8,8 +8,14 @@ import kotlinx.serialization.json.JsonPrimitive
 internal fun savedSettings(value: String): AppSettings {
     val saved = Net.json.parseToJsonElement(value) as JsonObject
     val defaults = mapOf("keepSourceNextEpisode" to JsonPrimitive(false), "animePreferImdbStreams" to JsonPrimitive(false), "engine" to JsonPrimitive("mpv"))
-    return Net.json.decodeFromJsonElement(AppSettings.serializer(), JsonObject(defaults + saved))
+    return Net.json.decodeFromJsonElement(AppSettings.serializer(), JsonObject(defaults + saved + ("subtitleAutoSync" to JsonPrimitive(migrateSubtitleAutoSync(saved)))))
 }
+
+/** The current setting wins when present. Older profiles may only have the experimental switch. */
+internal fun migrateSubtitleAutoSync(saved: JsonObject): Boolean =
+    (saved["subtitleAutoSync"] as? JsonPrimitive)?.content?.toBooleanStrictOrNull()
+        ?: (saved["autoSyncExperimental"] as? JsonPrimitive)?.content?.toBooleanStrictOrNull()
+        ?: false
 
 /**
  * A stream filter, as Harbor's saved stream filters (`src/lib/streams/custom-filters.ts`):
@@ -200,7 +206,6 @@ data class AppSettings(
     /** Harbor's default is off; inside-the-video subtitles are in sync with the file, so Harbor prefers them. */
     val preferEmbeddedSubs: Boolean = false,
     /** Auto sync by audio (and its speech model) at all: experimental, so off until you turn it on. */
-    val autoSyncExperimental: Boolean = false,
     val subtitleAutoSync: Boolean = false,
     val subtitleAutoSyncAsr: Boolean = true,
     /** Continue watching: dismissing a card also deletes its saved position on Trakt, Simkl and PublicMetaDB. */
@@ -464,4 +469,6 @@ data class AppSettings(
     val accent: Long = 0xFFF0A35E,
     /** "Who's watching?" on every launch when there are several profiles. */
     val askProfileOnLaunch: Boolean = true,
-)
+) {
+    val autoSyncExperimental: Boolean get() = subtitleAutoSync
+}

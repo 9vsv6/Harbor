@@ -383,8 +383,12 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         mpvSwitchJob?.cancel()
         (engine as? ExoEngine)?.cancelSourcePreparation()
         clearAppliedAutoSync()
+        heldForSync = false
         cancelAutoSync()
-        lastSyncFailed = false
+        state.liveSync = null
+        syncTarget = null
+        selectedSyncAudio = null
+        checkedAutoSync = null
         preparingPlayback = true
         preparingSeekMs = null
         pauseRequestedWhilePreparing = false
@@ -544,9 +548,13 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             state.addonSubs = listOf(sub)
             if (intent.getBooleanExtra("autosync", false)) lifecycleScope.launch {
                 kotlinx.coroutines.delay(5_000)
+                if (attempt != playbackAttempt) return@launch
                 selectSubtitle(SubChoice.Addon(sub))
-                while (subtitleFile == null || state.durationMs <= 0) kotlinx.coroutines.delay(500)
-                startAutoSync()
+                val ready = withTimeoutOrNull(15_000) {
+                    while (attempt == playbackAttempt && state.subLoading) kotlinx.coroutines.delay(250)
+                    attempt == playbackAttempt && state.subChoice == SubChoice.Addon(sub)
+                }
+                if (ready == true) runAutoSync(automatic = false)
             }
         } else loadAddonSubtitles(videoId)
         applyAnime4K()
@@ -799,6 +807,8 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             noticeStub()
             return
         }
+        heldForSync = false
+        cancelAutoSync()
         state.ended = true
         // The finish reaches Stremio as "watched".
         syncStremio()
@@ -1002,6 +1012,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         // Addon subtitles mpv loaded show under "From your addons", not "In the video".
         state.embeddedSubs = text.filterNot { it.external }.map { TrackOption(it.key, it.label, it.detail, it.selected, it.language) }
         avoidCommentary(audio)
+        updateAutoSyncAudio(engine.audioTracks())
         pickSecondary(text)
         if (state.subChoice !is SubChoice.Addon) {
             state.subChoice = text.firstOrNull { it.selected && !it.external }?.let { SubChoice.Embedded(it.key) } ?: SubChoice.Off
@@ -1047,7 +1058,8 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     override fun selectAudio(key: String) {
         clearAppliedAutoSync()
         cancelAutoSync()
-        automaticSyncKey = ""
+        selectedSyncAudio = null
+        checkedAutoSync = null
         userPickedAudio = true
         if (state.settings.rememberAudioTracks) engine.audioTracks().firstOrNull { it.key == key }?.let {
             app.harbor.android.data.AudioChoices.save(this, audioScope, metaId, it)
@@ -1075,9 +1087,15 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
 
     /** `remember`: you chose it, so this title keeps it (Harbor PC's per-show subtitle); Harbor's own picks don't. */
     private fun applySubtitle(choice: SubChoice, remember: Boolean) {
+        if (choice is SubChoice.Addon && state.subChoice == choice && (state.subLoading || subtitleFile != null)) {
+            if (remember) userPickedSub = true
+            state.panel = null
+            return
+        }
         if (state.subChoice != choice) clearAppliedAutoSync()
         cancelAutoSync()
-        lastSyncFailed = false
+        syncTarget = null
+        checkedAutoSync = null
         if (remember) userPickedSub = true
         when (choice) {
             SubChoice.Off -> {
@@ -1103,13 +1121,25 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
                     // "?" diamonds or "ÇáÔÞÑ". The same text gives live sync its list of every line.
                     subtitleJob?.cancel()
                     subtitleFile = null
+                    val attempt = playbackAttempt
                     subtitleJob = lifecycleScope.launch {
+                        val load = coroutineContext[Job]
                         val subtitle = choice.subtitle
                         val (season, episode) = seasonEpisode()
-                        val fetched = runCatching { SubtitleFile.fetch(subtitle.url, subtitle.lang, subtitle.searchSeason ?: season, subtitle.searchEpisode ?: episode) }.getOrNull()
-                        if (state.subChoice != choice) return@launch
+                        val fetched = withTimeoutOrNull(25_000) {
+                            try {
+                                SubtitleFile.fetch(subtitle.url, subtitle.lang, subtitle.searchSeason ?: season, subtitle.searchEpisode ?: episode)
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                null
+                            }
+                        }
+                        if (load?.isCancelled == true || attempt != playbackAttempt || state.subChoice != choice) return@launch
                         val text = fetched?.text
-                        subtitleFile = text?.let { runCatching { SubtitleFile.parse(it) }.getOrNull() }?.takeUnless { it.isEmpty }
+                        subtitleFile = text?.let {
+                            kotlinx.coroutines.withContext(Net.parseDispatcher) { runCatching { SubtitleFile.parse(it) }.getOrNull() }
+                        }?.takeUnless { it.isEmpty }
                         val source = when {
                             // Text of any format: a UTF-8 copy mpv reads (rare formats converted to SRT).
                             text != null -> runCatching { utf8SubtitleCopy(SubtitleFile.forMpv(text), subtitle.url) }.getOrNull()
@@ -1117,9 +1147,10 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
                             fetched?.image != null && fetched.name != null -> runCatching { imageSubtitleCopy(fetched.image, fetched.name, subtitle.url) }.getOrNull()
                             else -> null
                         } ?: subtitle.url // Couldn't fetch it here, or a plain picture file: mpv opens the address itself.
+                        if (load?.isCancelled == true || attempt != playbackAttempt || state.subChoice != choice) return@launch
                         engine.addExternalSubtitle(source, subtitle.lang, languageName(subtitle.lang)) { ok ->
                             runOnUiThread {
-                                if (state.subChoice != choice) return@runOnUiThread
+                                if (load?.isCancelled == true || attempt != playbackAttempt || state.subChoice != choice) return@runOnUiThread
                                 state.subLoading = false
                                 if (!ok) {
                                     state.hint = "That subtitle didn't load"
@@ -1191,11 +1222,22 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     private fun loadAddonSubtitle(choice: SubChoice.Addon) {
         clearAddonSubtitle()
         state.subLoading = true
+        val attempt = playbackAttempt
         subtitleJob = lifecycleScope.launch {
             val (season, episode) = seasonEpisode()
-            val file = runCatching { SubtitleFile.load(choice.subtitle.url, choice.subtitle.lang, choice.subtitle.searchSeason ?: season, choice.subtitle.searchEpisode ?: episode) }.getOrNull()
+            val file = withTimeoutOrNull(25_000) {
+                try {
+                    kotlinx.coroutines.withContext(Net.parseDispatcher) {
+                        SubtitleFile.load(choice.subtitle.url, choice.subtitle.lang, choice.subtitle.searchSeason ?: season, choice.subtitle.searchEpisode ?: episode)
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+            }
             // Another subtitle was chosen meanwhile (which cancels this load): leave it be.
-            if (state.subChoice != choice) return@launch
+            if (coroutineContext[Job]?.isCancelled == true || attempt != playbackAttempt || state.subChoice != choice) return@launch
             state.subLoading = false
             if (file == null || file.isEmpty) {
                 state.hint = "That subtitle didn't load"
@@ -1790,19 +1832,45 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
 
     // ---- Auto sync by audio (Harbor PC's subsync): the film's speech against the subtitle's lines ----
 
-    private var autoSyncJob: kotlinx.coroutines.Job? = null
+
+    private var autoSyncJob: Job? = null
+    private var autoSyncDeadline: Job? = null
     private var syncGeneration = 0
-    /** Auto sync paused the film to listen (a slow TV), and will play it again when done. */
+    private var readingSyncAudio = false
+    /** Auto sync paused playback to listen on a slow device. */
     private var heldForSync = false
-    private var automaticSyncKey = ""
     private var syncingAutomatically = false
-    private var lastSyncFailed = false
+    private var selectedSyncAudio: IndexedValue<EngineTrack>? = null
+    private var syncTarget: AutoSyncTarget? = null
+    private var checkedAutoSync: Pair<String, Boolean>? = null
+    private val attemptedAutoSync = mutableSetOf<String>()
+    private var lastFailedSyncKey: String? = null
+    private var offerSyncKey: String? = null
     private var appliedAutoSync: AutoSyncOffer? = null
+    private val savedAutoSync by lazy { SavedSubtitleSync(this) }
 
-    private fun subtitleSyncKey(choice: SubChoice.Addon) =
-        "$playbackAttempt|${choice.subtitle.url}|${engine.audioTracks().firstOrNull { it.selected }?.key}"
+    private data class AutoSyncTarget(val file: SubtitleFile, val audioIndex: Int, val key: String)
 
-    /** A correction belongs to its subtitle/source, never to the next embedded track. */
+    private fun currentAutoSyncTarget(file: SubtitleFile, audioIndex: Int): AutoSyncTarget {
+        syncTarget?.takeIf { it.file === file && it.audioIndex == audioIndex }?.let { return it }
+        val stream = currentStream
+        val source = SubtitleAutoSync.sourceKey(state.currentUrl, stream?.infoHash, stream?.fileIdx)
+        val key = SubtitleAutoSync.key(metaId, state.videoId, source, audioIndex, file.lines)
+        return AutoSyncTarget(file, audioIndex, key).also { syncTarget = it }
+    }
+
+    private fun updateAutoSyncAudio(tracks: List<EngineTrack>) {
+        val index = tracks.indexOfFirst { it.selected }
+        val audio = tracks.getOrNull(index)?.let { IndexedValue(index, it) }
+        if (selectedSyncAudio?.index != audio?.index || selectedSyncAudio?.value?.key != audio?.value?.key) {
+            clearAppliedAutoSync()
+            cancelAutoSync()
+            checkedAutoSync = null
+        }
+        selectedSyncAudio = audio
+    }
+
+    /** A correction belongs to its subtitle/source. Restore previous timing before changing either. */
     private fun clearAppliedAutoSync() {
         val applied = appliedAutoSync ?: return
         appliedAutoSync = null
@@ -1812,24 +1880,53 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     }
 
     private fun maybeAutomaticSubtitleSync() {
-        if (!state.settings.subtitleAutoSync || !state.settings.autoSyncExperimental) {
-            automaticSyncKey = ""
-            if (syncingAutomatically && autoSyncJob?.isActive == true) cancelAutoSync()
-            return
+        val enabled = state.settings.subtitleAutoSync
+        if (!enabled && syncingAutomatically) cancelAutoSync()
+        if (autoSyncJob?.isCompleted == false || state.panel != null || state.liveSync != null ||
+            state.autoSyncOffer != null || state.autoSyncError != null || state.subLoading ||
+            state.castingTo != null || state.ended || isFinishing || state.inPip ||
+            !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) || !state.hasPlayed ||
+            (!audioChecked && !userPickedAudio) || state.durationMs <= 0) return
+        val audio = selectedSyncAudio ?: return
+        if (state.subChoice !is SubChoice.Addon) return
+        val file = subtitleFile ?: return
+        if (file.lines.size < SubtitleAutoSync.MIN_CUES) return
+        val key = currentAutoSyncTarget(file, audio.index).key
+        val checked = key to enabled
+        if (checked == checkedAutoSync) return
+        val saved = savedAutoSync.read(key)
+        if (saved != null) {
+            checkedAutoSync = checked
+            restoreAutoSync(key, saved, showUndo = false)
+        } else if (!SubtitleAutoSync.shouldAnalyze(true, enabled, key in attemptedAutoSync, hasSavedTiming = false)) {
+            checkedAutoSync = checked
+        } else if (!AudioSync.isRunning) {
+            checkedAutoSync = checked
+            runAutoSync(automatic = true)
         }
-        val choice = state.subChoice as? SubChoice.Addon ?: return
-        if (!state.hasPlayed || !audioChecked || state.durationMs < 120_000 || subtitleFile == null || state.panel != null ||
-            state.liveSync != null || state.autoSyncOffer != null || AudioSync.isRunning || autoSyncJob?.isActive == true) return
-        val key = subtitleSyncKey(choice)
-        if (key == automaticSyncKey) return
-        automaticSyncKey = key
-        runAutoSync(automatic = true)
     }
 
     override fun startAutoSync() {
-        // Experimental: nothing runs until it's turned on in Settings → Subtitle timing.
-        if (!state.settings.autoSyncExperimental && applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0) return
-        runAutoSync(automatic = false)
+        if (state.settings.subtitleAutoSync) runAutoSync(automatic = false)
+    }
+
+    private fun restoreAutoSync(key: String, timing: SubtitleAutoSync.Timing, showUndo: Boolean) {
+        if (timing !is SubtitleAutoSync.Timing.Correction) {
+            if (showUndo) {
+                state.hint = "Keeping current subtitle timing"
+                state.hintIcon = 0
+            }
+            return
+        }
+        val offer = appliedAutoSync ?: AutoSyncOffer(
+            AudioSync.Result(timing.delayMs, timing.scale, 1f, "saved correction"),
+            state.subDelayMs,
+            state.subTimeScale,
+        )
+        offerSyncKey = key
+        state.autoSyncOffer = offer
+        applyAutoSync(remember = false)
+        if (!showUndo) dismissAutoSync()
     }
 
     /**
@@ -1857,8 +1954,9 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         val found = mutableListOf<Pair<AudioSync.Result, Boolean>>()
         for (ref in candidates) {
             kotlinx.coroutines.yield()
-            val cues = runCatching { SubtitleFile.load(ref.url, ref.lang, season, episode).lines }
-                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull() ?: continue
+            val cues = runCatching {
+                kotlinx.coroutines.withContext(Net.parseDispatcher) { SubtitleFile.load(ref.url, ref.lang, season, episode).lines }
+            }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull() ?: continue
             val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { ReferenceSync.solve(target, cues) } ?: continue
             val sameRelease = ReleaseMatch.matches(listOfNotNull(ref.label, ref.release, ref.id).joinToString(" "), video)
             if (sameRelease) return result.copy(method = "the ${languageName(language)} subtitle made for this release")
@@ -1893,123 +1991,220 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
                     app.harbor.android.data.Subtitle(id = str("id"), url = url, lang = lang,
                         label = str("subtitleFileName"), release = str("movieReleaseName"), from = "OpenSubtitles")
                 }.take(8)
-            }.getOrDefault(emptyList())
+            }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrDefault(emptyList())
         }
+
 
     private fun runAutoSync(automatic: Boolean) {
         if (!automatic) state.panel = null
-        if (autoSyncJob?.isActive == true) return
+        if (autoSyncJob?.isCompleted == false) {
+            if (!automatic && state.autoSync == null) {
+                state.hint = "Subtitle sync is still stopping. Try again in a moment."
+                state.hintIcon = 0
+            }
+            return
+        }
         val choice = state.subChoice
         val file = subtitleFile
-        fun failure(text: String) { if (automatic) state.hint = text else state.autoSyncError = text }
-        when {
-            choice == SubChoice.Off -> return failure("Turn on subtitles first")
-            choice !is SubChoice.Addon -> return failure("Embedded subtitles keep their timing. Select a downloaded text subtitle for auto sync.")
-            file == null -> return failure(if (subtitleJob?.isActive == true) "Loading subtitle… Try again when it finishes." else "Couldn't read this subtitle. Try live sync.")
-            state.castingTo != null -> return failure("Auto sync isn't available while casting")
+        val audio = selectedSyncAudio
+        fun failure(message: String) {
+            if (!automatic || app.harbor.android.data.Moonshine.missingModelLanguage(message) != null ||
+                message.contains("Whisper Tiny")) {
+                state.autoSyncError = message
+            } else {
+                state.hint = "Couldn't auto-sync subtitles. $message"
+                state.hintIcon = 0
+            }
         }
-        if (!automatic) automaticSyncKey = subtitleSyncKey(choice)
-        val tracks = engine.audioTracks()
-        val selected = tracks.indexOfFirst { it.selected }
-        // mpv IDs are already demuxer audio IDs; Media3 reports groups, so use audio order.
-        val audioTrack = if (engine.drawsSubtitles) tracks.getOrNull(selected)?.key?.substringAfter(':')
-            else selected.takeIf { it >= 0 }?.let { (it + 1).toString() }
-        val audioLanguage = tracks.getOrNull(selected)?.language?.let { raw ->
+        when {
+            choice !is SubChoice.Addon -> return failure("Select a downloaded text subtitle. Embedded tracks keep their timing.")
+            state.castingTo != null -> return failure("Auto sync is unavailable while casting.")
+            state.subLoading -> return failure("The subtitle is still loading. Try again when it finishes.")
+            file == null -> return failure("Couldn't read this subtitle. Try live sync or choose another subtitle.")
+            file.lines.size < SubtitleAutoSync.MIN_CUES -> return failure("This subtitle has too few lines to sync.")
+            audio == null || state.durationMs <= 0 || preparingPlayback ->
+                return failure("The video is still loading. Try again in a moment.")
+        }
+        val key = currentAutoSyncTarget(file, audio.index).key
+        val saved = savedAutoSync.read(key)
+        if (!SubtitleAutoSync.shouldAnalyze(automatic, state.settings.subtitleAutoSync, key in attemptedAutoSync, hasSavedTiming = saved != null)) {
+            if (saved != null) {
+                state.autoSyncError = null
+                restoreAutoSync(key, saved, showUndo = !automatic)
+            }
+            return
+        }
+        if (state.autoSyncOffer != null) return
+        if (AudioSync.isRunning) return failure("Another subtitle sync is still finishing. Try again in a moment.")
+        attemptedAutoSync += key
+        val track = audio.value
+        val audioTrack = if (engine.drawsSubtitles) track.key.substringAfter(':') else (audio.index + 1).toString()
+        val audioLanguage = track.language?.let { raw ->
             app.harbor.android.data.Languages.all.firstOrNull { app.harbor.android.data.AudioChoices.sameLanguage(raw, it.code) }?.code
         }.orEmpty().substringBefore('-')
         val attempt = playbackAttempt
         val generation = ++syncGeneration
         val baseDelay = state.subDelayMs
         val baseScale = state.subTimeScale
+        val source = state.currentUrl
+        val sourceHeaders = headers
+        val duration = state.durationMs
         val useSpeech = state.settings.subtitleAutoSyncAsr
         val moonshineLanguage = app.harbor.android.data.Moonshine.resolve(
-            state.settings.subtitleMoonshineLanguage, tracks.getOrNull(selected)?.language, tracks.getOrNull(selected)?.title ?: tracks.getOrNull(selected)?.label)
+            state.settings.subtitleMoonshineLanguage, track.language, track.title ?: track.label,
+        )
         val speechModelReady = app.harbor.android.data.WhisperModel.state.value.installed ||
             (moonshineLanguage != null && app.harbor.android.data.MoonshineModels.installed(moonshineLanguage))
         val forceSpeech = useSpeech && speechModelReady &&
-            ((!automatic && lastSyncFailed) || state.settings.autoSyncAlwaysSpeech)
-        state.autoSyncOffer = null; state.autoSyncError = null
+            ((!automatic && lastFailedSyncKey == key) || state.settings.autoSyncAlwaysSpeech)
+        state.autoSyncError = null
         state.autoSync = "Listening to the audio…"
         syncingAutomatically = automatic
+        autoSyncDeadline = lifecycleScope.launch {
+            kotlinx.coroutines.delay(90_000)
+            if (generation == syncGeneration) {
+                cancelAutoSync()
+                failure("Sync took too long. Try another subtitle or use live sync.")
+            }
+        }
         autoSyncJob = lifecycleScope.launch {
             try {
-                // First, in a second or two: line the subtitle up with a well-timed one in the film's language.
-                val reference = referenceSync(file!!.lines, (choice as SubChoice.Addon).subtitle.url, audioLanguage) { if (generation == syncGeneration) state.autoSync = it }
-                val certificates = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { MpvEngine.caBundle(this@PlayerActivity) }
-                val r = reference ?: AudioSync.run(state.currentUrl, headers, audioTrack, state.durationMs, file!!.lines, cacheDir,
-                    onStep = { done, of -> if (generation == syncGeneration) state.autoSync = if (done < of) "Listening to the audio… ${done + 1} of $of" else "Matching the lines…" },
-                    useSpeech = useSpeech, forceSpeech = forceSpeech, audioLanguage = audioLanguage, moonshineLanguage = moonshineLanguage, caFile = certificates,
-                    onSpeech = { done, of -> if (generation == syncGeneration) state.autoSync = if (done < of) "Recognizing speech… ${done + 1} of $of" else "Matching the words…" },
-                    // A slow TV: the film waits while a few sentences are recognized, then carries on
-                    // (only if it was playing, and only if you didn't pause or play it yourself meanwhile).
-                    onHold = { hold ->
-                        runOnUiThread {
-                            if (hold) {
-                                heldForSync = engine.isPlaying
-                                if (heldForSync) { engine.pause(); state.hint = "Paused while Harbor listens to a few sentences"; state.hintIcon = 0 }
-                            } else if (heldForSync) {
-                                heldForSync = false
-                                if (!engine.isPlaying && attempt == playbackAttempt) engine.play()
-                            }
-                        }
-                    },
-                    ensureSpeechResources = {
-                        val manager = getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
-                        val memory = android.app.ActivityManager.MemoryInfo().also { manager.getMemoryInfo(it) }
-                        if (memory.availMem < 384L * 1024 * 1024) throw AudioSync.Failure("Not enough free memory for speech recognition. Close other apps or try live sync.")
-                    })
+                val reference = withTimeoutOrNull(15_000) {
+                    referenceSync(file.lines, choice.subtitle.url, audioLanguage) { if (generation == syncGeneration) state.autoSync = it }
+                }
+                val result = reference ?: run {
+                    val certificates = kotlinx.coroutines.withContext(Dispatchers.IO) { MpvEngine.caBundle(this@PlayerActivity) }
+                    readingSyncAudio = true
+                    try {
+                        AudioSync.run(source, sourceHeaders, audioTrack, duration, file.lines, cacheDir,
+                            onStep = { done, of ->
+                                if (generation == syncGeneration) state.autoSync =
+                                    if (done < of) "Listening to the audio… ${done + 1} of $of" else "Matching the lines…"
+                            },
+                            useSpeech = useSpeech, forceSpeech = forceSpeech, audioLanguage = audioLanguage,
+                            moonshineLanguage = moonshineLanguage, caFile = certificates,
+                            onSpeech = { done, of ->
+                                if (generation == syncGeneration) state.autoSync =
+                                    if (done < of) "Recognizing speech… ${done + 1} of $of" else "Matching the words…"
+                            },
+                            onHold = { hold ->
+                                runOnUiThread {
+                                    if (generation == syncGeneration) {
+                                        if (hold && engine.isPlaying) {
+                                            heldForSync = true
+                                            engine.pause()
+                                            state.hint = "Paused while Harbor listens to a few sentences"
+                                            state.hintIcon = 0
+                                        } else if (!hold) resumeAfterAutoSync()
+                                    }
+                                }
+                            },
+                            ensureSpeechResources = {
+                                val manager = getSystemService(android.app.ActivityManager::class.java)
+                                val memory = android.app.ActivityManager.MemoryInfo()
+                                manager?.getMemoryInfo(memory)
+                                if (manager != null && memory.availMem < 384L * 1024 * 1024) {
+                                    throw AudioSync.Failure("Not enough free memory for speech recognition. Close other apps or try live sync.")
+                                }
+                            },
+                        )
+                    } finally {
+                        readingSyncAudio = false
+                    }
+                }
                 if (generation != syncGeneration || attempt != playbackAttempt || state.subChoice != choice ||
                     state.subDelayMs != baseDelay || state.subTimeScale != baseScale) return@launch
-                lastSyncFailed = false
-                state.autoSyncOffer = AutoSyncOffer(r, baseDelay, baseScale)
-                if (state.settings.autoSyncApplyCorrections && (!r.method.startsWith("speech") || r.confidence >= 0.8f)) applyAutoSync()
-            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (_: UnsatisfiedLinkError) { if (generation == syncGeneration) failure("The audio sync engine couldn't load. Try live sync.") }
-            catch (e: Exception) {
+                lastFailedSyncKey = null
+                val decision = SubtitleAutoSync.decide(
+                    result, reference != null, state.settings.autoSyncApplyCorrections, baseDelay, baseScale, file.lines.last().endMs,
+                )
+                when (decision) {
+                    SubtitleAutoSync.Decision.Unreliable ->
+                        failure("A reliable timing correction couldn't be found. Try another subtitle or use live sync.")
+                    SubtitleAutoSync.Decision.Unchanged -> {
+                        savedAutoSync.write(key, SubtitleAutoSync.Timing.Keep)
+                        if (!automatic) {
+                            state.hint = "Subtitle timing is already in sync"
+                            state.hintIcon = 0
+                        }
+                    }
+                    SubtitleAutoSync.Decision.Review, SubtitleAutoSync.Decision.Apply -> {
+                        offerSyncKey = key
+                        state.autoSyncOffer = AutoSyncOffer(result, baseDelay, baseScale)
+                        if (decision == SubtitleAutoSync.Decision.Apply) applyAutoSync()
+                    }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: LinkageError) {
+                if (generation == syncGeneration) failure("The audio sync engine couldn't load. Try live sync.")
+            } catch (e: Exception) {
                 if (generation == syncGeneration) {
-                    lastSyncFailed = true
-                    failure(e.message ?: "Auto sync didn't find a reliable match. Try live sync.")
+                    lastFailedSyncKey = key
+                    val message = (e as? AudioSync.Failure)?.message
+                    // The 32-bit low-tier path tries timing only without an installed Moonshine model.
+                    val missingMoonshine = useSpeech && moonshineLanguage != null &&
+                        message?.contains("too slow to recognize speech") == true &&
+                        app.harbor.android.data.Moonshine.available && !app.harbor.android.data.MoonshineModels.installed(moonshineLanguage)
+                    failure(if (missingMoonshine && moonshineLanguage != null) app.harbor.android.data.Moonshine.missingModelMessage(moonshineLanguage)
+                        else message ?: "Check the connection, try another subtitle, or use live sync.")
                 }
             } finally {
-                if (generation == syncGeneration) { state.autoSync = null; syncingAutomatically = false }
+                if (generation == syncGeneration) {
+                    autoSyncDeadline?.cancel()
+                    state.autoSync = null
+                    syncingAutomatically = false
+                    resumeAfterAutoSync()
+                }
             }
         }
     }
 
-    override fun applyAutoSync() {
+    override fun applyAutoSync() = applyAutoSync(remember = true)
+
+    private fun applyAutoSync(remember: Boolean) {
         val offer = state.autoSyncOffer ?: return
         if (offer.applied) return
         state.subTimeScale = offer.result.timeScale
         engine.setSubSpeed(1.0 / offer.result.timeScale)
         applySubDelay(offer.result.offsetMs)
-        appliedAutoSync = appliedAutoSync?.copy(result = offer.result) ?: offer
-        state.autoSyncOffer = offer.copy(applied = true)
+        val applied = offer.copy(applied = true)
+        appliedAutoSync = applied
+        state.autoSyncOffer = applied
+        if (remember) offerSyncKey?.let { savedAutoSync.write(it, SubtitleAutoSync.Timing.Correction(state.subDelayMs, state.subTimeScale)) }
     }
 
     override fun undoAutoSync() {
-        val offer = state.autoSyncOffer ?: return
-        if (offer.applied) {
-            state.subTimeScale = offer.previousScale
-            engine.setSubSpeed(1.0 / offer.previousScale)
-            applySubDelay(offer.previousDelay)
-            val original = appliedAutoSync
-            appliedAutoSync = if (original == null ||
-                (original.previousDelay == offer.previousDelay && original.previousScale == offer.previousScale)) null
-            else original.copy(result = offer.result.copy(offsetMs = offer.previousDelay, timeScale = offer.previousScale))
-        }
-        state.autoSyncOffer = null
+        if (state.autoSyncOffer?.applied != true) return
+        clearAppliedAutoSync()
+        offerSyncKey?.let { savedAutoSync.write(it, SubtitleAutoSync.Timing.Keep) }
+        dismissAutoSync()
     }
 
-    override fun dismissAutoSync() { state.autoSyncOffer = null; state.autoSyncError = null }
+    override fun dismissAutoSync() {
+        if (state.autoSyncOffer?.applied == false) offerSyncKey?.let { savedAutoSync.write(it, SubtitleAutoSync.Timing.Keep) }
+        offerSyncKey = null
+        state.autoSyncOffer = null
+        state.autoSyncError = null
+    }
+
+    private fun resumeAfterAutoSync() {
+        if (!heldForSync) return
+        heldForSync = false
+        if (!isFinishing && !isDestroyed && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) engine.play()
+    }
 
     override fun cancelAutoSync() {
         ++syncGeneration
-        if (autoSyncJob?.isActive == true) AudioSync.cancel()
+        autoSyncDeadline?.cancel()
+        if (readingSyncAudio) AudioSync.cancel()
         autoSyncJob?.cancel()
         state.autoSync = null
         state.autoSyncOffer = null
         state.autoSyncError = null
+        offerSyncKey = null
         syncingAutomatically = false
+        resumeAfterAutoSync()
     }
 
     /** Lines from the video grow as the engine reads (Media3) or shows (mpv) them. */
@@ -2503,6 +2698,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         playbackJob?.cancel()
         mpvSwitchJob?.cancel()
         (engine as? ExoEngine)?.cancelSourcePreparation()
+        cancelAutoSync()
         offlineRecovery = false
         playbackAttempt++
         fallbackPending = false
@@ -2557,6 +2753,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         state.inPip = isInPictureInPictureMode
+        if (isInPictureInPictureMode) cancelAutoSync()
         if (!isInPictureInPictureMode && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
             // The picture-in-picture window was closed: the player goes, nothing else opens.
             pipClosed = true
@@ -2571,6 +2768,8 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
      * picture-in-picture. Leaving it from there would land on the home screen, so Harbor comes back.
      */
     override fun finish() {
+        heldForSync = false
+        cancelAutoSync()
         if (isTaskRoot && !pipClosed) {
             runCatching {
                 startActivity(Intent(this, app.harbor.android.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
@@ -2582,7 +2781,8 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     override fun onStop() {
         super.onStop()
         if (!::engine.isInitialized) return
-        if (!isInPictureInPictureMode && !isChangingConfigurations) cancelAutoSync()
+        if (!isInPictureInPictureMode) heldForSync = false
+        cancelAutoSync()
         saveResume()
         if (!isInPictureInPictureMode && state.castingTo == null) engine.pause()
     }
@@ -2653,6 +2853,8 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         client.registerCallback(remoteCallback)
         client.addProgressListener(castProgress, 1_000)
         castClient = client
+        heldForSync = false
+        cancelAutoSync()
         state.castingTo = session.castDevice?.friendlyName ?: "your TV"
         state.castPlaying = true
         state.panel = null
@@ -2732,7 +2934,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     }
 
     override fun onDestroy() {
-        if (autoSyncJob?.isActive == true) AudioSync.cancel()
+        cancelAutoSync()
         castContext?.sessionManager?.removeSessionManagerListener(castListener, CastSession::class.java)
         castListeners()
         ticker.removeCallbacks(tick)
@@ -2917,4 +3119,79 @@ private fun sameLanguage(a: String?, b: String?): Boolean {
     val x = iso3(a).let { alias[it] ?: it }
     val y = iso3(b).let { alias[it] ?: it }
     return x == y
+}
+
+internal object SubtitleAutoSync {
+    const val MIN_CUES = 4
+    private const val MAX_DELAY_MS = 180_000L
+    private const val MIN_SHIFT_MS = 250
+
+    sealed interface Timing {
+        data class Correction(val delayMs: Long, val scale: Double) : Timing
+        data object Keep : Timing
+    }
+
+    enum class Decision { Unreliable, Unchanged, Review, Apply }
+
+    fun sourceKey(url: String, infoHash: String?, fileIndex: Int?): String =
+        if (infoHash.isNullOrBlank() || url.startsWith("file:") || url.startsWith("content:")) "url:$url"
+        else "torrent:${infoHash.lowercase()}:${fileIndex ?: 0}"
+
+    fun key(metaId: String, videoId: String, source: String, audioIndex: Int, cues: List<SubtitleFile.Cue>): String {
+        val hash = java.security.MessageDigest.getInstance("SHA-256")
+        val length = java.nio.ByteBuffer.allocate(Int.SIZE_BYTES)
+        fun append(value: String) {
+            val bytes = value.toByteArray(Charsets.UTF_8)
+            hash.update(length.putInt(0, bytes.size).array())
+            hash.update(bytes)
+        }
+        listOf(metaId, videoId, source, audioIndex.toString()).forEach(::append)
+        for (cue in cues) {
+            append(cue.startMs.toString())
+            append(cue.endMs.toString())
+            append(cue.text)
+        }
+        return hash.digest().joinToString("") { "%02x".format(Locale.ROOT, it) }
+    }
+
+    fun validTiming(delayMs: Long, scale: Double) = delayMs in -MAX_DELAY_MS..MAX_DELAY_MS && scale in 0.5..1.5
+
+    fun decide(
+        result: AudioSync.Result, referenceOnly: Boolean, applyEstimates: Boolean,
+        baseDelay: Long, baseScale: Double, lastCueMs: Long,
+    ): Decision {
+        if (!validTiming(result.offsetMs, result.timeScale) || result.confidence !in 0f..1f) return Decision.Unreliable
+        val delayChange = (result.offsetMs - baseDelay).toDouble()
+        val endChange = delayChange + lastCueMs * (1.0 / result.timeScale - 1.0 / baseScale)
+        if (maxOf(kotlin.math.abs(delayChange), kotlin.math.abs(endChange)) < MIN_SHIFT_MS) return Decision.Unchanged
+        val verifiedWords = result.method == "speech recognition" && result.confidence >= 0.9f
+        return if (!referenceOnly && (verifiedWords || (applyEstimates && result.confidence >= 0.8f))) Decision.Apply else Decision.Review
+    }
+
+    fun shouldAnalyze(automatic: Boolean, enabled: Boolean, alreadyAttempted: Boolean, hasSavedTiming: Boolean): Boolean =
+        !hasSavedTiming && (!automatic || (enabled && !alreadyAttempted))
+}
+
+private class SavedSubtitleSync(context: Context) {
+    private val prefs = context.getSharedPreferences("subtitle-auto-sync-v1", Context.MODE_PRIVATE)
+
+    fun read(key: String): SubtitleAutoSync.Timing? {
+        val fields = prefs.getString(key, null)?.split(':') ?: return null
+        if (fields.getOrNull(1) == "keep") return SubtitleAutoSync.Timing.Keep
+        val delay = fields.getOrNull(1)?.toLongOrNull() ?: return null
+        val scale = fields.getOrNull(2)?.toDoubleOrNull() ?: return null
+        return SubtitleAutoSync.Timing.Correction(delay, scale).takeIf { SubtitleAutoSync.validTiming(delay, scale) }
+    }
+
+    fun write(key: String, timing: SubtitleAutoSync.Timing) {
+        val value = when (timing) {
+            SubtitleAutoSync.Timing.Keep -> "keep"
+            is SubtitleAutoSync.Timing.Correction -> "${timing.delayMs}:${timing.scale}"
+        }
+        val edit = prefs.edit().putString(key, "${System.currentTimeMillis()}:$value")
+        prefs.all.entries.filter { it.key != key }
+            .sortedByDescending { (it.value as? String)?.substringBefore(':')?.toLongOrNull() ?: 0 }
+            .drop(199).forEach { edit.remove(it.key) }
+        edit.apply()
+    }
 }
