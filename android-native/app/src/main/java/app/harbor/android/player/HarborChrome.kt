@@ -1310,7 +1310,7 @@ private fun SyncMenu(state: PlayerState, actions: PlayerActions) {
             if (offset != 0L || state.subTimeScale != 1.0) Box(Modifier.size(6.dp).clip(CircleShape).background(HarborColors.Accent))
         }
         androidx.compose.material3.DropdownMenu(open, onDismissRequest = { open = false }, containerColor = PopRaised, modifier = Modifier.width(240.dp)) {
-            if (state.settings.autoSyncExperimental) SyncItem("Auto sync", "Experimental") { open = false; actions.startAutoSync() }
+            if (state.settings.subtitleAutoSync) SyncItem("Auto sync", "Audio") { open = false; actions.startAutoSync() }
             SyncItem("Live sync", "Guided") { open = false; actions.startLiveSync() }
             SyncItem("Manual offset", if (offset != 0L) "%+.1f".format(Locale.US, offset / 1000f) else null) {
                 open = false

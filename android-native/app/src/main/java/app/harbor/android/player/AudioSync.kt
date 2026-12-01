@@ -438,8 +438,9 @@ object AudioSync {
         }
     }
 
+    // 0.82..1.22 takes in the matcher's 25<->30 fps conversions (30/25 = 1.2) as well as 23.976/24/25.
     internal fun timingResult(out: FloatArray): Result? {
-        if (out.size < 3 || out.take(3).any { !it.isFinite() } || out[1] !in 0.94f..1.06f ||
+        if (out.size < 3 || out.take(3).any { !it.isFinite() } || out[1] !in 0.82f..1.22f ||
             kotlin.math.abs(out[0]) > 180f || out[2] !in 0f..1f) return null
         return Result((out[0] * 1000).toLong(), 1.0 / out[1], out[2], "speech timing")
     }
