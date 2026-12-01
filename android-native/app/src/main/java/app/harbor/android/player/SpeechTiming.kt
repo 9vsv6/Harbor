@@ -2,6 +2,28 @@ package app.harbor.android.player
 
 /** Speech presence, independent of the language or spelling of the subtitle. */
 internal object SpeechTiming {
+    private val markup = Regex("<[^>]*>|\\{[^}]*\\}|\\[[^\\]]*\\]|\\([^)]*\\)")
+    private val credits = Regex(
+        """^(?:(?:written and )?directed|written|produced|edited|music|screenplay|story)\s+by\b|""" +
+            """\b(?:subtitles?|captions?|translated|translation|transcribed|synchronized|synchronised|synced|ripped|resynced)\b.{0,65}\b(?:by|from)\b|""" +
+            """www\.|https?://|opensubtitles|subscene\.com""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    fun dialogue(cues: List<SubtitleFile.Cue>): List<SubtitleFile.Cue> = cues.mapNotNull { cue ->
+        if (cue.startMs < 0 || cue.endMs <= cue.startMs || '♪' in cue.text || '♫' in cue.text) return@mapNotNull null
+        val text = markup.replace(cue.text, " ").trim()
+        if (text.none(Char::isLetterOrDigit) || credits.containsMatchIn(text)) null else cue.copy(text = text)
+    }.sortedBy { it.startMs }
+
+    fun cueIntervals(dialogue: List<SubtitleFile.Cue>): FloatArray {
+        val cues = if (gapless(dialogue)) spoken(dialogue) else dialogue
+        return FloatArray(cues.size * 2) { i ->
+            val cue = cues[i / 2]
+            (if (i % 2 == 0) cue.startMs else minOf(cue.endMs, cue.startMs + 8_000)) / 1000f
+        }
+    }
+
     fun intervals(words: List<WhisperNative.Word>, startSec: Float, endSec: Float): FloatArray {
         if (!startSec.isFinite() || !endSec.isFinite() || endSec <= startSec) return floatArrayOf()
         val spans = words.asSequence().filter {

@@ -10,16 +10,17 @@ internal object MoonshineSpeech {
     data class Line(val text: String, val start: Float?, val duration: Float, val words: List<Word>)
 
     private fun finiteSpan(start: Float?, end: Float?, length: Float) =
-        start != null && end != null && start.isFinite() && end.isFinite() && start >= 0f && start < end && end <= length + 0.5f
+        start != null && end != null && start.isFinite() && end.isFinite() && start >= 0f && start < length && start < end && end <= length + 0.5f
 
     /**
      * Words at their place in the film. `startSec` is where the clip began; `lengthSec` its length.
      * Moonshine gives no word confidence on some builds (0): those count as heard.
      */
     fun words(lines: List<Line>, startSec: Float, lengthSec: Float): List<WhisperNative.Word> {
+        if (!startSec.isFinite() || startSec < 0 || !lengthSec.isFinite() || lengthSec <= 0) return emptyList()
         val originMs = (startSec * 1000).toLong()
-        fun ms(sec: Float) = originMs + (sec * 1000).toLong()
-        fun p(c: Float) = if (c.isFinite() && c > 0f) c.coerceAtMost(1f).toDouble() else 0.9
+        fun ms(sec: Float) = originMs + (minOf(sec, lengthSec) * 1000).toLong()
+        fun p(c: Float) = if (c == 0f) 0.9 else if (c in 0f..1f) c.toDouble() else 0.0
         return lines.flatMap { line ->
             val timed = line.words.filter { it.text.isNotBlank() && finiteSpan(it.start, it.end, lengthSec) }
             if (timed.isNotEmpty()) timed.map { WhisperNative.Word(ms(it.start), ms(it.end), p(it.confidence), it.text.trim()) }

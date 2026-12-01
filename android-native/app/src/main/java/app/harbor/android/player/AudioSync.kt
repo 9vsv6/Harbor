@@ -5,10 +5,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.async
 import kotlinx.coroutines.asCoroutineDispatcher
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.coroutineContext
 
@@ -55,38 +52,28 @@ object AudioSync {
     val isRunning get() = session.isLocked
 
     /** Words identify the matching dialogue; speech boundaries can place it more precisely. */
-    internal fun refineSpeechOffset(words: Result, audio: FloatArray): Result {
-        if (audio.size < 3 || audio.take(3).any { !it.isFinite() } || audio[1] <= 0) return words
-        val offset = (audio[0] * 1000).toLong()
-        return if (kotlin.math.abs(offset - words.offsetMs) <= 1500 &&
-            kotlin.math.abs(1.0 / audio[1] - words.timeScale) < 0.002) words.copy(offsetMs = offset) else words
+    internal fun refineSpeechOffset(words: Result, audio: FloatArray, total: Float = 0f): Result {
+        val boundary = timingResult(audio) ?: return words
+        return if (agreeAcrossFilm(words, boundary, total)) words.copy(offsetMs = boundary.offsetMs) else words
     }
 
-    private const val WINDOW_SEC = 60f
+    private fun agreeAcrossFilm(first: Result, second: Result, total: Float): Boolean {
+        val deltaOffset = (first.offsetMs - second.offsetMs) / 1000.0
+        val deltaScale = 1.0 / first.timeScale - 1.0 / second.timeScale
+        return kotlin.math.abs(deltaOffset) <= 1.5 && kotlin.math.abs(deltaScale) < 0.002 &&
+            kotlin.math.abs(deltaOffset + total * deltaScale) <= 1.5
+    }
+
+    private const val WINDOW_SEC = 42f
+    private const val RETRY_WINDOW_SEC = 30f
     private const val WINDOWS = 4
     private const val LIGHT_WINDOW_SEC = 12f
     private const val LIGHT_WINDOWS = 6
 
-    /**
-     * Where to listen: the minutes with the most subtitle lines (the most talking), apart from each
-     * other and from the opening and credits. The desktop hears a fifth of the film; a phone can't
-     * fetch that much, so it listens where the lines are.
-     */
-    internal fun pickWindows(cues: List<SubtitleFile.Cue>, total: Float, count: Int = WINDOWS, length: Float = WINDOW_SEC): List<Pair<Float, Float>> {
-        val margin = (total * 0.04f).coerceIn(10f, 240f)
-        val slot = (total - 2 * margin) / count
-        val len = minOf(length, slot)
-        fun talk(start: Float): Double = cues.sumOf { c ->
-            (minOf(c.endMs / 1000f, start + len) - maxOf(c.startMs / 1000f, start)).coerceAtLeast(0f).toDouble()
-        }
-        return (0 until count).map { i ->
-            val low = margin + i * slot
-            val high = margin + (i + 1) * slot - len
-            val candidates = generateSequence(low) { it + 5f }.takeWhile { it <= high + 0.01f }.toList()
-            (candidates.maxByOrNull(::talk) ?: low) to len
-        }
-
-    }
+    /** Where to listen for dialogue across the video, excluding the opening and credits. */
+    internal fun pickWindows(
+        cues: List<SubtitleFile.Cue>, total: Float, count: Int = WINDOWS, length: Float = WINDOW_SEC,
+    ): List<Pair<Float, Float>> = SyncWindows.pick(SpeechTiming.dialogue(cues), total, count, length)
 
     /** Requests cancellation in the audio decoder and speech recognizer. */
     fun cancel() {
@@ -167,17 +154,21 @@ object AudioSync {
         val light = slow && !noWords
         val speechReady = moonshine != null || app.harbor.android.data.WhisperModel.state.value.installed
         val speechFirst = !noWords && (forceSpeech || (light && useSpeech && speechReady))
-        val windows = if (light) pickWindows(cues, total, count = LIGHT_WINDOWS, length = LIGHT_WINDOW_SEC) else pickWindows(cues, total)
-        // Lines that run into each other hide the pauses that timing is matched by.
-        val timingCues = if (SpeechTiming.gapless(cues)) SpeechTiming.spoken(cues) else cues
-        val cueArray = timingCues.flatMap { listOf(it.startMs / 1000f, it.endMs / 1000f) }.toFloatArray()
+        val dialogue = withContext(Dispatchers.Default) { SpeechTiming.dialogue(cues) }
+        if (dialogue.size < 8) throw Failure("This subtitle has too few dialogue lines to sync by audio")
+        val initial = withContext(Dispatchers.Default) {
+            if (speechFirst && light) SyncWindows.pick(dialogue, total, LIGHT_WINDOWS, LIGHT_WINDOW_SEC)
+            else SyncWindows.pick(dialogue, total, WINDOWS, minOf(WINDOW_SEC, total * 0.16f))
+        }
+        val cueArray = SpeechTiming.cueIntervals(dialogue)
+        val allowWords = useSpeech && !noWords && speechReady
         var decodedAny = false
         var failures = 0
         // Speech recognition listens to the same stretches as the first pass: keep them rather
         // than fetching them again (a second fetch could fail and leave Whisper half the audio).
         val heardAudio = HashMap<Pair<Float, Float>, FloatArray>()
         suspend fun decode(start: Float, len: Float): FloatArray {
-            heardAudio[start to len]?.let { return it }
+
             coroutineContext.ensureActive()
             var temp: File? = null
             try {
@@ -204,7 +195,7 @@ object AudioSync {
                     android.util.Log.i("HarborSync", "audio $start+$len timed out with ${partial.size / 16_000} s read")
                     if (partial.size >= 16_000 * 10) {
                         decodedAny = true
-                        heardAudio[start to len] = partial
+                        if (allowWords) heardAudio[start to len] = partial
                         return partial
                     }
                 }
@@ -216,129 +207,168 @@ object AudioSync {
                     return FloatArray(0)
                 }
                 return withContext(Dispatchers.IO) { readFloats(file) }.also {
-                    if (it.size >= 16_000 * 5) { decodedAny = true; heardAudio[start to len] = it }
+                    if (it.size >= 16_000 * 8) {
+                        decodedAny = true
+                        if (allowWords) heardAudio[start to len] = it
+                    }
                 }
             } finally { withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { temp?.delete() } }
         }
-        // One stretch after another: the audio reader can't run two at once in one app (side by
-        // side, every read timed out). `done` counts them in as they arrive.
-        suspend fun decodeAll(done: (Int) -> Unit) {
-            for ((i, window) in windows.withIndex()) { decode(window.first, window.second); done(i + 1) }
+        val observations = mutableMapOf<Pair<Float, Float>, SyncEvidence.Window>()
+        suspend fun observe(window: Pair<Float, Float>, pcm: FloatArray) {
+            if (window !in observations && pcm.size >= 16_000 * 8) {
+                val (start, length) = window
+                val end = start + minOf(length, pcm.size / 16_000f)
+                observations[window] = SyncEvidence.Window(start, end, detector.speech(pcm, start))
+            }
+        }
+        suspend fun listen(windows: List<Pair<Float, Float>>) {
+            for ((index, window) in windows.withIndex()) {
+                onStep(index, windows.size)
+                observe(window, decode(window.first, window.second))
+            }
+            onStep(windows.size, windows.size)
+        }
+        suspend fun propose(fit: List<SyncEvidence.Window>): Result? {
+            val useful = fit.filter { it.hasDialogue() }
+            if (useful.size < 2) return null
+            val heard = FloatArray(useful.size * 2) { i ->
+                useful[i / 2].let { if (i % 2 == 0) it.start else it.end }
+            }
+            val speech = useful.fold(FloatArray(0)) { spans, window -> spans + window.speech }
+            return withContext(listening) { timingResult(nativeSolve(speech, heard, cueArray, total)) }
+        }
+        suspend fun verified(candidate: Result?, fit: List<SyncEvidence.Window>, check: List<SyncEvidence.Window>): Result? =
+            withContext(Dispatchers.Default) { candidate?.let { SyncEvidence.verify(it, cueArray, fit, check, total) } }
+
+        var windows = initial
+        val outer = listOf(initial.first(), initial.last())
+        val inner = initial.drop(1).dropLast(1)
+        val fit = mutableListOf<SyncEvidence.Window>()
+        val validation = mutableListOf<SyncEvidence.Window>()
+        if (!speechFirst) {
+            listen(initial)
+            fit += outer.mapNotNull(observations::get)
+            validation += inner.mapNotNull(observations::get)
+            val candidate = propose(fit)
+            verified(candidate, fit, validation)?.let { return it.copy(method = "audio") }
+
+            val extra = withContext(Dispatchers.Default) {
+                SyncWindows.pick(dialogue, total, count = 2, length = minOf(RETRY_WINDOW_SEC, total * 0.10f),
+                    exclude = initial, estimate = candidate)
+            }
+            if (extra.isNotEmpty()) {
+                listen(extra)
+                windows += extra
+            }
+            val fresh = extra.mapNotNull(observations::get)
+            val all = (fit + validation + fresh).sortedBy { it.start }
+            val originalDialogue = (fit + validation).count { it.hasDialogue() }
+            // Keep newly read dialogue independent whenever the original scenes can fit it.
+            val check = if (originalDialogue >= 2 && fresh.any { it.hasDialogue() }) fresh
+                else listOfNotNull((validation + fresh + fit).lastOrNull { it.hasDialogue() && it !in fit }
+                    ?: fit.lastOrNull { it.hasDialogue() })
+            val refit = all - check.toSet()
+            val retry = if (refit == fit) candidate else propose(refit)
+            verified(retry, refit, check)?.let { return it.copy(method = "audio") }
+        }
+        coroutineContext.ensureActive()
+        if (noWords) throw Failure("Couldn't match when people speak to this subtitle. Try another subtitle, or live sync. (This TV is too slow to recognize speech.)")
+        if (!useSpeech) throw Failure("Couldn't find a reliable audio match. Try live sync, or enable speech recognition in Subtitle timing.")
+        // A Moonshine language without its model: offer that model unless Whisper can listen instead.
+        if (moonshine == null && moonshineLanguage != null && app.harbor.android.data.Moonshine.available &&
+            !app.harbor.android.data.WhisperModel.state.value.installed) throw Failure(app.harbor.android.data.Moonshine.missingModelMessage(moonshineLanguage))
+        if (moonshine == null && !withContext(Dispatchers.IO) { WhisperNative.available }) throw Failure("Speech recognition isn't available on this device. Try live sync.")
+        ensureSpeechResources()
+        val recognizer: Recognizer = if (moonshine != null) {
+            MoonshineRecognizer(app.harbor.android.data.MoonshineModels.acquire(moonshine)
+                ?: throw Failure("Speech recognition is still finishing the last sync. Try again in a moment."))
+        } else {
+            WhisperRecognizer(app.harbor.android.data.WhisperModel.acquire() ?: throw Failure(
+                if (app.harbor.android.data.WhisperModel.state.value.inUse) "Speech recognition is still finishing the last sync. Try again in a moment."
+                else "Couldn't find a reliable audio match. Download Whisper Tiny on this device in Settings → Subtitle timing, then try again."))
         }
         try {
-            if (!speechFirst) {
-                run {
-                    val speech = ArrayList<Float>()
-                    val heard = ArrayList<Float>()
-                    onStep(0, windows.size)
-                    decodeAll { done -> onStep(minOf(done, windows.size - 1), windows.size) }
-                    windows.forEachIndexed { _, (start, len) ->
-                        val pcm = decode(start, len)
-                        if (pcm.size >= 16_000 * 10) {
-                            detector.speech(pcm, start).forEach { speech += it }
-                            heard += start; heard += start + pcm.size / 16_000f
-                        }
-                    }
-                    onStep(windows.size, windows.size)
-                    if (heard.isNotEmpty() && speech.size >= 8) {
-                        val out = withContext(Dispatchers.Default) { nativeSolve(speech.toFloatArray(), heard.toFloatArray(), cueArray, total) }
-                        if (out.size >= 3 && out.take(3).all { it.isFinite() } && out[1] in 0.94f..1.06f && kotlin.math.abs(out[0]) <= 180f)
-                            return Result((out[0] * 1000).toLong(), 1.0 / out[1], out[2])
-                    }
-                }
-            }
+            onSpeech(0, windows.size)
+            recognizer.open()
             coroutineContext.ensureActive()
-            if (noWords) throw Failure("Couldn't match when people speak to this subtitle. Try another subtitle, or live sync. (This TV is too slow to recognize speech.)")
-            if (!useSpeech) throw Failure("Couldn't find a reliable audio match. Try live sync, or enable speech recognition in Subtitle timing.")
-            // A Moonshine language without its model: offer that model (as PC) unless Whisper can listen instead.
-            if (moonshine == null && moonshineLanguage != null && app.harbor.android.data.Moonshine.available &&
-                !app.harbor.android.data.WhisperModel.state.value.installed) throw Failure(app.harbor.android.data.Moonshine.missingModelMessage(moonshineLanguage))
-            if (moonshine == null && !withContext(Dispatchers.IO) { WhisperNative.available }) throw Failure("Speech recognition isn't available on this device. Try live sync.")
-            ensureSpeechResources()
-            val recognizer: Recognizer = if (moonshine != null) {
-                MoonshineRecognizer(app.harbor.android.data.MoonshineModels.acquire(moonshine)
-                    ?: throw Failure("Speech recognition is still finishing the last sync. Try again in a moment."))
-            } else {
-                WhisperRecognizer(app.harbor.android.data.WhisperModel.acquire() ?: throw Failure(
-                    if (app.harbor.android.data.WhisperModel.state.value.inUse) "Speech recognition is still finishing the last sync. Try again in a moment."
-                    else "Couldn't find a reliable audio match. Download Whisper Tiny on this device in Settings → Subtitle timing, then try again."))
-            }
-            var translation: kotlinx.coroutines.Deferred<Map<String, String>>? = null
-            try {
-                onSpeech(0, windows.size)
-                recognizer.open()
+            val transcribed = mutableListOf<SpeechAlignment.Window>()
+            val recognized = mutableMapOf<Pair<Float, Float>, SyncEvidence.Window>()
+            val threads = if (light) Runtime.getRuntime().availableProcessors().coerceIn(2, 4) else WhisperNative.threads
+            if (light) onHold(true)
+            val ordered = SyncWindows.outsideIn(initial) + windows.drop(initial.size)
+            for ((i, window) in ordered.withIndex()) {
+                val (start, length) = window
+                onSpeech(i, windows.size)
+                val pcm = if (speechFirst) {
+                    decode(start, length).also { heardAudio.remove(window) }
+                } else heardAudio.remove(window) ?: continue
+                if (pcm.size < 16_000 * 8) continue
+                observe(window, pcm)
+                val began = System.currentTimeMillis()
+                val words = try {
+                    recognizer.words(pcm, start, audioLanguage, threads)
+                } catch (error: IllegalStateException) {
+                    coroutineContext.ensureActive()
+                    if (error.message == "Sync cancelled") throw kotlinx.coroutines.CancellationException(error.message)
+                    android.util.Log.i("HarborSync", "${recognizer.name} could not transcribe the audio window")
+                    continue
+                }
+                android.util.Log.i("HarborSync", "${recognizer.name} heard ${pcm.size / 16_000} s at ${start.toInt()} s in ${(System.currentTimeMillis() - began) / 1000} s: ${words.size} words")
                 coroutineContext.ensureActive()
-                val transcribed = mutableListOf<SpeechAlignment.Window>()
-                val speech = mutableListOf<Float>()
-                val recognizedSpeech = mutableListOf<Float>()
-                val heard = mutableListOf<Float>()
-                // Already fetched by the first pass; otherwise all at once now (the light way reads
-                // each stretch just before hearing it, so an early stop skips the rest).
-                if (!light) decodeAll { }
-                // A subtitle in another language than the audio: its lines are translated while
-                // Whisper listens, so matching them costs no extra wait (TranslatedAlignment).
-                val target = audioLanguage.ifEmpty { "en" }
-                val nearLines = TranslatedAlignment.near(cues, windows)
-                translation = kotlinx.coroutines.CoroutineScope(Dispatchers.IO + kotlinx.coroutines.SupervisorJob()).async {
-                    runCatching { TranslatedAlignment.translate(nearLines.map { it.text }, target) }
-                        .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrDefault(emptyMap())
+                transcribed += SpeechAlignment.Window(i, words)
+                val end = observations.getValue(window).end
+                recognized[window] = SyncEvidence.Window(start, end, SpeechTiming.intervals(words, start, end))
+                if (light && transcribed.count { it.words.isNotEmpty() } >= 3 && i < ordered.lastIndex) {
+                    withContext(Dispatchers.Default) { SpeechAlignment.solve(dialogue, transcribed) }
+                        ?.takeIf { it.confidence >= 0.9f }?.let { return it }
                 }
-                suspend fun translated(): Result? {
-                    val lines = kotlinx.coroutines.withTimeoutOrNull(20_000) { translation?.await() } ?: return null
-                    if (lines.isEmpty()) return null
-                    return withContext(Dispatchers.Default) { TranslatedAlignment.solve(nearLines, lines, transcribed, few = light) }
-                }
-                // Paused, the film leaves the processor free: Whisper may use every core.
-                val threads = if (light) Runtime.getRuntime().availableProcessors().coerceIn(2, 4) else WhisperNative.threads
-                if (light) onHold(true)
-                for ((i, window) in windows.withIndex()) {
-                    val (start, length) = window
-                    onSpeech(i, windows.size)
-                    // The whole minute, not its first half: a translated subtitle can only be
-                    // matched by when people speak, and half the speech often wasn't enough.
-                    val pcm = decode(start, length)
-                    if (pcm.size >= 16_000 * 5) {
-                        detector.speech(pcm, start).forEach { speech += it }
-                        heard += start; heard += start + pcm.size / 16_000f
-                        val began = System.currentTimeMillis()
-                        val words = recognizer.words(pcm, start, audioLanguage, threads)
-                        android.util.Log.i("HarborSync", "${recognizer.name} heard ${pcm.size / 16_000} s at ${start.toInt()} s in ${(System.currentTimeMillis() - began) / 1000} s: ${words.size} words")
-                        coroutineContext.ensureActive()
-                        transcribed += SpeechAlignment.Window(i, words)
-                        SpeechTiming.intervals(words, start, start + pcm.size / 16_000f).forEach { recognizedSpeech += it }
-                    }
-                    // Two stretches that already agree are enough: stop listening early.
-                    if (transcribed.size >= 2 && i < windows.lastIndex) {
-                        withContext(Dispatchers.Default) { SpeechAlignment.solve(cues, transcribed) }?.takeIf { it.confidence >= 0.9f }?.let { return it }
-                        translated()?.takeIf { it.confidence >= (if (light) 0.6f else 0.75f) }?.let { return it }
-                    }
-                }
-                onSpeech(windows.size, windows.size)
-                suspend fun timing(spans: List<Float>): Result? {
-                    if (spans.size < 8 || heard.size < 4) return null
-                    val out = withContext(Dispatchers.Default) { nativeSolve(spans.toFloatArray(), heard.toFloatArray(), cueArray, total) }
-                    return timingResult(out)
-                }
-                val matched = withContext(Dispatchers.Default) { SpeechAlignment.solve(cues, transcribed) }
-                val recognized = timing(recognizedSpeech)
-                val audio = timing(speech)
-                if (matched != null) {
-                    val boundary = recognized ?: audio
-                    return if (boundary == null) matched else refineSpeechOffset(matched,
-                        floatArrayOf(boundary.offsetMs / 1000f, (1.0 / boundary.timeScale).toFloat(), boundary.confidence))
-                }
-                // Another language: its lines, translated, against the words heard.
-                translated()?.let { return it }
-                // Translation changes the words, not when the dialogue is spoken. As on PC,
-                // correlate speech occupancy with subtitle intervals and require agreement
-                // across independent audio windows in the native solver.
-                return recognized ?: audio ?: throw Failure("Couldn't find consistent speech timing across the video. Try another subtitle or live sync.")
-            } finally {
-                if (light) onHold(false)
-                translation?.cancel()
-                withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { recognizer.close() }
             }
-        } finally { }
+            onSpeech(windows.size, windows.size)
+            suspend fun timing(samples: Map<Pair<Float, Float>, SyncEvidence.Window>, method: String): Result? {
+                val all = samples.values.sortedBy { it.start }
+                val useful = all.filter { it.hasDialogue() }
+                if (useful.size < 3) return null
+                val training = listOf(useful.first(), useful.last())
+                return verified(propose(training), training, all - training.toSet())?.copy(method = method)
+            }
+            val matched = withContext(Dispatchers.Default) { SpeechAlignment.solve(dialogue, transcribed) }
+            if (matched != null) {
+                val boundary = timing(recognized, "speech timing")
+                return if (boundary == null) matched else refineSpeechOffset(matched,
+                    floatArrayOf(boundary.offsetMs / 1000f, (1.0 / boundary.timeScale).toFloat(), boundary.confidence), total)
+            }
+            val recognizedTiming = timing(recognized, "speech timing")
+            val audioTiming = if (speechFirst) timing(observations, "audio") else null
+            if (recognizedTiming != null && audioTiming != null && !agreeAcrossFilm(recognizedTiming, audioTiming, total)) {
+                throw Failure("Couldn't find consistent speech timing across the video. Try another subtitle or live sync.")
+            }
+            val boundary = recognizedTiming ?: audioTiming
+            if (boundary != null) return boundary
+            if (transcribed.size >= 4) {
+                val nearLines = TranslatedAlignment.near(dialogue, windows)
+                val translatedLines = kotlinx.coroutines.withTimeoutOrNull(20_000) {
+                    TranslatedAlignment.translate(nearLines.map { it.text }, audioLanguage.ifEmpty { "en" })
+                }
+                if (!translatedLines.isNullOrEmpty()) withContext(Dispatchers.Default) {
+                    // The existing translation matcher fits an offset. Require two fits with
+                    // no shared clips before trusting it without an independent timing result.
+                    val groups = transcribed.sortedBy { it.words.firstOrNull()?.startMs ?: Long.MAX_VALUE }
+                        .withIndex().groupBy({ it.index % 2 }, { it.value })
+                    val first = TranslatedAlignment.solve(nearLines, translatedLines, groups.getValue(0), few = light)
+                    val second = TranslatedAlignment.solve(nearLines, translatedLines, groups.getValue(1), few = light)
+                    if (first != null && second != null && kotlin.math.abs(first.offsetMs - second.offsetMs) <= 600 &&
+                        minOf(first.confidence, second.confidence) >= 0.65f) {
+                        first.copy(offsetMs = (first.offsetMs + second.offsetMs) / 2,
+                            confidence = minOf(first.confidence, second.confidence))
+                    } else null
+                }?.let { return it }
+            }
+            throw Failure("Couldn't find consistent speech timing across the video. Try another subtitle or live sync.")
+        } finally {
+            if (light) onHold(false)
+            withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { recognizer.close() }
+        }
     }
 
     /** Speech to timed words: Whisper Tiny (any language) or Moonshine (its languages, faster). */
@@ -356,7 +386,7 @@ object AudioSync {
         override suspend fun open() = withContext(listening) { handle = WhisperNative.open(model.path) }
         override suspend fun words(pcm: FloatArray, startSec: Float, language: String, threads: Int): List<WhisperNative.Word> {
             val bytes = withContext(listening) { WhisperNative.transcribe(handle, pcm, language, threads) }
-            return WhisperNative.words(bytes, (startSec * 1000).toLong())
+            return WhisperNative.words(bytes, (startSec * 1000).toLong(), pcm.size / 16L)
         }
         override fun close() {
             try { if (handle != 0L) WhisperNative.close(handle) } finally { app.harbor.android.data.WhisperModel.release() }
@@ -367,8 +397,9 @@ object AudioSync {
         override val name = "Moonshine"
         private var engine: ai.moonshine.voice.Transcriber? = null
         override suspend fun open() = withContext(listening) {
-            engine = ai.moonshine.voice.Transcriber(listOf(ai.moonshine.voice.TranscriberOption("word_timestamps", "true")))
-                .also { it.loadFromFiles(dir.path, app.harbor.android.data.Moonshine.ARCH) }
+            val transcriber = ai.moonshine.voice.Transcriber(listOf(ai.moonshine.voice.TranscriberOption("word_timestamps", "true")))
+            engine = transcriber
+            transcriber.loadFromFiles(dir.path, app.harbor.android.data.Moonshine.ARCH)
         }
         override suspend fun words(pcm: FloatArray, startSec: Float, language: String, threads: Int): List<WhisperNative.Word> = withContext(listening) {
             val transcript = engine?.transcribeWithoutStreaming(pcm, 16_000)
@@ -391,8 +422,14 @@ object AudioSync {
         }
 
         suspend fun speech(pcm: FloatArray, start: Float): FloatArray = withContext(listening) {
-            if (handle == 0L) nativeSpeech(pcm, start)
-            else SileroSpeech.intervals(WhisperNative.vad(handle, pcm), start, pcm.size / 16_000f)
+            if (handle == 0L) return@withContext nativeSpeech(pcm, start)
+            try {
+                val probabilities = WhisperNative.vad(handle, pcm)
+                if (probabilities.isEmpty()) nativeSpeech(pcm, start)
+                else SileroSpeech.intervals(probabilities, start, pcm.size / 16_000f)
+            } catch (_: IllegalArgumentException) {
+                nativeSpeech(pcm, start)
+            }
         }
 
         suspend fun close() = withContext(kotlinx.coroutines.NonCancellable + listening) {
