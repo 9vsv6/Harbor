@@ -82,9 +82,19 @@ object ContinueWatching {
         }
         val output = mutableListOf<CwItem>()
         val names = mutableMapOf<String, Int>()
+        // As PC's staleCwIds: a name only matches anime (one show under Kitsu, MAL and IMDb ids), and
+        // two different IMDb titles are two shows: neither hides the other (The Office, US and UK).
+        fun anime(item: CwItem) = nativeId(item) != null || item.altIds.any { native.matches(it) }
+        fun imdbOf(item: CwItem) = (listOf(item.meta.id) + item.altIds).firstOrNull { Regex("^tt\\d+$").matches(it) }
+        fun differentImdb(a: CwItem, b: CwItem): Boolean {
+            val left = imdbOf(a)
+            val right = imdbOf(b)
+            return left != null && right != null && left != right
+        }
         grouped.values.forEach { item ->
             val title = titleKey(item.meta.name).takeIf { it.isNotEmpty() }?.let { "${kind(item)}|$it" }
-            val index = title?.let { names[it] }
+            val index = title?.let { names[it] }?.takeIf { at -> anime(item) || anime(output[at]) }
+                ?.takeIf { at -> !differentImdb(item, output[at]) }
             if (index == null) {
                 if (title != null) names[title] = output.size
                 output += item

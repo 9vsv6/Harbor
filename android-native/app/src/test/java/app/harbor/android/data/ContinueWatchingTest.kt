@@ -61,13 +61,20 @@ class ContinueWatchingTest {
         assertEquals(2, ContinueWatching.merge(listOf(first, second)).size)
     }
 
-    @Test fun titleMatchesNeverBecomeTrustedAliasesOrMembers() {
+    @Test fun differentImdbShowsWithTheSameNameBothStay() {
+        // As PC: two IMDb titles are two shows, so neither card hides the other.
         val first = card("tt1", "The Office (2005)", 300)
         val collision = card("tt2", "The Office (2001)", 200)
-        val result = ContinueWatching.merge(listOf(first, collision)).single()
-        assertEquals("tt1", result.meta.id)
-        assertTrue(result.altIds.isEmpty())
-        assertTrue(result.members.isEmpty())
+        val result = ContinueWatching.merge(listOf(first, collision))
+        assertEquals(listOf("tt1", "tt2"), result.map { it.meta.id })
+        assertTrue(result.all { it.altIds.isEmpty() && it.members.isEmpty() })
+    }
+
+    @Test fun anAnimeCardHidesItsOlderCopyByName() {
+        val kitsu = CwItem(Meta("kitsu:1", "series", "Frieren"), "kitsu:1:5", 20, 100, 1, 5, 300)
+        val imdb = card("tt9", "Frieren", 200)
+        val result = ContinueWatching.merge(listOf(kitsu, imdb))
+        assertEquals(listOf("kitsu:1"), result.map { it.meta.id })
     }
 
     @Test fun emptyAndNonLatinTitlesDoNotMatchByAnEmptyKey() {
