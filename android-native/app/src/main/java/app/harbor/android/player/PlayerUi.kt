@@ -526,7 +526,13 @@ private fun Hint(state: PlayerState) {
 /** Skip intro/recap/credits, and Up next near the end, like Harbor's skip pill. */
 @Composable
 private fun BottomPills(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions, modifier: Modifier) {
-    val bottom = if (state.controlsVisible) 120.dp else 36.dp
+    // TV's controls are two rows of buttons under the progress bar: the pills sit above all of it (they
+    // covered the "left · Ends" line); a phone's controls are one row.
+    val bottom = when {
+        !state.controlsVisible -> 36.dp
+        app.harbor.android.perf.Perf.isTv -> 300.dp
+        else -> 120.dp
+    }
     Column(modifier.padding(end = 32.dp, bottom = bottom), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         val skip = state.skip
         val s = state.settings
