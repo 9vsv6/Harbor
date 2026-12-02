@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.JsonArray
@@ -372,6 +373,44 @@ object Discover {
         } catch (_: Exception) {
             emptyList()
         }
+    }
+
+    internal suspend fun traktListCalendar(repository: Repository, selection: TraktCalendarLists.Selection, month: YearMonth): List<CalendarItem> {
+        val airings = if (selection.series.isEmpty()) JsonArray(emptyList())
+            else repository.withTrakt { TraktCalendarLists.airings(it, month) }
+        return withContext(Net.parseDispatcher) { traktListReleases(selection, airings, month) }
+    }
+
+    internal fun traktListReleases(selection: TraktCalendarLists.Selection, airings: JsonArray, month: YearMonth): List<CalendarItem> {
+        val movies = selection.movies.mapNotNull { movie ->
+            val (date, time, at) = whenOf(movie.string("released")) ?: return@mapNotNull null
+            if (YearMonth.from(date) != month) return@mapNotNull null
+            val meta = traktCalendarMeta(movie, "movie") ?: return@mapNotNull null
+            CalendarItem(date, meta, "Release", "movie", time = time, atMs = at, overview = movie.string("overview"), rating = movie.rating())
+        }.distinctBy { it.meta.id }
+        val episodes = airings.mapNotNull { row ->
+            val airing = row as? JsonObject ?: return@mapNotNull null
+            val show = airing["show"] as? JsonObject ?: return@mapNotNull null
+            val episode = airing["episode"] as? JsonObject ?: return@mapNotNull null
+            val showId = (show["ids"] as? JsonObject)?.get("trakt")?.jsonPrimitive?.longOrNull ?: return@mapNotNull null
+            val season = episode["season"]?.jsonPrimitive?.intOrNull ?: return@mapNotNull null
+            val number = episode["number"]?.jsonPrimitive?.intOrNull ?: return@mapNotNull null
+            if (season < 0 || number < 1 || !selection.includes(showId, season, number)) return@mapNotNull null
+            val (date, time, at) = whenOf(airing.string("first_aired")) ?: return@mapNotNull null
+            if (YearMonth.from(date) != month) return@mapNotNull null
+            val meta = traktCalendarMeta(show, "series") ?: return@mapNotNull null
+            CalendarItem(date, meta, episodeLabel(season, number, episode.string("title")), "episode",
+                "${meta.id}:$season:$number", time, at, episode.string("overview") ?: show.string("overview"), show.rating())
+        }.distinctBy { it.videoId }
+        return movies + episodes
+    }
+
+    private fun traktCalendarMeta(item: JsonObject, type: String): Meta? {
+        val name = item.string("title")?.takeIf { it.isNotBlank() } ?: return null
+        item.imdb()?.takeIf { it.matches(Regex("tt[0-9]+")) }?.let { return Trakt.metahubMeta(it, type, name) }
+        val tmdb = (item["ids"] as? JsonObject)?.get("tmdb")?.jsonPrimitive?.intOrNull?.takeIf { it > 0 } ?: return null
+        val kind = if (type == "movie") "movie" else "tv"
+        return Meta("tmdb:$kind:$tmdb", type, name)
     }
 
     private fun JsonObject.imdb() = (this["ids"] as? JsonObject)?.string("imdb")

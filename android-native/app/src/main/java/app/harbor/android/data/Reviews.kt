@@ -3,13 +3,12 @@ package app.harbor.android.data
 import android.text.Html
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Request
 
 data class TraktComment(
-    val id: Int,
+    val id: Long,
     val text: String,
     val spoiler: Boolean,
     val review: Boolean,
@@ -19,6 +18,7 @@ data class TraktComment(
     val rating: Int?,
     val user: String,
     val avatar: String?,
+    val username: String? = null,
 )
 
 data class LetterboxdReview(
@@ -36,7 +36,7 @@ data class LetterboxdFilm(val url: String, val average: String?, val reviews: Li
 
 /**
  * Harbor's community sections on title pages: Trakt comments (lib/trakt/comments.ts) and
- * Letterboxd's popular reviews (lib/stremboxd/client.ts, read off the film page). Both read-only.
+ * Letterboxd's popular reviews (lib/stremboxd/client.ts, read off the film page).
  */
 object Reviews {
     /** Harbor's own Trakt app, used read-only when you haven't connected Trakt with yours. */
@@ -66,24 +66,32 @@ object Reviews {
             .header("trakt-api-version", "2").header("trakt-api-key", clientId?.takeIf { it.isNotBlank() } ?: HARBOR_TRAKT_CLIENT).build()))
     }
 
+    internal fun publicTrakt(clientId: String?) =
+        TrackerAuth(clientId?.takeIf { it.isNotBlank() } ?: HARBOR_TRAKT_CLIENT)
+
+    internal suspend fun traktTitle(auth: TrackerAuth, target: TraktCommentApi.Title): List<TraktComment> {
+        val kind = target.kind
+        val id = target.imdb ?: run {
+            val path = "/search/tmdb/${target.tmdb}?type=$kind"
+            val matches = Net.parseElement(traktCall(Trakt.request(auth, path).build())) as JsonArray
+            matches.firstNotNullOfOrNull { row ->
+                (row as? JsonObject)?.get(kind)?.objectOrNull()?.get("ids")?.objectOrNull()
+                    ?.get("trakt")?.jsonPrimitive?.longOrNull?.takeIf { it > 0 }
+            }?.toString() ?: return emptyList()
+        }
+        suspend fun load(sort: String): List<TraktComment> {
+            val path = "/${kind}s/$id/comments/$sort?extended=images&page=1&limit=20"
+            val rows = Net.parseElement(traktCall(Trakt.request(auth, path).build())) as JsonArray
+            return TraktCommentApi.parseComments(rows)
+        }
+        return load("likes").ifEmpty { load("newest") }
+    }
+
     private fun parse(body: String?): List<TraktComment> {
         val array = body?.let { runCatching { Net.json.parseToJsonElement(it) as? JsonArray }.getOrNull() } ?: return emptyList()
-        return array.mapNotNull { it as? JsonObject }.mapNotNull { c ->
-            val user = c["user"] as? JsonObject
-            TraktComment(
-                id = c["id"]?.jsonPrimitive?.intOrNull ?: return@mapNotNull null,
-                text = c.string("comment")?.trim().orEmpty().ifEmpty { return@mapNotNull null },
-                spoiler = c["spoiler"]?.jsonPrimitive?.booleanOrNull == true,
-                review = c["review"]?.jsonPrimitive?.booleanOrNull == true,
-                likes = c["likes"]?.jsonPrimitive?.intOrNull ?: 0,
-                replies = c["replies"]?.jsonPrimitive?.intOrNull ?: 0,
-                date = c.string("created_at")?.take(10),
-                rating = (c["user_stats"] as? JsonObject)?.get("rating")?.jsonPrimitive?.intOrNull ?: c["user_rating"]?.jsonPrimitive?.intOrNull,
-                user = user?.string("name")?.takeIf { it.isNotBlank() } ?: user?.string("username") ?: "Trakt user",
-                avatar = (((user?.get("images") as? JsonObject)?.get("avatar")) as? JsonObject)?.string("full"),
-            )
-        }
+        return TraktCommentApi.parseComments(array)
     }
+
 
     private val letterboxdCache = mutableMapOf<String, LetterboxdFilm?>()
 

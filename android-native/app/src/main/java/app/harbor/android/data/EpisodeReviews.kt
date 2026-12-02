@@ -11,8 +11,12 @@ import okhttp3.MediaType.Companion.toMediaType
 import java.util.concurrent.ConcurrentHashMap
 
 data class EpisodeReview(val id: String, val source: String, val author: String, val text: String, val spoiler: Boolean,
-    val rating: Int?, val likes: Int, val date: String?)
+    val rating: Int?, val likes: Int, val date: String?, val traktComment: TraktComment? = null)
 data class EpisodeReviewPage(val items: List<EpisodeReview>, val imdbNext: String?, val traktNext: Int?, val errors: List<String>)
+
+internal fun traktEpisodeReview(comment: TraktComment) = with(comment) {
+    EpisodeReview("trakt:$id", "Trakt", user, text, spoiler, rating, likes, date, this)
+}
 
 object EpisodeReviews {
     private val episodes = ConcurrentHashMap<String, Map<Int, String>>()
@@ -72,7 +76,7 @@ object EpisodeReviews {
         val trakt = async { runCatching {
             if (traktPage == null) return@runCatching emptyList<EpisodeReview>() to null
             val list = Reviews.episode(series, video.season!!, video.episode!!, clientId, traktPage, if (sort == "recent") "newest" else "likes")
-            list.map { EpisodeReview("trakt:${it.id}", "Trakt", it.user, it.text, it.spoiler, it.rating, it.likes, it.date) } to if (list.size >= 25) traktPage + 1 else null
+            list.map(::traktEpisodeReview) to if (list.size >= 25) traktPage + 1 else null
         } }
         val a = imdb.await(); val b = trakt.await()
         EpisodeReviewPage((a.getOrNull()?.first.orEmpty() + b.getOrNull()?.first.orEmpty()).distinctBy { it.id },
