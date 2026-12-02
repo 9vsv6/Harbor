@@ -407,6 +407,8 @@ object Tmdb {
 
     private val posterIds = java.util.concurrent.ConcurrentHashMap<String, String>()
 
+    internal fun cachedImportImdb(id: String, type: String): String? = posterIds["$type:$id"]
+
     /** Templates can need both IMDb and TMDB; only look up the missing id when needed. */
     suspend fun posterAltId(key: String, meta: Meta): String? {
         val cacheKey = "${meta.type}:${meta.id}"
@@ -441,11 +443,17 @@ object Tmdb {
     /** Whether IMDb cards need TMDB's title or poster: another language, or original release titles. */
     val localizesCards: Boolean get() = titleLang == null || base(titleLang!!) != "en" || posterBase != "en"
 
-    /**
-     * Addon search results (IMDb titles, in English) in your title and poster languages: TMDB's own
-     * search for the same words, asked in each language, matched to them by type, title and year.
-     * Titles TMDB doesn't find keep the addon's title and poster.
-     */
+    internal suspend fun searchImportTitle(key: String, type: String, title: String, year: Int?): Meta? {
+        if (title.isBlank()) return null
+        val kind = if (type == "movie") "movie" else "tv"
+        val yearField = if (kind == "movie") "year" else "first_air_date_year"
+        val params = mapOf("query" to title, "include_adult" to "false")
+        suspend fun search(filters: Map<String, String>) =
+            get(key, "/search/$kind", filters)["results"].arrayOrNull?.firstOrNull().objectOrNull
+        val hit = year?.let { search(params + (yearField to it.toString())) } ?: search(params)
+        return hit?.let { toMeta(it, kind) }
+    }
+
     /**
      * TMDB's best match for a search (Harbor PC's Top Match): its first movie or show, under the IMDb id
      * the addons use, so it lines up with their results. Null when TMDB has nothing usable.
@@ -469,6 +477,11 @@ object Tmdb {
         )
     }
 
+    /**
+     * Addon search results (IMDb titles, in English) in your title and poster languages: TMDB's own
+     * search for the same words, asked in each language, matched to them by type, title and year.
+     * Titles TMDB doesn't find keep the addon's title and poster.
+     */
     suspend fun localizeSearch(key: String, query: String, metas: List<Meta>): List<Meta> {
         val langs = listOfNotNull(titleLang, posterLang).filter { base(it) != base(language) }.distinctBy { base(it) }
         if (langs.isEmpty() || metas.isEmpty()) return metas

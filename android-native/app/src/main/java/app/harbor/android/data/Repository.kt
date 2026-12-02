@@ -122,8 +122,7 @@ data class PlayerPrefs(
 
 /**
  * App-wide state: the Stremio account, its addons, its library, resume points and
- * My List. Resume points and My List stay on the device; the Stremio library is read
- * but never written back yet, so nothing here can damage an account's library.
+ * My List. Resume points and My List stay on the device.
  */
 class Repository(private val context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -136,13 +135,15 @@ class Repository(private val context: Context) {
     /** Coalesce by the captured profile key, even when the active profile changes before disk IO. */
     private fun queueProfileWrite(name: String, write: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
         pendingProfileWrites[name] = PendingProfileWrite(write)
-        scope.launch {
-            var applied: PendingProfileWrite? = null
-            context.store.edit { prefs ->
-                pendingProfileWrites[name]?.let { current -> applied = current; current.apply(prefs) }
-            }
-            applied?.let { pendingProfileWrites.remove(name, it) }
+        scope.launch { flushProfileWrite(name) }
+    }
+
+    private suspend fun flushProfileWrite(name: String) {
+        var applied: PendingProfileWrite? = null
+        context.store.edit { prefs ->
+            pendingProfileWrites[name]?.let { current -> applied = current; current.apply(prefs) }
         }
+        applied?.let { pendingProfileWrites.remove(name, it) }
     }
 
 
@@ -1292,15 +1293,26 @@ class Repository(private val context: Context) {
 
     // ---- My List (Harbor's watchlist), kept on this device ----
 
+    internal fun cacheWatchlistImport(items: List<LibraryItem>) {
+        val ids = items.mapTo(hashSetOf()) { it.id }
+        _library.value = items + _library.value.filterNot { it.id in ids }
+    }
+
     fun inMyList(id: String): Boolean = if (accounts.nuvioActive) accounts.inNuvioLibrary(id) else _myList.value.any { it.id == id }
 
     // ---- Favourites, lists, ratings and watched marks (Harbor's hero actions) ----
 
     private fun editShelves(change: (Shelves) -> Shelves) {
+        val name = stageShelfWrite(change)
+        scope.launch { flushProfileWrite(name) }
+    }
+
+    private fun stageShelfWrite(change: (Shelves) -> Shelves): String {
         val next = change(_shelves.value)
         _shelves.value = next
         val key = keyShelves
-        queueProfileWrite(key.name) { it[key] = Net.json.encodeToString(Shelves.serializer(), next) }
+        pendingProfileWrites[key.name] = PendingProfileWrite { it[key] = Net.json.encodeToString(Shelves.serializer(), next) }
+        return key.name
     }
 
     private fun slim(meta: Meta) = meta.copy(videos = null, description = null, cast = null, director = null, writer = null, trailers = null)
@@ -1323,6 +1335,16 @@ class Repository(private val context: Context) {
             else l.copy(items = if (l.items.any { it.id == meta.id }) l.items.filterNot { it.id == meta.id } else listOf(slim(meta)) + l.items)
         })
     }
+
+    internal suspend fun storeImportedRatings(items: List<MatchedRating>) = flushProfileWrite(stageShelfWrite { shelves ->
+        val ratings = shelves.ratings.toMutableMap()
+        for (item in items) {
+            for (alias in item.aliases) if (alias in ratings) ratings[alias] = item.rating.score
+            ratings[item.key] = item.rating.score
+            ratings[item.localKey] = item.rating.score
+        }
+        shelves.copy(ratings = ratings)
+    })
 
     /** Your rating out of 10 (null removes it), sent to Trakt and Simkl when they're connected. */
     fun rate(meta: Meta, rating: Int?) {

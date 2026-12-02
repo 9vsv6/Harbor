@@ -92,7 +92,9 @@ object StremioApi {
         )
     }
 
-    suspend fun library(authKey: String): List<LibraryItem> {
+    suspend fun library(authKey: String): List<LibraryItem> = library(authKey, strict = false)
+
+    internal suspend fun library(authKey: String, strict: Boolean): List<LibraryItem> {
         val meta = call(
             "datastoreMeta",
             buildJsonObject {
@@ -100,7 +102,8 @@ object StremioApi {
                 put("collection", "libraryItem")
             },
         )
-        val ids = (meta as? JsonArray)?.mapNotNull { (it as? JsonArray)?.firstOrNull()?.jsonPrimitive?.content } ?: return emptyList()
+        val ids = (meta as? JsonArray)?.mapNotNull { (it as? JsonArray)?.firstOrNull()?.jsonPrimitive?.content }
+            ?: if (strict) throw StremioException("Couldn't read the library.") else return emptyList()
         if (ids.isEmpty()) return emptyList()
         val items = call(
             "datastoreGet",
@@ -113,31 +116,37 @@ object StremioApi {
         )
         return (items as? JsonArray)?.mapNotNull {
             runCatching { Net.json.decodeFromJsonElement(LibraryItem.serializer(), it) }.getOrNull()
-        } ?: emptyList()
+        } ?: if (strict) throw StremioException("Couldn't read the library.") else emptyList()
     }
 
     /** One library item as Stremio stores it, every field kept (PC stremio.ts libraryGetOneStrict). */
-    suspend fun libraryItem(authKey: String, id: String): JsonObject? {
+    suspend fun libraryItem(authKey: String, id: String): JsonObject? =
+        libraryItems(authKey, listOf(id), strict = false).firstOrNull { it.string("_id") == id }
+
+    internal suspend fun libraryItems(authKey: String, ids: List<String>, strict: Boolean = true): List<JsonObject> {
         val items = call(
             "datastoreGet",
             buildJsonObject {
                 put("authKey", authKey)
                 put("collection", "libraryItem")
                 put("all", false)
-                putJsonArray("ids") { add(kotlinx.serialization.json.JsonPrimitive(id)) }
+                putJsonArray("ids") { ids.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } }
             },
         )
-        return (items as? JsonArray)?.mapNotNull { it as? JsonObject }?.firstOrNull { it.string("_id") == id }
+        return (items as? JsonArray)?.mapNotNull { it as? JsonObject }
+            ?: if (strict) throw StremioException("Couldn't read the library items.") else emptyList()
     }
 
     /** Writes a library item back (PC stremio.ts libraryPut). */
-    suspend fun putLibraryItem(authKey: String, item: JsonObject) {
+    suspend fun putLibraryItem(authKey: String, item: JsonObject) = putLibraryItems(authKey, listOf(item))
+
+    internal suspend fun putLibraryItems(authKey: String, items: List<JsonObject>) {
         call(
             "datastorePut",
             buildJsonObject {
                 put("authKey", authKey)
                 put("collection", "libraryItem")
-                put("changes", JsonArray(listOf(item)))
+                put("changes", JsonArray(items))
             },
         )
     }
