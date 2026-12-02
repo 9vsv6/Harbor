@@ -217,9 +217,13 @@ object PhoneSetup {
         if (lengths.size > 1 || headers.any { it.first == "transfer-encoding" }) return reply("400 Bad Request", """{"ok":false}""")
         val length = lengths.singleOrNull()?.second?.toIntOrNull() ?: return reply("411 Length Required", """{"ok":false}""")
         if (length !in 1..MAX_BODY) return reply("413 Payload Too Large", """{"ok":false,"reason":"tooLarge"}""")
+        val address = client.inetAddress?.hostAddress.orEmpty()
         if (!canAttempt(current)) return
+        if (addressLockedOut(current, address)) return reply("403 Forbidden", """{"ok":false,"reason":"lockedOut"}""")
         val body = input.source().buffer().readUtf8(length.toLong())
-        val (status, json) = accept(current, body)
+        // Paced: a wrong code from anyone holds the next check for a moment (the request waits).
+        waitForPace(current)
+        val (status, json) = accept(current, body, address)
         reply(status, json)
     }
 
@@ -228,9 +232,17 @@ object PhoneSetup {
         session === current && current.attempts.canAttempt(SystemClock.elapsedRealtime())
 
     @Synchronized
-    private fun badCode(current: Session) {
+    private fun addressLockedOut(current: Session, address: String): Boolean = current.attempts.addressLockedOut(address)
+
+    private fun waitForPace(current: Session) {
+        val wait = synchronized(this) { current.attempts.nextCheckAt - SystemClock.elapsedRealtime() }
+        if (wait > 0) Thread.sleep(minOf(wait, PhoneSetupAttempts.PACE_MS))
+    }
+
+    @Synchronized
+    private fun badCode(current: Session, address: String) {
         if (!canAttempt(current)) return
-        current.attempts.recordFailure()
+        current.attempts.recordFailure(address, SystemClock.elapsedRealtime())
         if (current.attempts.lockedOut) {
             closeListener(current)
             _offer.value = _offer.value?.copy(host = null, lockedOut = true)
@@ -244,7 +256,7 @@ object PhoneSetup {
         return true
     }
 
-    private fun accept(current: Session, body: String): Pair<String, String> {
+    private fun accept(current: Session, body: String, address: String): Pair<String, String> {
         val badPayload = "400 Bad Request" to """{"ok":false,"reason":"badPayload"}"""
         val closed = "403 Forbidden" to """{"ok":false,"reason":"closed"}"""
         if (!canAttempt(current)) return closed
@@ -253,8 +265,9 @@ object PhoneSetup {
             PhoneSetupProtocol.Envelope.parse(Net.json.parseToJsonElement(body) as JsonObject)
         }.getOrNull() ?: return badPayload
         val plain = runCatching { envelope.open(current.code) }.getOrNull() ?: run {
-            badCode(current)
-            return "403 Forbidden" to """{"ok":false,"reason":"badCode"}"""
+            badCode(current, address)
+            val reason = if (synchronized(this) { current.attempts.addressLockedOut(address) }) "lockedOut" else "badCode"
+            return "403 Forbidden" to """{"ok":false,"reason":"$reason"}"""
         }
         val inner = runCatching {
             requireJsonLimits(plain, maxDepth = 2, maxSeparators = 8)

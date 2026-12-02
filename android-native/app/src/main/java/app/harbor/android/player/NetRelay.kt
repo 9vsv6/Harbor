@@ -27,6 +27,15 @@ object NetRelay {
     @Volatile private var server: ServerSocket? = null
 
     /**
+     * Another app on the device can open connections to the bridge too. Only [MAX_CONNECTIONS] are
+     * served at once (mpv uses a few: the stream, a seek, a subtitle); more are closed straight away,
+     * and a connection gets [HEAD_TIMEOUT_MS] to send its request before it's dropped.
+     */
+    private const val MAX_CONNECTIONS = 12
+    private const val HEAD_TIMEOUT_MS = 5_000
+    private val slots = java.util.concurrent.Semaphore(MAX_CONNECTIONS)
+
+    /**
      * A secret for this run, in every address the bridge hands out: another app on the device can reach
      * 127.0.0.1 too, and without it could use the bridge to fetch any address (the router's page, say).
      */
@@ -63,8 +72,17 @@ object NetRelay {
 
     private fun accept(socket: ServerSocket) {
         while (!socket.isClosed) {
-            val client = runCatching { socket.accept() }.getOrNull() ?: continue
-            pool.execute { serve(client) }
+            val client = runCatching { socket.accept() }.getOrNull() ?: if (socket.isClosed) break else continue
+            if (!slots.tryAcquire()) {
+                runCatching { client.close() }
+                continue
+            }
+            try {
+                pool.execute { try { serve(client) } finally { slots.release() } }
+            } catch (e: java.util.concurrent.RejectedExecutionException) {
+                slots.release()
+                runCatching { client.close() }
+            }
         }
     }
 
@@ -72,8 +90,9 @@ object NetRelay {
         socket.use {
             runCatching {
                 socket.tcpNoDelay = true
-                // A client that connects and never asks doesn't hold a thread forever.
-                socket.soTimeout = 30_000
+                // A client that connects and never asks doesn't hold a thread: a few seconds for the
+                // request, then 30 s between reads while a stream plays.
+                socket.soTimeout = HEAD_TIMEOUT_MS
                 val head = readHead(socket.getInputStream()) ?: return
                 val lines = String(head, Charsets.ISO_8859_1).split("\r\n").filter { it.isNotEmpty() }
                 val parts = lines.first().split(' ')
@@ -82,6 +101,7 @@ object NetRelay {
                 val rest = path.removePrefix("/s/$secret/")
                 val token = rest.substringBefore('/')
                 if (!path.startsWith("/s/$secret/") || token.isEmpty()) return reply(socket, "404 Not Found")
+                socket.soTimeout = 30_000
                 val url = String(Base64.decode(token, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING))
                 if (!url.startsWith("https://", ignoreCase = true)) return reply(socket, "404 Not Found")
                 val request = Request.Builder().url(url).apply {

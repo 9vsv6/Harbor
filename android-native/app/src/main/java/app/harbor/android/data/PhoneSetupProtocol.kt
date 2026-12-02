@@ -77,17 +77,37 @@ internal object PhoneSetupProtocol {
     }
 }
 
+/**
+ * Wrong-code limits for one pairing session. Each device (address) gets [PER_ADDRESS] tries, so a
+ * stranger on the network can only lock out themselves, not the phone being set up. Across all
+ * devices, wrong codes are paced [PACE_MS] apart: with a 12-character code (about 60 bits) and a
+ * ten-minute session that leaves no real chance of guessing it. [GLOBAL] is a last-resort cap.
+ */
 internal class PhoneSetupAttempts(private val deadline: Long) {
+    companion object {
+        const val PER_ADDRESS = 8
+        const val PACE_MS = 1_000L
+        const val GLOBAL = 400
+    }
+
     var lockedOut = false
         private set
     private var failed = 0
+    private val failedBy = HashMap<String, Int>()
     private var claimed = false
+    /** No code is checked before this time (the pace after a wrong one). */
+    var nextCheckAt = 0L
+        private set
 
     fun isExpired(now: Long) = now >= deadline
     fun canAttempt(now: Long) = !claimed && !lockedOut && !isExpired(now)
+    fun canAttempt(address: String, now: Long) = canAttempt(now) && (failedBy[address] ?: 0) < PER_ADDRESS
+    fun addressLockedOut(address: String) = (failedBy[address] ?: 0) >= PER_ADDRESS
 
-    fun recordFailure() {
-        if (++failed >= 8) lockedOut = true
+    fun recordFailure(address: String = "", now: Long = 0L) {
+        failedBy[address] = (failedBy[address] ?: 0) + 1
+        nextCheckAt = now + PACE_MS
+        if (++failed >= GLOBAL) lockedOut = true
     }
 
     fun claim(now: Long): Boolean {

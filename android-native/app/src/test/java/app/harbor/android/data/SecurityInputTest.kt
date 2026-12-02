@@ -29,14 +29,30 @@ class SecurityInputTest {
         }
     }
 
-    @Test fun setupLocksOnTheEighthFailureAndExpiresAtItsDeadline() {
+    @Test fun aStrangersWrongCodesLockOnlyTheirOwnDevice() {
         val attempts = PhoneSetupAttempts(100)
-        repeat(7) { attempts.recordFailure() }
-        assertTrue(attempts.canAttempt(99))
-        assertFalse(attempts.canAttempt(100))
-        attempts.recordFailure()
+        repeat(8) { attempts.recordFailure("192.168.1.66", it.toLong()) }
+        assertFalse(attempts.canAttempt("192.168.1.66", 50))
+        assertTrue(attempts.addressLockedOut("192.168.1.66"))
+        // The phone being set up can still pair.
+        assertTrue(attempts.canAttempt("192.168.1.20", 50))
+        assertFalse(attempts.lockedOut)
+        assertTrue(attempts.claim(50))
+    }
+
+    @Test fun wrongCodesArePacedAndTheSessionExpires() {
+        val attempts = PhoneSetupAttempts(100_000)
+        attempts.recordFailure("a", 10)
+        assertEquals(10 + PhoneSetupAttempts.PACE_MS, attempts.nextCheckAt)
+        assertTrue(attempts.canAttempt(99_999))
+        assertFalse(attempts.canAttempt(100_000))
+    }
+
+    @Test fun aGlobalCapStillEndsAFloodFromManyAddresses() {
+        val attempts = PhoneSetupAttempts(Long.MAX_VALUE)
+        repeat(PhoneSetupAttempts.GLOBAL) { attempts.recordFailure("10.0.0.${it % 250}", it.toLong()) }
         assertTrue(attempts.lockedOut)
-        assertFalse(attempts.claim(99))
+        assertFalse(attempts.claim(1))
     }
 
     @Test fun setupCanBeClaimedOnlyOnce() {
