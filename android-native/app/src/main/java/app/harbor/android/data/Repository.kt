@@ -859,12 +859,24 @@ class Repository(private val context: Context) {
         profileId = id
         loadProfile(prefs)
         _activeProfile.value = profile
+        switchingFrom = null
         _profileChosen.value = true
     }
 
     /** Shows "Who's watching?" again, as Harbor's Switch profile does. */
     fun showProfilePicker() {
+        switchingFrom = _activeProfile.value
         _profileChosen.value = false
+    }
+
+    /** The profile Switch profile was opened from: Back on the picker returns to it, unchanged. */
+    @Volatile private var switchingFrom: Profile? = null
+    val canLeaveProfilePicker: Boolean get() = switchingFrom != null && switchingFrom?.id == _activeProfile.value?.id
+
+    fun leaveProfilePicker() {
+        if (!canLeaveProfilePicker) return
+        switchingFrom = null
+        _profileChosen.value = true
     }
 
     suspend fun saveProfile(profile: Profile) {

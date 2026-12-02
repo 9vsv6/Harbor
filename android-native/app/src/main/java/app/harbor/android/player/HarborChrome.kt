@@ -643,7 +643,8 @@ private fun TrackRow(title: String, meta: String?, language: String?, selected: 
 @Composable
 internal fun LangTag(language: String) {
     val code = iso2(language)
-    val lang = app.harbor.android.data.Languages.of(code.take(2))
+    // A three-letter code with no two-letter form keeps all three: "fil" isn't "fi" (Finnish).
+    val lang = app.harbor.android.data.Languages.of(code)
     if (lang.country.length == 2 && lang.country != "un") {
         Text(lang.flag, fontSize = 15.sp, modifier = Modifier.size(width = 24.dp, height = 17.dp))
         return
@@ -651,7 +652,7 @@ internal fun LangTag(language: String) {
     Box(
         Modifier.size(width = 24.dp, height = 17.dp).clip(RoundedCornerShape(3.dp)).background(PopRaised),
         contentAlignment = Alignment.Center,
-    ) { Text(code.take(2).uppercase(), color = Color(0xCCFFFFFF), fontSize = 9.sp, fontWeight = FontWeight.Bold) }
+    ) { Text(code.take(3).uppercase(), color = Color(0xCCFFFFFF), fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
 }
 
 /** Harbor's "Sync Offset" row: the value, a reset, and a split −/+ strip. */
@@ -1025,7 +1026,7 @@ internal fun languageKey(lang: String): String = iso2(lang)
 // ISO 639-2 (and the bibliographic forms addons use) to the two-letter codes.
 private val ISO3_TO_2: Map<String, String> by lazy {
     Locale.getISOLanguages().associateBy { runCatching { Locale(it).isO3Language }.getOrDefault(it) } +
-        mapOf("fre" to "fr", "ger" to "de", "dut" to "nl", "chi" to "zh", "cze" to "cs", "gre" to "el", "per" to "fa", "rum" to "ro", "slo" to "sk", "alb" to "sq", "arm" to "hy", "baq" to "eu", "bur" to "my", "geo" to "ka", "ice" to "is", "mac" to "mk", "may" to "ms", "wel" to "cy", "pob" to "pt", "spn" to "es")
+        mapOf("fre" to "fr", "ger" to "de", "dut" to "nl", "chi" to "zh", "cze" to "cs", "gre" to "el", "per" to "fa", "rum" to "ro", "slo" to "sk", "alb" to "sq", "arm" to "hy", "baq" to "eu", "bur" to "my", "geo" to "ka", "ice" to "is", "mac" to "mk", "may" to "ms", "wel" to "cy", "pob" to "pt", "spn" to "es", "fil" to "tl")
 }
 
 private fun iso2(lang: String): String {

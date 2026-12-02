@@ -1,5 +1,13 @@
 package app.harbor.android.ui
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -116,13 +124,34 @@ fun SettingsSearchField(query: String, onQuery: (String) -> Unit) {
         Spacer(Modifier.width(10.dp))
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             if (query.isEmpty()) Text("Search settings", color = HarborColors.InkSubtle, fontSize = 16.5.sp)
+            // TV: reaching the field with the remote doesn't open the keyboard (it took every D-pad press
+            // after that); Center starts typing, and Up/Down move on to the rows around it.
+            val tv = app.harbor.android.perf.Perf.isTv
+            var typing by remember { mutableStateOf(!tv) }
+            val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+            val focus = androidx.compose.ui.platform.LocalFocusManager.current
             BasicTextField(
                 value = query,
                 onValueChange = onQuery,
                 singleLine = true,
+                readOnly = !typing,
                 textStyle = TextStyle(color = HarborColors.Ink, fontSize = 16.5.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Start, textDirection = androidx.compose.ui.text.style.TextDirection.Content),
                 cursorBrush = SolidColor(HarborColors.Accent),
-                modifier = Modifier.fillMaxWidth(),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { if (tv) { typing = false; keyboard?.hide() } }),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                modifier = Modifier.fillMaxWidth()
+                    .then(if (!tv) Modifier else Modifier
+                        .onFocusChanged { if (!it.isFocused) typing = false }
+                        .onPreviewKeyEvent { e ->
+                            if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                            when (e.key) {
+                                androidx.compose.ui.input.key.Key.DirectionCenter, androidx.compose.ui.input.key.Key.Enter, androidx.compose.ui.input.key.Key.NumPadEnter ->
+                                    if (!typing) { typing = true; keyboard?.show(); true } else false
+                                androidx.compose.ui.input.key.Key.DirectionDown -> { typing = false; keyboard?.hide(); focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) }
+                                androidx.compose.ui.input.key.Key.DirectionUp -> { typing = false; keyboard?.hide(); focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Up) }
+                                else -> false
+                            }
+                        }),
             )
         }
         if (query.isNotEmpty()) {

@@ -93,6 +93,8 @@ fun WhosWatching(repository: Repository) {
         kotlinx.coroutines.delay(250)
         LaunchGate.open()
     }
+    // Opened from Switch profile: Back goes back to Harbor as the same profile, instead of closing the app.
+    androidx.activity.compose.BackHandler(enabled = repository.canLeaveProfilePicker) { repository.leaveProfilePicker() }
     Column(
         Modifier.fillMaxSize().background(HarborColors.Canvas).verticalScroll(rememberScrollState()).padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

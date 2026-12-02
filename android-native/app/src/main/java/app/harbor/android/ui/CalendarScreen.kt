@@ -476,7 +476,7 @@ private fun MonthControls(month: YearMonth, onPrev: () -> Unit, onToday: () -> U
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         ) {
             Icon(Icons.Outlined.CalendarMonth, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(14.dp))
-            Text("${month.month.getDisplayName(TextStyle.FULL, Locale.getDefault())} ${month.year}", color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text("${month.month.getDisplayName(TextStyle.FULL_STANDALONE, app.harbor.android.i18n.I18n.locale).replaceFirstChar { it.titlecase(app.harbor.android.i18n.I18n.locale) }} ${month.year}", color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
         RoundButton(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Next month", onNext)
     }
@@ -544,7 +544,7 @@ private fun WeekdayHeader(monday: Boolean, wide: Boolean) {
     Row(horizontalArrangement = Arrangement.spacedBy(if (wide) 8.dp else 4.dp)) {
         weekdays(monday).forEach {
             Text(
-                it.getDisplayName(TextStyle.SHORT, Locale.getDefault()).uppercase(),
+                it.getDisplayName(TextStyle.SHORT, app.harbor.android.i18n.I18n.locale).uppercase(app.harbor.android.i18n.I18n.locale),
                 color = HarborColors.InkSubtle,
                 fontSize = if (wide) 11.sp else 9.5.sp,
                 fontWeight = FontWeight.Bold,
@@ -727,7 +727,7 @@ private fun DayModal(date: LocalDate, items: List<CalendarItem>, large: Boolean,
                 Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 12.dp, top = 18.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("RELEASES", color = HarborColors.InkSubtle, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.3.sp)
-                        Text(date.format(longDate), color = HarborColors.Ink, fontSize = 22.sp, lineHeight = 28.sp, fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair), fontWeight = FontWeight.Medium)
+                        Text(date.format(longDate.withLocale(app.harbor.android.i18n.I18n.locale)), color = HarborColors.Ink, fontSize = 22.sp, lineHeight = 28.sp, fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair), fontWeight = FontWeight.Medium)
                         Text(if (items.size == 1) "1 title" else "${items.size} titles", color = HarborColors.InkMuted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 2.dp))
                     }
                     IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Close", tint = HarborColors.InkSubtle, modifier = Modifier.size(18.dp)) }

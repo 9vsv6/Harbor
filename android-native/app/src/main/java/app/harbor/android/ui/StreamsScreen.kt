@@ -422,10 +422,12 @@ fun StreamsScreen(
             when {
                 all == null || (loading && shown.isEmpty()) -> item(key = "loading") { Loading() }
                 shown.isEmpty() -> item(key = "empty") {
+                    val offline = rememberOffline()
                     EmptyState(
-                        "No sources found",
+                        if (offline && all.isEmpty()) OFFLINE_TITLE else "No sources found",
                         when {
                             all.isNotEmpty() -> "No source matches these filters."
+                            offline -> OFFLINE_TEXT
                             addons.none { it.manifest.supports("stream", type, videoId) } -> "None of your addons offers streams for this. Add a stream addon in Settings → Addons."
                             else -> "Your stream addons found nothing for this title."
                         },
@@ -824,8 +826,9 @@ private fun TvSourcesPage(
                 when {
                     all == null || (loading && shown.isEmpty()) -> item(key = "loading") { Loading() }
                     shown.isEmpty() -> item(key = "empty") {
+                        val offline = rememberOffline()
                         Text(
-                            if (all.isNotEmpty()) "No source matches these filters." else "Your stream addons found nothing for this title.",
+                            if (all.isNotEmpty()) "No source matches these filters." else if (offline) "$OFFLINE_TITLE. $OFFLINE_TEXT" else "Your stream addons found nothing for this title.",
                             color = HarborColors.InkMuted, fontSize = app.harbor.android.ui.tv.s(11f), modifier = Modifier.padding(top = app.harbor.android.ui.tv.u(20f)),
                         )
                     }

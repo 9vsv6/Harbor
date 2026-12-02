@@ -580,7 +580,13 @@ private fun HarborRoot(repository: Repository) {
             // Not over the "See all" grids, whose titles sit where the bar would. TV has Search in its top bar.
             val gridPage = listOf("catalog/", "tmdbrow", "rowgrid/").any { route?.startsWith(it) == true }
             if (!tv && wide && route != Tab.Profile.route && route != Tab.Search.route && route?.startsWith("streams") != true && !gridPage) {
-                app.harbor.android.ui.TopSearchBar(Modifier.align(Alignment.TopCenter)) { searchOpen = true }
+                // Portrait: page titles reach the middle of the narrower screen, so the bar moves to the right
+                // and narrows instead of covering them.
+                val portrait = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenHeightDp > it.screenWidthDp }
+                app.harbor.android.ui.TopSearchBar(
+                    if (portrait) Modifier.align(Alignment.TopEnd).padding(end = 16.dp) else Modifier.align(Alignment.TopCenter),
+                    widthFraction = if (portrait) 0.42f else 0.62f,
+                ) { searchOpen = true }
             }
             // Harbor's queue button (PC queue-basket): on Home, title pages and My Stuff while something is queued.
             val queuePage = route == Tab.Home.route || route == Tab.MyStuff.route || route?.startsWith("detail") == true

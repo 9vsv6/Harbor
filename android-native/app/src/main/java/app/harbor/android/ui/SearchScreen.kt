@@ -184,7 +184,7 @@ fun SearchScreen(repository: Repository, onOpen: (Meta) -> Unit, onGenre: (type:
                 }
                 items(GENRE_TILES, key = { it }) { genre -> GenreTile(genre, Modifier.fillMaxWidth()) { onGenre("movie", genre) } }
             }
-            current.isEmpty() -> EmptyState("No results", "None of your addons found \"${query.trim()}\".")
+            current.isEmpty() -> if (rememberOffline()) EmptyState(OFFLINE_TITLE, OFFLINE_TEXT) else EmptyState("No results", "None of your addons found \"${query.trim()}\".")
             else -> LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = 112.dp * HarborDisplay.settings.posterScale),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp + LocalBarInset.current),

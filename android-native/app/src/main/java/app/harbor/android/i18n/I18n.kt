@@ -68,6 +68,9 @@ object I18n {
 
     val rtl: Boolean get() = UiLanguages.isRtl(code)
 
+    /** The locale for dates and month names: Harbor's display language, or the device's for English. */
+    val locale: java.util.Locale get() = if (code == "en") java.util.Locale.getDefault() else java.util.Locale.forLanguageTag(code)
+
     /** Each language's name for itself and its greeting stay as they are, whatever the display language. */
     private val ownNames: Set<String> = UiLanguages.all.flatMap { listOf(it.native, it.greeting) }.toSet()
 

@@ -84,9 +84,9 @@ object SearchBridge {
 
 /** Harbor's top bar search: a wide pill, the placeholder, and its "/" key hint. */
 @Composable
-fun TopSearchBar(modifier: Modifier = Modifier, onOpen: () -> Unit) {
+fun TopSearchBar(modifier: Modifier = Modifier, widthFraction: Float = 0.62f, onOpen: () -> Unit) {
     Row(
-        modifier.statusBarsPadding().padding(top = 10.dp).widthIn(max = 520.dp).fillMaxWidth(0.62f).height(48.dp)
+        modifier.statusBarsPadding().padding(top = 10.dp).widthIn(max = 520.dp).fillMaxWidth(widthFraction).height(48.dp)
             .clip(CircleShape).background(Color(0xE61A1B1E)).border(1.dp, HarborColors.EdgeSoft, CircleShape)
             .clickable(onClick = onOpen).padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
