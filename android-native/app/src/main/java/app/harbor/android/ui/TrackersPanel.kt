@@ -114,6 +114,9 @@ fun TrackersPanel(repository: Repository, settings: AppSettings, set: ((AppSetti
             Tracker.PublicMetaDb -> PublicMetaDbPage(repository, settings, set)
             Tracker.Refract -> RefractPage(repository)
         }
+        if (!app.harbor.android.perf.Perf.isTv && active != Tracker.PublicMetaDb && active != Tracker.Refract) {
+            ImportRatingsSettings(repository)
+        }
     }
     Text("Sign-ins belong to the current profile.", color = HarborColors.InkSubtle, fontSize = 13.5.sp, modifier = Modifier.padding(top = 4.dp))
 }
@@ -202,7 +205,8 @@ private fun TraktPage(repository: Repository, settings: AppSettings, set: ((AppS
             }
             AvatarToggle(repository, "Trakt", avatar, settings.useTraktAvatar) { v -> set { it.copy(useTraktAvatar = v) } }
         }
-        WatchlistMove(repository, auth)
+        if (app.harbor.android.perf.Perf.isTv) WatchlistMove(repository, auth)
+        else WatchlistTransferSettings(repository)
         SettingsSection("Continue watching", "What you paused on other devices, as Harbor's \"Paused on Trakt\".") {
             ToggleRow("Show Trakt's paused titles", null, settings.traktInContinueWatching) { v -> set { it.copy(traktInContinueWatching = v) } }
         }

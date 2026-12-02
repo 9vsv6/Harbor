@@ -263,11 +263,13 @@ object Nuvio {
         return out
     }
 
-    suspend fun addToLibrary(s: NuvioSession, slot: Int, clientId: String, meta: Meta) {
+    suspend fun addToLibrary(s: NuvioSession, slot: Int, clientId: String, meta: Meta) = addToLibrary(s, slot, clientId, listOf(meta))
+
+    internal suspend fun addToLibrary(s: NuvioSession, slot: Int, clientId: String, items: List<Meta>) {
         authed(s, "/rest/v1/rpc/sync_push_library_items", buildJsonObject {
             put("p_profile_id", slot)
             put("p_items", buildJsonArray {
-                add(buildJsonObject {
+                for (meta in items) add(buildJsonObject {
                     put("content_id", meta.id)
                     put("content_type", meta.type)
                     put("name", meta.name)

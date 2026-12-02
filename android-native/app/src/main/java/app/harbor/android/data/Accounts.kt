@@ -154,13 +154,13 @@ class Accounts(private val repository: Repository) {
     }
 
     /** Runs a Harbor account call, renewing the token once when it has expired. */
-    suspend fun <T> withHarbor(block: suspend (HarborSession) -> T): T {
+    suspend fun <T> withHarbor(renewOn: (Exception) -> Boolean = { true }, block: suspend (HarborSession) -> T): T {
         val profile = repository.loadedProfileId
         val s = _harbor.value ?: error("Sign in first.")
         return try {
             block(s)
         } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
+            if (e is kotlinx.coroutines.CancellationException || !renewOn(e)) throw e
             val fresh = renewHarbor(s, profile) ?: throw e
             block(fresh)
         }
@@ -285,6 +285,28 @@ class Accounts(private val repository: Repository) {
             _nuvioCw.value = list.filter { it.durationMs <= 0 || it.positionMs < it.durationMs * 0.95 }
         }
         runCatching { Nuvio.library(s, slot) }.getOrNull()?.let { _nuvioLibrary.value = it }
+    }
+
+    internal suspend fun addTransferredNuvioWatchlist(
+        userId: String,
+        slot: Int,
+        items: List<Meta>,
+        guard: () -> Unit,
+    ) {
+        guard()
+        val session = nuvioSession()?.takeIf { it.userId == userId } ?: error("Sign in to Nuvio first.")
+        guard()
+        Nuvio.addToLibrary(session, slot, _shared.value.nuvioClientId, items)
+        guard()
+        val ids = items.mapTo(hashSetOf()) { it.id }
+        _nuvioLibrary.value = items + _nuvioLibrary.value.filterNot { it.id in ids }
+    }
+
+    internal suspend fun readTransferNuvioWatchlist(userId: String, slot: Int, guard: () -> Unit): List<Meta> {
+        guard()
+        val session = nuvioSession()?.takeIf { it.userId == userId } ?: error("Sign in to Nuvio first.")
+        guard()
+        return Nuvio.library(session, slot)
     }
 
     fun inNuvioLibrary(id: String) = _nuvioLibrary.value.any { it.id == id }
