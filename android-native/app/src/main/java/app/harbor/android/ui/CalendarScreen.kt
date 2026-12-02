@@ -24,9 +24,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -44,6 +47,9 @@ import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Switch
+import androidx.compose.material3.TextButton
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -65,6 +71,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -78,7 +85,9 @@ import app.harbor.android.data.Discover
 import app.harbor.android.data.Meta
 import app.harbor.android.data.Repository
 import app.harbor.android.data.SimklSchedule
+import app.harbor.android.data.TraktCalendarLists
 import coil.compose.AsyncImage
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -97,6 +106,7 @@ private enum class CalendarSource(val label: String, val icon: ImageVector) {
     Simkl("My Simkl", Icons.AutoMirrored.Rounded.TrendingUp),
     SimklPremieres("Simkl premieres", Icons.AutoMirrored.Rounded.TrendingUp),
     Anime("Anime", Icons.Rounded.AutoAwesome),
+    Custom("Custom", Icons.Rounded.Star),
 }
 
 /** All upcoming's type filters (calendar/utils.ts FILTERS); Anime lives in its own source there. */
@@ -135,7 +145,10 @@ fun CalendarScreen(repository: Repository, onBack: (() -> Unit)?, onOpen: (Meta)
 
     var month by rememberSaveable { mutableStateOf(YearMonth.now()) }
     // Harbor keeps the source, week start and poster size in its settings; here, in the calendar's own prefs.
-    var source by remember { mutableStateOf(prefs.getString("source", null)?.let { s -> CalendarSource.entries.firstOrNull { it.name == s } } ?: CalendarSource.Library) }
+    var source by remember {
+        mutableStateOf(CalendarSource.entries.firstOrNull { it.name == prefs.getString("source", null) && (!tv || it != CalendarSource.Custom) }
+            ?: CalendarSource.Library)
+    }
     var monday by remember { mutableStateOf(prefs.getBoolean("weekStartsMonday", false)) }
     var large by remember { mutableStateOf(prefs.getBoolean("largePosters", false)) }
     var animeDub by rememberSaveable { mutableStateOf(false) }
@@ -145,6 +158,45 @@ fun CalendarScreen(repository: Repository, onBack: (() -> Unit)?, onOpen: (Meta)
     var dayModal by remember { mutableStateOf<LocalDate?>(null) }
     var items by remember { mutableStateOf<List<CalendarItem>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    val listKey = "traktLists.${profile?.id.orEmpty()}.${trakt?.user?.lowercase(Locale.ROOT).orEmpty()}"
+    var selectedLists by remember(listKey) {
+        mutableStateOf(prefs.getStringSet(listKey, null).orEmpty().mapNotNull(String::toLongOrNull).toSet())
+    }
+    var filtersOpen by rememberSaveable { mutableStateOf(false) }
+    var personalLists by remember(profile, traktAccount) { mutableStateOf<List<TraktCalendarLists.PersonalList>?>(null) }
+    var listError by remember(profile, traktAccount) { mutableStateOf<String?>(null) }
+    var listRetry by remember(profile, traktAccount) { mutableStateOf(0) }
+    val activeLists = personalLists.orEmpty().map { it.id }.filterTo(mutableSetOf()) { it in selectedLists }
+    var customSelection by remember(profile, traktAccount, activeLists) { mutableStateOf<TraktCalendarLists.Selection?>(null) }
+    var selectionError by remember(profile, traktAccount, activeLists) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(source, profile, traktAccount, listRetry) {
+        if (source != CalendarSource.Custom || traktAccount == null || personalLists != null) return@LaunchedEffect
+        listError = null
+        try {
+            personalLists = repository.withTrakt { TraktCalendarLists.lists(it) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            listError = "Couldn't load your Trakt lists."
+        }
+    }
+    LaunchedEffect(source, profile, traktAccount, activeLists, listRetry) {
+        if (source != CalendarSource.Custom || traktAccount == null || activeLists.isEmpty() || customSelection != null) return@LaunchedEffect
+        selectionError = null
+        try {
+            customSelection = repository.withTrakt { TraktCalendarLists.select(it, activeLists) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            selectionError = "Couldn't load the selected Trakt lists."
+        }
+    }
+    fun saveLists(ids: Set<Long>) {
+        selectedLists = ids
+        prefs.edit().putStringSet(listKey, ids.map(Long::toString).toSet()).apply()
+    }
+
     // My Trakt shows only while Trakt is connected, as Harbor's switcher.
     LaunchedEffect(traktAccount, simkl) {
         if (source == CalendarSource.Trakt && traktAccount == null ||
@@ -152,10 +204,22 @@ fun CalendarScreen(repository: Repository, onBack: (() -> Unit)?, onOpen: (Meta)
         ) source = CalendarSource.Library
     }
 
-    LaunchedEffect(month, source, animeDub, tmdbKey, traktAccount, simkl, profile, addons, library.size, myList.size, hideAnime && source == CalendarSource.Simkl) {
+    LaunchedEffect(month, source, animeDub, tmdbKey, traktAccount, simkl, profile, addons, library.size, myList.size,
+        hideAnime && source == CalendarSource.Simkl, customSelection, listRetry) {
         if (source == CalendarSource.Library && addons.isEmpty()) return@LaunchedEffect
         items = null
         error = null
+        if (source == CalendarSource.Custom) {
+            val selection = customSelection ?: return@LaunchedEffect
+            try {
+                items = Discover.traktListCalendar(repository, selection, month).sortedWith(compareBy({ it.date }, { it.atMs ?: 0L }))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                error = "Couldn't load releases from Trakt."
+            }
+            return@LaunchedEffect
+        }
         val live = library.filter { !it.removed && !it.temp }
         val shows = live.filter { it.type == "series" }.map { Meta(id = it.id, type = it.type, name = it.name, poster = it.poster) } + myList.filter { it.type == "series" }
         val movies = live.filter { it.type == "movie" }.map { Meta(id = it.id, type = it.type, name = it.name, poster = it.poster) } + myList.filter { it.type == "movie" }
@@ -174,6 +238,7 @@ fun CalendarScreen(repository: Repository, onBack: (() -> Unit)?, onOpen: (Meta)
                 }
                 CalendarSource.SimklPremieres -> if (simkl == null) emptyList() else SimklSchedule.premieres(month)
                 CalendarSource.Anime -> if (animeDub) Discover.animeDubCalendar(month) else Discover.animeCalendar(month, trackers.anilist?.accessToken)
+                CalendarSource.Custom -> emptyList()
             }.sortedWith(compareBy({ it.date }, { it.atMs ?: 0L }))
         }.onFailure {
             if (it is kotlinx.coroutines.CancellationException) throw it
@@ -238,6 +303,7 @@ fun CalendarScreen(repository: Repository, onBack: (() -> Unit)?, onOpen: (Meta)
                 val sources = CalendarSource.entries.filter {
                     when (it) {
                         CalendarSource.Trakt -> trakt != null
+                        CalendarSource.Custom -> !tv
                         CalendarSource.Simkl, CalendarSource.SimklPremieres -> simkl != null
                         else -> true
                     }
@@ -248,6 +314,9 @@ fun CalendarScreen(repository: Repository, onBack: (() -> Unit)?, onOpen: (Meta)
                     modifier = Modifier.padding(top = 20.dp).horizontalScroll(rememberScrollState()),
                 ) { pickSource(sources[it]) }
                 FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (source == CalendarSource.Custom) {
+                        ToggleChip("Filters", filtersOpen, count = activeLists.size.takeIf { it > 0 }) { filtersOpen = true }
+                    }
                     if (source == CalendarSource.Anime) Segmented(listOf("Sub" to null, "Dub" to null), if (animeDub) 1 else 0) { animeDub = it == 1 }
                     ToggleChip("Start week on Monday", monday) { monday = !monday; prefs.edit().putBoolean("weekStartsMonday", monday).apply() }
                     Segmented(listOf("Default" to null, "Large" to null), if (large) 1 else 0) { large = it == 1; prefs.edit().putBoolean("largePosters", large).apply() }
@@ -275,6 +344,15 @@ fun CalendarScreen(repository: Repository, onBack: (() -> Unit)?, onOpen: (Meta)
                         "TMDB powers the firehose of every release this month. The free tier covers it. About 60 seconds to set up. Switch to My library if you'd rather only see what you've saved.",
                         "Open settings",
                     ) { SettingsJump.value = "Metadata"; onSettings() }
+                    source == CalendarSource.Custom && traktAccount == null -> EmptyShell(
+                        "My Trakt lists", "Connect Trakt in settings first", "Connect",
+                    ) { SettingsJump.value = "TrackTrakt"; onSettings() }
+                    source == CalendarSource.Custom && (listError != null || selectionError != null || error != null) -> EmptyShell(
+                        "Couldn't load the calendar", listError ?: selectionError ?: error.orEmpty(), "Retry",
+                    ) { listRetry++ }
+                    source == CalendarSource.Custom && personalLists != null && activeLists.isEmpty() -> EmptyShell(
+                        "No filters", "Choose the Trakt lists to include in your calendar.", "Filters",
+                    ) { filtersOpen = true }
                     error != null -> ErrorShell(error!!)
                     items == null -> CalendarSkeleton(monday, wide)
                     filtered.isEmpty() -> EmptyShell(emptyHeading(source, animeDub), emptyBody(source, animeDub, filter, watchlistOnly))
@@ -284,10 +362,73 @@ fun CalendarScreen(repository: Repository, onBack: (() -> Unit)?, onOpen: (Meta)
         }
     }
 
+    if (source == CalendarSource.Custom && filtersOpen && !tv) {
+        CalendarTraktListPicker(
+            connected = traktAccount != null, lists = personalLists, selected = selectedLists, error = listError,
+            onToggle = { id -> saveLists(if (id in selectedLists) selectedLists - id else selectedLists + id) },
+            onClear = { saveLists(emptySet()) }, onRetry = { listRetry++ },
+            onConnect = { filtersOpen = false; SettingsJump.value = "TrackTrakt"; onSettings() },
+            onClose = { filtersOpen = false },
+        )
+    }
+
     dayModal?.let { day ->
         val dayItems = grouped[day].orEmpty()
         if (dayItems.isNotEmpty()) DayModal(day, dayItems, large, hideTypeTag = source == CalendarSource.Anime, onClose = { dayModal = null }) { dayModal = null; onOpen(it.meta) }
     }
+}
+
+@Composable
+private fun CalendarTraktListPicker(
+    connected: Boolean,
+    lists: List<TraktCalendarLists.PersonalList>?,
+    selected: Set<Long>,
+    error: String?,
+    onToggle: (Long) -> Unit,
+    onClear: () -> Unit,
+    onRetry: () -> Unit,
+    onConnect: () -> Unit,
+    onClose: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        containerColor = HarborColors.Surface,
+        title = { Text("Filters", color = HarborColors.Ink) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Trakt sources", color = HarborColors.InkMuted, fontWeight = FontWeight.SemiBold)
+                Text("My Trakt lists", color = HarborColors.Ink)
+                when {
+                    !connected -> {
+                        Text("Connect Trakt in settings first", color = HarborColors.InkMuted)
+                        TextButton(onClick = onConnect) { Text("Connect") }
+                    }
+                    error != null -> {
+                        Text(error, color = HarborColors.InkMuted)
+                        TextButton(onClick = onRetry) { Text("Retry") }
+                    }
+                    lists == null -> Text("Loading Trakt lists…", color = HarborColors.InkMuted)
+                    lists.isEmpty() -> Text("No personal Trakt lists.", color = HarborColors.InkMuted)
+                    else -> LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                        items(lists, key = { it.id }) { list ->
+                            val enabled = list.id in selected
+                            Row(
+                                Modifier.fillMaxWidth().toggleable(value = enabled, role = Role.Switch) { onToggle(list.id) }
+                                    .padding(vertical = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(list.name, Modifier.weight(1f), color = HarborColors.Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Switch(checked = enabled, onCheckedChange = null)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        dismissButton = { TextButton(enabled = selected.isNotEmpty(), onClick = onClear) { Text("Clear all") } },
+        confirmButton = { TextButton(onClick = onClose) { Text("Done") } },
+    )
 }
 
 private fun emptyHeading(source: CalendarSource, dub: Boolean) = when (source) {
@@ -297,7 +438,7 @@ private fun emptyHeading(source: CalendarSource, dub: Boolean) = when (source) {
     CalendarSource.Simkl -> "Nothing on Simkl this month"
     CalendarSource.SimklPremieres -> "No Simkl premieres this month"
     CalendarSource.Anime -> if (dub) "No dubbed episodes this month" else "Nothing airing this month"
-    CalendarSource.All -> "Nothing this month"
+    CalendarSource.All, CalendarSource.Custom -> "Nothing this month"
 }
 
 private fun emptyBody(source: CalendarSource, dub: Boolean, filter: CalendarFilter, watchlistOnly: Boolean) = when (source) {
@@ -309,6 +450,7 @@ private fun emptyBody(source: CalendarSource, dub: Boolean, filter: CalendarFilt
     CalendarSource.Anime ->
         if (dub) "The dub schedule has no episodes releasing this month. Try a different month."
         else "AniList has no anime episodes scheduled to air this month. Try a different month."
+    CalendarSource.Custom -> "Your selected Trakt lists have no releases this month."
     CalendarSource.All -> when {
         watchlistOnly -> "Nothing from your library lands this month. Toggle Watchlist off to see all releases."
         filter == CalendarFilter.All -> "TMDB has no notable releases for this month and region."

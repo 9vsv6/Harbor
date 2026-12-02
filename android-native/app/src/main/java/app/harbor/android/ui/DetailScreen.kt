@@ -511,9 +511,41 @@ private fun DetailBody(
     var comments by remember(meta.id) { mutableStateOf<List<app.harbor.android.data.TraktComment>>(emptyList()) }
     var letterboxd by remember(meta.id) { mutableStateOf<app.harbor.android.data.LetterboxdFilm?>(null) }
     val imdbId = meta.id.substringBefore(':').takeIf { it.startsWith("tt") }
-    LaunchedEffect(meta.id, HarborDisplay.settings.showTraktComments) {
-        val imdb = imdbId ?: return@LaunchedEffect
-        if (HarborDisplay.settings.showTraktComments) comments = app.harbor.android.data.Reviews.trakt(imdb, meta.type == "movie", trackers.trakt?.clientId)
+    val showTraktComments = HarborDisplay.settings.showTraktComments
+    val tvComments = app.harbor.android.perf.Perf.isTv
+    val commentTarget = if (showTraktComments && !tvComments && anime == null && !app.harbor.android.data.AnimeDetect.isAnime(meta))
+        app.harbor.android.data.TraktCommentApi.title(meta, imdbId, details?.tmdbId) else null
+    val commentActions = if (commentTarget != null) rememberTraktCommentInteractions(repository) else null
+    var postedComments by remember(commentTarget, commentActions) { mutableStateOf<List<app.harbor.android.data.TraktComment>>(emptyList()) }
+    var deletedComments by remember(commentTarget, commentActions) { mutableStateOf(emptySet<Long>()) }
+    var commentError by remember(commentTarget, commentActions) { mutableStateOf<String?>(null) }
+    var commentsLoading by remember(commentTarget, commentActions) { mutableStateOf(false) }
+    var commentsRetry by remember(commentTarget, commentActions) { mutableStateOf(0) }
+    LaunchedEffect(meta.id, showTraktComments, commentTarget, commentActions, commentsRetry) {
+        comments = emptyList()
+        if (!showTraktComments) return@LaunchedEffect
+        if (tvComments) {
+            val imdb = imdbId ?: return@LaunchedEffect
+            comments = app.harbor.android.data.Reviews.trakt(imdb, meta.type == "movie", trackers.trakt?.clientId)
+        } else if (commentTarget != null && commentActions != null) {
+            commentsLoading = true
+            commentError = null
+            try {
+                comments = if (commentActions.connected) commentActions.signedIn {
+                    app.harbor.android.data.Reviews.traktTitle(it, commentTarget)
+                } else app.harbor.android.data.Reviews.traktTitle(app.harbor.android.data.Reviews.publicTrakt(trackers.trakt?.clientId), commentTarget)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                commentError = app.harbor.android.data.TraktCommentApi.errorMessage(e, "Couldn't load comments.")
+            } finally {
+                commentsLoading = false
+            }
+        }
+    }
+    val hasTraktComments = comments.isNotEmpty() || postedComments.isNotEmpty()
+    if (commentActions?.connected == true && hasTraktComments) LaunchedEffect(commentActions) {
+        if (commentActions.initialLikes == null) commentActions.loadLikes()
     }
     LaunchedEffect(meta.id, letterboxdOn) {
         val imdb = imdbId ?: return@LaunchedEffect
@@ -716,15 +748,21 @@ private fun DetailBody(
             }
             val canRateOnTrakt = !tv && anime == null && !app.harbor.android.data.AnimeDetect.isAnime(meta) &&
                 (imdbId != null || (details?.tmdbId ?: 0) > 0 || meta.id.startsWith("tmdb:")) && trackers.trakt?.accessToken != null
-            if (HarborDisplay.settings.showTraktComments && (comments.isNotEmpty() || canRateOnTrakt)) {
+            if (showTraktComments && (commentTarget != null || (tvComments && comments.isNotEmpty()))) {
                 item(key = "trakt") {
                     val rating: (@Composable () -> Unit)? = if (canRateOnTrakt) {
                         { TraktPersonalRating(repository, meta, imdbId, details?.tmdbId) }
                     } else null
                     val kind = if (meta.type == "movie") "movies" else "shows"
                     val link = if (imdbId != null) "https://trakt.tv/$kind/$imdbId"
-                        else "https://trakt.tv/search/tmdb/${details?.tmdbId?.takeIf { it > 0 } ?: meta.id.substringAfterLast(':')}?id_type=${if (kind == "movies") "movie" else "show"}"
-                    TraktCommentsSection(comments, link, side, rating)
+                        else "https://trakt.tv/search/tmdb/${commentTarget?.tmdb ?: details?.tmdbId?.takeIf { it > 0 } ?: meta.id.substringAfterLast(':')}?id_type=${if (kind == "movies") "movie" else "show"}"
+                    val visibleComments = (postedComments + comments).distinctBy { it.id }.filterNot { it.id in deletedComments }
+                    TraktCommentsSection(
+                        visibleComments, link, side, rating, commentActions, commentTarget,
+                        error = commentError, loading = commentsLoading, onRetry = { commentsRetry++ },
+                        onPost = { postedComments = listOf(it) + postedComments },
+                        onDelete = { deletedComments = deletedComments + it },
+                    )
                 }
             }
             if (letterboxdSession != null && imdbId != null && meta.type == "movie") {

@@ -28,6 +28,14 @@ fun EpisodeReviewsDialog(repository: Repository, meta: Meta, video: Video, onClo
     var busy by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<String?>(null) }
     var seriesId by remember { mutableStateOf<String?>(null) }
+    val tv = app.harbor.android.perf.Perf.isTv
+    val aired = if (tv) video else meta.videos?.firstOrNull { it.id == video.id } ?: video
+    val season = aired.season
+    val number = aired.episode
+    val interactions = if (!tv && HarborDisplay.settings.showTraktComments && season != null && season >= 0 && number != null && number > 0)
+        rememberTraktCommentInteractions(repository) else null
+    var posted by remember(meta.id, video.id, interactions) { mutableStateOf<List<EpisodeReview>>(emptyList()) }
+    var deleted by remember(meta.id, video.id, interactions) { mutableStateOf(emptySet<Long>()) }
     val scope = rememberCoroutineScope()
     suspend fun load(reset: Boolean) {
         if (busy) return
@@ -37,9 +45,9 @@ fun EpisodeReviewsDialog(repository: Repository, meta: Meta, video: Video, onClo
             val imdb = seriesId ?: meta.id.substringBefore(':').takeIf { it.matches(Regex("tt\\d+")) }
                 ?: repository.tmdbKey.value?.let { Tmdb.imdbId(it, meta) }
                 ?: if (meta.id.startsWith("kitsu:")) AnimeInfo.ids(meta.id)?.imdb else null
-            require(imdb != null && video.season != null && video.episode != null) { "Reviews need a verified IMDb title and episode number." }
+            require(imdb != null && season != null && number != null) { "Reviews need a verified IMDb title and episode number." }
             seriesId = imdb
-            val page = EpisodeReviews.load(imdb, video, sort, imdbNext, traktNext, repository.trackers.value.trakt?.clientId)
+            val page = EpisodeReviews.load(imdb, aired, sort, imdbNext, traktNext, repository.trackers.value.trakt?.clientId)
             rows = (rows + page.items).distinctBy { it.id }
             imdbNext = page.imdbNext; traktNext = page.traktNext
             if (page.errors.isNotEmpty()) failure = "Couldn't load ${page.errors.joinToString(" and ")}. You can retry."
@@ -47,7 +55,11 @@ fun EpisodeReviewsDialog(repository: Repository, meta: Meta, video: Video, onClo
         catch (e: Exception) { failure = e.message ?: "Couldn't load episode reviews." }
         finally { busy = false }
     }
-    LaunchedEffect(meta.id, video.id, sort) { load(true) }
+    LaunchedEffect(meta.id, video.id, season, number, sort) { load(true) }
+    val hasTraktComments = posted.isNotEmpty() || rows.any { it.traktComment != null }
+    if (interactions?.connected == true && hasTraktComments) LaunchedEffect(interactions) {
+        if (interactions.initialLikes == null) interactions.loadLikes()
+    }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.fillMaxWidth(0.94f).widthIn(max = 900.dp).fillMaxHeight(0.9f).clip(RoundedCornerShape(16.dp))
             .background(HarborColors.Canvas).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -59,13 +71,8 @@ fun EpisodeReviewsDialog(repository: Repository, meta: Meta, video: Video, onClo
                 TextButton(onClick = onClose) { Text("Close") }
             }
             val imdb = seriesId
-            if (!app.harbor.android.perf.Perf.isTv && HarborDisplay.settings.showTraktComments && imdb != null) {
-                val aired = meta.videos?.firstOrNull { it.id == video.id } ?: video
-                val season = aired.season
-                val number = aired.episode
-                if (season != null && season >= 0 && number != null && number > 0) {
-                    TraktPersonalRating(repository, meta, imdb, episode = season to number)
-                }
+            if (interactions != null && imdb != null && season != null && number != null) {
+                TraktPersonalRating(repository, meta, imdb, episode = season to number)
             }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(listOf("liked" to "Most liked", "recent" to "Newest", "highest" to "Highest rated", "lowest" to "Lowest rated", "longest" to "Longest (loaded)")) { (id, label) ->
@@ -80,11 +87,30 @@ fun EpisodeReviewsDialog(repository: Repository, meta: Meta, video: Video, onClo
                 }
             }
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(EpisodeReviews.sorted(rows, sort), key = { it.id }) { review ->
-                    ReviewCard(review.author, null, review.rating?.let { "$it/10" }, review.source, review.text,
+                if (interactions != null && imdb != null && season != null && number != null) item(key = "trakt-compose") {
+                    key(interactions) {
+                        TraktCommentComposer(interactions) { text, spoiler ->
+                            val created = interactions.signedIn { auth ->
+                                val ids = TraktCommentApi.episodeIds(auth, imdb, season, number)
+                                TraktCommentApi.post(auth, TraktCommentApi.postBody("episode", ids, text, spoiler))
+                            }
+                            posted = listOf(traktEpisodeReview(created)) + posted
+                        }
+                        if (hasTraktComments) TraktLikesStatus(interactions)
+                    }
+                }
+                val visible = EpisodeReviews.sorted(
+                    (posted + rows).distinctBy { it.id }.filterNot { it.traktComment?.id in deleted }, sort,
+                )
+                items(visible, key = { it.id }) { review ->
+                    val comment = review.traktComment
+                    if (interactions != null && comment != null) key(interactions) {
+                        TraktInteractiveReview(comment, interactions, onDelete = { deleted = deleted + it },
+                            episode = true, translationTarget = target)
+                    } else ReviewCard(review.author, null, review.rating?.let { "$it/10" }, review.source, review.text,
                         review.spoiler, review.likes, null, review.date, translationTarget = target)
                 }
-                if (rows.isEmpty() && !busy && failure == null) item { Text("No reviews for this episode yet.", color = HarborColors.InkMuted) }
+                if (visible.isEmpty() && !busy && failure == null) item { Text("No reviews for this episode yet.", color = HarborColors.InkMuted) }
                 failure?.let { message -> item { Text(message, color = HarborColors.InkMuted) } }
                 item {
                     if (busy) CircularProgressIndicator(Modifier.size(28.dp))
