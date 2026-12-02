@@ -19,7 +19,8 @@ internal object TrackNames {
                 title != null && titlesDiffer -> title
                 else -> "Track ${i + 1}"
             }
-            TrackOption(track.key, track.label, listOfNotNull(track.detail, tag).joinToString(" · "), track.selected, track.language)
+            // In the name, not the second line: that one is cut short on a narrow menu.
+            TrackOption(track.key, "${track.label} · $tag", track.detail, track.selected, track.language)
         }
     }
 }

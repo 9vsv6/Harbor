@@ -193,7 +193,11 @@ fun StreamsScreen(
     var mode by rememberSaveable { mutableStateOf(SourceMode.entries.firstOrNull { it.name == settings.defaultSourceMode } ?: SourceMode.Both) }
     var addonFilter by rememberSaveable { mutableStateOf<String?>(null) }
     // Harbor PC's facets: one value per filter, none = All.
-    var facets by remember { mutableStateOf<Map<Facet, String>>(emptyMap()) }
+    // Kept when you come back from the player, as the source mode and addon are.
+    var facets by rememberSaveable(stateSaver = androidx.compose.runtime.saveable.Saver<Map<Facet, String>, ArrayList<String>>(
+        save = { m -> ArrayList(m.map { "${it.key.name}=${it.value}" }) },
+        restore = { l -> l.mapNotNull { e -> Facet.entries.firstOrNull { it.name == e.substringBefore('=') }?.let { it to e.substringAfter('=') } }.toMap() },
+    )) { mutableStateOf<Map<Facet, String>>(emptyMap()) }
     // Auto-play once per visit: coming back from the player shows the list instead.
     var autoPlayed by rememberSaveable(videoId) { mutableStateOf(false) }
 
@@ -274,6 +278,16 @@ fun StreamsScreen(
         }
     }
     val shown = remember(narrowed, facets) { narrowed.filter { matches(it) } }
+    // The addon menu counts what the Both / Direct / P2P choice leaves ("All 2" over an empty P2P list read as a fault).
+    val inMode = remember(all, mode, debrid) {
+        all.orEmpty().filter { item ->
+            when (mode) {
+                SourceMode.Both -> true
+                SourceMode.Direct -> item.stream.library != null || item.stream.direct || !item.stream.ytId.isNullOrBlank() || (item.stream.p2p && debrid != null)
+                SourceMode.P2P -> item.stream.p2p
+            }
+        }
+    }
     // Harbor PC's facet menus: each counts what the other filters leave, and offers only values present.
     val facetRows = remember(narrowed, facets) {
         Facet.entries.map { facet ->
@@ -284,6 +298,8 @@ fun StreamsScreen(
     }
     // A choice nothing matches any more (another filter changed) goes back to All.
     LaunchedEffect(facetRows) {
+        // Not while the list is (re)loading: an empty list would clear every choice on the way back from the player.
+        if (all == null || loading) return@LaunchedEffect
         val stale = facetRows.filter { r -> r.value != null && r.options.none { it.first == r.value } }.map { it.facet }
         if (stale.isNotEmpty()) facets = facets - stale.toSet()
     }
@@ -401,7 +417,7 @@ fun StreamsScreen(
                 }
             }
             val condensed = settings.pickerLayout == "condensed"
-            if (!condensed) item(key = "addon") { AddonPicker(all.orEmpty(), addonFilter) { addonFilter = it } }
+            if (!condensed) item(key = "addon") { AddonPicker(inMode, addonFilter) { addonFilter = it } }
             item(key = "facets") {
                 // facet-menu-row.tsx: a filter shows when it has two values to choose between, or one is chosen.
                 val visible = facetRows.filter { it.options.size >= 2 || it.value != null }
@@ -426,6 +442,8 @@ fun StreamsScreen(
                     EmptyState(
                         if (offline && all.isEmpty()) OFFLINE_TITLE else "No sources found",
                         when {
+                            all.isNotEmpty() && inMode.isEmpty() && mode == SourceMode.P2P -> "None of the sources here are P2P. Choose Both to see them."
+                            all.isNotEmpty() && inMode.isEmpty() -> "None of the sources here are direct or debrid. Choose Both to see them."
                             all.isNotEmpty() -> "No source matches these filters."
                             offline -> OFFLINE_TEXT
                             addons.none { it.manifest.supports("stream", type, videoId) } -> "None of your addons offers streams for this. Add a stream addon in Settings → Addons."

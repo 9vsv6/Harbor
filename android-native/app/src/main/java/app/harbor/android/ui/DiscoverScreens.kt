@@ -257,15 +257,18 @@ private fun lerp(a: androidx.compose.ui.graphics.Color, b: androidx.compose.ui.g
 private fun LanguageTiles(onPick: (String, String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Browse by Language", color = HarborColors.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 16.dp))
+        // Tall enough for the code and a two-line name ("French Cinema") at any text size.
+        val cardHeight = with(androidx.compose.ui.platform.LocalDensity.current) { (28.dp + 13.sp.toDp() * 1.5f + 14.sp.toDp() * 2.8f + 8.dp).coerceAtLeast(84.dp) }
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(Discover.languages, key = { it.first }) { (code, label) ->
                 Column(
-                    Modifier.width(150.dp).height(84.dp).clip(RoundedCornerShape(16.dp)).background(HarborColors.Elevated)
+                    Modifier.width(150.dp).height(cardHeight).clip(RoundedCornerShape(16.dp)).background(HarborColors.Elevated)
                         .clickable { onPick(code, label) }.padding(14.dp),
                     verticalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(code.uppercase(), color = HarborColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
-                    Text(label, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    // A break is allowed after a hyphen ("Spanish-" / "Language"), not inside the word.
+                    Text(app.harbor.android.i18n.I18n.tr(label).replace("-", "-​"), color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

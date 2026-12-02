@@ -583,7 +583,8 @@ private fun HarborRoot(repository: Repository) {
                 // Portrait: page titles reach the middle of the narrower screen, so the bar moves to the right
                 // and narrows instead of covering them.
                 val portrait = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenHeightDp > it.screenWidthDp }
-                app.harbor.android.ui.TopSearchBar(
+                // Community has its own people search, and its Your profile button sits in that corner.
+                if (!(portrait && route?.startsWith("community") == true)) app.harbor.android.ui.TopSearchBar(
                     if (portrait) Modifier.align(Alignment.TopEnd).padding(end = 16.dp) else Modifier.align(Alignment.TopCenter),
                     widthFraction = if (portrait) 0.42f else 0.62f,
                 ) { searchOpen = true }

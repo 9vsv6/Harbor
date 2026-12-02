@@ -9,7 +9,7 @@ class TrackNamesTest {
 
     @Test fun uniqueTracksAreUnchanged() {
         val rows = TrackNames.rows(listOf(t("1", "English", "DD+ · 5.1"), t("2", "German", "DD+ · 5.1")))
-        assertEquals(listOf("DD+ · 5.1", "DD+ · 5.1"), rows.map { it.detail })
+        assertEquals(listOf("English", "German"), rows.map { it.label })
     }
 
     @Test fun twinsGetTheirTitleOrTheirPlace() {
@@ -22,8 +22,8 @@ class TrackNamesTest {
             t("6", "Spanish", "DD+ · 5.1"),
         ))
         assertEquals(
-            listOf("DD+ · 5.1 · Original", "DD+ · 5.1 · Audio description", "DD+ · 5.1 · Track 3", "DD+ · 5.1 · Track 4", "DD+ · 5.1 · Commentary", "DD+ · 5.1 · Track 6"),
-            rows.map { it.detail },
+            listOf("English · Original", "English · Audio description", "German · Track 3", "German · Track 4", "Spanish · Commentary", "Spanish · Track 6"),
+            rows.map { it.label },
         )
     }
 }
