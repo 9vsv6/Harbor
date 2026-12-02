@@ -1,6 +1,12 @@
 package app.harbor.android.data
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -452,22 +458,80 @@ object Simkl {
             .jsonObject["user"].objectOrNull?.string("avatar")
     }.getOrNull()
 
-    /** A Simkl title as one the app can open: by IMDb id, else the Kitsu id anime addons use. */
-    private fun toMeta(entry: JsonObject, type: String): Meta? {
-        val ids = entry["ids"].objectOrNull
-        val imdb = ids?.string("imdb")?.takeIf { it.startsWith("tt") }
-        val kitsu = ids?.string("kitsu")
-        val id = imdb ?: kitsu?.let { "kitsu:$it" } ?: return null
-        val poster = entry.string("poster")?.let { "https://wsrv.nl/?url=https://simkl.in/posters/${it}_m.jpg" }
-            ?: imdb?.let { "https://images.metahub.space/poster/medium/$it/img" }
-        return Meta(id = id, type = if (kitsu != null && imdb == null) "series" else type, name = entry.string("title").orEmpty(), poster = poster, releaseInfo = entry["year"]?.jsonPrimitive?.contentOrNull)
+    private data class PublicTitle(val ids: SimklListIds, val relations: Set<Long>, val poster: String?)
+    private val titleDetails = SharedRequests<Pair<SimklListKind, Long>, PublicTitle>(256, 30 * 60_000L, cancelWhenUnused = true)
+    private val listIdentities = android.util.LruCache<Long, SimklListEntry>(512)
+
+    /** A single read keeps anime movies, status and dates available for grouping before creating cards. */
+    internal suspend fun listEntries(auth: TrackerAuth, status: SimklListStatus? = null): List<SimklListEntry> {
+        val body = send(request(auth, "/sync/all-items/all/${status?.apiName ?: "all"}?extended=full").build())
+        return withContext(Net.parseDispatcher) {
+            SimklFranchises.readList(Net.json.parseToJsonElement(body).jsonObject, status).also { entries ->
+                entries.forEach { entry -> entry.ids.simkl?.let { listIdentities.put(it, entry) } }
+            }
+        }
     }
 
-    /** A Simkl list ("watching", "plantowatch", …) for movies, shows or anime (simkl/watchlist.ts). */
-    suspend fun list(auth: TrackerAuth, kind: String, status: String): List<Meta> {
-        val json = Net.json.parseToJsonElement(send(request(auth, "/sync/all-items/$kind/$status?extended=full").build())) as? JsonObject ?: return emptyList()
-        val (key, inner, type) = when (kind) { "movies" -> Triple("movies", "movie", "movie"); "anime" -> Triple("anime", "show", "series"); else -> Triple("shows", "show", "series") }
-        return (json[key] as? JsonArray).orEmpty().mapNotNull { e -> e.jsonObject[inner].objectOrNull?.let { toMeta(it, type) } }
+    private suspend fun publicTitle(kind: SimklListKind, id: Long): PublicTitle? =
+        withTimeoutOrNull(8_000) {
+            titleDetails.get(kind to id) {
+                val request = Request.Builder().url(url(PUBLIC_CLIENT, "/${kind.detailPath}/$id"))
+                    .header("simkl-api-key", PUBLIC_CLIENT).header("User-Agent", userAgent).build()
+                val detail = Net.parseObject(send(request))
+                PublicTitle(SimklListIds.read(detail["ids"].objectOrNull), SimklFranchises.directRelations(detail), simklPoster(detail.string("poster")))
+            }
+        }
+
+    internal suspend fun enhanceFranchises(groups: List<SimklAnimeFranchise>): List<SimklAnimeFranchise> {
+        if (groups.size < 2) return groups
+        val relations = mutableMapOf<Long, Set<Long>>()
+        for (batch in groups.take(50).chunked(10)) {
+            val found = coroutineScope {
+                batch.map { group ->
+                    async {
+                        val entry = group.entries.firstOrNull { it.ids.simkl != null } ?: return@async null
+                        val id = checkNotNull(entry.ids.simkl)
+                        publicTitle(entry.kind, id)?.relations?.takeIf { it.isNotEmpty() }?.let { id to it }
+                    }
+                }.awaitAll()
+            }
+            for ((id, links) in found.filterNotNull()) relations[id] = links
+        }
+        return withContext(Net.parseDispatcher) { SimklFranchises.merge(groups, relations) }
+    }
+
+    internal suspend fun franchiseRail(groups: List<SimklAnimeFranchise>, limit: Int): List<Meta> = coroutineScope {
+        groups.take(limit).map { group ->
+            async {
+                val meta = group.card(home = true)?.meta ?: return@async null
+                if (group.entries.any { it.poster != null }) return@async meta
+                val representative = group.entries.firstOrNull { it.id == meta.id }
+                val first = group.entries.first()
+                val poster = representative?.ids?.simkl?.let { publicTitle(representative.kind, it)?.poster }
+                    ?: first.ids.simkl?.takeIf { first != representative }?.let { publicTitle(first.kind, it)?.poster }
+                meta.copy(poster = poster ?: meta.poster)
+            }
+        }.awaitAll().filterNotNull()
+    }
+
+    /** Open the exact representative under an ID the metadata and stream addons can use. */
+    internal suspend fun resolveCard(meta: Meta): Meta {
+        val id = meta.id.takeIf { it.startsWith("simkl:") }?.substringAfter(':')?.toLongOrNull() ?: return meta
+        val known = listIdentities.get(id)
+        val movie = meta.type == "movie"
+        val alias = withContext(Dispatchers.IO) { AnimeIdentity.idOn(meta.id, "kitsu") }
+        if (alias != null) return meta.copy(id = "kitsu:$alias")
+        val knownTarget = known?.let { it.ids.playableId(movie, it.isAnime) }
+        val detail = if (knownTarget != null) null else {
+            if (known != null) publicTitle(known.kind, id)
+            else if (movie) publicTitle(SimklListKind.Movies, id) ?: publicTitle(SimklListKind.Anime, id)
+            else publicTitle(SimklListKind.Anime, id) ?: publicTitle(SimklListKind.Shows, id)
+        }
+        val ids = detail?.ids ?: known?.ids ?: return meta
+        val anime = known?.isAnime ?: ids.isAnime
+        val kitsu = if (anime && ids.kitsu == null && ids.mal != null) AnimeInfo.ids("mal:${ids.mal}")?.kitsu else null
+        val target = kitsu?.let { "kitsu:$it" } ?: ids.playableId(movie, anime) ?: return meta
+        return meta.copy(id = target, poster = meta.poster ?: detail?.poster)
     }
 
     /** Simkl's Trending Today (home-rails/cdn.ts), shows, movies and anime taken in turn. */

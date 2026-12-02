@@ -62,7 +62,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.harbor.android.data.Meta
+import app.harbor.android.data.Net
 import app.harbor.android.data.Repository
+import app.harbor.android.data.Simkl
+import app.harbor.android.data.SimklFranchises
+import app.harbor.android.data.SimklListKind
+import app.harbor.android.data.SimklListStatus
 import app.harbor.android.data.watched
 import app.harbor.android.ui.HarborColors
 import app.harbor.android.ui.HarborDisplay
@@ -459,11 +464,18 @@ private suspend fun loadRemoteTab(
         "Watchlist" to { repository.withTrakt { app.harbor.android.data.Trakt.watchlist(it) } },
         "Watched" to { repository.withTrakt { app.harbor.android.data.Trakt.watched(it) } },
     ))
-    LibTab.Simkl -> trackers.simkl?.let { auth ->
-        app.harbor.android.ui.loadAll(listOf("watching" to "Watching", "plantowatch" to "Plan to Watch", "completed" to "Completed").map { (status, title) ->
-            title to suspend { listOf("shows", "anime", "movies").flatMap { kind -> app.harbor.android.data.Simkl.list(auth, kind, status) } }
-        })
-    }.orEmpty()
+    LibTab.Simkl -> if (trackers.simkl?.accessToken == null) emptyList() else {
+        val entries = repository.withSimkl { Simkl.listEntries(it) }
+        val groups = kotlinx.coroutines.withContext(Net.parseDispatcher) { SimklFranchises.group(entries) }
+        val anime = Simkl.enhanceFranchises(groups).mapNotNull { group -> group.card()?.let { group.statuses to it.meta } }
+        val shows = entries.filter { it.section == SimklListKind.Shows }
+        val movies = entries.filter { it.section == SimklListKind.Movies }
+        listOf(SimklListStatus.Watching, SimklListStatus.Plan, SimklListStatus.Completed).map { status ->
+            status.label to (shows.filter { it.status == status }.mapNotNull { it.meta() } +
+                anime.filter { status in it.first }.map { it.second } +
+                movies.filter { it.status == status }.mapNotNull { it.meta() })
+        }
+    }
     LibTab.Letterboxd -> listOf("Watchlist" to app.harbor.android.data.Letterboxd.watchlist(settings.letterboxd, trackers.letterboxd))
     LibTab.AniList -> trackers.anilist?.let { entrySections(app.harbor.android.data.AniListLibrary.entries(it), app.harbor.android.data.AniListLibrary.statuses) }.orEmpty()
     LibTab.Mal -> trackers.mal?.let { entrySections(app.harbor.android.data.MalLibrary.entries(it), app.harbor.android.data.MalLibrary.statuses) }.orEmpty()

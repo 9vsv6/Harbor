@@ -79,6 +79,7 @@ import app.harbor.android.data.Tmdb
 import kotlinx.coroutines.launch
 import app.harbor.android.data.CwItem
 import app.harbor.android.data.Meta
+import app.harbor.android.data.Simkl
 import app.harbor.android.data.Repository
 import app.harbor.android.player.PlayerActivity
 import app.harbor.android.ui.BrowseNav
@@ -225,7 +226,15 @@ private fun HarborRoot(repository: Repository) {
         }
     }
 
-    fun open(meta: Meta) = resolve(meta) { nav.openDetail(it) }
+    fun open(meta: Meta) {
+        if (meta.id.startsWith("simkl:")) {
+            val from = nav.currentBackStackEntry
+            scope.launch {
+                val target = Simkl.resolveCard(meta)
+                if (nav.currentBackStackEntry == from) resolve(target) { nav.openDetail(it) }
+            }
+        } else resolve(meta) { nav.openDetail(it) }
+    }
 
     /** Plays a queue item: a movie, the episode you queued, or a series' next unwatched episode. */
     fun startQueueItem(item: app.harbor.android.data.PlayQueue.Item) {
