@@ -85,6 +85,18 @@ class RatingImportTest {
         assertNull(matchRating(source.copy(ids = RatingIds())))
     }
 
+    @Test fun aSameScoreIsNeitherAConflictNorWrittenAgain() {
+        val same = ImportRating("Same", "movie", 8, RatingIds(imdb = "tt5"))
+        val changed = ImportRating("Changed", "movie", 9, RatingIds(imdb = "tt6"))
+        val rows = RatingRows(listOf(same, changed), 2)
+        val result = ratingPreview(rows, rows.ratings.map { matchRating(it) }, mapOf("tt5" to 8, "tt6" to 4))
+        assertEquals(setOf("tt5"), result.unchanged)
+        assertEquals(mapOf("tt6" to 4), result.conflicts)
+        assertEquals(0, result.additions)
+        assertEquals(listOf("tt6"), result.selected(replace = true).map { it.key })
+        assertEquals(emptyList<String>(), result.selected(replace = false).map { it.key })
+    }
+
     @Test fun ratingPreviewKeepsRemoteAliasAndCountsSkippedAndConflicts() {
         val first = ImportRating("Duplicate", "series", 3, RatingIds(imdb = "tt1", tmdb = 9))
         val newer = first.copy(score = 7)

@@ -112,9 +112,11 @@ internal data class RatingPreview(
     val unmatchedTitles: List<String>,
     val items: List<MatchedRating>,
     val conflicts: Map<String, Int>,
+    /** Titles you already rated with the same score: nothing to write. */
+    val unchanged: Set<String> = emptySet(),
 ) {
-    val additions get() = items.size - conflicts.size
-    fun selected(replace: Boolean) = if (replace) items else items.filterNot { it.key in conflicts }
+    val additions get() = items.size - conflicts.size - unchanged.size
+    fun selected(replace: Boolean) = items.filterNot { it.key in unchanged || (!replace && it.key in conflicts) }
 }
 
 internal fun ratingPreview(
@@ -128,6 +130,7 @@ internal fun ratingPreview(
         if (remoteKey == null) item else item.copy(key = remoteKey)
     }.associateBy { it.key }.values.toList()
     val missing = rows.ratings.indices.filter { matches[it] == null }
+    val current = unique.mapNotNull { item -> (remote[item.key] ?: item.aliases.firstNotNullOfOrNull { existing[it] })?.let { item to it } }
     return RatingPreview(
         rows.scanned,
         (rows.scanned - rows.ratings.size).coerceAtLeast(0) + matches.size - missing.size - unique.size,
@@ -135,7 +138,8 @@ internal fun ratingPreview(
         missing.count { rows.ratings[it].type == "manga" },
         missing.take(8).map { rows.ratings[it].title },
         unique,
-        unique.mapNotNull { item -> (remote[item.key] ?: item.aliases.firstNotNullOfOrNull { existing[it] })?.let { item.key to it } }.toMap(),
+        current.filter { (item, score) -> score != item.rating.score }.associate { (item, score) -> item.key to score },
+        current.filter { (item, score) -> score == item.rating.score }.mapTo(hashSetOf()) { it.first.key },
     )
 }
 

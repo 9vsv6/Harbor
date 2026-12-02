@@ -247,6 +247,7 @@ private fun RatingsImportDialog(repository: Repository, userId: String?, close: 
             step == RatingImportStep.Preview && plan != null -> {
                 TransferText("Found ${plan.scanned} · Matched ${plan.items.size}")
                 TransferText("New ratings · ${plan.additions}")
+                if (plan.unchanged.isNotEmpty()) TransferText("Already rated the same · ${plan.unchanged.size}")
                 if (plan.conflicts.isNotEmpty()) {
                     ToggleRow("Replace existing ratings", "If you already rated a title, the imported score replaces it.", replace) { replace = it }
                     val conflicts = remember(plan) { plan.items.filter { it.key in plan.conflicts } }
@@ -257,7 +258,7 @@ private fun RatingsImportDialog(repository: Repository, userId: String?, close: 
                 }
                 RatingBreakdown(plan)
                 TransferActions {
-                    HButton(onClick = { save(plan) }, enabled = plan.additions > 0 || (replace && plan.items.isNotEmpty())) { Text("Continue") }
+                    HButton(onClick = { save(plan) }, enabled = plan.additions > 0 || (replace && plan.conflicts.isNotEmpty())) { Text("Continue") }
                     HGhostButton(onClick = ::reset) { Text(if (plan.items.isEmpty()) "Pick another source" else "Cancel") }
                 }
             }
