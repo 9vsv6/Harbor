@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import app.harbor.android.i18n.I18n
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -79,11 +80,21 @@ import app.harbor.android.data.LibraryTabs
 import app.harbor.android.data.ListEntry
 import app.harbor.android.data.MalLibrary
 import app.harbor.android.data.Meta
+import app.harbor.android.data.Net
 import app.harbor.android.data.Repository
 import app.harbor.android.data.Simkl
+import app.harbor.android.data.SimklAnimeFranchise
+import app.harbor.android.data.SimklFranchises
+import app.harbor.android.data.SimklLibraryCard
+import app.harbor.android.data.SimklListEntry
+import app.harbor.android.data.SimklListKind
+import app.harbor.android.data.SimklListStatus
+import app.harbor.android.data.TrackerAuth
 import app.harbor.android.data.Trakt
 import app.harbor.android.data.watched
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -245,15 +256,7 @@ fun LibraryScreen(
                 },
                 onOpen,
             )
-            LibTab.Simkl -> SectionsGrid(
-                sectionsFor(tab, trackers.simkl) {
-                    if (trackers.simkl == null) return@sectionsFor emptyList()
-                    loadAll(listOf("watching" to "Watching", "plantowatch" to "Plan to Watch", "completed" to "Completed").map { (status, title) ->
-                        title to suspend { listOf("shows", "anime", "movies").flatMap { kind -> repository.withSimkl { Simkl.list(it, kind, status) } } }
-                    })
-                },
-                onOpen,
-            )
+            LibTab.Simkl -> SimklLibraryTab(repository, trackers.simkl, onOpen)
             LibTab.Letterboxd -> SectionsGrid(
                 // PC's tab: your Letterboxd watchlist, whichever lists Home shows.
                 sectionsFor(tab, settings.letterboxd to trackers.letterboxd) { listOf("Watchlist" to Letterboxd.watchlist(settings.letterboxd, trackers.letterboxd)) },
@@ -461,6 +464,114 @@ private fun ListsTab(repository: Repository, onOpen: (Meta) -> Unit) {
         Segmented(shelves.lists.map { it.id to "${it.name} ${it.items.size}" }, current.id) { open = it }
     }
     MetaTab(current.items.map { Entry(it, 0L) }, onOpen, inList = { repository.inMyList(it) }, groupByYear = false)
+}
+
+private enum class SimklSort(val label: String) { Recent("Recent"), Title("A-Z"), Year("Year") }
+
+@Composable
+private fun SimklLibraryTab(repository: Repository, account: TrackerAuth?, onOpen: (Meta) -> Unit) {
+    val accountKey = account?.user ?: account?.accessToken
+    var entries by remember(accountKey) { mutableStateOf<List<SimklListEntry>?>(null) }
+    var titleGroups by remember(accountKey) { mutableStateOf<List<SimklAnimeFranchise>>(emptyList()) }
+    var enhanced by remember(accountKey) { mutableStateOf<List<SimklAnimeFranchise>?>(null) }
+    var failed by remember(accountKey) { mutableStateOf(false) }
+    var kind by rememberSaveable { mutableStateOf(SimklListKind.Movies) }
+    var status by rememberSaveable { mutableStateOf(SimklListStatus.Plan) }
+    var sort by rememberSaveable { mutableStateOf(SimklSort.Recent) }
+    var query by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(accountKey) {
+        val loaded = try {
+            if (account?.accessToken != null) repository.withSimkl { Simkl.listEntries(it) } else emptyList()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            failed = true
+            return@LaunchedEffect
+        }
+        titleGroups = withContext(Net.parseDispatcher) { SimklFranchises.group(loaded) }
+        entries = loaded
+    }
+    LaunchedEffect(accountKey, titleGroups, kind) {
+        if (kind == SimklListKind.Anime && enhanced == null && titleGroups.isNotEmpty()) {
+            enhanced = Simkl.enhanceFranchises(titleGroups)
+        }
+    }
+
+    val franchises = enhanced ?: titleGroups
+    val cards = remember(entries, franchises, kind) {
+        val library = entries.orEmpty()
+        val groups = if (kind == SimklListKind.Anime) {
+            franchises.mapNotNull { group -> group.card()?.let { card -> group.statuses to card } }
+        } else library.filter { it.section == kind }.mapNotNull { entry ->
+            entry.meta()?.let { setOf(entry.status) to SimklLibraryCard(entry.id ?: it.id, it, entry.at) }
+        }
+        kind.statuses.associateWith { state -> groups.filter { state in it.first }.map { it.second } }
+    }
+    val selected = cards[status].orEmpty()
+    val groups = remember(selected, query, sort) {
+        val visible = selected.filter { it.meta.name.contains(query.trim(), ignoreCase = true) }
+        if (visible.isEmpty()) emptyMap() else when (sort) {
+            SimklSort.Title -> mapOf("A to Z" to visible.sortedBy { it.meta.name.lowercase() })
+            SimklSort.Year -> mapOf("By year" to visible.sortedByDescending { it.meta.year })
+            SimklSort.Recent -> {
+                val now = java.time.Instant.now()
+                visible.sortedByDescending { it.at }.groupBy { card ->
+                    val date = card.at
+                    val days = date?.let { java.time.Duration.between(it, now).toDays() }
+                    when {
+                        date == null || days == null -> "No date"
+                        days < 1 -> "Today"
+                        days < 7 -> "This week"
+                        days < 30 -> "This month"
+                        else -> date.atZone(java.time.ZoneId.systemDefault()).year.toString()
+                    }
+                }
+            }
+        }
+    }
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = 112.dp * HarborDisplay.settings.posterScale),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 32.dp + LocalBarInset.current),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Segmented(SimklListKind.entries.map { it to it.label }, kind) { next ->
+                    kind = next
+                    if (status !in next.statuses) status = next.statuses.first()
+                }
+                Segmented(kind.statuses.map { it to "${I18n.tr(it.label)} (${cards[it].orEmpty().size})" }, status) { status = it }
+                if (selected.isNotEmpty()) {
+                    SearchBox(query) { query = it }
+                    Segmented(SimklSort.entries.map { it to it.label }, sort) { sort = it }
+                }
+            }
+        }
+        when {
+            failed -> item(span = { GridItemSpan(maxLineSpan) }) { Text("Couldn't reach Simkl. Try refreshing.", color = HarborColors.InkMuted) }
+            entries == null -> item(span = { GridItemSpan(maxLineSpan) }) { Loading(Modifier.padding(top = 32.dp)) }
+            groups.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) {
+                Text(
+                    if (selected.isEmpty()) "No items found in this section." else "No matches for these filters.",
+                    color = HarborColors.InkMuted,
+                )
+            }
+            else -> groups.forEach { (label, cards) ->
+                item(span = { GridItemSpan(maxLineSpan) }) { GroupLabel(label, cards.size) }
+                items(cards, key = { it.key }, contentType = { "poster" }) { card ->
+                    Column {
+                        PosterTile(card.meta) { onOpen(card.meta) }
+                        if (!HarborDisplay.settings.hidePosterTitles) {
+                            card.meta.releaseInfo?.let { year ->
+                                Text(year, color = HarborColors.InkSubtle, fontSize = 11.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 /** A tracker's library as sections ("Watching 16"), loaded when its tab opens. */

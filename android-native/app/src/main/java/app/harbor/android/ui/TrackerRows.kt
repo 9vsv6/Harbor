@@ -4,7 +4,11 @@ import app.harbor.android.data.AppSettings
 import app.harbor.android.data.Letterboxd
 import app.harbor.android.data.Mal
 import app.harbor.android.data.Meta
+import app.harbor.android.data.Net
 import app.harbor.android.data.Simkl
+import app.harbor.android.data.SimklFranchises
+import app.harbor.android.data.SimklListKind
+import app.harbor.android.data.SimklListStatus
 import app.harbor.android.data.SimklSchedule
 import app.harbor.android.data.TrackerSettings
 import app.harbor.android.data.Trakt
@@ -14,6 +18,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.ZoneOffset
 
@@ -38,7 +43,7 @@ object TrackerRows {
         if (view == BrowseView.Home && !Perf.isTv && trackers.trakt?.accessToken != null) {
             trackers.trakt.accessToken.hashCode() to LocalDate.now(ZoneOffset.UTC)
         } else null,
-    ).joinToString("|")
+    ).joinToString("|") + if (view == BrowseView.Home && settings.simklHomeRails && trackers.simkl?.accessToken != null) "|simkl-franchises" else ""
 
     fun cached(key: String): List<CatalogRow>? = memory[key]
 
@@ -67,17 +72,29 @@ object TrackerRows {
         val simkl = trackers.simkl?.takeIf { it.accessToken != null }
         if (view == BrowseView.Home && simkl != null && settings.simklHomeRails) parts += async {
             listOfNotNull(
-                Triple("shows", "watching", "Watching TV Shows on Simkl").takeIf { settings.simklShowsWatching },
-                Triple("anime", "watching", "Watching Anime on Simkl").takeIf { settings.simklAnimeWatching && !settings.hideAnime },
-                Triple("movies", "plantowatch", "Plan to Watch Movies on Simkl").takeIf { settings.simklMoviesPlan },
-                Triple("shows", "plantowatch", "Plan to Watch TV Shows on Simkl").takeIf { settings.simklShowsPlan },
-                Triple("anime", "plantowatch", "Plan to Watch Anime on Simkl").takeIf { settings.simklAnimePlan && !settings.hideAnime },
-            ).map { (kind, status, title) ->
+                Triple(SimklListKind.Shows, SimklListStatus.Watching, "Watching TV Shows on Simkl").takeIf { settings.simklShowsWatching },
+                Triple(SimklListKind.Anime, SimklListStatus.Watching, "Watching Anime on Simkl").takeIf { settings.simklAnimeWatching && !settings.hideAnime },
+                Triple(SimklListKind.Movies, SimklListStatus.Plan, "Plan to Watch Movies on Simkl").takeIf { settings.simklMoviesPlan },
+                Triple(SimklListKind.Shows, SimklListStatus.Plan, "Plan to Watch TV Shows on Simkl").takeIf { settings.simklShowsPlan },
+                Triple(SimklListKind.Anime, SimklListStatus.Plan, "Plan to Watch Anime on Simkl").takeIf { settings.simklAnimePlan && !settings.hideAnime },
+            ).groupBy { it.second }.map { (status, rails) ->
                 async {
-                    val metas = runCatching { Simkl.list(simkl, kind, status) }.getOrDefault(emptyList())
-                    metas.takeIf { it.isNotEmpty() }?.let { CatalogRow("simkl-$status-$kind", title, it.take(40), if (kind == "movies") "movie" else "series") }
+                    val entries = try { Simkl.listEntries(simkl, status) }
+                    catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { return@async emptyList() }
+                    val byKind = entries.groupBy { it.section }
+                    rails.mapNotNull { (kind, _, title) ->
+                        val items = byKind[kind].orEmpty()
+                        val metas = if (kind == SimklListKind.Anime) {
+                            val groups = withContext(Net.parseDispatcher) { SimklFranchises.group(items) }
+                            Simkl.franchiseRail(Simkl.enhanceFranchises(groups), 40)
+                        } else items.asSequence().mapNotNull { it.meta() }.take(40).toList()
+                        metas.takeIf { it.isNotEmpty() }?.let {
+                            CatalogRow("simkl-${status.apiName}-${kind.apiName}", title, it, if (kind == SimklListKind.Movies) "movie" else "series")
+                        }
+                    }
                 }
-            }.awaitAll().filterNotNull()
+            }.awaitAll().flatten()
         }
         if (view == BrowseView.Home && simkl != null && settings.simklHomeRails && settings.simklUpNextRail) parts += async {
             val titles = try { SimklSchedule.upNext(simkl, settings.hideAnime) }
