@@ -886,7 +886,9 @@ private fun ColumnScope.SubtitlesPopover(state: PlayerState, prefs: PlayerPrefs,
     ) {
         Row(Modifier.weight(1f, fill = false)) {
             // Left: on/off and the languages.
-            Column(Modifier.width(150.dp).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            // Wider with large system text, so language names and the heading still fit.
+            val leftWidth = 150.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
+            Column(Modifier.width(leftWidth).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 val on = state.subChoice != SubChoice.Off
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(PopRaised)
@@ -898,7 +900,7 @@ private fun ColumnScope.SubtitlesPopover(state: PlayerState, prefs: PlayerPrefs,
                     Text(if (on) "On" else "Off", color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
                 }
                 if (languages.isNotEmpty()) {
-                    Text("LANGUAGES", color = Subtle, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, modifier = Modifier.padding(start = 6.dp, top = 8.dp, bottom = 2.dp))
+                    Text("LANGUAGES", color = Subtle, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp, top = 8.dp, bottom = 2.dp))
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         items(languages, key = { it.first }) { (lang, count) ->
                             val picked = language == lang
@@ -928,7 +930,7 @@ private fun ColumnScope.SubtitlesPopover(state: PlayerState, prefs: PlayerPrefs,
                     androidx.compose.material3.CircularProgressIndicator(Modifier.size(12.dp), color = Subtle, strokeWidth = 1.5.dp)
                     Text("Searching every source for more subtitles…", color = Subtle, fontSize = 11.5.sp)
                 }
-                Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     SubTab.entries.forEach { entry ->
                         val count = when (entry) {
                             SubTab.All -> total
@@ -941,8 +943,8 @@ private fun ColumnScope.SubtitlesPopover(state: PlayerState, prefs: PlayerPrefs,
                                 .clickable { tab = entry }.padding(horizontal = 12.dp, vertical = 6.dp),
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
-                            Text(entry.label, color = if (picked) Color.White else Muted, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
-                            Text("$count", color = Subtle, fontSize = 11.sp)
+                            Text(entry.label, color = if (picked) Color.White else Muted, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+                            Text("$count", color = Subtle, fontSize = 11.sp, maxLines = 1, softWrap = false)
                         }
                     }
                 }

@@ -140,9 +140,24 @@ fun Text(
 ) {
     val shown = I18n.tr(text)
     val joined = I18n.joinsLetters(shown)
+    var align = textAlign ?: style.textAlign.takeUnless { it == TextAlign.Unspecified } ?: TextAlign.Start
+    var shownStyle = if (joined) style.copy(letterSpacing = 0.sp) else style
+    // Right to left: text with no translation yet is English, and laid out as a right-to-left
+    // paragraph its full stop lands at the start (".The profiles on this device"). Its own
+    // direction comes from its letters instead, kept on the same side as the rest of the screen.
+    if (androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl &&
+        shownStyle.textDirection == androidx.compose.ui.text.style.TextDirection.Unspecified
+    ) {
+        shownStyle = shownStyle.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Content)
+        align = when (align) {
+            TextAlign.Start -> TextAlign.Right
+            TextAlign.End -> TextAlign.Left
+            else -> align
+        }
+    }
     androidx.compose.material3.Text(
-        shown, modifier, color, fontSize, fontStyle, fontWeight, fontFamily, if (joined) 0.sp else letterSpacing, textDecoration, textAlign ?: style.textAlign.takeUnless { it == TextAlign.Unspecified } ?: TextAlign.Start,
-        lineHeight, overflow, softWrap, maxLines, minLines, onTextLayout, if (joined) style.copy(letterSpacing = 0.sp) else style,
+        shown, modifier, color, fontSize, fontStyle, fontWeight, fontFamily, if (joined) 0.sp else letterSpacing, textDecoration, align,
+        lineHeight, overflow, softWrap, maxLines, minLines, onTextLayout, shownStyle,
     )
 }
 

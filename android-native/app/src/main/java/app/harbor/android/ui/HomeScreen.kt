@@ -334,7 +334,7 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
                                 } else {
                                     HeroCarousel(
                                         slides = heroSlides,
-                                        badge = { i, meta -> if (view == BrowseView.Anime && current.any { it.key == "anilist:trending" }) "Trending on AniList" else "#${i + 1} in ${typeLabel(meta.type, view)} Today" },
+                                        badge = { i, meta -> if (view == BrowseView.Anime && current.any { it.key == "anilist:trending" }) "Trending on AniList" else app.harbor.android.i18n.I18n.tr("#{rank} in ${typeLabel(meta.type, view)} Today").replace("{rank}", "${i + 1}") },
                                         inMyList = { repository.inMyList(it.id) },
                                         onPlay = browse::playMeta,
                                         onToggleList = repository::toggleMyList,

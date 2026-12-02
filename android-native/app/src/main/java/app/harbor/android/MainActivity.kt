@@ -789,7 +789,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.RailIcon(glyph: Int, 
             .clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(androidx.compose.ui.res.painterResource(glyph), label, tint = if (on) HarborColors.Accent else HarborColors.Ink.copy(alpha = 0.82f), modifier = Modifier.size(24.dp))
+        Icon(androidx.compose.ui.res.painterResource(glyph), app.harbor.android.i18n.I18n.tr(label), tint = if (on) HarborColors.Accent else HarborColors.Ink.copy(alpha = 0.82f), modifier = Modifier.size(24.dp))
     }
 }
 

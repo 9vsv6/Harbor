@@ -77,6 +77,12 @@ object StreamFit {
         val needs = bitrate(stream, type) ?: return null
         val has = networkBps.takeIf { it > 0 } ?: return null
         if (needs <= has) return null
-        return "This source needs about ${needs / 1_000_000} Mbit/s and your connection gives about ${has / 1_000_000}. A smaller 1080p source will play smoothly."
+        return "This source needs about ${mbit(needs)} Mbit/s and your connection gives about ${mbit(has)} Mbit/s. A smaller 1080p source will play smoothly."
+    }
+
+    /** Mbit/s as said to the viewer: one decimal under 10 (a slow link reads 0.6, not 0). */
+    internal fun mbit(bps: Long): String {
+        val m = bps / 1_000_000.0
+        return if (m < 10) String.format(java.util.Locale.US, "%.1f", m) else m.toLong().toString()
     }
 }

@@ -1,6 +1,8 @@
 package app.harbor.android.player
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
@@ -23,8 +25,8 @@ internal fun AutoSyncDialogs(state: PlayerState, actions: PlayerActions) {
     state.autoSyncOffer?.let { offer ->
         AlertDialog(onDismissRequest = actions::dismissAutoSync,
             title = { Text(if (offer.applied) "Subtitle timing corrected" else "Timing correction found") },
-            text = { Text("Suggested from ${offer.result.method}. Offset: ${String.format(Locale.US, "%+.2f s", offer.result.offsetMs / 1000.0)}." +
-                if (kotlin.math.abs(offer.result.timeScale - 1.0) > 0.0001) " A frame-rate correction is included." else "") },
+            text = { Scrolls { Text("Suggested from ${offer.result.method}. Offset: ${String.format(Locale.US, "%+.2f s", offer.result.offsetMs / 1000.0)}." +
+                if (kotlin.math.abs(offer.result.timeScale - 1.0) > 0.0001) " A frame-rate correction is included." else "") } },
             confirmButton = { TextButton(onClick = { if (offer.applied) actions.dismissAutoSync() else actions.applyAutoSync() }) { Text(if (offer.applied) "Done" else "Apply correction") } },
             dismissButton = { TextButton(onClick = { if (offer.applied) actions.undoAutoSync() else actions.dismissAutoSync() }) { Text(if (offer.applied) "Undo" else "Keep current timing") } })
     }
@@ -40,7 +42,7 @@ internal fun AutoSyncDialogs(state: PlayerState, actions: PlayerActions) {
             AlertDialog(onDismissRequest = actions::dismissAutoSync,
                 title = { Text(if (installed) "Speech model ready" else "Download the $name Moonshine model?") },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(when {
                             installed -> "The $name Moonshine model is installed. Sync now to match the subtitle to the speech."
                             checking -> "Verifying the installed $name Moonshine model…"
@@ -83,7 +85,7 @@ internal fun AutoSyncDialogs(state: PlayerState, actions: PlayerActions) {
             AlertDialog(onDismissRequest = actions::dismissAutoSync,
                 title = { Text(if (model.installed) "Speech model ready" else "Download the speech model?") },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(when {
                             model.installed -> "Whisper Tiny is installed. Sync now to match the subtitle to the speech."
                             model.downloading -> "Downloading Whisper Tiny… ${WhisperModel.size(model.received)} of ${WhisperModel.size()}"
@@ -111,8 +113,12 @@ internal fun AutoSyncDialogs(state: PlayerState, actions: PlayerActions) {
             return@error
         }
         AlertDialog(onDismissRequest = actions::dismissAutoSync, title = { Text("Couldn't auto-sync") },
-            text = { Text(message) },
+            text = { Scrolls { Text(message) } },
             confirmButton = { TextButton(onClick = { actions.dismissAutoSync(); actions.startAutoSync() }) { Text("Try again") } },
             dismissButton = { TextButton(onClick = actions::dismissAutoSync) { Text("Close") } })
     }
 }
+
+/** A dialog's message, scrolling when it doesn't fit (large system text, a phone in landscape). */
+@Composable
+private fun Scrolls(content: @Composable () -> Unit) = Column(Modifier.verticalScroll(rememberScrollState())) { content() }

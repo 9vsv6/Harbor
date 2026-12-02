@@ -274,5 +274,5 @@ private fun TvIconButton(icon: ImageVector, description: String, tint: Color, on
     Box(
         Modifier.size(39.dp).clip(CircleShape).background(Color(0x59000000)).border(1.dp, Color(0x40FFFFFF), CircleShape).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(20.dp)) }
+    ) { Icon(icon, contentDescription = app.harbor.android.i18n.I18n.tr(description), tint = tint, modifier = Modifier.size(20.dp)) }
 }

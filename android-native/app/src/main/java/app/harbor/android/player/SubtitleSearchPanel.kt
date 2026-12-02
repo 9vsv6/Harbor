@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -166,11 +168,18 @@ internal fun SubtitleSearchPanel(state: PlayerState, actions: PlayerActions, mod
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            FilterChip("Hide HI/SDH", hideHi) { hideHi = !hideHi }
-            FilterChip("Forced only", forcedOnly) { forcedOnly = !forcedOnly }
-            FilterChip("Sort by source", bySource) { bySource = !bySource }
-            Spacer(Modifier.weight(1f))
-            Text(I18n.tr("{shown} of {total}").replace("{shown}", "${filtered?.size ?: 0}").replace("{total}", "${results?.size ?: 0}"), color = SearchSubtle, fontSize = 11.sp)
+            // The chips scroll sideways when they don't fit (large system text), so the row keeps one
+            // line's height and the results below stay in view.
+            Row(
+                Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                FilterChip("Hide HI/SDH", hideHi) { hideHi = !hideHi }
+                FilterChip("Forced only", forcedOnly) { forcedOnly = !forcedOnly }
+                FilterChip("Sort by source", bySource) { bySource = !bySource }
+            }
+            Text(I18n.tr("{shown} of {total}").replace("{shown}", "${filtered?.size ?: 0}").replace("{total}", "${results?.size ?: 0}"), color = SearchSubtle, fontSize = 11.sp, maxLines = 1, softWrap = false)
         }
         when {
             pending > 0 && results.isNullOrEmpty() -> SearchNote("Searching every source…", spinning = true)

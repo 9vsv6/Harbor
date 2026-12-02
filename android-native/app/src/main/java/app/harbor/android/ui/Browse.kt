@@ -309,7 +309,7 @@ private fun GlassCircle(icon: ImageVector, description: String, tint: Color, onC
     Box(
         Modifier.size(52.dp).clip(CircleShape).background(Color(0x59000000)).border(1.dp, Color(0x40FFFFFF), CircleShape).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(22.dp)) }
+    ) { Icon(icon, contentDescription = app.harbor.android.i18n.I18n.tr(description), tint = tint, modifier = Modifier.size(22.dp)) }
 }
 
 @Composable
