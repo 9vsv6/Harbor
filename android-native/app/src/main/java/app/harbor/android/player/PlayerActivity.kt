@@ -2164,10 +2164,10 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
                         failure("A reliable timing correction couldn't be found. Try another subtitle or use live sync.")
                     SubtitleAutoSync.Decision.Unchanged -> {
                         savedAutoSync.write(key, SubtitleAutoSync.Timing.Keep)
-                        if (!automatic) {
-                            state.hint = "Subtitle timing is already in sync"
-                            state.hintIcon = 0
-                        }
+                        // Said after an automatic run too: it showed "Listening to the audio…" for a
+                        // minute or more, and ending silently looked like nothing had happened.
+                        state.hint = "Subtitle timing is already in sync"
+                        state.hintIcon = 0
                     }
                     SubtitleAutoSync.Decision.Review, SubtitleAutoSync.Decision.Apply -> {
                         offerSyncKey = key
