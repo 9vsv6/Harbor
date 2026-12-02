@@ -1,5 +1,9 @@
 package app.harbor.android.ui
 
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -271,15 +275,23 @@ fun HeroCarousel(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                 slides.indices.forEach { i ->
                     val dotWidth by androidx.compose.animation.core.animateDpAsState(if (i == index) 20.dp else 6.dp, label = "dot")
+                    // The dot stays small; the area you tap is the full row height and a little wider, and
+                    // says which slide it is for screen readers.
+                    val label = app.harbor.android.i18n.I18n.tr("Slide {n} of {total}").replace("{n}", "${i + 1}").replace("{total}", "${slides.size}")
                     Box(
-                        Modifier.padding(horizontal = 3.dp).height(6.dp)
-                            .width(dotWidth).clip(RoundedCornerShape(50))
-                            .background(if (i == index) HarborColors.Accent else HarborColors.Ink.copy(alpha = 0.2f))
+                        Modifier.height(36.dp).width(dotWidth + 10.dp)
+                            .semantics { contentDescription = label; selected = i == index; role = androidx.compose.ui.semantics.Role.Tab }
                             .clickable {
                                 pausedUntil = System.currentTimeMillis() + 12_000
                                 index = i
                             },
-                    )
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            Modifier.height(6.dp).width(dotWidth).clip(RoundedCornerShape(50))
+                                .background(if (i == index) HarborColors.Accent else HarborColors.Ink.copy(alpha = 0.2f)),
+                        )
+                    }
                 }
             }
         }

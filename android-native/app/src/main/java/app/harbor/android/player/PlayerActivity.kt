@@ -1049,7 +1049,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             return
         }
         // A single track is listed too, so you can see what's playing (TV shows its Audio button only for a choice).
-        state.audioTracks = audio.map { TrackOption(it.key, it.label, it.detail, it.selected, it.language) }
+        state.audioTracks = TrackNames.rows(audio)
         // Addon subtitles mpv loaded show under "From your addons", not "In the video".
         state.embeddedSubs = text.filterNot { it.external }.map { TrackOption(it.key, it.label, it.detail, it.selected, it.language) }
         avoidCommentary(audio)

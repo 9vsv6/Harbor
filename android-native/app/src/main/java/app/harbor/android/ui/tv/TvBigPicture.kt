@@ -615,7 +615,11 @@ private fun RowHeader(row: TvRow, active: Boolean, seeAll: FocusRequester, armed
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val tint = if (focused) HarborColors.Canvas else HarborColors.InkMuted
-                Text(action, color = tint, fontSize = s(13f), fontWeight = FontWeight.SemiBold, maxLines = 1)
+                // A soft shadow keeps the grey link readable over a bright backdrop; nothing moves.
+                Text(
+                    action, color = tint, fontSize = s(13f), fontWeight = FontWeight.SemiBold, maxLines = 1,
+                    style = androidx.compose.ui.text.TextStyle(shadow = if (focused) null else androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.85f), blurRadius = 10f)),
+                )
                 Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = tint, modifier = Modifier.size(u(13f)))
             }
         }

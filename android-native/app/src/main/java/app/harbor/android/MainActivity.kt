@@ -634,7 +634,8 @@ private fun HarborRoot(repository: Repository) {
                         app.harbor.android.ui.JumpTo("Collections", G.collections, page("collections")),
                         app.harbor.android.ui.JumpTo("Downloads", G.downloads, page("downloads")),
                     ),
-                    onSearch = { q -> app.harbor.android.ui.SearchBridge.pending.value = q; nav.selectTab(Tab.Search) },
+                    // Results open over the page you searched from, so Back returns there (not to Home).
+                    onSearch = { q -> app.harbor.android.ui.SearchBridge.pending.value = q; nav.navigate(Tab.Search.route) { launchSingleTop = true } },
                     onGenre = { g -> nav.openCatalog(AddonClient.CINEMETA_ID, "movie", "top", g, "$g Movies") },
                     onOpen = { open(it) },
                     onClose = { searchOpen = false },

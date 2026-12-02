@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import androidx.compose.foundation.layout.fillMaxHeight
 import android.content.Context
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.background
@@ -572,10 +573,11 @@ private fun MonthGrid(
     Column(verticalArrangement = Arrangement.spacedBy(gap)) {
         WeekdayHeader(monday, wide)
         monthCells(month, monday).chunked(7).forEach { week ->
-            Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+            // Every day in a week is as tall as its tallest (a poster made one cell taller than the rest).
+            Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(gap)) {
                 week.forEach { date ->
                     val events = grouped[date].orEmpty()
-                    DayCell(date, YearMonth.from(date) == month, date == today, events, wide, large, hideTypeTag, onOpenItem, onOpenDay, Modifier.weight(1f))
+                    DayCell(date, YearMonth.from(date) == month, date == today, events, wide, large, hideTypeTag, onOpenItem, onOpenDay, Modifier.weight(1f).fillMaxHeight())
                 }
             }
         }
