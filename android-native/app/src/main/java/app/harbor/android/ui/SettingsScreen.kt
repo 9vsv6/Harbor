@@ -251,7 +251,9 @@ private enum class Group(val label: String, val section: String, @androidx.annot
     Updates("Updates & backup", "Updates", R.drawable.set_arrow_up_circle, listOf(Section.Backup)),
 }
 
-private fun groupOf(section: Section) = Group.entries.first { section in it.children }
+/** The group a page sits in; null for a page this device doesn't show (TV hides mpv's pages). */
+private fun groupOrNull(section: Section) = Group.entries.firstOrNull { section in it.children }
+private fun groupOf(section: Section) = groupOrNull(section) ?: Group.entries.first()
 
 /** The account provider, as Settings last saw it: Account & sync shows Stremio's tab or Nuvio's. */
 private var shownProvider by mutableStateOf("stremio")
@@ -566,8 +568,10 @@ private fun SettingsRail(repository: Repository, onOpenAddons: () -> Unit, selec
 @Composable
 private fun SearchResults(query: String, onOpen: (Section) -> Unit) {
     val words = query.lowercase().split(' ').filter { it.isNotBlank() }
+    // Only pages this device shows: on TV, searching "sub" found mpv's hidden pages and closed Harbor.
     val matches = Section.entries.filter { s ->
-        val text = "${s.label} ${s.sub} ${s.keywords} ${groupOf(s).label}".lowercase()
+        val group = groupOrNull(s) ?: return@filter false
+        val text = "${s.label} ${s.sub} ${s.keywords} ${group.label}".lowercase()
         words.all { it in text }
     }
     Column(Modifier.padding(top = 10.dp)) {
