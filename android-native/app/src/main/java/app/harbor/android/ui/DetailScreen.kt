@@ -889,14 +889,19 @@ private fun Hero(
 
 @Composable
 private fun HeroTitle(name: String, wide: Boolean) {
+    val size = fitTitleSize(name, if (wide) 64f else 40f)
+    val long = name.length > 30
     Text(
         name.uppercase(),
         color = Color.White,
-        fontSize = if (wide) 64.sp else 40.sp,
-        lineHeight = if (wide) 66.sp else 44.sp,
+        fontSize = size.sp,
+        lineHeight = (size * 1.08f).sp,
         fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
         fontWeight = FontWeight.Medium,
-        letterSpacing = if (wide) 10.sp else 5.sp,
+        // Wide letter spacing suits a short title; a long one would run on for lines.
+        letterSpacing = if (long) 1.sp else if (wide) 10.sp else 5.sp,
+        maxLines = 3,
+        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
     )
 }
 

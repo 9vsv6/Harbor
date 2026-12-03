@@ -1603,7 +1603,7 @@ private fun StreamingSection(repository: Repository, settings: AppSettings, set:
             settings.pickerRefreshNextToBack,
         ) { v -> set { it.copy(pickerRefreshNextToBack = v) } }
         ToggleRow("Show release name", "Show release filenames in the picker.", settings.showFilename) { v -> set { it.copy(showFilename = v) } }
-        ToggleRow("Show full descriptions", "Show complete addon descriptions in the Stremio picker.", settings.pickerFullDescription) { v -> set { it.copy(pickerFullDescription = v) } }
+        ToggleRow("Show full descriptions", "Show complete addon descriptions on TV and in the player's source list. Phones and tablets show a few lines, with Show more.", settings.pickerFullDescription) { v -> set { it.copy(pickerFullDescription = v) } }
     }
 }
 

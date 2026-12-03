@@ -173,8 +173,9 @@ private fun PersonHead(p: PersonDetail, awards: List<AwardEntry>, side: Dp, wide
                     departmentLabel(p.department).uppercase(), color = HarborColors.InkSubtle, fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold, letterSpacing = 2.5.sp,
                 )
+                val nameSize = fitTitleSize(p.name, if (wide) 48f else 34f)
                 Text(
-                    p.name, color = HarborColors.Ink, fontSize = if (wide) 48.sp else 34.sp, lineHeight = if (wide) 50.sp else 37.sp,
+                    p.name, color = HarborColors.Ink, fontSize = nameSize.sp, lineHeight = (nameSize * 1.08f).sp, maxLines = 3,
                     fontWeight = FontWeight.Medium, fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
                 )
                 val facts = listOfNotNull(

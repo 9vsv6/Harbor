@@ -348,14 +348,17 @@ fun StreamsScreen(
                         Text(eyebrow.joinToString("  ·  ").uppercase(), color = HarborColors.InkSubtle, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 3.5.sp)
                     }
                     val name = current?.name?.takeIf { it.isNotBlank() } ?: title.substringBefore(" · ")
+                    val size = fitTitleSize(name, if (wide) 60f else 42f)
                     Text(
                         name,
                         color = HarborColors.Ink,
-                        fontSize = if (wide) 60.sp else 42.sp,
-                        lineHeight = if (wide) 60.sp else 44.sp,
+                        fontSize = size.sp,
+                        lineHeight = (size * 1.05f).sp,
                         fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
                         fontWeight = FontWeight.Medium,
                         letterSpacing = (-0.5).sp,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     title.substringAfter(" · ", "").takeIf { it.isNotBlank() }?.let {
                         Text(it, color = HarborColors.InkMuted, fontSize = 15.sp)
@@ -633,9 +636,14 @@ private fun FacetMenuItem(label: String, count: Int, selected: Boolean, badge: I
 private fun SourceCard(item: RankedStream, wide: Boolean, last: Boolean, settings: app.harbor.android.data.AppSettings, playable: Boolean, onDownload: ((onFinished: () -> Unit) -> Unit)? = null, onPlay: () -> Unit) {
     val stream = item.stream
     val clipboard = LocalClipboardManager.current
-    var expanded by remember { mutableStateOf(HarborDisplay.settings.pickerFullDescription) }
+    // Phones and tablets open each source at a few lines, "Show more" for the rest: whole
+    // descriptions made a card a screen tall. Show full descriptions applies on TV and in the player.
+    var expanded by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
-    val body = listOfNotNull(stream.title, stream.description).joinToString("\n").trim()
+    // Addons such as AIOStreams write one short fact per line (title, source, codec, audio, size,
+    // group); on a phone or tablet each took a row. Short lines flow together, so the whole text
+    // still shows in a fraction of the height.
+    val body = compactDescription(listOfNotNull(stream.title, stream.description).joinToString("\n").trim())
     val actions: @Composable () -> Unit = {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             // Harbor's download button: saves a direct source for offline play.
@@ -662,48 +670,58 @@ private fun SourceCard(item: RankedStream, wide: Boolean, last: Boolean, setting
                 ) { Icon(Icons.Rounded.ContentCopy, "Copy link", tint = HarborColors.InkSubtle, modifier = Modifier.size(17.dp)) }
             }
             Box(
-                Modifier.size(if (wide) 72.dp else 60.dp).clip(CircleShape).background(if (playable) HarborColors.Accent else HarborColors.Raised)
+                Modifier.size(if (wide) 56.dp else 48.dp).clip(CircleShape).background(if (playable) HarborColors.Accent else HarborColors.Raised)
                     .clickable(enabled = playable, onClick = onPlay),
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Rounded.PlayArrow, "Play", tint = Color(0xFF121316), modifier = Modifier.size(if (wide) 36.dp else 30.dp)) }
+            ) { Icon(Icons.Rounded.PlayArrow, "Play", tint = Color(0xFF121316), modifier = Modifier.size(if (wide) 30.dp else 26.dp)) }
         }
     }
     Column(
-        Modifier.fillMaxWidth().alpha(if (playable) 1f else 0.5f).clip(RoundedCornerShape(26.dp))
+        Modifier.fillMaxWidth().alpha(if (playable) 1f else 0.5f).clip(RoundedCornerShape(20.dp))
             .background(HarborColors.Surface.copy(alpha = 0.85f))
-            .then(if (last) Modifier.border(1.dp, HarborColors.Accent.copy(alpha = 0.6f), RoundedCornerShape(26.dp)) else Modifier)
-            .clickable(enabled = playable, onClick = onPlay).padding(if (wide) 20.dp else 14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .then(if (last) Modifier.border(1.dp, HarborColors.Accent.copy(alpha = 0.6f), RoundedCornerShape(20.dp)) else Modifier)
+            .clickable(enabled = playable, onClick = onPlay).padding(horizontal = if (wide) 16.dp else 12.dp, vertical = if (wide) 14.dp else 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(if (wide) 20.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(if (wide) 68.dp else 52.dp), contentAlignment = Alignment.Center) {
-                item.addon.manifest.logo?.let { AsyncImage(it, null, contentScale = ContentScale.Fit, modifier = Modifier.size(if (wide) 64.dp else 48.dp).clip(RoundedCornerShape(12.dp))) }
-                    ?: Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
-                        Text(item.addon.manifest.name.take(1), color = HarborColors.InkMuted, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    }
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                if (last) {
-                    Text("LAST PLAYED", color = HarborColors.Accent, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(if (wide) 14.dp else 10.dp), verticalAlignment = Alignment.Top) {
+            // The addon's logo, or Harbor's bundled mark for its service (TorBox, Real-Debrid…), with the
+            // debrid service the source plays through ([TB⚡] TorBox) as a small mark on its corner.
+            val logoSize = if (wide) 44.dp else 38.dp
+            Box(Modifier.size(logoSize + 6.dp)) {
+                AddonIcon(item.addon.manifest.id, item.addon.manifest.name, item.addon.manifest.logo, logoSize, Modifier.size(logoSize), corner = 10.dp)
+                val service = debridServiceIn(listOfNotNull(stream.name, stream.title, stream.description).joinToString(" "))
+                val mark = service?.let { AddonLogos.bundled("", it) }
+                // Not when the logo shown is that service's mark already (TorBox's own library results).
+                if (mark != null && mark != AddonLogos.primary(item.addon.manifest.id, item.addon.manifest.name, item.addon.manifest.logo)) {
+                    AsyncImage(
+                        mark, service, contentScale = ContentScale.Fit,
+                        modifier = Modifier.align(Alignment.BottomEnd).size(if (wide) 22.dp else 19.dp).clip(RoundedCornerShape(6.dp))
+                            .background(HarborColors.Canvas).border(1.5.dp, HarborColors.Surface, RoundedCornerShape(6.dp)),
+                    )
                 }
-                Text((stream.name ?: item.addon.manifest.name).trim(), color = HarborColors.Ink, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (last) {
+                    Text("LAST PLAYED", color = HarborColors.Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                }
+                Text((stream.name ?: item.addon.manifest.name).trim().replace('\n', ' '), color = HarborColors.Ink, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (body.isNotEmpty()) {
                     Text(
                         body,
                         color = HarborColors.InkMuted,
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp,
-                        maxLines = if (expanded) Int.MAX_VALUE else 5,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                        maxLines = if (expanded) Int.MAX_VALUE else 4,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (body.count { it == '\n' } >= 5 || body.length > 260) {
+                    if (body.count { it == '\n' } >= 3 || body.length > 180) {
                         Row(Modifier.clickable { expanded = !expanded }, verticalAlignment = Alignment.CenterVertically) {
                             Text(if (expanded) "Show less" else "Show more", color = HarborColors.InkSubtle, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
                 if (settings.showFilename) stream.behaviorHints?.filename?.let { Text(it, fontSize = 12.sp, color = HarborColors.InkSubtle, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-                Badges(stream, settings)
+                if (wide) Badges(stream, settings)
                 if (!playable) {
                     Text(
                         if (stream.infoHash != null) "Torrent: add a debrid account in Settings to play it" else "Not playable in Harbor yet",
@@ -714,20 +732,24 @@ private fun SourceCard(item: RankedStream, wide: Boolean, last: Boolean, setting
             }
             if (wide) actions()
         }
-        if (!wide) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { actions() }
+        // Phones: the format badges and the buttons share one row instead of a row each.
+        if (!wide) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { Badges(stream, settings, 18.dp) }
+            actions()
+        }
     }
 }
 
 /** stremio-row.tsx's format chips: Harbor's badge art, as set on the Stream badges page. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Badges(stream: Stream, settings: app.harbor.android.data.AppSettings) {
+private fun Badges(stream: Stream, settings: app.harbor.android.data.AppSettings, height: androidx.compose.ui.unit.Dp = 24.dp) {
     val kinds = shownBadges(stream, settings)
     if (kinds.isEmpty() && settings.badgeRules.none { it.enabled } && !(settings.showQualityBadge && Ranking.libraryUnverified(stream))) return
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 2.dp)) {
-        kinds.forEach { FormatBadge(it, 24.dp, Modifier.align(Alignment.CenterVertically)) }
-        LibraryVerificationBadge(stream, 24.dp)
-        RuleBadges(stream, settings, 24.dp)
+        kinds.forEach { FormatBadge(it, height, Modifier.align(Alignment.CenterVertically)) }
+        LibraryVerificationBadge(stream, height)
+        RuleBadges(stream, settings, height)
     }
 }
 
@@ -1007,7 +1029,7 @@ private val debridTags = listOf(
 )
 private val debridTagPattern = Regex("""\[(TB|RD|AD|PM|DL|ED|OC|PKP|DR)\b""")
 
-private fun debridServiceIn(text: String): String? {
+internal fun debridServiceIn(text: String): String? {
     debridTagPattern.find(text)?.let { m -> return debridTags.firstOrNull { it.first == m.groupValues[1] }?.second }
     return debridTags.firstOrNull { (_, name) -> text.contains(name, ignoreCase = true) }?.second
 }
@@ -1107,4 +1129,28 @@ private fun TvConnectButton(label: String, icon: androidx.compose.ui.graphics.ve
         Icon(icon, null, tint = ink, modifier = Modifier.size(app.harbor.android.ui.tv.u(11f)))
         Text(label, color = ink, fontSize = app.harbor.android.ui.tv.s(10.5f), fontWeight = FontWeight.Bold, maxLines = 1)
     }
+}
+
+/**
+ * A source's text with short lines flowed together ("🎬 Title  ·  💎 REMUX | HEVC  ·  📦 20 GB"):
+ * addons that write one short fact per line otherwise fill a phone screen for each source.
+ * Longer lines (a sentence, a file name) keep a line of their own.
+ */
+internal fun compactDescription(text: String): String {
+    // A formatter template the addon couldn't fill (AIOStreams' {stream.filename::exists["…"||""]})
+    // is printed raw from there to the end of its line: it repeats the file name, so it goes.
+    val lines = text.lines().map { it.replace(Regex("""\{stream\.[\w.]+::.*"""), "").trim() }.filter { it.isNotEmpty() }
+    if (lines.size < 3) return lines.joinToString("\n")
+    val out = StringBuilder()
+    var inRun = false
+    for (line in lines) {
+        val short = line.length <= 48
+        when {
+            out.isEmpty() -> out.append(line)
+            short && inRun -> out.append("  ·  ").append(line)
+            else -> out.append('\n').append(line)
+        }
+        inRun = short
+    }
+    return out.toString()
 }
