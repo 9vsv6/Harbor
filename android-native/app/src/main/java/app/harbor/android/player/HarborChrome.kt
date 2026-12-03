@@ -1093,6 +1093,22 @@ private fun Anime4KMenu(state: PlayerState, prefs: PlayerPrefs, actions: PlayerA
                 ) { Text(label, color = if (on) Color(0xFF121316) else Muted, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold) }
             }
         }
+        // Where this device settled on a lighter level for this kind of video, and a way to try again.
+        state.anime4kAdjusted?.let { level ->
+            Row(
+                Modifier.padding(horizontal = 14.dp, vertical = 4.dp).fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    app.harbor.android.i18n.I18n.tr("Running at {level} so it plays smoothly here").replace("{level}", app.harbor.android.i18n.I18n.tr(level)),
+                    color = Muted, fontSize = 12.sp, modifier = Modifier.weight(1f),
+                )
+                Text(
+                    "Try again", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { actions.retryAnime4KLevel() }.padding(horizontal = 8.dp, vertical = 6.dp),
+                )
+            }
+        }
     }
 }
 

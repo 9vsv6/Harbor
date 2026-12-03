@@ -30,4 +30,14 @@ class Anime4KChainTest {
         assertEquals(listOf("Anime4K_Clamp_Highlights.glsl", "Anime4K_Restore_CNN_S.glsl"), Anime4K.chain(Anime4K.Mode.A, hq = false, light = true, restoreOnly = true))
         assertEquals(listOf("Anime4K_Clamp_Highlights.glsl", "Anime4K_Restore_CNN_Soft_M.glsl"), Anime4K.chain(Anime4K.Mode.C, hq = false, restoreOnly = true))
     }
+
+    @Test fun balancedRestoresWithMAndUpscalesWithS() {
+        assertEquals(
+            listOf("Anime4K_Clamp_Highlights.glsl", "Anime4K_Restore_CNN_M.glsl", "Anime4K_Upscale_CNN_x2_S.glsl",
+                "Anime4K_AutoDownscalePre_x2.glsl", "Anime4K_AutoDownscalePre_x4.glsl", "Anime4K_Upscale_CNN_x2_S.glsl"),
+            Anime4K.chain(Anime4K.Mode.A, "balanced"),
+        )
+        assertEquals(Anime4K.chain(Anime4K.Mode.A, hq = true), Anime4K.chain(Anime4K.Mode.A, "hq"))
+        assertEquals(listOf("Anime4K_Clamp_Highlights.glsl", "Anime4K_Restore_CNN_S.glsl"), Anime4K.chain(Anime4K.Mode.A, "restore-light"))
+    }
 }

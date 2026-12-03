@@ -145,6 +145,8 @@ interface PlayerActions {
     fun setAudioDelay(delayMs: Long)
     /** mpv only: null turns Anime4K off. */
     fun setAnime4K(mode: String?, hq: Boolean)
+    /** Forgets the lighter Anime4K level this device settled on, to try your pick again. */
+    fun retryAnime4KLevel() {}
     fun castTogglePlay()
     fun castSeekBy(deltaMs: Long)
     fun stopCasting()

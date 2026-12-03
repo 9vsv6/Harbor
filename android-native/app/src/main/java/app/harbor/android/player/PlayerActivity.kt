@@ -149,16 +149,27 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     /** Anime4K picked in this player: applies even to live action with "Anime only" on. */
     private var anime4kChosenHere = false
     /**
-     * Anime4K levels, heaviest first: HQ, Fast, Light (S networks), then restore only (the lines
-     * cleaned at the video's own size, mpv scaling it to the screen) with M and with S networks.
-     * The lightest level this device has needed is kept between videos; past the last one
-     * Anime4K is off for this player only.
+     * Anime4K levels, heaviest first (Anime4K.levels). The lightest level this device has needed is
+     * kept between videos, for each size of video: a 4K file runs Anime4K's restore at 4K, a 720p
+     * one is cheap, so one hard video doesn't hold the others back. Past the last level Anime4K
+     * is off for this player only.
      */
-    private val anime4kLadder = listOf("hq", "fast", "light", "restore", "restore-light")
+    private val anime4kLadder = Anime4K.levels
     private var anime4kOffHere = false
     private val anime4kDevice by lazy { getSharedPreferences("anime4k-device", MODE_PRIVATE) }
+    /** The video size the level is kept for: sd, 720, 1080 or 4k (1080 until the size is known). */
+    private fun anime4kSizeKey(): String = when (val h = engine.videoSize?.second ?: 0) {
+        0 -> "1080"
+        in 1..576 -> "sd"
+        in 577..800 -> "720"
+        in 801..1200 -> "1080"
+        else -> "4k"
+    }
+    /** The size the running chain was chosen for, to choose again once the video's size is known. */
+    private var anime4kSizeApplied: String? = null
+    private fun learnedLevel(): Int = anime4kDevice.getInt("anime4kLevel.${anime4kSizeKey()}", 0)
     /** The level to run: the one you picked, or lighter where this device has needed it. */
-    private fun anime4kLevel(): Int = maxOf(if (prefs.anime4kHq) 0 else 1, anime4kDevice.getInt("anime4kLevel", 0))
+    private fun anime4kLevel(): Int = maxOf(if (prefs.anime4kHq) 0 else 1, learnedLevel())
     /** Anime4K's dropped-frame watch: the count at the last check, when, and checks in a row that dropped. */
     private var dropsAt = 0L
     private var dropsCheckedAt = 0L
@@ -1517,6 +1528,14 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         if (app.harbor.android.perf.Perf.playerLowEnd && !anime4kChosenHere) { anime4kJob?.cancel(); state.anime4kLoading = false; engine.setShaders(emptyList()); return }
         // The level this player runs: the one you picked, or lighter where this device needed it (past the last, off).
         val tier = if (anime4kOffHere) null else anime4kLadder.getOrNull(anime4kLevel())
+        anime4kSizeApplied = anime4kSizeKey()
+        val picked = if (prefs.anime4kHq) 0 else 1
+        state.anime4kAdjusted = when {
+            prefs.anime4kMode.isEmpty() -> null
+            anime4kOffHere -> "Off"
+            anime4kLevel() > picked -> tier?.let { levelName(it) }
+            else -> null
+        }
         val mode = Anime4K.Mode.entries.firstOrNull { it.name == prefs.anime4kMode }
             ?.takeIf { !state.settings.anime4kAnimeOnly || isAnime() }
             ?.takeIf { tier != null }
@@ -1542,7 +1561,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         }
         state.anime4kLoading = true
         anime4kJob = lifecycleScope.launch {
-            runCatching { Anime4K.shaders(this@PlayerActivity, mode, hq = tier == "hq", light = tier == "light" || tier == "restore-light", restoreOnly = tier?.startsWith("restore") == true) + MoreShaders.chain(this@PlayerActivity, more, isAnime()) }
+            runCatching { Anime4K.shaders(this@PlayerActivity, mode, tier!!) + MoreShaders.chain(this@PlayerActivity, more, isAnime()) }
                 .onSuccess {
                     engine.setShaders(it)
                     anime4kRunning = true
@@ -1561,24 +1580,34 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         }
     }
 
+    /** Until when the watch waits: mpv compiles new shaders after a change, and those frames come late anyway. */
+    private var dropsGraceUntil = 0L
+
     private fun resetDropWatch() {
+        dropsGraceUntil = android.os.SystemClock.elapsedRealtime() + 8_000
         dropsAt = engine.droppedFrames
-        // A few seconds' grace: mpv compiles new shaders after a change, and those frames come late anyway.
-        dropsCheckedAt = android.os.SystemClock.elapsedRealtime() + 3_000
+        dropsCheckedAt = android.os.SystemClock.elapsedRealtime()
         dropStrikes = 0
     }
 
     /**
      * Anime4K on a GPU that can't keep up stutters. On a Xiaomi Pad 6 (2880x1800) a 1080p episode
-     * dropped about 80 % of frames on HQ, 50 % on Fast and 28 % on Light, and played smoothly only
-     * with restore only on S networks. Checked every 5 s while it plays: two checks in a row
-     * dropping over 10 % of frames take one level down, and the level is kept for this device so
-     * the next video starts there; past the last level Anime4K turns off for this player.
+     * dropped about 90 % of frames on HQ, 45 % on Fast and 27 % on Balanced, and played smoothly
+     * (1-3 %) on Light once mpv's own passes were cheap. Checked every 5 s while it plays, after a
+     * grace period following each change: two checks in a row dropping over 10 % of frames take
+     * one level down, kept for this device and this size of video; past the last level Anime4K
+     * turns off for this player.
      */
     private fun watchAnime4KDrops() {
+        // The video's size arrived after the chain was chosen: choose again with that size's level.
+        if (engine is MpvEngine && prefs.anime4kMode.isNotEmpty() && anime4kSizeApplied != null && engine.videoSize != null &&
+            anime4kSizeApplied != anime4kSizeKey() && !state.anime4kLoading
+        ) { applyAnime4K(); return }
         if (engine !is MpvEngine || !anime4kRunning || state.anime4kLoading) return
         val now = android.os.SystemClock.elapsedRealtime()
         if (!state.playing || state.buffering) { resetDropWatch(); return }
+        // Still in the grace period: the window starts when it ends, so compile stalls aren't counted.
+        if (now < dropsGraceUntil) { dropsAt = engine.droppedFrames; dropsCheckedAt = now; return }
         if (now - dropsCheckedAt < 5_000) return
         val drops = engine.droppedFrames
         val shown = ((now - dropsCheckedAt) / 1000.0 * 24).coerceAtLeast(1.0)
@@ -1590,14 +1619,26 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         if (dropStrikes < 2) return
         dropStrikes = 0
         val level = anime4kLevel() + 1
-        if (level < anime4kLadder.size) anime4kDevice.edit().putInt("anime4kLevel", level).apply() else anime4kOffHere = true
+        if (level < anime4kLadder.size) anime4kDevice.edit().putInt("anime4kLevel.${anime4kSizeKey()}", level).apply() else anime4kOffHere = true
         applyAnime4K()
-        state.hint = when (anime4kLadder.getOrNull(level)) {
-            "fast" -> "Anime4K HQ was too heavy here, so it's on Fast"
-            "light" -> "Anime4K was too heavy here, so it's on its lightest setting"
-            "restore", "restore-light" -> "Anime4K was too heavy to upscale here, so it only cleans up lines"
-            else -> "Anime4K was too heavy for this device, so it's off for this video"
-        }
+        state.hint = anime4kLadder.getOrNull(level)?.let { "Anime4K was dropping frames, so it's on ${levelName(it)} here" }
+            ?: "Anime4K was too heavy for this device, so it's off for this video"
+        state.hintIcon = 0
+    }
+
+    private fun levelName(level: String) = when (level) {
+        "hq" -> "HQ"
+        "fast" -> "Fast"
+        "balanced" -> "Balanced"
+        "light" -> "Light"
+        else -> "Clean-up only"
+    }
+
+    override fun retryAnime4KLevel() {
+        anime4kDevice.edit().remove("anime4kLevel.${anime4kSizeKey()}").apply()
+        anime4kOffHere = false
+        applyAnime4K()
+        state.hint = "Trying Anime4K at your pick again"
         state.hintIcon = 0
     }
 

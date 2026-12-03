@@ -115,6 +115,8 @@ class PlayerState {
     var engineName by mutableStateOf("")
     var anime4kAvailable by mutableStateOf(false)
     var anime4kLoading by mutableStateOf(false)
+    /** The lighter level Anime4K runs at on this device for this kind of video ("Light"), or null at your pick. */
+    var anime4kAdjusted by mutableStateOf<String?>(null)
     var subLoading by mutableStateOf(false)
 
     var skip by mutableStateOf<SkipSegment?>(null)
