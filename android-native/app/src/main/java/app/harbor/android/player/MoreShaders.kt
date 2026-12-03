@@ -68,6 +68,18 @@ object MoreShaders {
                 Variant("r4", "Radius 4", "Sharpest, heaviest.", "ravu-lite-r4.hook"),
                 Variant("r2", "Radius 2", "Lightest, for weaker cards.", "ravu-lite-r2.hook"),
             )),
+        // Not in Harbor PC's catalog: added on Android for phones and tablets, where Anime4K's RGB
+        // networks were too heavy at a tablet's 2880 px (MIT, Artoriuz/ArtCNN).
+        Entry("artcnn", "ArtCNN", "Neural upscaler", "anime", "fast",
+            "Small neural networks trained on anime that double the picture's detail, much lighter than Anime4K because they work on brightness only. Fires when the screen is 1.3x the video or more. Pick one variant.",
+            Stage.Prescale, "Artoriuz/ArtCNN", "https://github.com/Artoriuz/ArtCNN",
+            "https://raw.githubusercontent.com/Artoriuz/ArtCNN/main/GLSL", "ArtCNN_C4F16.glsl",
+            listOf(
+                Variant("c4f16", "C4F16", "The light model, made for real time on phones and tablets.", "ArtCNN_C4F16.glsl"),
+                Variant("c4f16ds", "C4F16 sharpen", "Also trained to denoise and sharpen.", "ArtCNN_C4F16_DS.glsl"),
+                Variant("c4f32", "C4F32", "Twice the filters: sharper, about four times the work.", "ArtCNN_C4F32.glsl"),
+                Variant("c4f32ds", "C4F32 sharpen", "The bigger model, trained to denoise and sharpen.", "ArtCNN_C4F32_DS.glsl"),
+            )),
         Entry("nnedi3", "NNEDI3", "Neural upscaler", "all", "heavy",
             "A classic neural edge-directed luma doubler. Very high quality, heavy on the GPU. More neurons means sharper and slower.",
             Stage.Prescale, "bjin/mpv-prescalers", "https://github.com/bjin/mpv-prescalers",
