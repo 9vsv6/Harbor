@@ -115,7 +115,11 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
             opt("hwdec", when (s.mpvHwdec) {
                 "off" -> "no"
                 "on" -> "mediacodec"
-                else -> "mediacodec,mediacodec-copy"
+                // Shaders that work on the brightness plane (ArtCNN, RAVU, FSRCNNX, NNEDI3,
+                // SSimSuperRes, KrigBilateral) never run on the direct path: AImageReader hands
+                // mpv finished RGB with no LUMA plane. With one of them on, the copy path first.
+                else -> if (s.moreShaders.keys.any { it in setOf("artcnn", "ravu", "fsrcnnx", "nnedi3", "ssimsuperres", "krig") })
+                    "mediacodec-copy,mediacodec" else "mediacodec,mediacodec-copy"
             })
             // Let the TV try every codec its hardware exposes, including older formats such
             // as VC-1 that a fixed allowlist would unnecessarily send to the CPU.
