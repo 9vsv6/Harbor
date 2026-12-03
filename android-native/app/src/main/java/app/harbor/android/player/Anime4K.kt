@@ -36,6 +36,10 @@ object Anime4K {
         "Anime4K_Upscale_CNN_x2_M.glsl" to "Upscale/Anime4K_Upscale_CNN_x2_M.glsl",
         "Anime4K_Upscale_Denoise_CNN_x2_VL.glsl" to "Upscale%2BDenoise/Anime4K_Upscale_Denoise_CNN_x2_VL.glsl",
         "Anime4K_Upscale_Denoise_CNN_x2_M.glsl" to "Upscale%2BDenoise/Anime4K_Upscale_Denoise_CNN_x2_M.glsl",
+        "Anime4K_Restore_CNN_S.glsl" to "Restore/Anime4K_Restore_CNN_S.glsl",
+        "Anime4K_Restore_CNN_Soft_S.glsl" to "Restore/Anime4K_Restore_CNN_Soft_S.glsl",
+        "Anime4K_Upscale_CNN_x2_S.glsl" to "Upscale/Anime4K_Upscale_CNN_x2_S.glsl",
+        "Anime4K_Upscale_Denoise_CNN_x2_S.glsl" to "Upscale%2BDenoise/Anime4K_Upscale_Denoise_CNN_x2_S.glsl",
         "Anime4K_AutoDownscalePre_x2.glsl" to "Upscale/Anime4K_AutoDownscalePre_x2.glsl",
         "Anime4K_AutoDownscalePre_x4.glsl" to "Upscale/Anime4K_AutoDownscalePre_x4.glsl",
     )
@@ -44,32 +48,46 @@ object Anime4K {
     private const val D2 = "Anime4K_AutoDownscalePre_x2.glsl"
     private const val D4 = "Anime4K_AutoDownscalePre_x4.glsl"
     private const val UPSCALE_M = "Anime4K_Upscale_CNN_x2_M.glsl"
-    private const val RESTORE_M = "Anime4K_Restore_CNN_M.glsl"
-    private const val RESTORE_SOFT_M = "Anime4K_Restore_CNN_Soft_M.glsl"
 
-    /** Harbor's chains; "hq" uses the VL networks, "fast" the M ones (better for phones). */
-    private fun chain(mode: Mode, hq: Boolean): List<String> {
-        val big = if (hq) "VL" else "M"
+    /**
+     * PC's chains (anime4k-modes.ts chainFiles): "hq" uses the VL networks, "fast" the M ones; the
+     * final upscale and the optional second restore are the light kernels, S on fast and M on hq,
+     * as upstream's low-end and high-end presets. Fast used M for those too, twice the work of
+     * PC's on a tablet's 2880 px screen, where the final upscale runs on an already doubled picture.
+     */
+    internal fun chain(mode: Mode, hq: Boolean, light: Boolean = false, restoreOnly: Boolean = false): List<String> {
+        // Light (only when Fast can't keep up, see PlayerActivity's frame watch): S networks throughout.
+        val big = if (light) "S" else if (hq) "VL" else "M"
+        // Restore only: Anime4K cleans the lines at the video's own size and mpv scales it to the
+        // screen. On a tablet a 1080p video is only 1.7x the screen, so doubling it to 2160p first
+        // (most of the cost) is thrown away again.
+        if (restoreOnly) return when (mode) {
+            Mode.A, Mode.AA, Mode.CA -> listOf(CLAMP, "Anime4K_Restore_CNN_$big.glsl")
+            Mode.B, Mode.BB, Mode.C -> listOf(CLAMP, "Anime4K_Restore_CNN_Soft_$big.glsl")
+        }
         val restore = "Anime4K_Restore_CNN_$big.glsl"
         val restoreSoft = "Anime4K_Restore_CNN_Soft_$big.glsl"
         val upscale = "Anime4K_Upscale_CNN_x2_$big.glsl"
         val denoise = "Anime4K_Upscale_Denoise_CNN_x2_$big.glsl"
+        val restoreLight = "Anime4K_Restore_CNN_S.glsl"
+        val restoreSoftLight = "Anime4K_Restore_CNN_Soft_S.glsl"
+        val second = if (hq) UPSCALE_M else "Anime4K_Upscale_CNN_x2_S.glsl"
         return when (mode) {
-            Mode.A -> listOf(CLAMP, restore, upscale, D2, D4, UPSCALE_M)
-            Mode.B -> listOf(CLAMP, restoreSoft, upscale, D2, D4, UPSCALE_M)
-            Mode.C -> listOf(CLAMP, denoise, D2, D4, UPSCALE_M)
-            Mode.AA -> listOf(CLAMP, restore, upscale, RESTORE_M, D2, D4, UPSCALE_M)
-            Mode.BB -> listOf(CLAMP, restoreSoft, upscale, D2, RESTORE_SOFT_M, D4, UPSCALE_M)
-            Mode.CA -> listOf(CLAMP, denoise, D2, D4, RESTORE_M, UPSCALE_M)
+            Mode.A -> listOf(CLAMP, restore, upscale, D2, D4, second)
+            Mode.B -> listOf(CLAMP, restoreSoft, upscale, D2, D4, second)
+            Mode.C -> listOf(CLAMP, denoise, D2, D4, second)
+            Mode.AA -> listOf(CLAMP, restore, upscale, restoreLight, D2, D4, second)
+            Mode.BB -> listOf(CLAMP, restoreSoft, upscale, D2, D4, restoreSoftLight, second)
+            Mode.CA -> listOf(CLAMP, denoise, D2, D4, restoreLight, second)
         }
     }
 
     private fun dir(context: Context) = File(context.filesDir, "anime4k")
 
     /** Paths of the mode's shaders, downloading any that are missing. */
-    suspend fun shaders(context: Context, mode: Mode, hq: Boolean): List<String> = withContext(Dispatchers.IO) {
+    suspend fun shaders(context: Context, mode: Mode, hq: Boolean, light: Boolean = false, restoreOnly: Boolean = false): List<String> = withContext(Dispatchers.IO) {
         val folder = dir(context).apply { mkdirs() }
-        chain(mode, hq).map { name ->
+        chain(mode, hq, light, restoreOnly).map { name ->
             val file = File(folder, name)
             if (!file.exists() || file.length() == 0L) download(name, file)
             file.absolutePath

@@ -860,11 +860,40 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
 
     private var appliedShaders: List<String> = emptyList()
 
+    override val droppedFrames: Long
+        get() = runCatching { mpv.getPropertyString("frame-drop-count")?.toLongOrNull() }.getOrNull() ?: 0
+
     override fun setShaders(paths: List<String>) = later {
         if (paths == appliedShaders) return@later
         appliedShaders = paths.toList()
+        shaderRendering(paths.isNotEmpty())
         if (paths.isEmpty()) mpv.command(arrayOf("change-list", "glsl-shaders", "clr", ""))
         else mpv.command(arrayOf("change-list", "glsl-shaders", "set", paths.joinToString(":")))
+    }
+
+    /**
+     * mpv's own passes at full screen size (spline/lanczos scaling, linear and correct
+     * downscaling, sigmoid upscaling, dithering, HDR peak detection) run on top of Anime4K's.
+     * While shaders are on they take mpv's "fast" profile values, as mpvEx and other phone players
+     * do by default: Anime4K's output is already sharp, and on a Xiaomi Pad 6 (2880x1800) these
+     * passes were the difference between a smooth and a stuttering episode. Your own values come
+     * back when the shaders go off.
+     */
+    private val shaderCheapRender = linkedMapOf(
+        "scale" to "bilinear", "cscale" to "bilinear", "dscale" to "bilinear",
+        "correct-downscaling" to "no", "linear-downscaling" to "no", "sigmoid-upscaling" to "no",
+        "dither-depth" to "no", "deband" to "no", "hdr-compute-peak" to "no",
+    )
+    private var savedRender: Map<String, String>? = null
+
+    private fun shaderRendering(on: Boolean) {
+        if (on && savedRender == null) {
+            savedRender = shaderCheapRender.keys.associateWith { runCatching { mpv.getPropertyString(it) }.getOrNull().orEmpty() }
+            shaderCheapRender.forEach { (k, v) -> runCatching { mpv.setPropertyString(k, v) } }
+        } else if (!on) {
+            savedRender?.forEach { (k, v) -> if (v.isNotEmpty()) runCatching { mpv.setPropertyString(k, v) } }
+            savedRender = null
+        }
     }
 
     override fun release(onReleased: () -> Unit) {

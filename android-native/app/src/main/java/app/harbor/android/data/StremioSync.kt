@@ -37,9 +37,17 @@ object StremioSync {
         prefs = context.getSharedPreferences("harbor_stremio_queue", Context.MODE_PRIVATE)
     }
 
-    /** What Stremio's library can hold: IMDb and TMDB titles (the PC writes anime under their IMDb id). */
-    private fun cloudId(metaId: String): String? = metaId.substringBefore(':').takeIf { it.startsWith("tt") }?.let { metaId.substringBefore(':') }
+    /**
+     * What Stremio's library can hold: IMDb and TMDB titles, and anime under its Kitsu id
+     * (kitsu:ID, episodes kitsu:ID:N), as Stremio's own apps save it with the Kitsu addon. Harbor
+     * PC and Android both read those back into Continue watching, so an anime watched from the
+     * Anime tab now carries on on your other devices instead of staying on this one.
+     */
+    internal fun cloudId(metaId: String): String? = metaId.substringBefore(':').takeIf { it.startsWith("tt") }?.let { metaId.substringBefore(':') }
         ?: metaId.takeIf { it.startsWith("tmdb:") }
+        ?: KITSU.matchEntire(metaId)?.value
+
+    private val KITSU = Regex("^kitsu:[1-9][0-9]*$")
 
     /**
      * Records where you are in a title (`lastEpisode`: the series' final episode, which leaves

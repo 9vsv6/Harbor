@@ -148,6 +148,23 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     private var anime4kJob: Job? = null
     /** Anime4K picked in this player: applies even to live action with "Anime only" on. */
     private var anime4kChosenHere = false
+    /**
+     * Anime4K levels, heaviest first: HQ, Fast, Light (S networks), then restore only (the lines
+     * cleaned at the video's own size, mpv scaling it to the screen) with M and with S networks.
+     * The lightest level this device has needed is kept between videos; past the last one
+     * Anime4K is off for this player only.
+     */
+    private val anime4kLadder = listOf("hq", "fast", "light", "restore", "restore-light")
+    private var anime4kOffHere = false
+    private val anime4kDevice by lazy { getSharedPreferences("anime4k-device", MODE_PRIVATE) }
+    /** The level to run: the one you picked, or lighter where this device has needed it. */
+    private fun anime4kLevel(): Int = maxOf(if (prefs.anime4kHq) 0 else 1, anime4kDevice.getInt("anime4kLevel", 0))
+    /** Anime4K's dropped-frame watch: the count at the last check, when, and checks in a row that dropped. */
+    private var dropsAt = 0L
+    private var dropsCheckedAt = 0L
+    private var dropStrikes = 0
+    /** Anime4K's shaders are on the video now (not just chosen). */
+    private var anime4kRunning = false
     private var secondaryDone = false
     /** When buffering started, for switching source on a stall; 0 when not buffering. */
     private var bufferingSince = 0L
@@ -655,6 +672,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
                 }
             }
             endScreenTick(position, duration)
+            watchAnime4KDrops()
             // The advisory shows once per video, as soon as playback is under way.
             if (position > 300 && advisoryShownFor != state.videoId && (state.advisory.isNotEmpty() || state.advisoryRating != null)) {
                 advisoryShownFor = state.videoId
@@ -1497,9 +1515,13 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         if (!engine.supportsShaders) return
         // Low-end boxes can't run multi-pass shader chains at 1080p: only a pick made in this player applies.
         if (app.harbor.android.perf.Perf.playerLowEnd && !anime4kChosenHere) { anime4kJob?.cancel(); state.anime4kLoading = false; engine.setShaders(emptyList()); return }
+        // The level this player runs: the one you picked, or lighter where this device needed it (past the last, off).
+        val tier = if (anime4kOffHere) null else anime4kLadder.getOrNull(anime4kLevel())
         val mode = Anime4K.Mode.entries.firstOrNull { it.name == prefs.anime4kMode }
             ?.takeIf { !state.settings.anime4kAnimeOnly || isAnime() }
+            ?.takeIf { tier != null }
         anime4kJob?.cancel()
+        anime4kRunning = false
         // Harbor's More shaders run after Anime4K, in their stage order.
         val more = state.settings.moreShaders
         if (mode == null) {
@@ -1520,9 +1542,11 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         }
         state.anime4kLoading = true
         anime4kJob = lifecycleScope.launch {
-            runCatching { Anime4K.shaders(this@PlayerActivity, mode, prefs.anime4kHq) + MoreShaders.chain(this@PlayerActivity, more, isAnime()) }
+            runCatching { Anime4K.shaders(this@PlayerActivity, mode, hq = tier == "hq", light = tier == "light" || tier == "restore-light", restoreOnly = tier?.startsWith("restore") == true) + MoreShaders.chain(this@PlayerActivity, more, isAnime()) }
                 .onSuccess {
                     engine.setShaders(it)
+                    anime4kRunning = true
+                    resetDropWatch()
                     if (state.settings.anime4kIndicator && !anime4kChosenHere) {
                         state.hint = "Anime4K ${mode.label}"
                         state.hintIcon = 0
@@ -1537,8 +1561,49 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         }
     }
 
+    private fun resetDropWatch() {
+        dropsAt = engine.droppedFrames
+        // A few seconds' grace: mpv compiles new shaders after a change, and those frames come late anyway.
+        dropsCheckedAt = android.os.SystemClock.elapsedRealtime() + 3_000
+        dropStrikes = 0
+    }
+
+    /**
+     * Anime4K on a GPU that can't keep up stutters. On a Xiaomi Pad 6 (2880x1800) a 1080p episode
+     * dropped about 80 % of frames on HQ, 50 % on Fast and 28 % on Light, and played smoothly only
+     * with restore only on S networks. Checked every 5 s while it plays: two checks in a row
+     * dropping over 10 % of frames take one level down, and the level is kept for this device so
+     * the next video starts there; past the last level Anime4K turns off for this player.
+     */
+    private fun watchAnime4KDrops() {
+        if (engine !is MpvEngine || !anime4kRunning || state.anime4kLoading) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (!state.playing || state.buffering) { resetDropWatch(); return }
+        if (now - dropsCheckedAt < 5_000) return
+        val drops = engine.droppedFrames
+        val shown = ((now - dropsCheckedAt) / 1000.0 * 24).coerceAtLeast(1.0)
+        val heavy = (drops - dropsAt) > shown * 0.10
+        android.util.Log.d("HarborAnime4K", "dropped ${drops - dropsAt} of ~${shown.toInt()} frames at ${anime4kLadder.getOrNull(anime4kLevel())}")
+        dropsAt = drops
+        dropsCheckedAt = now
+        dropStrikes = if (heavy) dropStrikes + 1 else 0
+        if (dropStrikes < 2) return
+        dropStrikes = 0
+        val level = anime4kLevel() + 1
+        if (level < anime4kLadder.size) anime4kDevice.edit().putInt("anime4kLevel", level).apply() else anime4kOffHere = true
+        applyAnime4K()
+        state.hint = when (anime4kLadder.getOrNull(level)) {
+            "fast" -> "Anime4K HQ was too heavy here, so it's on Fast"
+            "light" -> "Anime4K was too heavy here, so it's on its lightest setting"
+            "restore", "restore-light" -> "Anime4K was too heavy to upscale here, so it only cleans up lines"
+            else -> "Anime4K was too heavy for this device, so it's off for this video"
+        }
+        state.hintIcon = 0
+    }
+
     override fun setAnime4K(mode: String?, hq: Boolean) {
         anime4kChosenHere = true
+        anime4kOffHere = false
         repository.updatePlayerPrefs { it.copy(anime4kMode = mode.orEmpty(), anime4kHq = hq) }
         // updatePlayerPrefs sets the value at once, so the new choice is read back here.
         applyAnime4K()
