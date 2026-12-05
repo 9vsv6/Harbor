@@ -442,7 +442,7 @@ private fun DetailBody(
         val found = fromOmdb.ifEmpty {
             val key = tmdbKey
             val tv = details?.tmdbId
-            if (key != null && tv != null) runCatching { Tmdb.seasonRatings(key, tv, s) }.getOrDefault(emptyMap()) else emptyMap()
+            if (key != null && tv != null) runCatching { Tmdb.seasonRatings(key, tv, s) }.getOrDefault(emptyMap()).mapValues { TmdbRatingPrefix + it.value } else emptyMap()
         }
         if (found.isNotEmpty()) ratings[s] = found
     }
@@ -476,7 +476,7 @@ private fun DetailBody(
         for (s in videos.filter { it.season == season }.map { aired(it).first }.filter { it >= 0 }.distinct()) {
             if (HarborDisplay.settings.showEpisodeRating && !ratings.containsKey(s)) {
                 val fromOmdb = omdbKey?.takeIf { imdb != null }?.let { k -> runCatching { Omdb.seasonRatings(k, imdb!!, s) }.getOrDefault(emptyMap()) }.orEmpty()
-                val found = fromOmdb.ifEmpty { tmdbKey?.takeIf { tv != null }?.let { k -> runCatching { Tmdb.seasonRatings(k, tv!!, s) }.getOrDefault(emptyMap()) }.orEmpty() }
+                val found = fromOmdb.ifEmpty { tmdbKey?.takeIf { tv != null }?.let { k -> runCatching { Tmdb.seasonRatings(k, tv!!, s) }.getOrDefault(emptyMap()).mapValues { TmdbRatingPrefix + it.value } }.orEmpty() }
                 if (found.isNotEmpty()) ratings[s] = found
             }
             val key = tmdbKey

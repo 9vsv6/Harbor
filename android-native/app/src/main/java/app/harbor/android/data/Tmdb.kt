@@ -560,15 +560,19 @@ object Tmdb {
             posterEnrichmentSlots.withPermit {
                 // Kept on disk (as PC keeps its TMDB lookups) only when TMDB answered, so a dropped
                 // connection is asked again next time instead of hiding the poster for days.
-                var answered = false
+                // Every request must have answered: one that failed would keep a missing title or poster for a week.
+                var failed = false
                 suspend fun find(lang: String): JsonObject? = runCatching { findTitle(key, imdb, type, lang) }
-                    .onSuccess { answered = true }.getOrNull()
+                    .onFailure { failed = true }.getOrNull()
                 val forTitle = tl?.let { find(it) }
                 val forPoster = if (pl != null && tl != null && base(pl) == base(tl)) forTitle else pl?.let { find(it) }
                 val posterId = forPoster?.get("id")?.jsonPrimitive?.intOrNull
+                val posterUrl = posterId?.let { id ->
+                    runCatching { posterChoice(key, if (type == "movie") "movie" else "tv", id, base(poster)) }.onFailure { failed = true }.getOrNull()
+                }
                 val result = (forTitle?.let { if (title == null) it.string("original_title") ?: it.string("original_name") else it.string("title") ?: it.string("name") }?.takeIf { it.isNotBlank() }) to
-                    posterId?.let { posterIn(key, if (type == "movie") "movie" else "tv", it, base(poster)) }
-                if (answered) CardLocalStore.put(cacheKey, result)
+                    posterUrl
+                if (!failed) CardLocalStore.put(cacheKey, result)
                 result
             }
         } ?: (null to null)
@@ -579,8 +583,12 @@ object Tmdb {
      * own. Not TMDB's language answer: with no poster in that language it gives the original's,
      * which for anime is the Japanese one.
      */
-    private suspend fun posterIn(key: String, kind: String, id: Int, preferred: String = posterBase): String? {
-        val images = runCatching { get(key, "/$kind/$id/images", mapOf("include_image_language" to "$preferred,en,null")) }.getOrNull() ?: return null
+    private suspend fun posterIn(key: String, kind: String, id: Int, preferred: String = posterBase): String? =
+        runCatching { posterChoice(key, kind, id, preferred) }.getOrNull()
+
+    /** As [posterIn], but a failed request throws instead of reading as "no poster". */
+    private suspend fun posterChoice(key: String, kind: String, id: Int, preferred: String): String? {
+        val images = get(key, "/$kind/$id/images", mapOf("include_image_language" to "$preferred,en,null"))
         val posters = (images["posters"] as? JsonArray).orEmpty().map { it.jsonObject }
         fun lang(o: JsonObject) = (o["iso_639_1"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
         val pick = posters.firstOrNull { lang(it) == preferred } ?: posters.firstOrNull { lang(it) == "en" } ?: posters.firstOrNull { lang(it) == null }

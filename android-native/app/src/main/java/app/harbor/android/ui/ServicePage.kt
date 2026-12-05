@@ -47,6 +47,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -194,12 +195,17 @@ private suspend fun fetchBatch(key: String, providers: String, region: String, c
         }
         return Tmdb.RowSpec("", if (tv) "/discover/tv" else "/discover/movie", params, if (tv) "series" else "movie")
     }
+    var failures = 0
     suspend fun kind(tv: Boolean) = pages.map { page ->
-        async { runCatching { Tmdb.row(key, spec(tv), page) }.getOrDefault(emptyList()) }
+        async { runCatching { Tmdb.row(key, spec(tv), page) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; failures++ }.getOrDefault(emptyList()) }
     }.awaitAll().flatten().filter { it.poster != null }.distinctBy { it.id }
     val movies = async { if (cat.movies) kind(false) else emptyList() }
     val series = async { if (cat.tv) kind(true) else emptyList() }
-    movies.await() to series.await()
+    val result = movies.await() to series.await()
+    // Nothing answered (offline): not "the end of the catalog", so the batch is asked again later.
+    val asked = pages.count() * ((if (cat.movies) 1 else 0) + (if (cat.tv) 1 else 0))
+    if (asked > 0 && failures == asked) throw java.io.IOException("TMDB didn't answer")
+    result
 }
 
 @Composable
@@ -212,7 +218,8 @@ fun ServicePage(serviceKey: String, onBack: (() -> Unit)?, onOpen: (Meta) -> Uni
     val side = if (wide) 48.dp else 16.dp
     var categoryId by rememberSaveable(serviceKey) { mutableStateOf("all") }
     val category = Categories.first { it.id == categoryId }
-    val catalog = remember(serviceKey, categoryId, region, tmdbKey) { catalogs.getOrPut("$serviceKey|$categoryId|$region|${tmdbKey != null}") { Catalog() } }
+    val languages = Tmdb.languageKey
+    val catalog = remember(serviceKey, categoryId, region, tmdbKey, languages) { catalogs.getOrPut("$serviceKey|$categoryId|$region|${tmdbKey != null}|$languages") { Catalog() } }
     val scope = rememberCoroutineScope()
     val providers = service.providerIds.joinToString("|")
 
@@ -224,7 +231,11 @@ fun ServicePage(serviceKey: String, onBack: (() -> Unit)?, onOpen: (Meta) -> Uni
         if (batch == 0) catalog.loading = true
         scope.launch {
             try {
-                val (m, s) = fetchBatch(tmdbKey, providers, region, category, batch)
+                val (m, s) = try { fetchBatch(tmdbKey, providers, region, category, batch) } catch (_: java.io.IOException) {
+                    // Offline: forgotten, so opening the page again loads it.
+                    if (catalog.movies.isEmpty() && catalog.series.isEmpty()) catalogs.values.remove(catalog)
+                    return@launch
+                }
                 if (m.isEmpty() && s.isEmpty()) catalog.hasMore = false
                 catalog.movies = (catalog.movies + m).distinctBy { it.id }.take(MaxPerBucket)
                 catalog.series = (catalog.series + s).distinctBy { it.id }.take(MaxPerBucket)
@@ -538,9 +549,14 @@ private fun EmptyState(hasKey: Boolean, side: Dp) {
  */
 
 /** A service's rows on the TV, kept so Back to the page is instant. */
+/** One loaded category row: its posters and the feed See all opens. No callbacks, so it outlives the screen. */
+private class TvServiceRow(val id: String, val title: String, val metas: List<Meta>, val spec: Tmdb.RowSpec)
+
 private class TvServiceRows {
-    var rows by mutableStateOf<List<app.harbor.android.ui.tv.TvRow>>(emptyList())
+    var rows by mutableStateOf<List<TvServiceRow>>(emptyList())
     var done by mutableStateOf(false)
+    /** Categories that answered, kept across a load cut short by leaving the page. */
+    val found = java.util.concurrent.ConcurrentHashMap<String, TvServiceRow>()
 }
 
 private val tvServiceRows = mutableMapOf<String, TvServiceRows>()
@@ -565,43 +581,62 @@ fun TvServicePage(serviceKey: String, onOpen: (Meta) -> Unit, onSeeAll: (Tmdb.Ro
     val tmdbKey = HarborDisplay.tmdbKey
     val region = settings.region.ifEmpty { java.util.Locale.getDefault().country.ifEmpty { "US" } }.uppercase()
     val providers = service.providerIds.joinToString("|")
-    val state = remember(serviceKey, region, tmdbKey) { tvServiceRows.getOrPut("$serviceKey|$region|${tmdbKey != null}") { TvServiceRows() } }
+    // Per language too: titles, posters and art come in your metadata languages.
+    val cacheKey = "$serviceKey|$region|${tmdbKey != null}|${Tmdb.languageKey}"
+    val state = remember(cacheKey) { tvServiceRows.getOrPut(cacheKey) { TvServiceRows() } }
 
     LaunchedEffect(state) {
-        if (state.done || state.rows.isNotEmpty()) return@LaunchedEffect
+        if (state.done) return@LaunchedEffect
         val key = tmdbKey ?: run { state.done = true; return@LaunchedEffect }
         val order = Categories.map { it.id }
         val slots = kotlinx.coroutines.sync.Semaphore(app.harbor.android.perf.Perf.rowConcurrency)
-        val found = java.util.concurrent.ConcurrentHashMap<String, app.harbor.android.ui.tv.TvRow>()
+        val found = state.found
+        var failed = false
+        fun publish() { state.rows = order.mapNotNull { found[it]?.takeIf { r -> r.metas.isNotEmpty() } } }
+        if (found.containsKey("all")) publish()
         coroutineScope {
-            Categories.forEach { cat ->
+            // Categories already answered (before you left the page mid-load) aren't asked again.
+            Categories.filterNot { found.containsKey(it.id) }.forEach { cat ->
                 launch {
                     val metas = slots.withPermit {
-                        val movies = async { if (cat.movies) runCatching { Tmdb.row(key, tvServiceSpec(providers, region, cat, false), 1) }.getOrDefault(emptyList()) else emptyList() }
-                        val series = async { if (cat.tv) runCatching { Tmdb.row(key, tvServiceSpec(providers, region, cat, true), 1) }.getOrDefault(emptyList()) else emptyList() }
-                        val m = movies.await().filter { it.poster != null }
-                        val s = series.await().filter { it.poster != null }
+                        suspend fun feed(tv: Boolean) = runCatching { Tmdb.row(key, tvServiceSpec(providers, region, cat, tv), 1) }
+                            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; failed = true }.getOrNull()
+                        val movies = async { if (cat.movies) feed(false) else emptyList() }
+                        val series = async { if (cat.tv) feed(true) else emptyList() }
+                        val m = movies.await() ?: return@withPermit null
+                        val s = series.await() ?: return@withPermit null
+                        val mp = m.filter { it.poster != null }
+                        val sp = s.filter { it.poster != null }
                         // As use-bp-service-rows' mix(): a movie, a show, a movie...
-                        buildList { for (i in 0 until maxOf(m.size, s.size)) { m.getOrNull(i)?.let(::add); s.getOrNull(i)?.let(::add) } }.distinctBy { it.id }
-                    }
-                    if (metas.isEmpty()) return@launch
+                        buildList { for (i in 0 until maxOf(mp.size, sp.size)) { mp.getOrNull(i)?.let(::add); sp.getOrNull(i)?.let(::add) } }.distinctBy { it.id }
+                    } ?: return@launch // A failed request: asked again the next time the page opens.
                     val title = if (cat.id == "all") "${I18n.tr("Popular on")} ${service.name}" else I18n.tr(cat.label)
                     // See all: the row's own feed as a grid (its movies, or its shows when it has no movies).
                     val spec = tvServiceSpec(providers, region, cat, tv = !cat.movies).copy(title = title)
-                    found[cat.id] = app.harbor.android.ui.tv.TvRow("svc:$serviceKey:${cat.id}", title, metas, action = I18n.tr("See all"), onAction = { onSeeAll(spec, title) })
+                    found[cat.id] = TvServiceRow(cat.id, title, metas, spec)
                     // Shown once "Popular on" is in, so a later row can't push in above where focus starts.
-                    if (found.containsKey("all")) state.rows = order.mapNotNull { found[it] }
+                    if (found.containsKey("all")) publish()
                 }
             }
         }
-        state.rows = order.mapNotNull { found[it] }
+        publish()
         state.done = true
+        // A connection that dropped isn't kept as an empty catalog: the next visit loads it again.
+        if (failed) tvServiceRows.remove(cacheKey)
+    }
+    // Rows are made here, with this screen's See all: a callback kept in the cache would belong to a
+    // navigation that's gone (after switching profiles).
+    val seeAll by rememberUpdatedState(onSeeAll)
+    val rows = remember(state.rows) {
+        state.rows.map { r ->
+            app.harbor.android.ui.tv.TvRow("svc:$serviceKey:${r.id}", r.title, r.metas, action = I18n.tr("See all"), onAction = { seeAll(r.spec, r.title) })
+        }
     }
 
     val tint = serviceTint(serviceKey)
     Box(Modifier.fillMaxSize()) {
-        if (state.rows.isNotEmpty()) {
-            app.harbor.android.ui.tv.TvBigPictureHome(state.rows, tmdbKey, { emptyList() }, onOpen, {}, viewKey = "service:$serviceKey")
+        if (rows.isNotEmpty()) {
+            app.harbor.android.ui.tv.TvBigPictureHome(rows, tmdbKey, { emptyList() }, onOpen, {}, viewKey = "service:$serviceKey")
         } else {
             Column(Modifier.align(Alignment.Center).padding(horizontal = 48.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(service.name, color = HarborColors.Ink, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)

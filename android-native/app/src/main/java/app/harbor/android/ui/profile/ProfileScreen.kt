@@ -177,7 +177,8 @@ fun ProfileScreen(repository: Repository, handle: String, onBack: () -> Unit, on
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(24.dp), content = main)
                             Column(Modifier.width(340.dp), verticalArrangement = Arrangement.spacedBy(24.dp), content = aside)
                         } else Column(Modifier.padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) { main(); aside() }
-                        Column(Modifier.padding(24.dp)) { ProfileComments(actor, p.handle, session?.user?.handle, p.isOwner, onOpenProfile) }
+                        // Hidden from the profile's layout (PC: Customize → Comments), as the other cards.
+                        if ("comments" !in p.cardLayout.hidden) Column(Modifier.padding(24.dp)) { ProfileComments(actor, p.handle, session?.user?.handle, p.isOwner, onOpenProfile) }
                     }
                 }
                 }

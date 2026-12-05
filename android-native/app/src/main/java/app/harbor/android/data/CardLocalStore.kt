@@ -23,6 +23,8 @@ object CardLocalStore {
 
     fun init(context: Context) {
         prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        // Read and decoded off the main thread at launch; the first poster drawn would otherwise do it.
+        Thread({ load() }, "harbor-card-local").apply { isDaemon = true }.start()
     }
 
     private fun load() {

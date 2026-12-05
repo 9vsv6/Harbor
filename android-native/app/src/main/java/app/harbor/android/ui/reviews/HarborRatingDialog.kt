@@ -26,7 +26,8 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun HarborRatingDialog(repository: Repository, target: HarborReviews.Target, onClose: () -> Unit, onSaved: () -> Unit) {
     val account by repository.accounts.harbor.collectAsState()
-    key(target, repository.loadedProfileId, account?.user?.id) {
+    // Keyed by the title, not the whole target: its aliases and poster fill in after the form opens.
+    key(target.itemKey, target.mediaType, repository.loadedProfileId, account?.user?.id) {
         RatingContent(repository, target, account != null, onClose, onSaved)
     }
 }
@@ -47,8 +48,15 @@ private fun RatingContent(repository: Repository, target: HarborReviews.Target, 
         if (!signedIn) return@LaunchedEffect
         error = null
         HarborReviews.attempt { HarborReviews.own(repository, target) }.onSuccess { own ->
-            existing = own; score = own?.score ?: 0.0; draft = own?.review.orEmpty(); spoiler = own?.spoiler ?: false
-            reviewing = draft.isNotBlank(); loaded = true
+            // A reload after the title's aliases arrive keeps what you've already changed.
+            val edited = loaded && (score != (existing?.score ?: 0.0) || draft != existing?.review.orEmpty() || spoiler != (existing?.spoiler ?: false))
+            existing = own
+            if (!edited) {
+                score = own?.score ?: 0.0; draft = own?.review.orEmpty(); spoiler = own?.spoiler ?: false
+                // An editor you opened (Add a review) stays open.
+                reviewing = (loaded && reviewing) || draft.isNotBlank()
+            }
+            loaded = true
         }.onFailure { error = HarborReviews.error(it) }
     }
     val dirty = score != (existing?.score ?: 0.0) || draft != existing?.review.orEmpty() || spoiler != (existing?.spoiler ?: false)

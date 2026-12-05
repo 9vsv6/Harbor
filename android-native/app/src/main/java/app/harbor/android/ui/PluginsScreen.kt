@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import kotlinx.coroutines.flow.first
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -415,13 +416,18 @@ private fun PluginGrid(source: GridSource, onOpen: (PluginBrowse.Item) -> Unit, 
     var done by remember(source) { mutableStateOf(false) }
     val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
     val nearEnd by remember { androidx.compose.runtime.derivedStateOf { (gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= gridState.layoutInfo.totalItemsCount - 8 } }
-    LaunchedEffect(nearEnd, done) {
-        if (!nearEnd || done || busy) return@LaunchedEffect
-        busy = true
-        val next = runCatching { source.fetch(page + 1) }.getOrDefault(emptyList())
-        val fresh = next.filter { n -> items.none { it.url == n.url } }
-        if (fresh.isEmpty()) done = true else { items = items + fresh; page++ }
-        busy = false
+    // One loop per grid: a page that still leaves you near the end asks for the next at once, and
+    // scrolling while a page loads doesn't cancel it (which used to end the grid early).
+    LaunchedEffect(source) {
+        while (!done) {
+            androidx.compose.runtime.snapshotFlow { nearEnd }.first { it }
+            busy = true
+            val next = try { source.fetch(page + 1) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
+            // Unique within the page too: a repeated title would be a duplicate key in the grid.
+            val fresh = next.distinctBy { it.key }.filter { n -> items.none { it.key == n.key } }
+            if (fresh.isEmpty()) done = true else { items = items + fresh; page++ }
+            busy = false
+        }
     }
     androidx.compose.ui.window.Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
         app.harbor.android.ui.FillDialogWindow()

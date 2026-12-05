@@ -1,5 +1,6 @@
 package app.harbor.android.data.plugins
 
+import kotlinx.coroutines.flow.first
 import android.content.Context
 import app.harbor.android.data.Stream
 import com.lagradost.cloudstream3.AnimeLoadResponse
@@ -121,9 +122,13 @@ object PluginBrowse {
     suspend fun loadPlugin(context: Context, pluginId: String, force: Boolean = false) = withContext(Dispatchers.IO) {
         val plugin = enabled().firstOrNull { it.id == pluginId } ?: return@withContext
         if (!Plugins.prefs.enabled) return@withContext
+        // A load still running (or one being cut short as you switched plugins) is waited for: a
+        // cancelled one clears its rows when it ends, and then this one loads them again.
+        if (!force && pluginId in _loadingIds.value) _loadingIds.first { pluginId !in it }
         if (!force && (pluginId in _byPlugin.value || pluginId in _loadingIds.value)) return@withContext
         _loadingIds.update { it + pluginId }
         _byPlugin.update { it + (pluginId to emptyList()) }
+        var complete = false
         try {
             val apis = CloudstreamHost.load(context, plugin).getOrNull().orEmpty().filter { runCatching { it.hasMainPage }.getOrDefault(false) }
             coroutineScope {
@@ -144,7 +149,10 @@ object PluginBrowse {
                     }
                 }.awaitAll()
             }
+            complete = true
         } finally {
+            // Cut short (you picked another plugin first): forgotten, so coming back loads it again.
+            if (!complete) _byPlugin.update { it - pluginId }
             _loadingIds.update { it - pluginId }
         }
     }

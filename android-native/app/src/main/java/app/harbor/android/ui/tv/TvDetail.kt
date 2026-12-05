@@ -339,10 +339,11 @@ private fun EpisodeCard(ep: app.harbor.android.data.Video, backdrop: String?, ra
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(u(3f)),
                 ) {
-                    Box(Modifier.clip(RoundedCornerShape(u(2f))).background(Color(0xFFF5C518)).padding(horizontal = u(2f))) {
-                        Text("IMDb", color = Color.Black, fontSize = s(5.5f), fontWeight = FontWeight.Black)
+                    val (fromTmdb, score) = app.harbor.android.ui.episodeRatingParts(it)
+                    Box(Modifier.clip(RoundedCornerShape(u(2f))).background(if (fromTmdb) Color(0xFF01B4E4) else Color(0xFFF5C518)).padding(horizontal = u(2f))) {
+                        Text(if (fromTmdb) "TMDB" else "IMDb", color = if (fromTmdb) Color.White else Color.Black, fontSize = s(5.5f), fontWeight = FontWeight.Black)
                     }
-                    Text(it, color = HarborColors.Ink, fontSize = s(6.5f), fontWeight = FontWeight.Bold)
+                    Text(score, color = HarborColors.Ink, fontSize = s(6.5f), fontWeight = FontWeight.Bold)
                 }
             }
         }

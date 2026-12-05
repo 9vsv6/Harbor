@@ -136,6 +136,18 @@ fun SearchScreen(repository: Repository, onOpen: (Meta) -> Unit, onGenre: (type:
             interactionSource = fieldTouch,
             placeholder = { Text(if (aiMode) "Describe what you want to watch" else "Movies, shows, anime") },
             leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+            // Harbor's AI button: a sparkle pill that switches the field to AI search.
+            trailingIcon = {
+                Text(
+                    "✦ AI",
+                    color = if (aiMode) HarborColors.Canvas else HarborColors.InkMuted,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(end = 8.dp).clip(RoundedCornerShape(50))
+                        .background(if (aiMode) HarborColors.Accent else HarborColors.Elevated)
+                        .clickable { aiMode = !aiMode; aiResults = null; aiError = null }.padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            },
             singleLine = true,
             shape = RoundedCornerShape(16.dp),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),

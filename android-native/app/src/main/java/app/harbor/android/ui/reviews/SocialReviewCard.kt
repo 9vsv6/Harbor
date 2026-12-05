@@ -173,14 +173,19 @@ private fun ReviewDiscussion(repository: Repository, reviewId: String, signedIn:
                 TextButton(enabled = loaded && !loading && !sending && draft.isNotBlank(), onClick = {
                     HarborReviewThreads.commentIssue(draft)?.let { error = it; return@TextButton }
                     sending = true; error = null
+                    // What was posted: typing on while it sends neither changes the post nor is wiped by it.
+                    val text = draft.trim()
+                    val parent = replyTo?.id
                     scope.launch {
                         HarborReviews.attempt {
                             HarborReviews.session(repository) { token ->
-                                HarborSocial.postComment(reviewId, draft.trim(), replyTo?.id, checkNotNull(token)) ?: error("Unreadable comment")
+                                HarborSocial.postComment(reviewId, text, parent, checkNotNull(token)) ?: error("Unreadable comment")
                             }
                         }.onSuccess { created ->
                             comments = (listOf(created) + comments).distinctBy { it.id }; total++; currentCount(total)
-                            draft = ""; replyTo = null; loaded = true
+                            if (draft.trim() == text) draft = ""
+                            if (replyTo?.id == parent) replyTo = null
+                            loaded = true
                         }.onFailure { error = HarborReviews.error(it) }
                         sending = false
                     }

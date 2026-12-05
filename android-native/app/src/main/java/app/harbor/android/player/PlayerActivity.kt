@@ -1618,7 +1618,8 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         if (now < dropsGraceUntil) { dropsAt = engine.droppedFrames; dropsCheckedAt = now; return }
         if (now - dropsCheckedAt < 5_000) return
         val drops = engine.droppedFrames
-        val shown = ((now - dropsCheckedAt) / 1000.0 * 24).coerceAtLeast(1.0)
+        // Expected frames at the video's own rate (a 60 fps video drops 15 of 300, not of 120).
+        val shown = ((now - dropsCheckedAt) / 1000.0 * ((engine as? MpvEngine)?.framesPerSecond ?: 24.0)).coerceAtLeast(1.0)
         val heavy = (drops - dropsAt) > shown * 0.10
         android.util.Log.d("HarborAnime4K", "dropped ${drops - dropsAt} of ~${shown.toInt()} frames at ${anime4kLadder.getOrNull(anime4kLevel())}")
         dropsAt = drops
@@ -2626,7 +2627,11 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         showSource()
         // Another file: other subtitles are now the ones made for it.
         if (state.addonSubs != null) showSubs(state.allAddonSubs)
-        if (videoId != state.videoId) stalledKeys.clear()
+        if (videoId != state.videoId) {
+            stalledKeys.clear()
+            // "Off for this video": the next episode tries Anime4K again at its size's level.
+            anime4kOffHere = false
+        }
         begin(videoId, ready.url, startAt, preferLocal = videoId != state.videoId)
     }
 

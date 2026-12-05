@@ -142,8 +142,12 @@ object HarborProfile {
     }
     suspend fun ratings(handle: String, token: String?, cursor: String? = null) = decode<RatingPage>(HarborSocial.call("GET",
         "${path(handle)}/ratings" + (cursor?.let { "?cursor=${HarborSocial.enc(it)}" } ?: ""), token))
+    private val withDefaults = kotlinx.serialization.json.Json(from = Net.json) { encodeDefaults = true }
+
     suspend fun save(settings: Settings, token: String) {
-        val body = Net.json.encodeToJsonElement(settings).jsonObject.toMutableMap()
+        // With defaults written: Net.json leaves out values equal to the default, so turning "Show join
+        // date" back on (true is the default) never reached the server.
+        val body = withDefaults.encodeToJsonElement(Settings.serializer(), settings).jsonObject.toMutableMap()
         body["socials"] = JsonArray(settings.socials.map { buildJsonObject { put("service", it.service); put("value", it.value) } })
         HarborSocial.call("PATCH", "/social/me/profile", token, JsonObject(body))
     }

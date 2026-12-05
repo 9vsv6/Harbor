@@ -425,6 +425,12 @@ private fun episodeLine(v: Video, absolute: Int?): String = listOfNotNull(
     v.released?.take(10)?.let { iso -> runCatching { java.time.LocalDate.parse(iso).format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault())) }.getOrDefault(iso) },
 ).joinToString(" · ")
 
+/** Episode scores from TMDB (used when OMDb has none) carry this prefix, so they're not labelled IMDb. */
+internal const val TmdbRatingPrefix = "tmdb:"
+
+/** Whether an episode score is TMDB's, and the score itself. */
+internal fun episodeRatingParts(rating: String): Pair<Boolean, String> = rating.startsWith(TmdbRatingPrefix) to rating.removePrefix(TmdbRatingPrefix)
+
 /** The still: the number at the top left, ★ rating at the bottom left, a tick once watched. */
 @Composable
 private fun Still(v: Video, spoiler: Boolean, watched: Boolean, rating: String?, modifier: Modifier) {
@@ -456,11 +462,12 @@ private fun Still(v: Video, spoiler: Boolean, watched: Boolean, rating: String?,
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                // PC's episode still: the IMDb mark, then the score.
-                Box(Modifier.background(Color(0xFFF5C518), RoundedCornerShape(2.dp)).padding(horizontal = 3.dp)) {
-                    Text("IMDb", color = Color.Black, fontSize = 7.sp, fontWeight = FontWeight.Black)
+                // PC's episode still: the IMDb mark, then the score (TMDB's own mark when the score is TMDB's).
+                val (fromTmdb, score) = episodeRatingParts(it)
+                Box(Modifier.background(if (fromTmdb) Color(0xFF01B4E4) else Color(0xFFF5C518), RoundedCornerShape(2.dp)).padding(horizontal = 3.dp)) {
+                    Text(if (fromTmdb) "TMDB" else "IMDb", color = if (fromTmdb) Color.White else Color.Black, fontSize = 7.sp, fontWeight = FontWeight.Black)
                 }
-                Text(it, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(score, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
         }
         if (watched) {

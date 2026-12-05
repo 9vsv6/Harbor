@@ -633,7 +633,7 @@ private fun HarborRoot(repository: Repository) {
                     listOfNotNull(
                         // First, as PC's account menu: your Harbor profile, or the Harbor account page to sign in.
                         if (handle != null) app.harbor.android.ui.AccountItem("View my profile", R.drawable.set_user) { myProfile = handle }
-                        else app.harbor.android.ui.AccountItem("Harbor account", R.drawable.set_user) { nav.selectTab(Tab.Profile) },
+                        else app.harbor.android.ui.AccountItem("Harbor account", R.drawable.set_user) { app.harbor.android.ui.SettingsJump.value = "HarborAccount"; nav.selectTab(Tab.Profile) },
                         app.harbor.android.ui.AccountItem("Library", R.drawable.nav_library) { nav.selectTab(Tab.MyStuff) },
                         app.harbor.android.ui.AccountItem("Downloads", R.drawable.nav_download, page("downloads")),
                         app.harbor.android.ui.AccountItem("Calendar", R.drawable.nav_calendar, page("calendar")),
@@ -853,7 +853,8 @@ private fun RailAccountMenu(
                 onClick = { onDismiss(); onClick() },
             )
             if (handle != null) item(R.drawable.set_user, "View my profile") { onOpenProfile(handle) }
-            else item(R.drawable.set_user, "Harbor account", onSettings)
+            // Straight to Settings → Harbor account (sign in), not whichever settings page was open last.
+            else item(R.drawable.set_user, "Harbor account") { app.harbor.android.ui.SettingsJump.value = "HarborAccount"; onSettings() }
             if (handle != null) item(R.drawable.set_users, "Messages", onCommunity)
             item(R.drawable.set_users, "Manage profiles") { repository.showProfilePicker() }
             item(R.drawable.set_users, "Community", onCommunity)

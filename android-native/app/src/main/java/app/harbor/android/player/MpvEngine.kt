@@ -354,6 +354,9 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
 
     /** The video's frame rate, from the file; 0 until known. */
     private var videoFps = 0f
+
+    /** Frames per second the video should show at this speed: the drop watch's expected count (24 until known). */
+    val framesPerSecond: Double get() = (videoFps.takeIf { it in 1f..240f } ?: 24f).toDouble() * playSpeed.coerceIn(0.25f, 4f)
     private var containerFps = 0f
     @Volatile private var measuredFps = 0f
 

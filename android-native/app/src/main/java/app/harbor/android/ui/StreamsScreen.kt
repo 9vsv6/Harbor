@@ -668,6 +668,8 @@ private fun SourceCard(item: RankedStream, wide: Boolean, last: Boolean, setting
     // Phones and tablets open each source at a few lines, "Show more" for the rest: whole
     // descriptions made a card a screen tall. Show full descriptions applies on TV and in the player.
     var expanded by remember { mutableStateOf(false) }
+    // From the laid-out text: a short description can still wrap past four lines on a narrow phone.
+    var overflows by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     // Addons such as AIOStreams write one short fact per line (title, source, codec, audio, size,
     // group); on a phone or tablet each took a row. Short lines flow together, so the whole text
@@ -742,8 +744,9 @@ private fun SourceCard(item: RankedStream, wide: Boolean, last: Boolean, setting
                         lineHeight = 18.sp,
                         maxLines = if (expanded) Int.MAX_VALUE else 4,
                         overflow = TextOverflow.Ellipsis,
+                        onTextLayout = { if (!expanded) overflows = it.hasVisualOverflow },
                     )
-                    if (body.count { it == '\n' } >= 3 || body.length > 180) {
+                    if (overflows || expanded) {
                         Row(Modifier.clickable { expanded = !expanded }, verticalAlignment = Alignment.CenterVertically) {
                             Text(if (expanded) "Show less" else "Show more", color = HarborColors.InkSubtle, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         }
