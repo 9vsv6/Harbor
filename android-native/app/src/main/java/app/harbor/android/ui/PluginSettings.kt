@@ -68,6 +68,7 @@ private val Danger = Color(0xFFE5484D)
 @Composable
 internal fun PluginRepositoriesPage() {
     val state by Plugins.state.collectAsState()
+    ToggleRow("Check repositories daily", "Once a day, look for newer versions and show an Update button here. Harbor never installs an update by itself.", state.prefs.autoCheck) { v -> Plugins.setPrefs { it.copy(autoCheck = v) } }
     val progress by Plugins.progress.collectAsState()
     val scope = rememberCoroutineScope()
     var link by rememberSaveable { mutableStateOf("") }
@@ -217,7 +218,32 @@ private fun EntryRow(repo: PluginRepo, entry: PluginEntry, installed: InstalledP
 internal fun InstalledPluginsPage() {
     val state by Plugins.state.collectAsState()
     val scope = rememberCoroutineScope()
-    Text("Plugins add sources of their own to a title's sources, beside your addons.", color = HarborColors.InkMuted, fontSize = 14.sp, lineHeight = 20.sp)
+    val prefs = state.prefs
+    Text("Plugins look for streams on sites Harbor does not know about. Everything here was installed by you, from repositories you chose.", color = HarborColors.InkMuted, fontSize = 14.sp, lineHeight = 20.sp)
+    ToggleRow("Use plugins", "Pause or resume every plugin at once, without removing anything. The switch below decides where they are asked.", prefs.enabled) { v -> Plugins.setPrefs { it.copy(enabled = v) } }
+    ToggleRow("Use plugins outside the Plugins page", "Let plugins be asked from a title's sources and the Play button too, not only on the Plugins page.", prefs.outsideTab) { v -> Plugins.setPrefs { it.copy(outsideTab = v) } }
+    ToggleRow("Group by repository", "Show one source per repository in the picker instead of one per plugin. Useful when a repository ships many small providers.", prefs.groupByRepo) { v -> Plugins.setPrefs { it.copy(groupByRepo = v) } }
+    ToggleRow("Show languages on plugin posters", "Badge Dub or Sub on a plugin's poster. Shown only when the plugin provides it.", prefs.posterLanguages) { v -> Plugins.setPrefs { it.copy(posterLanguages = v) } }
+    ToggleRow("Show quality on plugin posters", "Badge the quality a plugin's listing names (HD, 4K, CAM). Shown only when the plugin provides it.", prefs.posterQuality) { v -> Plugins.setPrefs { it.copy(posterQuality = v) } }
+    Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text("Wait time", color = HarborColors.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text("Each plugin's provider gets up to 25 seconds to answer a title's sources, and 20 seconds for a row or a search.", color = HarborColors.InkMuted, fontSize = 13.sp, lineHeight = 18.sp)
+    }
+    SettingsLabel("Installed plugins", Modifier.padding(top = 10.dp))
+    if (!prefs.enabled) Text("Plugins are paused. Turn on Use plugins above to run them.", color = HarborColors.InkMuted, fontSize = 14.sp)
+    val failed = state.installed.count { it.error != null }
+    if (failed > 0 && prefs.enabled) {
+        var refreshing by remember { mutableStateOf(false) }
+        var note by remember { mutableStateOf<String?>(null) }
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text("Refresh all", color = HarborColors.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text(note ?: "Loads again every plugin that couldn't load ($failed). One that loads comes back; the others stay paused.", color = HarborColors.InkMuted, fontSize = 13.sp)
+            }
+            if (refreshing) CircularProgressIndicator(Modifier.size(20.dp), color = HarborColors.InkMuted, strokeWidth = 2.dp)
+            else SmallButton("Refresh all") { refreshing = true; scope.launch { val n = Plugins.retryFailed(); note = if (n == 0) "None came back yet." else "$n came back."; refreshing = false } }
+        }
+    }
     if (state.installed.isEmpty()) {
         Text("Nothing installed yet", color = HarborColors.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
         Text("Add a repository, then install the providers you want. They show up here.", color = HarborColors.InkMuted, fontSize = 14.sp)
@@ -237,12 +263,34 @@ internal fun InstalledPluginsPage() {
                     Text(languages(p.lang) + " · " + typesLabel(p.types), color = HarborColors.InkMuted, fontSize = 13.sp)
                     p.error?.let { Text(it, color = Danger, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                 }
+                CheckButton(p)
                 Switch(p.enabled, { on -> scope.launch { Plugins.setEnabled(p.id, on) } }, colors = SwitchDefaults.colors(checkedTrackColor = HarborColors.Accent))
                 Box(Modifier.size(36.dp).clip(RoundedCornerShape(8.dp)).clickable { scope.launch { Plugins.uninstall(p.id) } }, contentAlignment = Alignment.Center) {
                     Icon(Icons.Outlined.DeleteOutline, "Remove", tint = Danger, modifier = Modifier.size(20.dp))
                 }
             }
         }
+    }
+}
+
+/** Check it works: runs the plugin on a real title and shows what came back. */
+@Composable
+private fun CheckButton(p: InstalledPlugin) {
+    val scope = rememberCoroutineScope()
+    var busy by remember(p.id) { mutableStateOf(false) }
+    var result by remember(p.id) { mutableStateOf<String?>(null) }
+    Box {
+        if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = HarborColors.InkMuted, strokeWidth = 2.dp)
+        else SmallButton("Check") { busy = true; scope.launch { result = Plugins.check(p); busy = false } }
+    }
+    result?.let { r ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { result = null },
+            confirmButton = { Text("OK", color = HarborColors.Ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { result = null }.padding(12.dp)) },
+            title = { Text(p.name, color = HarborColors.Ink) },
+            text = { Text(r, color = HarborColors.InkMuted, fontSize = 14.sp) },
+            containerColor = HarborColors.Elevated,
+        )
     }
 }
 

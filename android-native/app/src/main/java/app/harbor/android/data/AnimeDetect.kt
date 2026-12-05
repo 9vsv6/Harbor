@@ -26,8 +26,11 @@ object AnimeDetect {
         loaded = true
     }
 
-    fun isAnime(meta: Meta): Boolean =
-        meta.id.substringBefore(':') in setOf("kitsu", "mal", "anilist", "anidb") || meta.id in _detected.value
+    fun isAnime(meta: Meta): Boolean = isAnimeId(meta.id)
+
+    /** The same check from a title's id alone (the stream list knows only the id). */
+    fun isAnimeId(id: String): Boolean =
+        id.substringBefore(':') in setOf("kitsu", "mal", "anilist", "anidb") || id in _detected.value
 
     /** Checks the IMDb titles not yet known, through the metadata addons (Cinemeta). */
     suspend fun check(context: Context, metas: List<Meta>, addons: List<Addon>) {

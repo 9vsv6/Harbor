@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import androidx.compose.ui.node.currentValueOf
 import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -39,7 +40,8 @@ object HarborIndication : IndicationNodeFactory {
     override fun equals(other: Any?) = other === this
     override fun hashCode() = 7
 
-    private class FocusNode(private val source: InteractionSource, ripple: DelegatableNode) : DelegatingNode(), DrawModifierNode {
+    private class FocusNode(private val source: InteractionSource, ripple: DelegatableNode) : DelegatingNode(), DrawModifierNode,
+        androidx.compose.ui.node.CompositionLocalConsumerModifierNode {
         private var focused = false
 
         init {
@@ -65,6 +67,9 @@ object HarborIndication : IndicationNodeFactory {
         override fun ContentDrawScope.draw() {
             drawContent()
             if (!focused) return
+            // The ring is for a remote or keys. On a touch screen focus can still land on a tile (a phone
+            // turned sideways hands it to the first one) and a white box there just looks broken.
+            if (currentValueOf(androidx.compose.ui.platform.LocalInputModeManager).inputMode != androidx.compose.ui.input.InputMode.Keyboard) return
             drawRect(Color.White.copy(alpha = 0.16f))
             drawRect(Color.White, style = Stroke(2.5.dp.toPx()))
         }

@@ -35,8 +35,12 @@ import app.harbor.android.ui.HarborColors
 import app.harbor.android.ui.HarborDisplay
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.launch
 import java.util.Locale
+
+private val lowTier get() = app.harbor.android.perf.Perf.tier == app.harbor.android.perf.DeviceTier.LOW
+private val badgeSlots by lazy { kotlinx.coroutines.sync.Semaphore(if (lowTier) 2 else 6) }
 
 /** Separate plates wrap before they crowd a TV poster; the scale follows PC's score-count policy. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -55,38 +59,42 @@ internal fun TvScoreBadges(meta: Meta, modifier: Modifier = Modifier) {
     LaunchedEffect(meta.id, enabled, keys, omdb, tmdb) {
         base?.let { ratings[primary] = it }
         if (enabled.isEmpty()) return@LaunchedEffect
-        delay(200)
-        val imdb = CardIds.imdbFor(meta, tmdb) ?: AnimeInfo.imdbFor(meta.id) ?: return@LaunchedEffect
-        coroutineScope {
-            if ("imdb" in enabled && ratings["imdb"] == null && !anime) launch {
-                CardIds.cinemetaRating(imdb, meta.type)?.let { ratings["imdb"] = it }
-            }
-            if ("simkl" in enabled) launch {
-                SimklCards.score(imdb)?.let { ratings["simkl"] = String.format(Locale.US, "%.0f", it) }
-            }
-            if (enabled.any { it in setOf("rt", "metacritic", "imdb") } && omdb != null) launch {
-                Omdb.scores(omdb!!, imdb).forEach { score ->
-                    val source = when (score.source) { "IMDb" -> "imdb"; "Rotten Tomatoes" -> "rt"; "Metacritic" -> "metacritic"; else -> null }
-                    source?.let { ratings[it] = score.value }
+        // A weak TV waits longer (scrolling past a card cancels this) and looks up two cards at a time.
+        delay(if (lowTier) 600 else 200)
+        badgeSlots.withPermit {
+            // Identity lookups share the badge budget too.
+            val imdb = CardIds.imdbFor(meta, tmdb) ?: AnimeInfo.imdbFor(meta.id) ?: return@withPermit
+            coroutineScope {
+                if ("imdb" in enabled && ratings["imdb"] == null && !anime) launch {
+                    CardIds.cinemetaRating(imdb, meta.type)?.let { ratings["imdb"] = it }
                 }
-            }
-            if ("tmdb" in enabled && tmdb != null) launch {
-                runCatching { Tmdb.details(tmdb!!, imdb, meta.type) }.getOrNull()?.voteAverage?.takeIf { it > 0 }?.let {
-                    ratings["tmdb"] = String.format(Locale.US, "%.1f", it)
+                if ("simkl" in enabled) launch {
+                    SimklCards.score(imdb)?.let { ratings["simkl"] = String.format(Locale.US, "%.0f", it) }
                 }
-            }
-            keys[ProviderKey.MDBLIST]?.takeIf { enabled.any { it in setOf("audience", "metacritic", "letterboxd", "mdblist", "trakt") } }?.let { key -> launch {
-                Mdblist.scores(key, imdb, meta.type)?.let { scores ->
-                    fun value(source: String, number: Double?, percent: Boolean = false) {
-                        number?.let { ratings[source] = String.format(Locale.US, if (source == "letterboxd") "%.1f" else "%.0f", it) + if (percent) "%" else "" }
+                if (enabled.any { it in setOf("rt", "metacritic", "imdb") } && omdb != null) launch {
+                    Omdb.scores(omdb!!, imdb).forEach { score ->
+                        val source = when (score.source) { "IMDb" -> "imdb"; "Rotten Tomatoes" -> "rt"; "Metacritic" -> "metacritic"; else -> null }
+                        source?.let { ratings[it] = score.value }
                     }
-                    value("audience", scores.rtAudience, true)
-                    value("metacritic", scores.metacritic)
-                    value("letterboxd", scores.letterboxd)
-                    value("mdblist", scores.score)
-                    value("trakt", scores.trakt, true)
                 }
-            } }
+                if ("tmdb" in enabled && tmdb != null) launch {
+                    runCatching { Tmdb.details(tmdb!!, imdb, meta.type) }.getOrNull()?.voteAverage?.takeIf { it > 0 }?.let {
+                        ratings["tmdb"] = String.format(Locale.US, "%.1f", it)
+                    }
+                }
+                keys[ProviderKey.MDBLIST]?.takeIf { enabled.any { it in setOf("audience", "metacritic", "letterboxd", "mdblist", "trakt") } }?.let { key -> launch {
+                    Mdblist.scores(key, imdb, meta.type)?.let { scores ->
+                        fun value(source: String, number: Double?, percent: Boolean = false) {
+                            number?.let { ratings[source] = String.format(Locale.US, if (source == "letterboxd") "%.1f" else "%.0f", it) + if (percent) "%" else "" }
+                        }
+                        value("audience", scores.rtAudience, true)
+                        value("metacritic", scores.metacritic)
+                        value("letterboxd", scores.letterboxd)
+                        value("mdblist", scores.score)
+                        value("trakt", scores.trakt, true)
+                    }
+                } }
+            }
         }
     }
     val shown = TvScores.sources.mapNotNull { (source, label) ->

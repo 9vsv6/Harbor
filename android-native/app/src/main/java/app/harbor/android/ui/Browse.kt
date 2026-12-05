@@ -80,6 +80,7 @@ import app.harbor.android.data.Meta
 import app.harbor.android.data.SharedRequests
 import app.harbor.android.data.Tmdb
 import app.harbor.android.data.posterEnrichmentSlots
+import app.harbor.android.data.cardScoreSlots
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -112,7 +113,7 @@ private object CardEnrichment {
 
     suspend fun rating(imdb: String, type: String): String? = CardIds.knownRating(imdb)
         ?: ratings.get(imdb to type) {
-            posterEnrichmentSlots.withPermit { CardIds.cinemetaRating(imdb, type) }
+            cardScoreSlots.withPermit { CardIds.cinemetaRating(imdb, type) }
         }
 }
 
@@ -211,9 +212,9 @@ fun HeroCarousel(
     val context = androidx.compose.ui.platform.LocalContext.current
     Column(Modifier.onFocusChanged { focused = it.hasFocus }, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(
-            // A phone held sideways: 80% of the screen's height, so the rows show under it
+            // A phone held sideways: 72% of the screen's height (Nuvio's), so the first row shows under it
             // (10:9 of a sideways phone is taller than the screen).
-            if (fullBleed && landscape) Modifier.fillMaxWidth().height(screenHeight * 0.8f).background(HarborColors.Surface)
+            if (fullBleed && landscape) Modifier.fillMaxWidth().height(screenHeight * HeroSidewaysShare).background(HarborColors.Surface)
             else if (fullBleed) Modifier.fillMaxWidth().aspectRatio(10f / 9f).background(HarborColors.Surface)
             // A tablet held sideways: full width, half the screen tall (21:9 of its width filled the screen).
             else Modifier.padding(horizontal = 16.dp).fillMaxWidth()
@@ -231,9 +232,11 @@ fun HeroCarousel(
                     HeroTrailer(meta, HarborDisplay.settings.heroTrailers, startDelayMs = 1_500, loop = false) { on -> trailerOn = on }
                     // Edge to edge, the art fades into the page below it.
                     Box(Modifier.fillMaxSize().let { if (!Perf.gradientScrims) it.background(HeroScrimFlat) else it.background(if (fullBleed) HeroScrimBleed else HeroScrim) })
+                    // Sideways on a phone the screen is short: smaller title art and buttons.
+                    val compact = fullBleed && landscape
                     Column(
-                        Modifier.align(Alignment.BottomStart).padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        Modifier.align(Alignment.BottomStart).padding(horizontal = 20.dp, vertical = if (compact) 14.dp else 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp),
                     ) {
                         Row(
                             Modifier.background(Color(0x73000000), RoundedCornerShape(6.dp)).padding(horizontal = 10.dp, vertical = 4.dp),
@@ -243,12 +246,12 @@ fun HeroCarousel(
                             Icon(Icons.Rounded.TrendingUp, null, tint = HarborColors.Accent, modifier = Modifier.size(13.dp))
                             Text(badge(i, meta), color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
                         }
-                        TitleArt(meta, maxHeight = 62)
+                        TitleArt(meta, maxHeight = if (compact) 44 else 62)
                         MetaLine(meta)
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                             Row(
-                                Modifier.height(52.dp).clip(RoundedCornerShape(50)).background(Color.White)
-                                    .clickable { onPlay(meta) }.padding(horizontal = 30.dp),
+                                Modifier.height(if (compact) 44.dp else 52.dp).clip(RoundedCornerShape(50)).background(Color.White)
+                                    .clickable { onPlay(meta) }.padding(horizontal = if (compact) 24.dp else 30.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
@@ -300,15 +303,17 @@ fun HeroCarousel(
 
 // Shapes, brushes and painters shared by every hero/tile instead of allocated per item per composition.
 private val HeroShape = RoundedCornerShape(24.dp)
+
+/** How much of a sideways phone's height the hero takes. */
+internal const val HeroSidewaysShare = 0.72f
 private val HeroScrim = Brush.verticalGradient(0f to Color(0x0D000000), 0.5f to Color(0x73000000), 1f to Color(0xF2000000))
 private val HeroScrimFlat = Color(0x8C000000)
 private val HeroScrimBleed = Brush.verticalGradient(0f to Color(0x33000000), 0.45f to Color(0x40000000), 0.78f to HarborColors.Canvas.copy(alpha = 0.85f), 1f to HarborColors.Canvas)
 private val PillShape = RoundedCornerShape(50)
-private val TagShape = RoundedCornerShape(3.dp)
 private val CwShape = RoundedCornerShape(16.dp)
 private val CwScrim = Brush.verticalGradient(0f to Color(0x26000000), 0.5f to Color(0x0D000000), 1f to Color(0xBF000000))
 private val TilePlaceholder = androidx.compose.ui.graphics.painter.ColorPainter(HarborColors.Elevated)
-private val AnimeIdPrefixes = setOf("kitsu", "mal", "anilist")
+internal val AnimeIdPrefixes = setOf("kitsu", "mal", "anilist")
 private val posterShapes = java.util.concurrent.ConcurrentHashMap<Int, RoundedCornerShape>()
 private fun posterShape(radius: Int) = posterShapes.getOrPut(radius) { RoundedCornerShape(radius.dp) }
 
@@ -380,7 +385,12 @@ fun TitleArt(meta: Meta, maxHeight: Int) {
 fun MetaLine(meta: Meta) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         meta.year?.let { Text(it, color = Color(0xCCFFFFFF), fontSize = 13.sp, fontWeight = FontWeight.Medium) }
-        meta.imdbRating?.takeIf { it.isNotBlank() }?.let { ImdbBadge(it) }
+        // The cards' IMDb source first (Harbor's IMDb service), so the hero and its poster agree.
+        val anime = meta.id.substringBefore(':') in AnimeIdPrefixes
+        val harbor by androidx.compose.runtime.produceState<String?>(null, meta.id) {
+            if (!anime) value = app.harbor.android.data.CardIds.knownImdb(meta)?.let { app.harbor.android.data.HarborImdb.title(it) }
+        }
+        (harbor ?: meta.imdbRating?.takeIf { it.isNotBlank() })?.let { ImdbBadge(it) }
         meta.genres?.firstOrNull()?.let { Text(it, color = Color(0xB3FFFFFF), fontSize = 13.sp) }
     }
 }
@@ -423,25 +433,40 @@ fun Rail(title: String, list: List<Meta>, onOpen: (Meta) -> Unit, onSeeAll: (() 
 @Composable
 fun PosterTile(meta: Meta, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val display = HarborDisplay.settings
-    // An IMDb title (library, history, an addon's catalog) in your title and poster languages, from TMDB.
-    // Anime (Kitsu, MAL, AniList ids) through the anime id map's IMDb id.
+    // An IMDb or TMDB title (library, history, an addon's catalog) in your title and poster languages,
+    // from TMDB, as PC's cards (poster.tsx useLocalizedPoster): only "tt" and "tmdb:" ids. Anime ids keep
+    // their addon's poster: mapped to IMDb, an anime season became its whole show (another season's
+    // poster, often in another language).
     val tmdbKey = HarborDisplay.tmdbKey
     val languages = HarborDisplay.textLanguages
-    val imdb = AnimeInfo.cachedImdb(meta.id)
+    val localizable = tmdbKey != null && Tmdb.localizesCards && (meta.id.startsWith("tt") || meta.id.startsWith("tmdb:"))
+    val imdb = remember(meta.id, meta.type) { CardIds.knownImdb(meta) }
     var local by remember(meta.id, meta.type, tmdbKey, languages) {
         mutableStateOf(imdb?.let { Tmdb.cachedLocal(it, meta.type) })
     }
-    if (tmdbKey != null && local == null && Tmdb.localizesCards) {
+    // PC shows no poster until the lookup answers, so a card never shows one poster and swaps to another.
+    var localizing by remember(meta.id, meta.type, tmdbKey, languages) { mutableStateOf(localizable && local == null) }
+    if (localizable && local == null) {
         LaunchedEffect(meta.id, meta.type, tmdbKey, languages) {
-            val id = imdb ?: CardEnrichment.imdbFor(meta, tmdbKey, anime = true) ?: return@LaunchedEffect
-            local = Tmdb.localized(tmdbKey, id, meta.type)
+            try {
+                val id = imdb ?: CardEnrichment.imdbFor(meta, tmdbKey) ?: return@LaunchedEffect
+                local = Tmdb.localized(tmdbKey!!, id, meta.type)
+            } finally {
+                localizing = false
+            }
         }
     }
     val ownPoster = local?.second ?: meta.poster
         ?: meta.id.substringBefore(':').takeIf { it.startsWith("tt") }?.let { "https://images.metahub.space/poster/medium/$it/img" }
     val title = local?.first ?: meta.name
-    // RPDB or your poster service first; otherwise the poster in your language.
-    val rpdb = rememberServiceArtwork(meta) ?: ownPoster
+    // RPDB or your poster service first; otherwise the poster in your language. Nothing while either
+    // is still being worked out (PC's posterPending / localizing).
+    val service = rememberServiceArtworkState(meta)
+    // ...but only briefly: a slow lookup shows the title's own poster, then swaps when the answer comes.
+    var waitedOut by remember(meta.id) { mutableStateOf(false) }
+    if (localizing || service.pending) LaunchedEffect(meta.id) { kotlinx.coroutines.delay(350); waitedOut = true }
+    val waiting = (localizing || service.pending) && !waitedOut
+    val rpdb = if (waiting) null else service.url ?: ownPoster
     // RPDB has no poster for some titles: fall back to the addon's.
     var rpdbFailed by remember(rpdb) { mutableStateOf(false) }
     val poster = if (rpdbFailed) ownPoster else rpdb
@@ -471,12 +496,12 @@ fun PosterTile(meta: Meta, modifier: Modifier = Modifier, onClick: () -> Unit) {
                     onError = { if (poster != ownPoster) rpdbFailed = true else posterFailed = true },
                 )
                 if (posterFailed) Text(title, color = HarborColors.InkMuted, fontSize = 12.sp, modifier = Modifier.align(Alignment.Center).padding(8.dp))
-            } else {
+            } else if (!waiting) {
                 Text(title, color = HarborColors.InkMuted, fontSize = 12.sp, modifier = Modifier.align(Alignment.Center).padding(8.dp))
             }
-            // Harbor's score strip at the bottom right, IMDb · Simkl (card-score-stack.tsx), on every poster as on PC.
+            // Harbor's score strip at the bottom end (card-score-stack.tsx), on every poster as on PC.
             if (Perf.isTv) app.harbor.android.ui.tv.TvScoreBadges(meta, Modifier.align(Alignment.BottomEnd).padding(6.dp))
-            else ScoreStack(meta, Modifier.align(Alignment.BottomEnd).padding(6.dp))
+            else CardScoreStrip(meta, Modifier.align(Alignment.BottomEnd).padding(6.dp))
             CardBadges(meta, Modifier.align(Alignment.TopStart).fillMaxWidth(0.92f))
             // Harbor's watchlist bookmark (top right) and watched check (bottom left).
             if (display.watchlistBookmark && inMyList) {
@@ -582,7 +607,8 @@ private fun CwCard(item: CwItem, onOpen: () -> Unit, onDismiss: () -> Unit) {
         item.caughtUp -> "Caught up"
         item.upNext -> item.airsAt?.let { countdown(it) } ?: "Up next"
         item.source != null -> "Paused on ${item.source}"
-        item.durationMs > 0 -> remainingLabel(item.durationMs - item.positionMs)
+        // A duration over 12 hours is bad library data (a "73h left" episode); show no estimate then.
+        item.durationMs in 1..43_200_000 -> remainingLabel(item.durationMs - item.positionMs)
         else -> null
     }
     Column(Modifier.width(260.dp)) {
@@ -674,7 +700,7 @@ private fun CardBadges(meta: Meta, modifier: Modifier) {
     if ((display.showCardBadges || display.showAwardBadge) && award == null) {
         LaunchedEffect(meta.id, meta.type, key) {
             val imdb = CardEnrichment.imdbFor(meta, key) ?: return@LaunchedEffect
-            award = CardEnrichment.awards.get(imdb) { posterEnrichmentSlots.withPermit { Awards.cardLabel(imdb) } }
+            award = CardEnrichment.awards.get(imdb) { cardScoreSlots.withPermit { Awards.cardLabel(imdb) } }
         }
     }
     var dub by remember(meta.id) { mutableStateOf(false) }
@@ -718,54 +744,6 @@ private fun BadgePill(text: String, glyph: String?, award: Boolean = false) {
             fontWeight = if (award) FontWeight.Bold else FontWeight.SemiBold, letterSpacing = 1.sp,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
-    }
-}
-
-/**
- * PC's score strip (card-score-stack.tsx): IMDb, then the Simkl community score rounded, joined by a
- * faint dot, on one plate. Each source follows its own switch (Rating badge, Simkl ratings).
- */
-@Composable
-private fun ScoreStack(meta: Meta, modifier: Modifier) {
-    val display = HarborDisplay.settings
-    val anime = meta.id.substringBefore(':') in AnimeIdPrefixes
-    val known = remember(meta.id, meta.type) { CardIds.knownImdb(meta) }
-    // The row's own score, else Cinemeta's for the IMDb id (a TMDB row has none).
-    var imdbRating by remember(meta.id, meta.type, meta.imdbRating) {
-        mutableStateOf(meta.imdbRating?.takeIf { it.isNotBlank() } ?: known?.let { CardIds.knownRating(it) })
-    }
-    var simkl by remember(meta.id, meta.type) { mutableStateOf(known?.let { app.harbor.android.data.SimklCards.cached(it) }) }
-    val key = HarborDisplay.tmdbKey
-    if (!anime && (display.showSimklBadge && simkl == null || display.showRatingBadge && imdbRating == null)) {
-        LaunchedEffect(meta.id, meta.type, key, display.showSimklBadge, display.showRatingBadge) {
-            val imdb = CardEnrichment.imdbFor(meta, key) ?: return@LaunchedEffect
-            if (display.showRatingBadge && imdbRating == null) imdbRating = CardEnrichment.rating(imdb, meta.type)
-            if (display.showSimklBadge && simkl == null) simkl = app.harbor.android.data.SimklCards.score(imdb)
-        }
-    }
-    val imdbShown = imdbRating?.takeIf { display.showRatingBadge }
-    val simklShown = simkl?.takeIf { display.showSimklBadge }
-    if (imdbShown == null && simklShown == null) return
-    Row(
-        modifier.background(HarborColors.Canvas.copy(alpha = 0.95f), BadgeShape).padding(horizontal = 6.dp, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        imdbShown?.let { rating ->
-            // An anime's score is MyAnimeList's (PC shows its mark there).
-            Box(Modifier.background(if (anime) Color(0xFF2E51A2) else Color(0xFFF5C518), TagShape).padding(horizontal = 2.5.dp)) {
-                Text(if (anime) "MAL" else "IMDb", color = if (anime) Color.White else Color.Black, fontSize = 7.sp, fontWeight = FontWeight.Black)
-            }
-            Text(rating, color = HarborColors.Ink, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-        }
-        if (imdbShown != null && simklShown != null) Text("·", color = HarborColors.Ink.copy(alpha = 0.3f), fontSize = 10.sp)
-        simklShown?.let { value ->
-            androidx.compose.foundation.Image(
-                androidx.compose.ui.res.painterResource(app.harbor.android.R.drawable.logo_simkl), "Simkl",
-                Modifier.size(11.dp).clip(RoundedCornerShape(2.dp)),
-            )
-            Text(Math.round(value).toString(), color = HarborColors.Ink, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-        }
     }
 }
 

@@ -59,6 +59,54 @@ object Plugins {
         app = context.applicationContext
         com.lagradost.cloudstream3.CloudStreamApp.context = app
         _state.value = runCatching { Net.json.decodeFromString(PluginState.serializer(), stateFile.readText()) }.getOrDefault(PluginState())
+        // Check repositories daily: once a day, read every repository again so Update shows.
+        val prefs = _state.value.prefs
+        if (prefs.autoCheck && System.currentTimeMillis() - prefs.lastCheck > 24 * 60 * 60_000L) scope.launch { refreshAll() }
+    }
+
+    val prefs: PluginPrefs get() = _state.value.prefs
+
+    fun setPrefs(change: (PluginPrefs) -> PluginPrefs) = scope.launch {
+        lock.withLock { val now = _state.value; save(now.copy(prefs = change(now.prefs))) }
+    }
+
+    /** Re-reads every repository, as the daily check does. */
+    suspend fun refreshAll() {
+        _state.value.repos.map { it.url }.forEach { refresh(it) }
+        setPrefs { it.copy(lastCheck = System.currentTimeMillis()) }
+    }
+
+    /**
+     * Refresh all: loads again every plugin that couldn't load. One that loads comes back; the
+     * others keep their reason. Returns how many came back.
+     */
+    suspend fun retryFailed(): Int = withContext(Dispatchers.IO) {
+        val failed = _state.value.installed.filter { it.error != null && it.format == FORMAT_ANDROID }
+        var back = 0
+        failed.forEach { p ->
+            CloudstreamHost.unload(p.id)
+            val result = CloudstreamHost.load(app, p)
+            if (result.isSuccess) back++
+            lock.withLock {
+                val now = _state.value
+                save(now.copy(installed = now.installed.map { if (it.id == p.id) it.copy(error = result.exceptionOrNull()?.message) else it }))
+            }
+        }
+        back
+    }
+
+    /** Check it works: asks the plugin about a real title and says what came back. */
+    suspend fun check(plugin: InstalledPlugin): String = withContext(Dispatchers.IO) {
+        val apis = CloudstreamHost.load(app, plugin).getOrElse { return@withContext "Couldn't load: ${it.message ?: "unknown error"}" }
+        if (apis.isEmpty()) return@withContext "It loaded but offers no providers."
+        val anime = plugin.types.any { it.equals("anime", true) } || plugin.name.contains("anime", true)
+        val query = if (anime) "One Piece" else "Inception"
+        val counts = coroutineScope {
+            apis.map { api -> async { api.name to (kotlinx.coroutines.withTimeoutOrNull(20_000) { runCatching { api.search(query) }.getOrNull() }?.size ?: -1) } }.awaitAll()
+        }
+        val ok = counts.filter { it.second > 0 }
+        if (ok.isEmpty()) "No results came back for \"$query\". Its site may be down."
+        else "Working: " + ok.joinToString(", ") { "${it.first} found ${it.second} for \"$query\"" }
     }
 
     private fun save(next: PluginState) {
@@ -359,7 +407,7 @@ object Plugins {
         if (!base.startsWith("tt")) return null
         val kind = if (type == "movie") "movie" else "series"
         return runCatching {
-            val meta = (Net.json.parseToJsonElement(Net.get("https://v3-cinemeta.strem.io/meta/$kind/$base.json")) as JsonObject)["meta"] as JsonObject
+            val meta = Net.parseObject(Net.get("https://v3-cinemeta.strem.io/meta/$kind/$base.json"))["meta"] as JsonObject
             Title(meta["name"].str(), (meta["releaseInfo"] ?: meta["year"]).str().take(4).toIntOrNull())
         }.getOrNull()?.takeIf { it.name.isNotBlank() }?.also { titles[base] = it }
     }
@@ -372,6 +420,9 @@ object Plugins {
      */
     suspend fun streams(type: String, id: String, title: Title?): List<AddonClient.AddonStreams> {
         if (title == null || title.name.isBlank()) return emptyList()
+        // Use plugins, and Use plugins outside the Plugins page.
+        val prefs = _state.value.prefs
+        if (!prefs.enabled || !prefs.outsideTab) return emptyList()
         val plugins = _state.value.installed.filter { it.enabled && it.format == FORMAT_ANDROID && type in it.types.ifEmpty { listOf(type) } }
         if (plugins.isEmpty()) return emptyList()
         val parts = id.split(':')
@@ -379,16 +430,30 @@ object Plugins {
         val season = if (series) parts.getOrNull(parts.size - 2)?.toIntOrNull() else null
         val episode = if (series) parts.lastOrNull()?.toIntOrNull() else null
         val req = CloudstreamHost.LinkRequest(if (series) "series" else "movie", title.name, title.year, season, episode, null)
-        return coroutineScope {
+        val each = coroutineScope {
             plugins.map { plugin ->
                 async(Dispatchers.IO) {
                     val apis = CloudstreamHost.load(app, plugin).getOrElse {
-                        return@async AddonClient.AddonStreams(addonOf(plugin), emptyList(), it.message ?: "Couldn't load")
+                        return@async plugin to AddonClient.AddonStreams(addonOf(plugin), emptyList(), it.message ?: "Couldn't load")
                     }
                     val found = apis.map { api -> async { CloudstreamHost.streams(api, req) } }.awaitAll().flatten()
-                    AddonClient.AddonStreams(addonOf(plugin), found)
+                    plugin to AddonClient.AddonStreams(addonOf(plugin), found)
                 }
             }.awaitAll()
+        }
+        if (!prefs.groupByRepo) return each.map { it.second }
+        // Group by repository: one source per repository, for repositories of many small providers.
+        return each.groupBy { it.first.repoUrl }.map { (repoUrl, list) ->
+            val first = list.first().first
+            val streams = list.flatMap { it.second.streams }
+            AddonClient.AddonStreams(
+                Addon("plugin-repo://$repoUrl", Manifest(
+                    id = "repo:$repoUrl", name = first.repoName, version = "", logo = first.icon,
+                    types = listOf("movie", "series"), resources = listOf(kotlinx.serialization.json.JsonPrimitive("stream")),
+                )),
+                streams,
+                if (streams.isEmpty()) list.mapNotNull { it.second.error }.firstOrNull() else null,
+            )
         }
     }
 }

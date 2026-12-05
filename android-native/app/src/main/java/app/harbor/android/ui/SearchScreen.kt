@@ -45,10 +45,12 @@ import androidx.compose.ui.unit.sp
 import app.harbor.android.data.AddonClient
 import app.harbor.android.data.Meta
 import app.harbor.android.data.Repository
+import androidx.compose.ui.focus.focusProperties
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 @Composable
 fun SearchScreen(repository: Repository, onOpen: (Meta) -> Unit, onGenre: (type: String, genre: String) -> Unit) {
@@ -56,14 +58,31 @@ fun SearchScreen(repository: Repository, onOpen: (Meta) -> Unit, onGenre: (type:
     val builtins by repository.builtins.collectAsState()
     // A search started from Home's bar lands here: taken before the first frame, so the page opens
     // already searching for it instead of empty.
+    var handedOver by remember { mutableStateOf(if (SearchBridge.pending.value != null) 1 else 0) }
     var query by rememberSaveable { mutableStateOf(SearchBridge.pending.value?.also { SearchBridge.pending.value = null } ?: "") }
     val pending by SearchBridge.pending.collectAsState()
-    LaunchedEffect(pending) { pending?.let { query = it; SearchBridge.pending.value = null } }
+    LaunchedEffect(pending) { pending?.let { query = it; SearchBridge.pending.value = null; handedOver++ } }
     val searchContext = androidx.compose.ui.platform.LocalContext.current
     // Back from a title: the last results show at once, without searching again.
     var results by remember { mutableStateOf(SearchMemory.results(query)) }
     var loading by remember { mutableStateOf(query.trim().length >= 2 && results == null) }
     val keyboard = LocalSoftwareKeyboardController.current
+    // Search drops the field's focus too, so turning the phone doesn't bring the keyboard back over the results.
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    // A search handed over from Home's panel: when that panel closes, Compose hands focus back to this
+    // field and the keyboard pops up over the results (and again each time the phone turns). Clearing
+    // it doesn't stick, so the field takes no focus after a handover until you touch it.
+    var mayFocus by remember { mutableStateOf(handedOver == 0) }
+    val fieldTouch = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    LaunchedEffect(fieldTouch) {
+        fieldTouch.interactions.collect { if (it is androidx.compose.foundation.interaction.PressInteraction.Press) mayFocus = true }
+    }
+    LaunchedEffect(handedOver) {
+        if (handedOver == 0) return@LaunchedEffect
+        mayFocus = false
+        focusManager.clearFocus()
+        keyboard?.hide()
+    }
 
     // Harbor's AI search: on, a question goes to your model on Search (not on every keystroke).
     val settings by repository.settings.collectAsState()
@@ -113,25 +132,14 @@ fun SearchScreen(repository: Repository, onOpen: (Meta) -> Unit, onGenre: (type:
             value = query,
             textStyle = androidx.compose.ui.text.TextStyle(textAlign = androidx.compose.ui.text.style.TextAlign.Start, textDirection = androidx.compose.ui.text.style.TextDirection.Content),
             onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            modifier = Modifier.fillMaxWidth().padding(16.dp).focusProperties { canFocus = mayFocus },
+            interactionSource = fieldTouch,
             placeholder = { Text(if (aiMode) "Describe what you want to watch" else "Movies, shows, anime") },
             leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-            // Harbor's AI button: a sparkle pill that switches the field to AI search.
-            trailingIcon = {
-                Text(
-                    "✦ AI",
-                    color = if (aiMode) HarborColors.Canvas else HarborColors.InkMuted,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(end = 8.dp).clip(RoundedCornerShape(50))
-                        .background(if (aiMode) HarborColors.Accent else HarborColors.Elevated)
-                        .clickable { aiMode = !aiMode; aiResults = null; aiError = null }.padding(horizontal = 12.dp, vertical = 6.dp),
-                )
-            },
             singleLine = true,
             shape = RoundedCornerShape(16.dp),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { keyboard?.hide(); SearchBridge.remember(searchContext, query); if (aiMode && query.trim().length >= 3) aiAsk++ }),
+            keyboardActions = KeyboardActions(onSearch = { keyboard?.hide(); focusManager.clearFocus(); SearchBridge.remember(searchContext, query); if (aiMode && query.trim().length >= 3) aiAsk++ }),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = HarborColors.Accent,
                 unfocusedBorderColor = HarborColors.Elevated,

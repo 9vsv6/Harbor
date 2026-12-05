@@ -101,7 +101,6 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.size.Precision
 import kotlinx.coroutines.delay
-import java.util.concurrent.ConcurrentHashMap
 
 // Harbor PC's Big Picture (src/views/big-picture: bp-home, bp-spotlight, bp-rail, bp-row, bp-tile,
 // bp-cw-row, bp-service-row, bp-hint-bar, bp-ambient-layers), drawn for a 960 x 540 dp television
@@ -162,7 +161,13 @@ internal val LocalUnit = staticCompositionLocalOf { 1f }
 
 /** Whole details for the spotlight, fetched once per title (TMDB in your languages, else the addon's meta). */
 internal object TvEnrich {
-    private val cache = ConcurrentHashMap<String, Meta>()
+    // Spotlight metadata survives navigation, but stays bounded on a small heap.
+    private val cache = java.util.Collections.synchronizedMap(
+        object : LinkedHashMap<String, Meta>(32, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Meta>?): Boolean =
+                size > if (Perf.tier == app.harbor.android.perf.DeviceTier.LOW) 32 else 128
+        }
+    )
 
     /** Per language: after a language change the spotlight fetches the new text. */
     private fun key(id: String) = "$id|${Tmdb.languageKey}"
@@ -335,12 +340,20 @@ private fun TvHomeSpotlight(
     metaAddons: suspend () -> List<app.harbor.android.data.Addon>,
     railTop: Dp,
 ) {
-    val current = subject.value
-    if (current == null && seed != null) {
+    val requested = subject.value ?: seed
+    val requestedService = band.value
+    val low = Perf.tier == app.harbor.android.perf.DeviceTier.LOW
+    var settled by remember { mutableStateOf(requested to requestedService) }
+    LaunchedEffect(requested, requestedService) {
+        // Let the ring move immediately; settle all spotlight content together.
+        if (low) delay(200)
+        settled = requested to requestedService
+    }
+    val (current, service) = if (low) settled else requested to requestedService
+    if (subject.value == null && seed != null) {
         SideEffect { if (subject.value == null) subject.value = seed }
     }
-    val enriched = rememberEnriched(current ?: seed, tmdbKey, metaAddons)
-    val service = band.value
+    val enriched = rememberEnriched(current, tmdbKey, metaAddons)
     // The top bar's fade (TvShell draws it on other pages) is painted inside the backdrop's layer.
     val topBar = HarborDisplay.settings.tvNavSide != "left"
     val barFade = if (topBar) TvInsets.BarHeight + 24.dp else null
@@ -368,7 +381,7 @@ private fun rememberEnriched(meta: Meta?, tmdbKey: String?, metaAddons: suspend 
         val cached = TvEnrich.cached(meta.id)
         out = cached ?: meta
         if (cached != null) return@LaunchedEffect
-        delay(180) // A held key passes over cards without fetching each one.
+        if (Perf.motion) delay(180) // LOW already settled the subject above.
         out = TvEnrich.load(meta, tmdbKey, metaAddons)
     }
     return out
@@ -404,7 +417,7 @@ internal fun TvAmbient(meta: Meta?, barFade: Dp? = null) {
         // The art fading in from its left edge (ENVELOPE), scrim-side, the page fade at the bottom, the
         // top fade, the void behind the copy and the top bar's fade.
         Box(
-            Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithCache {
+            Modifier.fillMaxSize().then(LowTierLayer).drawWithCache {
                 val artLeft = size.width * 0.24f
                 val envelope = Brush.horizontalGradient(
                     0f to HarborColors.Canvas, 0.17f to HarborColors.Canvas.copy(alpha = 0.5f), 0.38f to Color.Transparent,
@@ -530,7 +543,13 @@ private fun TvRailRow(
     fun lastFocusedIndex() = posterFocusIndex(posterKeys, focusedPosterKey, focusedIndex)
     val cardFocus = remember { mutableMapOf<Int, FocusRequester>() }
     fun cardRequester(i: Int) = if (i == 0 && firstFocus != null) firstFocus else cardFocus.getOrPut(i) { FocusRequester() }
+    val rowState = rememberLazyListState()
     if (takeFocus) LaunchedEffect(Unit) {
+        val restoreIndex = lastFocusedIndex().coerceIn(0, (count - 1).coerceAtLeast(0))
+        // A requester cannot focus a card outside the lazy window.
+        if (rowState.layoutInfo.visibleItemsInfo.none { it.index == restoreIndex }) {
+            rowState.scrollToItem(restoreIndex)
+        }
         // The row may still be coming back into the rail: try for a few frames.
         repeat(20) {
             // The row can be shorter now (a finished title left Continue watching): the nearest card.
@@ -543,7 +562,6 @@ private fun TvRailRow(
     Column {
         RowHeader(row, active, seeAll, armed) { armed = it }
         val gutterPx = with(LocalDensity.current) { TvInsets.Gutter.toPx() }
-    val rowState = androidx.compose.foundation.lazy.rememberLazyListState()
     // Jump back in reorders as you watch: the newest goes first, so the row starts over at it
     // instead of opening part-way along where it was left.
     val firstCw = row.cw.firstOrNull()?.meta?.id
@@ -631,7 +649,10 @@ private const val FOCUSED_TILE_SCALE = 1.03f
 
 @Composable
 internal fun Modifier.bpFocus(focused: Boolean, radius: Dp): Modifier {
-    val scale by animateFloatAsState(if (focused) FOCUSED_TILE_SCALE else 1f, tween(if (Perf.motion) 190 else 0), label = "lift")
+    val targetScale = if (focused) FOCUSED_TILE_SCALE else 1f
+    val scale = if (Perf.motion) {
+        animateFloatAsState(targetScale, tween(190), label = "lift").value
+    } else targetScale
     val density = LocalDensity.current
     val r = with(density) { radius.toPx() }
     val gap = with(density) { 2.dp.toPx() }
@@ -738,7 +759,8 @@ private fun CwTile(item: CwItem, focus: FocusRequester?, onFocused: () -> Unit, 
         item.caughtUp -> "Caught up"
         item.upNext -> item.airsAt?.let { app.harbor.android.ui.countdown(it) } ?: "Up next"
         item.source != null -> "Paused on ${item.source}"
-        item.durationMs > 0 -> leftLabel(item.durationMs - item.positionMs)
+        // A duration over 12 hours is bad library data (a "73h left" episode); show no estimate then.
+        item.durationMs in 1..43_200_000 -> leftLabel(item.durationMs - item.positionMs)
         else -> null
     }
     // The card's art: the title's backdrop once the details know it.
@@ -929,11 +951,19 @@ private fun ServiceSpotlight(service: TvService, modifier: Modifier) {
     }
 }
 
+/**
+ * An offscreen layer for the page's gradients, except on a weak TV: no blend modes here, so it only
+ * cost a full-screen 1080p buffer (about 8 MB) there.
+ */
+private val LowTierLayer: Modifier
+    get() = if (app.harbor.android.perf.Perf.tier == app.harbor.android.perf.DeviceTier.LOW) Modifier
+    else Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+
 /** The page behind the streaming band: the service's colour washing in from the right, over the void. */
 @Composable
 private fun ServiceAmbient(service: TvService, barFade: Dp?) {
     Box(
-        Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.background(Void).drawWithCache {
+        Modifier.fillMaxSize().then(LowTierLayer).background(Void).drawWithCache {
             val wash = Brush.radialGradient(
                 0f to service.tint.copy(alpha = 0.32f), 0.26f to service.tint.copy(alpha = 0.18f), 0.46f to service.tint.copy(alpha = 0.06f), 0.62f to Color.Transparent,
                 center = Offset(size.width * 0.82f, size.height * 0.3f), radius = size.width * 0.7f,

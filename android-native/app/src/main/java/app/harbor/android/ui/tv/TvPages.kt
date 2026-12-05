@@ -158,6 +158,10 @@ private enum class SearchKind(val label: String) { All("All"), Movies("Movies"),
  * Big Picture's Search: the field, Harbor's own keyboard for the remote (no phone keyboard over the
  * TV), recent searches and suggestions while it's empty, then a top match and the results by kind.
  */
+private val tvSuggestions = app.harbor.android.data.SharedRequests<List<Any?>, List<Meta>>(
+    max = 4, ttlMs = 15 * 60_000L,
+)
+
 /** The last TV search and its results, for coming back to it from a title. */
 private object TvSearchMemory {
     var key: String? = null
@@ -181,15 +185,19 @@ fun TvSearch(repository: Repository, onOpen: (Meta) -> Unit) = withUnit {
     var searchFailed by remember { mutableStateOf(false) }
     var hints by remember { mutableStateOf<List<String>>(emptyList()) }
     var recent by remember { mutableStateOf(RecentSearches.read(context)) }
-    var suggested by remember { mutableStateOf<List<Meta>>(emptyList()) }
+    val suggestionAddons by repository.addons.collectAsState()
+    val suggestionBuiltins by repository.builtins.collectAsState()
+    val sources = remember(suggestionAddons, suggestionBuiltins) { repository.metaAddons() }
+    val suggestionKey = listOf(repository, repository.activeProfile.value?.id, sources, app.harbor.android.data.Tmdb.languageKey)
+    var suggested by remember(suggestionKey) { mutableStateOf(tvSuggestions.cached(suggestionKey).orEmpty()) }
     val field = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(suggestionKey) {
         // Suggestions: what's popular now, from the first catalog that needs nothing typed.
-        suggested = runCatching {
-            val addons = repository.metaAddons()
-            addons.firstNotNullOfOrNull { a -> a.manifest.catalogs.firstOrNull { !it.requiresExtra && it.type == "movie" }?.let { a to it } }
-                ?.let { (a, c) -> app.harbor.android.data.AddonClient.catalog(a, c) }.orEmpty()
-        }.getOrDefault(emptyList()).take(12)
+        suggested = tvSuggestions.get(suggestionKey) {
+            sources.firstNotNullOfOrNull { a -> a.manifest.catalogs.firstOrNull { !it.requiresExtra && it.type == "movie" }?.let { a to it } }
+                ?.let { (a, c) -> app.harbor.android.data.AddonClient.catalog(a, c) }
+                ?.take(12)?.takeIf { it.isNotEmpty() }
+        }.orEmpty()
     }
     LaunchedEffect(submitted, runs) {
         val q = submitted.trim()
@@ -455,6 +463,23 @@ private enum class LibSort(val label: String) { Recent("Recent"), Az("A-Z"), Yea
 /** A service tab's lists ("Watchlist", "Watched"), or why they couldn't load. */
 private class RemoteSections(val sections: List<Pair<String, List<Meta>>>, val error: String? = null)
 
+// Retain only successful service tabs; Refresh and expiry leave failures retryable.
+private object RemoteTabCache {
+    private val entries = LinkedHashMap<List<Any?>, Pair<Long, RemoteSections>>(4, 0.75f, true)
+    @Synchronized fun get(key: List<Any?>): RemoteSections? {
+        val entry = entries[key] ?: return null
+        if (android.os.SystemClock.elapsedRealtime() - entry.first < 5 * 60_000L) return entry.second
+        entries.remove(key)
+        return null
+    }
+    @Synchronized fun put(key: List<Any?>, value: RemoteSections) {
+        if (value.error != null) return
+        entries[key] = android.os.SystemClock.elapsedRealtime() to value
+        while (entries.size > 2) entries.remove(entries.keys.first())
+    }
+    @Synchronized fun remove(key: List<Any?>) { entries.remove(key) }
+}
+
 /** The phone Library's calls for each service tab (LibraryScreen.kt), read-only on a TV. */
 private suspend fun loadRemoteTab(
     repository: Repository, tab: LibTab, trackers: app.harbor.android.data.TrackerSettings, settings: app.harbor.android.data.AppSettings,
@@ -513,7 +538,6 @@ fun TvLibrary(repository: Repository, onOpen: (Meta) -> Unit) = withUnit {
     val tabs = LibTab.entries.filter { !it.remote || it.id in available }
     if (tab !in tabs) tab = LibTab.Saved
     var reload by remember { mutableStateOf(0) }
-    var remote by remember { mutableStateOf<RemoteSections?>(null) }
     // Who is signed in to the open tab's service: a new sign-in loads it again, a refreshed token doesn't.
     val remoteKey: Any? = when (tab) {
         LibTab.Trakt -> trackers.trakt?.let { it.user to (it.accessToken != null) }
@@ -524,12 +548,15 @@ fun TvLibrary(repository: Repository, onOpen: (Meta) -> Unit) = withUnit {
         LibTab.PublicMetaDb -> pmdb to pmdbListId
         else -> null
     }
-    LaunchedEffect(tab, remoteKey, reload) {
-        remote = null
-        if (!tab.remote) return@LaunchedEffect
+    val remoteCacheKey = listOf(repository, repository.activeProfile.value?.id, tab, remoteKey, trackers, settings)
+    var remote by remember(remoteCacheKey) { mutableStateOf(RemoteTabCache.get(remoteCacheKey)) }
+    LaunchedEffect(remoteCacheKey, reload) {
+        remote = RemoteTabCache.get(remoteCacheKey)
+        if (!tab.remote || remote != null) return@LaunchedEffect
         remote = try { RemoteSections(loadRemoteTab(repository, tab, trackers, settings, pmdb, pmdbListId)) }
         catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (e: Exception) { RemoteSections(emptyList(), e.message ?: e.javaClass.simpleName) }
+        remote?.let { RemoteTabCache.put(remoteCacheKey, it) }
     }
     var showTabs by rememberSaveable { mutableStateOf(false) }
     var sort by rememberSaveable { mutableStateOf(LibSort.Recent) }
@@ -551,16 +578,16 @@ fun TvLibrary(repository: Repository, onOpen: (Meta) -> Unit) = withUnit {
             else -> emptyList()
         }
     }
-    val sorted = when (sort) {
+    val sorted = remember(entries, sort) { when (sort) {
         LibSort.Recent -> entries.sortedByDescending { it.second }
         LibSort.Az -> entries.sortedBy { it.first.name.lowercase() }
         LibSort.Year -> entries.sortedByDescending { it.first.year ?: "" }
-    }
+    } }
     // Groups as Big Picture's: TODAY, then each year (by when you added it, or the title's year for A-Z and Year).
     // A service tab: its own lists in its order, each sorted as chosen.
     val today = java.time.LocalDate.now()
     val loaded = remote
-    val groups: List<Pair<String, List<Meta>>> = if (tab.remote) loaded?.sections.orEmpty().map { (title, metas) ->
+    val groups: List<Pair<String, List<Meta>>> = remember(tab, loaded, sorted, sort, today) { if (tab.remote) loaded?.sections.orEmpty().map { (title, metas) ->
         title.uppercase() to metas.distinctBy { it.id }.let { list ->
             when (sort) {
                 LibSort.Recent -> list
@@ -573,7 +600,8 @@ fun TvLibrary(repository: Repository, onOpen: (Meta) -> Unit) = withUnit {
             val day = java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
             if (day == today) "TODAY" else day.year.toString()
         } else if (sort == LibSort.Year) meta.year ?: "UNDATED" else if (sort == LibSort.Az) meta.name.firstOrNull()?.uppercaseChar()?.toString() ?: "#" else "EARLIER"
-    }.map { (label, list) -> label to list.map { it.first } }
+    }.map { (label, list) -> label to list.map { it.first } } }
+    val chunks = remember(groups) { groups.map { it.second.chunked(8) } }
     val count = groups.sumOf { it.second.size }
     Column(Modifier.fillMaxSize().padding(top = u(6f))) {
         Row(horizontalArrangement = Arrangement.spacedBy(u(5f)), verticalAlignment = Alignment.CenterVertically) {
@@ -595,7 +623,7 @@ fun TvLibrary(repository: Repository, onOpen: (Meta) -> Unit) = withUnit {
         }
         Row(Modifier.padding(top = u(6f), bottom = u(8f)), horizontalArrangement = Arrangement.spacedBy(u(5f))) {
             TvPill("All · ${sort.label}", true, icon = Icons.Rounded.Sort) { sort = LibSort.entries[(sort.ordinal + 1) % LibSort.entries.size] }
-            TvPill("Refresh", false, icon = Icons.Rounded.Refresh) { reload++; scope.launch { repository.refresh() } }
+            TvPill("Refresh", false, icon = Icons.Rounded.Refresh) { RemoteTabCache.remove(remoteCacheKey); reload++; scope.launch { repository.refresh() } }
         }
         if (groups.isEmpty()) Text(
             when {
@@ -609,13 +637,13 @@ fun TvLibrary(repository: Repository, onOpen: (Meta) -> Unit) = withUnit {
         )
         LazyColumn(contentPadding = PaddingValues(bottom = u(50f)), verticalArrangement = Arrangement.spacedBy(u(8f))) {
             groups.forEachIndexed { g, (label, list) ->
-                item(key = "h-$g-$label") {
+                item(key = "h-$g-$label", contentType = "library-heading") {
                     Row(horizontalArrangement = Arrangement.spacedBy(u(4f)), verticalAlignment = Alignment.CenterVertically) {
                         Text(label, color = HarborColors.InkSubtle, fontSize = s(6.5f), fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
                         Text("${list.size}", color = HarborColors.InkSubtle.copy(alpha = 0.6f), fontSize = s(6.5f), fontWeight = FontWeight.Bold)
                     }
                 }
-                itemsIndexed(list.chunked(8), key = { i, _ -> "r-$g-$label-$i" }) { _, row ->
+                itemsIndexed(chunks[g], key = { i, _ -> "r-$g-$label-$i" }, contentType = { _, _ -> "library-row" }) { _, row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(u(10f)), modifier = Modifier.padding(vertical = u(3f))) {
                         // Back from a title, its poster takes the ring again (as on Home).
                         CompositionLocalProvider(LocalHomeFocusRestore provides true) {

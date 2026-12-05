@@ -77,7 +77,7 @@ internal fun ImportRatingsSettings(repository: Repository) {
 private enum class RatingImportStep { Input, Read, Match, Preview, Write, Done, Cancelled, Error }
 
 @Composable
-private fun RatingsImportDialog(repository: Repository, userId: String?, close: () -> Unit) {
+internal fun RatingsImportDialog(repository: Repository, userId: String?, close: () -> Unit) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val trackers by repository.trackers.collectAsState()

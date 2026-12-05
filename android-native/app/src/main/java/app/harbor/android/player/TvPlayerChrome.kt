@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -100,13 +102,10 @@ internal fun TvPlayerControls(state: PlayerState, actions: PlayerActions, onTouc
                 Identity(state)
                 Scrub(state, actions, playFocus)
                 Times(state)
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(u(8f))) {
-                    Pill(Icons.Rounded.PlayArrow, "Queue") { state.queueOpen = true }
-                    if (state.isSeries) Pill(Icons.Rounded.PlayArrow, "Episodes") { state.panel = Panel.Episodes }
-                    if (state.audioTracks.size > 1) Pill(Icons.Outlined.Translate, "Cycle audio tracks", onClick = actions::cycleAudio)
-                    Pill(Icons.Outlined.ClosedCaption, "Smaller subtitles") { actions.stepSubtitleSize(-1) }
-                    Pill(Icons.Outlined.ClosedCaption, "Larger subtitles") { actions.stepSubtitleSize(1) }
-                    Pill(Icons.Rounded.PlayArrow, "Speed") { state.panel = Panel.Speed }
+                // Only Episodes up here: subtitle size lives in Subtitles › Look, audio tracks in Audio;
+                // no speed or queue on TV.
+                if (state.isSeries) Row(horizontalArrangement = Arrangement.spacedBy(u(8f))) {
+                    Pill(Icons.Rounded.PlayArrow, "Episodes") { state.panel = Panel.Episodes }
                 }
                 Row(
                     Modifier.padding(top = u(6f)).fillMaxWidth(),
@@ -235,10 +234,12 @@ private fun RoundButton(
             .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
             .clip(CircleShape).background(fill)
             .then(if (!focused) Modifier.border(1.dp, HarborColors.Ink.copy(alpha = 0.22f), CircleShape) else Modifier)
-            .combinedClickable(interactionSource = source, indication = null, onClick = onClick, onLongClick = onLongClick),
+            .combinedClickable(interactionSource = source, indication = null, onClick = onClick, onLongClick = onLongClick)
+            // TalkBack names the button ("Forward 10 seconds"), not an empty view.
+            .semantics(mergeDescendants = true) { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, label, tint = if (focused) HarborColors.Canvas else HarborColors.Ink, modifier = Modifier.size(size * 0.48f))
+        Icon(icon, null, tint = if (focused) HarborColors.Canvas else HarborColors.Ink, modifier = Modifier.size(size * 0.48f))
     }
 }
 
@@ -246,9 +247,9 @@ private fun RoundButton(
 private fun Pill(icon: ImageVector, label: String, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
-    // One width in every language, so a longer word never moves the buttons.
+    // At least one width in every language, but the whole label always shows ("Cycle audio tracks").
     Row(
-        Modifier.width(u(94f)).height(u(32f)).clip(RoundedCornerShape(50)).background(if (focused) HarborColors.Ink else Color.Transparent)
+        Modifier.widthIn(min = u(94f)).height(u(32f)).clip(RoundedCornerShape(50)).background(if (focused) HarborColors.Ink else Color.Transparent)
             .then(if (!focused) Modifier.border(1.dp, HarborColors.Ink.copy(alpha = 0.22f), RoundedCornerShape(50)) else Modifier)
             .clickable(interactionSource = source, indication = null, onClick = onClick)
             .padding(horizontal = u(8f)),

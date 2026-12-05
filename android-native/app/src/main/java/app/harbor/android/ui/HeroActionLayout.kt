@@ -23,10 +23,12 @@ internal fun HeroActionLayout(
     circles: @Composable () -> Unit,
     overflow: @Composable () -> Unit,
     share: @Composable () -> Unit,
+    /** Wide screens: See reviews and Rate, after the buttons on their line when there's room, else under them. */
+    extra: @Composable () -> Unit = {},
 ) {
     Layout(modifier = Modifier.fillMaxWidth(), content = {
         Box { play() }; Box { library() }; Box { trackers() }; Box { rate() }
-        Box { circles() }; Box { overflow() }; Box { share() }
+        Box { circles() }; Box { overflow() }; Box { share() }; Box { extra() }
     }) { measurables, constraints ->
         val gap = 12.dp.roundToPx()
         val children = measurables.mapIndexed { index, measurable ->
@@ -42,7 +44,7 @@ internal fun HeroActionLayout(
         // One line of buttons: Send to a friend goes into ⋯ rather than wrapping onto a line of its own.
         val shareHidden = 6 in chosen && width(chosen) > constraints.maxWidth
         onShareHidden(shareHidden)
-        val slots = if (shareHidden) chosen - 6 else chosen
+        val slots = (if (shareHidden) chosen - 6 else chosen) + visible(listOf(7))
         var x = 0
         var y = 0
         var rowHeight = 0

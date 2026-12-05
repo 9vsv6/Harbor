@@ -10,3 +10,13 @@ import androidx.compose.ui.platform.LocalConfiguration
 @Composable
 fun tabletLayout(): Boolean =
     app.harbor.android.perf.Perf.isTv || LocalConfiguration.current.smallestScreenWidthDp >= 600
+
+/**
+ * A phone held sideways (Nuvio's landscape phone): the tab pill moves into the top bar and the hero is
+ * shorter, so the rows show under it. Tablets and TV are never this.
+ */
+@Composable
+fun phoneSideways(): Boolean {
+    val config = LocalConfiguration.current
+    return !tabletLayout() && config.screenWidthDp > config.screenHeightDp
+}

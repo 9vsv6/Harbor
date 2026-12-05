@@ -11,14 +11,14 @@ object Omdb {
     private val cache = mutableMapOf<String, List<Score>>()
 
     suspend fun verify(key: String) {
-        val body = Net.json.parseToJsonElement(Net.get("https://www.omdbapi.com/?i=tt0111161&apikey=${android.net.Uri.encode(key)}")).jsonObject
+        val body = Net.parseObject(Net.get("https://www.omdbapi.com/?i=tt0111161&apikey=${android.net.Uri.encode(key)}"))
         require(body.string("Response") == "True") { body.string("Error") ?: "OMDb didn't accept the key" }
     }
 
     /** IMDb scores for each episode of a season, by episode number. */
     suspend fun seasonRatings(key: String, imdbId: String, season: Int): Map<Int, String> {
         val body = runCatching {
-            Net.json.parseToJsonElement(Net.get("https://www.omdbapi.com/?i=$imdbId&Season=$season&apikey=${android.net.Uri.encode(key)}")).jsonObject
+            Net.parseObject(Net.get("https://www.omdbapi.com/?i=$imdbId&Season=$season&apikey=${android.net.Uri.encode(key)}"))
         }.getOrNull() ?: return emptyMap()
         return (body["Episodes"] as? JsonArray).orEmpty().mapNotNull { e ->
             val o = e.jsonObject
@@ -31,7 +31,7 @@ object Omdb {
     suspend fun scores(key: String, imdbId: String): List<Score> {
         cache[imdbId]?.let { return it }
         val body = runCatching {
-            Net.json.parseToJsonElement(Net.get("https://www.omdbapi.com/?i=$imdbId&apikey=${android.net.Uri.encode(key)}")).jsonObject
+            Net.parseObject(Net.get("https://www.omdbapi.com/?i=$imdbId&apikey=${android.net.Uri.encode(key)}"))
         }.getOrNull() ?: return emptyList()
         val ratings = (body["Ratings"] as? JsonArray).orEmpty().mapNotNull { r ->
             val o = r.jsonObject

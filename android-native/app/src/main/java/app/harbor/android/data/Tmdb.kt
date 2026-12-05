@@ -406,6 +406,12 @@ object Tmdb {
     }
 
     private val posterIds = java.util.concurrent.ConcurrentHashMap<String, String>()
+    /** Titles TMDB had no other id for, so a revisit doesn't wait on the same lookup again. */
+    private val posterIdMisses = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /** posterAltId's answer when it is already known, without asking TMDB. */
+    internal fun cachedPosterAltId(meta: Meta): String? = posterIds["${meta.type}:${meta.id}"]
+    internal fun posterAltIdKnown(meta: Meta): Boolean = "${meta.type}:${meta.id}".let { posterIds.containsKey(it) || it in posterIdMisses }
 
     internal fun cachedImportImdb(id: String, type: String): String? = posterIds["$type:$id"]
 
@@ -413,6 +419,7 @@ object Tmdb {
     suspend fun posterAltId(key: String, meta: Meta): String? {
         val cacheKey = "${meta.type}:${meta.id}"
         posterIds[cacheKey]?.let { return it }
+        if (cacheKey in posterIdMisses) return null
         val alt = if (meta.id.startsWith("tt")) {
             val id = cachedDetails(meta.id, meta.type)?.tmdbId ?: run {
                 val found = get(key, "/find/${meta.id.substringBefore(':')}", mapOf("external_source" to "imdb_id"))
@@ -421,7 +428,7 @@ object Tmdb {
             }
             id?.let { "tmdb:${if (meta.type == "movie") "movie" else "tv"}:$it" }
         } else imdbId(key, meta)
-        if (alt != null) posterIds[cacheKey] = alt
+        if (alt != null) posterIds[cacheKey] = alt else posterIdMisses += cacheKey
         return alt
     }
 
@@ -520,10 +527,17 @@ object Tmdb {
     }
 
     private val localRequests = SharedRequests<String, Pair<String?, String?>>(max = 256, ttlMs = 30 * 60_000L, cancelWhenUnused = true)
-    private val localGate = kotlinx.coroutines.sync.Semaphore(6)
+    private val localGate by lazy {
+        kotlinx.coroutines.sync.Semaphore(
+            if (app.harbor.android.perf.Perf.tier == app.harbor.android.perf.DeviceTier.LOW) 2 else 6
+        )
+    }
 
-    /** A title's name and poster in your languages, if already looked up this run. */
-    fun cachedLocal(imdb: String, type: String): Pair<String?, String?>? = localRequests.cached(localKey(imdb, type, titleLang, posterLang))
+    /** A title's name and poster in your languages, if already looked up this run or a recent one. */
+    fun cachedLocal(imdb: String, type: String): Pair<String?, String?>? {
+        val key = localKey(imdb, type, titleLang, posterLang)
+        return localRequests.cached(key) ?: CardLocalStore.get(key)
+    }
 
     /** Per language: after you change the title or poster language, cards ask again. */
     private fun localKey(imdb: String, type: String, title: String?, poster: String) = "$type:$imdb|$title|$poster"
@@ -540,15 +554,22 @@ object Tmdb {
         // Title language "Original title": the name it was first released under.
         val tl = if (title == null) "en-US" else title.takeIf { base(it) != "en" }
         val pl = poster.takeIf { base(it) != "en" }
+        CardLocalStore.get(cacheKey)?.let { return it }
         return localRequests.get(cacheKey) {
             if (tl == null && pl == null) return@get null to null
             posterEnrichmentSlots.withPermit {
-                suspend fun find(lang: String): JsonObject? = runCatching { findTitle(key, imdb, type, lang) }.getOrNull()
+                // Kept on disk (as PC keeps its TMDB lookups) only when TMDB answered, so a dropped
+                // connection is asked again next time instead of hiding the poster for days.
+                var answered = false
+                suspend fun find(lang: String): JsonObject? = runCatching { findTitle(key, imdb, type, lang) }
+                    .onSuccess { answered = true }.getOrNull()
                 val forTitle = tl?.let { find(it) }
                 val forPoster = if (pl != null && tl != null && base(pl) == base(tl)) forTitle else pl?.let { find(it) }
                 val posterId = forPoster?.get("id")?.jsonPrimitive?.intOrNull
-                (forTitle?.let { if (title == null) it.string("original_title") ?: it.string("original_name") else it.string("title") ?: it.string("name") }?.takeIf { it.isNotBlank() }) to
+                val result = (forTitle?.let { if (title == null) it.string("original_title") ?: it.string("original_name") else it.string("title") ?: it.string("name") }?.takeIf { it.isNotBlank() }) to
                     posterId?.let { posterIn(key, if (type == "movie") "movie" else "tv", it, base(poster)) }
+                if (answered) CardLocalStore.put(cacheKey, result)
+                result
             }
         } ?: (null to null)
     }
@@ -597,6 +618,16 @@ object Tmdb {
                 val data = get(key, "/$kind/$id", mapOf("append_to_response" to "translations"), requestLanguage)
                 titleIn(data, title, requestLanguage)
             }
+        }
+    }
+
+    private val cardVotes = SharedRequests<String, String>(max = 512, ttlMs = 6 * 60 * 60_000L, cancelWhenUnused = true)
+
+    /** TMDB's vote average for a card's TMDB badge ("7.8"), from the light /find lookup (PC useTmdbVote). */
+    suspend fun cardVote(key: String, imdb: String, type: String): String? = cardVotes.get("$type:$imdb") {
+        cardScoreSlots.withPermit {
+            findTitle(key, imdb, type, "en-US")?.get("vote_average")?.jsonPrimitive?.doubleOrNull
+                ?.takeIf { it > 0 }?.let { String.format(java.util.Locale.US, "%.1f", it) }
         }
     }
 

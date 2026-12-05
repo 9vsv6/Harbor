@@ -48,7 +48,11 @@ import kotlinx.coroutines.delay
  */
 @Composable
 fun BoxScope.HeroTrailer(meta: Meta, enabled: Boolean, startDelayMs: Long = 2_500, showMute: Boolean = true, youtubeId: String? = null, loop: Boolean = true, underStatusBar: Boolean = false, crop: Boolean = true, onError: (String) -> Unit = {}, onPlaying: (Boolean) -> Unit = {}) {
-    if (!enabled) return
+    // Only while this page is in front: a trailer lookup that finished after the film's player opened
+    // built a second player (and hardware decoder) behind the film, which a TV box can't spare.
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val phase by lifecycleOwner.lifecycle.currentStateFlow.collectAsState()
+    if (!enabled || !phase.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return
     val context = LocalContext.current
     val repository = (context.applicationContext as HarborApp).repository
     val tmdbKey by repository.tmdbKey.collectAsState()
@@ -101,7 +105,19 @@ fun BoxScope.HeroTrailer(meta: Meta, enabled: Boolean, startDelayMs: Long = 2_50
             override fun onVideoSizeChanged(size: VideoSize) { videoSize = size }
         }
         player.addListener(listener)
-        onDispose { player.removeListener(listener); player.release(); onPlaying(false) }
+        // Leaving the app or opening the film's player (this activity pauses first) stops the trailer
+        // there and then, which frees its hardware decoder before the film asks for one. TV boxes have
+        // one or two: a trailer still holding one as a 4K film starts could take the whole TV down.
+        val lifecycle = lifecycleOwner.lifecycle
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> { player.stop(); playing = false; onPlaying(false) }
+                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> if (player.playbackState == Player.STATE_IDLE) player.prepare()
+                else -> {}
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer); player.removeListener(listener); player.release(); onPlaying(false) }
     }
     LaunchedEffect(muted) { player.volume = if (muted) 0f else 1f }
     val alpha by animateFloatAsState(if (playing) 1f else 0f, tween(900), label = "trailer")

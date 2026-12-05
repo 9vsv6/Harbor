@@ -40,10 +40,24 @@ object PluginBrowse {
         val poster: String?,
         val posterHeaders: Map<String, String>,
         val series: Boolean,
+        /** What the provider says of the file ("HD", "Cam", "BlueRay"), for the poster's badge. */
+        val quality: String? = null,
+        /** Dub / Sub, when the provider says (PC's poster languages). */
+        val language: String? = null,
     )
 
     /** One row of a plugin's home page ("WitAnime · Anime"). */
-    data class Row(val pluginId: String, val pluginName: String, val pluginIcon: String?, val apiName: String, val title: String, val items: List<Item>)
+    data class Row(
+        val pluginId: String, val pluginName: String, val pluginIcon: String?, val apiName: String, val title: String, val items: List<Item>,
+        /** The home-page section it came from, so View all can read its next pages. */
+        val pageName: String = title, val pageData: String = "", val horizontal: Boolean = false,
+    ) {
+        /** Stable across loads: what Arrange remembers a row by. */
+        val key: String get() = "$apiName|$title"
+    }
+
+    /** One plugin's answers to a search, provider by provider (extension/search.ts). */
+    data class SearchGroup(val pluginId: String, val pluginName: String, val pluginIcon: String?, val providers: List<Pair<String, List<Item>>>)
 
     data class Episode(val season: Int?, val episode: Int?, val name: String?, val poster: String?, val description: String?, val data: String)
 
@@ -64,11 +78,6 @@ object PluginBrowse {
 
     fun item(key: String): Item? = items[key]
 
-    private val _rows = MutableStateFlow<List<Row>>(emptyList())
-    val rows: StateFlow<List<Row>> = _rows.asStateFlow()
-    private val _loading = MutableStateFlow(false)
-    val loading: StateFlow<Boolean> = _loading.asStateFlow()
-    private var loadedFor: Set<String> = emptySet()
 
     private val seriesTypes = setOf(TvType.TvSeries, TvType.Anime, TvType.OVA, TvType.Cartoon, TvType.AsianDrama)
 
@@ -79,42 +88,115 @@ object PluginBrowse {
             key, plugin.id, api.name, url, runCatching { r.name }.getOrNull().orEmpty(),
             runCatching { r.posterUrl }.getOrNull(), runCatching { r.posterHeaders }.getOrNull().orEmpty(),
             runCatching { r.type }.getOrNull() in seriesTypes,
+            runCatching { r.quality?.name }.getOrNull()?.let(::qualityLabel),
+            runCatching {
+                (r as? com.lagradost.cloudstream3.AnimeSearchResponse)?.dubStatus?.map { if (it.name.startsWith("Dub")) "DUB" else "SUB" }?.distinct()?.sorted()?.joinToString(" · ")
+            }.getOrNull()?.ifBlank { null },
         ).also { items[key] = it }
     }
 
+    private fun qualityLabel(name: String): String? = when (name) {
+        "HD", "SD", "UHD", "FourK" -> if (name == "FourK") "4K" else name
+        "Cam", "CamRip", "HdCam", "Telesync", "Telecine", "WorkPrint" -> "CAM"
+        "BlueRay" -> "BluRay"
+        "WebRip" -> "WEBRip"
+        "DVD" -> "DVD"
+        "HQ" -> "HQ"
+        else -> null
+    }
+
+    private val _byPlugin = MutableStateFlow<Map<String, List<Row>>>(emptyMap())
+    /** Each plugin's home rows, once it has been opened on the Plugins page. */
+    val byPlugin: StateFlow<Map<String, List<Row>>> = _byPlugin.asStateFlow()
+    private val _loadingIds = MutableStateFlow<Set<String>>(emptySet())
+    val loadingIds: StateFlow<Set<String>> = _loadingIds.asStateFlow()
+    private val gate = Semaphore(6)
+
+    private fun enabled() = Plugins.state.value.installed.filter { it.enabled && it.format == FORMAT_ANDROID }
+
     /**
-     * Every enabled plugin's home rows, filled in as each answers (a few at a time, each row given
-     * 20 seconds). Kept until the set of enabled plugins changes or `force` asks again.
+     * One plugin's home rows, filled in as each answers (a few at a time, each row given 20 seconds).
+     * Only the plugin you pick is asked, and its rows are kept until `force` asks again.
      */
-    suspend fun load(context: Context, force: Boolean = false) = withContext(Dispatchers.IO) {
-        val plugins = Plugins.state.value.installed.filter { it.enabled && it.format == FORMAT_ANDROID }
-        val ids = plugins.map { it.id }.toSet()
-        if (!force && ids == loadedFor && _rows.value.isNotEmpty()) return@withContext
-        loadedFor = ids
-        _rows.value = emptyList()
-        _loading.value = true
-        val gate = Semaphore(6)
-        coroutineScope {
-            plugins.map { plugin ->
-                async {
-                    val apis = CloudstreamHost.load(context, plugin).getOrNull().orEmpty().filter { runCatching { it.hasMainPage }.getOrDefault(false) }
-                    apis.forEach { api ->
-                        runCatching { api.mainPage }.getOrNull().orEmpty().forEach { page ->
-                            gate.withPermit {
-                                val answer = withTimeoutOrNull(20_000) {
-                                    runCatching { api.getMainPage(1, MainPageRequest(page.name, page.data, page.horizontalImages)) }.getOrNull()
-                                }
-                                answer?.items.orEmpty().forEach { list ->
-                                    val shown = list.list.mapNotNull { itemOf(plugin, api, it) }.distinctBy { it.url }
-                                    if (shown.isNotEmpty()) _rows.update { it + Row(plugin.id, plugin.name, plugin.icon, api.name, list.name.ifBlank { page.name }, shown) }
+    suspend fun loadPlugin(context: Context, pluginId: String, force: Boolean = false) = withContext(Dispatchers.IO) {
+        val plugin = enabled().firstOrNull { it.id == pluginId } ?: return@withContext
+        if (!Plugins.prefs.enabled) return@withContext
+        if (!force && (pluginId in _byPlugin.value || pluginId in _loadingIds.value)) return@withContext
+        _loadingIds.update { it + pluginId }
+        _byPlugin.update { it + (pluginId to emptyList()) }
+        try {
+            val apis = CloudstreamHost.load(context, plugin).getOrNull().orEmpty().filter { runCatching { it.hasMainPage }.getOrDefault(false) }
+            coroutineScope {
+                apis.flatMap { api -> runCatching { api.mainPage }.getOrNull().orEmpty().map { api to it } }.map { (api, page) ->
+                    async {
+                        gate.withPermit {
+                            val answer = withTimeoutOrNull(20_000) {
+                                runCatching { api.getMainPage(1, MainPageRequest(page.name, page.data, page.horizontalImages)) }.getOrNull()
+                            }
+                            answer?.items.orEmpty().forEach { list ->
+                                val shown = list.list.mapNotNull { itemOf(plugin, api, it) }.distinctBy { it.url }
+                                if (shown.isNotEmpty()) {
+                                    val row = Row(plugin.id, plugin.name, plugin.icon, api.name, list.name.ifBlank { page.name }, shown, page.name, page.data, page.horizontalImages)
+                                    _byPlugin.update { m -> m + (pluginId to (m[pluginId].orEmpty().filterNot { it.key == row.key } + row)) }
                                 }
                             }
                         }
                     }
+                }.awaitAll()
+            }
+        } finally {
+            _loadingIds.update { it - pluginId }
+        }
+    }
+
+    /** A row's page `page` (1 is what the row shows), for View all. */
+    suspend fun page(context: Context, row: Row, page: Int): List<Item> = withContext(Dispatchers.IO) {
+        val plugin = enabled().firstOrNull { it.id == row.pluginId } ?: return@withContext emptyList()
+        val api = CloudstreamHost.load(context, plugin).getOrNull().orEmpty().firstOrNull { it.name == row.apiName } ?: return@withContext emptyList()
+        val answer = withTimeoutOrNull(20_000) {
+            runCatching { api.getMainPage(page, MainPageRequest(row.pageName, row.pageData, row.horizontal)) }.getOrNull()
+        } ?: return@withContext emptyList()
+        val lists = answer.items
+        (lists.firstOrNull { it.name.ifBlank { row.pageName } == row.title } ?: lists.firstOrNull())
+            ?.list.orEmpty().mapNotNull { itemOf(plugin, api, it) }
+    }
+
+    /**
+     * Every enabled plugin's answers for `query`, each plugin's drawn as it lands ([onPartial]) rather
+     * than all at the end: the slowest provider has twenty seconds and would hold the rest back.
+     */
+    suspend fun search(context: Context, query: String, onPartial: (List<SearchGroup>) -> Unit): List<SearchGroup> = withContext(Dispatchers.IO) {
+        val found = java.util.Collections.synchronizedList(mutableListOf<SearchGroup>())
+        val order = enabled().map { it.id }
+        fun snapshot() = synchronized(found) { found.sortedBy { order.indexOf(it.pluginId) } }
+        coroutineScope {
+            enabled().map { plugin ->
+                async {
+                    val apis = CloudstreamHost.load(context, plugin).getOrNull().orEmpty()
+                    val providers = apis.map { api ->
+                        async {
+                            gate.withPermit {
+                                val hits = withTimeoutOrNull(20_000) { runCatching { api.search(query) }.getOrNull() }.orEmpty()
+                                api.name to hits.mapNotNull { itemOf(plugin, api, it) }.distinctBy { it.url }
+                            }
+                        }
+                    }.awaitAll().filter { it.second.isNotEmpty() }
+                    if (providers.isNotEmpty()) {
+                        found.add(SearchGroup(plugin.id, plugin.name, plugin.icon, providers))
+                        onPartial(snapshot())
+                    }
                 }
             }.awaitAll()
         }
-        _loading.value = false
+        snapshot()
+    }
+
+    /** More search results from one provider, for a search's View all (page 1 is the first). */
+    suspend fun searchPage(context: Context, pluginId: String, apiName: String, query: String, page: Int): List<Item> = withContext(Dispatchers.IO) {
+        if (page > 1) return@withContext emptyList()
+        val plugin = enabled().firstOrNull { it.id == pluginId } ?: return@withContext emptyList()
+        val api = CloudstreamHost.load(context, plugin).getOrNull().orEmpty().firstOrNull { it.name == apiName } ?: return@withContext emptyList()
+        withTimeoutOrNull(20_000) { runCatching { api.search(query) }.getOrNull() }.orEmpty().mapNotNull { itemOf(plugin, api, it) }.distinctBy { it.url }
     }
 
     private fun apiFor(context: Context, item: Item): MainAPI? {

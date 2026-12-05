@@ -90,3 +90,9 @@ class SharedRequests<K : Any, V : Any>(
 
 /** Leave most of the shared HTTP dispatcher's capacity available to visible artwork. */
 internal val posterEnrichmentSlots = Semaphore(4)
+
+/**
+ * Card scores and award labels (IMDb, TMDB, Cinemeta, awards): their own queue, so a page of cards
+ * asking for three or four scores each never holds up the lookups a poster waits on.
+ */
+internal val cardScoreSlots = Semaphore(4)

@@ -525,6 +525,12 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         openingMeta: String,
     ) {
         state.currentUrl = openingUrl
+        // A weak TV warns before 4K, Dolby Vision or HDR: one froze a 1.5 GB box once (watchdog reboot).
+        // It still plays: any source you pick is yours to try.
+        currentStream?.let(app.harbor.android.data.StreamFit::tooHeavy)?.let { warning ->
+            state.hint = warning
+            state.hintIcon = 0
+        }
         val openingHeaders = if (currentOffline != null) emptyMap() else headers
         val filename = currentStream?.behaviorHints?.filename
         val sourceProbe = (engine as? ExoEngine)?.prepareSource(openingUrl, openingHeaders, filename)
@@ -535,7 +541,9 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         state.seekPreviewMs = null
         state.seekPreview = if (state.settings.seekPreviews) previews else null
         // Reading frames competes with playback on low-tier devices (most older TV boxes); Seekr's sprites are fine there.
-        previews.load(state.currentUrl, openingHeaders, allowLocal = state.settings.seekPreviews && app.harbor.android.perf.Perf.tier != app.harbor.android.perf.DeviceTier.LOW)
+        previews.load(state.currentUrl, openingHeaders, allowLocal = state.settings.seekPreviews && app.harbor.android.perf.Perf.tier != app.harbor.android.perf.DeviceTier.LOW &&
+            // Reading frames opens a second hardware decoder on the same stream; TV boxes have one or two.
+            !app.harbor.android.perf.Perf.isTv)
         onlineUrl = url.takeUnless { it.startsWith("file:") || it.startsWith("content:") } ?: onlineUrl.takeIf { sameVideo }
         offlineRecovery = false
         state.hasPlayed = false

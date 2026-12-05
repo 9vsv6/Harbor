@@ -125,6 +125,10 @@ private fun HeaderChip(label: String, icon: androidx.compose.ui.graphics.vector.
 
 // ---------------- Discover ----------------
 
+private val discoverRows = app.harbor.android.data.SharedRequests<List<Any?>, List<Meta>>(
+    max = 24, ttlMs = 15 * 60_000L,
+)
+
 /**
  * Harbor's Discover (views/discover.tsx): the day's shelves with Harbor's special rows woven in
  * after them, as its SPECIAL_ROWS order: genres, the NYT's TV 100, languages, collections,
@@ -141,12 +145,31 @@ fun DiscoverScreen(
     val tmdbKey by repository.tmdbKey.collectAsState()
     val addons by repository.addons.collectAsState()
     val open = LocalOpenPage.current
-    val shelves = remember(tmdbKey) { Discover.shelves(tmdbKey != null, 12) }
-    val loaded = remember(tmdbKey) { mutableStateMapOf<String, List<Meta>>() }
-    LaunchedEffect(tmdbKey, addons) {
+    val builtins by repository.builtins.collectAsState()
+    val metaAddons = remember(addons, builtins) { repository.metaAddons() }
+    val day = LocalDate.now()
+    val languages = Tmdb.languageKey
+    val shelves = remember(tmdbKey, day) { Discover.shelves(tmdbKey != null, 12) }
+    val sourceKey = listOf(repository, repository.activeProfile.value?.id, tmdbKey, metaAddons, languages, day)
+    fun rowKey(shelf: Shelf): List<Any?> = sourceKey + shelf
+    // Paint retained shelves immediately while new requests share the row budget.
+    val loaded = remember(sourceKey) {
+        mutableStateMapOf<String, List<Meta>>().apply {
+            shelves.forEach { shelf -> discoverRows.cached(rowKey(shelf))?.let { put(shelf.id, it) } }
+        }
+    }
+    LaunchedEffect(sourceKey) {
         if (addons.isEmpty()) return@LaunchedEffect
+        val slots = kotlinx.coroutines.sync.Semaphore(app.harbor.android.perf.Perf.rowConcurrency)
         coroutineScope {
-            shelves.map { shelf -> async { loaded[shelf.id] = Discover.load(shelf, tmdbKey, repository.metaAddons()) } }.awaitAll()
+            shelves.map { shelf -> async {
+                slots.acquire()
+                try {
+                    loaded[shelf.id] = discoverRows.get(rowKey(shelf)) {
+                        Discover.load(shelf, tmdbKey, metaAddons).takeIf { it.isNotEmpty() }
+                    }.orEmpty()
+                } finally { slots.release() }
+            } }.awaitAll()
         }
     }
     val nyt = remember { Curated.list("nyt-tv-100") }

@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -58,6 +61,11 @@ import app.harbor.android.data.Meta
 import app.harbor.android.data.Net
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.lazy.items
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.jsonObject
 
@@ -122,45 +130,86 @@ fun SearchOverlay(jumps: List<JumpTo>, onSearch: (String) -> Unit, onGenre: (Str
         onSearch(q.trim())
         onClose()
     }
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(Modifier.fillMaxSize().clickable(onClick = onClose).padding(horizontal = 48.dp, vertical = 40.dp), contentAlignment = Alignment.TopCenter) {
+    // A phone gets the same panel, nearly edge to edge and with smaller type; held sideways too.
+    val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600 || phoneSideways()
+    val big = if (narrow) 17.sp else 22.sp
+    val side = if (narrow) 18.dp else 28.dp
+    // Edge to edge, with the bars and the keyboard kept clear here: sideways on a phone the dialog's own
+    // window was shifted right and ran off the screen, and the keyboard hid the results.
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        // The dialog's window covers the camera cutout too (sideways it's on the left edge): kept out of it,
+        // the window moved right by the cutout's width but stayed full width, so the panel ran off the screen.
+        val dialogView = androidx.compose.ui.platform.LocalView.current
+        androidx.compose.runtime.SideEffect {
+            (dialogView.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.let { w ->
+                w.attributes = w.attributes.apply {
+                    layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                }
+                w.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
+            }
+        }
+        Box(Modifier.fillMaxSize().clickable(onClick = onClose).systemBarsPadding().displayCutoutPadding().imePadding().padding(horizontal = if (narrow) 10.dp else 48.dp, vertical = if (narrow) 10.dp else 40.dp), contentAlignment = Alignment.TopCenter) {
             Column(
                 Modifier.widthIn(max = 1100.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Color(0xF2232427))
                     .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(28.dp)).clickable(enabled = false) {},
             ) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 22.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Icon(Icons.Rounded.Search, null, tint = HarborColors.InkMuted, modifier = Modifier.size(28.dp))
+                Row(Modifier.fillMaxWidth().padding(horizontal = side, vertical = if (narrow) 16.dp else 22.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (narrow) 12.dp else 16.dp)) {
+                    Icon(Icons.Rounded.Search, null, tint = HarborColors.InkMuted, modifier = Modifier.size(if (narrow) 22.dp else 28.dp))
                     Box(Modifier.weight(1f)) {
-                        if (query.isEmpty()) Text("Search movies, shows, people, genres, years...", color = HarborColors.InkSubtle, fontSize = 22.sp)
+                        if (query.isEmpty()) Text(if (narrow) "Search movies, shows, people..." else "Search movies, shows, people, genres, years...", color = HarborColors.InkSubtle, fontSize = big, maxLines = 1)
                         BasicTextField(
                             query, { query = it },
                             singleLine = true,
-                            textStyle = TextStyle(color = HarborColors.Ink, fontSize = 22.sp),
+                            textStyle = TextStyle(color = HarborColors.Ink, fontSize = big),
                             cursorBrush = SolidColor(HarborColors.Accent),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                             keyboardActions = KeyboardActions(onSearch = { search(query) }),
                             modifier = Modifier.fillMaxWidth().focusRequester(focus),
                         )
                     }
-                    Text(
+                    // A phone has no Esc key: a close button instead.
+                    if (narrow) Icon(Icons.Rounded.Close, "Close", tint = HarborColors.InkMuted,
+                        modifier = Modifier.size(32.dp).clip(CircleShape).background(HarborColors.Elevated).clickable(onClick = onClose).padding(7.dp))
+                    else Text(
                         "ESC", color = HarborColors.InkMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp,
                         modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(HarborColors.Elevated).clickable(onClick = onClose).padding(horizontal = 10.dp, vertical = 5.dp),
                     )
                 }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(HarborColors.EdgeSoft))
-                Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 28.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(28.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = side, vertical = if (narrow) 18.dp else 24.dp), verticalArrangement = Arrangement.spacedBy(if (narrow) 22.dp else 28.dp)) {
                     if (query.trim().length >= 2) {
                         Pill("Search for \"${query.trim()}\"", icon = { Icon(Icons.Rounded.Search, null, tint = HarborColors.Ink, modifier = Modifier.size(18.dp)) }) { search(query) }
                     }
-                    if (history.isNotEmpty()) {
+                    // Titles while you type, as the TV's search suggests them: Cinemeta's search alone,
+                    // once you pause, so each key doesn't start a full search of every addon.
+                    var live by remember { mutableStateOf<List<Meta>>(emptyList()) }
+                    LaunchedEffect(query) {
+                        val q = query.trim()
+                        if (q.length < 2) { live = emptyList(); return@LaunchedEffect }
+                        kotlinx.coroutines.delay(350)
+                        live = liveMatches(q)
+                    }
+                    if (live.isNotEmpty() && query.trim().length >= 2) {
+                        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Eyebrow("Titles")
+                            androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                items(live.size, key = { live[it].type + live[it].id }) { i ->
+                                    val m = live[i]
+                                    LiveCard(m, if (narrow) 96.dp else 120.dp) { SearchBridge.remember(context, query); history = SearchBridge.history(context); onOpen(m); onClose() }
+                                }
+                            }
+                        }
+                    }
+                    val shownHistory = if (query.isBlank()) history else history.filter { it.contains(query.trim(), ignoreCase = true) }
+                    if (shownHistory.isNotEmpty()) {
                         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Eyebrow("Recent searches", Modifier.weight(1f))
-                                Text("CLEAR HISTORY", color = HarborColors.InkSubtle, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp,
+                                Text(if (narrow) "CLEAR" else "CLEAR HISTORY", color = HarborColors.InkSubtle, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp,
                                     modifier = Modifier.clickable { SearchBridge.forget(context, null); history = emptyList() })
                             }
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                history.forEach { h ->
+                                shownHistory.forEach { h ->
                                     Row(
                                         Modifier.clip(CircleShape).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, CircleShape)
                                             .clickable { search(h) }.padding(start = 18.dp, end = 10.dp, top = 9.dp, bottom = 9.dp),
@@ -176,7 +225,7 @@ fun SearchOverlay(jumps: List<JumpTo>, onSearch: (String) -> Unit, onGenre: (Str
                             }
                         }
                     }
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    if (jumps.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         Eyebrow("Jump to")
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             jumps.forEach { j ->
@@ -239,4 +288,34 @@ object JumpGlyphs {
     val library = R.drawable.nav_library
     val collections = R.drawable.nav_collections
     val downloads = R.drawable.nav_download
+}
+
+/** Cinemeta's movie and series matches for what's typed, alternating, best first. */
+private suspend fun liveMatches(q: String): List<Meta> = kotlinx.coroutines.coroutineScope {
+    val encoded = java.net.URLEncoder.encode(q, "UTF-8").replace("+", "%20")
+    val lists = listOf("movie", "series").map { type ->
+        async {
+            runCatching {
+                val json = Net.json.parseToJsonElement(Net.get("https://v3-cinemeta.strem.io/catalog/$type/top/search=$encoded.json")).jsonObject
+                (json["metas"] as? JsonArray).orEmpty().mapNotNull { runCatching { Net.json.decodeFromJsonElement(Meta.serializer(), it) }.getOrNull() }
+            }.getOrDefault(emptyList())
+        }
+    }.awaitAll()
+    (0 until (lists.maxOfOrNull { it.size } ?: 0)).flatMap { i -> lists.mapNotNull { it.getOrNull(i) } }
+        .distinctBy { it.type + it.id }.take(12)
+}
+
+/** A small poster for the live results: its own poster, or its name when there's none. */
+@Composable
+private fun LiveCard(meta: Meta, width: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
+    Column(Modifier.width(width).clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
+            val poster = meta.poster ?: meta.id.takeIf { it.startsWith("tt") }?.let { "https://images.metahub.space/poster/small/$it/img" }
+            var failed by remember(poster) { mutableStateOf(poster == null) }
+            if (failed) Text(meta.name, color = HarborColors.InkMuted, fontSize = 12.sp, modifier = Modifier.padding(8.dp), maxLines = 4)
+            else coil.compose.AsyncImage(poster, meta.name, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize(), onError = { failed = true })
+        }
+        Text(meta.name, color = HarborColors.InkMuted, fontSize = 12.5.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        meta.releaseInfo?.let { Text(it, color = HarborColors.InkSubtle, fontSize = 11.sp, maxLines = 1) }
+    }
 }

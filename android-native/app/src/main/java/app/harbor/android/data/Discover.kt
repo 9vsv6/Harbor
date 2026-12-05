@@ -259,7 +259,9 @@ object Discover {
 
     // ---- Calendar ----
 
-    private val gate = Semaphore(4)
+    private val gate by lazy {
+        Semaphore(app.harbor.android.perf.Perf.rowConcurrency)
+    }
     private val clock = DateTimeFormatter.ofPattern("h:mm a", Locale.US)
 
     /** A release as its local day, time ("8:00 PM") and instant, as Harbor's calendar-time.ts; a bare date has no time. */
@@ -279,7 +281,7 @@ object Discover {
      * My library: this month's episodes of the shows in your library and list, and the saved
      * films released in it (Cinemeta's dates, as Harbor's calendar-library.ts).
      */
-    suspend fun libraryCalendar(shows: List<Meta>, metaAddons: List<Addon>, month: YearMonth, movies: List<Meta> = emptyList()): List<CalendarItem> = coroutineScope {
+    suspend fun libraryCalendar(shows: List<Meta>, metaAddons: List<Addon>, month: YearMonth, movies: List<Meta> = emptyList()): List<CalendarItem> = withContext(Net.parseDispatcher) {
         val episodes = shows.distinctBy { it.id }.take(60).map { show ->
             async {
                 gate.withPermit {

@@ -6,6 +6,16 @@ package app.harbor.android.data
  * the file cached. A simpler stand-in for harbor-core's ranker until it is bridged.
  */
 object Ranking {
+    // Language choices must not grow the shared pattern cache forever.
+    private val patterns = object : LinkedHashMap<String, Regex>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Regex>?): Boolean =
+            size > 128
+    }
+
+    internal fun pattern(value: String): Regex = synchronized(patterns) {
+        patterns.getOrPut(value) { Regex(value, RegexOption.IGNORE_CASE) }
+    }
+
     data class Traits(
         val resolution: Int,
         val hdr: Boolean,
@@ -43,7 +53,7 @@ object Ranking {
     fun traits(stream: Stream): Traits {
         val text = listOfNotNull(stream.name, stream.title, stream.description, stream.behaviorHints?.filename)
             .joinToString(" ")
-        fun has(pattern: String) = Regex(pattern, RegexOption.IGNORE_CASE).containsMatchIn(text)
+        fun has(value: String) = pattern(value).containsMatchIn(text)
         return Traits(
             resolution = resolutions.firstOrNull { it.first.containsMatchIn(text) }?.second ?: 0,
             hdr = has("""\bhdr(10\+?)?\b"""),
@@ -158,7 +168,7 @@ object Ranking {
         val text = listOfNotNull(stream.name, stream.title, stream.description, stream.behaviorHints?.filename).joinToString(" ")
         return languages.any { lang ->
             val tags = languageTags[lang].orEmpty() + lang
-            tags.any { Regex("""(?<![A-Za-z])""" + Regex.escape(it) + """(?![A-Za-z])""", RegexOption.IGNORE_CASE).containsMatchIn(text) }
+            tags.any { pattern("""(?<![A-Za-z])""" + Regex.escape(it) + """(?![A-Za-z])""").containsMatchIn(text) }
         }
     }
 
@@ -179,7 +189,9 @@ object Ranking {
     )
 
     fun rank(streams: List<Stream>, playableNow: (Stream) -> Boolean): List<Stream> =
-        streams.sortedByDescending { score(it, playableNow(it)) }
+        streams.map { it to score(it, playableNow(it)) }
+            .sortedByDescending { it.second }
+            .map { it.first }
 
     /** Short badges for the stream list, e.g. "4K · HDR · HEVC · 12.3 GB · Cached". */
     fun badges(stream: Stream): List<String> {

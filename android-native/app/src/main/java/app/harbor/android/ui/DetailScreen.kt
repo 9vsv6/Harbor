@@ -58,7 +58,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.focus.onFocusChanged
 import kotlinx.coroutines.launch
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -76,7 +75,6 @@ import app.harbor.android.data.CastMember
 import app.harbor.android.data.Meta
 import app.harbor.android.data.Net
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import app.harbor.android.data.Omdb
 import app.harbor.android.data.Fanart
@@ -108,7 +106,12 @@ fun DetailScreen(
     onBack: () -> Unit,
     onStreams: (videoId: String, title: String) -> Unit,
     onOpen: (Meta) -> Unit = {},
+    onOpenProfile: ((String) -> Unit)? = null,
 ) {
+    // A reviewer's Harbor profile opens over the page, as the reviews section's own links do.
+    var profileOf by remember(id) { mutableStateOf<String?>(null) }
+    val openProfile: (String) -> Unit = onOpenProfile ?: { profileOf = it }
+    profileOf?.let { handle -> app.harbor.android.ui.profile.ProfileOverlay(repository, handle) { profileOf = null } }
     val addons by repository.addons.collectAsState()
     val builtins by repository.builtins.collectAsState()
     // What the poster already knew shows at once, as Harbor's detail page does; the addon's
@@ -201,7 +204,7 @@ fun DetailScreen(
         val current = meta?.takeIf { full } ?: return@LaunchedEffect
         val imdb = current.id.substringBefore(':').takeIf { Regex("""^tt\d+$""").matches(it) } ?: return@LaunchedEffect
         harborImdb = runCatching {
-            Net.json.parseToJsonElement(Net.get("https://harborcommunity.site/api/imdb/title/$imdb")).jsonObject["rating"]?.jsonPrimitive?.contentOrNull
+            Net.parseObject(Net.get("https://harborcommunity.site/api/imdb/title/$imdb"))["rating"]?.jsonPrimitive?.contentOrNull
         }.getOrNull()?.let(::validImdbRating)
         val isCinemeta = repository.metaAddons().firstOrNull()?.manifest?.id == AddonClient.CINEMETA_ID
         if (harborImdb == null && (current.imdbRating?.let(::validImdbRating) == null || !isCinemeta)) {
@@ -339,6 +342,7 @@ fun DetailScreen(
                 relatedKitsu,
                 holdText,
                 episodeOrder = episodeOrder,
+                onOpenProfile = openProfile,
             )
             failed -> EmptyState("Couldn't load this title", "None of your addons has details for it.")
             else -> Loading(Modifier.padding(top = 160.dp))
@@ -380,6 +384,7 @@ private fun DetailBody(
     holdText: Boolean = false,
     /** A TVDB ordering to show the episodes in; their ids (playback, watched, trackers) stay as aired. */
     episodeOrder: Map<Pair<Int, Int>, Pair<Int, Int>>? = null,
+    onOpenProfile: (String) -> Unit,
 ) {
     var trailersOpen by remember(meta.id) { mutableStateOf(false) }
     val airedVideos = meta.videos.orEmpty()
@@ -584,8 +589,6 @@ private fun DetailBody(
         val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.toFloat()
         val unit = (screenH / 540f).coerceIn(0.8f, 2.2f)
         val tvPlay = remember { androidx.compose.ui.focus.FocusRequester() }
-        // Big Picture's scrollHeroIntoView: while the hero's buttons hold focus, the page sits at its top.
-        val heroScope = androidx.compose.runtime.rememberCoroutineScope()
         androidx.compose.runtime.CompositionLocalProvider(app.harbor.android.ui.tv.LocalUnit provides unit) {
         if (tv) {
             // One Meta per backdrop, so the page's other updates (ratings, cast, episodes) don't redraw it.
@@ -599,9 +602,17 @@ private fun DetailBody(
         androidx.compose.runtime.CompositionLocalProvider(
             androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides (if (tv) pageScroll else androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current),
         ) {
+        val socialReviews: @Composable () -> Unit = {
+            app.harbor.android.ui.reviews.SocialReviewsEntry(
+                repository,
+                app.harbor.android.data.HarborReviews.target(meta,
+                    meta.id.takeIf { it.matches(Regex("tt\\d+")) }, details?.tmdbId),
+                onOpenProfile,
+            )
+        }
         LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 110.dp), verticalArrangement = Arrangement.spacedBy(if (tv) 26.dp else 30.dp)) {
             item(key = "hero") {
-                if (tv) Box(Modifier.onFocusChanged { if (it.hasFocus) heroScope.launch { listState.animateScrollToItem(0) } }) {
+                if (tv) app.harbor.android.ui.tv.TvHeroFocusRoot(listState) {
                     val uri = LocalUriHandler.current
                     val playLabel = when {
                         isSeries && next != null && repository.resumeFor(next.id, meta.id) > 0 -> "Resume S${next.season}:E${next.episode}"
@@ -631,7 +642,14 @@ private fun DetailBody(
                         )
                     }
                     LaunchedEffect(Unit) { runCatching { tvPlay.requestFocus() } }
-                } else Hero(repository, meta, details, awards, scores, heroHeight, side, wide, isSeries, next, play, holdText, short = wide && maxHeight < 560.dp) { onStreams(meta.id, meta.name) }
+                } else Hero(repository, meta, details, awards, scores, heroHeight, side, wide, isSeries, next, play, holdText, short = wide && maxHeight < 560.dp,
+                    download = { onStreams(meta.id, meta.name) },
+                    // A tablet has room beside the buttons: See reviews and Rate join their line.
+                    reviews = { if (wide) socialReviews() },
+                )
+            }
+            if (!tv && !wide) item(key = "social-reviews") {
+                Box(Modifier.padding(horizontal = side)) { socialReviews() }
             }
             // TV: Big Picture's episode strip comes straight after the hero (bp-detail's row order).
             if (tv && isSeries && seasons.isNotEmpty()) item(key = "tv-episodes") {
@@ -743,7 +761,7 @@ private fun DetailBody(
             if (info.isNotEmpty()) item(key = "info") { Information(info, if (wide) 3 else 2, side) }
             anime?.statusDistribution?.takeIf { it.isNotEmpty() }?.let { item(key = "stats") { AnimeStats(it, side) } }
             // Harbor members' reviews and ratings (PC 1.0.4), above the other sites' comments.
-            if (meta.type == "movie" || meta.type == "series") item(key = "harbor-reviews") {
+            if (tv && (meta.type == "movie" || meta.type == "series")) item(key = "harbor-reviews") {
                 HarborReviewsSection(repository, meta, imdbId, side)
             }
             val canRateOnTrakt = !tv && anime == null && !app.harbor.android.data.AnimeDetect.isAnime(meta) &&
@@ -806,6 +824,8 @@ private fun Hero(
     short: Boolean = false,
     /** Opens the sources, whose cards download (Harbor's download button on films). */
     download: () -> Unit,
+    /** See reviews and Rate, on the buttons' line on a wide screen. */
+    reviews: @Composable () -> Unit = {},
 ) {
     val uri = LocalUriHandler.current
     var trailersOpen by remember(meta.id) { mutableStateOf(false) }
@@ -882,6 +902,7 @@ private fun Hero(
                 play = play,
                 trailer = { trailersOpen = true },
                 download = download,
+                extra = reviews,
             )
         }
     }

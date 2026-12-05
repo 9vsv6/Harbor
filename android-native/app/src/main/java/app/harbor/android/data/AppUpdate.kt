@@ -90,7 +90,7 @@ object AppUpdate {
 
     private suspend fun find(context: Context): Release? {
         val installed = installedVersion(context)
-        val list = Net.json.parseToJsonElement(Net.get(RELEASES, Net.httpsClient, maxBytes = 4 * 1024 * 1024L)) as? JsonArray ?: return null
+        val list = Net.parseElement(Net.get(RELEASES, Net.httpsClient, maxBytes = 4 * 1024 * 1024L)) as? JsonArray ?: return null
         val suffix = abiSuffix(context)
         for (element in list) {
             val release = element as? JsonObject ?: continue

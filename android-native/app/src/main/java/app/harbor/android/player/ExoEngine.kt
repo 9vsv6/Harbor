@@ -65,6 +65,7 @@ class ExoEngine internal constructor(
     private val player: ExoPlayer = ExoPlayer.Builder(context, renderers)
         .setTrackSelector(trackSelector)
         .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, http)))
+        .apply { lowMemoryLoadControl(context, setup.settings.bufferSize)?.let { setLoadControl(it) } }
         .build()
     private val playerView = PlayerView(context).apply {
         useController = false
@@ -462,4 +463,21 @@ internal fun channelLabel(channels: Int?): String? = when (channels) {
     6 -> "5.1"
     8 -> "7.1"
     else -> "$channels ch"
+}
+
+/**
+ * Media3 sizes its buffer from the tracks: about 140 MB for a 4K remux. On a 1–2 GB TV box that pushes
+ * Android to kill other processes (the launcher, the TV's own services) and the whole TV can fall over.
+ * There, the same RAM budget mpv gets (Settings → Buffer size); elsewhere Media3's default.
+ */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+internal fun lowMemoryLoadControl(context: android.content.Context, bufferSize: String): androidx.media3.exoplayer.LoadControl? {
+    val memory = android.app.ActivityManager.MemoryInfo().also { context.getSystemService(android.app.ActivityManager::class.java)?.getMemoryInfo(it) }
+    if (memory.totalMem !in 1 until 2_500L * 1024 * 1024) return null
+    // A low-RAM TV (1.5 GB, say) keeps 32 MB even when "large" is chosen: the decoder and the TV's own services need the rest.
+    val mb = if (app.harbor.android.data.StreamFit.constrainedTv) 32 else when (bufferSize) { "small" -> 32; "large" -> 96; else -> 48 }
+    return androidx.media3.exoplayer.DefaultLoadControl.Builder()
+        .setTargetBufferBytes(mb * 1024 * 1024)
+        .setPrioritizeTimeOverSizeThresholds(false)
+        .build()
 }

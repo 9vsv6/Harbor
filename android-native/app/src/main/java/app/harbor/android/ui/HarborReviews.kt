@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import app.harbor.android.data.HarborSocial
 import app.harbor.android.data.Meta
 import app.harbor.android.data.Repository
+import app.harbor.android.ui.profile.ProfileOverlay
 import app.harbor.android.i18n.Text
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -56,6 +57,7 @@ fun HarborReviewsSection(repository: Repository, meta: Meta, imdbId: String?, si
     var reviews by remember(meta.id) { mutableStateOf<List<HarborSocial.Review>?>(null) }
     var showAll by rememberSaveable(meta.id) { mutableStateOf(false) }
     var thread by remember(meta.id) { mutableStateOf<HarborSocial.Review?>(null) }
+    var profileOf by remember(meta.id) { mutableStateOf<String?>(null) }
     // Your friends' ratings only (signed in): PC's Friends / Everyone switch.
     var friendsOnly by rememberSaveable(meta.id) { mutableStateOf(false) }
     val type = if (meta.type == "movie") "movie" else "series"
@@ -107,6 +109,7 @@ fun HarborReviewsSection(repository: Repository, meta: Meta, imdbId: String?, si
                 liked = r.liked,
                 onLike = { like(r) },
                 onReplies = { thread = r },
+                onAuthor = { profileOf = r.author.handle },
             )
         }
         if (written.size > 4) Text(
@@ -117,15 +120,17 @@ fun HarborReviewsSection(repository: Repository, meta: Meta, imdbId: String?, si
     }
     thread?.let { r ->
         ReviewThread(repository, r, signedIn = harbor != null, token = harbor?.token, onSignIn = { signedIn() },
+            onOpenProfile = { profileOf = it },
             onPosted = { reviews = reviews?.map { if (it.id == r.id) it.copy(comments = it.comments + 1) else it } }) { thread = null }
     }
+    profileOf?.let { handle -> ProfileOverlay(repository, handle) { profileOf = null } }
 }
 
 /** A review's comments and replies (one level, as PC threads them), and a box to add yours. */
 @Composable
 private fun ReviewThread(
     repository: Repository, review: HarborSocial.Review, signedIn: Boolean, token: String?,
-    onSignIn: () -> Boolean, onPosted: () -> Unit, onClose: () -> Unit,
+    onSignIn: () -> Boolean, onPosted: () -> Unit, onOpenProfile: (String) -> Unit, onClose: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -154,8 +159,8 @@ private fun ReviewThread(
                         val replies = list.filter { it.parentId != null }.groupBy { it.parentId }
                         LazyColumn(Modifier.heightIn(max = 380.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             items(tops, key = { it.id }) { c ->
-                                CommentRow(c, indent = false) { if (onSignIn()) replyTo = c }
-                                replies[c.id].orEmpty().forEach { reply -> CommentRow(reply, indent = true, onReply = null) }
+                                CommentRow(c, indent = false, onOpenProfile = onOpenProfile) { if (onSignIn()) replyTo = c }
+                                replies[c.id].orEmpty().forEach { reply -> CommentRow(reply, indent = true, onOpenProfile = onOpenProfile, onReply = null) }
                             }
                             next?.let { cursor ->
                                 item(key = "more") {
@@ -198,10 +203,11 @@ private fun ReviewThread(
 }
 
 @Composable
-private fun CommentRow(c: HarborSocial.Comment, indent: Boolean, onReply: (() -> Unit)?) {
+private fun CommentRow(c: HarborSocial.Comment, indent: Boolean, onOpenProfile: (String) -> Unit, onReply: (() -> Unit)?) {
     Column(Modifier.fillMaxWidth().padding(start = if (indent) 22.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(c.author?.name ?: "Member", color = HarborColors.Ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+            Text(c.author?.name ?: "Member", color = HarborColors.Ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clickable(enabled = c.author != null) { c.author?.handle?.let(onOpenProfile) })
             Text(c.at.take(10) + if (c.edited) " · edited" else "", color = HarborColors.InkSubtle, fontSize = 11.5.sp)
         }
         Text(c.body, color = HarborColors.InkMuted, fontSize = 14.sp)

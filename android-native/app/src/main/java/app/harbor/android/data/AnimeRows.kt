@@ -33,7 +33,7 @@ object AnimeRows {
         }.toString().toRequestBody("application/json".toMediaType())
         val request = Request.Builder().url(API).post(body).header("Accept", "application/json")
             .apply { token?.let { header("Authorization", "Bearer $it") } }.build()
-        Net.json.parseToJsonElement(Net.call(request)).jsonObject["data"].objectOrNull
+        Net.parseObject(Net.call(request))["data"].objectOrNull
     }.getOrNull()
 
     /** AniList media as titles the Kitsu anime addon opens. */

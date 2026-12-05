@@ -100,6 +100,7 @@ fun HeroActions(
     play: () -> Unit,
     trailer: (() -> Unit)?,
     download: () -> Unit,
+    extra: @Composable () -> Unit = {},
 ) {
     val myList by repository.myList.collectAsState()
     val nuvioLibrary by repository.accounts.nuvioLibrary.collectAsState()
@@ -237,7 +238,7 @@ fun HeroActions(
             Icon(Icons.AutoMirrored.Rounded.Send, I18n.tr("Send to a friend"), tint = HarborColors.InkMuted, modifier = Modifier.size(16.dp))
             Text("Send to a friend", color = HarborColors.InkMuted, fontSize = 14.sp, maxLines = 1)
         }
-    })
+    }, extra = extra)
 
     if (rateOpen) RatingDialog(meta.name, poster, rating, onClose = { rateOpen = false }) { value ->
         repository.rate(meta, value)
@@ -436,10 +437,7 @@ fun TvHeroActions(
             trailer?.let { BpAction(h, icon = painterResource(R.drawable.ui_trailer), label = "Watch trailer", onFocus = { l -> hint = l }, onClick = it) }
             if (!isSeries) BpAction(h, icon = rememberVectorPainter(Icons.Rounded.Download), label = "Download", onFocus = { hint = it }, onClick = download)
         }
-        Text(
-            hint, color = HarborColors.InkSubtle, fontSize = app.harbor.android.ui.tv.s(9f), fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp,
-            maxLines = 1, modifier = Modifier.padding(top = app.harbor.android.ui.tv.u(5f)).height(app.harbor.android.ui.tv.u(12f)),
-        )
+        TvActionHint { hint }
     }
     if (rateOpen) RatingDialog(meta.name, poster, rating, onClose = { rateOpen = false }) { value ->
         repository.rate(meta, value)
@@ -447,6 +445,15 @@ fun TvHeroActions(
     }
     if (listOpen) AddToListDialog(repository, meta) { listOpen = false }
     if (moreOpen) app.harbor.android.ui.tv.TvMoreActionsDialog(repository, meta) { moreOpen = false }
+}
+
+@Composable
+private fun TvActionHint(text: () -> String) {
+    // Focus hints restart only this text, not the action builder's library scans.
+    Text(
+        text(), color = HarborColors.InkSubtle, fontSize = app.harbor.android.ui.tv.s(9f), fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp,
+        maxLines = 1, modifier = Modifier.padding(top = app.harbor.android.ui.tv.u(5f)).height(app.harbor.android.ui.tv.u(12f)),
+    )
 }
 
 @Composable
@@ -464,7 +471,12 @@ private fun BpAction(
 ) {
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
-    val scale by androidx.compose.animation.core.animateFloatAsState(if (focused) 1.03f else 1f, androidx.compose.animation.core.tween(160), label = "bpAction")
+    val targetScale = if (focused) 1.03f else 1f
+    val scale = if (app.harbor.android.perf.Perf.motion) {
+        androidx.compose.animation.core.animateFloatAsState(
+            targetScale, androidx.compose.animation.core.tween(160), label = "bpAction",
+        ).value
+    } else targetScale
     val shape = RoundedCornerShape(app.harbor.android.ui.tv.u(4f))
     val solid = playLabel != null
     val fill = when {

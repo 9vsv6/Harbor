@@ -465,17 +465,25 @@ private fun LookLane(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActi
     val settings = state.settings
     val size = (prefs.subScale * BASE_PX).toInt()
     LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = u(14f)), verticalArrangement = Arrangement.spacedBy(u(2f))) {
+        // Size first: Smaller and Larger, the steps the player's own buttons used to take.
+        item {
+            Rail {
+                Label("Size")
+                Chip("Smaller", requester = first) { actions.stepSubtitleSize(-1) }
+                Chip("$size") { actions.updatePrefs { it.copy(subScale = 1f) } }
+                Chip("Larger") { actions.stepSubtitleSize(1) }
+            }
+        }
         item {
             Rail {
                 Label("Presets")
-                settings.subLooks.forEachIndexed { i, look ->
-                    Chip(look.name, requester = if (i == 0) first else null) { applyLook(look, actions::updatePrefs, actions::updateSettings) }
+                settings.subLooks.forEach { look ->
+                    Chip(look.name) { applyLook(look, actions::updatePrefs, actions::updateSettings) }
                 }
             }
         }
         item {
             Rail {
-                Stepper("Size", "$size", { d -> actions.updatePrefs { it.copy(subScale = (size + d * 4).coerceIn(16, 120) / BASE_PX) } }) { actions.updatePrefs { it.copy(subScale = 1f) } }
                 Stepper("Height", "${(prefs.subBottom * 100).toInt()}", { d -> actions.updatePrefs { it.copy(subBottom = (it.subBottom + d * 0.02f).coerceIn(0f, 0.45f)) } }) { actions.updatePrefs { it.copy(subBottom = 0.08f) } }
                 Stepper("Opacity", "${(settings.subOpacity * 100).toInt()}%", { d -> actions.updateSettings { it.copy(subOpacity = (it.subOpacity + d * 0.1f).coerceIn(0.4f, 1f)) } }) { actions.updateSettings { it.copy(subOpacity = 1f) } }
             }

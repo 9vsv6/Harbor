@@ -1,6 +1,7 @@
 package app.harbor.android.data
 
 import android.content.Context
+import app.harbor.android.perf.Perf
 
 /**
  * Whether a source suits this TV: no taller than its screen, and no heavier than its connection
@@ -16,6 +17,16 @@ object StreamFit {
     @Volatile var networkBps: Long = 0L
         private set
 
+    /**
+     * A TV box with little memory or a 32-bit system (a 1.5 GB Realtek TV, say). Its decoder may
+     * claim 4K, but a 4K HDR remux froze the whole box until its watchdog rebooted it.
+     */
+    @Volatile var constrainedTv: Boolean = false
+        private set
+
+    /** "Put first: Best quality" in Settings: you asked for 4K and HDR first, so no warning either. */
+    @Volatile var allowHeavy: Boolean = false
+
     private const val PREFS = "harbor_stream_fit"
     private var prefs: android.content.SharedPreferences? = null
 
@@ -30,6 +41,26 @@ object StreamFit {
             // The best mode the screen offers, not the one the menus run in (a 4K TV often draws its UI at 1080p).
             display.supportedModes.maxOf { minOf(it.physicalWidth, it.physicalHeight) }
         }.getOrDefault(0)
+        constrainedTv = Perf.isTv && runCatching {
+            val am = app.getSystemService(android.app.ActivityManager::class.java)
+            am.isLowRamDevice || !android.os.Process.is64Bit()
+        }.getOrDefault(false)
+    }
+
+    /**
+     * Why this source may be too much for this TV (4K, Dolby Vision or HDR on a weak box); null when it's fine.
+     * Nothing is blocked: these go after the rest of the list, and the player warns as one starts.
+     */
+    fun tooHeavy(stream: Stream): String? {
+        if (!constrainedTv || allowHeavy) return null
+        val t = Ranking.traits(stream)
+        val what = when {
+            t.resolution > 1080 -> "4K"
+            t.dolbyVision -> "Dolby Vision"
+            t.hdr -> "HDR"
+            else -> return null
+        }
+        return "$what on this TV: if it stutters or the TV freezes, pick a 1080p source."
     }
 
     /** Media3's measured throughput after a stretch of playback; kept for the next source list. */
@@ -43,7 +74,7 @@ object StreamFit {
     }
 
     /** For tests: a screen and a connection without a device. */
-    internal fun setForTest(screen: Int, bps: Long) { screenHeight = screen; networkBps = bps }
+    internal fun setForTest(screen: Int, bps: Long, constrained: Boolean = false) { screenHeight = screen; networkBps = bps; constrainedTv = constrained }
 
     private val duration = Regex("""(\d{1,2})\s*h\s*[:\s]?\s*(\d{1,2})\s*m""", RegexOption.IGNORE_CASE)
 

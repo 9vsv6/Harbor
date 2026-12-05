@@ -150,7 +150,12 @@ object AddonClient {
      * Refresh on the sources page forgets them.
      */
     private class CachedStreams(val at: Long, val streams: List<Stream>)
-    private val streamCache = java.util.concurrent.ConcurrentHashMap<String, CachedStreams>()
+    private val streamCache = java.util.Collections.synchronizedMap(
+        object : LinkedHashMap<String, CachedStreams>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedStreams>?): Boolean =
+                size > if (app.harbor.android.perf.Perf.tier == app.harbor.android.perf.DeviceTier.LOW) 4 else 40
+        }
+    )
     private const val STREAM_CACHE_MS = 5 * 60_000L
 
     fun forgetStreams() = streamCache.clear()
@@ -184,8 +189,6 @@ object AddonClient {
                                     } ?: emptyList()
                                     // Only answers worth keeping; an empty one may be an addon still warming up.
                                     if (list.isNotEmpty()) {
-                                        if (streamCache.size > 40) streamCache.entries.removeIf { now - it.value.at >= STREAM_CACHE_MS }
-                                        if (streamCache.size > 40) streamCache.clear()
                                         streamCache[url] = CachedStreams(now, list)
                                     }
                                     list

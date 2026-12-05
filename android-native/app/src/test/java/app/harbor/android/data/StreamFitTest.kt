@@ -38,4 +38,25 @@ class StreamFitTest {
         assertTrue(StreamFit.fits(remux1080, "movie"))
         assertNull(StreamFit.heavyReason(remux4k, "movie"))
     }
+
+    @Test fun aWeakTvStops4kAndHdrButNot1080p() {
+        StreamFit.setForTest(screen = 1080, bps = 0, constrained = true)
+        try {
+            assertNotNull(StreamFit.tooHeavy(remux4k))
+            assertNull(StreamFit.tooHeavy(remux1080))
+            assertNull(StreamFit.tooHeavy(bluray1080))
+            assertNotNull(StreamFit.tooHeavy(Stream(name = "1080p", title = "1080p WEB-DL DV HEVC")))
+            // "Best quality" in Settings: you asked for it, so nothing is stopped.
+            StreamFit.allowHeavy = true
+            assertNull(StreamFit.tooHeavy(remux4k))
+        } finally {
+            StreamFit.allowHeavy = false
+            StreamFit.setForTest(screen = 0, bps = 0)
+        }
+    }
+
+    @Test fun aStrongDeviceIsNeverStopped() {
+        StreamFit.setForTest(screen = 1080, bps = 0, constrained = false)
+        assertNull(StreamFit.tooHeavy(remux4k))
+    }
 }

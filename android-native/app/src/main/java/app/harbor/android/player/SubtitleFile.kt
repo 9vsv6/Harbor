@@ -71,7 +71,8 @@ class SubtitleFile(private val cues: List<Cue>) {
         private val arrow = Regex("""^\s*(\S+)\s*-->\s*(\S+)""")
         private val tags = Regex("""<[^>]+>|\{\\[^}]*\}""")
 
-        private const val MAX_BYTES = 16 * 1024 * 1024
+        // 4 MB on a low-RAM TV (192 MB heap): the download, its text and the parsed cues are all in memory at once.
+        private val MAX_BYTES get() = if (app.harbor.android.data.StreamFit.constrainedTv) 4 * 1024 * 1024 else 16 * 1024 * 1024
 
         suspend fun load(url: String, language: String = "", season: Int? = null, episode: Int? = null): SubtitleFile {
             val fetched = fetch(url, language, season, episode)

@@ -63,8 +63,11 @@ class PhoneActions(val onSearch: () -> Unit, val onAccount: () -> Unit)
 
 val LocalPhoneActions = androidx.compose.runtime.staticCompositionLocalOf<PhoneActions?> { null }
 
+/** A phone held sideways: the section pill, drawn in the middle of the top bar instead of at the bottom. */
+val LocalPhoneTabs = androidx.compose.runtime.staticCompositionLocalOf<(@Composable () -> Unit)?> { null }
+
 /**
- * The phone's top bar: Harbor's name, then Search and your picture (Library, Downloads, Calendar,
+ * The phone's top bar: Search and your picture (Library, Downloads, Calendar,
  * Settings) at the right. Over the hero it sits on a soft shade; once the page scrolls past the hero
  * it takes the page colour.
  */
@@ -80,8 +83,11 @@ fun PhoneTopBar(solid: Boolean, modifier: Modifier = Modifier) {
             Modifier.fillMaxWidth().background(fill).statusBarsPadding().height(PhoneSectionBarHeight).padding(start = 18.dp, end = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Harbor", color = HarborColors.Ink, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.4).sp)
-            Spacer(Modifier.weight(1f))
+            // No "Harbor" word (the user's pick): Search and your picture only, and sideways the sections
+            // in the middle (Nuvio's landscape phone), clear of Search on the right.
+            val tabs = LocalPhoneTabs.current
+            if (tabs != null) Box(Modifier.weight(1f).padding(start = 88.dp, end = 12.dp), contentAlignment = Alignment.Center) { tabs() }
+            else Spacer(Modifier.weight(1f))
             Box(
                 Modifier.size(44.dp).clip(RoundedCornerShape(50)).clickable { actions?.onSearch?.invoke() },
                 contentAlignment = Alignment.Center,

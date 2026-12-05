@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import app.harbor.android.i18n.Text
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -54,8 +55,12 @@ import app.harbor.android.ui.tv.TvInsets
 import app.harbor.android.ui.tv.TvReturnFocus
 import androidx.compose.runtime.CompositionLocalProvider
 import kotlinx.coroutines.async
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+
+/** Each browse view's last scroll place (first item, offset), for the switch back. */
+private val ViewScroll = mutableMapOf<BrowseView, Triple<Int, Int, Int>>()
 
 /** A catalog row and what "See all" opens. */
 @kotlinx.serialization.Serializable
@@ -187,7 +192,14 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
             if (metas.size < 6) continue
             show(fresh.orEmpty() + CatalogRow("jikan${spec.path}${spec.params}", spec.title, metas, "series"))
         }
-        extras?.await()?.let { x -> show(animePage(context, fresh.orEmpty(), x, watchedAnime.map { it.id }.toSet())) }
+        extras?.await()?.let { x ->
+            val base = fresh.orEmpty()
+            // Award files and franchise grouping can be expensive on first entry.
+            val page = kotlinx.coroutines.withContext(app.harbor.android.data.Net.parseDispatcher) {
+                animePage(context, base, x, watchedAnime.map { it.id }.toSet())
+            }
+            show(page)
+        }
         if (view == BrowseView.Anime && fresh == null) {
             val fallback = buildRows(view, addons, repository.metaAddons())
             show(fallback)
@@ -242,13 +254,34 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
         val current = remember(viewRows, display, HarborDisplay.watchedIds) { viewRows?.let { tidyRows(it, display) } }
         val heroSlides = remember(view, current) { current?.let { heroFor(view, it) } }
         val listState = rememberLazyListState()
-        // Back to the top only when the view changes, not when Home comes back from Detail.
+        // Switching views keeps each one's place: leaving Movies for Anime and coming back puts
+        // Movies where it was (Home coming back from Detail keeps its place through listState).
         var shownView by rememberSaveable { mutableStateOf(view) }
+        var restoreTo by remember { mutableStateOf<Triple<Int, Int, Int>?>(null) }
         LaunchedEffect(view) {
             if (shownView != view) {
                 shownView = view
+                val saved = ViewScroll[view]
                 listState.scrollToItem(0)
+                restoreTo = saved?.takeIf { it.first > 0 || it.second > 0 }
             }
+        }
+        // The shown view's place, kept as it scrolls (by the switch the list has already moved).
+        LaunchedEffect(view, restoreTo == null) {
+            if (restoreTo != null) return@LaunchedEffect
+            androidx.compose.runtime.snapshotFlow { Triple(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset, listState.layoutInfo.totalItemsCount) }
+                .collect { if (shownView == view) ViewScroll[view] = it }
+        }
+        // The rows may still be loading when the view comes back; scroll once they are there.
+        LaunchedEffect(restoreTo, current != null) {
+            val target = restoreTo ?: return@LaunchedEffect
+            if (current == null) return@LaunchedEffect
+            // Rows that arrive late (trackers, AniList) come first; wait until the list is as long as it was.
+            kotlinx.coroutines.withTimeoutOrNull(4_000) {
+                androidx.compose.runtime.snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it >= target.third }
+            }
+            listState.scrollToItem(target.first, target.second)
+            restoreTo = null
         }
         val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val top = statusTop + 68.dp
@@ -263,12 +296,15 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
         val density = androidx.compose.ui.platform.LocalDensity.current
         val heroPx = with(density) {
             val config = androidx.compose.ui.platform.LocalConfiguration.current
-            // The hero's height: 10:9 of the width upright, 80% of the screen sideways (see HeroCarousel).
-            val hero = if (config.screenWidthDp > config.screenHeightDp) config.screenHeightDp.dp * 0.8f else config.screenWidthDp.dp * 0.9f
+            // The hero's height: 10:9 of the width upright, HeroSidewaysShare of the screen sideways (see HeroCarousel).
+            val hero = if (config.screenWidthDp > config.screenHeightDp) config.screenHeightDp.dp * HeroSidewaysShare else config.screenWidthDp.dp * 0.9f
             (hero - phoneTop).toPx()
         }
-        val barSolid by remember(phoneHero, heroPx) {
-            androidx.compose.runtime.derivedStateOf { !phoneHero || listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > heroPx }
+        val sidewaysPhone = phoneSideways()
+        val barSolid by remember(phoneHero, heroPx, sidewaysPhone) {
+            // Sideways the hero is short and its buttons would pass under a clear bar, so the bar fills in at once.
+            val threshold = if (sidewaysPhone) with(density) { 24.dp.toPx() } else heroPx
+            androidx.compose.runtime.derivedStateOf { !phoneHero || listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > threshold }
         }
         // A restore nobody claimed (its tile scrolled away) is dropped so it can't steal focus later.
         LaunchedEffect(Unit) {
@@ -353,24 +389,6 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
                                 }
                             }
                         }
-                        // Phones: your streaming services as tiles under the banner, each opening what's on it.
-                        // Hidden for now (SHOW_SERVICE_TILES); the code stays for when they come back.
-                        if (SHOW_SERVICE_TILES && phone && view == BrowseView.Home && tmdbKey != null) {
-                            val region = display.region.ifEmpty { java.util.Locale.getDefault().country.ifEmpty { "US" } }
-                            val tiles = app.harbor.android.data.StreamingServices.enabled(display).map { service ->
-                                ServiceTile(service.name, service.logo, app.harbor.android.ui.tv.TvServiceTints[service.key] ?: HarborColors.Accent) {
-                                    val params = mapOf(
-                                        "with_watch_providers" to service.providerIds.joinToString("|"),
-                                        "watch_region" to region,
-                                        "sort_by" to "popularity.desc",
-                                        "vote_count.gte" to "50",
-                                    )
-                                    val spec = Tmdb.RowSpec("On ${service.name}", "/discover/movie", params, "movie")
-                                    nav.openCatalog(CatalogRow("service:${service.key}", spec.title, emptyList(), "movie", tmdb = spec))
-                                }
-                            }
-                            if (tiles.isNotEmpty()) item(key = "services") { ServiceTiles(tiles) }
-                        }
                         if (spooktober == "below-hero" || (spooktober != null && heroSlides.isEmpty())) {
                             item(key = "spooktober") { SpooktoberEntry(compact = false, onDismiss = dismissSpooktober, modifier = Modifier.padding(horizontal = 16.dp)) }
                         }
@@ -380,6 +398,15 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
                         // Shows: your series in progress, as Harbor's "Pick up where you left off".
                         val showsCw = if (view == BrowseView.Shows) allCw.filter { it.meta.type == "series" && !app.harbor.android.data.AnimeDetect.isAnime(it.meta) } else emptyList()
                         if (showsCw.isNotEmpty()) item(key = "cw") { ContinueWatchingRow(showsCw, nav::resume, repository::dismissContinueWatching, "Pick up where you left off", onCopyDiagnostics = copyCwDiagnostics(repository)) }
+                        // PC's "Your Streaming" (streaming-rail.tsx), after Continue watching: each tile opens that
+                        // service's "Popular on" page. The TV has Big Picture's own tiles.
+                        if (!Perf.isTv && view == BrowseView.Home && tmdbKey != null) {
+                            val services = app.harbor.android.data.StreamingServices.enabled(display)
+                            if (services.isNotEmpty()) item(key = "services") {
+                                val openPage = LocalOpenPage.current
+                                StreamingRail(services, wide = !phone) { openPage("service/${it.key}") }
+                            }
+                        }
                         if (view == BrowseView.Home && newEpisodes.isNotEmpty()) {
                             item(key = "new-episodes") { Rail("New Episodes", newEpisodes.map { it.meta }, browse::openMeta) }
                         }
@@ -455,7 +482,7 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
                 Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Harbor", color = HarborColors.Ink, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp)
+                // No wordmark: the rail's Harbor mark is enough (as PC's sidebar).
                 Spacer(Modifier.weight(1f))
                 if (showSwitcher) ViewSwitcher(view, onView)
             }
@@ -490,21 +517,11 @@ private fun bigPictureRows(
         cw = resume, action = "Your library", onAction = { openPage("mystuff") },
     )
     if (view == BrowseView.Home && hasTmdb) {
-        val region = display.region.ifEmpty { java.util.Locale.getDefault().country.ifEmpty { "US" } }
         val services = app.harbor.android.data.StreamingServices.enabled(display).map { service ->
             app.harbor.android.ui.tv.TvService(
                 service.key, service.name, service.logo,
                 app.harbor.android.ui.tv.TvServiceTints[service.key] ?: HarborColors.Accent,
-            ) {
-                val params = mapOf(
-                    "with_watch_providers" to service.providerIds.joinToString("|"),
-                    "watch_region" to region,
-                    "sort_by" to "popularity.desc",
-                    "vote_count.gte" to "50",
-                )
-                val spec = Tmdb.RowSpec("On ${service.name}", "/discover/movie", params, "movie")
-                nav.openCatalog(CatalogRow("service:${service.key}", spec.title, emptyList(), "movie", tmdb = spec))
-            }
+            ) { openPage("service/${service.key}") }
         }
         if (services.isNotEmpty()) out += app.harbor.android.ui.tv.TvRow("services", "Your streaming", services = services)
     }
@@ -595,10 +612,12 @@ private suspend fun buildRows(view: BrowseView, addons: List<Addon>, metaAddons:
             fromKitsu + others
         }
     }
+    // A weak TV fetches two rows at a time (Perf.rowConcurrency), in order, so the first rows come first.
+    val slots = kotlinx.coroutines.sync.Semaphore(app.harbor.android.perf.Perf.rowConcurrency)
     specs.map { (addon, catalog, genre) ->
         async {
             val extra = genre?.let { mapOf("genre" to it) } ?: emptyMap()
-            val metas = runCatching { AddonClient.catalog(addon, catalog, extra) }.getOrDefault(emptyList())
+            val metas = slots.withPermit { runCatching { AddonClient.catalog(addon, catalog, extra) }.getOrDefault(emptyList()) }
             val title = when {
                 view == BrowseView.Anime -> catalog.name?.removePrefix("Kitsu ")?.let { "$it Anime" } ?: rowTitle(catalog)
                 else -> rowTitle(catalog, genre)
@@ -618,9 +637,10 @@ private suspend fun tmdbRows(view: BrowseView, key: String): List<CatalogRow> = 
     // Your streaming catalogs (Settings → Streaming services): today's service, after the first rows.
     val service = HarborRows.serviceRow(HarborDisplay.settings, series = view == BrowseView.Shows)
     val specs = if (service == null) base else base.take(3) + service + base.drop(3)
+    val slots = kotlinx.coroutines.sync.Semaphore(app.harbor.android.perf.Perf.rowConcurrency)
     specs.mapIndexed { index, spec ->
         async {
-            val metas = runCatching { Tmdb.row(key, spec, languages = HarborDisplay.settings.homeLanguages) }.getOrDefault(emptyList()).let { list -> if (spec.path == "/movie/now_playing") list.map { it.copy(inTheaters = true) } else list }
+            val metas = slots.withPermit { runCatching { Tmdb.row(key, spec, languages = HarborDisplay.settings.homeLanguages) }.getOrDefault(emptyList()) }.let { list -> if (spec.path == "/movie/now_playing") list.map { it.copy(inTheaters = true) } else list }
             val shown = if (index == 0) {
                 val hero = metas.filter { it.background != null }.take(8)
                 val withLogos = Tmdb.withLogos(key, hero).associateBy { it.id }
@@ -678,17 +698,18 @@ private suspend fun cinemetaRows(metaAddons: List<Addon>): List<CatalogRow> = co
         "Crime Series" to Triple("series", "Crime", 0..29),
     )
     val pages = mutableMapOf<Pair<String, String?>, kotlinx.coroutines.Deferred<List<Meta>>>()
+    val slots = kotlinx.coroutines.sync.Semaphore(app.harbor.android.perf.Perf.rowConcurrency)
     specs.map { (title, spec) ->
         val (type, genre, range) = spec
         val catalog = top(type) ?: return@map null
         val page = pages.getOrPut(type to genre) {
-            async {
+            async { slots.withPermit {
                 val first = runCatching { AddonClient.catalog(cinemeta, catalog, genre?.let { mapOf("genre" to it) } ?: emptyMap()) }.getOrDefault(emptyList())
                 // "Popular Movies" reads past the first page of Cinemeta's list.
                 if (genre == null && type == "movie" && first.size < 40) {
                     first + runCatching { AddonClient.catalog(cinemeta, catalog, mapOf("skip" to "${first.size}")) }.getOrDefault(emptyList())
                 } else first
-            }
+            } }
         }
         Triple(title, type, Pair(range, page)) to Pair(catalog, genre)
     }.filterNotNull().map { (row, source) ->
@@ -877,4 +898,3 @@ private fun ShowsMast() {
 }
 
 /** The phone's service tiles under Home's banner: off for now. */
-private const val SHOW_SERVICE_TILES = false

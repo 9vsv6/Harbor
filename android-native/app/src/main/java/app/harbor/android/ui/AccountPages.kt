@@ -62,6 +62,7 @@ import app.harbor.android.data.NuvioLink
 import app.harbor.android.data.PROFILE_COLORS
 import app.harbor.android.data.Repository
 import app.harbor.android.data.SecondaryPrivileges
+import app.harbor.android.ui.profile.ProfileOverlay
 import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -123,6 +124,10 @@ fun AccountGate(repository: Repository, tab: AccountTab, content: @Composable ()
 fun YourProfilePage(repository: Repository) {
     val profile by repository.activeProfile.collectAsState()
     val harbor by repository.accounts.harbor.collectAsState()
+    var profileOpen by remember(harbor?.user?.id) { mutableStateOf(false) }
+    if (profileOpen) harbor?.user?.let { user ->
+        ProfileOverlay(repository, user.handle ?: user.username) { profileOpen = false }
+    }
     val account by repository.account.collectAsState()
     val nuvio by repository.accounts.nuvio.collectAsState()
     val shared by repository.accounts.shared.collectAsState()
@@ -134,6 +139,7 @@ fun YourProfilePage(repository: Repository) {
     val cloud = nuvio.profiles.firstOrNull { it.profileIndex == slot }
 
     SettingsSection("Your profile", "How you appear across Harbor on this device.") {
+        if (harbor != null) HGhostButton(onClick = { profileOpen = true }) { Text("Your Harbor profile") }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             Box(Modifier.size(84.dp).clip(CircleShape).border(3.dp, Color(current.color), CircleShape).padding(5.dp)) {
                 ProfileAvatar(current, 74.dp)
@@ -190,6 +196,10 @@ private fun IdentityLine(icon: androidx.compose.ui.graphics.painter.Painter, ser
 @Composable
 fun HarborAccountPage(repository: Repository, onOpenStremio: () -> Unit) {
     val session by repository.accounts.harbor.collectAsState()
+    var profileOpen by remember(session?.user?.id) { mutableStateOf(false) }
+    if (profileOpen) session?.user?.let { user ->
+        ProfileOverlay(repository, user.handle ?: user.username) { profileOpen = false }
+    }
     var formMode by remember { mutableStateOf<String?>(null) }
     var reveal by remember { mutableStateOf<String?>(null) }
     val current = session
@@ -199,6 +209,7 @@ fun HarborAccountPage(repository: Repository, onOpenStremio: () -> Unit) {
     } else {
         SettingsSection("Harbor account", "Your handle across Harbor.") {
             HarborIdentityCard(repository, current.user)
+            HGhostButton(onClick = { profileOpen = true }) { Text("Your profile") }
             Row(
                 Modifier.fillMaxWidth().padding(top = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,

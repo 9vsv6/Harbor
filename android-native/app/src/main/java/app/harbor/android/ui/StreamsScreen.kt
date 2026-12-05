@@ -119,7 +119,7 @@ private enum class Facet(val label: String, val values: List<String>) {
 private fun facetValues(stream: Stream): Map<Facet, String?> {
     val t = Ranking.traits(stream)
     val text = listOfNotNull(stream.name, stream.title, stream.description, stream.behaviorHints?.filename).joinToString(" ")
-    fun has(pattern: String) = Regex(pattern, RegexOption.IGNORE_CASE).containsMatchIn(text)
+    fun has(pattern: String) = Ranking.pattern(pattern).containsMatchIn(text)
     return mapOf(
         Facet.Resolution to when {
             t.resolution >= 2160 -> "4K"
@@ -173,6 +173,23 @@ fun StreamsScreen(
     forceAutoPlay: Boolean = false,
     onPlay: (Ready) -> Unit,
 ) {
+    // The rows' DUB/SUB pill is only for anime (PC's isAnime).
+    androidx.compose.runtime.CompositionLocalProvider(LocalAnimeStreams provides app.harbor.android.data.AnimeDetect.isAnimeId(metaId)) {
+        StreamsScreenBody(repository, type, metaId, videoId, title, onBack, forceAutoPlay, onPlay)
+    }
+}
+
+@Composable
+private fun StreamsScreenBody(
+    repository: Repository,
+    type: String,
+    metaId: String,
+    videoId: String,
+    title: String,
+    onBack: () -> Unit,
+    forceAutoPlay: Boolean,
+    onPlay: (Ready) -> Unit,
+) {
     val addons by repository.addons.collectAsState()
     val debrid by repository.debrid.collectAsState()
     val debridKeys by repository.debridKeys.collectAsState()
@@ -182,7 +199,21 @@ fun StreamsScreen(
     val remembered = remember(metaId) { repository.preferredSource(metaId) }
     val scope = rememberCoroutineScope()
     var meta by remember { mutableStateOf<Meta?>(null) }
-    var ranked by remember { mutableStateOf<List<RankedStream>?>(null) }
+    // Equal batches can contain new instances; keep them aligned with their identity-keyed facets.
+    var ranked by remember { mutableStateOf<List<RankedStream>?>(null, androidx.compose.runtime.referentialEqualityPolicy()) }
+    var valuesOf by remember {
+        mutableStateOf<Map<RankedStream, Map<Facet, String?>>>(emptyMap())
+    }
+    suspend fun showSources(list: List<RankedStream>) {
+        // Prepare facets before publishing, without blocking input on Main.
+        val prepared = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            java.util.IdentityHashMap<RankedStream, Map<Facet, String?>>().apply {
+                list.forEach { put(it, facetValues(it.stream)) }
+            }
+        }
+        valuesOf = prepared
+        ranked = list
+    }
     // Sources show as each addon answers; this stays on until the last one has.
     var loading by remember { mutableStateOf(true) }
     var failures by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
@@ -239,9 +270,9 @@ fun StreamsScreen(
         }
         if (refreshKey > 0) ranked = null
         loading = true
-        val list = Playback.ranked(addons, type, videoId, debrid, settings, prefer = remembered, preferred = repository.preferredRelease(metaId, videoId), onFailures = { failures = it }, onPartial = { ranked = it }, accounts = repository.debridAccounts())
+        val list = Playback.ranked(addons, type, videoId, debrid, settings, prefer = remembered, preferred = repository.preferredRelease(metaId, videoId), onFailures = { failures = it }, onPartial = { showSources(it) }, accounts = repository.debridAccounts())
+        showSources(list)
         loading = false
-        ranked = list
         // Nothing that can play here: the empty list says so, without a "wouldn't open" error on top.
         if ((autoPlay || forceAutoPlay) && !autoPlayed && list.any { it.stream.playable(debrid != null) }) {
             autoPlayed = true
@@ -259,12 +290,10 @@ fun StreamsScreen(
     }
 
     val all = ranked
-    // Each source's facet values, worked out once per list.
-    val valuesOf = remember(all) { java.util.IdentityHashMap<RankedStream, Map<Facet, String?>>().apply { all.orEmpty().forEach { put(it, facetValues(it.stream)) } } }
     fun matches(item: RankedStream, except: Facet? = null) =
         facets.all { (facet, value) -> facet == except || valuesOf[item]?.get(facet) == value }
     // The source mode and addon narrow first; the facets then work within them.
-    val narrowed = remember(all, mode, addonFilter, debrid, settings.pickerLayout) {
+    val narrowed = remember(all, valuesOf, mode, addonFilter, debrid, settings.pickerLayout) {
         all.orEmpty().filter { item ->
             val torrent = item.stream.p2p
             val modeOk = when (mode) {
@@ -277,7 +306,7 @@ fun StreamsScreen(
             modeOk && addonOk
         }
     }
-    val shown = remember(narrowed, facets) { narrowed.filter { matches(it) } }
+    val shown = remember(narrowed, valuesOf, facets) { narrowed.filter { matches(it) } }
     // The addon menu counts what the Both / Direct / P2P choice leaves ("All 2" over an empty P2P list read as a fault).
     val inMode = remember(all, mode, debrid) {
         all.orEmpty().filter { item ->
@@ -289,7 +318,7 @@ fun StreamsScreen(
         }
     }
     // Harbor PC's facet menus: each counts what the other filters leave, and offers only values present.
-    val facetRows = remember(narrowed, facets) {
+    val facetRows = remember(narrowed, valuesOf, facets) {
         Facet.entries.map { facet ->
             val base = narrowed.filter { matches(it, except = facet) }
             val counts = base.mapNotNull { valuesOf[it]?.get(facet) }.groupingBy { it }.eachCount()
@@ -745,11 +774,16 @@ private fun SourceCard(item: RankedStream, wide: Boolean, last: Boolean, setting
 @Composable
 private fun Badges(stream: Stream, settings: app.harbor.android.data.AppSettings, height: androidx.compose.ui.unit.Dp = 24.dp) {
     val kinds = shownBadges(stream, settings)
-    if (kinds.isEmpty() && settings.badgeRules.none { it.enabled } && !(settings.showQualityBadge && Ranking.libraryUnverified(stream))) return
+    val dubSub = if (settings.showDubBadge) streamDubSub(stream, LocalAnimeStreams.current) else null
+    val edition = streamEdition(stream)
+    if (kinds.isEmpty() && dubSub == null && edition == null && settings.badgeRules.none { it.enabled } && !(settings.showQualityBadge && Ranking.libraryUnverified(stream))) return
+    // stremio-row.tsx's order: the dub/sub pill, the format badges, your rule badges, then the edition.
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 2.dp)) {
+        dubSub?.let { DubSubPill(it, height, Modifier.align(Alignment.CenterVertically)) }
         kinds.forEach { FormatBadge(it, height, Modifier.align(Alignment.CenterVertically)) }
         LibraryVerificationBadge(stream, height)
         RuleBadges(stream, settings, height)
+        EditionChip(stream, height, Modifier.align(Alignment.CenterVertically))
     }
 }
 
@@ -974,9 +1008,12 @@ private fun TvSourceCard(item: RankedStream, last: Boolean, debrid: app.harbor.a
                     letterSpacing = 1.4.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.align(Alignment.CenterVertically).widthIn(max = app.harbor.android.ui.tv.u(130f)),
                 )
+                // bp-stream-row.tsx: the dub/sub pill, the format badges, rule badges, then the edition.
+                (if (settings.showDubBadge) streamDubSub(stream, LocalAnimeStreams.current) else null)?.let { DubSubPill(it, app.harbor.android.ui.tv.u(13f), Modifier.align(Alignment.CenterVertically)) }
                 shownBadges(stream, settings).forEach { FormatBadge(it, app.harbor.android.ui.tv.u(13f), Modifier.align(Alignment.CenterVertically)) }
                 LibraryVerificationBadge(stream, app.harbor.android.ui.tv.u(13f))
                 RuleBadges(stream, settings, app.harbor.android.ui.tv.u(13f))
+                EditionChip(stream, app.harbor.android.ui.tv.u(13f), Modifier.align(Alignment.CenterVertically))
             }
             Text((stream.name ?: stream.behaviorHints?.filename ?: item.addon.manifest.name).trim(), color = HarborColors.Ink, fontSize = app.harbor.android.ui.tv.s(10.5f), fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val body = listOfNotNull(stream.title, stream.description).joinToString("\n").trim()
@@ -1060,8 +1097,13 @@ internal fun TvConnecting(
 ) {
     val cancel = remember { androidx.compose.ui.focus.FocusRequester() }
     // Focus stays on this page: the sources underneath mustn't be reachable while one connects.
+    // Not while a panel is open over it (the player's source list after a failure): the lock kept
+    // focus here, so the panel's rows and its Close button couldn't be reached and OK did nothing.
     Box(Modifier.fillMaxSize().background(app.harbor.android.ui.tv.Void)
-        .focusProperties { exit = { androidx.compose.ui.focus.FocusRequester.Cancel } }.focusGroup()
+        .focusProperties {
+            canFocus = interactive
+            exit = { if (interactive) androidx.compose.ui.focus.FocusRequester.Cancel else androidx.compose.ui.focus.FocusRequester.Default }
+        }.focusGroup()
         .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {}) {
         (meta?.background ?: meta?.poster)?.let { art ->
             AsyncImage(

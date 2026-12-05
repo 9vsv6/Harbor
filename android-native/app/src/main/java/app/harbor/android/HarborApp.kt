@@ -12,6 +12,8 @@ import app.harbor.android.ui.TrackerRows
 import app.harbor.android.ui.tv.TvEnrich
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 
 internal fun usesSmallerImageCache(isLowRamDevice: Boolean, memoryClassMb: Int): Boolean =
@@ -69,6 +71,7 @@ class HarborApp : Application(), coil.ImageLoaderFactory {
             app.harbor.android.data.Curated.lists()
         }, "harbor-warmup").apply { priority = Thread.NORM_PRIORITY - 1 }.start()
         app.harbor.android.data.StreamFit.init(this)
+        app.harbor.android.data.CardLocalStore.init(this)
         repository = Repository(this)
         repository.appScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             runCatching { app.harbor.android.data.Downloads.resume(this@HarborApp) }
@@ -121,13 +124,17 @@ class HarborApp : Application(), coil.ImageLoaderFactory {
             // In Nuvio mode My List is the Nuvio profile's library.
             kotlinx.coroutines.flow.combine(repository.myList, repository.accounts.nuvioLibrary, repository.accounts.nuvio, repository.accounts.shared) { list, nuvio, _, _ ->
                 (if (repository.accounts.nuvioActive) nuvio else list).map { it.id }.toSet()
-            }.collect { HarborDisplay.myListIds = it }
+            }.distinctUntilChanged()
+                .flowOn(kotlinx.coroutines.Dispatchers.Default)
+                .collect { HarborDisplay.myListIds = it }
         }
         main.launch {
             // Watched: the Stremio library's, films marked watched on their page, and PublicMetaDB's history.
             kotlinx.coroutines.flow.combine(repository.library, repository.shelves, repository.accounts.pmdbWatched) { items, shelves, pmdb ->
                 items.filter { !it.removed && ((it.state?.timesWatched ?: 0) > 0 || (it.state?.flaggedWatched ?: 0) > 0) }.map { it.id }.toSet() + shelves.watched + pmdb
-            }.collect { HarborDisplay.watchedIds = it }
+            }.distinctUntilChanged()
+                .flowOn(kotlinx.coroutines.Dispatchers.Default)
+                .collect { HarborDisplay.watchedIds = it }
         }
         main.launch { repository.providerKeys.collect { app.harbor.android.data.SkipSegments.theIntroDbKey = it[app.harbor.android.data.ProviderKey.THEINTRODB] } }
         main.launch { repository.providerKeys.collect { HarborDisplay.customPosters = it[app.harbor.android.data.ProviderKey.POSTERS] } }

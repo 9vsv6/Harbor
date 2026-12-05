@@ -2,6 +2,7 @@ package app.harbor.android.player
 
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -1123,11 +1124,19 @@ private fun SourcesSwitcher(state: PlayerState, actions: PlayerActions, modifier
     val playingNow = sources?.indexOfFirst { it.stream.url != null && it.stream.url == state.currentUrl }?.takeIf { it >= 0 }
         ?: sources?.indexOfFirst { state.currentStreamKey != null && Playback.streamKey(it.stream) == state.currentStreamKey } ?: -1
     val firstPick = sources?.indices?.firstOrNull { it != playingNow } ?: -1
+    var firstFocused by remember { mutableStateOf(false) }
+    var closeHasFocus by remember { mutableStateOf(false) }
+    // Retried for a moment: the rows may not be laid out on the first frame, and a request then fails quietly.
     if (state.tv) LaunchedEffect(sources == null, firstPick) {
-        runCatching { (if (firstPick >= 0) firstFocus else closeFocus).requestFocus() }
+        repeat(20) {
+            if (if (firstPick >= 0) firstFocused else closeHasFocus) return@LaunchedEffect
+            runCatching { (if (firstPick >= 0) firstFocus else closeFocus).requestFocus() }
+            kotlinx.coroutines.delay(50)
+        }
     }
     Column(
-        modifier.clip(RoundedCornerShape(20.dp)).background(Color(0xFF1A1B1E)).border(1.dp, Color(0x14FFFFFF), RoundedCornerShape(20.dp))
+        modifier
+            .clip(RoundedCornerShape(20.dp)).background(Color(0xFF1A1B1E)).border(1.dp, Color(0x14FFFFFF), RoundedCornerShape(20.dp))
             .then(if (state.tv) Modifier.focusProperties { canFocus = false } else Modifier)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
     ) {
@@ -1150,7 +1159,7 @@ private fun SourcesSwitcher(state: PlayerState, actions: PlayerActions, modifier
                 modifier = Modifier.weight(1f).padding(start = 14.dp),
             )
             Box(
-                Modifier.size(40.dp).focusRequester(closeFocus).clip(RoundedCornerShape(10.dp)).background(if (closeFocused) Color.White else Pop)
+                Modifier.size(40.dp).focusRequester(closeFocus).onFocusChanged { closeHasFocus = it.isFocused }.clip(RoundedCornerShape(10.dp)).background(if (closeFocused) Color.White else Pop)
                     .clickable(interactionSource = closeSource, indication = null) { state.panel = null },
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Rounded.Close, "Close", tint = if (closeFocused) Color(0xFF121316) else Muted, modifier = Modifier.size(18.dp)) }
@@ -1166,7 +1175,7 @@ private fun SourcesSwitcher(state: PlayerState, actions: PlayerActions, modifier
                     val rowSource = remember { MutableInteractionSource() }
                     val rowFocused by rowSource.collectIsFocusedAsState()
                     Row(
-                        Modifier.fillMaxWidth().then(if (index == firstPick) Modifier.focusRequester(firstFocus) else Modifier)
+                        Modifier.fillMaxWidth().then(if (index == firstPick) Modifier.focusRequester(firstFocus).onFocusChanged { firstFocused = it.isFocused } else Modifier)
                             .background(if (rowFocused) Color(0x2EFFFFFF) else if (current) Color(0x1AF0A35E) else Color.Transparent)
                             .then(if (rowFocused) Modifier.border(2.dp, Color.White) else Modifier)
                             .drawBehind { if (current) drawRect(HarborColors.Accent, size = size.copy(width = 3.dp.toPx())) }

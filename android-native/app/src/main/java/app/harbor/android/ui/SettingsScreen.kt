@@ -520,9 +520,16 @@ private fun BandHeader(g: Group, on: Boolean, caret: Boolean?, onClick: () -> Un
 private fun SettingsRail(repository: Repository, onOpenAddons: () -> Unit, selected: Group?, selectedSection: Section?, folded: Boolean = false, compact: Boolean = false, onOpen: (Group, Section?) -> Unit) {
     val profile by repository.activeProfile.collectAsState()
     val account by repository.account.collectAsState()
+    val harbor by repository.accounts.harbor.collectAsState()
+    // As PC's avatar: your Harbor profile, or Harbor account to sign in.
+    var ownProfile by remember { mutableStateOf<String?>(null) }
+    ownProfile?.let { handle -> app.harbor.android.ui.profile.ProfileOverlay(repository, handle) { ownProfile = null } }
     Column {
         Row(
-            Modifier.fillMaxWidth().padding(start = 2.dp, top = if (compact) 8.dp else 14.dp, bottom = if (compact) 8.dp else 14.dp),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable {
+                val handle = harbor?.user?.handle ?: harbor?.user?.username
+                if (handle != null) ownProfile = handle else onOpen(Group.Account, Section.HarborAccount)
+            }.padding(start = 2.dp, top = if (compact) 8.dp else 14.dp, bottom = if (compact) 8.dp else 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -1659,15 +1666,15 @@ private fun LibrarySection(repository: Repository, settings: AppSettings, set: (
     // ---- Cards ----
     Part("Cards") {
         HarborHeading("On the poster", "What a poster card shows.")
-        ToggleRow("IMDb rating", "The rating in the corner of each poster.", settings.showRatingBadge) { v -> set { it.copy(showRatingBadge = v) } }
+        ToggleRow("Score badges", "The scores in the corner of each poster.", settings.showRatingBadge) { v -> set { it.copy(showRatingBadge = v) } }
         ToggleRow("In cinema and New badges", "Marks movies now in theaters, and titles from this year.", settings.showCardBadges) { v -> set { it.copy(showCardBadges = v) } }
         ToggleRow("Award tab on cards", "The top award a title won, such as OSCAR or 4 EMMYS (from Wikidata).", settings.showAwardBadge) { v -> set { it.copy(showAwardBadge = v) } }
         ToggleRow("Show DUB badge on anime cards", "Anime with an English dub airing now (from AniSchedule).", settings.showDubBadge) { v -> set { it.copy(showDubBadge = v) } }
         ToggleRow("Watched badge", "A check on the posters of titles you have watched.", settings.watchedBadge) { v -> set { it.copy(watchedBadge = v) } }
         ToggleRow("Watchlist bookmark", "A bookmark on the posters of titles in your list.", settings.watchlistBookmark) { v -> set { it.copy(watchlistBookmark = v) } }
         ToggleRow("Hide titles under posters", "Cleaner grid when your poster service already prints the title on the artwork.", settings.hidePosterTitles) { v -> set { it.copy(hidePosterTitles = v) } }
-        HarborHeading("TV · Scores", "Rating badges on TV cards.")
-        ToggleRow("Scale TV score badges", "Shrink the score stack when several ratings are enabled.", settings.tvScaleScoreBadges) { v -> set { it.copy(tvScaleScoreBadges = v) } }
+        HarborHeading("Scores", "Which scores a poster shows (at most three on phones and tablets, as on PC).")
+        ToggleRow("Scale score badges", "Shrink the score strip when several ratings are enabled.", settings.tvScaleScoreBadges) { v -> set { it.copy(tvScaleScoreBadges = v) } }
         MultiChipRow(app.harbor.android.data.TvScores.sources, settings.tvScoreSources) { v -> set { it.copy(tvScoreSources = v.toSet()) } }
     }
     // ---- Detail pages ----
@@ -1709,7 +1716,7 @@ private fun LibrarySection(repository: Repository, settings: AppSettings, set: (
             "Use your saved TMDB key to pick the Top Match. If there's no key, or this is off, Harbor uses your metadata addons' search results.",
             settings.searchTmdbTopMatch,
         ) { v -> set { it.copy(searchTmdbTopMatch = v) } }
-        HarborHeading("AI Search", "Describe what you want to watch in your own words; a language model names the titles. Tap ✦ AI in Search.")
+        HarborHeading("AI Search", "Describe what you want to watch in your own words; a language model names the titles.")
         RowText("AI search provider", null)
         PillChoice(listOf("openrouter" to "OpenRouter", "groq" to "Groq"), settings.aiProvider) { v ->
             set { it.copy(aiProvider = v, aiModel = (if (v == "groq") app.harbor.android.data.AiSearch.groqModels else app.harbor.android.data.AiSearch.openRouterModels).first().id) }

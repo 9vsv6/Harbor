@@ -164,6 +164,7 @@ internal fun ReviewCard(
     onReplies: (() -> Unit)? = null,
     repliesLabel: String = "Comments",
     onDelete: (() -> Unit)? = null,
+    onAuthor: (() -> Unit)? = null,
 ) {
     var revealed by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(false) }
@@ -178,12 +179,13 @@ internal fun ReviewCard(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.size(34.dp).clip(CircleShape).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(34.dp).clip(CircleShape).background(HarborColors.Elevated).clickable(enabled = onAuthor != null) { onAuthor?.invoke() }, contentAlignment = Alignment.Center) {
                 if (avatar != null) AsyncImage(avatar, null, contentScale = ContentScale.Crop, modifier = Modifier.size(34.dp))
                 else Text(name.take(1).uppercase(), color = HarborColors.InkMuted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
             Column(Modifier.weight(1f)) {
-                Text(name, color = HarborColors.Ink, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(name, color = HarborColors.Ink, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.clickable(enabled = onAuthor != null) { onAuthor?.invoke() })
                 val line = listOfNotNull(kind, date).joinToString("  ·  ")
                 if (line.isNotEmpty()) Text(line, color = HarborColors.InkSubtle, fontSize = 12.sp)
             }

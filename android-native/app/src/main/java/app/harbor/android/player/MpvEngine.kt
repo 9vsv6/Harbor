@@ -188,8 +188,11 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
                 "large" -> if (lowMemory) 96 else if (roomy) 320 else 160
                 else -> if (lowMemory) 32 else if (roomy) 160 else 64
             }
-            opt("demuxer-max-bytes", "${bufferMb * 1024 * 1024}")
-            opt("demuxer-max-back-bytes", "${bufferMb / 2 * 1024 * 1024}")
+            // A low-RAM TV keeps 32 MB ahead and 8 MB behind whatever was chosen: the decoder and the TV's own services need the rest.
+            val tight = app.harbor.android.data.StreamFit.constrainedTv
+            val aheadMb = if (tight) minOf(bufferMb, 32) else bufferMb
+            opt("demuxer-max-bytes", "${aheadMb * 1024 * 1024}")
+            opt("demuxer-max-back-bytes", "${(if (tight) 8 else bufferMb / 2) * 1024 * 1024}")
             opt("keep-open", "yes")
             opt("idle", "yes")
             opt("input-default-bindings", "no")

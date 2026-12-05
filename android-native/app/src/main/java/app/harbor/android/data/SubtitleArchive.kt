@@ -7,7 +7,8 @@ import java.util.zip.ZipInputStream
 
 /** Subtitle archives can contain an entire season; keep at most the requested episode. */
 internal object SubtitleArchive {
-    const val MAX_BYTES = 16 * 1024 * 1024
+    /** 4 MB on a low-RAM TV (192 MB heap); 16 MB elsewhere. */
+    val MAX_BYTES get() = if (StreamFit.constrainedTv) 4 * 1024 * 1024 else 16 * 1024 * 1024
     /** Every subtitle file kind Harbor reads (text) or hands to mpv (PGS images). */
     val EXTENSIONS = setOf("srt", "ass", "ssa", "vtt", "webvtt", "smi", "sami", "ttml", "dfxp", "xml", "sub", "mpl", "sbv", "txt", "sup")
     data class Entry(val name: String, val bytes: ByteArray)

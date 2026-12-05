@@ -28,7 +28,7 @@ object Playback {
         /** Told which addons failed, as (addon name, reason). */
         onFailures: ((List<Pair<String, String>>) -> Unit)? = null,
         /** The list so far, each time another addon or plugin answers (on the caller's thread). */
-        onPartial: ((List<RankedStream>) -> Unit)? = null,
+        onPartial: (suspend (List<RankedStream>) -> Unit)? = null,
         accounts: List<DebridAccount> = listOfNotNull(debrid),
     ): List<RankedStream> {
         // An anime episode is asked for under its anime and IMDb ids, and must match its episode.
@@ -115,26 +115,18 @@ object Playback {
             kept.sortedByDescending { playable(it.stream) }
         } else {
             val hi10p = if (media3) 500.0 else 100.0 // mpv can decode Hi10P in software, slowly.
-            kept.sortedByDescending { Ranking.score(it.stream, playable(it.stream), hi10p, settings.streamLanguages) }
+            kept.map { it to Ranking.score(it.stream, playable(it.stream), hi10p, settings.streamLanguages) }
+                .sortedByDescending { it.second }
+                .map { it.first }
         }
-        // A TV puts the sources it can play smoothly first (its screen size, its connection's speed).
-        // The order within each part is kept: Harbor's ranking, or your addons' own order.
-        val ordered = if (settings.streamSort in Ranking.sourceSorts) Ranking.sourceOrder(ranked, settings.streamSort)
-        else if (!app.harbor.android.perf.Perf.isTv || !settings.smoothSourcesFirst) ranked
-        else ranked.sortedWith(
-            compareByDescending<RankedStream> { playable(it.stream) }
-                // The screen first: on a Full HD TV, 1080p before 4K whatever the connection reading says.
-                .thenByDescending { StreamFit.fitsScreen(it.stream) }
-                .thenByDescending { StreamFit.fitsNetwork(it.stream, type) },
-        )
+        // The same order as the desktop on every device: Harbor's ranking, or your addons' own order.
+        val ordered = if (settings.streamSort in Ranking.sourceSorts) Ranking.sourceOrder(ranked, settings.streamSort) else ranked
         if (settings.streamSort in Ranking.sourceSorts) return ordered
         if (preferred != null) return preferRemembered(ordered, preferred, debrid != null || accounts.isNotEmpty(), videoId)
         if (prefer == null) return ordered
         val match = ordered.firstOrNull { it.addon.manifest.id == prefer.first && playable(it.stream) && (prefer.second == null || streamKey(it.stream) == prefer.second) }
             ?: ordered.firstOrNull { it.addon.manifest.id == prefer.first && playable(it.stream) }.takeIf { prefer.second == null }
             ?: return ordered
-        // On a TV, a remembered source it can't play smoothly isn't pinned first again.
-        if (app.harbor.android.perf.Perf.isTv && settings.smoothSourcesFirst && !StreamFit.fits(match.stream, type)) return ordered
         return listOf(match) + (ordered - match)
     }
 
@@ -172,21 +164,25 @@ object Playback {
     /** Exact file from its serving addon, then its release lineage, before aggregator copies. */
     fun preferRemembered(ordered: List<RankedStream>, ref: SourceRef, debrid: Boolean, videoId: String? = ref.videoId): List<RankedStream> {
         val playable = ordered.filter { it.stream.playable(debrid) }
+        // Matching passes share the same parsed identity for each source.
+        val refs = java.util.IdentityHashMap<RankedStream, SourceRef>()
+        fun reference(item: RankedStream): SourceRef =
+            refs.getOrPut(item) { sourceRef(item.stream, item.addon.manifest.id) }
         fun same(a: String?, b: String?) = !a.isNullOrBlank() && a == b
         fun exact(item: RankedStream): Boolean {
             if (ref.videoId != null && videoId != ref.videoId) return false
-            val candidate = sourceRef(item.stream, item.addon.manifest.id)
+            val candidate = reference(item)
             if (same(candidate.infoHash, ref.infoHash)) return ref.fileIdx == null || candidate.fileIdx == null || ref.fileIdx == candidate.fileIdx
             return same(candidate.urlFingerprint, ref.urlFingerprint)
         }
         fun lineage(item: RankedStream): Boolean {
-            val r = sourceRef(item.stream, item.addon.manifest.id)
+            val r = reference(item)
             if (ref.resolution > 0 && r.resolution > 0 && ref.resolution != r.resolution) return false
             if (ref.languages.isNotEmpty() && r.languages.isNotEmpty() && ref.languages.none { it in r.languages }) return false
             return same(r.infoHash, ref.infoHash) || same(r.bingeGroup, ref.bingeGroup) || same(r.releaseGroup, ref.releaseGroup)
         }
         fun score(item: RankedStream): Int {
-            val r = sourceRef(item.stream, item.addon.manifest.id)
+            val r = reference(item)
             return (if (item.addon.manifest.id == ref.addonId) 4 else 0) +
                 (if (same(r.releaseGroup, ref.releaseGroup)) 2 else 0) +
                 (if (ref.languages.any { it in r.languages }) 2 else 0) +

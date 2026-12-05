@@ -58,16 +58,23 @@ fun ProfileAvatar(profile: Profile?, size: Dp, modifier: Modifier = Modifier) {
         modifier.size(size).clip(CircleShape).background(Color((profile?.color ?: PROFILE_COLORS.first()).toInt())),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            profile?.name?.take(1)?.uppercase() ?: "?",
-            color = Color.White,
-            fontSize = (size.value * 0.42f).sp,
-            fontWeight = FontWeight.Bold,
-        )
-        // The profile's picture over the initial: one of Harbor's, a URL or an uploaded one.
-        profile?.avatar?.let { picture ->
-            coil.compose.AsyncImage(picture, profile.name, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.matchParentSize())
+        // The profile's picture: one of Harbor's, a URL or an uploaded one; without one (or if it won't
+        // load), Stremio's default avatar, as PC's CatAvatar.
+        // The TV, as Big Picture (bp-who-is-watching-tile.tsx): the initials on the profile's colour instead.
+        if (app.harbor.android.perf.Perf.isTv) {
+            var broken by androidx.compose.runtime.remember(profile?.avatar) { androidx.compose.runtime.mutableStateOf(false) }
+            val url = profile?.avatar?.takeIf { it.isNotBlank() }
+            if (url != null && !broken) {
+                coil.compose.AsyncImage(url, profile?.name, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.matchParentSize(), onError = { broken = true })
+            } else {
+                val initials = profile?.name.orEmpty().split(' ').filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() }
+                androidx.compose.material3.Text(initials, color = HarborColors.Canvas, fontSize = (size.value * 0.38f).sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            }
+            return@Box
         }
+        val cat = androidx.compose.ui.res.painterResource(app.harbor.android.R.drawable.stremio_default_avatar)
+        coil.compose.AsyncImage(profile?.avatar, profile?.name, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.matchParentSize(),
+            error = cat, fallback = cat)
     }
 }
 

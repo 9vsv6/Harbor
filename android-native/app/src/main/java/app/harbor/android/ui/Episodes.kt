@@ -430,8 +430,20 @@ private fun episodeLine(v: Video, absolute: Int?): String = listOfNotNull(
 private fun Still(v: Video, spoiler: Boolean, watched: Boolean, rating: String?, modifier: Modifier) {
     val display = HarborDisplay.settings
     Box(modifier.aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp)).background(HarborColors.Elevated)) {
-        v.thumbnail?.let {
-            AsyncImage(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().then(if (spoiler && display.spoilerThumbnails) Modifier.blur(18.dp) else Modifier))
+        // Anime (Kitsu): when the addon's still is missing or fails (metahub often has none for a new
+        // season), AniZip's TVDB screencap for the episode, as on PC.
+        val kitsu = remember(v.id) { app.harbor.android.data.AnimeEpisodeArt.kitsuEpisode(v.id) }
+        var ownFailed by remember(v.id, v.thumbnail) { mutableStateOf(v.thumbnail == null) }
+        var fallback by remember(v.id) { mutableStateOf(kitsu?.let { (id, n) -> app.harbor.android.data.AnimeEpisodeArt.cached(id)?.get(n) }) }
+        if (kitsu != null && ownFailed && fallback == null) {
+            androidx.compose.runtime.LaunchedEffect(v.id) { fallback = app.harbor.android.data.AnimeEpisodeArt.stills(kitsu.first)?.get(kitsu.second) }
+        }
+        (if (ownFailed) fallback else v.thumbnail)?.let {
+            AsyncImage(
+                it, null, contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().then(if (spoiler && display.spoilerThumbnails) Modifier.blur(18.dp) else Modifier),
+                onError = { if (!ownFailed) ownFailed = true },
+            )
         }
         v.episode?.let { n ->
             Box(Modifier.padding(8.dp).size(26.dp).clip(CircleShape).background(Color(0xCC000000)), contentAlignment = Alignment.Center) {
@@ -440,11 +452,14 @@ private fun Still(v: Video, spoiler: Boolean, watched: Boolean, rating: String?,
         }
         rating?.takeIf { display.showEpisodeRating }?.let {
             Row(
-                Modifier.align(Alignment.BottomStart).padding(8.dp).clip(RoundedCornerShape(50)).background(Color(0xD9000000)).padding(horizontal = 8.dp, vertical = 3.dp),
+                Modifier.align(Alignment.BottomStart).padding(8.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xD9000000)).padding(horizontal = 6.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                Text("★", color = Color(0xFFF5C518), fontSize = 11.sp)
+                // PC's episode still: the IMDb mark, then the score.
+                Box(Modifier.background(Color(0xFFF5C518), RoundedCornerShape(2.dp)).padding(horizontal = 3.dp)) {
+                    Text("IMDb", color = Color.Black, fontSize = 7.sp, fontWeight = FontWeight.Black)
+                }
                 Text(it, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
         }

@@ -159,13 +159,97 @@ internal fun streamBadgeKinds(stream: Stream): List<BadgeKind> {
             has("""\baac""") -> add(BadgeKind.Aac)
             has("""\bopus\b""") -> add(BadgeKind.Opus)
         }
-        when {
-            has("""\bextended\b""") -> add(BadgeKind.Extended)
-            has("""\bremastered\b""") -> add(BadgeKind.Remastered)
+        // editionBadge(): IMAX first, then Extended, then Remastered.
+        streamEdition(stream)?.let { e ->
+            when {
+                "IMAX" in e -> add(BadgeKind.Imax)
+                "EXTENDED" in e -> add(BadgeKind.Extended)
+                "REMASTERED" in e -> add(BadgeKind.Remastered)
+            }
         }
         if (has("""\b(repack|proper)\d?\b""")) add(BadgeKind.Repack)
     }
 }
+
+private val EditionRx = Regex("""\b(IMAX|EXTENDED|DIRECTORS?[.\s]?CUT|THEATRICAL|UNRATED|UNCUT|REMASTERED|RESTORATION|CRITERION|OPEN[.\s]?MATTE|HYBRID)\b""", RegexOption.IGNORE_CASE)
+
+/** parseEdition(): the release's edition named in its text (IMAX, Extended, Director's Cut...), upper case. */
+internal fun streamEdition(stream: Stream): String? {
+    val text = listOfNotNull(stream.name, stream.title, stream.description, stream.behaviorHints?.filename).joinToString(" ")
+    return EditionRx.find(text)?.groupValues?.get(1)?.uppercase()?.replace(Regex("""[.\s]+"""), " ")
+}
+
+/** edition-chip.tsx's wording. */
+private fun editionText(edition: String) = when {
+    edition.contains("DIRECTOR", ignoreCase = true) -> "Director's Cut"
+    Regex("""open[\s.]?matte""", RegexOption.IGNORE_CASE).containsMatchIn(edition) -> "Open Matte"
+    else -> edition
+}
+
+/** EditionChip: the release's edition as an accent pill, after the format badges. */
+@Composable
+internal fun EditionChip(stream: Stream, height: Dp, modifier: Modifier = Modifier) {
+    val edition = streamEdition(stream) ?: return
+    androidx.compose.foundation.layout.Box(
+        modifier.height(height * 0.8f).clip(RoundedCornerShape(50)).background(HarborColors.Accent.copy(alpha = 0.15f))
+            .border(1.dp, HarborColors.Accent.copy(alpha = 0.3f), RoundedCornerShape(50)).padding(horizontal = 8.dp),
+        contentAlignment = androidx.compose.ui.Alignment.Center,
+    ) {
+        Text(editionText(edition).uppercase(), color = HarborColors.Accent, fontSize = (height.value * 0.4f).coerceIn(8f, 11f).sp,
+            fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, maxLines = 1)
+    }
+}
+
+/** dub-sub-pill.tsx: what an anime stream's audio is, from the languages its text names. */
+internal enum class DubSub(val label: String) { Sub("SUB"), Dub("DUB"), Dual("DUAL") }
+
+private val LangWordRx = Regex("""\b(ENG(?:LISH)?|JPN|JAPANESE|JAP)\b""", RegexOption.IGNORE_CASE)
+private val IsoPairRx = Regex("""(?:^|[.\-_\s\[(])(EN|GB|US|CA|AU|NZ|JA|JP)(?=[.\-_\s\])]|$)""")
+private val EnglishFlags = setOf("US", "GB", "CA", "AU", "NZ", "IE")
+
+/** streamDubSub(): English and Japanese is DUAL, English alone DUB, Japanese alone SUB; only for anime. */
+internal fun streamDubSub(stream: Stream, anime: Boolean): DubSub? {
+    if (!anime) return null
+    val text = listOfNotNull(stream.name, stream.title, stream.description, stream.behaviorHints?.filename).joinToString(" ")
+    var en = false
+    var ja = false
+    LangWordRx.findAll(text).forEach { if (it.value.uppercase().startsWith("ENG")) en = true else ja = true }
+    IsoPairRx.findAll(text).forEach { if (it.groupValues[1] == "JA" || it.groupValues[1] == "JP") ja = true else en = true }
+    // Flag emoji: two regional indicator letters.
+    val cps = text.codePoints().toArray()
+    for (i in 0 until cps.size - 1) {
+        val a = cps[i] - 0x1F1E6
+        val b = cps[i + 1] - 0x1F1E6
+        if (a in 0..25 && b in 0..25) {
+            val code = "${'A' + a}${'A' + b}"
+            if (code == "JP") ja = true else if (code in EnglishFlags) en = true
+        }
+    }
+    return when {
+        en && ja -> DubSub.Dual
+        en -> DubSub.Dub
+        ja -> DubSub.Sub
+        else -> null
+    }
+}
+
+@Composable
+internal fun DubSubPill(kind: DubSub, height: Dp, modifier: Modifier = Modifier) {
+    val (bg, fg, ring) = when (kind) {
+        DubSub.Sub -> Triple(HarborColors.Canvas.copy(alpha = 0.7f), HarborColors.InkSubtle, HarborColors.EdgeSoft)
+        DubSub.Dub -> Triple(HarborColors.Accent.copy(alpha = 0.15f), HarborColors.Accent, HarborColors.Accent.copy(alpha = 0.35f))
+        DubSub.Dual -> Triple(Color(0x2610B981), Color(0xFF6EE7B7), Color(0x4D34D399))
+    }
+    androidx.compose.foundation.layout.Box(
+        modifier.height(height * 0.72f).clip(RoundedCornerShape(4.dp)).background(bg).border(1.dp, ring, RoundedCornerShape(4.dp)).padding(horizontal = 5.dp),
+        contentAlignment = androidx.compose.ui.Alignment.Center,
+    ) {
+        Text(kind.label, color = fg, fontSize = (height.value * 0.38f).coerceIn(8f, 10f).sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, maxLines = 1)
+    }
+}
+
+/** Whether the stream list belongs to an anime title (for the DUB/SUB pill). */
+internal val LocalAnimeStreams = androidx.compose.runtime.staticCompositionLocalOf { false }
 
 /** The badges a stream row shows: none with format chips off, and never a hidden kind. */
 internal fun shownBadges(stream: Stream, settings: AppSettings): List<BadgeKind> =

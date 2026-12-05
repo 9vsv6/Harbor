@@ -48,6 +48,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -83,6 +84,22 @@ private fun GutterRow(content: @Composable () -> Unit) {
 // bp-cast-row.tsx), for DetailScreen on a television.
 
 private val ContentText = TextStyle(textDirection = TextDirection.Content)
+
+@Composable
+internal fun TvHeroFocusRoot(
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    content: @Composable () -> Unit,
+) {
+    var focused by remember { mutableStateOf(false) }
+    // Leaving the hero cancels its scroll; LOW snaps without animation jobs.
+    LaunchedEffect(focused, listState) {
+        if (!focused || (listState.firstVisibleItemIndex == 0 &&
+            listState.firstVisibleItemScrollOffset == 0)) return@LaunchedEffect
+        if (app.harbor.android.perf.Perf.motion) listState.animateScrollToItem(0)
+        else listState.scrollToItem(0)
+    }
+    Box(Modifier.onFocusChanged { focused = it.hasFocus }) { content() }
+}
 
 /**
  * The title page's hero: the logo (or the name), the tagline in italics, the scores and facts, the

@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.Icon
+import androidx.compose.material.icons.rounded.Person
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -77,6 +78,8 @@ import app.harbor.android.ui.HarborDisplay
 import app.harbor.android.ui.HarborIndication
 import app.harbor.android.ui.ProfileAvatar
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 /** Big Picture's ten-foot sizes on a 960x540 dp TV (bp-spec.md sections 1-2). */
 object TvInsets {
@@ -195,7 +198,14 @@ private fun navItems(
 ): Pair<List<NavItem>, NavItem> {
     val homeView = route == Tab.Home.route
     val pages = ExtraPage.entries
-    val pluginsInstalled = app.harbor.android.data.plugins.Plugins.state.collectAsState().value.installed.isNotEmpty()
+    val installedFlow = remember {
+        app.harbor.android.data.plugins.Plugins.state
+            .map { it.installed.isNotEmpty() }
+            .distinctUntilChanged()
+    }
+    val pluginsInstalled by installedFlow.collectAsState(
+        initial = app.harbor.android.data.plugins.Plugins.state.value.installed.isNotEmpty()
+    )
     val items = buildList {
         add(NavItem(TvNavState.KEY_HOME, "Home", BrowseView.Home.glyph, homeView && view == BrowseView.Home) { onView(BrowseView.Home) })
         add(NavItem(ExtraPage.DiscoverPage.route, "Discover", ExtraPage.DiscoverPage.glyph, route == ExtraPage.DiscoverPage.route) { onPage(ExtraPage.DiscoverPage.route) })
@@ -307,7 +317,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.ProfileSideTab(profil
                 .background(if (focused) HarborColors.Ink else Color.Transparent)
                 .clickable(interactionSource = source, indication = HarborIndication, onClick = onClick),
             contentAlignment = Alignment.Center,
-        ) { ProfileAvatar(profile, 34.dp) }
+        ) { TvNavAvatar(profile, 34.dp) }
         if (focused) SideHint(profile?.name ?: "Profile", Modifier.align(Alignment.CenterEnd))
     }
 }
@@ -374,7 +384,7 @@ private fun ProfileTab(profile: app.harbor.android.data.Profile?, requester: Foc
                 .background(if (focused) HarborColors.Ink else Color.Transparent)
                 .clickable(interactionSource = source, indication = HarborIndication, onClick = onClick),
             contentAlignment = Alignment.Center,
-        ) { ProfileAvatar(profile, 32.dp) }
+        ) { TvNavAvatar(profile, 32.dp) }
         if (focused) FocusHint(profile?.name ?: "Profile", Modifier.align(Alignment.BottomCenter))
     }
 }
@@ -436,4 +446,32 @@ private fun NetworkGlyph() {
     }
     if (online) Icon(painterResource(R.drawable.set_wifi), "Online", tint = HarborColors.Ink.copy(alpha = 0.6f), modifier = Modifier.size(18.dp))
     else Icon(Icons.Rounded.WifiOff, "Offline", tint = Danger, modifier = Modifier.size(18.dp))
+}
+
+/**
+ * The bar's picture, as Harbor PC's (theme-chrome-bridge.tsx, bp-profile-menu.tsx): the profile's own
+ * picture, else your Harbor account's, else the profile's initials on its colour.
+ */
+@Composable
+private fun TvNavAvatar(profile: app.harbor.android.data.Profile?, size: androidx.compose.ui.unit.Dp) {
+    val repository = (androidx.compose.ui.platform.LocalContext.current.applicationContext as app.harbor.android.HarborApp).repository
+    val session by repository.accounts.harbor.collectAsState()
+    // The account's picture as it is now: the one saved at sign-in predates any picture set since.
+    var live by remember { mutableStateOf<String?>(null) }
+    androidx.compose.runtime.LaunchedEffect(session?.token) {
+        live = session?.let { s -> runCatching { app.harbor.android.data.HarborAccount.me(s) }.getOrNull()?.avatar }
+    }
+    val url = profile?.avatar?.takeIf { it.isNotBlank() } ?: live ?: session?.user?.avatar
+    var broken by remember(url) { mutableStateOf(false) }
+    val tint = Color((profile?.color ?: app.harbor.android.data.PROFILE_COLORS.first()).toInt())
+    Box(Modifier.size(size).clip(CircleShape).background(if (url != null && !broken) HarborColors.Raised else tint), contentAlignment = Alignment.Center) {
+        if (url != null && !broken) {
+            coil.compose.AsyncImage(url, profile?.name, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.matchParentSize(), onError = { broken = true })
+        } else {
+            val name = profile?.name.orEmpty()
+            val initials = name.split(' ').filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() }
+            if (initials.isNotEmpty()) Text(initials, color = HarborColors.Canvas, fontSize = (size.value * 0.38f).sp, fontWeight = FontWeight.Bold)
+            else Icon(androidx.compose.material.icons.Icons.Rounded.Person, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(size * 0.52f))
+        }
+    }
 }

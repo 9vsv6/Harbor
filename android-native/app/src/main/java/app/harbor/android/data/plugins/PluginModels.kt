@@ -77,4 +77,21 @@ data class InstalledPlugin(
 data class PluginState(
     val repos: List<PluginRepo> = emptyList(),
     val installed: List<InstalledPlugin> = emptyList(),
+    val prefs: PluginPrefs = PluginPrefs(),
+)
+
+/** PC's plugin settings (installed-tab.tsx, repositories-tab.tsx). */
+@Serializable
+data class PluginPrefs(
+    /** Use plugins: pause or resume every plugin at once. */
+    val enabled: Boolean = true,
+    /** Ask plugins from a title's sources too, not only on the Plugins page. */
+    val outsideTab: Boolean = true,
+    /** One source per repository in the picker instead of one per plugin. */
+    val groupByRepo: Boolean = false,
+    val posterLanguages: Boolean = true,
+    val posterQuality: Boolean = true,
+    /** Check repositories daily for newer versions (never installs by itself). */
+    val autoCheck: Boolean = false,
+    val lastCheck: Long = 0,
 )

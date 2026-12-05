@@ -433,9 +433,6 @@ private fun otherControls(cat: Cat, s: AppSettings, p: app.harbor.android.data.P
     ) + (if (s.autoNextStreamOnStall) listOf(Control.Options("stallWait", "Buffering time before switching", s.stallSec.toString(), secondsOptions(listOf(5, 10, 15, 30), s.stallSec))) else emptyList()) + listOf(
         Control.Options("streamSort", "Source order", s.streamSort, listOf(Opt("addon", "Addon order"), Opt("harbor", "Harbor ranking")) + app.harbor.android.data.Ranking.sourceSorts.map { Opt(it.key, it.value) }),
         Control.Options("animeImdb", "Prefer IMDb IDs for anime", onOff(s.animePreferImdbStreams), OnOff),
-        // What tops the list: what this TV plays without stopping (its screen size, its connection's
-        // measured speed), or the best quality whatever it costs (4K first, even on a 1080p screen).
-        Control.Options("smoothFirst", "Put first", onOff(s.smoothSourcesFirst), listOf(Opt("on", "Smooth on this TV"), Opt("off", "Best quality"))),
         Control.Multi("filterResolution", "Resolutions", filterItems(listOf("2160" to "4K", "1080" to "1080p", "720" to "720p", "480" to "SD"), s.streamFilter.resolutions.map { it.toString() }.toSet()), ranked = false),
         Control.Multi("filterSource", "Release types", filterItems(listOf("remux" to "Remux", "bluray" to "Blu-ray", "web" to "WEB"), s.streamFilter.sources), ranked = false),
         Control.Multi("filterCodec", "Video codecs", filterItems(listOf("hevc" to "HEVC", "av1" to "AV1", "h264" to "H.264"), s.streamFilter.codecs), ranked = false),
@@ -587,7 +584,6 @@ private fun commit(repository: Repository, id: String, value: String) {
         "stallWait" -> repository.updateSettings { it.copy(stallSec = value.toInt()) }
         "streamSort" -> repository.updateSettings { it.copy(streamSort = value) }
         "animeImdb" -> repository.updateSettings { it.copy(animePreferImdbStreams = value == "on") }
-        "smoothFirst" -> repository.updateSettings { it.copy(smoothSourcesFirst = value == "on") }
         "filterResolution" -> repository.updateSettings { s -> s.copy(streamFilter = s.streamFilter.copy(resolutions = if (value.isEmpty()) emptySet() else toggle(s.streamFilter.resolutions, value.toInt()))) }
         "filterSource" -> repository.updateSettings { s -> s.copy(streamFilter = s.streamFilter.copy(sources = if (value.isEmpty()) emptySet() else toggle(s.streamFilter.sources, value))) }
         "filterCodec" -> repository.updateSettings { s -> s.copy(streamFilter = s.streamFilter.copy(codecs = if (value.isEmpty()) emptySet() else toggle(s.streamFilter.codecs, value))) }
@@ -861,7 +857,6 @@ private fun SettingsPane(
                     )
                     Cat.Sources -> listOf(
                         "Source order" to (app.harbor.android.data.Ranking.sourceSorts[s.streamSort] ?: if (s.streamSort == "addon") "Addon order" else "Harbor ranking"),
-                        "Put first" to if (s.smoothSourcesFirst) "Smooth on this TV" else "Best quality",
                         "Switch stalled sources" to if (s.autoNextStreamOnStall) "After ${s.stallSec} s" else "Off",
                         "Resolutions" to s.streamFilter.resolutions.sortedDescending().joinToString(" / ") { if (it == 2160) "4K" else "${it}p" }.ifEmpty { "Any" },
                         "Codecs" to s.streamFilter.codecs.sorted().joinToString(" / ").ifEmpty { "Any" },
