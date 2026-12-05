@@ -474,13 +474,13 @@ private fun HarborRoot(repository: Repository) {
                 tvPage(Tab.Home.route) { HomeScreen(repository, browse, browseView, { browseView = it }, showSwitcher = !wide) }
                 tvPage(Tab.Search.route) {
                     if (tv) app.harbor.android.ui.tv.TvSearch(repository) { open(it) }
-                    else SearchScreen(repository, onOpen = { open(it) }) { type, genre ->
+                    else SidewaysTopBar(sideways && !wide) { SearchScreen(repository, onOpen = { open(it) }) { type, genre ->
                         nav.openCatalog(AddonClient.CINEMETA_ID, type, "top", genre, "$genre ${if (type == "movie") "Movies" else "Shows"}")
-                    }
+                    } }
                 }
                 tvPage(Tab.MyStuff.route) {
                     if (tv) app.harbor.android.ui.tv.TvLibrary(repository) { open(it) }
-                    else LibraryScreen(
+                    else SidewaysTopBar(sideways && !wide) { LibraryScreen(
                         repository, onOpen = { open(it) }, onResume = browse::resume,
                         onConnectTorbox = { app.harbor.android.ui.SettingsJump.value = "Services"; nav.selectTab(Tab.Profile) },
                         // TorBox cloud files play on their own, outside Stremio's library and the trackers.
@@ -488,12 +488,12 @@ private fun HarborRoot(repository: Repository) {
                             val ready = app.harbor.android.data.Ready(app.harbor.android.data.Stream(url = url, name = "TorBox"), url)
                             context.startActivity(PlayerActivity.intent(context, ready, "movie", id, id, title))
                         },
-                    )
+                    ) }
                 }
                 tvPage(Tab.Profile.route) {
                     // TV: Big Picture's settings (ui/tv/TvSettings.kt); "Every setting" opens these.
                     if (tv) app.harbor.android.ui.tv.TvSettings(repository, onOpenAddons = { nav.navigate("addons") }, onExit = { nav.selectTab(Tab.Home) })
-                    else SettingsScreen(repository, onOpenAddons = { nav.navigate("addons") }, onExit = { nav.selectTab(Tab.Home) })
+                    else SidewaysTopBar(sideways && !wide) { SettingsScreen(repository, onOpenAddons = { nav.navigate("addons") }, onExit = { nav.selectTab(Tab.Home) }) }
                 }
                 tvPage("addons") { AddonsScreen(repository, onBack = { nav.popBackStack() }) }
                 // Harbor's person and award pages; their links are plain pushes so one person leads to the next.
@@ -892,3 +892,17 @@ private fun androidx.navigation.NavGraphBuilder.tvPage(
     arguments: List<androidx.navigation.NamedNavArgument> = emptyList(),
     content: @Composable (androidx.navigation.NavBackStackEntry) -> Unit,
 ) = composable(route, arguments = arguments) { entry -> app.harbor.android.ui.tv.TvPage(route) { content(entry) } }
+
+/**
+ * A phone held sideways has no tab bar at the bottom: the sections sit in the top bar (PhoneTopBar),
+ * which Home and Discover draw themselves. Library, Search and Settings get it here, or they had no
+ * way to another section but the system Back.
+ */
+@Composable
+private fun SidewaysTopBar(on: Boolean, content: @Composable () -> Unit) {
+    if (!on) { content(); return }
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
+        app.harbor.android.ui.PhoneTopBar(solid = true)
+        Box(Modifier.weight(1f).consumeWindowInsets(androidx.compose.foundation.layout.WindowInsets.statusBars)) { content() }
+    }
+}

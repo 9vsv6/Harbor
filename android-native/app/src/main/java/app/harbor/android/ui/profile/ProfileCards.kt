@@ -1,5 +1,7 @@
 package app.harbor.android.ui.profile
 
+import androidx.compose.foundation.layout.displayCutoutPadding
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -93,7 +95,7 @@ internal fun ProfileRatingsScreen(actor: ProfileAccount, handle: String, onBack:
     }
     LaunchedEffect(actor, handle, reload) { load(null) }
     BackHandler(onBack = onBack)
-    Column(Modifier.fillMaxSize().background(HarborColors.Canvas).systemBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(HarborColors.Canvas).systemBarsPadding().displayCutoutPadding()) {
         ProfileBar("@$handle · Ratings", onBack)
         androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             items(ratings.size, key = { ratings[it].itemKey }) { i ->

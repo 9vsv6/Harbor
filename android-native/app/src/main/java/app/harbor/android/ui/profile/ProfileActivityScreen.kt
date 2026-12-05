@@ -1,5 +1,7 @@
 package app.harbor.android.ui.profile
 
+import androidx.compose.foundation.layout.displayCutoutPadding
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -30,7 +32,7 @@ internal fun ProfileActivityScreen(actor: ProfileAccount, handle: String, onBack
         loading = false
     }
     BackHandler(onBack = onBack)
-    Column(Modifier.fillMaxSize().background(HarborColors.Canvas).systemBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(HarborColors.Canvas).systemBarsPadding().displayCutoutPadding()) {
         ProfileBar("Activity", onBack)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             items(activity, key = { it.id }) { item -> ProfileCard(item.kind.replaceFirstChar { it.uppercase() }) {

@@ -1,5 +1,7 @@
 package app.harbor.android.ui.profile
 
+import androidx.compose.foundation.layout.displayCutoutPadding
+
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -70,7 +72,7 @@ fun EditProfileScreen(repository: Repository, summary: HarborProfile.Summary, in
         }
     }
     BackHandler { back() }
-    Column(Modifier.fillMaxSize().background(HarborColors.Canvas).systemBarsPadding().imePadding()) {
+    Column(Modifier.fillMaxSize().background(HarborColors.Canvas).systemBarsPadding().displayCutoutPadding().imePadding()) {
         ProfileBar("Edit profile", { back() }) {
             if (dirty) ProfileAction(if (busy) "Saving…" else "Save", !busy) {
                 if (form.alias.isBlank()) { error = "Alias cannot be empty"; section = "General" }

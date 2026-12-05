@@ -716,6 +716,7 @@ private val longDate = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)
 @Composable
 private fun DayModal(date: LocalDate, items: List<CalendarItem>, large: Boolean, hideTypeTag: Boolean, onClose: () -> Unit, onOpen: (CalendarItem) -> Unit) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        app.harbor.android.ui.FillDialogWindow()
         BoxWithConstraints(
             Modifier.fillMaxSize().clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClick = onClose),
             contentAlignment = Alignment.Center,

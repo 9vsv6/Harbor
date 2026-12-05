@@ -36,12 +36,14 @@ import java.util.Locale
 
 @Composable
 internal fun ReviewWindow(onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    val tablet = LocalConfiguration.current.screenWidthDp >= 600
+    // A phone turned sideways is wider than 600dp but only ~400dp tall: full height, not a floating card.
+    val tablet = LocalConfiguration.current.smallestScreenWidthDp >= 600
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        app.harbor.android.ui.FillDialogWindow()
         Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), contentAlignment = Alignment.Center) {
             val shape = RoundedCornerShape(if (tablet) 24.dp else 0.dp)
             Column(
-                Modifier.widthIn(max = if (tablet) 620.dp else Dp.Unspecified).fillMaxWidth()
+                Modifier.widthIn(max = if (tablet) 620.dp else 720.dp).fillMaxWidth()
                     .fillMaxHeight(if (tablet) 0.9f else 1f).clip(shape).background(HarborColors.Surface)
                     .border(1.dp, HarborColors.EdgeSoft, shape),
                 content = content,

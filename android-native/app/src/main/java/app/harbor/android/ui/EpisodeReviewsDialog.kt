@@ -61,6 +61,7 @@ fun EpisodeReviewsDialog(repository: Repository, meta: Meta, video: Video, onClo
         if (interactions.initialLikes == null) interactions.loadLikes()
     }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        app.harbor.android.ui.FillDialogWindow()
         Column(Modifier.fillMaxWidth(0.94f).widthIn(max = 900.dp).fillMaxHeight(0.9f).clip(RoundedCornerShape(16.dp))
             .background(HarborColors.Canvas).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

@@ -277,6 +277,7 @@ private fun GroupEditor(group: LibraryGroup?, onCancel: () -> Unit, onSave: (nam
         }
     }
     Dialog(onDismissRequest = onCancel, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        app.harbor.android.ui.FillDialogWindow()
         Column(
             Modifier.padding(20.dp).widthIn(max = 480.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(HarborColors.Elevated)
                 .border(1.dp, GroupEdge, RoundedCornerShape(16.dp)).verticalScroll(rememberScrollState()),

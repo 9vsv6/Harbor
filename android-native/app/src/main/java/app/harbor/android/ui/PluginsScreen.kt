@@ -424,6 +424,7 @@ private fun PluginGrid(source: GridSource, onOpen: (PluginBrowse.Item) -> Unit, 
         busy = false
     }
     androidx.compose.ui.window.Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        app.harbor.android.ui.FillDialogWindow()
         Column(Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = HarborColors.Ink) }
@@ -451,7 +452,7 @@ private fun PluginArrangeSheet(
     rows: List<PluginBrowse.Row>,
     onClose: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onClose, containerColor = HarborColors.Elevated) {
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = HarborColors.Elevated) {
         LazyColumn(Modifier.padding(horizontal = 16.dp), contentPadding = PaddingValues(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -620,7 +621,7 @@ fun PluginTitleScreen(key: String, onBack: () -> Unit, onPlay: (Stream, String, 
     }
     // The links for what was picked, as Cloudstream lists them: server and quality.
     picking?.let { (label, links) ->
-        ModalBottomSheet(onDismissRequest = { picking = null }, containerColor = HarborColors.Elevated) {
+        ModalBottomSheet(onDismissRequest = { picking = null }, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = HarborColors.Elevated) {
             Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(label, color = HarborColors.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 when {

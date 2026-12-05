@@ -10,6 +10,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -143,13 +145,16 @@ class AccountItem(val label: String, val glyph: Int, val onClick: () -> Unit)
 @Composable
 fun AccountMenu(profile: Profile?, items: List<AccountItem>, onSwitch: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
     BackHandler(onBack = onDismiss)
+    // A phone held sideways: the rows in two columns, so they all show without scrolling.
+    val sideways = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp && it.screenHeightDp < 600 }
     Box(
         modifier.fillMaxSize().background(Color(0x73000000))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss),
     ) {
         Column(
             // It ends above the floating tab bar, so the bar never covers its last rows (a phone held sideways).
-            Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(end = 12.dp, top = PhoneSectionBarHeight - 4.dp, bottom = LocalBarInset.current + 8.dp).width(236.dp)
+            Modifier.align(Alignment.TopEnd).statusBarsPadding().displayCutoutPadding().navigationBarsPadding()
+                .padding(end = 12.dp, top = PhoneSectionBarHeight - 4.dp, bottom = LocalBarInset.current + 8.dp).width(if (sideways) 440.dp else 236.dp)
                 .clip(RoundedCornerShape(18.dp)).background(HarborColors.Elevated)
                 .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(18.dp))
                 // Taps on the card stay on the card.
@@ -169,16 +174,22 @@ fun AccountMenu(profile: Profile?, items: List<AccountItem>, onSwitch: () -> Uni
                 Text("Switch", color = HarborColors.InkSubtle, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(HarborColors.EdgeSoft))
-            items.forEach { item ->
+            @Composable fun Item(item: AccountItem, modifier: Modifier) {
                 Row(
-                    Modifier.fillMaxWidth().clickable { onDismiss(); item.onClick() }.padding(horizontal = 16.dp, vertical = 13.dp),
+                    modifier.clickable { onDismiss(); item.onClick() }.padding(horizontal = 16.dp, vertical = if (sideways) 11.dp else 13.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     Icon(painterResource(item.glyph), null, tint = HarborColors.InkMuted, modifier = Modifier.size(21.dp))
-                    Text(item.label, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text(item.label, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                 }
             }
+            if (sideways) items.chunked(2).forEach { pair ->
+                Row(Modifier.fillMaxWidth()) {
+                    pair.forEach { Item(it, Modifier.weight(1f)) }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+            } else items.forEach { Item(it, Modifier.fillMaxWidth()) }
         }
     }
 }

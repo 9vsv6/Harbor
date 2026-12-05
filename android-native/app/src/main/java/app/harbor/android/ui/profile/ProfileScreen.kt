@@ -1,5 +1,7 @@
 package app.harbor.android.ui.profile
 
+import androidx.compose.foundation.layout.displayCutoutPadding
+
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.*
@@ -52,6 +54,7 @@ fun ProfileOverlay(repository: Repository, handle: String, onChat: ((String, Str
     val dismiss = remember { arrayOfNulls<() -> Unit>(1) }
     fun back() { if (handles.size > 1) handles = handles.dropLast(1) else onClose() }
     Dialog(onDismissRequest = { dismiss[0]?.invoke() ?: back() }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        app.harbor.android.ui.FillDialogWindow(underSystemBars = true)
         key(session?.user?.id, active?.id, handles) {
             ProfileScreen(repository, handles.last(), onBack = { back() }, onBackRequest = { dismiss[0] = it }, onChat = onChat, onOpenProfile = { next ->
                 if (!next.equals(handles.last(), ignoreCase = true)) handles = handles + next
@@ -114,7 +117,7 @@ fun ProfileScreen(repository: Repository, handle: String, onBack: () -> Unit, on
     }
     SideEffect { onBackRequest?.invoke(onBack) }
     val scroll = rememberScrollState()
-    Column(Modifier.fillMaxSize().background(HarborColors.Canvas).systemBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(HarborColors.Canvas).systemBarsPadding().displayCutoutPadding()) {
         ProfileBar("Profile", onBack)
         when {
             loading -> ProfileSkeleton()

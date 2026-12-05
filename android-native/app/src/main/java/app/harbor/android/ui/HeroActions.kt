@@ -254,13 +254,14 @@ fun HeroActions(
 private fun PhoneActionSheet(title: String, onDismiss: () -> Unit, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = HarborColors.Canvas,
         shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         dragHandle = { Box(Modifier.padding(top = 12.dp, bottom = 6.dp).size(width = 36.dp, height = 4.dp).clip(CircleShape).background(HeroMenuEdge)) },
     ) {
         Text(title, color = HarborColors.Ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
             modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp))
-        Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 28.dp).navigationBarsPadding(), content = content)
+        Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 28.dp).navigationBarsPadding(), content = content)
     }
 }
 
@@ -280,7 +281,7 @@ private fun RatingDialog(title: String, poster: String?, current: Int?, onClose:
     Dialog(onDismissRequest = onClose) {
         Column(
             Modifier.widthIn(max = 420.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(HarborColors.Surface)
-                .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(24.dp)).padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 24.dp),
+                .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(24.dp)).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {

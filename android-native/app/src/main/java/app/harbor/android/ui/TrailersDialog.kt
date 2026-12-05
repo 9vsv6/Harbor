@@ -33,6 +33,7 @@ fun TrailersDialog(repository: Repository, meta: Meta, season: Int?, onClose: ()
         selected = videos.firstOrNull(); filter = "All"; playbackError = null; failed = videos.isEmpty(); loading = false
     }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        app.harbor.android.ui.FillDialogWindow()
         Column(Modifier.fillMaxWidth(0.92f).widthIn(max = 850.dp).fillMaxHeight(0.92f).background(HarborColors.Canvas).padding(12.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Trailers · ${meta.name}", color = HarborColors.Ink, modifier = Modifier.weight(1f))
