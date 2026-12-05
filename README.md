@@ -14,6 +14,7 @@ A native Android app with Harbor's look, a native player, Harbor's stream rankin
 <br/>
 
 [![Version][badge-version]][releases] &nbsp;
+[![Downloads][badge-downloads]][releases] &nbsp;
 [![License][badge-license]][license] &nbsp;
 [![Kotlin][badge-kotlin]][kotlin] &nbsp;
 [![Jetpack Compose][badge-compose]][compose] &nbsp;
@@ -309,6 +310,7 @@ Harbor for Android includes GPL components (FFmpeg, Jellyfin's decoder, NewPipeE
 <!-- badges -->
 
 [badge-version]: https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2F9vsv6%2FHarbor%2Fandroid%2F.github%2Fbadges%2Fandroid-version.json&style=for-the-badge
+[badge-downloads]: https://img.shields.io/github/downloads/9vsv6/Harbor/total?style=for-the-badge&label=downloads&color=D9A441&labelColor=1a1a1a
 [badge-license]: https://img.shields.io/badge/license-MIT-D9A441?style=for-the-badge&labelColor=1a1a1a
 [badge-kotlin]: https://img.shields.io/badge/Kotlin-2.2-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white&labelColor=1a1a1a
 [badge-compose]: https://img.shields.io/badge/Jetpack%20Compose-UI-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white&labelColor=1a1a1a
