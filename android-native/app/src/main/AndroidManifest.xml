@@ -67,6 +67,13 @@
             </intent-filter>
         </activity>
         <activity
+            android:name=".ui.TrailerActivity"
+            android:theme="@style/Theme.Harbor.Trailer"
+            android:exported="false"
+            android:supportsPictureInPicture="true"
+            android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density|uiMode" />
+        <activity
             android:name=".player.PlayerActivity"
             android:theme="@style/Theme.Harbor.Player"
             android:exported="false"

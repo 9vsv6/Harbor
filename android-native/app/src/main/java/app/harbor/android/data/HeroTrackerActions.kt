@@ -245,6 +245,9 @@ internal object HeroTrackerActions {
                 expectedTrackers = refreshed
                 setTrakt(auth, meta, adding) { guard() }
             }
+            try { repository.refreshTraktWatchlist() }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) { /* Keep the last snapshot until the next refresh. */ }
             null
         } }
         trackers.simkl?.takeIf { it.accessToken != null }?.let { run("Simkl") { repository.withSimkl { auth ->

@@ -664,10 +664,10 @@ private fun SectionBody(
     androidx.compose.runtime.CompositionLocalProvider(LocalParts provides section.parts) {
         when (section) {
             Section.YourProfile -> YourProfilePage(repository)
-            Section.Profiles -> AccountSection(repository, settings, set)
+            Section.Profiles -> if (app.harbor.android.perf.Perf.isTv) AccountSection(repository, settings, set) else PhoneProfilesPage(repository)
             Section.HarborAccount -> AccountGate(repository, AccountTab.Harbor) { HarborAccountPage(repository) { openSection(Section.Stremio) } }
             Section.Provider -> AccountGate(repository, AccountTab.Provider) { AccountProviderPage(repository) { openSection(Section.Stremio) } }
-            Section.Stremio -> AccountGate(repository, AccountTab.ProviderAccount) { AccountSection(repository, settings, set, onOpenAddons) }
+            Section.Stremio -> AccountGate(repository, AccountTab.ProviderAccount) { if (app.harbor.android.perf.Perf.isTv) AccountSection(repository, settings, set, onOpenAddons) else PhoneStremioPage(repository, onOpenAddons) }
             Section.Nuvio -> AccountGate(repository, AccountTab.ProviderAccount) { NuvioPage(repository, onOpenAddons) }
             Section.TrackTrakt -> TrackersPanel(repository, settings, set, Tracker.Trakt)
             Section.TrackSimkl -> TrackersPanel(repository, settings, set, Tracker.Simkl)

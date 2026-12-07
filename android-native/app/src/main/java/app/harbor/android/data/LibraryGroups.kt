@@ -16,6 +16,9 @@ import okhttp3.Request
 @Serializable
 data class GroupList(val id: String, val name: String, val url: String)
 
+@Serializable
+data class LibraryGroupSection(val id: String, val name: String)
+
 /** Harbor's My Groups: a named group with optional artwork, holding MDBList and Trakt lists. */
 @Serializable
 data class LibraryGroup(
@@ -25,6 +28,8 @@ data class LibraryGroup(
     val image: String? = null,
     val lists: List<GroupList> = emptyList(),
     val pinnedToHome: Boolean = false,
+    val hideHomeTitle: Boolean = false,
+    val homeSectionId: String? = null,
 )
 
 /** A page of a group's list, and the cursor for the next one. */
@@ -106,6 +111,8 @@ object LibraryGroups {
                 image = o.text("image")?.takeIf { validImage(it) && it.isNotEmpty() },
                 lists = lists,
                 pinnedToHome = (o["pinnedToHome"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull == true,
+                hideHomeTitle = (o["hideHomeTitle"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull == true,
+                homeSectionId = o.text("homeSectionId"),
             )
         }
     }

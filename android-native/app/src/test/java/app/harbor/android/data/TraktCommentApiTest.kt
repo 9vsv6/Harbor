@@ -53,7 +53,7 @@ class TraktCommentApiTest {
         """.trimIndent()) as JsonArray
         val comment = TraktCommentApi.parseComments(response).single()
         assertEquals(TraktComment(3000000000L, "A review with spoilers here.", true, true, 2, 1,
-            "2026-11-04", 8, "Sky Person", "https://example.com/avatar", "sky"), comment)
+            "2026-11-04", 8, "Sky Person", "https://example.com/avatar", "sky", createdAt = "2026-11-04T00:00:00.000Z"), comment)
         val likes = Net.json.parseToJsonElement("""[{"type":"comment","comment":{"id":3000000000}},{"type":"list","list":{"id":5}}]""") as JsonArray
         assertEquals(listOf(3000000000L), TraktCommentApi.likedIds(likes))
     }

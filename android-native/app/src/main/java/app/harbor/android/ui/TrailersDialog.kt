@@ -18,6 +18,12 @@ import app.harbor.android.i18n.Text
 
 @Composable
 fun TrailersDialog(repository: Repository, meta: Meta, season: Int?, onClose: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val tv = app.harbor.android.perf.Perf.isTv
+    // PC's trailer-overlay.tsx: manual playback has its own controls, separate from hero autoplay.
+    fun play(video: TrailerVideo, candidates: List<TrailerVideo>) {
+        if (!tv) TrailerActivity.open(context, (listOf(video.youtubeId) + candidates.map { it.youtubeId }).distinct(), meta.name, meta.logo)
+    }
     var videos by remember { mutableStateOf<List<TrailerVideo>>(emptyList()) }
     var selected by remember { mutableStateOf<TrailerVideo?>(null) }
     var filter by remember { mutableStateOf("All") }
@@ -31,6 +37,7 @@ fun TrailersDialog(repository: Repository, meta: Meta, season: Int?, onClose: ()
         loading = true
         videos = runCatching { Trailers.candidates(meta, repository.tmdbKey.value, repository.metaAddons(), selectedSeason) }.getOrDefault(emptyList())
         selected = videos.firstOrNull(); filter = "All"; playbackError = null; failed = videos.isEmpty(); loading = false
+        videos.firstOrNull()?.let { play(it, videos) }
     }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         app.harbor.android.ui.FillDialogWindow()
@@ -47,7 +54,7 @@ fun TrailersDialog(repository: Repository, meta: Meta, season: Int?, onClose: ()
                 }
             }
             if (loading) CircularProgressIndicator()
-            selected?.let { video -> androidx.compose.runtime.key(video.youtubeId, playAttempt) {
+            if (tv) selected?.let { video -> androidx.compose.runtime.key(video.youtubeId, playAttempt) {
                 Box(Modifier.fillMaxWidth().height((LocalConfiguration.current.screenHeightDp * 0.36f).coerceIn(100f, 260f).dp)
                     .clipToBounds().background(androidx.compose.ui.graphics.Color.Black)) {
                     HeroTrailer(meta, true, startDelayMs = 0, youtubeId = video.youtubeId, loop = false, crop = false, onError = { playbackError = it })
@@ -66,7 +73,7 @@ fun TrailersDialog(repository: Repository, meta: Meta, season: Int?, onClose: ()
             }
             LazyColumn(Modifier.weight(1f)) {
                 items(videos.filter { filter == "All" || it.type == filter }, key = { it.youtubeId }) { video ->
-                    TextButton(onClick = { selected = video; playbackError = null; playAttempt++ }, modifier = Modifier.fillMaxWidth()) {
+                    TextButton(onClick = { selected = video; playbackError = null; playAttempt++; play(video, videos) }, modifier = Modifier.fillMaxWidth()) {
                         Text(listOfNotNull(video.season?.let { "Season $it" }, video.type, video.title).joinToString(" · "))
                     }
                 }

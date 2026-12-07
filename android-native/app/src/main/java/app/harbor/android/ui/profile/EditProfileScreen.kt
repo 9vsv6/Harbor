@@ -1,215 +1,264 @@
 package app.harbor.android.ui.profile
 
-import androidx.compose.foundation.layout.displayCutoutPadding
-
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
+import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.Saver
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.harbor.android.data.*
 import app.harbor.android.i18n.Text
 import app.harbor.android.ui.HarborColors
+import app.harbor.android.ui.profile.settings.*
 import coil.compose.AsyncImage
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.*
 import java.util.Locale
 
+/** PC: src/views/profile/profile-settings.tsx. Immediate appearance saves are separate from the form. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun EditProfileScreen(repository: Repository, summary: HarborProfile.Summary, initialSection: String = "General", onBack: () -> Unit, onSaved: () -> Unit,
-    onBackRequest: ((() -> Unit) -> Unit)? = null) {
+fun EditProfileScreen(repository: Repository, summary: HarborProfile.Summary, initialSection: String = "General", onBack: () -> Unit,
+    onSaved: () -> Unit, onBackRequest: ((() -> Unit) -> Unit)? = null) {
     val actor = remember(repository, repository.loadedProfileId) { ProfileAccount(repository) }
-    val initial = remember(summary.handle) { summary.settings() }
-    val formSaver = remember { Saver<HarborProfile.Settings, String>(
-        save = { Net.json.encodeToString(HarborProfile.Settings.serializer(), it) },
-        restore = { Net.json.decodeFromString(HarborProfile.Settings.serializer(), it) },
-    ) }
-    var form by rememberSaveable(summary.handle, stateSaver = formSaver) { mutableStateOf(initial) }
+    var snapshot by remember(summary.handle) { mutableStateOf<JsonObject?>(null) }
+    var initial by remember(summary.handle) { mutableStateOf<JsonObject?>(null) }
+    var draft by rememberSaveable(summary.handle) { mutableStateOf<String?>(null) }
+    val form = draft?.let { Net.json.parseToJsonElement(it).jsonObject } ?: JsonObject(emptyMap())
     var section by rememberSaveable(summary.handle) { mutableStateOf(initialSection) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var savedMedia by remember { mutableStateOf(false) }
-    var discard by remember { mutableStateOf(false) }
-    var avatar by remember { mutableStateOf(summary.avatarUrl) }
-    var banner by remember { mutableStateOf(summary.bannerUrl) }
-    val dirty = form != initial
+    var picker by rememberSaveable { mutableStateOf<String?>(null) }
+    var customizing by rememberSaveable { mutableStateOf(false) }
+    var avatarDraft by remember { mutableStateOf<android.net.Uri?>(null) }
+    var urlStatus by remember { mutableStateOf("") }
+    var retry by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    fun back() { if (!busy) { if (dirty) discard = true else onBack() } }
-    SideEffect { onBackRequest?.invoke { back() } }
-    suspend fun media(kind: String, bytes: ByteArray?) {
-        actor.write { HarborProfile.media(kind, bytes, it) }
-        val fresh = actor.read { HarborProfile.summary(summary.handle, it) }
-        avatar = fresh.avatarUrl; banner = fresh.bannerUrl; savedMedia = true
-    }
-    fun pick(kind: String, uri: android.net.Uri?) {
-        if (uri == null || busy) return
+    val scroll = rememberScrollState()
+    val tablet = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 768
+    val dirty = initial != null && form != initial
+    fun set(key: String, value: String) { draft = form.changed(key, value).toString() }
+    fun setFlag(key: String, value: Boolean) { draft = form.changed(key, value).toString() }
+    fun action(block: suspend () -> Unit) {
+        if (busy) return
         busy = true; error = null
         scope.launch {
-            profileResult { media(kind, profileWebp(context, uri, kind == "banner")) }.onFailure { error = it.message ?: "Could not update image." }
+            profileResult { block() }.onFailure { error = it.message ?: "Could not save. Try again." }
             busy = false
         }
     }
-    val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { pick("avatar", it) }
-    val bannerPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { pick("banner", it) }
-    fun remove(kind: String) {
-        busy = true; error = null
-        scope.launch {
-            profileResult { media(kind, null) }.onFailure { error = it.message ?: "Could not remove image." }
-            busy = false
+    suspend fun refresh() { snapshot = actor.read { HarborProfileSettings.read(summary.handle, it) } }
+    fun close() { if (!busy) onBack() }
+    SideEffect { onBackRequest?.invoke { if (picker != null) picker = null else if (customizing) customizing = false else close() } }
+    BackHandler { if (picker != null) picker = null else if (customizing) customizing = false else close() }
+    LaunchedEffect(summary.handle, retry) {
+        error = null
+        profileResult {
+            val loaded = actor.read { HarborProfileSettings.read(summary.handle, it) }
+            snapshot = loaded
+            val base = buildJsonObject {
+                HarborProfileSettings.generalKeys.forEach { key -> put(key, if (key == "alias") JsonPrimitive(loaded.text("alias").trim().ifBlank { summary.handle }) else loaded[key] ?: when (key) {
+                    "alias" -> JsonPrimitive(summary.alias.ifBlank { summary.handle })
+                    "private", "shareActivity" -> JsonPrimitive(false)
+                    "showJoinDate" -> JsonPrimitive(true)
+                    "friendsVisibility" -> JsonPrimitive("everyone")
+                    "socials" -> JsonArray(emptyList())
+                    else -> JsonPrimitive("")
+                }) }
+            }
+            initial = base
+            if (draft == null) draft = base.toString()
+        }.onFailure { error = it.message ?: "Your profile could not be loaded. Try again." }
+    }
+    LaunchedEffect(section) { scroll.scrollTo(0) }
+    LaunchedEffect(form.text("customUrl")) {
+        val value = form.text("customUrl").trim().lowercase(Locale.ROOT)
+        urlStatus = when {
+            value.isEmpty() -> ""
+            !Regex("[a-z0-9-]{3,24}").matches(value) -> "3-24 a-z 0-9 -"
+            value.equals(summary.handle, true) || value.equals(summary.customUrl, true) -> "Yours"
+            else -> "Checking"
+        }
+        if (urlStatus == "Checking") {
+            delay(400)
+            profileResult { actor.read { HarborProfileSettings.read(value, it) } }
+                .onSuccess { urlStatus = if (it.flag("isOwner")) "Yours" else "Taken" }
+                .onFailure { urlStatus = if ((it as? HarborSocial.ApiError)?.status == 404) "Available" else "" }
         }
     }
-    BackHandler { back() }
-    Column(Modifier.fillMaxSize().background(HarborColors.Canvas).systemBarsPadding().displayCutoutPadding().imePadding()) {
-        ProfileBar("Edit profile", { back() }) {
-            if (dirty) ProfileAction(if (busy) "Saving…" else "Save", !busy) {
-                if (form.alias.isBlank()) { error = "Alias cannot be empty"; section = "General" }
-                else if (form.customUrl.isNotBlank() && !Regex("[a-z0-9-]{3,24}").matches(form.customUrl)) {
-                    error = "Custom URL must contain 3–24 letters, numbers or hyphens"; section = "General"
-                }
-                else {
-                    busy = true; error = null
-                    scope.launch {
-                        profileResult { actor.write { HarborProfile.save(form.copy(alias = form.alias.trim(), customUrl = form.customUrl.trim()), it) } }
-                            .onSuccess { onSaved() }.onFailure { error = it.message ?: "Couldn't save your profile." }
-                        busy = false
+    val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { if (!busy) avatarDraft = it }
+    val backgroundPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) action { actor.write { HarborProfileSettings.upload(context, uri, "card", it) }; refresh() }
+    }
+    val current = snapshot
+    if (customizing && current != null) {
+        CustomizationEditor(actor, current, onClose = { customizing = false }, onApplied = { snapshot = it }, onBackRequest = onBackRequest)
+    } else Column(Modifier.fillMaxSize().background(HarborColors.Canvas).systemBarsPadding().displayCutoutPadding().imePadding()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Edit profile", Modifier.weight(1f), color = HarborColors.Ink, fontSize = 20.sp)
+            TextButton(enabled = !busy, onClick = { close() }) { Text("Cancel", color = HarborColors.InkMuted, fontSize = 14.sp) }
+            if (dirty || busy) SettingsButton(if (busy) "Saving" else "Save", !busy && current != null, primary = true) {
+                when {
+                    form.text("alias").isBlank() -> { section = "General"; error = "Add a display name first. It is the name shown on your profile." }
+                    urlStatus == "Taken" || urlStatus.startsWith("3-24") -> { section = "General"; error = "That custom url is not available." }
+                    else -> action {
+                        val body = form.changed("alias", form.text("alias").trim()).changed("customUrl", form.text("customUrl").trim())
+                        val next = actor.write { HarborProfileSettings.patch(body, it) }
+                        check(next.flag("showJoinDate", true) == form.flag("showJoinDate", true)) { "Join-date privacy requires the latest backend deployment." }
+                        actor.assertCurrent()
+                        repository.activeProfile.value?.takeIf { it.id == MAIN_PROFILE && repository.accounts.shared.value.provider != "nuvio" }?.let {
+                            repository.saveProfile(it.copy(name = body.text("alias")))
+                        }
+                        onSaved()
                     }
                 }
             }
         }
-        FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("General", "Look", "Privacy", "Socials").forEach { label ->
-                FilterChip(selected = section == label, onClick = { section = label }, label = { Text(label) }, enabled = !busy)
+        HorizontalDivider(color = HarborColors.EdgeSoft)
+        if (!tablet) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("General", "Look", "Showcase", "Privacy").forEach { label ->
+                ProfileSectionTab(label, section == label, !busy) { section = label }
             }
         }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp).widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            ProfileError(error)
-            if (savedMedia) Text("Image saved", color = ProfileGreen, fontSize = 13.sp)
-            when (section) {
-                "General" -> ProfileCard("General") {
-                    Text("Your name and the details shown at the top of your profile.", color = HarborColors.InkMuted, fontSize = 13.sp)
-                    EditField("Alias", form.alias, 32, !busy, error = form.alias.isBlank()) { form = form.copy(alias = it) }
-                    EditField("Status", form.slogan, 100, !busy) { form = form.copy(slogan = it) }
-                    EditField("Pronouns", form.pronouns, 32, !busy) { form = form.copy(pronouns = it) }
-                    LocationField(form.location, !busy) { form = form.copy(location = it) }
-                    EditField("Custom URL · harborcommunity.site/u/", form.customUrl, 24, !busy) { form = form.copy(customUrl = it.lowercase(Locale.ROOT)) }
-                    EditField("About (BBCode supported)", form.description, 4000, !busy, multiline = true) { form = form.copy(description = it) }
-                }
-                "Look" -> ProfileCard("Look") {
-                    ProfileAvatar(avatar, form.alias, 84.dp)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ProfileAction("Change photo", !busy) { avatarPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-                        if (!avatar.isNullOrBlank()) ProfileAction("Remove photo", !busy) { remove("avatar") }
+        HorizontalDivider(color = HarborColors.EdgeSoft)
+        Row(Modifier.weight(1f).fillMaxWidth()) {
+        if (tablet) Column(Modifier.width(212.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            listOf("General", "Look", "Showcase", "Privacy").forEach { label ->
+                ProfileSectionTab(label, section == label, !busy, sidebar = true) { section = label }
+            }
+        }
+        Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
+            key(section) {
+            val entrance = remember { androidx.compose.animation.core.Animatable(0f) }
+            LaunchedEffect(Unit) { entrance.animateTo(1f, androidx.compose.animation.core.tween(420, easing = androidx.compose.animation.core.CubicBezierEasing(.16f, 1f, .3f, 1f))) }
+            Column(Modifier.widthIn(max = 768.dp).fillMaxWidth().verticalScroll(scroll).padding(horizontal = if (tablet) 40.dp else 24.dp, vertical = 28.dp)
+                .graphicsLayer { alpha = entrance.value; translationY = 8.dp.toPx() * (1f - entrance.value) }, verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                error?.let { Text(it, color = ProfileDanger, fontSize = 13.sp) }
+                if (current == null) {
+                    if (error == null) CircularProgressIndicator(Modifier.size(24.dp), color = HarborColors.Accent)
+                    else SettingsButton("Retry") { retry++ }
+                } else when (section) {
+                    "General", "Socials" -> {
+                        SettingsHead("General", "Your name and the details shown at the top of your profile.")
+                        SettingsField("Alias", form.text("alias"), 32, "${form.text("alias").length}/32", "Display name", !busy) { set("alias", it) }
+                        SettingsField("Status", form.text("slogan"), 100, "Shows as a bubble on your profile", "Here for the late-night sci-fi", !busy) { set("slogan", it) }
+                        BoxWithConstraints {
+                            if (maxWidth >= 560.dp) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                Column(Modifier.weight(1f)) { SettingsField("Pronouns", form.text("pronouns"), 32, "optional", "they/them", !busy) { set("pronouns", it) } }
+                                Column(Modifier.weight(1f)) { ProfileLocationPicker(form.text("location"), !busy) { set("location", it) } }
+                            } else Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                SettingsField("Pronouns", form.text("pronouns"), 32, "optional", "they/them", !busy) { set("pronouns", it) }
+                                ProfileLocationPicker(form.text("location"), !busy) { set("location", it) }
+                            }
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            SettingsField("Custom url", form.text("customUrl"), 24, "harborcommunity.site/u/", "your-handle", !busy) { set("customUrl", it.lowercase(Locale.ROOT)) }
+                            if (urlStatus.isNotBlank()) Text(urlStatus, color = if (urlStatus == "Taken" || urlStatus.startsWith("3-24")) ProfileDanger else HarborColors.InkSubtle, fontSize = 12.sp)
+                        }
+                        SettingsField("Profile song", form.text("audioUrl"), 400, "YouTube, SoundCloud or Spotify link", "https://youtu.be/...", !busy) { set("audioUrl", it.trim()) }
+                        ProfileSongTimes(form.text("audioUrl"), !busy) { set("audioUrl", it) }
+                        ProfileAboutEditor(form.text("description"), !busy) { set("description", it) }
+                        ProfileSocialFields(form.entries("socials"), !busy) { draft = form.changed("socials", JsonArray(it)).toString() }
                     }
-                    AsyncImage(HarborProfile.image(banner), "Profile banner", contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                        modifier = Modifier.fillMaxWidth().height(150.dp).background(HarborColors.Elevated))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ProfileAction("Change background", !busy) { bannerPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-                        if (!banner.isNullOrBlank()) ProfileAction("Remove background", !busy) { remove("banner") }
+                    "Look" -> {
+                        SettingsHead("Look", "Your avatar, banner, and how the whole profile is styled.")
+                        Text("Profile picture", color = HarborColors.Ink, fontSize = 13.5.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            ProfileAvatar(avatarDraft?.toString() ?: current.text("avatarUrl"), form.text("alias"), 72.dp)
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    SettingsButton("Upload photo", !busy) { avatarPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                                    if (avatarDraft != null) {
+                                        SettingsButton("Save photo", !busy) { action {
+                                            val bytes = prepareSettingsAvatar(context, avatarDraft!!)
+                                            actor.write { HarborProfile.media("avatar", bytes, it) }; refresh()
+                                            actor.assertCurrent()
+                                            repository.activeProfile.value?.let { repository.saveProfile(it.copy(avatar = snapshot?.text("avatarUrl")?.takeIf(String::isNotBlank))) }
+                                            avatarDraft = null
+                                        } }
+                                        SettingsButton("Cancel", !busy) { avatarDraft = null }
+                                    } else if (current.text("avatarUrl").isNotBlank()) SettingsButton("Remove", !busy) { action {
+                                        actor.write { HarborProfile.media("avatar", null, it) }; refresh()
+                                        actor.assertCurrent()
+                                        repository.activeProfile.value?.let { repository.saveProfile(it.copy(avatar = null)) }
+                                    } }
+                                }
+                                Text("PNG, JPG, WebP, or GIF · up to 8 MB.", color = HarborColors.InkSubtle, fontSize = 12.sp)
+                            }
+                        }
+                        ProfileThemeEditor(actor, current, busy, { snapshot = it }, { error = it })
+                        ProfileCardAppearanceEditor(actor, current, busy, { snapshot = it }, { error = it }) {
+                            val background = current.record("profileCard").text("bgUrl").ifBlank { current.text("bannerUrl") }
+                            if (background.isNotBlank()) AsyncImage(HarborProfile.image(background), "Profile background", contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxWidth().height(150.dp))
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                SettingsButton(if (background.isBlank()) "Upload background" else "Replace background", !busy) { backgroundPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                                if (background.isNotBlank()) SettingsButton("Remove", !busy) { action { actor.write { HarborProfileSettings.removeBackground(it) }; refresh() } }
+                            }
+                            Text("PNG, JPEG, WebP or GIF, up to 8 MB. An animated GIF keeps moving in the app and in the card image.", color = HarborColors.InkSubtle, fontSize = 11.5.sp)
+                        }
+                        SettingsAction("Customize profile", "Custom font, page background, and a freeform HTML/CSS canvas", "Customize", !busy) { customizing = true }
+                        SettingsAction("Arrange cards", "Reorder or hide the cards on your profile", "Arrange", !busy) { picker = "cards" }
                     }
-                    Text("Photos are cropped to the center and saved immediately.", color = HarborColors.InkSubtle, fontSize = 12.sp)
-                    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                }
-                "Privacy" -> ProfileCard("Privacy") {
-                    PrivacySwitch("Private profile", "Hide your showcase, activity and friends from public view.", form.isPrivate, !busy) { form = form.copy(isPrivate = it) }
-                    Text("Friends visibility", color = HarborColors.Ink, fontSize = 14.sp)
-                    listOf("everyone" to "Everyone", "friends" to "Friends only", "only_me" to "Only me").forEach { (value, label) ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(selected = form.friendsVisibility == value, onClick = { form = form.copy(friendsVisibility = value) }, enabled = !busy)
-                            Text(label, color = HarborColors.InkMuted, fontSize = 14.sp)
+                    "Showcase" -> {
+                        SettingsHead("Showcase", "Pick what appears on your profile, and the order it shows in.")
+                        ProfileShowcaseGrid(current, form.text("minecraftName"), !busy) { picker = it }
+                    }
+                    "Privacy" -> {
+                        SettingsHead("Privacy", "Control who can see your friends, activity, and stats.")
+                        SettingsToggle("Private profile", "Only you can see your friends, badges, activity, and comments. Your name and avatar stay visible.", form.flag("private"), !busy) { value ->
+                            action {
+                                val next = actor.write { HarborProfileSettings.patch(buildJsonObject { put("private", value) }, it) }
+                                snapshot = next; setFlag("private", value)
+                            }
+                        }
+                        SettingsToggle("Show join date", "Show when you joined Harbor on your profile, cards, and other public views.", form.flag("showJoinDate", true), !busy) { setFlag("showJoinDate", it) }
+                        SettingsCard("Friends list", "Choose who can see the friends on your profile") {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("everyone" to "Everyone", "friends" to "Friends", "only_me" to "Only me").forEach { (id, label) ->
+                                    SettingsPrivacyChoice(label, form.text("friendsVisibility") == id, !busy, Modifier.weight(1f)) { set("friendsVisibility", id) }
+                                }
+                            }
+                        }
+                        SettingsToggle("Share watch activity", "Off by default. Let visitors see what you have been watching", form.flag("shareActivity"), !busy) { setFlag("shareActivity", it) }
+                        SettingsCard("Who can message you", "Choose who can start a new conversation. Existing conversations stay open, and blocked accounts can never message you.") {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("friends" to "Friends only", "everyone" to "Everyone").forEach { (id, label) ->
+                                    SettingsPrivacyChoice(label, current.text("dmPolicy", "friends") == id, !busy, Modifier.weight(1f),
+                                        help = if (id == "friends") "Only people you have added can start a conversation" else "Anyone with your handle can start a conversation") { action {
+                                        snapshot = actor.write { HarborProfileSettings.patch(buildJsonObject { put("dmPolicy", id) }, it) }
+                                    } }
+                                }
+                            }
                         }
                     }
-                    PrivacySwitch("Share activity", "Show your recent watches and ratings on your profile.", form.shareActivity, !busy) { form = form.copy(shareActivity = it) }
-                    PrivacySwitch("Show join date", "Show when you joined Harbor on your profile.", form.showJoinDate, !busy) { form = form.copy(showJoinDate = it) }
                 }
-                "Socials" -> SocialsFields(form.socials, !busy) { form = form.copy(socials = it) }
+                Spacer(Modifier.height(12.dp))
             }
-            Spacer(Modifier.height(12.dp))
-        }
-    }
-    if (discard) AlertDialog(onDismissRequest = { discard = false }, title = { Text("Discard changes?") },
-        text = { Text("Your unsaved profile changes will be lost.") }, confirmButton = {
-            TextButton(onClick = onBack) { Text("Discard", color = ProfileDanger) }
-        }, dismissButton = { TextButton(onClick = { discard = false }) { Text("Keep editing") } })
-}
-
-@Composable
-private fun EditField(label: String, value: String, max: Int, enabled: Boolean, multiline: Boolean = false, error: Boolean = false, onChange: (String) -> Unit) {
-    ProfileTextField(value, { onChange(it.take(max)) }, modifier = Modifier.fillMaxWidth(), label = { Text(label, fontSize = 13.sp) },
-        enabled = enabled, singleLine = !multiline, minLines = if (multiline) 5 else 1, isError = error,
-        supportingText = { Text(if (error) "Alias cannot be empty" else "${value.length}/$max", fontSize = 11.sp) })
-}
-
-@Composable
-private fun PrivacySwitch(label: String, hint: String, value: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Column(Modifier.weight(1f)) {
-            Text(label, color = HarborColors.Ink, fontSize = 14.sp)
-            Text(hint, color = HarborColors.InkSubtle, fontSize = 12.sp, lineHeight = 18.sp)
-        }
-        Switch(value, onChange, enabled = enabled)
-    }
-}
-
-@Composable
-private fun LocationField(value: String, enabled: Boolean, onChange: (String) -> Unit) {
-    var show by remember { mutableStateOf(false) }
-    var query by remember { mutableStateOf("") }
-    val countries = remember { Locale.getISOCountries().map { it to Locale.Builder().setRegion(it).build().getDisplayCountry(Locale.getDefault()) }.sortedBy { it.second } }
-    Column {
-        Text("Location", color = HarborColors.Ink, fontSize = 13.sp)
-        ProfileAction(countries.firstOrNull { it.first == value.uppercase(Locale.ROOT) }?.second ?: value.ifBlank { "Choose a country" }, enabled) { show = true }
-    }
-    if (show) AlertDialog(onDismissRequest = { show = false }, title = { Text("Location") }, text = {
-        Column {
-            ProfileTextField(query, { query = it }, label = { Text("Search countries") }, singleLine = true)
-            androidx.compose.foundation.lazy.LazyColumn(Modifier.height(320.dp)) {
-                item { TextButton(onClick = { onChange(""); show = false }) { Text("No location") } }
-                val matches = countries.filter { it.second.contains(query, true) || it.first.equals(query, true) }
-                items(matches.size, key = { matches[it].first }) { i ->
-                    TextButton(onClick = { onChange(matches[i].first); show = false }) { Text(matches[i].second) }
-                }
             }
         }
-    }, confirmButton = { TextButton(onClick = { show = false }) { Text("Close") } })
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun SocialsFields(entries: List<HarborProfile.Social>, enabled: Boolean, onChange: (List<HarborProfile.Social>) -> Unit) {
-    var service by remember { mutableStateOf("discord") }
-    var handle by remember { mutableStateOf("") }
-    ProfileCard("Socials") {
-        Text("Add up to 12 social accounts. Use your handle, rather than a full URL.", color = HarborColors.InkMuted, fontSize = 13.sp)
-        entries.forEachIndexed { index, entry ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(ProfileSocialServices.label(entry.service), color = HarborColors.Ink, fontSize = 14.sp)
-                    Text(entry.value, color = HarborColors.InkSubtle, fontSize = 12.sp)
-                }
-                TextButton(enabled = enabled, onClick = { onChange(entries.filterIndexed { i, _ -> i != index }) }) { Text("Remove", fontSize = 12.sp) }
-            }
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            ProfileSocialServices.keys.forEach { key -> FilterChip(selected = service == key, onClick = { service = key },
-                enabled = enabled && entries.none { it.service == key }, label = { Text(ProfileSocialServices.label(key), fontSize = 12.sp) }) }
-        }
-        EditField("${ProfileSocialServices.label(service)} handle", handle, 64, enabled) { handle = it }
-        val normalized = ProfileSocialServices.normalize(service, handle)
-        ProfileAction("Add social", enabled && normalized.isNotBlank() && entries.size < 12 && entries.none { it.service == service }) {
-            onChange(entries + HarborProfile.Social(service, normalized)); handle = ""
-        }
+    }
+    if (picker != null && current != null) {
+        if (picker == "minecraft") SettingsModal("Minecraft", busy, null, { picker = null }, { picker = null }, saveLabel = "Done", showCancel = false, maxWidth = 448.dp, compact = true) {
+            Text("Show a Minecraft card on your profile. Leave the username blank to hide it.", color = HarborColors.InkMuted, fontSize = 13.sp)
+            SettingsField("Username", form.text("minecraftName"), 16, placeholder = "Notch", enabled = !busy) { set("minecraftName", it.trim()) }
+            SettingsField("Background image", form.text("minecraftBg"), 600, "optional", "https://...", !busy) { set("minecraftBg", it.trim()) }
+        } else ProfileShowcasePicker(picker!!, repository, actor, current, onClose = { picker = null }, onApplied = { snapshot = it; picker = null })
     }
 }

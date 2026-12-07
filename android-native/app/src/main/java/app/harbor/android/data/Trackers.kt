@@ -35,7 +35,10 @@ data class TrackerAuth(
     val refreshToken: String? = null,
     val expiresAt: Long = 0,
     val user: String? = null,
-)
+) {
+    /** Token renewal must not change the identity of an account's UI or in-flight actions. */
+    val accountIdentity: Pair<String, String?> get() = clientId to user
+}
 
 @Serializable
 data class TrackerSettings(
@@ -679,7 +682,7 @@ object AniList {
      * the entry goes to REPEATING, and the finale completes it with `repeat` bumped.
      * Returns what AniList took, or null when nothing was written.
      */
-    suspend fun markWatched(auth: TrackerAuth, kitsuId: String, episode: Int, countRewatches: Boolean, guard: RewatchGuard): TrackerSync? {
+    suspend fun markWatched(auth: TrackerAuth, kitsuId: String, episode: Int, countRewatches: Boolean, guard: RewatchGuard, onSyncing: (Boolean) -> Unit = {}): TrackerSync? {
         val mediaId = anilistId(kitsuId) ?: return null
         val key = "kitsu:$kitsuId"
         val vars = buildJsonObject { put("id", mediaId) }
@@ -691,6 +694,8 @@ object AniList {
         if (total > 0 && episode > total) return null
 
         suspend fun save(progress: Int, status: String, repeat: Int? = null): Boolean {
+            // anilist/sync.ts starts the pending indicator only for a real mutation.
+            onSyncing(entryStatus == "COMPLETED" || entryStatus == "REPEATING")
             val saved = query(
                 auth,
                 "mutation(\$id: Int, \$progress: Int, \$status: MediaListStatus, \$repeat: Int) { SaveMediaListEntry(mediaId: \$id, progress: \$progress, status: \$status, repeat: \$repeat) { progress } }",
@@ -701,7 +706,8 @@ object AniList {
                     repeat?.let { put("repeat", it) }
                 },
             )
-            return saved["SaveMediaListEntry"].objectOrNull?.get("progress")?.jsonPrimitive?.intOrNull == progress
+            if (saved["SaveMediaListEntry"].objectOrNull?.get("progress")?.jsonPrimitive?.intOrNull != progress) throw SyncUpdateNotConfirmed()
+            return true
         }
 
         if (entryStatus == "COMPLETED" || entryStatus == "REPEATING") {

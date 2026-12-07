@@ -3,7 +3,7 @@ package app.harbor.android.data
 /** PC tab ids, shared by the Library and its settings. Library itself always stays visible. */
 object LibraryTabs {
     val hideable = listOf(
-        "watchlist" to "Watchlist", "history" to "History", "torbox" to "TorBox",
+        "watchlist" to "Watchlist", "history" to "History", "local" to "Local", "torbox" to "TorBox",
         "lists" to "My Lists", "groups" to "My Groups", "favorites" to "Favorites",
         "trakt" to "Trakt", "anilist" to "AniList", "mal" to "MyAnimeList",
         "simkl" to "Simkl", "publicmetadb" to "PMDB", "letterboxd" to "Letterboxd",

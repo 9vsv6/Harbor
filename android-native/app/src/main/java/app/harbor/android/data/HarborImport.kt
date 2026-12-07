@@ -176,6 +176,8 @@ class HarborImport(private val repository: Repository, private val context: Cont
                 anilistCountRewatches = s.bool("anilistCountRewatches") ?: a.anilistCountRewatches,
                 malCountRewatches = s.bool("malCountRewatches") ?: a.malCountRewatches,
                 syncIndicator = s.bool("syncIndicator") ?: a.syncIndicator,
+                anilistSyncIndicator = s.bool("anilistSyncIndicator") ?: s.bool("syncIndicator") ?: a.anilistSyncIndicator,
+                malSyncIndicator = s.bool("malSyncIndicator") ?: s.bool("syncIndicator") ?: a.malSyncIndicator,
                 syncIndicatorPosition = s.str("syncIndicatorPosition") ?: a.syncIndicatorPosition,
                 letterboxd = (s["letterboxd"] as? JsonObject)?.let { l ->
                     LetterboxdSettings(
@@ -239,6 +241,12 @@ class HarborImport(private val repository: Repository, private val context: Cont
                 showAwardBadge = s.bool("awardTabs") ?: a.showAwardBadge,
                 showRatingBadge = s.bool("showImdbBadge") ?: a.showRatingBadge,
                 libraryGroups = (s["libraryGroups"] as? JsonArray)?.let { LibraryGroups.normalize(it) } ?: a.libraryGroups,
+                libraryGroupSections = (s["libraryGroupSections"] as? JsonArray)?.mapNotNull { raw ->
+                    val section = raw as? JsonObject ?: return@mapNotNull null
+                    val id = section.str("id") ?: return@mapNotNull null
+                    val name = section.str("name")?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                    LibraryGroupSection(id, name.take(100))
+                }?.distinctBy { it.id } ?: a.libraryGroupSections,
                 libraryHiddenTabs = (s["libraryHiddenTabs"] as? JsonArray)?.let { values ->
                     LibraryTabs.hidden(values.mapNotNull { (it as? JsonPrimitive)?.takeIf { value -> value.isString }?.contentOrNull })
                 } ?: a.libraryHiddenTabs,

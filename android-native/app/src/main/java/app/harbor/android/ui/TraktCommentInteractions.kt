@@ -7,6 +7,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextButton
@@ -131,13 +140,18 @@ internal fun TraktCommentComposer(
     val scope = rememberCoroutineScope()
     val review = !reply && TraktCommentApi.isReview(draft)
     val buttonLabel = if (reply) "Reply" else if (review) "Post review" else "Post"
-    Column {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // views/detail/trakt-comments.tsx: avatar, growing comment field and the ink Send action.
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!reply) Box(Modifier.size(32.dp).clip(CircleShape).background(HarborColors.InkMuted.copy(alpha = 0.2f)), contentAlignment = Alignment.Center) {
+                Text(interactions.username?.take(1)?.uppercase() ?: "?", color = HarborColors.InkMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
             Box(Modifier.weight(1f)) {
                 HTextField(draft, { if (!busy) { draft = it; error = null } }, Modifier.fillMaxWidth().heightIn(max = 130.dp),
                     label = { Text(if (reply) "Write a reply..." else "Write a comment...") }, singleLine = false)
             }
-            TextButton(enabled = !busy && draft.isNotBlank(), onClick = {
+            androidx.compose.material3.IconButton(enabled = !busy && draft.isNotBlank(), modifier = Modifier.size(36.dp).clip(RoundedCornerShape(12.dp))
+                .background(if (busy || draft.isBlank()) HarborColors.InkMuted.copy(alpha = 0.2f) else HarborColors.Ink), onClick = {
                 if (TraktCommentApi.wordCount(draft) < TraktCommentApi.MIN_WORDS) {
                     error = if (reply) "Replies must be at least 5 words." else "Comments must be at least 5 words."
                 } else {
@@ -157,13 +171,17 @@ internal fun TraktCommentComposer(
                         }
                     }
                 }
-            }) { Text(if (busy) "Posting…" else buttonLabel) }
+            }) {
+                if (busy) androidx.compose.material3.CircularProgressIndicator(Modifier.size(14.dp), color = HarborColors.InkMuted, strokeWidth = 2.dp)
+                else Icon(Icons.AutoMirrored.Rounded.Send, buttonLabel, tint = if (draft.isBlank()) HarborColors.InkMuted else HarborColors.Canvas, modifier = Modifier.size(14.dp))
+            }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(checked = spoiler, onCheckedChange = { spoiler = it }, enabled = !busy)
-            Text("Contains spoiler", color = HarborColors.InkMuted, fontSize = 13.sp)
+            Checkbox(checked = spoiler, onCheckedChange = { spoiler = it }, enabled = !busy,
+                colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = HarborColors.Ink, checkmarkColor = HarborColors.Canvas))
+            Text("Contains spoiler", color = HarborColors.InkMuted, fontSize = 12.sp)
         }
-        if (!reply) Text("Comments may take a moment to appear on Trakt", color = HarborColors.InkSubtle, fontSize = 12.sp)
+        if (!reply) Text("Comments may take a moment to appear on Trakt", color = HarborColors.InkMuted.copy(alpha = 0.4f), fontSize = 11.sp)
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
     }
 }

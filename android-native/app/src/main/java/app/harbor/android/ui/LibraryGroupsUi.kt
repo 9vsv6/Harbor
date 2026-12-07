@@ -101,7 +101,7 @@ import kotlin.coroutines.cancellation.CancellationException
 // Harbor's My Groups (views/library/my-groups-tab.tsx and groups/*): groups of MDBList and
 // Trakt lists with their own artwork, opened from the library or pinned to Home.
 
-private val GroupEdge = Color(0x24FFFFFF)
+private val GroupEdge = HarborColors.EdgeSoft
 private val ErrorRed = Color(0xFFF87171)
 
 /** Harbor's groupButtonClass: a bordered pill. */
@@ -124,8 +124,8 @@ internal fun GroupArt(image: String?, modifier: Modifier = Modifier, markSize: D
     val uploaded = remember(image) { image?.takeIf { it.startsWith("data:") }?.let(::decodeDataImage) }
     Box(modifier, contentAlignment = Alignment.Center) {
         when {
-            uploaded != null -> Image(uploaded, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
-            image != null && image.startsWith("https://") -> AsyncImage(image, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+            uploaded != null -> Image(uploaded, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            image != null && image.startsWith("https://") -> AsyncImage(image, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             else -> Icon(painterResource(R.drawable.harbor_mark), null, tint = HarborColors.Ink, modifier = Modifier.size(markSize))
         }
     }
@@ -171,12 +171,10 @@ private fun GroupInput(value: String, onChange: (String) -> Unit, placeholder: S
         contentAlignment = Alignment.CenterStart,
     ) {
         if (value.isEmpty() && placeholder.isNotEmpty()) Text(placeholder, color = HarborColors.InkSubtle, fontSize = 14.sp, maxLines = 1)
-        BasicTextField(
+        LibraryTextInput(
             value, onChange, singleLine = true,
             textStyle = TextStyle(color = HarborColors.Ink, fontSize = 14.sp),
-            cursorBrush = SolidColor(HarborColors.Accent),
             keyboardOptions = KeyboardOptions(keyboardType = keyboard),
-            modifier = Modifier.fillMaxWidth(),
         )
     }
 }
@@ -210,18 +208,20 @@ internal fun MyGroupsTab(repository: Repository, selected: String?, onSelect: (S
     }
     var creating by rememberSaveable { mutableStateOf(false) }
     if (creating) {
-        GroupEditor(null, onCancel = { creating = false }) { name, image ->
+        GroupEditor(repository, null, onCancel = { creating = false }) { name, image, hideTitle, section ->
             val id = java.util.UUID.randomUUID().toString()
-            update(groups + LibraryGroup(id, name, image.ifEmpty { null }))
+            update(groups + LibraryGroup(id, name, image.ifEmpty { null }, hideHomeTitle = hideTitle, homeSectionId = section))
             creating = false
             onSelect(id)
         }
     }
+    ReportLibraryFeatured(emptyList())
+    val gutter = libraryGutter()
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 150.dp),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 32.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        columns = GridCells.Adaptive(minSize = if (LocalContext.current.resources.configuration.screenWidthDp >= 720) 220.dp else 160.dp),
+        contentPadding = PaddingValues(start = gutter, end = gutter, top = 28.dp, bottom = 56.dp + LocalBarInset.current),
+        horizontalArrangement = Arrangement.spacedBy(20.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -229,6 +229,7 @@ internal fun MyGroupsTab(repository: Repository, selected: String?, onSelect: (S
                     Text("My Groups", color = HarborColors.Ink, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                     GroupButton("New group", icon = Icons.Rounded.Add) { creating = true }
                 }
+                LibraryGroupSections(repository)
                 if (groups.isEmpty()) {
                     Text("Create a group, choose its artwork, and organize MDBList and Trakt lists inside it.", color = HarborColors.InkMuted, fontSize = 15.sp, lineHeight = 21.sp)
                 }
@@ -237,17 +238,17 @@ internal fun MyGroupsTab(repository: Repository, selected: String?, onSelect: (S
         itemsIndexed(groups, key = { _, g -> g.id }) { index, entry ->
             Column(Modifier.clip(RoundedCornerShape(16.dp)).border(1.dp, GroupEdge, RoundedCornerShape(16.dp)).background(HarborColors.Elevated)) {
                 Column(Modifier.fillMaxWidth().clickable { onSelect(entry.id) }) {
-                    GroupArt(entry.image, Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(HarborColors.Canvas).padding(16.dp))
+                    GroupArt(entry.image, Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(HarborColors.Canvas))
                     Text(
-                        entry.name, color = HarborColors.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp),
+                        entry.name, color = HarborColors.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
                     )
                     Text(
-                        if (entry.lists.size == 1) "1 list" else "${entry.lists.size} lists", color = HarborColors.InkSubtle, fontSize = 13.sp,
-                        modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
+                        if (entry.lists.size == 1) "1 list" else "${entry.lists.size} lists", color = HarborColors.InkSubtle, fontSize = 14.sp,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                     )
                 }
-                Row(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     GroupButton("↑", enabled = index > 0) { update(LibraryGroups.move(groups, index, -1)) }
                     GroupButton("↓", enabled = index < groups.size - 1) { update(LibraryGroups.move(groups, index, 1)) }
                 }
@@ -258,11 +259,14 @@ internal fun MyGroupsTab(repository: Repository, selected: String?, onSelect: (S
 
 /** Harbor's create/edit dialog: the name, and artwork from an upload or an image URL. */
 @Composable
-private fun GroupEditor(group: LibraryGroup?, onCancel: () -> Unit, onSave: (name: String, image: String) -> Unit) {
+private fun GroupEditor(repository: Repository, group: LibraryGroup?, onCancel: () -> Unit, onSave: (name: String, image: String, hideTitle: Boolean, section: String?) -> Unit) {
     var name by remember { mutableStateOf(group?.name.orEmpty()) }
     var image by remember { mutableStateOf(group?.image.orEmpty()) }
     var error by remember { mutableStateOf("") }
     var uploading by remember { mutableStateOf(false) }
+    var hideTitle by remember { mutableStateOf(group?.hideHomeTitle ?: false) }
+    var section by remember { mutableStateOf(group?.homeSectionId) }
+    val settings by repository.settings.collectAsState()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
@@ -306,8 +310,8 @@ private fun GroupEditor(group: LibraryGroup?, onCancel: () -> Unit, onSave: (nam
                     }
                     GroupArt(
                         image.takeIf { it.isNotEmpty() && LibraryGroups.validImage(it) },
-                        Modifier.fillMaxWidth().height(144.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Canvas)
-                            .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp)).padding(16.dp),
+                        Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(HarborColors.Canvas)
+                            .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp)),
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         GroupButton(if (uploading) "Loading…" else "Upload image", enabled = !uploading, icon = Icons.Rounded.Upload) { pick.launch("image/*") }
@@ -318,6 +322,23 @@ private fun GroupEditor(group: LibraryGroup?, onCancel: () -> Unit, onSave: (nam
                         GroupInput(if (image.startsWith("data:")) "" else image, { image = it }, placeholder = "https://…", keyboard = KeyboardType.Uri)
                     }
                     Text("Leave the image empty to use the Harbor logo.", color = HarborColors.InkSubtle, fontSize = 12.sp, lineHeight = 18.sp)
+                }
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Hide group title on Home", color = HarborColors.Ink, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                        androidx.compose.material3.Switch(checked = hideTitle, onCheckedChange = { hideTitle = it })
+                    }
+                    FieldLabel("Home section")
+                    var sectionMenu by remember { mutableStateOf(false) }
+                    Box {
+                        GroupButton(settings.libraryGroupSections.firstOrNull { it.id == section }?.name ?: "My Groups") { sectionMenu = true }
+                        androidx.compose.material3.DropdownMenu(sectionMenu, { sectionMenu = false }, containerColor = HarborColors.Elevated) {
+                            androidx.compose.material3.DropdownMenuItem(text = { Text("My Groups") }, onClick = { section = null; sectionMenu = false })
+                            settings.libraryGroupSections.forEach { entry ->
+                                androidx.compose.material3.DropdownMenuItem(text = { Text(entry.name) }, onClick = { section = entry.id; sectionMenu = false })
+                            }
+                        }
+                    }
                 }
                 if (error.isNotEmpty()) ErrorText(error)
             }
@@ -334,7 +355,7 @@ private fun GroupEditor(group: LibraryGroup?, onCancel: () -> Unit, onSave: (nam
                     modifier = Modifier.alpha(if (ready) 1f else 0.4f).clip(CircleShape).background(HarborColors.Ink)
                         .clickable(enabled = ready) {
                             if (!LibraryGroups.validImage(image.trim())) error = "Use an HTTPS image URL or upload an image."
-                            else onSave(name.trim(), image.trim())
+                            else onSave(name.trim(), image.trim(), hideTitle, section)
                         }
                         .padding(horizontal = 20.dp, vertical = 11.dp),
                 )
@@ -388,7 +409,8 @@ private fun GroupDetail(
                 state.error = ""
                 state.page = ListPage(emptyList())
                 try {
-                    state.page = LibraryGroups.page(repository, mdblistKey, list.url, refresh = refresh > 0)
+                    val page = LibraryGroups.page(repository, mdblistKey, list.url, refresh = refresh > 0)
+                    if (current == state.generation) state.page = page
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -426,8 +448,8 @@ private fun GroupDetail(
     }
 
     if (editing) {
-        GroupEditor(group, onCancel = { editing = false }) { nextName, image ->
-            onSave(group.copy(name = nextName, image = image.ifEmpty { null }))
+        GroupEditor(repository, group, onCancel = { editing = false }) { nextName, image, hideTitle, section ->
+            onSave(group.copy(name = nextName, image = image.ifEmpty { null }, hideHomeTitle = hideTitle, homeSectionId = section))
             editing = false
         }
     }
@@ -530,13 +552,14 @@ private fun GroupDetail(
         }
     }
 
+    val gutter = libraryGutter()
     val open = group.lists.firstOrNull { it.id == expanded }
     if (open != null) {
         // The list on its own, as a grid with Load more.
         val state = states.getOrPut(open.id) { ListState() }
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 112.dp * HarborDisplay.settings.posterScale),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 32.dp),
+            columns = libraryColumns(),
+            contentPadding = PaddingValues(start = gutter, end = gutter, top = 28.dp, bottom = 56.dp + LocalBarInset.current),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -548,7 +571,7 @@ private fun GroupDetail(
                     Text(open.name, color = HarborColors.Ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
-            items(state.page.items, key = { "${it.type}:${it.id}" }) { meta -> PosterTile(meta) { onOpen(meta) } }
+            items(state.page.items, key = { "${it.type}:${it.id}" }) { meta -> LibraryPosterTile(meta, repository) { onOpen(meta) } }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     ListStatus(state)
@@ -559,15 +582,15 @@ private fun GroupDetail(
         return
     }
 
-    LazyColumn(contentPadding = PaddingValues(top = 18.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(26.dp)) {
-        item(key = "header") { Box(Modifier.padding(horizontal = 16.dp)) { Header() } }
+    LazyColumn(contentPadding = PaddingValues(top = 28.dp, bottom = 56.dp + LocalBarInset.current), verticalArrangement = Arrangement.spacedBy(26.dp)) {
+        item(key = "header") { Box(Modifier.padding(horizontal = gutter)) { Header() } }
         items(group.lists, key = { it.id }) { list ->
             val state = states.getOrPut(list.id) { ListState() }
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.padding(horizontal = 16.dp)) { ListControls(list) }
+                Box(Modifier.padding(horizontal = gutter)) { ListControls(list) }
                 if (state.page.items.isNotEmpty()) Rail(list.name, state.page.items.take(20), onOpen) { expanded = list.id }
-                else Text(list.name, color = HarborColors.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 16.dp))
-                Box(Modifier.padding(horizontal = 16.dp)) { ListStatus(state) }
+                else Text(list.name, color = HarborColors.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = gutter))
+                Box(Modifier.padding(horizontal = gutter)) { ListStatus(state) }
             }
         }
     }
@@ -586,17 +609,30 @@ private fun ListStatus(state: ListState) {
 @Composable
 internal fun HomeGroupsRow(groups: List<LibraryGroup>, onOpenGroup: (LibraryGroup) -> Unit) {
     if (groups.isEmpty()) return
+    val sections = HarborDisplay.settings.libraryGroupSections
+    Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
+        val unassigned = groups.filter { group -> sections.none { it.id == group.homeSectionId } }
+        if (unassigned.isNotEmpty()) HomeGroupsSection("My Groups", unassigned, onOpenGroup)
+        sections.forEach { section ->
+            val members = groups.filter { it.homeSectionId == section.id }
+            if (members.isNotEmpty()) HomeGroupsSection(section.name, members, onOpenGroup)
+        }
+    }
+}
+
+@Composable
+private fun HomeGroupsSection(title: String, groups: List<LibraryGroup>, onOpenGroup: (LibraryGroup) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("My Groups", color = HarborColors.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 16.dp))
+        Text(title, color = HarborColors.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 16.dp))
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(groups, key = { it.id }) { group ->
                 Column(Modifier.width(200.dp).clickable { onOpenGroup(group) }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     GroupArt(
                         group.image,
                         Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).border(1.dp, GroupEdge, RoundedCornerShape(12.dp))
-                            .background(HarborColors.Elevated).padding(16.dp),
+                            .background(HarborColors.Elevated),
                     )
-                    Text(group.name, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (!group.hideHomeTitle) Text(group.name, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

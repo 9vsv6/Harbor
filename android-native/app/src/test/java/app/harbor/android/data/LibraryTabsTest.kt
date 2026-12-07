@@ -26,7 +26,7 @@ class LibraryTabsTest {
 
     @Test fun disconnectedServicesAreAbsentFromTheMenu() {
         val base = LibraryTabs.available(TrackerSettings(), AppSettings(), false).map { it.first }
-        assertEquals(listOf("watchlist", "history", "torbox", "lists", "groups", "favorites"), base)
+        assertEquals(listOf("watchlist", "history", "local", "torbox", "lists", "groups", "favorites"), base)
         val connected = LibraryTabs.available(TrackerSettings(anilist = TrackerAuth("client", accessToken = "test")), AppSettings(), true).map { it.first }
         assertTrue("anilist" in connected)
         assertTrue("publicmetadb" in connected)

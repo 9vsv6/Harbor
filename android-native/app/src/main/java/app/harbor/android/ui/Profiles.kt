@@ -1,5 +1,22 @@
 package app.harbor.android.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import app.harbor.android.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.height
@@ -22,6 +39,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -88,6 +106,10 @@ fun harborAvatars(context: android.content.Context): List<String> =
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun WhosWatching(repository: Repository) {
+    if (!app.harbor.android.perf.Perf.isTv) {
+        PhoneWhosWatching(repository)
+        return
+    }
     val profiles by repository.profiles.collectAsState()
     val scope = rememberCoroutineScope()
     var adding by remember { mutableStateOf(false) }
@@ -159,6 +181,10 @@ private fun PickerTile(name: String, onClick: () -> Unit, picture: @Composable (
 /** Settings → Profiles: switch, rename, recolour, add and delete. */
 @Composable
 fun ProfilesCard(repository: Repository, canAdd: Boolean = true) {
+    if (!app.harbor.android.perf.Perf.isTv) {
+        PhoneProfilesCard(repository, canAdd)
+        return
+    }
     val profiles by repository.profiles.collectAsState()
     val active by repository.activeProfile.collectAsState()
     val scope = rememberCoroutineScope()
@@ -302,4 +328,340 @@ private fun EditProfileDialog(profile: Profile, onDismiss: () -> Unit, onSave: (
             }
         },
     )
+}
+
+/** PC: lib/profiles.tsx and settings/color-picker.tsx. Does not change the TV palette. */
+private val AccountProfileColors = listOf(0xFF7DD3FC, 0xFF60A5FA, 0xFFA78BFA, 0xFFF472B6, 0xFFFB7185, 0xFFFB923C, 0xFFFBBF24, 0xFFA3E635, 0xFF34D399, 0xFF22D3EE)
+
+/** PC: settings/account/avatar-ring.tsx. Kept separate from the Big Picture avatar. */
+@Composable
+internal fun AccountAvatarRing(profile: Profile, size: Dp, onClick: (() -> Unit)? = null) {
+    Box(
+        Modifier.size(size).border(3.dp, Color(profile.color), CircleShape).padding(3.dp)
+            .then(if (onClick != null) Modifier.clip(CircleShape).semantics { contentDescription = "Change your picture" }.clickable(onClick = onClick) else Modifier),
+        contentAlignment = Alignment.Center,
+    ) { ProfileAvatar(profile, size - 6.dp) }
+}
+
+/** PC: profile-picker/picker-modal.tsx and profile-tile.tsx (touch layouts only). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PhoneWhosWatching(repository: Repository) {
+    val profiles by repository.profiles.collectAsState()
+    val active by repository.activeProfile.collectAsState()
+    val shared by repository.accounts.shared.collectAsState()
+    var editing by remember { mutableStateOf<Profile?>(null) }
+    var adding by remember { mutableStateOf(false) }
+    var selecting by remember { mutableStateOf<String?>(null) }
+    var exiting by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val privileges = if (shared.provider == "nuvio") shared.nuvioPrivileges else shared.privileges
+    val canAdd = active?.id == MAIN_PROFILE || privileges.canAddProfiles
+    val pickerEasing = androidx.compose.animation.core.CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+    val alpha by animateFloatAsState(if (exiting) 0f else 1f, tween(340, easing = pickerEasing), label = "picker exit")
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(250); LaunchGate.open() }
+    LaunchedEffect(selecting) {
+        val id = selecting ?: return@LaunchedEffect
+        error = null
+        val motionScale = coroutineContext[androidx.compose.ui.MotionDurationScale]?.scaleFactor ?: 1f
+        if (motionScale > 0f) {
+            kotlinx.coroutines.delay(340)
+            exiting = true
+            kotlinx.coroutines.delay(340)
+        }
+        try { repository.switchProfile(id) }
+        catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+        catch (_: Exception) { error = "Could not switch profile. Try again." }
+        finally { selecting = null; exiting = false }
+    }
+    androidx.activity.compose.BackHandler(enabled = repository.canLeaveProfilePicker && selecting == null) { repository.leaveProfilePicker() }
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.85f))) {
+        val compact = maxWidth < 600.dp
+        Column(
+            Modifier.fillMaxSize().graphicsLayer { this.alpha = alpha }.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(40.dp, Alignment.CenterVertically),
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Who's watching?", color = HarborColors.Ink, fontSize = if (compact) 32.sp else 40.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.8).sp)
+                Text("Pick a profile to continue.", color = HarborColors.InkMuted, fontSize = 14.sp)
+            }
+            FlowRow(
+                Modifier.widthIn(max = 780.dp).fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 24.dp else 40.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(32.dp),
+            ) {
+                profiles.forEach { profile ->
+                    val scale by animateFloatAsState(if (selecting == profile.id) 1.14f else if (selecting != null) 0.9f else 1f, tween(440, easing = pickerEasing), label = "profile selection")
+                    val tileAlpha by animateFloatAsState(if (selecting != null && selecting != profile.id) 0f else 1f, tween(440, easing = pickerEasing), label = "profile fade")
+                    Column(Modifier.width(104.dp).graphicsLayer { scaleX = scale; scaleY = scale; this.alpha = tileAlpha }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box {
+                            AccountAvatarRing(profile, 102.dp, onClick = { if (selecting == null) selecting = profile.id })
+                            if (selecting == null && (active?.id == MAIN_PROFILE || active?.id == profile.id)) {
+                                Box(Modifier.align(Alignment.TopEnd).size(28.dp).clip(CircleShape).background(HarborColors.Canvas).border(1.dp, HarborColors.EdgeSoft, CircleShape).clickable { editing = profile }, contentAlignment = Alignment.Center) {
+                                    Icon(painterResource(R.drawable.set_pencil), "Edit ${profile.name}", tint = HarborColors.Ink, modifier = Modifier.size(12.dp))
+                                }
+                            }
+                        }
+                        Text(profile.name, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (profile.id == MAIN_PROFILE) Text("PRIMARY", color = Color(profile.color), fontSize = 9.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
+                    }
+                }
+                if (canAdd && selecting == null) Column(Modifier.width(104.dp).clickable { adding = true }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.size(102.dp).clip(CircleShape).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, CircleShape), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Add, "Add profile", tint = HarborColors.InkMuted, modifier = Modifier.size(28.dp))
+                    }
+                    Text("Add profile", color = HarborColors.InkMuted, fontSize = 14.sp)
+                }
+            }
+            error?.let { Text(it, color = Color(0xFFE5484D), fontSize = 14.sp) }
+        }
+    }
+    if (adding || editing != null) LocalProfileEditor(repository, editing, onDismiss = { adding = false; editing = null })
+}
+
+/** PC: settings/account/profiles-strip.tsx, auto-fill 160px cells with 12px gaps. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PhoneProfilesCard(repository: Repository, canAdd: Boolean) {
+    val profiles by repository.profiles.collectAsState()
+    val active by repository.activeProfile.collectAsState()
+    val scope = rememberCoroutineScope()
+    var editing by remember { mutableStateOf<Profile?>(null) }
+    var adding by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val primary = active?.id == MAIN_PROFILE
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text("Create profiles for the people who use Harbor. Each can have its own appearance, settings, and PIN.", color = HarborColors.InkMuted, fontSize = 15.5.sp, lineHeight = 22.sp)
+        SettingsLabel("Everyone on this Harbor")
+        Text(if (primary) "Choose a profile to switch. Use the pencil to edit its details and access settings." else "Choose a profile to switch. You can edit your own profile's details and settings.", color = HarborColors.InkMuted, fontSize = 15.sp, lineHeight = 21.sp)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val columns = ((maxWidth.value + 12) / 172).toInt().coerceAtLeast(2)
+            val cellWidth = (maxWidth - 12.dp * (columns - 1)) / columns
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                profiles.forEach { profile ->
+                    val current = profile.id == active?.id
+                    Box(Modifier.width(cellWidth).heightIn(min = 193.dp).clip(RoundedCornerShape(10.dp)).background(HarborColors.Canvas).border(1.dp, if (current) HarborColors.Accent else HarborColors.EdgeSoft, RoundedCornerShape(10.dp))) {
+                        Column(Modifier.fillMaxWidth().clickable {
+                            if (current) editing = profile
+                            else scope.launch {
+                                error = null
+                                try { repository.switchProfile(profile.id) }
+                                catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                                catch (_: Exception) { error = "Could not switch profile. Try again." }
+                            }
+                        }.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            AccountAvatarRing(profile, 78.dp)
+                            Text(profile.name, color = HarborColors.Ink, fontSize = 16.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Box(Modifier.height(22.dp), contentAlignment = Alignment.Center) {
+                                if (current || profile.id == MAIN_PROFILE) Row(Modifier.clip(RoundedCornerShape(6.dp)).background(if (current) HarborColors.Accent.copy(alpha = 0.15f) else HarborColors.Elevated).padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    if (current) Icon(Icons.Rounded.Check, null, tint = HarborColors.Accent, modifier = Modifier.size(13.dp))
+                                    Text(if (current) "ACTIVE" else "PRIMARY", color = if (current) HarborColors.Accent else HarborColors.InkSubtle, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.72.sp)
+                                }
+                            }
+                        }
+                        if (primary || current) Box(Modifier.align(Alignment.TopEnd).size(44.dp).clip(RoundedCornerShape(10.dp)).clickable { editing = profile }, contentAlignment = Alignment.Center) {
+                            Icon(painterResource(R.drawable.set_pencil), "Edit ${profile.name}", tint = HarborColors.InkSubtle, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+                if (canAdd) Column(Modifier.width(cellWidth).heightIn(min = 193.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(10.dp)).clickable { adding = true }.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.size(78.dp).clip(CircleShape).background(HarborColors.Elevated), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Add, "Add profile", tint = HarborColors.InkSubtle, modifier = Modifier.size(26.dp)) }
+                    Text("Add", color = HarborColors.InkSubtle, fontSize = 16.5.sp, fontWeight = FontWeight.Medium)
+                    Box(Modifier.height(22.dp))
+                }
+            }
+        }
+        error?.let { Text(it, color = Color(0xFFE5484D), fontSize = 14.sp) }
+    }
+    if (adding || editing != null) LocalProfileEditor(repository, editing, onDismiss = { adding = false; editing = null })
+}
+
+/** PC: profile-picker/editor-view.tsx. Creation and editing share the same identity form. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun LocalProfileEditor(repository: Repository, profile: Profile?, onDismiss: () -> Unit) {
+    val profiles by repository.profiles.collectAsState()
+    val active by repository.activeProfile.collectAsState()
+    val shared by repository.accounts.shared.collectAsState()
+    val primary = active?.id == MAIN_PROFILE
+    val privileges = if (shared.provider == "nuvio") shared.nuvioPrivileges else shared.privileges
+    val allowed = if (profile == null) primary || privileges.canAddProfiles else primary || profile.id == active?.id
+    var name by remember(profile?.id) { mutableStateOf(profile?.name.orEmpty()) }
+    var color by remember(profile?.id) { mutableStateOf(profile?.color ?: AccountProfileColors.firstOrNull { c -> profiles.none { it.color == c } } ?: AccountProfileColors.first()) }
+    var avatar by remember(profile?.id) { mutableStateOf(profile?.avatar) }
+    var catalog by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var createdId by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val upload = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) scope.launch {
+            busy = true
+            try { avatar = accountAvatarFile(context, uri) }
+            catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (_: Exception) { error = "Could not process image." }
+            finally { busy = false }
+        }
+    }
+    Dialog(onDismissRequest = { if (!busy) onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.safeDrawingPadding().imePadding().padding(16.dp).widthIn(max = 680.dp).fillMaxWidth().heightIn(max = 800.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Canvas).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp)).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            Text(if (profile == null) "New profile" else "Edit ${profile.name}", color = HarborColors.Ink, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.CenterHorizontally))
+            if (!allowed) {
+                Text("Only the primary profile can edit other profiles.", color = HarborColors.InkMuted, fontSize = 14.sp)
+                HGhostButton(onClick = onDismiss) { Text("Back") }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                    AccountAvatarRing(Profile(profile?.id.orEmpty(), name, color, avatar), 76.dp, onClick = { if (!busy) upload.launch("image/*") })
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Display name", color = HarborColors.InkMuted, fontSize = 14.sp)
+                        HTextField(name, { if (!busy) name = it.take(32) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Display name") })
+                    }
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HGhostButton(onClick = { upload.launch("image/*") }, enabled = !busy) { Text("Upload photo") }
+                    if (avatar != null) HLinkButton(onClick = { avatar = null }, enabled = !busy) { Text("Remove", color = Color(0xFFE5484D)) }
+                }
+                AccountAvatarFan(onOpen = { catalog = true }, onRandomize = { avatar = it }, enabled = !busy)
+                RowRule()
+                AccountColorPicker(color) { if (!busy) color = it }
+                error?.let { Text(it, color = Color(0xFFE5484D), fontSize = 14.sp) }
+                if (deleting) {
+                    Text("Delete ${profile?.name}?", color = HarborColors.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Its My List, Continue watching, settings and tracker sign-ins are removed from this device.", color = HarborColors.InkMuted, fontSize = 14.sp)
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (profile != null && profile.id != MAIN_PROFILE && primary) HGhostButton(onClick = { deleting = !deleting }, enabled = !busy) { Text(if (deleting) "Keep profile" else "Delete profile", color = Color(0xFFE5484D)) }
+                    HGhostButton(onClick = onDismiss, enabled = !busy) { Text("Cancel") }
+                    HButton(onClick = {
+                        scope.launch {
+                            busy = true; error = null
+                            try {
+                                if (deleting && profile != null) repository.deleteProfile(profile.id)
+                                else if (profile != null) {
+                                    val latest = checkNotNull(repository.profiles.value.firstOrNull { it.id == profile.id })
+                                    repository.saveProfile(latest.copy(name = name.trim(), color = color, avatar = avatar))
+                                }
+                                else {
+                                    // A retry after a failed switch must not create a second profile.
+                                    val created = createdId?.let { id -> repository.profiles.value.firstOrNull { it.id == id } }
+                                        ?: repository.newProfile(name.trim()).also { createdId = it.id }
+                                    repository.saveProfile(created.copy(name = name.trim(), color = color, avatar = avatar))
+                                    // PC selects a freshly created profile after saving its details.
+                                    repository.switchProfile(created.id)
+                                }
+                                onDismiss()
+                            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                            catch (_: Exception) { error = "Could not save profile. Try again." }
+                            finally { busy = false }
+                        }
+                    }, enabled = !busy && (deleting || name.isNotBlank())) { Text(if (busy) "Saving…" else if (deleting) "Delete profile" else if (profile == null) "Create profile" else "Save changes") }
+                }
+            }
+        }
+    }
+    if (catalog) AccountAvatarCatalog(avatar, onPick = { avatar = it; catalog = false }, onDismiss = { catalog = false })
+}
+
+/** Reuse the bounded, EXIF-aware decoder; copy into app storage so picker grants can expire. */
+internal suspend fun accountAvatarFile(context: android.content.Context, uri: android.net.Uri): String {
+    val bytes = app.harbor.android.ui.profile.profileWebp(context, uri, banner = false)
+    return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val directory = java.io.File(context.filesDir, "profile-avatars").apply { mkdirs() }
+        val file = java.io.File(directory, "${java.util.UUID.randomUUID()}.webp")
+        file.writeBytes(bytes)
+        android.net.Uri.fromFile(file).toString()
+    }
+}
+
+/** PC: avatar-picker/avatar-catalog-modal.tsx, using the existing bundled catalog. */
+@Composable
+internal fun AccountAvatarCatalog(current: String?, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val pictures = remember(context) { harborAvatars(context) }
+    var query by remember { mutableStateOf("") }
+    val matches = remember(pictures, query) { pictures.filter { it.substringAfterLast('/').contains(query.trim().replace(' ', '_'), ignoreCase = true) } }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.safeDrawingPadding().imePadding().padding(16.dp).widthIn(max = 680.dp).fillMaxWidth().heightIn(max = 640.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Canvas).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text("Choose an avatar", color = HarborColors.Ink, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+            HTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("Search") }, singleLine = true)
+            androidx.compose.foundation.lazy.grid.LazyVerticalGrid(columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(64.dp), modifier = Modifier.weight(1f, fill = false).heightIn(max = 400.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(matches.size) { index ->
+                    val picture = matches[index]
+                    Box(Modifier.size(64.dp).border(3.dp, if (current == picture) HarborColors.Accent else Color.Transparent, CircleShape).padding(3.dp).clip(CircleShape).clickable { onPick(picture) }) {
+                        coil.compose.AsyncImage(picture, "Avatar ${index + 1}", contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    }
+                }
+            }
+            if (matches.isEmpty()) Text("No matches.", color = HarborColors.InkSubtle, fontSize = 13.5.sp)
+            HGhostButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("Done") }
+        }
+    }
+}
+
+/** PC: avatar-picker/avatar-fan.tsx: five overlapping previews and a separate random action. */
+@Composable
+internal fun AccountAvatarFan(onOpen: () -> Unit, onRandomize: (String) -> Unit, enabled: Boolean = true, label: String = "Choose an avatar") {
+    val context = LocalContext.current
+    val pictures = remember(context) { harborAvatars(context) }
+    val previews = remember(pictures) { pictures.shuffled().take(5) }
+    Row(Modifier.clip(RoundedCornerShape(12.dp)).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp)), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).clickable(enabled = enabled, onClick = onOpen).padding(horizontal = 10.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(84.dp).height(36.dp)) {
+                previews.forEachIndexed { index, picture ->
+                    coil.compose.AsyncImage(picture, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.padding(start = (index * 12).dp).size(36.dp).clip(CircleShape).border(2.dp, HarborColors.Canvas, CircleShape))
+                }
+            }
+            Text(label, modifier = Modifier.weight(1f), color = HarborColors.InkMuted, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        }
+        Box(Modifier.size(44.dp).clickable(enabled = enabled && pictures.isNotEmpty()) { onRandomize(pictures.random()) }, contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.Shuffle, "Random avatar", tint = HarborColors.InkSubtle, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+/** PC: identity-tab.tsx swatches: 44px hit target, 32px colour and 18px check. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun AccountColorPicker(selected: Long, onPick: (Long) -> Unit) {
+    var custom by remember { mutableStateOf(false) }
+    var hex by remember(selected) { mutableStateOf("#%06X".format(selected and 0xFFFFFF)) }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        AccountProfileColors.forEach { color ->
+            Box(Modifier.size(44.dp).semantics { contentDescription = "#%06X".format(color and 0xFFFFFF) }.clip(RoundedCornerShape(10.dp)).clickable { onPick(color) }, contentAlignment = Alignment.Center) {
+                Box(Modifier.size(32.dp).clip(CircleShape).background(Color(color)), contentAlignment = Alignment.Center) {
+                    if ((selected and 0xFFFFFF) == (color and 0xFFFFFF)) Box(Modifier.size(18.dp).clip(CircleShape).background(HarborColors.Ink), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Check, "Selected", tint = HarborColors.Canvas, modifier = Modifier.size(13.dp)) }
+                }
+            }
+        }
+        HGhostButton(onClick = { custom = true }) { Text(if (AccountProfileColors.any { (it and 0xFFFFFF) == (selected and 0xFFFFFF) }) "Custom" else hex) }
+    }
+    if (custom) AlertDialog(onDismissRequest = { custom = false }, containerColor = HarborColors.Canvas, title = { Text("Your color") }, text = {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(10.dp)).background(Color(selected)))
+            // PC: settings/color-picker.tsx CustomColorPanel. Retain full HSV control.
+            val hsv = remember(selected) { FloatArray(3).also { android.graphics.Color.colorToHSV(selected.toInt(), it) } }
+            listOf("Hue", "Saturation", "Brightness").forEachIndexed { index, title ->
+                val range = if (index == 0) 0f..360f else 0f..1f
+                Text(title, color = HarborColors.InkMuted, fontSize = 14.sp)
+                androidx.compose.material3.Slider(
+                    value = hsv[index],
+                    onValueChange = { value ->
+                        val next = hsv.copyOf().also { it[index] = value }
+                        onPick(android.graphics.Color.HSVToColor(next).toLong() and 0xFFFFFFFFL)
+                    },
+                    valueRange = range,
+                    modifier = Modifier.semantics { contentDescription = title },
+                    colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = HarborColors.Ink, activeTrackColor = HarborColors.Accent, inactiveTrackColor = HarborColors.EdgeSoft),
+                )
+            }
+            HTextField(hex, { value ->
+                hex = value.take(7)
+                val digits = hex.removePrefix("#")
+                if (digits.length == 6) digits.toLongOrNull(16)?.let { onPick(0xFF000000L or it) }
+            }, Modifier.fillMaxWidth(), label = { Text("#RRGGBB") }, singleLine = true)
+        }
+    }, confirmButton = { TextButton(onClick = { custom = false }) { Text("Done") } })
 }

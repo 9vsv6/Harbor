@@ -220,6 +220,9 @@ class Repository(private val context: Context) {
     val ready: StateFlow<Boolean> = _ready.asStateFlow()
 
     private val _resume = MutableStateFlow<Map<String, Resume>>(emptyMap())
+    internal val deviceHistory = _resume.asStateFlow()
+    private val _traktWatchlist = MutableStateFlow<List<Meta>>(emptyList())
+    internal val traktWatchlist = _traktWatchlist.asStateFlow()
     private val _traktCw = MutableStateFlow<List<CwItem>>(emptyList())
 
     // Declared early: the Continue watching flow below reads it while the class is still being built.
@@ -430,6 +433,8 @@ class Repository(private val context: Context) {
     }
 
     private fun loadProfile(prefs: Preferences) {
+        // PC resets tracker notification ownership with the active profile.
+        for (service in listOf("AniList", "MyAnimeList", "Trakt", "Simkl")) trackerSyncEvents.tryEmit(TrackerSyncEvent(service, TrackerSyncEvent.Kind.Idle))
         _autoPlay.value = prefs[keyAutoPlay] ?: true // Harbor plays the best source straight away (instantPlay).
         _playerPrefs.value = prefs[keyPlayer]
             ?.let { runCatching { Net.json.decodeFromString(PlayerPrefs.serializer(), it) }.getOrNull() }
@@ -442,6 +447,7 @@ class Repository(private val context: Context) {
         _animeNext.value = prefs[stringPreferencesKey(profileKey("animeUpNext"))]?.let { runCatching { Net.json.decodeFromString(animeNextSerializer, it) }.getOrNull() } ?: emptyMap()
         _trackers.value = prefs[keyTrackers]?.let { runCatching { Net.json.decodeFromString(TrackerSettings.serializer(), it) }.getOrNull() } ?: TrackerSettings()
         _traktCw.value = emptyList()
+        _traktWatchlist.value = emptyList()
         val profileSettings = prefs[keySettings]?.let { runCatching { savedSettings(it) }.getOrNull() }
             // Backups restored before names were turned into codes still hold "arabic" and the like.
             ?.let { it.copy(subtitleFallbacks = LanguageCodes.codes(it.subtitleFallbacks), audioLanguages = LanguageCodes.codes(it.audioLanguages), secondarySubLanguage = LanguageCodes.code(it.secondarySubLanguage)) }
@@ -581,9 +587,13 @@ class Repository(private val context: Context) {
         val key = keyTrackers
         queueProfileWrite(key.name) { it[key] = Net.json.encodeToString(TrackerSettings.serializer(), next) }
         if (next.trakt?.accessToken == null) _traktCw.value = emptyList()
+        if (before.trakt?.accountIdentity != next.trakt?.accountIdentity) _traktWatchlist.value = emptyList()
         // A queue belongs to the account that missed the write (pending-sync.ts clearPending…).
         if (before.trakt?.accessToken != null && next.trakt?.accessToken == null) pending.clear("trakt")
         if (before.simkl?.accessToken != null && next.simkl?.accessToken == null) pending.clear("simkl")
+        for ((service, signedIn) in listOf("AniList" to next.anilist, "MyAnimeList" to next.mal, "Trakt" to next.trakt, "Simkl" to next.simkl)) {
+            if (signedIn?.accessToken == null) trackerSyncEvents.tryEmit(TrackerSyncEvent(service, TrackerSyncEvent.Kind.Idle))
+        }
     }
 
     /**
@@ -659,6 +669,8 @@ class Repository(private val context: Context) {
 
     /** "AniList · Episode 5 synced", for the player's sync indicator (sync-indicator-setting.tsx). */
     val syncEvents = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 4)
+    /** Typed PC sync events for phone/tablet player and app-wide notification hosts. */
+    val trackerSyncEvents = kotlinx.coroutines.flow.MutableSharedFlow<TrackerSyncEvent>(extraBufferCapacity = 32)
 
     /**
      * "Use my … avatar as my Harbor avatar": the tracker's picture becomes this profile's.
@@ -690,6 +702,7 @@ class Repository(private val context: Context) {
             if (action == "stop" && progress >= TrackerPolicy.TRACKER_COUNTS_PCT) {
                 _trackerStatusVersion.update { it + 1 }
                 syncEvents.tryEmit("$service · $label synced")
+                if (owner == keyTrackers) trackerSyncEvents.tryEmit(TrackerSyncEvent(service, TrackerSyncEvent.Kind.Ok, what.title.orEmpty(), what.episode))
             }
         }
         if (trackers.trakt?.accessToken != null && TrackerPolicy.traktIds(what) != null) scope.launch {
@@ -785,7 +798,7 @@ class Repository(private val context: Context) {
     }
 
     /** AniList and MyAnimeList: a planned (or unlisted) anime becomes Watching once it has played a while (markAnimeWatching). */
-    fun markAnimeWatching(kitsuId: String) {
+    fun markAnimeWatching(kitsuId: String, title: String = "") {
         val trackers = _trackers.value
         val settings = _settings.value
         val profile = keyTrackers
@@ -793,23 +806,48 @@ class Repository(private val context: Context) {
         if (settings.anilistAutoSync && anilist != null) scope.launch {
             if (profile != keyTrackers) return@launch
             val moved = runCatching { AniList.markWatching(anilist, kitsuId) }.getOrNull() == true
-            if (moved && profile == keyTrackers) _trackerStatusVersion.update { it + 1 }
+            if (moved && profile == keyTrackers && _trackers.value.anilist?.accessToken == anilist.accessToken) {
+                _trackerStatusVersion.update { it + 1 }
+                trackerSyncEvents.tryEmit(TrackerSyncEvent("AniList", TrackerSyncEvent.Kind.Watching, title))
+            }
         }
         if (settings.malAutoSync && trackers.mal?.accessToken != null) scope.launch {
             if (profile != keyTrackers) return@launch
             val moved = runCatching { withMal { Mal.markWatching(it, "kitsu:$kitsuId") } }.getOrNull() == true
-            if (moved && profile == keyTrackers) _trackerStatusVersion.update { it + 1 }
+            if (moved && profile == keyTrackers && _trackers.value.mal?.accessToken != null) {
+                _trackerStatusVersion.update { it + 1 }
+                trackerSyncEvents.tryEmit(TrackerSyncEvent("MyAnimeList", TrackerSyncEvent.Kind.Watching, title))
+            }
         }
     }
 
     /** AniList and MyAnimeList progress for anime (Kitsu ids), once an episode is mostly watched. */
-    fun markAnimeWatched(kitsuId: String, episode: Int) {
+    fun markAnimeWatched(kitsuId: String, episode: Int, title: String = "") {
         val profile = keyTrackers
         val trackers = _trackers.value
         val settings = _settings.value
+        val syncingServices = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+        fun syncing(service: String, rewatch: Boolean) {
+            if (profile == keyTrackers) {
+                syncingServices.add(service)
+                trackerSyncEvents.tryEmit(TrackerSyncEvent(service, TrackerSyncEvent.Kind.Syncing, title, episode, rewatch = rewatch))
+            }
+        }
         // "Rewatched on AniList", as Harbor's sync toast words a counted rewatch.
         fun emit(service: String, result: Result<TrackerSync?>) {
             if (profile != keyTrackers) return
+            val failure = result.exceptionOrNull()
+            val event = when {
+                service == "AniList" && _trackers.value.anilist?.accessToken != trackers.anilist?.accessToken -> TrackerSyncEvent(service, TrackerSyncEvent.Kind.Idle)
+                service == "MyAnimeList" && _trackers.value.mal?.accessToken == null -> TrackerSyncEvent(service, TrackerSyncEvent.Kind.Idle)
+                result.getOrNull() != null -> TrackerSyncEvent(service, TrackerSyncEvent.Kind.Ok, title, episode, rewatch = result.getOrNull() == TrackerSync.Rewatched)
+                failure is Net.HttpError && failure.code == 401 -> TrackerSyncEvent(service, TrackerSyncEvent.Kind.Idle)
+                failure is kotlinx.coroutines.CancellationException -> TrackerSyncEvent(service, TrackerSyncEvent.Kind.Idle)
+                failure != null -> TrackerSyncEvent(service, TrackerSyncEvent.Kind.Error, title, error = if (failure is SyncUpdateNotConfirmed) TrackerSyncEvent.Error.UpdateNotConfirmed else TrackerSyncEvent.Error.Unreachable)
+                syncingServices.remove(service) -> TrackerSyncEvent(service, TrackerSyncEvent.Kind.Idle)
+                else -> null // Already-synced progress without a write needs no notification.
+            }
+            event?.let { trackerSyncEvents.tryEmit(it) }
             when (result.getOrNull()) {
                 TrackerSync.Synced -> syncEvents.tryEmit("$service · Episode $episode synced")
                 TrackerSync.Rewatched -> syncEvents.tryEmit("Rewatched on $service · Episode $episode")
@@ -825,17 +863,18 @@ class Repository(private val context: Context) {
             val online = runCatching { AnimeInfo.ids("kitsu:$kitsuId") }.getOrNull()?.let { if (scheme == "anilist") it.anilist else it.mal }?.toString() ?: return true
             if (online == offline) return true
             syncEvents.tryEmit("${if (scheme == "anilist") "AniList" else "MyAnimeList"} · not synced: the title didn't match")
+            if (profile == keyTrackers) trackerSyncEvents.tryEmit(TrackerSyncEvent(if (scheme == "anilist") "AniList" else "MyAnimeList", TrackerSyncEvent.Kind.Error, title, error = TrackerSyncEvent.Error.TitleMiss))
             return false
         }
         if (settings.anilistAutoSync) trackers.anilist?.takeIf { it.accessToken != null }?.let { auth ->
             val guard = rewatchGuard("anilist")
-            scope.launch { if (agrees("anilist")) emit("AniList", runCatching { retryingNetwork(profile) { AniList.markWatched(auth, kitsuId, episode, settings.anilistCountRewatches, guard) } }) }
+            scope.launch { if (agrees("anilist")) emit("AniList", runCatching { retryingNetwork(profile) { AniList.markWatched(auth, kitsuId, episode, settings.anilistCountRewatches, guard) { syncing("AniList", it) } } }) }
         }
         if (settings.malAutoSync && trackers.mal?.accessToken != null) {
             val guard = rewatchGuard("mal")
             scope.launch {
                 if (!agrees("mal")) return@launch
-                emit("MyAnimeList", runCatching { retryingNetwork(profile) { withMal { Mal.markWatched(it, "kitsu:$kitsuId", episode, settings.malCountRewatches, guard) } } })
+                emit("MyAnimeList", runCatching { retryingNetwork(profile) { withMal { auth -> Mal.markWatched(auth, "kitsu:$kitsuId", episode, settings.malCountRewatches, guard) { syncing("MyAnimeList", it) } } } })
             }
         }
     }
@@ -936,7 +975,19 @@ class Repository(private val context: Context) {
     }
 
     /** Reloads the addon collection and the library for the current account (one refresh at a time). */
-    suspend fun refresh() = refreshLock.withLock { refreshNow() }
+    suspend fun refresh() = refreshLock.withLock {
+        refreshNow()
+        refreshTraktWatchlist()
+    }
+
+    internal suspend fun refreshTraktWatchlist() {
+        val profile = keyTrackers
+        val identity = _trackers.value.trakt?.takeIf { it.accessToken != null }?.accountIdentity
+        val loaded = if (identity == null) emptyList() else withTrakt { Trakt.watchlist(it) }
+        if (profile == keyTrackers && identity == _trackers.value.trakt?.takeIf { it.accessToken != null }?.accountIdentity) {
+            _traktWatchlist.value = loaded
+        }
+    }
 
     private suspend fun refreshNow() {
         val account = _account.value
@@ -1333,18 +1384,53 @@ class Repository(private val context: Context) {
         s.copy(favorites = if (s.favorites.any { it.id == meta.id }) s.favorites.filterNot { it.id == meta.id } else listOf(slim(meta)) + s.favorites)
     }
 
-    fun newList(name: String): String {
+    fun newList(name: String, description: String = ""): String {
         val id = java.util.UUID.randomUUID().toString()
-        editShelves { it.copy(lists = it.lists + UserList(id, name.trim().ifEmpty { "My list" })) }
+        editShelves { it.copy(lists = it.lists + UserList(id, name.trim().ifEmpty { "My list" }.take(60), description = description.take(240), updatedAt = System.currentTimeMillis())) }
         return id
     }
 
     fun deleteList(id: String) = editShelves { s -> s.copy(lists = s.lists.filterNot { it.id == id }) }
 
+    /** views/library/history-tab.tsx: clearing a title never removes its bookmark or Trakt history. */
+    suspend fun clearLibraryTitleHistory(id: String, expectedProfile: String?, expectedAccount: Account) {
+        fun validate() { check(_activeProfile.value?.id == expectedProfile && _account.value == expectedAccount && !accounts.nuvioActive) { "The active profile or Stremio account changed. Reopen the menu." } }
+        val resumeKey = keyResume
+        StremioSync.clearTitleHistory(expectedAccount.authKey, id, ::validate)
+        validate()
+        val remaining = _resume.value.filterNot { (videoId, resume) ->
+            resume.metaId == id || videoId == id || videoId.startsWith("$id:")
+        }
+        _resume.value = remaining
+        queueProfileWrite(resumeKey.name) { it[resumeKey] = Net.json.encodeToString(resumeSerializer, remaining) }
+        _library.value = _library.value.map { if (it.id == id) it.copy(state = it.state?.copy(timeOffset = 0, timesWatched = 0, flaggedWatched = 0, watched = "", lastWatched = null, videoId = null, season = null, episode = null)) else it }
+    }
+
+    /** Library list settings and ordering (views/library/list-detail.tsx). */
+    fun renameList(id: String, name: String, description: String) = editShelves { s ->
+        s.copy(lists = s.lists.map { if (it.id == id && name.isNotBlank()) it.copy(name = name.trim().take(60), description = description.take(240), updatedAt = System.currentTimeMillis()) else it })
+    }
+
+    fun moveList(id: String, delta: Int) = editShelves { s ->
+        val index = s.lists.indexOfFirst { it.id == id }
+        val target = index + delta
+        if (index < 0 || target !in s.lists.indices) s
+        else s.copy(lists = s.lists.toMutableList().apply { add(target, removeAt(index)) })
+    }
+
+    fun moveListItem(listId: String, id: String, delta: Int) = editShelves { s ->
+        s.copy(lists = s.lists.map { l ->
+            val index = l.items.indexOfFirst { it.id == id }
+            val target = index + delta
+            if (l.id != listId || index < 0 || target !in l.items.indices) l
+            else l.copy(items = l.items.toMutableList().apply { add(target, removeAt(index)) }, updatedAt = System.currentTimeMillis())
+        })
+    }
+
     fun toggleInList(listId: String, meta: Meta) = editShelves { s ->
         s.copy(lists = s.lists.map { l ->
             if (l.id != listId) l
-            else l.copy(items = if (l.items.any { it.id == meta.id }) l.items.filterNot { it.id == meta.id } else listOf(slim(meta)) + l.items)
+            else l.copy(items = if (l.items.any { it.id == meta.id }) l.items.filterNot { it.id == meta.id } else listOf(slim(meta)) + l.items, updatedAt = System.currentTimeMillis())
         })
     }
 

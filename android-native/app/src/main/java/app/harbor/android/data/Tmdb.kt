@@ -450,6 +450,15 @@ object Tmdb {
     /** Whether IMDb cards need TMDB's title or poster: another language, or original release titles. */
     val localizesCards: Boolean get() = titleLang == null || base(titleLang!!) != "en" || posterBase != "en"
 
+    /** Library list search and local-tab/identify-modal.tsx use TMDB's complete result page. */
+    internal suspend fun searchLibraryTitles(key: String, query: String, type: String? = null): List<Meta> {
+        val kind = type?.let { if (it == "movie") "movie" else "tv" } ?: "multi"
+        val body = get(key, "/search/$kind", mapOf("query" to query, "include_adult" to "false"))
+        return (body["results"] as? JsonArray).orEmpty().mapNotNull { item ->
+            (item as? JsonObject)?.let { toMeta(it, type?.let { requested -> if (requested == "movie") "movie" else "series" }) }
+        }
+    }
+
     internal suspend fun searchImportTitle(key: String, type: String, title: String, year: Int?): Meta? {
         if (title.isBlank()) return null
         val kind = if (type == "movie") "movie" else "tv"
@@ -458,7 +467,7 @@ object Tmdb {
         suspend fun search(filters: Map<String, String>) =
             get(key, "/search/$kind", filters)["results"].arrayOrNull?.firstOrNull().objectOrNull
         val hit = year?.let { search(params + (yearField to it.toString())) } ?: search(params)
-        return hit?.let { toMeta(it, kind) }
+        return hit?.let { toMeta(it, if (kind == "movie") "movie" else "series") }
     }
 
     /**
@@ -858,6 +867,15 @@ object Tmdb {
      * language), as Harbor PC shows them under each episode. Placeholders ("Episode 4") and text
      * in another script are left out, so the addon's own text stays.
      */
+    /** views/library/history-episode-card.tsx, sharing the existing season request cache. */
+    internal suspend fun libraryEpisodeVideo(key: String, tvId: Int, season: Int, episode: Int): Video? {
+        val body = seasonJson(key, tvId, season) ?: return null
+        val row = (body["episodes"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+            .firstOrNull { it["episode_number"]?.jsonPrimitive?.intOrNull == episode } ?: return null
+        return Video("tmdb:series:$tvId:$season:$episode", title = row.string("name"), season = season, episode = episode,
+            thumbnail = row.string("still_path")?.let { "$IMAGES/w500$it" })
+    }
+
     suspend fun seasonEpisodeText(key: String, tvId: Int, season: Int): Map<Int, Pair<String?, String?>> {
         val lang = descLang
         val body = seasonJson(key, tvId, season, lang) ?: return emptyMap()

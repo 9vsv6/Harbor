@@ -216,6 +216,8 @@ data class LibraryState(
     val lastWatched: String? = null,
     val flaggedWatched: Int = 0,
     val timesWatched: Int = 0,
+    val season: Int? = null,
+    val episode: Int? = null,
 )
 
 @Serializable
@@ -248,7 +250,13 @@ internal fun names(element: JsonElement?): List<String> = when (element) {
 
 /** A list of your own (Harbor's "Add to list"). */
 @Serializable
-data class UserList(val id: String, val name: String, val items: List<Meta> = emptyList())
+data class UserList(
+    val id: String,
+    val name: String,
+    val items: List<Meta> = emptyList(),
+    val description: String = "",
+    val updatedAt: Long = 0,
+)
 
 /** Harbor's hero actions, per profile: favourites, your lists, ratings out of 10 and films marked watched. */
 @Serializable

@@ -5,19 +5,33 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import app.harbor.android.R
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -292,11 +306,36 @@ internal fun RatingsImportDialog(repository: Repository, userId: String?, close:
                 TransferText("If you already rated a title, the imported score replaces it.")
                 for (option in RatingImportSource.entries) {
                     val blocked = option.blocked(trackers, tmdbKey)
-                    HGhostButton(
-                        onClick = { source = option; if (option.fromSession) read(option) },
-                        enabled = blocked == null,
-                    ) { Text(option.label) }
-                    TransferText(blocked ?: option.description)
+                    // views/ratings/import/source-list.tsx: logo and coverage share one hit target.
+                    Row(
+                        Modifier.fillMaxWidth().alpha(if (blocked == null) 1f else 0.45f)
+                            .clip(RoundedCornerShape(8.dp)).background(HarborColors.Canvas.copy(alpha = 0.4f))
+                            .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(8.dp))
+                            .clickable(enabled = blocked == null) { source = option; if (option.fromSession) read(option) }
+                            .heightIn(min = 60.dp).padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        val logo = when (option) {
+                            RatingImportSource.Trakt -> R.drawable.logo_trakt
+                            RatingImportSource.Simkl -> R.drawable.logo_simkl
+                            RatingImportSource.AniList -> R.drawable.logo_anilist
+                            RatingImportSource.Mal -> R.drawable.logo_mal
+                            RatingImportSource.Letterboxd -> R.drawable.logo_letterboxd
+                            RatingImportSource.Tmdb -> R.drawable.logo_tmdb
+                            RatingImportSource.MdbList -> R.drawable.logo_mdblist_card
+                            else -> null
+                        }
+                        Box(Modifier.size(36.dp).clip(androidx.compose.foundation.shape.CircleShape).background(HarborColors.Surface), contentAlignment = Alignment.Center) {
+                            if (logo != null) Image(painterResource(logo), null, Modifier.size(22.dp))
+                            else Text("IMDb", color = androidx.compose.ui.graphics.Color.Black, fontSize = 9.sp, fontWeight = FontWeight.Black,
+                                modifier = Modifier.clip(RoundedCornerShape(2.dp)).background(androidx.compose.ui.graphics.Color(0xFFF5C518)).padding(horizontal = 3.dp, vertical = 2.dp))
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(option.label, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text(blocked ?: option.description, color = HarborColors.InkSubtle, fontSize = 12.sp)
+                        }
+                        if (blocked == null) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(16.dp))
+                    }
                 }
             }
             else -> {
@@ -435,41 +474,54 @@ private fun WatchlistTransferControls(repository: Repository, signIn: String?) {
 
     SettingsSection("Move your watchlist", "Copy your Harbor watchlist over to Trakt, or pull your Trakt watchlist into Harbor.") {
         val ready = signIn == null && loading == null && plan == null && !running
-        TransferActions {
-            HButton(enabled = ready, onClick = { prepare(WatchlistDirection.Export) }) { Text("Export to Trakt") }
-            HGhostButton(enabled = ready, onClick = { prepare(WatchlistDirection.Import) }) { Text("Import from Trakt") }
-        }
-        signIn?.let { TransferText(it) }
-        if (loading != null) TransferText("Reading watchlists…")
-        val preview = plan
-        val writer = transfer
-        if (preview != null && writer != null) {
-            if (running) {
-                TransferText(if (preview.direction == WatchlistDirection.Export) "Sending to Trakt…" else "Importing ${progress.processed} / ${preview.additions.size}")
-            } else {
-                val count = preview.additions.size
-                TransferText(when {
-                    count == 0 && preview.existing.isEmpty() && preview.skipped.isEmpty() ->
-                        if (preview.direction == WatchlistDirection.Export) "Your watchlist is empty, nothing to send."
-                        else "Your Trakt watchlist is empty, nothing to import."
-                    preview.direction == WatchlistDirection.Export -> "Add $count titles from your Harbor watchlist to Trakt? Trakt skips any it already has."
-                    else -> "Add $count titles from your Trakt watchlist to Harbor?"
-                })
-                if (preview.skippedAnime > 0) TransferText("${preview.skippedAnime} anime titles will be left out (Trakt has no IDs for them).")
-                TransferPreviewGroup("Will be added", preview.additions.size) { preview.additions[it].name }
-                TransferPreviewGroup("Already there", preview.existing.size) { preview.existing[it] }
-                TransferPreviewGroup("Skipped", preview.skipped.size) { preview.skipped[it] }
-                TransferActions {
-                    if (count > 0) HButton(onClick = { apply(preview, writer) }) { Text("Continue") }
-                    HGhostButton(onClick = { plan = null; transfer = null }) { Text(if (count > 0) "Cancel" else "Done") }
-                }
+        // settings/trakt-panel/watchlist-sync.tsx: two described rows with trailing actions.
+        WatchlistTransferRow("Export to Trakt", "Send every title in your Harbor watchlist up to Trakt. Safe to run again, Trakt skips anything it already has.") {
+            HButton(enabled = ready, onClick = { prepare(WatchlistDirection.Export) }) {
+                Icon(Icons.Rounded.Upload, null, Modifier.size(18.dp))
+                Text("Export")
             }
         }
-        result?.let {
-            TransferText(it)
-            progress.issue?.let { issue -> TransferText(issue) }
-            progress.failedTitles.forEach { title -> TransferText(title) }
-            HGhostButton(onClick = { result = null }) { Text("Done") }
+        WatchlistTransferRow("Import from Trakt", "Pull every title on your Trakt watchlist into Harbor. Anything already saved is left alone.") {
+            HGhostButton(enabled = ready, onClick = { prepare(WatchlistDirection.Import) }) {
+                Icon(Icons.Rounded.Download, null, Modifier.size(18.dp))
+                Text("Import")
+            }
+        }
+        if (signIn != null || loading != null || plan != null || result != null) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                signIn?.let { TransferText(it) }
+                if (loading != null) TransferText("Reading watchlists…")
+                val preview = plan
+                val writer = transfer
+                if (preview != null && writer != null) {
+                    if (running) {
+                        TransferText(if (preview.direction == WatchlistDirection.Export) "Sending to Trakt…" else "Importing ${progress.processed} / ${preview.additions.size}")
+                    } else {
+                        val count = preview.additions.size
+                        TransferText(when {
+                            count == 0 && preview.existing.isEmpty() && preview.skipped.isEmpty() ->
+                                if (preview.direction == WatchlistDirection.Export) "Your watchlist is empty, nothing to send."
+                                else "Your Trakt watchlist is empty, nothing to import."
+                            preview.direction == WatchlistDirection.Export -> "Add $count titles from your Harbor watchlist to Trakt? Trakt skips any it already has."
+                            else -> "Add $count titles from your Trakt watchlist to Harbor?"
+                        })
+                        if (preview.skippedAnime > 0) TransferText("${preview.skippedAnime} anime titles will be left out (Trakt has no IDs for them).")
+                        TransferPreviewGroup("Will be added", preview.additions.size) { preview.additions[it].name }
+                        TransferPreviewGroup("Already there", preview.existing.size) { preview.existing[it] }
+                        TransferPreviewGroup("Skipped", preview.skipped.size) { preview.skipped[it] }
+                        TransferActions {
+                            if (count > 0) HButton(onClick = { apply(preview, writer) }) { Text("Continue") }
+                            HGhostButton(onClick = { plan = null; transfer = null }) { Text(if (count > 0) "Cancel" else "Done") }
+                        }
+                    }
+                }
+                result?.let {
+                    TransferText(it)
+                    progress.issue?.let { issue -> TransferText(issue) }
+                    progress.failedTitles.forEach { title -> TransferText(title) }
+                    HGhostButton(onClick = { result = null }) { Text("Done") }
+                }
+            }
         }
     }
 }
@@ -501,15 +553,22 @@ private fun TransferPreviewGroup(label: String, count: Int, titleAt: (Int) -> St
 
 @Composable
 private fun TransferDialog(title: String, dismiss: () -> Unit, content: @Composable () -> Unit) {
-    val height = (LocalConfiguration.current.screenHeightDp * 0.8f).dp
-    Dialog(onDismissRequest = dismiss) {
-        Column(
-            Modifier.widthIn(max = 520.dp).fillMaxWidth().heightIn(max = height)
-                .background(HarborColors.Canvas, RoundedCornerShape(16.dp)).verticalScroll(rememberScrollState()).padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text(title, color = HarborColors.Ink, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-            content()
+    // views/ratings/import/import-modal.tsx: elevated 520 px sheet with an explicit close action.
+    TrackerModal(title, dismiss, importStyle = true, content = content)
+}
+
+@Composable
+private fun WatchlistTransferRow(title: String, body: String, action: @Composable () -> Unit) {
+    Column {
+        RowRule()
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 16.dp)) {
+            if (maxWidth < 500.dp) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                RowText(title, body)
+                action()
+            } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                RowText(title, body, Modifier.weight(1f))
+                action()
+            }
         }
     }
 }

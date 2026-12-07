@@ -119,7 +119,7 @@ object Mal {
      * [countRewatches] is on, and its finale completes the pass with `num_times_rewatched` bumped.
      * Returns what MyAnimeList took, or null when nothing was written.
      */
-    suspend fun markWatched(auth: TrackerAuth, metaId: String, episode: Int, countRewatches: Boolean, guard: RewatchGuard): TrackerSync? {
+    suspend fun markWatched(auth: TrackerAuth, metaId: String, episode: Int, countRewatches: Boolean, guard: RewatchGuard, onSyncing: (Boolean) -> Unit = {}): TrackerSync? {
         val id = malId(metaId) ?: return null
         val current = Net.json.parseToJsonElement(Net.call(request(auth, "/anime/$id?fields=num_episodes,my_list_status").build())).jsonObject
         val status = current["my_list_status"] as? JsonObject
@@ -128,9 +128,12 @@ object Mal {
         if (total > 0 && episode > total) return null
 
         suspend fun save(vararg fields: Pair<String, String>): Boolean {
+            // mal/sync.ts emits at the PATCH, after skip and rewatch guards.
+            onSyncing(status?.string("status") == "completed" || status?.get("is_rewatching")?.jsonPrimitive?.contentOrNullSafe() == "true")
             val form = FormBody.Builder().apply { fields.forEach { (k, v) -> add(k, v) } }.build()
             val saved = Net.json.parseToJsonElement(Net.call(request(auth, "/anime/$id/my_list_status").patch(form).build())).jsonObject
-            return saved["num_episodes_watched"]?.jsonPrimitive?.intOrNull == fields.first { it.first == "num_watched_episodes" }.second.toInt()
+            if (saved["num_episodes_watched"]?.jsonPrimitive?.intOrNull != fields.first { it.first == "num_watched_episodes" }.second.toInt()) throw SyncUpdateNotConfirmed()
+            return true
         }
 
         val rewatching = status?.get("is_rewatching")?.jsonPrimitive?.contentOrNullSafe() == "true"
@@ -232,11 +235,17 @@ object MalLibrary {
         }
     }
 
-    suspend fun save(auth: TrackerAuth, malId: Int, status: String? = null, progress: Int? = null) {
+    suspend fun save(auth: TrackerAuth, malId: Int, status: String? = null, progress: Int? = null, onSaved: ((String, Int) -> Unit)? = null) {
         val form = okhttp3.FormBody.Builder().apply {
             status?.let { add("status", it) }
             progress?.let { add("num_watched_episodes", "$it") }
         }.build()
-        Net.call(okhttp3.Request.Builder().url("https://api.myanimelist.net/v2/anime/$malId/my_list_status").header("Authorization", "Bearer ${auth.accessToken}").patch(form).build())
+        val response = Net.call(okhttp3.Request.Builder().url("https://api.myanimelist.net/v2/anime/$malId/my_list_status").header("Authorization", "Bearer ${auth.accessToken}").patch(form).build())
+        // mal-tab.tsx applies the service's confirmed status/progress after an optimistic edit.
+        if (onSaved != null) {
+            val saved = Net.parseObject(response)
+            onSaved(saved.string("status") ?: error("MyAnimeList did not confirm the saved status."),
+                saved["num_episodes_watched"]?.jsonPrimitive?.intOrNull ?: error("MyAnimeList did not confirm the saved progress."))
+        }
     }
 }

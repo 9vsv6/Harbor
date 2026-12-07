@@ -266,7 +266,8 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
                 val prefs by repository.playerPrefs.collectAsState()
                 HarborTheme {
                     PlayerUi(state, prefs, this@PlayerActivity, castButton.takeIf { castContext != null })
-                    TrackerSyncBadge(repository.syncEvents, state.settings)
+                    if (state.tv) TrackerSyncBadge(repository.syncEvents, state.settings)
+                    else TrackerSyncNotifications(repository.trackerSyncEvents, state.settings)
                 }
             }
         }
@@ -326,6 +327,11 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         val titleId = intent.getStringExtra(EXTRA_META).orEmpty()
         val videoId = intent.getStringExtra(EXTRA_VIDEO) ?: titleId
         val kind = intent.getStringExtra(EXTRA_TYPE).orEmpty()
+        val suppliedMeta = intent.getStringExtra(EXTRA_METADATA)?.let { runCatching { Net.json.decodeFromString(Meta.serializer(), it) }.getOrNull() }
+        if (suppliedMeta != null) {
+            startVideo(intent, suppliedMeta, metadataLoaded = true)
+            return
+        }
         val lowEnd = app.harbor.android.perf.Perf.playerLowEnd
         val animeDecision = settings.engine == "auto" && !isAnime(videoId, titleId, null) &&
             !PlayerEngineChoice.needsShaders(settings, prefs.anime4kMode, false, false, lowEnd) &&
@@ -718,7 +724,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             // AniList and MyAnimeList: an anime episode counts as watched at 70%, as PC; after 90 s a planned title is Watching.
             if (!animeWatching && position >= app.harbor.android.data.TrackerPolicy.ANIME_WATCHING_SEC * 1000L && state.videoId.startsWith("kitsu:")) {
                 animeWatching = true
-                repository.markAnimeWatching(state.videoId.split(':')[1])
+                repository.markAnimeWatching(state.videoId.split(':')[1], state.title)
             }
             if (duration > 0) scrobbleSession.progress(position * 100.0 / duration)
             // Playback that began before its length was known opens the session once it is.
@@ -726,7 +732,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             if (!animeMarked && duration > 0 && position >= duration * app.harbor.android.data.TrackerPolicy.ANIME_SYNC_RATIO && state.videoId.startsWith("kitsu:")) {
                 animeMarked = true
                 val parts = state.videoId.split(':')
-                parts.lastOrNull()?.toIntOrNull()?.takeIf { parts.size >= 3 }?.let { repository.markAnimeWatched(parts[1], it) }
+                parts.lastOrNull()?.toIntOrNull()?.takeIf { parts.size >= 3 }?.let { repository.markAnimeWatched(parts[1], it, state.title) }
             }
             // Refract: its own "Automatic watch threshold", by position (seeking past it counts).
             if (!refractLogged && duration > 0 && state.videoId.isNotEmpty()) {
@@ -3270,6 +3276,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         const val EXTRA_QUEUE_ITEM = "queueItem"
         private const val EXTRA_TYPE = "type"
         private const val EXTRA_META = "meta"
+        private const val EXTRA_METADATA = "metadata"
         private const val EXTRA_VIDEO = "video"
         private const val EXTRA_TITLE = "title"
         private const val EXTRA_HEADERS = "headers"
@@ -3280,11 +3287,12 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         private const val EXTRA_STREAM_DATA = "streamData"
         private val headerSerializer = MapSerializer(String.serializer(), String.serializer())
 
-        fun intent(context: Context, ready: Ready, type: String, metaId: String, videoId: String, title: String): Intent =
+        fun intent(context: Context, ready: Ready, type: String, metaId: String, videoId: String, title: String, meta: Meta? = null): Intent =
             Intent(context, PlayerActivity::class.java)
                 .putExtra(EXTRA_URL, ready.url)
                 .putExtra(EXTRA_TYPE, type)
                 .putExtra(EXTRA_META, metaId)
+                .putExtra(EXTRA_METADATA, meta?.let { Net.json.encodeToString(Meta.serializer(), it) })
                 .putExtra(EXTRA_VIDEO, videoId)
                 .putExtra(EXTRA_TITLE, title)
                 .putExtra(EXTRA_ADDON, ready.addonId)

@@ -76,6 +76,7 @@ internal object TraktCommentApi {
             likes = (row["likes"] as? JsonPrimitive)?.intOrNull ?: 0,
             replies = (row["replies"] as? JsonPrimitive)?.intOrNull ?: 0,
             date = row.text("created_at")?.take(10),
+            createdAt = row.text("created_at"),
             rating = ((row["user_stats"] as? JsonObject)?.get("rating") as? JsonPrimitive)?.intOrNull
                 ?: (row["user_rating"] as? JsonPrimitive)?.intOrNull,
             user = user?.text("name")?.takeIf { it.isNotBlank() } ?: username ?: "Trakt user",

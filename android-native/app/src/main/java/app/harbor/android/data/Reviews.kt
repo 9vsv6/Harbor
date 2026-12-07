@@ -7,6 +7,7 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Request
 
+@kotlinx.serialization.Serializable
 data class TraktComment(
     val id: Long,
     val text: String,
@@ -19,6 +20,7 @@ data class TraktComment(
     val user: String,
     val avatar: String?,
     val username: String? = null,
+    val createdAt: String? = null,
 )
 
 data class LetterboxdReview(
@@ -69,7 +71,8 @@ object Reviews {
     internal fun publicTrakt(clientId: String?) =
         TrackerAuth(clientId?.takeIf { it.isNotBlank() } ?: HARBOR_TRAKT_CLIENT)
 
-    internal suspend fun traktTitle(auth: TrackerAuth, target: TraktCommentApi.Title): List<TraktComment> {
+    internal suspend fun traktTitle(auth: TrackerAuth, target: TraktCommentApi.Title, sort: String? = null, page: Int = 1): List<TraktComment> {
+        require(page > 0 && (sort == null || sort in setOf("likes", "newest", "oldest")))
         val kind = target.kind
         val id = target.imdb ?: run {
             val path = "/search/tmdb/${target.tmdb}?type=$kind"
@@ -79,12 +82,13 @@ object Reviews {
                     ?.get("trakt")?.jsonPrimitive?.longOrNull?.takeIf { it > 0 }
             }?.toString() ?: return emptyList()
         }
-        suspend fun load(sort: String): List<TraktComment> {
-            val path = "/${kind}s/$id/comments/$sort?extended=images&page=1&limit=20"
+        suspend fun load(selectedSort: String): List<TraktComment> {
+            val path = "/${kind}s/$id/comments/$selectedSort?extended=images&page=$page&limit=20"
             val rows = Net.parseElement(traktCall(Trakt.request(auth, path).build())) as JsonArray
             return TraktCommentApi.parseComments(rows)
         }
-        return load("likes").ifEmpty { load("newest") }
+        // PC lib/trakt/comments.ts: explicit sorting and twenty comments per page.
+        return if (sort != null) load(sort) else load("likes").ifEmpty { load("newest") }
     }
 
     private fun parse(body: String?): List<TraktComment> {

@@ -35,8 +35,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 
 /**
- * Harbor's sync indicator (mal-sync-toast.tsx and friends): "AniList · Episode 5 synced" over
- * the player for a few seconds, where Settings → Trackers → Sync indicator puts it.
+ * Legacy TV sync indicator. Phone and tablet use [TrackerSyncNotifications], mirroring
+ * PC's mal-sync-toast.tsx and friends without changing this TV layout.
  */
 @Composable
 fun TrackerSyncBadge(events: Flow<String>, settings: AppSettings) {

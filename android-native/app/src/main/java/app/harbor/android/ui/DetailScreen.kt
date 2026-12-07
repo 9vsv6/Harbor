@@ -521,30 +521,50 @@ private fun DetailBody(
     val commentTarget = if (showTraktComments && !tvComments && anime == null && !app.harbor.android.data.AnimeDetect.isAnime(meta))
         app.harbor.android.data.TraktCommentApi.title(meta, imdbId, details?.tmdbId) else null
     val commentActions = if (commentTarget != null) rememberTraktCommentInteractions(repository) else null
-    var postedComments by remember(commentTarget, commentActions) { mutableStateOf<List<app.harbor.android.data.TraktComment>>(emptyList()) }
+    val commentProfile by repository.activeProfile.collectAsState()
+    val commentContext = androidx.compose.ui.platform.LocalContext.current
+    val commentCache = remember(commentContext) { DetailTraktCommentCache(commentContext) }
+    val commentCacheKey = if (commentTarget != null && trackers.trakt?.user != null) {
+        listOf(commentProfile?.id, trackers.trakt?.user, commentTarget.kind, commentTarget.imdb, commentTarget.tmdb).joinToString("|")
+    } else null
+    var postedComments by remember(commentTarget, commentActions, commentCacheKey) { mutableStateOf(commentCache.load(commentCacheKey)) }
     var deletedComments by remember(commentTarget, commentActions) { mutableStateOf(emptySet<Long>()) }
     var commentError by remember(commentTarget, commentActions) { mutableStateOf<String?>(null) }
     var commentsLoading by remember(commentTarget, commentActions) { mutableStateOf(false) }
     var commentsRetry by remember(commentTarget, commentActions) { mutableStateOf(0) }
-    LaunchedEffect(meta.id, showTraktComments, commentTarget, commentActions, commentsRetry) {
-        comments = emptyList()
+    var commentSort by remember(commentTarget, commentActions) { mutableStateOf("likes") }
+    var commentPage by remember(commentTarget, commentActions) { mutableStateOf(1) }
+    var commentsHasMore by remember(commentTarget, commentActions) { mutableStateOf(false) }
+    var commentsLoadingMore by remember(commentTarget, commentActions) { mutableStateOf(false) }
+    var connectComments by remember(meta.id) { mutableStateOf(false) }
+    if (connectComments && !tvComments) TrackerModal("Connect Trakt", { connectComments = false }) {
+        val settings by repository.settings.collectAsState()
+        TrackersPanel(repository, settings, repository::updateSettings, Tracker.Trakt)
+    }
+    // PC views/detail/trakt-comments.tsx: sort resets the page; subsequent pages append by id.
+    LaunchedEffect(meta.id, showTraktComments, commentTarget, commentActions, commentsRetry, commentSort, commentPage) {
+        if (commentPage == 1) comments = emptyList()
         if (!showTraktComments) return@LaunchedEffect
         if (tvComments) {
             val imdb = imdbId ?: return@LaunchedEffect
             comments = app.harbor.android.data.Reviews.trakt(imdb, meta.type == "movie", trackers.trakt?.clientId)
         } else if (commentTarget != null && commentActions != null) {
-            commentsLoading = true
+            commentsLoading = commentPage == 1
+            commentsLoadingMore = commentPage > 1
             commentError = null
             try {
-                comments = if (commentActions.connected) commentActions.signedIn {
-                    app.harbor.android.data.Reviews.traktTitle(it, commentTarget)
-                } else app.harbor.android.data.Reviews.traktTitle(app.harbor.android.data.Reviews.publicTrakt(trackers.trakt?.clientId), commentTarget)
+                val loaded = if (commentActions.connected) commentActions.signedIn {
+                    app.harbor.android.data.Reviews.traktTitle(it, commentTarget, commentSort, commentPage)
+                } else app.harbor.android.data.Reviews.traktTitle(app.harbor.android.data.Reviews.publicTrakt(trackers.trakt?.clientId), commentTarget, commentSort, commentPage)
+                comments = (if (commentPage == 1) loaded else comments + loaded).distinctBy { it.id }
+                commentsHasMore = loaded.size >= 20
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 commentError = app.harbor.android.data.TraktCommentApi.errorMessage(e, "Couldn't load comments.")
             } finally {
                 commentsLoading = false
+                commentsLoadingMore = false
             }
         }
     }
@@ -766,20 +786,42 @@ private fun DetailBody(
             }
             val canRateOnTrakt = !tv && anime == null && !app.harbor.android.data.AnimeDetect.isAnime(meta) &&
                 (imdbId != null || (details?.tmdbId ?: 0) > 0 || meta.id.startsWith("tmdb:")) && trackers.trakt?.accessToken != null
-            if (showTraktComments && (commentTarget != null || (tvComments && comments.isNotEmpty()))) {
+            if (showTraktComments && (commentTarget != null || (tvComments && comments.isNotEmpty()) ||
+                    (!tvComments && anime == null && !app.harbor.android.data.AnimeDetect.isAnime(meta)))) {
                 item(key = "trakt") {
                     val rating: (@Composable () -> Unit)? = if (canRateOnTrakt) {
-                        { TraktPersonalRating(repository, meta, imdbId, details?.tmdbId) }
+                        { TraktPersonalRating(repository, meta, imdbId, details?.tmdbId, compact = true) }
                     } else null
                     val kind = if (meta.type == "movie") "movies" else "shows"
-                    val link = if (imdbId != null) "https://trakt.tv/$kind/$imdbId"
+                    val link = if (imdbId != null) {
+                        if (tvComments) "https://trakt.tv/$kind/$imdbId" else "https://app.trakt.tv/$kind/$imdbId?mode=media"
+                    }
                         else "https://trakt.tv/search/tmdb/${commentTarget?.tmdb ?: details?.tmdbId?.takeIf { it > 0 } ?: meta.id.substringAfterLast(':')}?id_type=${if (kind == "movies") "movie" else "show"}"
                     val visibleComments = (postedComments + comments).distinctBy { it.id }.filterNot { it.id in deletedComments }
                     TraktCommentsSection(
                         visibleComments, link, side, rating, commentActions, commentTarget,
                         error = commentError, loading = commentsLoading, onRetry = { commentsRetry++ },
-                        onPost = { postedComments = listOf(it) + postedComments },
-                        onDelete = { deletedComments = deletedComments + it },
+                        onPost = { postedComments = (listOf(it) + postedComments).distinctBy { c -> c.id }; commentCache.save(commentCacheKey, postedComments) },
+                        onDelete = { id ->
+                            deletedComments = deletedComments + id
+                            postedComments = postedComments.filterNot { it.id == id }
+                            commentCache.save(commentCacheKey, postedComments)
+                        },
+                        sort = commentSort,
+                        onSort = {
+                            if (commentSort != it) {
+                                commentSort = it
+                                commentPage = 1
+                                comments = emptyList()
+                                commentsLoading = true
+                                commentsHasMore = false
+                                commentError = null
+                            }
+                        },
+                        hasMore = commentsHasMore, loadingMore = commentsLoadingMore,
+                        onLoadMore = { if (!commentsLoadingMore) { commentsLoadingMore = true; commentPage++ } },
+                        onConnect = { connectComments = true },
+                        unavailableReason = if (!tvComments && commentTarget == null) "Could not identify this title on Trakt." else null,
                     )
                 }
             }

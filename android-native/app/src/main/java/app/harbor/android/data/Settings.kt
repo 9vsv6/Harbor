@@ -7,7 +7,9 @@ import kotlinx.serialization.json.JsonPrimitive
 /** Old saves omitted defaults. Keep those choices; new profiles use AppSettings(). */
 internal fun savedSettings(value: String): AppSettings {
     val saved = Net.json.parseToJsonElement(value) as JsonObject
-    val defaults = mapOf("keepSourceNextEpisode" to JsonPrimitive(false), "animePreferImdbStreams" to JsonPrimitive(false), "engine" to JsonPrimitive("mpv"))
+    // PC settings/load.ts: inherit the old shared indicator only when a tracker has no saved choice.
+    val legacyIndicator = saved["syncIndicator"] as? JsonPrimitive ?: JsonPrimitive(true)
+    val defaults = mapOf("anilistSyncIndicator" to legacyIndicator, "malSyncIndicator" to legacyIndicator, "keepSourceNextEpisode" to JsonPrimitive(false), "animePreferImdbStreams" to JsonPrimitive(false), "engine" to JsonPrimitive("mpv"))
     return Net.json.decodeFromJsonElement(AppSettings.serializer(), JsonObject(defaults + saved + ("subtitleAutoSync" to JsonPrimitive(migrateSubtitleAutoSync(saved)))))
 }
 
@@ -297,6 +299,13 @@ data class AppSettings(
     val malCountRewatches: Boolean = true,
     /** The badge over the player when an episode syncs to a tracker. */
     val syncIndicator: Boolean = true,
+    // PC settings/types.ts and defaults.ts; the legacy shared switch remains for TV.
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault
+    val anilistSyncIndicator: Boolean = true,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault
+    val malSyncIndicator: Boolean = true,
     /** "top-left", "top-right", "bottom-left", "bottom-right", "bottom-center". */
     val syncIndicatorPosition: String = "top-right",
     val letterboxd: LetterboxdSettings = LetterboxdSettings(),
@@ -464,6 +473,7 @@ data class AppSettings(
     val episodeCardSize: Int = 0,
     /** Harbor's My Groups in the library: MDBList and Trakt lists, some pinned to Home. */
     val libraryGroups: List<LibraryGroup> = emptyList(),
+    val libraryGroupSections: List<LibraryGroupSection> = emptyList(),
 
     // ---- Appearance and profiles ----
     val accent: Long = 0xFFF0A35E,

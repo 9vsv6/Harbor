@@ -433,6 +433,7 @@ fun Rail(title: String, list: List<Meta>, onOpen: (Meta) -> Unit, onSeeAll: (() 
 @Composable
 fun PosterTile(meta: Meta, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val display = HarborDisplay.settings
+    val libraryStyle = LocalLibraryCardStyle.current
     // An IMDb or TMDB title (library, history, an addon's catalog) in your title and poster languages,
     // from TMDB, as PC's cards (poster.tsx useLocalizedPoster): only "tt" and "tmdb:" ids. Anime ids keep
     // their addon's poster: mapped to IMDb, an anime season became its whole show (another season's
@@ -482,7 +483,7 @@ fun PosterTile(meta: Meta, modifier: Modifier = Modifier, onClick: () -> Unit) {
         LaunchedEffect(meta.id) { if (TvReturnFocus.consume(meta.id)) runCatching { focus.requestFocus() } }
     }
     Column((if (focus != null) modifier.focusRequester(focus) else modifier).clickable(onClick = onClick)) {
-        val shape = posterShape(display.posterRadius)
+        val shape = posterShape(if (libraryStyle) 12 else display.posterRadius)
         // The Elevated fill is the image's placeholder, so a loaded poster draws no hidden layer under it.
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(shape).let { if (poster == null) it.background(HarborColors.Elevated) else it }) {
             if (poster != null) {
@@ -521,13 +522,13 @@ fun PosterTile(meta: Meta, modifier: Modifier = Modifier, onClick: () -> Unit) {
         }
         if (!display.hidePosterTitles) Text(
             title,
-            color = HarborColors.InkMuted,
-            fontSize = 12.5.sp * display.cardTitleScale,
+            color = if (libraryStyle) HarborColors.Ink else HarborColors.InkMuted,
+            fontSize = (if (libraryStyle) 13.sp else 12.5.sp) * display.cardTitleScale,
             lineHeight = 16.sp * display.cardTitleScale,
             fontWeight = FontWeight.Medium,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 6.dp),
+            modifier = Modifier.padding(top = if (libraryStyle) 8.dp else 6.dp),
         )
     }
 }

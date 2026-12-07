@@ -100,6 +100,25 @@ object StremioSync {
 
     private fun mtime(item: JsonObject?): Long = item?.string("_mtime")?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() } ?: 0L
 
+    /** lib/stremio-history.ts: serialize with progress saves and keep live membership unchanged. */
+    internal suspend fun clearTitleHistory(authKey: String, id: String, validate: () -> Unit) = lock.withLock {
+        require(id.startsWith("tt") || id.startsWith("tmdb:")) { "Clearing Stremio history is not supported for this title ID." }
+        validate()
+        val item = StremioApi.libraryItem(authKey, id) ?: error("This title is no longer in Stremio history.")
+        validate()
+        val state = item["state"] as? JsonObject ?: error("This title has no Stremio watch history to clear.")
+        val cleared = state.toMutableMap().apply {
+            listOf("lastWatched", "video_id", "season", "episode").forEach { remove(it) }
+            listOf("timeOffset", "timeWatched", "overallTimeWatched", "flaggedWatched", "timesWatched").forEach { put(it, JsonPrimitive(0)) }
+            put("watched", JsonPrimitive(""))
+        }
+        StremioApi.putLibraryItem(authKey, JsonObject(item + mapOf(
+            "state" to JsonObject(cleared), "manualWatched" to JsonPrimitive(false), "_mtime" to JsonPrimitive(Instant.now().toString()),
+        )))
+        prefs?.edit()?.remove("$authKey|$id")?.apply()
+        validate()
+    }
+
     /** A progress write never undoes a watchlist change made meanwhile: removed/temp come from the live item. */
     private fun keepMembership(item: JsonObject, live: JsonObject?): JsonObject {
         val removed = live?.get("removed")?.let { (it as? JsonPrimitive)?.booleanOrNull } ?: true

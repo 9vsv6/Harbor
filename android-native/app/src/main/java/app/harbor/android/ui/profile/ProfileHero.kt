@@ -1,11 +1,8 @@
 package app.harbor.android.ui.profile
 
-import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -18,80 +15,111 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.harbor.android.data.*
 import app.harbor.android.i18n.Text
 import app.harbor.android.ui.HarborColors
-import app.harbor.android.ui.HarborDisplay
-import app.harbor.android.ui.HarborFonts
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+/** Mirrors PC src/views/profile/profile-hero.tsx; ProfileScreen supplies phone scaling. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ProfileHero(p: HarborProfile.Summary, tablet: Boolean, onEdit: () -> Unit, onBackground: () -> Unit, onActivity: () -> Unit,
-    onStatus: () -> Unit, onMessage: (() -> Unit)?, friendBusy: Boolean, error: String?, onFriend: () -> Unit) {
-    val context = LocalContext.current
-    val actions: @Composable () -> Unit = {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (p.isOwner) ProfileIconAction("Activity", Icons.Rounded.Timeline, onClick = onActivity)
-            ProfileIconAction("Share", Icons.Rounded.Share) {
-                context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"; putExtra(Intent.EXTRA_TEXT, "https://harborcommunity.site/u/${p.customUrl.ifBlank { p.handle }}")
-                }, "Share profile"))
-            }
-            if (p.isOwner) ProfileIconAction("Edit profile", Icons.Rounded.Tune, onClick = onEdit)
-            else if (p.friendStatus != "blocked") ProfileIconAction(when (p.friendStatus) {
-                "friends" -> "Friends"; "outgoing" -> "Requested"; "incoming" -> "Accept request"; else -> "Add friend"
-            }, Icons.Rounded.PersonAdd, enabled = !friendBusy, onClick = onFriend)
-            if (onMessage != null && p.friendStatus != "blocked") ProfileIconAction("Message", Icons.Rounded.ChatBubbleOutline, enabled = !friendBusy, onClick = onMessage)
+    onPatch: (HarborProfile.Summary) -> Unit, actor: ProfileAccount, onMessage: ((String) -> Unit)?, friendBusy: Boolean, error: String?, onFriend: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var badges by remember(p.handle, actor) { mutableStateOf<List<HarborProfile.Badge>>(emptyList()) }
+    LaunchedEffect(p.handle, actor, p.counts.badges) {
+        profileResult { actor.read { HarborProfile.badges(p.handle, it) } }.onSuccess { badges = it }
+    }
+    var existingThread by remember(p.handle, actor) { mutableStateOf<String?>(null) }
+    var inboxReady by remember(p.handle, actor, p.dmPolicy, p.friendStatus) { mutableStateOf(false) }
+    var messageBusy by remember(p.handle, actor) { mutableStateOf(false) }
+    var messageError by remember(p.handle, actor) { mutableStateOf<String?>(null) }
+    var blockedNow by remember(p.handle, actor) { mutableStateOf(false) }
+    var friendsOnly by remember(p.handle, actor) { mutableStateOf(false) }
+    LaunchedEffect(p.handle, actor, p.dmPolicy, p.friendStatus, onMessage != null) {
+        if (onMessage != null) {
+            profileResult { actor.read { token ->
+                token?.let { HarborPeople.inbox(it).conversations.firstOrNull {
+                    (p.id != null && it.otherId == p.id) || it.other?.handle?.equals(p.handle, ignoreCase = true) == true
+                }?.id }
+            } }.onSuccess { existingThread = it; inboxReady = true }
         }
     }
+    val restriction = when {
+        blockedNow || p.friendStatus == "blocked" -> "You cannot message this person."
+        friendsOnly || (p.dmPolicy == "friends" && p.friendStatus != "friends" && !p.isPrivate && inboxReady && existingThread == null) ->
+            "${p.alias} only accepts direct messages from friends."
+        else -> null
+    }
+    val actions: @Composable () -> Unit = {
+        ProfileHeroButtons(p, onEdit, onActivity, if (onMessage == null) null else ({
+            if (!messageBusy && restriction == null) {
+                messageBusy = true; messageError = null
+                scope.launch {
+                    profileResult { actor.write { token ->
+                        existingThread ?: run {
+                            val id = p.id?.takeIf { it.isNotBlank() }
+                                ?: HarborPeople.profile(p.handle, token)?.id?.takeIf { it.isNotBlank() }
+                                ?: error("This person could not be found.")
+                            HarborPeople.openConversation(id, token)
+                        }
+                    } }.onSuccess { onMessage(it) }.onFailure {
+                        when ((it as? HarborSocial.ApiError)?.code) {
+                            "dm_friends_only" -> friendsOnly = true
+                            "blocked" -> blockedNow = true
+                            else -> messageError = it.message ?: "The conversation could not be opened."
+                        }
+                    }
+                    messageBusy = false
+                }
+            }
+        }), friendBusy, error, onFriend, restriction, messageBusy, messageError)
+    }
+    val hideBanner = (p.customEnabled || p.isOwner) && p.hideTopBanner
     Column {
         Box(Modifier.fillMaxWidth().height(if (tablet) 240.dp else 192.dp)
-            .background(Brush.linearGradient(listOf(HarborColors.Elevated, HarborColors.Surface, HarborColors.Canvas)))) {
-            HarborProfile.image(p.backgroundUrl)?.let { AsyncImage(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, HarborColors.Canvas))))
-            if (p.isOwner && p.backgroundUrl.isNullOrBlank()) Box(Modifier.align(Alignment.TopEnd).padding(16.dp)) {
-                ProfileIconAction("Add background", Icons.Rounded.AddPhotoAlternate, compact = true, onClick = onBackground)
+            .background(if (hideBanner) Brush.linearGradient(listOf(HarborColors.Canvas, HarborColors.Canvas)) else Brush.linearGradient(0f to HarborColors.Elevated, 0.55f to HarborColors.Surface, 1f to HarborColors.Canvas))) {
+            if (!hideBanner) HarborProfile.image(p.backgroundUrl)?.let { AsyncImage(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+            if (!hideBanner) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.28f to Color.Transparent, 1f to HarborColors.Canvas)))
+            if (p.isOwner && p.backgroundUrl.isNullOrBlank() && !hideBanner) Box(Modifier.align(Alignment.TopEnd).padding(top = 96.dp, end = 16.dp)) {
+                HeroAction("Add background", HeroIcons.ImagePlus, compact = true, onClick = onBackground)
             }
         }
-        Column(Modifier.layout { measurable, constraints ->
+        Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 1152.dp).fillMaxWidth().layout { measurable, constraints ->
             val child = measurable.measure(constraints)
             val overlap = 80.dp.roundToPx()
             layout(child.width, (child.height - overlap).coerceAtLeast(0)) { child.placeRelative(0, -overlap) }
-        }.padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        }.padding(horizontal = if (tablet) 40.dp else 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             val avatar: @Composable () -> Unit = {
                 Box(Modifier.size(124.dp)) {
-                    ProfileAvatar(p.avatarUrl, p.alias, 124.dp, p.resolvedPresence)
-                    ProfileStatusBubble(p, onStatus)
+                    HeroContextAnchor(p, actor, onFriend) { HeroAvatar(p) }
+                    HeroStatusBubble(p, actor, onPatch)
                 }
             }
             if (tablet) Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                 avatar()
-                Box(Modifier.weight(1f)) { ProfileIdentity(p) }
+                Box(Modifier.weight(1f)) { ProfileIdentity(p, badges, actor, onFriend) }
                 Box(Modifier.widthIn(max = 370.dp)) { actions() }
             } else {
                 avatar()
-                ProfileIdentity(p)
+                ProfileIdentity(p, badges, actor, onFriend)
                 actions()
             }
-            ProfileError(error)
-            val stats = listOf(Triple("watchTime", "Watch time", watchTime(p.counts)), Triple("episodes", "Episodes", "${p.counts.episodesWatched}"),
-                Triple("movies", "Movies", "${p.counts.moviesWatched}"), Triple("read", "Read", "${p.counts.mangaRead}"),
-                Triple("friends", "Friends", "${p.counts.friends}"), Triple("badges", "Badges", "${p.counts.badges}"))
+            if (error != null) ProfileError(error)
+            val stats = listOf(Triple("watchTime", "Watch Time", watchTime(p.counts)), Triple("episodes", "Episodes", heroCompactNumber(p.counts.episodesWatched)),
+                Triple("movies", "Movies", heroCompactNumber(p.counts.moviesWatched)), Triple("read", "Read", heroCompactNumber(p.counts.mangaRead)),
+                Triple("friends", "Friends", heroCompactNumber(p.counts.friends)), Triple("badges", "Badges", heroCompactNumber(p.counts.badges)))
                 .filter { it.first !in p.statLayout.hidden }
                 .ifEmpty { listOf(Triple("watchTime", "Watch time", watchTime(p.counts))) }
             // PC's STAT_GRID: one row on wide screens; on narrow ones four stats are 2x2, five or six rows of three.
@@ -102,8 +130,8 @@ internal fun ProfileHero(p: HarborProfile.Summary, tablet: Boolean, onEdit: () -
                     Column(Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).background(HarborColors.Surface)
                         .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(6.dp)).padding(horizontal = 2.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         if (key == "watchTime") ProfileWatchTime(value)
-                        else Text(value, color = HarborColors.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                        Text(label.uppercase(), color = HarborColors.InkSubtle, fontSize = 11.sp, letterSpacing = 1.1.sp, maxLines = 1)
+                        else Text(value, color = HarborColors.Ink, fontSize = 17.sp, lineHeight = 25.5.sp, fontWeight = FontWeight.SemiBold)
+                        Text(label.uppercase(), color = HarborColors.InkSubtle, fontSize = 11.sp, lineHeight = 16.5.sp, letterSpacing = 1.1.sp, maxLines = 1)
                     }
                 }
                 // An unfinished last row keeps the others' cell width.
@@ -116,18 +144,32 @@ internal fun ProfileHero(p: HarborProfile.Summary, tablet: Boolean, onEdit: () -
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ProfileIdentity(p: HarborProfile.Summary) {
+private fun ProfileIdentity(p: HarborProfile.Summary, badges: List<HarborProfile.Badge>, actor: ProfileAccount, onFriend: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(p.alias.ifBlank { p.handle }, color = HarborColors.Ink, fontSize = 30.sp,
-                fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair), modifier = Modifier.weight(1f, fill = false))
-            if (p.verified && !p.hideVerified) Icon(Icons.Rounded.Verified, "Verified", tint = HarborColors.Accent, modifier = Modifier.size(22.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            HeroContextAnchor(p, actor, onFriend) {
+                Text(p.alias.ifBlank { p.handle }, color = HarborColors.Ink, fontSize = 30.sp,
+                    fontFamily = heroNameFont(p), lineHeight = 37.5.sp)
+            }
+            if (p.verified) Box(Modifier.align(Alignment.CenterVertically)) { HeroBadgeImage("Verified", "$HeroBadgeBase/verified.webp") }
+            val available = badges.filter { it.name.trim().lowercase(Locale.ROOT) != "verified" }
+            val ordered = if (p.shownBadges.isEmpty()) available else p.shownBadges.mapNotNull { name ->
+                available.firstOrNull { it.name.trim().equals(name.trim(), ignoreCase = true) }
+            }.distinctBy { it.name.trim().lowercase(Locale.ROOT) }
+            ordered.filter { !it.iconUrl.isNullOrBlank() }.take(6).forEach { badge ->
+                Box(Modifier.align(Alignment.CenterVertically)) { HeroBadgeImage(badge.name, HarborProfile.image(badge.iconUrl)) }
+            }
+            if (p.featured) Row(Modifier.align(Alignment.CenterVertically).clip(RoundedCornerShape(2.dp)).background(HarborColors.Accent.copy(alpha = 0.15f))
+                .padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Icon(Icons.Rounded.Star, null, tint = HarborColors.Accent, modifier = Modifier.size(14.dp))
+                Text("FEATURED", color = HarborColors.Accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.32.sp)
+            }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("@${p.handle}", color = HarborColors.InkMuted, fontSize = 13.sp)
             if (p.pronouns.isNotBlank()) Text(p.pronouns, color = HarborColors.InkSubtle, fontSize = 13.sp)
-            Text(when (p.resolvedPresence) { "online" -> "Online now"; "away" -> "Away"; "dnd" -> "Do not disturb"; else -> "Offline" },
-                color = if (p.resolvedPresence == "online") ProfileGreen else HarborColors.InkSubtle, fontSize = 13.sp)
+            Text(when (if (p.isOwner) p.resolvedPresence else if (p.online) "online" else "offline") { "online" -> "Online now"; "away" -> "Away"; "dnd" -> "Do not disturb"; else -> if (p.isOwner) "Appear offline" else "Offline" },
+                color = heroPresenceColor(p), fontSize = 13.sp)
             if (p.location.isNotBlank()) ProfileLocation(p.location)
         }
         if (p.showJoinDate) profileJoinedDate(p.memberSince)?.let { Text("Joined $it", color = HarborColors.InkSubtle, fontSize = 11.5.sp) }
@@ -137,27 +179,14 @@ private fun ProfileIdentity(p: HarborProfile.Summary) {
 @Composable
 private fun ProfileWatchTime(value: String) {
     BoxWithConstraints(contentAlignment = Alignment.Center) {
-        val numberSize = minOf(17f, maxWidth.value / 8.5f)
+        val numberSize = minOf(17f, maxWidth.value / 8f)
         Text(buildAnnotatedString {
             value.split("  ").forEachIndexed { index, part ->
                 if (index > 0) append(" ")
                 withStyle(SpanStyle(fontSize = (numberSize * 11 / 17).sp, color = HarborColors.InkMuted)) { append(part.take(1)) }
                 withStyle(SpanStyle(fontSize = numberSize.sp, color = HarborColors.Ink)) { append(" " + part.drop(2)) }
             }
-        }, fontWeight = FontWeight.SemiBold, maxLines = 1)
-    }
-}
-
-@Composable
-private fun BoxScope.ProfileStatusBubble(p: HarborProfile.Summary, onEdit: () -> Unit) {
-    if (p.slogan.isBlank() && !p.isOwner) return
-    Column(Modifier.align(Alignment.TopStart).offset(x = 124.dp, y = (-12).dp).widthIn(max = 220.dp)) {
-        Text(p.slogan.ifBlank { "+ Add status" }, color = HarborColors.InkMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(HarborColors.Elevated)
-                .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(16.dp))
-                .clickable(enabled = p.isOwner, onClick = onEdit).padding(horizontal = 12.dp, vertical = 6.dp))
-        Box(Modifier.padding(start = 8.dp).size(8.dp).clip(CircleShape).background(HarborColors.Elevated))
-        Box(Modifier.padding(start = 2.dp).size(5.dp).clip(CircleShape).background(HarborColors.Elevated))
+        }, fontWeight = FontWeight.SemiBold, lineHeight = 25.5.sp, maxLines = 1)
     }
 }
 
@@ -176,12 +205,10 @@ private fun ProfileLocation(value: String) {
 internal val ProfileFlagCountries = setOf("AE", "AR", "AU", "BH", "BR", "CA", "CL", "CN", "CO", "DE", "DK", "DZ", "EG", "ES", "FI", "FR", "GB", "HK", "ID", "IE", "IN", "IQ", "IT", "JO", "JP", "KR", "KW", "LB", "LY", "MA", "MX", "MY", "NL", "NO", "NZ", "OM", "PH", "PL", "PS", "PT", "QA", "RU", "SA", "SD", "SE", "SG", "SY", "TH", "TN", "TR", "TW", "UA", "US", "VN", "YE", "ZA")
 
 internal fun profileJoinedDate(value: String): String? = runCatching {
-    val date = if (value.length == 10) LocalDate.parse(value) else {
-        val instant = Instant.parse(value)
-        if (instant.toEpochMilli() <= 0) return null
-        instant.atZone(ZoneId.systemDefault()).toLocalDate()
-    }
-    date.format(DateTimeFormatter.ofPattern("MMMM d, yyyy", Locale.getDefault()))
+    val instant = Instant.parse(if (value.length == 10) "${value}T00:00:00Z" else value)
+    if (instant.toEpochMilli() <= 0) return null
+    instant.atZone(ZoneId.systemDefault()).toLocalDate()
+        .format(DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.LONG).withLocale(Locale.getDefault()))
 }.getOrNull()
 
 @Composable
@@ -199,7 +226,7 @@ internal fun ProfileStatusEditor(initial: String, actor: ProfileAccount, onClose
     }, confirmButton = { TextButton(enabled = !busy, onClick = {
         busy = true; error = null
         scope.launch {
-            profileResult { actor.write { HarborProfile.saveSlogan(value, it) } }.onSuccess(onSaved).onFailure { error = it.message }
+            profileResult { actor.write { HarborProfile.saveSlogan(value.trim(), it) } }.onSuccess(onSaved).onFailure { error = it.message }
             busy = false
         }
     }) { Text(if (busy) "Saving…" else "Save") } }, dismissButton = { TextButton(onClick = onClose, enabled = !busy) { Text("Cancel") } })

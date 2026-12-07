@@ -9,4 +9,13 @@
     </style>
     <!-- The player: drawn under the camera cutout too (values-v28), so no black bar beside the picture. -->
     <style name="Theme.Harbor.Player" parent="Theme.Harbor" />
+    <!-- PC trailer-overlay.tsx: keep the detail page visible behind the dimmed overlay. -->
+    <style name="Theme.Harbor.Trailer" parent="Theme.Harbor">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsFloating">false</item>
+        <item name="android:windowDisablePreview">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
 </resources>

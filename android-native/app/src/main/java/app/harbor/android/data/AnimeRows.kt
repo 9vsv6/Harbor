@@ -179,12 +179,15 @@ object AniListLibrary {
         Net.json.parseToJsonElement(Net.call(Request.Builder().url(API).post(body).header("Authorization", "Bearer $token").header("Accept", "application/json").build())).jsonObject["data"].objectOrNull
     }.getOrNull()
 
-    suspend fun entries(auth: TrackerAuth): List<ListEntry> {
+    suspend fun entries(auth: TrackerAuth, strict: Boolean = false): List<ListEntry> {
         val token = auth.accessToken ?: return emptyList()
-        val viewer = query(token, "query { Viewer { id } }", JsonObject(emptyMap()))?.get("Viewer").objectOrNull?.get("id")?.jsonPrimitive?.intOrNull ?: return emptyList()
-        val data = query(
-            token,
-            "query (\$user: Int) { MediaListCollection(userId: \$user, type: ANIME) { lists { name isCustomList entries { status progress private media { id idMal episodes format title { english romaji } coverImage { extraLarge large } seasonYear } } } } }",
+        // Library distinguishes an unavailable account from an empty list; existing rails keep their fallback.
+        suspend fun load(document: String, variables: JsonObject): JsonObject? =
+            if (strict) HeroTrackerActions.anilist(auth, document, variables) else query(token, document, variables)
+        val viewer = load("query { Viewer { id } }", JsonObject(emptyMap()))?.get("Viewer").objectOrNull?.get("id")?.jsonPrimitive?.intOrNull
+            ?: if (strict) error("Couldn't reach AniList. Try refreshing.") else return emptyList()
+        val data = load(
+            "query (\$user: Int) { MediaListCollection(userId: \$user, type: ANIME) { lists { name isCustomList entries { status progress private media { id idMal episodes format title { userPreferred english romaji } coverImage { extraLarge large } seasonYear } } } } }",
             buildJsonObject { put("user", viewer) },
         )
         val lists = (data?.get("MediaListCollection").objectOrNull?.get("lists") as? JsonArray).orEmpty().map { it.jsonObject }
@@ -208,7 +211,7 @@ object AniListLibrary {
                 Meta(
                     id = k?.let { "kitsu:$it" } ?: "anilist:$id",
                     type = if (m.string("format") == "MOVIE") "movie" else "series",
-                    name = title?.string("english") ?: title?.string("romaji").orEmpty(),
+                    name = (if (strict) title?.string("userPreferred") else null) ?: title?.string("english") ?: title?.string("romaji").orEmpty(),
                     poster = m["coverImage"].objectOrNull?.let { it.string("extraLarge") ?: it.string("large") },
                     releaseInfo = m["seasonYear"]?.jsonPrimitive?.intOrNull?.toString(),
                 ),
@@ -220,13 +223,17 @@ object AniListLibrary {
     }
 
     /** Saves only what is given, so a status change never clears the entry's private flag. */
-    suspend fun save(auth: TrackerAuth, mediaId: Int, status: String? = null, progress: Int? = null, isPrivate: Boolean? = null): Boolean {
+    suspend fun save(auth: TrackerAuth, mediaId: Int, status: String? = null, progress: Int? = null, isPrivate: Boolean? = null, onSaved: ((String, Int) -> Unit)? = null): Boolean {
         val token = auth.accessToken ?: return false
-        return query(
+        val saved = query(
             token,
-            "mutation (\$id: Int, \$status: MediaListStatus, \$progress: Int, \$private: Boolean) { SaveMediaListEntry(mediaId: \$id, status: \$status, progress: \$progress, private: \$private) { id } }",
+            "mutation (\$id: Int, \$status: MediaListStatus, \$progress: Int, \$private: Boolean) { SaveMediaListEntry(mediaId: \$id, status: \$status, progress: \$progress, private: \$private) { id status progress } }",
             buildJsonObject { put("id", mediaId); status?.let { put("status", it) }; progress?.let { put("progress", it) }; isPrivate?.let { put("private", it) } },
-        )?.get("SaveMediaListEntry") is JsonObject
+        )?.get("SaveMediaListEntry") as? JsonObject ?: return false
+        // The editable library card follows the saved state (anilist-tab.tsx commitProgress).
+        onSaved?.invoke(saved.string("status") ?: error("AniList did not confirm the saved status."),
+            saved["progress"]?.jsonPrimitive?.intOrNull ?: error("AniList did not confirm the saved progress."))
+        return true
     }
 
     private fun JsonArray?.orEmpty(): List<kotlinx.serialization.json.JsonElement> = this ?: emptyList()

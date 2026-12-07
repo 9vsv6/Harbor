@@ -7,6 +7,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -42,6 +44,10 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -100,7 +106,7 @@ import kotlinx.coroutines.sync.withLock
 
 /** Harbor's library tabs (views/library.tsx); the tracker ones show only when you're signed in. */
 private enum class LibTab(val label: String) {
-    Library("Library"), Watchlist("Watchlist"), History("History"), TorBox("TorBox"), Lists("My Lists"), Groups("My Groups"), Favorites("Favorites"),
+    Library("Library"), Watchlist("Watchlist"), History("History"), Local("Local"), TorBox("TorBox"), Lists("My Lists"), Groups("My Groups"), Favorites("Favorites"),
     Trakt("Trakt"), AniList("AniList"), Simkl("Simkl"), Mal("MyAnimeList"), Letterboxd("Letterboxd"), PublicMetaDb("PMDB"),
     ;
     val id: String get() = name.lowercase(java.util.Locale.ROOT)
@@ -127,6 +133,7 @@ fun LibraryScreen(
     @Suppress("UNUSED_PARAMETER") onResume: (CwItem) -> Unit,
     onConnectTorbox: () -> Unit = {},
     onPlayFile: (url: String, id: String, title: String) -> Unit = { _, _, _ -> },
+    onPlayLocalFile: (url: String, id: String, meta: Meta) -> Unit = { url, id, meta -> onPlayFile(url, id, meta.name) },
 ) {
     val library by repository.library.collectAsState()
     val myList by repository.myList.collectAsState()
@@ -135,9 +142,21 @@ fun LibraryScreen(
     val settings by repository.settings.collectAsState()
     val pmdb by repository.accounts.pmdb.collectAsState()
     val nuvioLibrary by repository.accounts.nuvioLibrary.collectAsState()
+    val activeProfile by repository.activeProfile.collectAsState()
+    val traktWatchlist by repository.traktWatchlist.collectAsState()
+    LaunchedEffect(trackers.trakt?.accountIdentity, activeProfile?.id) {
+        try { repository.refreshTraktWatchlist() }
+        catch (e: CancellationException) { throw e }
+        catch (_: Exception) { }
+    }
     // What you've played on this device, even titles never added to the Stremio library.
     val continuing by repository.continueWatching.collectAsState()
-    var tab by rememberSaveable { mutableStateOf(LibTab.Library) }
+    val preferences = libraryPreferences(repository)
+    var tab by remember(preferences) { mutableStateOf(LibTab.entries.firstOrNull { it.id == preferences.getString("tab", "library") } ?: LibTab.Library) }
+    LaunchedEffect(tab) { preferences.edit().putString("tab", tab.id).apply() }
+    var showFeatured by remember(preferences) { mutableStateOf(preferences.getBoolean("featured", false)) }
+    var featured by remember { mutableStateOf<List<Meta>>(emptyList()) }
+    val reportFeatured = remember { { metas: List<Meta> -> featured = metas } }
     val connected = buildList {
         if (trackers.trakt?.accessToken != null) add(LibTab.Trakt)
         if (trackers.anilist?.accessToken != null) add(LibTab.AniList)
@@ -146,10 +165,10 @@ fun LibraryScreen(
         if (settings.letterboxd.enabled && (settings.letterboxd.username.isNotBlank() || trackers.letterboxd != null)) add(LibTab.Letterboxd)
         if (pmdb != null) add(LibTab.PublicMetaDb)
     }
-    val tabs = listOf(LibTab.Library, LibTab.Watchlist, LibTab.History, LibTab.TorBox, LibTab.Lists, LibTab.Groups, LibTab.Favorites) + connected
+    val tabs = listOf(LibTab.Library, LibTab.Watchlist, LibTab.History, LibTab.Local, LibTab.TorBox, LibTab.Lists, LibTab.Groups, LibTab.Favorites) + connected
     if (tab !in tabs) tab = LibTab.Library
     // Home's My Groups row opens a group here.
-    var selectedGroup by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedGroup by rememberSaveable(activeProfile?.id) { mutableStateOf<String?>(null) }
     val groupRequest by app.harbor.android.data.LibraryGroups.openRequest.collectAsState()
     LaunchedEffect(groupRequest) {
         groupRequest?.let { tab = LibTab.Groups; selectedGroup = it; app.harbor.android.data.LibraryGroups.openRequest.value = null }
@@ -181,12 +200,12 @@ fun LibraryScreen(
     }
     // Library: Stremio's library (what you added or played) and your watchlist on this device.
     // In Nuvio mode the watchlist is the Nuvio profile's library.
-    val all = remember(library, myList, nuvioLibrary, continuing) {
+    val all = remember(library, myList, nuvioLibrary, continuing, traktWatchlist) {
         (library.filter { !it.removed || it.temp }.map {
-            Entry(it.toMeta(), time(it.state?.lastWatched), it.state?.timesWatched ?: 0, (it.state?.timesWatched ?: 0) > 0 || (it.state?.flaggedWatched ?: 0) > 0)
+            Entry(it.toMeta(), time(it.mtime ?: it.state?.lastWatched), it.state?.timesWatched ?: 0, (it.state?.timesWatched ?: 0) > 0 || (it.state?.flaggedWatched ?: 0) > 0)
         } +
-            continuing.map { Entry(it.meta, 0L) } +
-            (if (repository.accounts.nuvioActive) nuvioLibrary else myList).map { Entry(it, 0L) }).distinctBy { it.meta.id }
+            continuing.map { Entry(it.meta, it.updatedAt) } +
+            (if (repository.accounts.nuvioActive) nuvioLibrary else myList).map { Entry(it, 0L) } + traktWatchlist.map { Entry(it, 0L) }).distinctBy { it.meta.id }
     }
 
     // Phone and tablet: the header (title, words, tabs) slides away as the list scrolls up and comes
@@ -226,107 +245,113 @@ fun LibraryScreen(
             },
         ) {
             Column {
+                if (showFeatured && !phoneSideways()) LibraryFeaturedHero(repository, featured, tab.id, onOpen)
                 Header(tab, tabs, settings.libraryHiddenTabs, { hiddenTab ->
                     repository.updateSettings { it.copy(libraryHiddenTabs = LibraryTabs.toggle(it.libraryHiddenTabs, hiddenTab.id)) }
                     if (hiddenTab == tab && hiddenTab.id !in settings.libraryHiddenTabs) tab = LibTab.Library
-                }) { tab = it }
+                }, featured = showFeatured, onFeatured = { showFeatured = !showFeatured; preferences.edit().putBoolean("featured", showFeatured).apply() }) { tab = it }
             }
         }
+        androidx.compose.runtime.CompositionLocalProvider(LocalLibraryFeatured provides reportFeatured) {
+        key(activeProfile?.id) {
         when (tab) {
-            LibTab.Library -> MetaTab(all, onOpen, inList = { repository.inMyList(it) }, groupByYear = true)
-            LibTab.Watchlist -> MetaTab(all.filter { entry ->
+            LibTab.Library -> LibraryCollectionTab(repository, all.map { LibraryTitle(it.meta, it.at) }, "library", onOpen)
+            LibTab.Watchlist -> LibraryCollectionTab(repository, all.filter { entry ->
                 val meta = entry.meta
                 if (meta.type == "movie") meta.id !in watchedIds && !app.harbor.android.data.LibraryProgress.movieFinished(library.firstOrNull { it.id == meta.id })
                 else meta.id !in shelves.watched && meta.id !in finishedSeries
-            }, onOpen, inList = { repository.inMyList(it) }, groupByYear = true)
-            LibTab.History -> MetaTab(
-                (library.filter { (it.state?.timesWatched ?: 0) > 0 || (it.state?.flaggedWatched ?: 0) > 0 }
-                    .map { Entry(it.toMeta(), time(it.state?.lastWatched), it.state?.timesWatched ?: 0, true) } +
-                    continuing.map { Entry(it.meta, 0L) }).distinctBy { it.meta.id },
-                onOpen, inList = { repository.inMyList(it) }, groupByYear = false,
-            )
-            LibTab.TorBox -> TorboxTab(repository, onConnectTorbox, onPlayFile)
-            LibTab.Lists -> ListsTab(repository, onOpen)
+            }.map { LibraryTitle(it.meta, it.at) }, "watchlist", onOpen)
+            LibTab.History -> LibraryHistoryTab(repository, onOpen)
+            LibTab.Local -> LibraryLocalTab(repository, onPlayLocalFile, onOpen)
+            LibTab.TorBox -> LibraryTrackerTab("torbox", repository, onOpen, onConnectTorbox, onPlayFile)
+            LibTab.Lists -> LibraryListsTab(repository, onOpen)
             LibTab.Groups -> MyGroupsTab(repository, selectedGroup, { selectedGroup = it }, onOpen)
-            LibTab.Favorites -> MetaTab(shelves.favorites.map { Entry(it, 0L) }, onOpen, inList = { repository.inMyList(it) }, groupByYear = true)
-            LibTab.Trakt -> SectionsGrid(
-                sectionsFor(tab, trackers.trakt?.let { it.user ?: it.accessToken }) {
-                    if (trackers.trakt?.accessToken == null) return@sectionsFor emptyList()
-                    loadAll(listOf("Watchlist" to { repository.withTrakt { Trakt.watchlist(it) } }, "Watched" to { repository.withTrakt { Trakt.watched(it) } }))
-                },
-                onOpen,
-            )
-            LibTab.Simkl -> SimklLibraryTab(repository, trackers.simkl, onOpen)
-            LibTab.Letterboxd -> SectionsGrid(
-                // PC's tab: your Letterboxd watchlist, whichever lists Home shows.
-                sectionsFor(tab, settings.letterboxd to trackers.letterboxd) { listOf("Watchlist" to Letterboxd.watchlist(settings.letterboxd, trackers.letterboxd)) },
-                onOpen,
-            )
-            LibTab.PublicMetaDb -> PmdbLibraryTab(repository) { metas ->
-                MetaTab(metas.map { Entry(it, 0L) }, onOpen, inList = { repository.inMyList(it) }, groupByYear = true)
-            }
-            LibTab.AniList -> key(trackers.anilist) {
-                EntriesTab(
-                    tab,
-                    load = { trackers.anilist?.let { AniListLibrary.entries(it) }.orEmpty() },
-                    statuses = AniListLibrary.statuses,
-                    save = { e, status, progress -> check(trackers.anilist?.let { AniListLibrary.save(it, e.mediaId, status, progress) } == true) },
-                    setPrivate = { e, isPrivate -> check(trackers.anilist?.let { AniListLibrary.save(it, e.mediaId, isPrivate = isPrivate) } == true) },
-                    onOpen = onOpen,
-                )
-            }
-            LibTab.Mal -> key(trackers.mal?.let { it.user ?: it.accessToken }) {
-                EntriesTab(
-                    tab,
-                    load = { if (trackers.mal == null) emptyList() else repository.withMal { MalLibrary.entries(it) } },
-                    statuses = MalLibrary.statuses,
-                    save = { e, status, progress -> repository.withMal { MalLibrary.save(it, e.mediaId, status, progress) } },
-                    onOpen = onOpen,
-                )
-            }
+            LibTab.Favorites -> LibraryFavoritesTab(repository, onOpen)
+            LibTab.Trakt -> LibraryTrackerTab("trakt", repository, onOpen)
+            LibTab.Simkl -> LibraryTrackerTab("simkl", repository, onOpen)
+            LibTab.Letterboxd -> LibraryTrackerTab("letterboxd", repository, onOpen)
+            LibTab.PublicMetaDb -> LibraryTrackerTab("publicmetadb", repository, onOpen)
+            LibTab.AniList -> LibraryTrackerTab("anilist", repository, onOpen)
+            LibTab.Mal -> LibraryTrackerTab("mal", repository, onOpen)
+        }
+        }
         }
     }
 }
 
 @Composable
-private fun Header(tab: LibTab, tabs: List<LibTab>, hidden: Set<String>, onToggle: (LibTab) -> Unit, onTab: (LibTab) -> Unit) {
+private fun Header(tab: LibTab, tabs: List<LibTab>, hidden: Set<String>, onToggle: (LibTab) -> Unit, featured: Boolean, onFeatured: () -> Unit, onTab: (LibTab) -> Unit) {
     var menu by remember { mutableStateOf(false) }
-    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    val gutter = libraryGutter()
+    val tablet = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 720
+    val compact = phoneSideways()
+    @Composable
+    fun Title() {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("MY LIBRARY", color = HarborColors.InkSubtle, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
         Text(
-            "Your collection.", color = HarborColors.Ink, fontSize = 36.sp, lineHeight = 40.sp, fontWeight = FontWeight.Medium,
+            "Your collection.", color = HarborColors.Ink, fontSize = if (tablet) 44.sp else if (compact) 28.sp else 36.sp, lineHeight = if (tablet) 46.sp else if (compact) 30.sp else 38.sp, fontWeight = FontWeight.Medium,
             fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
         )
         Text(
-            "Library is everything from Stremio and this device. Watchlist is only titles you haven't watched yet. History is what you've watched.",
-            color = HarborColors.InkMuted, fontSize = 14.sp, lineHeight = 20.sp,
+            "Library is everything from Stremio, Trakt, and this device. Watchlist is only titles you haven't watched yet. History is what you've watched. Local is files on your device.",
+            color = HarborColors.InkMuted, fontSize = 14.sp, lineHeight = 20.sp, maxLines = if (compact) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis,
         )
+        }
+    }
+    @Composable
+    fun Controls() {
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
         Box {
-            HButton(onClick = { menu = true }) { Text("Tabs") }
-            DropdownMenu(menu, onDismissRequest = { menu = false }, containerColor = HarborColors.Elevated) {
-                Text("Show tabs", color = HarborColors.InkSubtle, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            Row(Modifier.clickable { menu = !menu }.padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                val tint = if (menu || tabs.any { it.id in hidden }) HarborColors.Ink else HarborColors.InkMuted
+                Icon(Icons.Rounded.Tune, null, tint = tint, modifier = Modifier.size(15.dp))
+                Text("Tabs", color = tint, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            }
+            DropdownMenu(menu, onDismissRequest = { menu = false }, modifier = Modifier.width(240.dp).heightIn(max = 400.dp), containerColor = HarborColors.Elevated) {
+                Text("SHOW TABS", color = HarborColors.InkSubtle, fontSize = 10.5.sp, letterSpacing = 1.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
                 tabs.filter { it != LibTab.Library }.forEach { t ->
                     DropdownMenuItem(
-                        text = { Text(t.label) },
-                        trailingIcon = if (t.id !in hidden) ({ Icon(Icons.Rounded.Check, null) }) else null,
+                        text = { Text(t.label, fontSize = 13.sp) },
+                        leadingIcon = {
+                            Box(Modifier.size(18.dp).clip(RoundedCornerShape(4.dp)).background(if (t.id !in hidden) HarborColors.Accent else HarborColors.Canvas).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(4.dp)), contentAlignment = Alignment.Center) {
+                                if (t.id !in hidden) Icon(Icons.Rounded.Check, null, tint = HarborColors.Canvas, modifier = Modifier.size(12.dp))
+                            }
+                        },
                         onClick = { onToggle(t) },
                     )
                 }
             }
         }
+        Row(Modifier.clickable(onClick = onFeatured).padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(if (featured) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff, null, tint = if (featured) HarborColors.Ink else HarborColors.InkMuted, modifier = Modifier.size(15.dp))
+            Text("Featured", color = if (featured) HarborColors.Ink else HarborColors.InkMuted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        }
+        }
+    }
+    if (tablet) {
+        Row(Modifier.fillMaxWidth().padding(start = gutter, end = gutter, top = 28.dp), horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { Title() }
+            Controls()
+        }
+    } else {
+        Column(Modifier.padding(start = gutter, end = gutter, top = if (compact) 12.dp else 28.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Title()
+            Controls()
+        }
     }
     // The tab bar: icon and name, the open one underlined.
-    androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 14.dp)) {
+    Row(Modifier.fillMaxWidth().padding(start = gutter, end = gutter, top = 14.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         tabs.filter { LibraryTabs.shown(it.id, hidden, tab.id) }.forEach { t ->
             val on = t == tab
-            Column(Modifier.width(IntrinsicSize.Max).clickable { onTab(t) }.padding(horizontal = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            Column(Modifier.width(IntrinsicSize.Max).clickable { onTab(t) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val icon = tabIcon(t)
-                    if (t == LibTab.TorBox || t.ordinal >= LibTab.Trakt.ordinal) Image(icon, null, Modifier.size(16.dp).clip(RoundedCornerShape(4.dp)))
-                    else Icon(icon, null, tint = if (on) HarborColors.Ink else HarborColors.InkMuted, modifier = Modifier.size(16.dp))
-                    Text(t.label, color = if (on) HarborColors.Ink else HarborColors.InkMuted, fontSize = 15.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium)
+                    if (t == LibTab.TorBox || t.ordinal >= LibTab.Trakt.ordinal) Image(icon, null, Modifier.size(14.dp).clip(RoundedCornerShape(3.dp)))
+                    else Icon(icon, null, tint = if (on) HarborColors.Ink else HarborColors.InkMuted, modifier = Modifier.size(14.dp))
+                    Text(t.label, color = if (on) HarborColors.Ink else HarborColors.InkMuted, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
                 }
-                Box(Modifier.height(2.dp).fillMaxWidth().background(if (on) HarborColors.Ink else Color.Transparent))
+                Box(Modifier.padding(horizontal = 12.dp).height(2.dp).fillMaxWidth().clip(CircleShape).background(if (on) HarborColors.Ink else Color.Transparent))
             }
         }
     }
@@ -338,6 +363,7 @@ private fun tabIcon(t: LibTab): Painter = when (t) {
     LibTab.Library -> painterResource(R.drawable.nav_library)
     LibTab.Watchlist -> rememberVectorPainter(Icons.Rounded.BookmarkBorder)
     LibTab.History -> rememberVectorPainter(Icons.Rounded.Schedule)
+    LibTab.Local -> rememberVectorPainter(Icons.Rounded.Storage)
     LibTab.TorBox -> painterResource(R.drawable.logo_torbox)
     LibTab.Lists -> rememberVectorPainter(Icons.AutoMirrored.Rounded.PlaylistPlay)
     LibTab.Groups -> painterResource(R.drawable.ui_list)
@@ -451,19 +477,6 @@ private fun SearchBox(query: String, onChange: (String) -> Unit) {
         if (query.isEmpty()) Text("Search title…", color = HarborColors.InkSubtle, fontSize = 14.sp)
         BasicTextField(query, onChange, singleLine = true, textStyle = TextStyle(color = HarborColors.Ink, fontSize = 14.sp), cursorBrush = SolidColor(HarborColors.Accent), modifier = Modifier.fillMaxWidth())
     }
-}
-
-/** My Lists: your lists as chips, the open one's titles below. */
-@Composable
-private fun ListsTab(repository: Repository, onOpen: (Meta) -> Unit) {
-    val shelves by repository.shelves.collectAsState()
-    var open by rememberSaveable { mutableStateOf<String?>(null) }
-    if (shelves.lists.isEmpty()) { EmptyState("No lists yet", "Use Add to list on a title's page to start one."); return }
-    val current = shelves.lists.firstOrNull { it.id == open } ?: shelves.lists.first()
-    Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp)) {
-        Segmented(shelves.lists.map { it.id to "${it.name} ${it.items.size}" }, current.id) { open = it }
-    }
-    MetaTab(current.items.map { Entry(it, 0L) }, onOpen, inList = { repository.inMyList(it) }, groupByYear = false)
 }
 
 private enum class SimklSort(val label: String) { Recent("Recent"), Title("A-Z"), Year("Year") }

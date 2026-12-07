@@ -38,7 +38,7 @@ data class PmdbTarget(
 
 data class PmdbList(val id: String, val name: String, val type: String, val itemCount: Int)
 
-data class PmdbListItem(val id: String, val tmdbId: Int, val mediaType: String, val title: String?, val poster: String?, val year: Int?)
+data class PmdbListItem(val id: String, val tmdbId: Int, val mediaType: String, val title: String?, val poster: String?, val year: Int?, val created: String? = null)
 
 data class PmdbResumePoint(
     val tmdbId: Int,
@@ -223,7 +223,7 @@ object PublicMetaDb {
                 o.str("id") ?: return@mapNotNull null,
                 o.int("tmdb_id") ?: return@mapNotNull null,
                 o.str("media_type")?.takeIf { it == "movie" || it == "tv" } ?: return@mapNotNull null,
-                o.str("title"), o.str("poster"), o.int("year"),
+                o.str("title"), o.str("poster"), o.int("year"), o.str("created"),
             )
         }
 

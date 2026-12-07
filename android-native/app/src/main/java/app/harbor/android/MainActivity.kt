@@ -483,9 +483,13 @@ private fun HarborRoot(repository: Repository) {
                     else SidewaysTopBar(sideways && !wide) { LibraryScreen(
                         repository, onOpen = { open(it) }, onResume = browse::resume,
                         onConnectTorbox = { app.harbor.android.ui.SettingsJump.value = "Services"; nav.selectTab(Tab.Profile) },
-                        // TorBox cloud files play on their own, outside Stremio's library and the trackers.
+                        onPlayLocalFile = { url, id, meta ->
+                            val ready = app.harbor.android.data.Ready(app.harbor.android.data.Stream(url = url, name = "Local"), url)
+                            context.startActivity(PlayerActivity.intent(context, ready, meta.type, id, id, meta.name, meta))
+                        },
+                        // Cloud and local files play outside Stremio's library and the trackers.
                         onPlayFile = { url, id, title ->
-                            val ready = app.harbor.android.data.Ready(app.harbor.android.data.Stream(url = url, name = "TorBox"), url)
+                            val ready = app.harbor.android.data.Ready(app.harbor.android.data.Stream(url = url, name = if (url.startsWith("content:")) "Local" else "TorBox"), url)
                             context.startActivity(PlayerActivity.intent(context, ready, "movie", id, id, title))
                         },
                     ) }
@@ -647,6 +651,8 @@ private fun HarborRoot(repository: Repository) {
                 )
             }
             myProfile?.let { h -> app.harbor.android.ui.profile.ProfileOverlay(repository, h) { myProfile = null } }
+            // PC app-wide tracker toasts; the player owns its host while this activity is paused.
+            if (!tv) app.harbor.android.player.TrackerSyncNotifications(repository.trackerSyncEvents, app.harbor.android.ui.HarborDisplay.settings)
             if (searchOpen) {
                 fun view(v: BrowseView) = { browseView = v; nav.selectTab(Tab.Home) }
                 fun page(route: String) = { nav.navigate(route) { popUpTo(Tab.Home.route); launchSingleTop = true } }

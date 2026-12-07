@@ -53,6 +53,8 @@ object HarborProfile {
     @Serializable
     data class Summary(
         val handle: String, val alias: String = "", val avatarUrl: String? = null, val bannerUrl: String? = null, val id: String? = null,
+        val shownBadges: List<String> = emptyList(), val featured: Boolean = false, val dmPolicy: String? = null,
+        val customEnabled: Boolean = false, val hideTopBanner: Boolean = false, val profileFont: String = "",
         val verified: Boolean = false, val hideVerified: Boolean = false, val slogan: String = "",
         val description: String = "", val pronouns: String = "", val location: String = "", val customUrl: String = "",
         val online: Boolean = false, val presence: String? = null, val status: String? = null, val memberSince: String = "",
