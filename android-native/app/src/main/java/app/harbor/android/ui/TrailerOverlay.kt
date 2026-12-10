@@ -280,7 +280,7 @@ private fun TrailerOverlay(
     LaunchedEffect(source) {
         val stream = source ?: return@LaunchedEffect
         val http = androidx.media3.datasource.DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true).setUserAgent(Net.USER_AGENT)
-        val factory = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(androidx.media3.datasource.DefaultDataSource.Factory(context, http))
+        val factory = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(app.harbor.android.data.YoutubeChunkedDataSource.Factory(androidx.media3.datasource.DefaultDataSource.Factory(context, http)))
         fun media(uri: String, mime: String?) = factory.createMediaSource(MediaItem.Builder().setUri(uri).apply { if (mime != null) setMimeType(mime) }.build())
         val video = media(stream.video, stream.videoMime)
         player.setMediaSource(stream.audio?.let { androidx.media3.exoplayer.source.MergingMediaSource(video, media(it, stream.audioMime)) } ?: video)

@@ -22,7 +22,15 @@ data class UiCue(
 )
 
 /** One audio or embedded subtitle track, as the menus show it. */
-data class TrackOption(val key: String, val label: String, val detail: String?, val selected: Boolean, val language: String? = null)
+data class TrackOption(
+    val key: String,
+    val label: String,
+    val detail: String?,
+    val selected: Boolean,
+    val language: String? = null,
+    /** Added from the user's files (PC's `t.external` in `audio-menu.tsx`). */
+    val external: Boolean = false,
+)
 
 sealed interface SubChoice {
     data object Off : SubChoice
@@ -113,6 +121,15 @@ class PlayerState {
 
     /** "mpv" or "Media3" (the fallback). */
     var engineName by mutableStateOf("")
+    // PC smart-picture-status.ts: publish only the chain actually handed to mpv.
+    var smartPlan by mutableStateOf<SmartPicture.Plan?>(null)
+    var smartOffHere by mutableStateOf(false)
+    var smartError by mutableStateOf<String?>(null)
+    var showStats by mutableStateOf(false)
+    var statsSize by mutableStateOf("")
+    var statsFps by mutableStateOf("")
+    var statsDrops by mutableStateOf("")
+    var smartShaderNames by mutableStateOf<List<String>>(emptyList())
     var anime4kAvailable by mutableStateOf(false)
     var anime4kLoading by mutableStateOf(false)
     /** The lighter level Anime4K runs at on this device for this kind of video ("Light"), or null at your pick. */
@@ -129,6 +146,7 @@ class PlayerState {
     /** The active profile's settings, kept current by the activity. */
     var settings by mutableStateOf(app.harbor.android.data.AppSettings())
     var next by mutableStateOf<Video?>(null)
+    var previous by mutableStateOf<Video?>(null)
     var nextLoading by mutableStateOf(false)
     var episodes by mutableStateOf<List<Video>>(emptyList())
     var videoId by mutableStateOf("")
@@ -183,4 +201,8 @@ class PlayerState {
     var autoSync by mutableStateOf<String?>(null)
     var autoSyncOffer by mutableStateOf<AutoSyncOffer?>(null)
     var autoSyncError by mutableStateOf<String?>(null)
+    /** External audio import/sync and track export state (mirrors `external-audio.ts`). */
+    var externalAudioJob by mutableStateOf<ExternalAudioJob>(ExternalAudioJob.Idle)
+    /** Live P2P torrent stats while playing from the local torrent engine (PC's P2pStatusChip). */
+    var p2pStats by mutableStateOf<app.harbor.android.data.TorrentEngine.EngineStats?>(null)
 }

@@ -50,6 +50,9 @@ enum class PhoneSection(val label: String, val glyph: Int) {
     Movies("Movies", R.drawable.nav_movies),
     Shows("Shows", R.drawable.nav_tv),
     Anime("Anime", R.drawable.nav_anime),
+    Manga("Manga", R.drawable.nav_manga),
+    Ebooks("eBooks", R.drawable.nav_ebook),
+    Plugins("Plugins", R.drawable.set_puzzle),
 }
 
 /** The top bar's height under the status bar. */
@@ -76,13 +79,14 @@ val LocalPhoneTabs = androidx.compose.runtime.staticCompositionLocalOf<(@Composa
 @Composable
 fun PhoneTopBar(solid: Boolean, modifier: Modifier = Modifier) {
     val actions = LocalPhoneActions.current
-    val profile = (androidx.compose.ui.platform.LocalContext.current.applicationContext as app.harbor.android.HarborApp)
-        .repository.activeProfile.collectAsState().value
-    val fill by animateColorAsState(if (solid) HarborColors.Canvas else Color.Transparent, tween(180), label = "bar")
+    val repo = (androidx.compose.ui.platform.LocalContext.current.applicationContext as app.harbor.android.HarborApp).repository
+    val profile = repo.activeProfile.collectAsState().value
+    val syncStale = rememberSyncQueueStale(repo)
+    // No bar behind them (the user's pick): Search and your picture float, each on a small dark
+    // circle so they read over the hero and over the page as it scrolls under them.
     Box(modifier.fillMaxWidth()) {
-        if (!solid) Box(Modifier.matchParentSize().background(TopShade))
         Row(
-            Modifier.fillMaxWidth().background(fill).statusBarsPadding().height(PhoneSectionBarHeight).padding(start = 18.dp, end = 10.dp),
+            Modifier.fillMaxWidth().statusBarsPadding().height(PhoneSectionBarHeight).padding(start = 18.dp, end = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // No "Harbor" word (the user's pick): Search and your picture only, and sideways the sections
@@ -90,16 +94,17 @@ fun PhoneTopBar(solid: Boolean, modifier: Modifier = Modifier) {
             val tabs = LocalPhoneTabs.current
             if (tabs != null) Box(Modifier.weight(1f).padding(start = 88.dp, end = 12.dp), contentAlignment = Alignment.Center) { tabs() }
             else Spacer(Modifier.weight(1f))
+            if (syncStale) Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) { StaleSyncIndicator() }
             Box(
-                Modifier.size(44.dp).clip(RoundedCornerShape(50)).clickable { actions?.onSearch?.invoke() },
+                Modifier.size(44.dp).clip(RoundedCornerShape(50)).background(IconScrim).clickable { actions?.onSearch?.invoke() },
                 contentAlignment = Alignment.Center,
             ) { Icon(painterResource(R.drawable.nav_search), "Search", tint = HarborColors.Ink, modifier = Modifier.size(23.dp)) }
+            Spacer(Modifier.width(8.dp))
             Box(
                 Modifier.size(44.dp).clip(RoundedCornerShape(50)).clickable { actions?.onAccount?.invoke() },
                 contentAlignment = Alignment.Center,
             ) { ProfileAvatar(profile, 30.dp) }
         }
-        if (solid) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(1.dp).background(HarborColors.EdgeSoft))
     }
 }
 
@@ -133,7 +138,7 @@ fun ServiceTiles(tiles: List<ServiceTile>, modifier: Modifier = Modifier) {
     }
 }
 
-private val TopShade = Brush.verticalGradient(0f to Color(0x99000000), 1f to Color.Transparent)
+private val IconScrim = Color(0x66000000)
 
 /** One row of the account menu. */
 class AccountItem(val label: String, val glyph: Int, val onClick: () -> Unit)

@@ -7,7 +7,7 @@ import kotlinx.coroutines.sync.withLock
 /** A stream ready to hand to the player: where it came from and the URL to open. */
 data class Ready(val stream: Stream, val url: String, val addonId: String? = null)
 
-data class RankedStream(val addon: Addon, val stream: Stream)
+data class RankedStream(val addon: Addon, val stream: Stream, val selection: StreamSelection = StreamSelection())
 
 /** Finding, ranking and resolving streams, shared by the streams list and the player. */
 object Playback {
@@ -97,9 +97,12 @@ object Playback {
     ): List<RankedStream> {
         val rank = addons.withIndex().associate { it.value to it.index }
         // An addon can list a source twice (asked under two ids for anime, say): one row each, as lists key on it.
-        val all = groups.sortedBy { rank[it.addon] ?: Int.MAX_VALUE }.flatMap { group -> group.streams.map { RankedStream(group.addon, it) } }.distinctBy(::rowKey)
+        val all = groups.sortedBy { rank[it.addon] ?: Int.MAX_VALUE }.flatMap { group -> group.streams.map { RankedStream(group.addon, it.copy(fileIdentity = null), StreamSelection.forVideo(type, videoId).let { request ->
+            if (anime == null) request else request.copy(series = true, scope = SelectionScope.Episode, expected = anime.season?.let { season -> anime.episode?.let { episode -> EpisodeSpan(season, episode) } }, alternateEpisodes = anime.coordinates.drop(1).map { (season, episode) -> EpisodeSpan(season, episode) })
+        }) } }.distinctBy(::rowKey)
         val kept = all.filter { allowed(it.stream, settings) }
-        val playable = { s: Stream -> s.playable(debrid != null || accounts.isNotEmpty()) }
+        val localTorrent = TorrentEngine.localAllowed(settings)
+        val playable = { s: Stream -> s.playable(debrid != null || accounts.isNotEmpty(), localTorrent) }
         // Harbor's own core (the PC app's Rust ranking) when it's here; the Kotlin one otherwise.
         val core = HarborCore.rank(kept, addons, type, settings, (accounts.map { it.service } + listOfNotNull(debrid?.service)).distinct(), anime)
         val ranked = if (core != null && core.order.isNotEmpty()) {
@@ -122,7 +125,7 @@ object Playback {
         // The same order as the desktop on every device: Harbor's ranking, or your addons' own order.
         val ordered = if (settings.streamSort in Ranking.sourceSorts) Ranking.sourceOrder(ranked, settings.streamSort) else ranked
         if (settings.streamSort in Ranking.sourceSorts) return ordered
-        if (preferred != null) return preferRemembered(ordered, preferred, debrid != null || accounts.isNotEmpty(), videoId)
+        if (preferred != null) return preferRemembered(ordered, preferred, debrid != null || accounts.isNotEmpty(), videoId, localTorrent)
         if (prefer == null) return ordered
         val match = ordered.firstOrNull { it.addon.manifest.id == prefer.first && playable(it.stream) && (prefer.second == null || streamKey(it.stream) == prefer.second) }
             ?: ordered.firstOrNull { it.addon.manifest.id == prefer.first && playable(it.stream) }.takeIf { prefer.second == null }
@@ -162,8 +165,8 @@ object Playback {
     )
 
     /** Exact file from its serving addon, then its release lineage, before aggregator copies. */
-    fun preferRemembered(ordered: List<RankedStream>, ref: SourceRef, debrid: Boolean, videoId: String? = ref.videoId): List<RankedStream> {
-        val playable = ordered.filter { it.stream.playable(debrid) }
+    fun preferRemembered(ordered: List<RankedStream>, ref: SourceRef, debrid: Boolean, videoId: String? = ref.videoId, localTorrent: Boolean = false): List<RankedStream> {
+        val playable = ordered.filter { it.stream.playable(debrid, localTorrent) }
         // Matching passes share the same parsed identity for each source.
         val refs = java.util.IdentityHashMap<RankedStream, SourceRef>()
         fun reference(item: RankedStream): SourceRef =
@@ -209,10 +212,10 @@ object Playback {
      * the chosen addon's stream at the chosen quality, the same release group and dub winning ties;
      * else another stream at that quality, the addon's first. The rest keep their order.
      */
-    fun preferSource(ordered: List<RankedStream>, ref: SourceRef, debrid: Boolean): List<RankedStream> {
-        val matched = preferRemembered(ordered, ref.copy(videoId = "previous"), debrid, videoId = null)
+    fun preferSource(ordered: List<RankedStream>, ref: SourceRef, debrid: Boolean, localTorrent: Boolean = false): List<RankedStream> {
+        val matched = preferRemembered(ordered, ref.copy(videoId = "previous"), debrid, videoId = null, localTorrent = localTorrent)
         if (matched !== ordered) return matched
-        val playable = ordered.filter { it.stream.playable(debrid) }
+        val playable = ordered.filter { it.stream.playable(debrid, localTorrent) }
         fun refs(s: RankedStream) = sourceRef(s.stream, s.addon.manifest.id)
         val matches = playable.filter { s ->
             val r = refs(s)
@@ -278,48 +281,89 @@ object Playback {
         return true
     }
 
-    suspend fun resolve(stream: Stream, debrid: DebridAccount?, addonId: String? = null, accounts: List<DebridAccount> = listOfNotNull(debrid)): Ready = when {
-        stream.library != null -> {
+    suspend fun resolve(stream: Stream, debrid: DebridAccount?, addonId: String? = null, accounts: List<DebridAccount> = listOfNotNull(debrid), selection: StreamSelection = StreamSelection(), settings: AppSettings = AppSettings()): Ready {
+        if (selection.scope == SelectionScope.File && stream.library == null && stream.infoHash == null) throw ResolveFailure("exact-file-unavailable", AttemptStage.Select)
+        if (stream.library != null) {
             val service = stream.library.service
-            val account = accounts.firstOrNull { it.service == service } ?: error("Connect ${service.label} in Streaming services to play this library file.")
-            val url = try {
-                Debrid.resolveLibrary(account, stream)
+            val account = accounts.firstOrNull { it.service == service } ?: throw ResolveFailure("unauthorized", AttemptStage.Provider,
+                message = "Connect ${service.label} in Streaming services to play this library file.")
+            val result = try {
+                Debrid.resolveLibrary(account, stream, selection)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
-            } catch (_: Exception) {
-                // Account API errors and decoder messages can contain private provider URLs.
-                error("Couldn't get the link from ${service.label} Library. Check the account in Streaming services.")
+            } catch (e: Exception) {
+                throw providerFailure(e)
             }
-            Ready(stream, url, addonId)
+            return Ready(stream.copy(fileIdentity = result.identity), result.url, addonId)
         }
-        stream.direct -> Ready(stream, stream.url!!, addonId)
-        !stream.ytId.isNullOrBlank() -> Ready(stream, Trailers.stream(stream.ytId)
-            ?: error("Couldn't load this YouTube video. Try another source."), addonId)
-        stream.infoHash != null && debrid != null -> Ready(stream, Debrid.resolve(debrid, stream), addonId)
-        stream.infoHash != null -> error("Torrents need a debrid account. Add one in Settings.")
-        else -> error("Harbor can't play this kind of stream yet.")
+        if (selection.scope != SelectionScope.File) {
+            if (stream.direct) return Ready(stream.copy(fileIdentity = null), stream.url!!, addonId)
+            if (!stream.ytId.isNullOrBlank()) return Ready(stream.copy(fileIdentity = null), Trailers.stream(stream.ytId)
+                ?: throw ResolveFailure("link-failure", AttemptStage.Link), addonId)
+        }
+        if (stream.infoHash != null) {
+            val services = (listOfNotNull(debrid) + accounts).distinctBy { it.service }
+            if (services.isEmpty()) {
+                // No debrid service: Harbor's built-in torrent engine streams it locally (PC local P2P).
+                if (TorrentEngine.localAllowed(settings)) return Ready(stream.copy(fileIdentity = null), TorrentEngine.resolve(stream, settings), addonId)
+                throw ResolveFailure("unauthorized", AttemptStage.Provider, message = "Enable Local P2P streaming or add a debrid account in Settings.")
+            }
+            val failures = mutableListOf<ResolveFailure>()
+            for (account in services) {
+                try {
+                    val result = Debrid.resolve(account, stream, selection)
+                    return Ready(stream.copy(fileIdentity = result.identity), result.url, addonId)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    failures += providerFailure(e)
+                }
+            }
+            throw chooseResolveFailure(failures, selection)
+        }
+        throw ResolveFailure("provider-failure", AttemptStage.Provider)
+    }
+
+    /** Mirrors PC use-auto-retry.ts: identity stays atomic; addon labels never fill its gaps. */
+    suspend fun retryExact(stream: Stream, debrid: DebridAccount?, addonId: String?, accounts: List<DebridAccount>, settings: AppSettings = AppSettings()): Ready {
+        val selection = exactSelection(stream)
+        val identity = requireNotNull(selection.file)
+        val hash = identity.infoHash?.takeIf { it.isNotBlank() }
+        return resolve(stream.copy(url = null, infoHash = hash ?: stream.infoHash), debrid, addonId, accounts, selection, settings)
+    }
+
+    internal fun exactSelection(stream: Stream): StreamSelection {
+        val identity = stream.fileIdentity ?: throw ResolveFailure("exact-file-unavailable", AttemptStage.Select)
+        val hash = identity.infoHash?.trim()?.takeIf { it.isNotEmpty() }
+        if (stream.library == null && hash == null) throw ResolveFailure("exact-file-unavailable", AttemptStage.Select)
+        if (hash != null && !stream.infoHash.isNullOrBlank() && !hash.equals(stream.infoHash, true)) throw ResolveFailure("exact-file-unavailable", AttemptStage.Select)
+        if (identity.path() == null && identity.providerFileId.isNullOrBlank()) throw ResolveFailure("exact-file-unavailable", AttemptStage.Select)
+        return StreamSelection.exact(identity)
     }
 
     /**
      * The best stream that actually opens: tries the top few playable ones in rank
      * order, so one uncached torrent doesn't stop auto-play.
      */
-    suspend fun best(ranked: List<RankedStream>, debrid: DebridAccount?, attempts: Int = 3, accounts: List<DebridAccount> = listOfNotNull(debrid), addons: List<Addon> = ranked.map { it.addon }.distinct(), preferred: SourceRef? = null, videoId: String? = preferred?.videoId): Ready? {
+    suspend fun best(ranked: List<RankedStream>, debrid: DebridAccount?, attempts: Int = 3, accounts: List<DebridAccount> = listOfNotNull(debrid), addons: List<Addon> = ranked.map { it.addon }.distinct(), preferred: SourceRef? = null, videoId: String? = preferred?.videoId, settings: AppSettings = AppSettings()): Ready? {
+        val localTorrent = TorrentEngine.localAllowed(settings)
         // Picker sorting changes the rows, never the remembered first choice for automatic play.
-        val candidates = autoCandidates(ranked, preferred, debrid != null || accounts.isNotEmpty(), videoId)
-        for (candidate in candidates.filter { it.stream.playable(debrid != null || accounts.isNotEmpty()) }.take(attempts)) {
+        val candidates = autoCandidates(ranked, preferred, debrid != null || accounts.isNotEmpty(), videoId, localTorrent)
+        val failures = mutableListOf<ResolveFailure>()
+        for (candidate in candidates.filter { it.stream.playable(debrid != null || accounts.isNotEmpty(), localTorrent) }.take(attempts)) {
             // Cancelled (you picked another source meanwhile): stop, rather than open the next candidate too.
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
-            runCatching { resolve(candidate.stream, debrid, candidate.addon.manifest.id, accounts) }
-                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+            runCatching { resolve(candidate.stream, debrid, candidate.addon.manifest.id, accounts, candidate.selection, settings) }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it else failures += providerFailure(it as Exception) }
                 .getOrNull()?.let { ready ->
                     val url = PlaybackRedirect.resolve(ready.url, ready.stream.behaviorHints?.proxyHeaders?.request.orEmpty(), addons)
                     return ready.copy(url = url)
                 }
         }
+        if (failures.isNotEmpty()) throw chooseResolveFailure(failures, candidates.firstOrNull()?.selection ?: StreamSelection.forVideo(null, videoId))
         return null
     }
 
-    internal fun autoCandidates(ranked: List<RankedStream>, preferred: SourceRef?, debrid: Boolean, videoId: String? = preferred?.videoId): List<RankedStream> =
-        if (preferred == null) ranked else preferRemembered(ranked, preferred, debrid, videoId)
+    internal fun autoCandidates(ranked: List<RankedStream>, preferred: SourceRef?, debrid: Boolean, videoId: String? = preferred?.videoId, localTorrent: Boolean = false): List<RankedStream> =
+        if (preferred == null) ranked else preferRemembered(ranked, preferred, debrid, videoId, localTorrent)
 }

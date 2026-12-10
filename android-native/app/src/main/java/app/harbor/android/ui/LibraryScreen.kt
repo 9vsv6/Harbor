@@ -36,9 +36,11 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Remove
@@ -87,6 +89,7 @@ import app.harbor.android.data.ListEntry
 import app.harbor.android.data.MalLibrary
 import app.harbor.android.data.Meta
 import app.harbor.android.data.Net
+import app.harbor.android.data.Ready
 import app.harbor.android.data.Repository
 import app.harbor.android.data.Simkl
 import app.harbor.android.data.SimklAnimeFranchise
@@ -105,11 +108,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /** Harbor's library tabs (views/library.tsx); the tracker ones show only when you're signed in. */
-private enum class LibTab(val label: String) {
-    Library("Library"), Watchlist("Watchlist"), History("History"), Local("Local"), TorBox("TorBox"), Lists("My Lists"), Groups("My Groups"), Favorites("Favorites"),
+private enum class LibTab(val label: String, private val tabId: String? = null) {
+    Library("Library"), Watchlist("Watchlist"), History("History"), Local("Local"), MediaServers("Media Servers", "media-servers"), TorBox("TorBox"), Lists("My Lists"), Groups("My Groups"), Favorites("Favorites"),
     Trakt("Trakt"), AniList("AniList"), Simkl("Simkl"), Mal("MyAnimeList"), Letterboxd("Letterboxd"), PublicMetaDb("PMDB"),
     ;
-    val id: String get() = name.lowercase(java.util.Locale.ROOT)
+    val id: String get() = tabId ?: name.lowercase(java.util.Locale.ROOT)
 }
 
 private enum class Kind { All, Movies, Shows }
@@ -134,6 +137,8 @@ fun LibraryScreen(
     onConnectTorbox: () -> Unit = {},
     onPlayFile: (url: String, id: String, title: String) -> Unit = { _, _, _ -> },
     onPlayLocalFile: (url: String, id: String, meta: Meta) -> Unit = { url, id, meta -> onPlayFile(url, id, meta.name) },
+    onPlayStream: (Ready, String, String, String, String, Meta?) -> Unit = { ready, _, id, _, title, _ -> onPlayFile(ready.url, id, title) },
+    onOpenStats: () -> Unit = {},
 ) {
     val library by repository.library.collectAsState()
     val myList by repository.myList.collectAsState()
@@ -165,7 +170,7 @@ fun LibraryScreen(
         if (settings.letterboxd.enabled && (settings.letterboxd.username.isNotBlank() || trackers.letterboxd != null)) add(LibTab.Letterboxd)
         if (pmdb != null) add(LibTab.PublicMetaDb)
     }
-    val tabs = listOf(LibTab.Library, LibTab.Watchlist, LibTab.History, LibTab.Local, LibTab.TorBox, LibTab.Lists, LibTab.Groups, LibTab.Favorites) + connected
+    val tabs = listOf(LibTab.Library, LibTab.Watchlist, LibTab.History, LibTab.Local, LibTab.MediaServers, LibTab.TorBox, LibTab.Lists, LibTab.Groups, LibTab.Favorites) + connected
     if (tab !in tabs) tab = LibTab.Library
     // Home's My Groups row opens a group here.
     var selectedGroup by rememberSaveable(activeProfile?.id) { mutableStateOf<String?>(null) }
@@ -249,7 +254,7 @@ fun LibraryScreen(
                 Header(tab, tabs, settings.libraryHiddenTabs, { hiddenTab ->
                     repository.updateSettings { it.copy(libraryHiddenTabs = LibraryTabs.toggle(it.libraryHiddenTabs, hiddenTab.id)) }
                     if (hiddenTab == tab && hiddenTab.id !in settings.libraryHiddenTabs) tab = LibTab.Library
-                }, featured = showFeatured, onFeatured = { showFeatured = !showFeatured; preferences.edit().putBoolean("featured", showFeatured).apply() }) { tab = it }
+                }, featured = showFeatured, onFeatured = { showFeatured = !showFeatured; preferences.edit().putBoolean("featured", showFeatured).apply() }, onOpenStats = onOpenStats) { tab = it }
             }
         }
         androidx.compose.runtime.CompositionLocalProvider(LocalLibraryFeatured provides reportFeatured) {
@@ -263,6 +268,7 @@ fun LibraryScreen(
             }.map { LibraryTitle(it.meta, it.at) }, "watchlist", onOpen)
             LibTab.History -> LibraryHistoryTab(repository, onOpen)
             LibTab.Local -> LibraryLocalTab(repository, onPlayLocalFile, onOpen)
+            LibTab.MediaServers -> LibraryTrackerTab("media-servers", repository, onOpen, onPlayStream = onPlayStream)
             LibTab.TorBox -> LibraryTrackerTab("torbox", repository, onOpen, onConnectTorbox, onPlayFile)
             LibTab.Lists -> LibraryListsTab(repository, onOpen)
             LibTab.Groups -> MyGroupsTab(repository, selectedGroup, { selectedGroup = it }, onOpen)
@@ -280,7 +286,7 @@ fun LibraryScreen(
 }
 
 @Composable
-private fun Header(tab: LibTab, tabs: List<LibTab>, hidden: Set<String>, onToggle: (LibTab) -> Unit, featured: Boolean, onFeatured: () -> Unit, onTab: (LibTab) -> Unit) {
+private fun Header(tab: LibTab, tabs: List<LibTab>, hidden: Set<String>, onToggle: (LibTab) -> Unit, featured: Boolean, onFeatured: () -> Unit, onOpenStats: () -> Unit, onTab: (LibTab) -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val gutter = libraryGutter()
     val tablet = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 720
@@ -327,6 +333,10 @@ private fun Header(tab: LibTab, tabs: List<LibTab>, hidden: Set<String>, onToggl
             Icon(if (featured) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff, null, tint = if (featured) HarborColors.Ink else HarborColors.InkMuted, modifier = Modifier.size(15.dp))
             Text("Featured", color = if (featured) HarborColors.Ink else HarborColors.InkMuted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
         }
+        Row(Modifier.clickable(onClick = onOpenStats).padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.BarChart, null, tint = HarborColors.InkMuted, modifier = Modifier.size(15.dp))
+            Text("Stats", color = HarborColors.InkMuted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        }
         }
     }
     if (tablet) {
@@ -364,6 +374,7 @@ private fun tabIcon(t: LibTab): Painter = when (t) {
     LibTab.Watchlist -> rememberVectorPainter(Icons.Rounded.BookmarkBorder)
     LibTab.History -> rememberVectorPainter(Icons.Rounded.Schedule)
     LibTab.Local -> rememberVectorPainter(Icons.Rounded.Storage)
+    LibTab.MediaServers -> rememberVectorPainter(Icons.Rounded.Dns)
     LibTab.TorBox -> painterResource(R.drawable.logo_torbox)
     LibTab.Lists -> rememberVectorPainter(Icons.AutoMirrored.Rounded.PlaylistPlay)
     LibTab.Groups -> painterResource(R.drawable.ui_list)

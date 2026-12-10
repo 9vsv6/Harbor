@@ -4,7 +4,8 @@ import android.content.Context
 import app.harbor.android.data.Net
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.Request
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.io.IOException
 
@@ -115,18 +116,27 @@ object MoreShaders {
             .map { entry -> download(context, entry, enabled[entry.id]) }
     }
 
+    /** Mirrors PC src-tauri/src/shaders.rs; v5.6 tuned files are pinned, never a moving tag. */
+    internal suspend fun smartFile(context: Context, pack: String, name: String): String {
+        val base = when (pack) {
+            "anime-build" -> "https://raw.githubusercontent.com/Chinna95P/mpv-anime-build/dfaf7df1305ae881232302ac012efb24db0aa324/shaders"
+            "ssimdownscaler" -> "https://gist.githubusercontent.com/igv/36508af3ffc84410fe39761d6969be10/raw"
+            else -> CATALOG.first { it.id == pack }.base
+        }
+        return download(context, Entry(pack, pack, "", "all", "", "", Stage.Prescale, "", "", base, name), null)
+    }
+
+    private val downloads = Mutex()
+
     /** One shader's file, downloaded once into the app's storage. */
-    fun download(context: Context, entry: Entry, variant: String?): String {
+    suspend fun download(context: Context, entry: Entry, variant: String?): String = downloads.withLock {
         val name = fileFor(entry, variant)
         val target = File(dir(context).apply { mkdirs() }, name)
-        if (target.exists() && target.length() > 0) return target.absolutePath
-        val request = Request.Builder().url("${entry.base}/$name").header("User-Agent", Net.USER_AGENT).build()
-        Net.client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("Couldn't download $name (HTTP ${response.code})")
-            val body = response.body?.string().orEmpty()
-            if ("//!" !in body) throw IOException("$name didn't look like a shader")
-            File(target.parentFile, "$name.part").apply { writeText(body) }.renameTo(target)
-        }
-        return target.absolutePath
+        if (target.exists() && target.length() > 0) return@withLock target.absolutePath
+        val body = Net.get("${entry.base}/$name")
+        if ("//!" !in body) throw IOException("$name didn't look like a shader")
+        if (!File(target.parentFile, "$name.part").apply { writeText(body) }.renameTo(target))
+            throw IOException("Couldn't save $name")
+        target.absolutePath
     }
 }

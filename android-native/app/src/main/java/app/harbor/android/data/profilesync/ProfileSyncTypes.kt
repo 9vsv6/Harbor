@@ -1,0 +1,263 @@
+package app.harbor.android.data.profilesync
+
+import android.content.SharedPreferences
+import app.harbor.android.data.Net
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+
+/**
+ * Mirrors Harbor PC `src/lib/profile-sync/types.ts`, `limits.ts`, and `keys.ts`.
+ *
+ * `rev` is the ONLY ordering authority (server-assigned, monotonic, per section).
+ * `at` is a server-stamped display string and never used for ordering or merging.
+ */
+object ProfileSyncTypes {
+    val PROFILE_SECTIONS: List<String> = listOf(
+        "home",
+        "anime",
+        "nav",
+        "catalogs",
+        "pinned",
+        "collrows",
+        "services",
+        "manga",
+        "detail",
+        "lists",
+        "page.movies",
+        "page.shows",
+        "page.kids",
+        "page.discover",
+        "settings",
+        "theme",
+        "playerlayout",
+    )
+
+    val ACCOUNT_SECTIONS: List<String> = listOf("profiles", "watchedby")
+
+    const val ACCOUNT_SCOPE = "account"
+}
+
+data class SyncDoc(
+    val key: String,
+    val rev: Long,
+    val at: String,
+    val value: JsonElement?,
+)
+
+data class SyncStateResponse(
+    val rev: Long,
+    val serverTime: String,
+    val docs: List<SyncDoc>,
+)
+
+sealed interface PushWrite {
+    val key: String
+    val baseRev: Long
+
+    data class SetValue(
+        override val key: String,
+        override val baseRev: Long,
+        val value: JsonElement,
+    ) : PushWrite
+
+    data class Clear(
+        override val key: String,
+        override val baseRev: Long,
+    ) : PushWrite
+}
+
+sealed interface PushResult {
+    val key: String?
+
+    data class Accepted(
+        override val key: String?,
+        val rev: Long,
+    ) : PushResult
+
+    data class Rejected(
+        override val key: String?,
+        val current: SyncDoc,
+    ) : PushResult
+}
+
+data class PushResponse(
+    val serverTime: String,
+    val results: List<PushResult>,
+)
+
+/**
+ * Mirrors PC `SectionAdapter` (`src/lib/profile-sync/types.ts`).
+ *
+ * A section without `merge` is replaced whole on pull. `merge` exists for `watchedby` alone.
+ * Returning `false` from `write` withholds the rev so the next pull retries.
+ */
+data class SectionAdapter(
+    val read: (profileId: String) -> JsonElement?,
+    val write: (profileId: String, value: JsonElement?) -> Boolean,
+    val merge: ((local: JsonElement?, incoming: JsonElement?) -> JsonElement?)? = null,
+)
+
+enum class SyncPhase {
+    Off,
+    SignedOut,
+    NoRefresh,
+    FirstPull,
+    FirstPullFailed,
+    Idle,
+    Pulling,
+    Pushing,
+}
+
+enum class SyncErrorKind {
+    Network,
+    Auth,
+    RateLimited,
+    Server,
+}
+
+data class SyncStatus(
+    val phase: SyncPhase = SyncPhase.Off,
+    val armed: Boolean = false,
+    val rosterWired: Boolean = false,
+    val everPulled: Boolean = false,
+    val queued: Int = 0,
+    val queuedSince: Long? = null,
+    val lastPullAt: Long = 0L,
+    val lastPushAt: Long = 0L,
+    val lastError: SyncErrorKind? = null,
+)
+
+@Serializable
+data class WireKid(
+    val age: Int = 7,
+    val curfewMinutes: Int? = null,
+)
+
+/**
+ * Mirrors PC `WireProfile` (`src/lib/profile-sync/types.ts`).
+ * Carries no `passwordHash` and no `kid.parentPinHash` by construction.
+ */
+@Serializable
+data class WireProfile(
+    val syncId: String,
+    val name: String,
+    val avatar: String? = null,
+    val color: String = "",
+    val isPrimary: Boolean = false,
+    val kid: WireKid? = null,
+    val hideContent: JsonElement? = null,
+    val lockedTabs: JsonElement? = null,
+    val settingsLinked: Boolean = true,
+    val createdAt: Long = 0L,
+    val updatedAt: Long = 0L,
+    val deletedAt: Long? = null,
+)
+
+@Serializable
+data class RosterValue(
+    val profiles: List<WireProfile> = emptyList(),
+)
+
+data class LocalKid(
+    val age: Int = 7,
+    val curfewMinutes: Int? = null,
+    val parentPinHash: String? = null,
+)
+
+data class LocalProfileLike(
+    val id: String,
+    val name: String,
+    val avatar: String? = null,
+    val color: String = "",
+    val isPrimary: Boolean = false,
+    val kid: LocalKid? = null,
+    val hideContent: JsonElement? = null,
+    val lockedTabs: JsonElement? = null,
+    val settingsLinked: Boolean = true,
+    val createdAt: Long = 0L,
+    val bootstrap: Boolean = false,
+    /** Local only, never serialized onto the wire. */
+    val passwordHash: String? = null,
+)
+
+data class RosterApply(
+    val replaceWith: List<LocalProfileLike>,
+    val dropLocalIds: List<String>,
+    val syncIdByLocalId: Map<String, String>,
+)
+
+interface RosterStore {
+    fun read(): List<LocalProfileLike>
+    fun apply(plan: RosterApply)
+}
+
+sealed interface RosterPlan {
+    data object None : RosterPlan
+    data class Seed(val push: List<LocalProfileLike>) : RosterPlan
+    data class Adopt(val apply: RosterApply, val push: List<LocalProfileLike>) : RosterPlan
+}
+
+/** Mirrors PC `src/lib/profile-sync/limits.ts`. */
+object ProfileSyncLimits {
+    private const val KB = 1024
+    private const val DEFAULT_LIMIT = 96 * KB
+
+    private val SECTION_LIMIT: Map<String, Int> = mapOf(
+        "settings" to 32 * KB,
+        "theme" to 8 * KB,
+        "playerlayout" to 16 * KB,
+    )
+
+    const val MAX_WRITES_PER_PUSH = 16
+    const val MAX_PUSH_BYTES = 192 * KB
+
+    fun sectionLimit(section: String): Int = SECTION_LIMIT[section] ?: DEFAULT_LIMIT
+
+    fun byteLength(serialized: String): Int = serialized.toByteArray(Charsets.UTF_8).size
+
+    fun isKnownSection(section: String): Boolean =
+        section in ProfileSyncTypes.PROFILE_SECTIONS || section in ProfileSyncTypes.ACCOUNT_SECTIONS
+}
+
+/** Mirrors PC `src/lib/profile-sync/keys.ts`, backed by SharedPreferences. */
+class ProfileSyncStorage(private val prefs: SharedPreferences) {
+    companion object {
+        const val REVS_KEY = "harbor.sync.revs"
+        const val ACCOUNT_KEY = "harbor.sync.account"
+        const val QUEUE_KEY = "harbor.sync.queue"
+        const val IDMAP_KEY = "harbor.sync.idmap"
+        const val SENT_KEY = "harbor.sync.sent"
+        const val LAST_PULL_KEY = "harbor.sync.lastPullAt"
+        const val PARKED_PREFIX = "harbor.sync.parked."
+        const val TOMBSTONE_KEY = "harbor.sync.tombstones"
+        const val KNOWN_ROSTER_KEY = "harbor.sync.roster.known"
+        const val WATCHED_BY_KEY = "harbor.watchedby.v1"
+        const val SYNC_KEY_PREFIX = "harbor.sync."
+    }
+
+    fun getString(key: String): String? = runCatching { prefs.getString(key, null) }.getOrNull()
+
+    fun putString(key: String, value: String) {
+        runCatching { prefs.edit().putString(key, value).apply() }
+    }
+
+    fun removeKey(key: String) {
+        runCatching { prefs.edit().remove(key).apply() }
+    }
+
+    fun <T> readJson(key: String, serializer: KSerializer<T>, fallback: T): T {
+        val raw = getString(key) ?: return fallback
+        if (raw.isEmpty()) return fallback
+        return runCatching { Net.json.decodeFromString(serializer, raw) }.getOrDefault(fallback)
+    }
+
+    fun <T> writeJson(key: String, serializer: KSerializer<T>, value: T) {
+        runCatching { putString(key, Net.json.encodeToString(serializer, value)) }
+    }
+
+    fun keysWithPrefix(prefix: String): List<String> =
+        runCatching { prefs.all.keys.filter { it.startsWith(prefix) } }.getOrDefault(emptyList())
+
+    fun syncKeys(): List<String> = keysWithPrefix(SYNC_KEY_PREFIX)
+}

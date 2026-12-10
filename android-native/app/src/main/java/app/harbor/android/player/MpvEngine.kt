@@ -274,6 +274,9 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
         mpv.observeProperty("demuxer-cache-time", MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
         mpv.observeProperty("container-fps", MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
         mpv.observeProperty("estimated-vf-fps", MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
+        mpv.observeProperty("display-fps", MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
+        mpv.observeProperty("frame-drop-count", MPVLib.MpvFormat.MPV_FORMAT_INT64)
+        mpv.observeProperty("decoder-frame-drop-count", MPVLib.MpvFormat.MPV_FORMAT_INT64)
         mpv.observeProperty("pause", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
         mpv.observeProperty("paused-for-cache", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
         mpv.observeProperty("eof-reached", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
@@ -337,6 +340,8 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
         when (property) {
             "width" -> width = value
             "height" -> height = value
+            "frame-drop-count" -> outputDrops = value
+            "decoder-frame-drop-count" -> decoderDrops = value
         }
         if (property == "width" || property == "height") main.post { listener?.onVideoSizeChanged() }
     }
@@ -346,6 +351,7 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
             "time-pos" -> position = value
             "duration" -> duration = value
             "demuxer-cache-time" -> cacheTime = value
+            "display-fps" -> displayFps = value
             "container-fps" -> main.post { containerFps = value.toFloat(); updateFps() }
             // Files that don't state a rate (some MKVs, live streams): measured from the frames instead.
             "estimated-vf-fps" -> standardRate(value).let { if (it != measuredFps) main.post { measuredFps = it; updateFps() } }
@@ -356,6 +362,8 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
     private var videoFps = 0f
 
     /** Frames per second the video should show at this speed: the drop watch's expected count (24 until known). */
+    val sourceFramesPerSecond: Double? get() = videoFps.takeIf { it in 1f..240f }?.toDouble()
+
     val framesPerSecond: Double get() = (videoFps.takeIf { it in 1f..240f } ?: 24f).toDouble() * playSpeed.coerceIn(0.25f, 4f)
     private var containerFps = 0f
     @Volatile private var measuredFps = 0f
@@ -521,6 +529,18 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
                 loaded = true
                 // The start position applied; later files start from wherever load() says.
                 mpv.setPropertyString("start", "none")
+                val initialSubs = pendingInitialSubs
+                pendingInitialSubs = emptyList()
+                if (initialSubs.isNotEmpty()) {
+                    subtitleWork.execute {
+                        for (sub in initialSubs) {
+                            val title = sub.label?.takeIf { it.isNotBlank() } ?: sub.language
+                            val lang = sub.language.ifBlank { "und" }
+                            runCatching { mpv.command(arrayOf("sub-add", NetRelay.forMpv(sub.url), "auto", title, lang)) }
+                        }
+                        main.post { listener?.onTracksChanged() }
+                    }
+                }
                 main.post {
                     listener?.onBufferingChanged(false)
                     listener?.onTracksChanged()
@@ -549,7 +569,16 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
 
     // ---- Playback ----
 
-    override fun load(url: String, headers: Map<String, String>, startMs: Long, filename: String?) {
+    @Volatile private var pendingInitialSubs: List<ExternalSubtitleTrack> = emptyList()
+
+    override fun load(
+        url: String,
+        headers: Map<String, String>,
+        startMs: Long,
+        filename: String?,
+        externalSubtitles: List<ExternalSubtitleTrack>,
+    ) {
+        pendingInitialSubs = externalSubtitles
         cover.visibility = View.VISIBLE
         seenLines.clear()
         awaitingStart = true
@@ -557,6 +586,11 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
         eof = false
         position = 0.0
         duration = 0.0
+        width = 0
+        height = 0
+        containerFps = 0f
+        measuredFps = 0f
+        videoFps = 0f
         cacheTime = 0.0
         // Header names are case-insensitive: a plugin's "user-agent" is the user agent, not a second header.
         val ua = headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value
@@ -731,6 +765,8 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
                 title = title,
                 codec = codec,
                 channels = (track["demux-channel-count"] as? JsonPrimitive)?.intOrNull,
+                default = b("default"),
+                externalFilename = s("external-filename"),
             )
         }
         return out
@@ -742,6 +778,63 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
     override fun selectAudio(key: String) = later {
         if (settings.audioPassthrough) applyAudioOutput(output.selection(settings))
         mpv.setPropertyString("aid", key.substringAfter(':'))
+    }
+
+    override val supportsExternalAudio = true
+
+    /**
+     * Mirrors `external_audio_attach` and `audio_add_args` in PC's `src-tauri/src/external_audio.rs`:
+     * uses mpv's `cached` flag so adding the same file again selects it instead of duplicating it.
+     */
+    override fun addExternalAudio(path: String, title: String, language: String?): Boolean {
+        val cleanTitle = title.filterNot { it.isISOControl() }.trim().take(120).ifEmpty { "Audio" }
+        val cleanLang = language?.trim()
+            ?.takeIf { it.length in 2..3 && it.all { c -> c in 'a'..'z' || c in 'A'..'Z' } }
+            ?.lowercase(Locale.ROOT)
+            .orEmpty()
+        return runCatching {
+            calls.submit<Boolean> {
+                if (settings.audioPassthrough) applyAudioOutput(output.selection(settings))
+                mpv.command(arrayOf("audio-add", path, "cached", cleanTitle, cleanLang))
+                resyncAudioAfterSwitch()
+                true
+            }.get()
+        }.onFailure { Log.w(TAG, "addExternalAudio failed", it) }.getOrDefault(false)
+    }
+
+    /**
+     * Mirrors `external_audio_remove` and `replacement_track` in PC's `src-tauri/src/external_audio.rs`:
+     * switches to the film's own track before `audio-remove` when removing the playing track so mpv
+     * does not leave the film silent.
+     */
+    override fun removeExternalAudio(key: String): Result<Unit> = runCatching {
+        calls.submit<Result<Unit>> {
+            val current = tracks("audio")
+            val target = current.firstOrNull { it.key == key && it.external }
+                ?: return@submit Result.failure(IllegalArgumentException("Only added audio can be removed"))
+            val id = key.substringAfter(':')
+            val wasPlaying = target.selected
+            if (wasPlaying) {
+                val others = current.filter { it.key != key }
+                val replacement = others.firstOrNull { !it.external && it.default }
+                    ?: others.firstOrNull { !it.external }
+                    ?: others.firstOrNull()
+                if (replacement != null) {
+                    if (settings.audioPassthrough) applyAudioOutput(output.selection(settings))
+                    mpv.setPropertyString("aid", replacement.key.substringAfter(':'))
+                }
+            }
+            mpv.command(arrayOf("audio-remove", id))
+            if (wasPlaying) resyncAudioAfterSwitch()
+            Result.success(Unit)
+        }.get()
+    }.getOrElse { Result.failure(it) }
+
+    /** Mirrors `resync_audio_after_switch` in PC's `src-tauri/src/mpv.rs`. */
+    private fun resyncAudioAfterSwitch() {
+        val pos = runCatching { mpv.getPropertyDouble("time-pos") }.getOrNull() ?: return
+        if (!pos.isFinite() || pos <= 0.0) return
+        runCatching { mpv.command(arrayOf("seek", "%.3f".format(Locale.US, pos), "absolute+exact")) }
     }
 
     /**
@@ -870,11 +963,52 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
 
     private var appliedShaders: List<String> = emptyList()
 
-    override val droppedFrames: Long
-        get() = runCatching { mpv.getPropertyString("frame-drop-count")?.toLongOrNull() }.getOrNull() ?: 0
+    @Volatile private var outputDrops = 0L
+    @Volatile private var decoderDrops = 0L
+    @Volatile private var displayFps = 0.0
+
+    override val droppedFrames: Long get() = outputDrops
+
+    val displayFramesPerSecond: Double?
+        get() = displayFps.takeIf { it.isFinite() && it > 0 }
+
+    val decoderDroppedFrames: Long
+        get() = decoderDrops
+
+    private var smartSaved: Map<String, String> = emptyMap()
+
+    /** Mirrors PC smart-picture-props.ts; snapshot actual values, preserve explicit mpv.conf keys.
+     * Phone scalers stay cheap: expensive full-screen passes would undo the shader guard.
+     */
+    fun setSmartPicture(paths: List<String>, anime: Boolean) = later {
+        restoreSmartPicture()
+        applyShaders(paths)
+        if (paths.isNotEmpty()) {
+            val userKeys = settings.mpvExtraOptions.lines().map { it.substringBefore('#').substringBefore('=').trim().removePrefix("--") }.toSet()
+            val props = buildMap {
+                if (anime) putAll(mapOf("deband" to "yes", "deband-iterations" to "1", "deband-threshold" to "40",
+                    "deband-range" to "20", "deband-grain" to "6"))
+                // Direct MediaCodec textures have no LUMA/CHROMA planes. This also handles
+                // enabling Smart picture in a player created before its switch was on.
+                if (settings.mpvHwdec != "off") put("hwdec", "mediacodec-copy,mediacodec")
+            }.filterKeys { it !in userKeys }
+            smartSaved = props.keys.mapNotNull { key -> mpv.getPropertyString(key)?.let { key to it } }.toMap()
+            props.filterKeys { it in smartSaved }.forEach { (key, value) -> mpv.setPropertyString(key, value) }
+        }
+    }
+
+    private fun restoreSmartPicture() {
+        smartSaved.forEach { (key, value) -> runCatching { mpv.setPropertyString(key, value) } }
+        smartSaved = emptyMap()
+    }
 
     override fun setShaders(paths: List<String>) = later {
-        if (paths == appliedShaders) return@later
+        restoreSmartPicture()
+        applyShaders(paths)
+    }
+
+    private fun applyShaders(paths: List<String>) {
+        if (paths == appliedShaders) return
         appliedShaders = paths.toList()
         shaderRendering(paths.isNotEmpty())
         if (paths.isEmpty()) mpv.command(arrayOf("change-list", "glsl-shaders", "clr", ""))
@@ -899,7 +1033,8 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
     private fun shaderRendering(on: Boolean) {
         if (on && savedRender == null) {
             savedRender = shaderCheapRender.keys.associateWith { runCatching { mpv.getPropertyString(it) }.getOrNull().orEmpty() }
-            shaderCheapRender.forEach { (k, v) -> runCatching { mpv.setPropertyString(k, v) } }
+            val userKeys = settings.mpvExtraOptions.lines().map { it.substringBefore('#').substringBefore('=').trim().removePrefix("--") }.toSet()
+            shaderCheapRender.filterKeys { it !in userKeys }.forEach { (k, v) -> runCatching { mpv.setPropertyString(k, v) } }
         } else if (!on) {
             savedRender?.forEach { (k, v) -> if (v.isNotEmpty()) runCatching { mpv.setPropertyString(k, v) } }
             savedRender = null
@@ -918,6 +1053,7 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
         Thread({
             runCatching { calls.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS) }
             runCatching { subtitleWork.awaitTermination(15, java.util.concurrent.TimeUnit.SECONDS) }
+            runCatching { restoreSmartPicture(); applyShaders(emptyList()); shaderRendering(false) }
             runCatching { mpv.destroy() }
             onReleased()
         }, "mpv-release").apply { isDaemon = true }.start()

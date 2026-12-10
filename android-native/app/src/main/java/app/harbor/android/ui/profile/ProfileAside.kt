@@ -35,7 +35,7 @@ import kotlinx.serialization.json.*
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
-internal fun ProfileAside(p: HarborProfile.Summary, actor: ProfileAccount, liveVersion: Int, onOpen: (String) -> Unit, onSocials: () -> Unit, onOpenMeta: ((Meta) -> Unit)? = null, myHandle: String? = null, snapshot: JsonObject? = null, onOpenGroup: ((String) -> Unit)? = null) {
+internal fun ProfileAside(p: HarborProfile.Summary, actor: ProfileAccount, liveVersion: Int, onOpen: (String) -> Unit, onSocials: () -> Unit, onOpenMeta: ((Meta) -> Unit)? = null, myHandle: String? = null, snapshot: JsonObject? = null, onOpenGroup: ((String) -> Unit)? = null, repository: Repository, onDiscoverPeople: (() -> Unit)? = null) {
     var friends by remember(p.handle) { mutableStateOf<List<HarborProfile.Friend>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
     var shown by remember(p.handle) { mutableIntStateOf(6) }
@@ -59,13 +59,15 @@ internal fun ProfileAside(p: HarborProfile.Summary, actor: ProfileAccount, liveV
     val online = friends.count { profileFriendPresence(it) != "offline" }
     extras?.let { ProfileAsideMedia(it) }
     p.watching?.let { watching -> WatchingCard(watching, extras?.get("watching") as? JsonObject, onOpenMeta) }
-    extras?.let { raw ->
+    if (app.harbor.android.perf.Perf.isTv) extras?.let { raw ->
         (raw["simkl"] as? JsonObject)?.let { ProfilePublishedService("Simkl", it, p.isOwner) }
         (raw["letterboxd"] as? JsonObject)?.let { ProfilePublishedService("Letterboxd", it, p.isOwner) }
-    }
+    } else ProfileServiceCards(repository, actor, p.isOwner, extras)
     ProfileCard("Friends", action = {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (p.isOwner) ProfileIconAction("Add", Icons.Rounded.PersonAdd, compact = true) { add = true }
+            if (p.isOwner) ProfileIconAction("Add", Icons.Rounded.PersonAdd, compact = true) {
+                if (onDiscoverPeople != null) onDiscoverPeople() else add = true
+            }
             if (visible) Text("$online", color = ProfileGreen, fontSize = 12.sp)
             Text(if (visible) "/ ${p.counts.friends}" else "${p.counts.friends}", color = HarborColors.InkSubtle, fontSize = 12.sp)
         }

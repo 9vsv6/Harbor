@@ -65,7 +65,8 @@ import java.util.Locale
 /** A separate window keeps account settings' scrolling and navigation beneath the profile. */
 @Composable
 fun ProfileOverlay(repository: Repository, handle: String, onChat: ((String, String) -> Unit)? = null,
-    onOpenMeta: ((Meta) -> Unit)? = null, onOpenGroup: ((String) -> Unit)? = null, onClose: () -> Unit) {
+    onOpenMeta: ((Meta) -> Unit)? = null, onOpenGroup: ((String) -> Unit)? = null,
+    onOpenSharedList: ((String, String) -> Unit)? = null, onClose: () -> Unit) {
     val session by repository.accounts.harbor.collectAsState()
     val active by repository.activeProfile.collectAsState()
     var handles by rememberSaveable(handle, session?.user?.id, active?.id) { mutableStateOf(listOf(handle)) }
@@ -74,7 +75,7 @@ fun ProfileOverlay(repository: Repository, handle: String, onChat: ((String, Str
     Dialog(onDismissRequest = { dismiss[0]?.invoke() ?: back() }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         app.harbor.android.ui.FillDialogWindow(underSystemBars = true)
         key(session?.user?.id, active?.id, handles) {
-            ProfileScreen(repository, handles.last(), onBack = { back() }, onBackRequest = { dismiss[0] = it }, onChat = onChat, onOpenMeta = onOpenMeta, onOpenGroup = onOpenGroup, onOpenProfile = { next ->
+            ProfileScreen(repository, handles.last(), onBack = { back() }, onBackRequest = { dismiss[0] = it }, onChat = onChat, onOpenMeta = onOpenMeta, onOpenGroup = onOpenGroup, onOpenSharedList = onOpenSharedList, onOpenProfile = { next ->
                 if (!next.equals(handles.last(), ignoreCase = true)) handles = handles + next
             })
         }
@@ -83,7 +84,8 @@ fun ProfileOverlay(repository: Repository, handle: String, onChat: ((String, Str
 
 @Composable
 fun ProfileScreen(repository: Repository, handle: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit,
-    onBackRequest: ((() -> Unit) -> Unit)? = null, onChat: ((String, String) -> Unit)? = null, onOpenMeta: ((Meta) -> Unit)? = null, onOpenGroup: ((String) -> Unit)? = null) {
+    onBackRequest: ((() -> Unit) -> Unit)? = null, onChat: ((String, String) -> Unit)? = null, onOpenMeta: ((Meta) -> Unit)? = null, onOpenGroup: ((String) -> Unit)? = null,
+    onOpenSharedList: ((String, String) -> Unit)? = null) {
     val session by repository.accounts.harbor.collectAsState()
     val actor = remember(repository, session?.user?.id, repository.loadedProfileId) { ProfileAccount(repository) }
     val scope = rememberCoroutineScope()
@@ -94,10 +96,13 @@ fun ProfileScreen(repository: Repository, handle: String, onBack: () -> Unit, on
     var failure by remember(handle) { mutableStateOf<String?>(null) }
     var notFound by remember(handle) { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
+    var arranging by rememberSaveable(handle) { mutableStateOf(false) }
+    var layoutBusy by remember { mutableStateOf(false) }
     var editor by rememberSaveable(handle) { mutableStateOf<String?>(null) }
     var allRatings by rememberSaveable(handle) { mutableStateOf(false) }
     var quoteSeed by remember(handle) { mutableStateOf<Pair<ProfileQuote, Int>?>(null) }
     var activityOpen by rememberSaveable(handle) { mutableStateOf(false) }
+    var discoverOpen by rememberSaveable(handle) { mutableStateOf(false) }
     var importing by rememberSaveable(handle) { mutableStateOf(false) }
     var statusEditing by remember { mutableStateOf(false) }
     var friendBusy by remember { mutableStateOf(false) }
@@ -111,18 +116,18 @@ fun ProfileScreen(repository: Repository, handle: String, onBack: () -> Unit, on
             .onFailure { notFound = (it as? HarborSocial.ApiError)?.status == 404; failure = it.message ?: "Could not load this profile" }
         loading = false
     }
-    LaunchedEffect(handle, actor) {
+    LaunchedEffect(handle, actor, arranging) {
         lifecycle.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
                 delay(25_000)
-                profileResult { readProfileSnapshot(actor, handle) }.onSuccess { summary = it.first; rawProfile = it.second; liveVersion++ }
+                if (!arranging) profileResult { readProfileSnapshot(actor, handle) }.onSuccess { summary = it.first; rawProfile = it.second; liveVersion++ }
             }
         }
     }
-    BackHandler { onBack() }
+    BackHandler { if (arranging) arranging = false else onBack() }
     val p = summary
     if (editor != null && p != null && p.isOwner) {
-        EditProfileScreen(repository, p, initialSection = editor!!, onBack = { editor = null; reload++ }, onSaved = { editor = null; reload++ }, onBackRequest = onBackRequest)
+        EditProfileScreen(repository, p, initialSection = editor!!, onBack = { editor = null; reload++ }, onSaved = { editor = null; reload++ }, onArrange = if (app.harbor.android.perf.Perf.isTv) null else ({ editor = null; arranging = true; reload++ }), onBackRequest = onBackRequest)
         return
     }
     if (allRatings) {
@@ -138,10 +143,10 @@ fun ProfileScreen(repository: Repository, handle: String, onBack: () -> Unit, on
         ProfileActivityScreen(actor, handle, onBack = { activityOpen = false }, onOpenMeta = onOpenMeta)
         return
     }
-    SideEffect { onBackRequest?.invoke(onBack) }
+    SideEffect { onBackRequest?.invoke { if (arranging) arranging = false else onBack() } }
     val scroll = rememberScrollState()
     Column(Modifier.fillMaxSize().background(HarborColors.Canvas).systemBarsPadding().displayCutoutPadding()) {
-        ProfileBar("Profile", onBack)
+        ProfileBar("Profile", onBack = { if (arranging) arranging = false else onBack() })
         when {
             loading -> ProfileSkeleton()
             failure != null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -189,10 +194,10 @@ fun ProfileScreen(repository: Repository, handle: String, onBack: () -> Unit, on
                         val main: @Composable ColumnScope.() -> Unit = {
                             ProfileMainCards(p, actor, liveVersion, repository, rawProfile, onEdit = { editor = it }, onRatings = { allRatings = true },
                                 onImport = { importing = true }, onPatch = { summary = it },
-                                onActivity = { activityOpen = true }, myHandle = session?.user?.handle, onOpenProfile = onOpenProfile, quoteSeed = quoteSeed, onOpenMeta = onOpenMeta)
+                                onActivity = { activityOpen = true }, arranging = arranging && p.isOwner, onLayoutBusy = { layoutBusy = it }, arrangeScroll = scroll, myHandle = session?.user?.handle, onOpenProfile = onOpenProfile, quoteSeed = quoteSeed, onOpenMeta = onOpenMeta)
                         }
                         val aside: @Composable ColumnScope.() -> Unit = {
-                            ProfileAside(p, actor, liveVersion, onOpenProfile, onSocials = { editor = "Socials" }, onOpenMeta = onOpenMeta, myHandle = session?.user?.handle, snapshot = rawProfile, onOpenGroup = onOpenGroup)
+                            ProfileAside(p, actor, liveVersion, onOpenProfile, onSocials = { editor = "Socials" }, onOpenMeta = onOpenMeta, myHandle = session?.user?.handle, snapshot = rawProfile, onOpenGroup = onOpenGroup, repository = repository, onDiscoverPeople = { discoverOpen = true })
                         }
                         // PC profile/profile.tsx: max-w-6xl, 24px gutters (40px on desktop), 340px aside.
                         if (tablet) Row(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 1152.dp).fillMaxWidth().padding(horizontal = 40.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
@@ -202,9 +207,15 @@ fun ProfileScreen(repository: Repository, handle: String, onBack: () -> Unit, on
                     }
                 }
                 }
+                if (arranging && p.isOwner) Row(Modifier.align(Alignment.BottomCenter).padding(24.dp)
+                    .clip(RoundedCornerShape(50)).background(HarborColors.Elevated).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Move or hide your cards", color = HarborColors.InkMuted, fontSize = 13.sp)
+                    ProfileAction(if (layoutBusy) "Saving" else "Save", !layoutBusy) { arranging = false; editor = "Look" }
+                }
                 // Mirrors scroll-to-top.tsx: 640px threshold and 200ms visibility transition.
                 val threshold = with(density) { 640.dp.roundToPx() }
-                val showTop by remember(threshold) { derivedStateOf { scroll.value > threshold } }
+                val showTop by remember(threshold, arranging) { derivedStateOf { !arranging && scroll.value > threshold } }
                 androidx.compose.animation.AnimatedVisibility(showTop, modifier = Modifier.align(Alignment.BottomEnd).padding(24.dp),
                     enter = fadeIn(tween(200)) + slideInVertically(tween(200)) { it / 4 },
                     exit = fadeOut(tween(200)) + slideOutVertically(tween(200)) { it / 4 }) {
@@ -217,6 +228,11 @@ fun ProfileScreen(repository: Repository, handle: String, onBack: () -> Unit, on
         }
     }
     if (importing && p?.isOwner == true) RatingsImportDialog(repository, session?.user?.id) { importing = false; reload++ }
+    if (discoverOpen) app.harbor.android.ui.discovery.UserDiscoveryOverlay(
+        repository = repository,
+        onOpenProfile = { next -> discoverOpen = false; onOpenProfile(next) },
+        onClose = { discoverOpen = false },
+    )
     if (statusEditing && p?.isOwner == true) ProfileStatusEditor(p.slogan, actor, onClose = { statusEditing = false }, onSaved = {
         summary = it; statusEditing = false
     })

@@ -92,6 +92,8 @@ import androidx.compose.material.icons.outlined.Support
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Contrast
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -190,7 +192,7 @@ private enum class Section(
     Picture("Picture adjustments", "Brightness, contrast, colour and HDR (mpv).", R.drawable.set_image, "picture brightness contrast saturation gamma hdr tone mapping", setOf("Picture")),
     Network("Playback buffering", "Buffering for slow connections (mpv).", R.drawable.set_wifi, "buffer network slow connection cache", setOf("Network")),
     MpvConf("mpv.conf", "Your own mpv options.", R.drawable.set_file_code, "mpv options advanced conf", setOf("mpv.conf")),
-    Shaders("Anime Shaders", "Anime4K upscaling.", R.drawable.set_sparkles, "anime4k shaders upscale", setOf("Anime Shaders")),
+    Shaders("Shaders", "Smart picture and Anime4K upscaling.", R.drawable.set_sparkles, "smart picture faithful stylized strength anime4k shaders upscale", setOf("Anime Shaders")),
     MoreShaders("More shaders", "FSRCNNX, FSR, NIS, RAVU and other picture shaders (mpv).", R.drawable.set_layers, "shaders fsrcnnx fsr nis sgsr ravu nnedi3 ssimsuperres krigbilateral sharpen cas upscale"),
     Motion("Motion smoothing", "Frame interpolation for smoother camera movement (mpv).", R.drawable.set_waves, "motion smoothing interpolation smooth frames refresh svp"),
     AppLanguage("App language", "Metadata language, region and translation.", R.drawable.set_app_language, "display language metadata region translate titles overviews description descriptions synopsis episode image languages logos", setOf("App language")),
@@ -200,7 +202,8 @@ private enum class Section(
     SubtitleSources("Subtitle sources", "SubDL, Subsource, Wyzie, OpenSubtitles and your addons.", R.drawable.set_download, "subdl subsource wyzie opensubtitles api key addons sources", setOf("Subtitle sources")),
     SubtitleTiming("Subtitle timing", "Automatic sync, speech model and manual timing.", R.drawable.set_timer, "sync timing delay offset indicator auto sync whisper speech model", setOf("Subtitle timing")),
     SubtitleLook("Subtitle style", "Background, outline, colours, font, position and size.", R.drawable.set_subtitle_style, "subtitle style size colour color bold position ass font outline background opacity pip", setOf("Subtitle style")),
-    Services("Streaming services", "Your addons and debrid service.", R.drawable.set_tv, "addons debrid real-debrid torbox services", setOf("Services")),
+    Services("Streaming services", "Your addons, debrid service, and home servers.", R.drawable.set_tv, "addons debrid real-debrid torbox services plex jellyfin emby home servers media server", setOf("Services", "Home servers")),
+    TorrentEngine("Torrent engine", "Built-in P2P streaming, cache limit, retention and upload cap.", R.drawable.set_hard_drive, "torrent p2p engine dht cache limit retention seeding upload magnet local"),
     SourcePreferences("Source preferences", "The safety filter, P2P and how long to wait for addons.", R.drawable.set_source_preferences, "safety cam filter torrents p2p timeout wait imdb anime streams stream id kitsu mal anime mapping", setOf("Filters")),
     Sorting("Stream sorting", "The order sources come in.", R.drawable.set_arrow_down_up, "order sort ranking addon order", setOf("Sorting")),
     Picker("Source picker", "The picker's layout, source mode and what each source shows.", R.drawable.set_mouse_pointer_click, "picker layout condensed stremio source mode direct p2p descriptions release name file names refresh back", setOf("Picker")),
@@ -211,6 +214,7 @@ private enum class Section(
     Metadata("Metadata providers", "Where titles, artwork and scores come from.", R.drawable.set_database, "tmdb omdb tvdb thetvdb mdblist fanart rpdb custom posters ratings keys metadata providers"),
     AiSearchPage("Search", "AI search: describe what you want to watch.", R.drawable.set_discovery_search, "ai search openrouter groq model jina natural language", setOf("Search")),
     LibraryContent("Library", "Content filters and downloads.", R.drawable.set_saved_library, "library content filters hide anime downloads delete", setOf("Library")),
+    Manga("Manga", "Manga tab, reader upscaling, private reading and browse cache.", R.drawable.nav_manga, "manga reader tachiyomi mihon mangayomi plugins cbz upscale cache private"),
     Theme("Theme & appearance", "Accent colour, poster size and corners.", R.drawable.set_theme_swatches, "accent colour color theme poster size corner radius card title size font size text under posters spooktober banner seasonal", null),
     StreamBadges("Stream badges", "The format chips on stream rows, and which badges show.", R.drawable.set_badge_check, "badges format chips 4k hdr dolby vision codec audio atmos hide badge art"),
     BadgeRules("Badge rules", "Your own badges, matched against each stream.", R.drawable.set_badge_rules, "custom rules badge pattern regex release group remaps"),
@@ -242,7 +246,8 @@ private enum class Group(val label: String, val section: String, @androidx.annot
     Languages("Languages", "Language", R.drawable.set_languages, listOf(Section.AppLanguage, Section.AudioLanguage, Section.WhatYouSee, Section.SubtitleLanguages, Section.SubtitleSources, Section.SubtitleTiming, Section.SubtitleLook)),
     Sources(
         "Sources & library", "Content", R.drawable.set_library,
-        listOf(Section.Services, Section.SourcePreferences, Section.Sorting, Section.Picker, Section.StreamFilters, Section.HomeRows, Section.PosterCards, Section.DetailPages, Section.Metadata, Section.AiSearchPage, Section.LibraryContent),
+        listOf(Section.Services, Section.TorrentEngine, Section.SourcePreferences, Section.Sorting, Section.Picker, Section.StreamFilters, Section.HomeRows, Section.PosterCards, Section.DetailPages, Section.Metadata, Section.AiSearchPage, Section.LibraryContent, Section.Manga)
+            .filterNot { app.harbor.android.perf.Perf.isTv && it == Section.Manga },
     ),
     Plugins("Plugins", "Plugins", R.drawable.set_puzzle, listOf(Section.InstalledPlugins, Section.PluginRepos)),
     Appearance("Appearance", "Look & feel", R.drawable.set_palette, listOf(Section.Theme, Section.StreamBadges, Section.BadgeRules, Section.BadgePacks)),
@@ -591,7 +596,7 @@ private fun SearchResults(query: String, onOpen: (Section) -> Unit) {
 /** Pages ported whole from Harbor: they open with their own headings, as Harbor's do. */
 private val SELF_TITLED = setOf(
     Section.YourProfile, Section.HarborAccount, Section.Provider, Section.Nuvio,
-    Section.Services, Section.SourcePreferences, Section.Sorting, Section.Picker, Section.StreamFilters,
+    Section.Services, Section.TorrentEngine, Section.SourcePreferences, Section.Sorting, Section.Picker, Section.StreamFilters,
     Section.HomeRows, Section.PosterCards, Section.DetailPages, Section.LibraryContent, Section.AiSearchPage, Section.Theme, Section.StreamBadges, Section.BadgeRules, Section.BadgePacks,
     Section.Essentials, Section.AdSkip, Section.MoreShaders, Section.Motion, Section.Support, Section.Licences,
     Section.Play, Section.Engine, Section.Aspect, Section.Audio, Section.OnScreen, Section.XRay, Section.Intros, Section.UpNext, Section.Trailers,
@@ -681,6 +686,7 @@ private fun SectionBody(
             Section.AppLanguage, Section.AudioLanguage, Section.WhatYouSee -> LanguageSection(repository, settings, set)
             Section.SubtitleLanguages, Section.SubtitleSources, Section.SubtitleTiming, Section.SubtitleLook -> SubtitlesSection(repository, settings, set)
             Section.Services, Section.SourcePreferences, Section.Sorting, Section.Picker -> StreamingSection(repository, settings, set, onOpenAddons)
+            Section.TorrentEngine -> TorrentEnginePage(settings, set)
             Section.StreamFilters -> StreamFiltersSection(settings, set)
             Section.HomeRows, Section.DetailPages, Section.PosterCards, Section.AiSearchPage, Section.LibraryContent -> LibrarySection(repository, settings, set)
             Section.Theme -> AppearanceSection(settings, set)
@@ -697,6 +703,7 @@ private fun SectionBody(
             Section.PluginRepos -> PluginRepositoriesPage()
             Section.Metadata -> ProvidersSection(repository)
             Section.Storage -> StorageSection(repository, set)
+            Section.Manga -> MangaSettingsPage(settings, set)
             Section.Backup -> BackupSection(repository)
             Section.About -> {
                 AboutSection()
@@ -1186,17 +1193,124 @@ private fun PlayerSection(repository: Repository, settings: AppSettings, set: ((
     }
     // ---- Anime Shaders ----
     Part("Anime Shaders") {
-        if (settings.engine == "media3") Muted("Anime4K needs the mpv engine.")
-        if (settings.engine == "auto") Muted("Automatic uses mpv for titles with Anime4K or picture shaders applied.")
-        HarborHeading("Anime4K upscaling", "Sharper lines and cleaner upscaling for anime. You can also switch it from the player's Anime4K button.")
-        CheckList(listOf(Triple("", "Off", null)) + Anime4K.Mode.entries.map { Triple(it.name, it.label, null) }, prefs.anime4kMode) { mode ->
-            repository.updatePlayerPrefs { it.copy(anime4kMode = mode) }
+        // Mirrors PC shaders-panel.tsx: open Smart only while its saved switch is on.
+        var shaderTab by remember { mutableStateOf(if (settings.smartPicture) "smart" else "anime") }
+        ShaderTabs(shaderTab) { shaderTab = it }
+        when (shaderTab) {
+            "smart" -> SmartPictureSettings(settings, set)
+            "more" -> MoreShadersPage(settings, set)
+            else -> {
+                if (settings.smartPicture) Muted("Smart picture is on and picks the shaders. The choices here rest until you switch it off.")
+                if (settings.engine == "media3") Muted("Anime4K needs the mpv engine.")
+                if (settings.engine == "auto") Muted("Automatic uses mpv for titles with Anime4K or picture shaders applied.")
+                HarborHeading("Anime4K upscaling", "Sharper lines and cleaner upscaling for anime. You can also switch it from the player's Anime4K button.")
+                CheckList(listOf(Triple("", "Off", null)) + Anime4K.Mode.entries.map { Triple(it.name, it.label, null) }, prefs.anime4kMode) { mode ->
+                    repository.updatePlayerPrefs { it.copy(anime4kMode = mode) }
+                }
+                RowText("Quality", "HQ uses the heavier networks; Fast suits most phones.")
+                PillChoice(listOf(false to "Fast", true to "HQ"), prefs.anime4kHq) { hq -> repository.updatePlayerPrefs { it.copy(anime4kHq = hq) } }
+                ToggleRow("Run Anime4K on everything, not just anime", null, !settings.anime4kAnimeOnly) { v -> set { it.copy(anime4kAnimeOnly = !v) } }
+                ToggleRow("Show Anime4K indicator", "A badge while it's on.", settings.anime4kIndicator) { v -> set { it.copy(anime4kIndicator = v) } }
+            }
         }
-        RowText("Quality", "HQ uses the heavier networks; Fast suits most phones.")
-        PillChoice(listOf(false to "Fast", true to "HQ"), prefs.anime4kHq) { hq -> repository.updatePlayerPrefs { it.copy(anime4kHq = hq) } }
-        ToggleRow("Run Anime4K on everything, not just anime", null, !settings.anime4kAnimeOnly) { v -> set { it.copy(anime4kAnimeOnly = !v) } }
-        ToggleRow("Show Anime4K indicator", "A badge while it's on.", settings.anime4kIndicator) { v -> set { it.copy(anime4kIndicator = v) } }
     }
+}
+
+/** PC tab-registry.ts and player-panel/choice.tsx, using the native settings row kit. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ShaderTabs(selected: String, onPick: (String) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        listOf(Triple("smart", "Smart picture", Icons.Rounded.Contrast),
+            Triple("anime", "Anime Shaders", Icons.Outlined.AutoAwesome),
+            Triple("more", "More shaders", Icons.Rounded.Layers)).forEach { (id, label, icon) ->
+            val on = id == selected
+            val ink = if (on) HarborColors.Canvas else HarborColors.InkMuted
+            Row(Modifier.clip(RoundedCornerShape(8.dp)).background(if (on) HarborColors.Ink else Color.Transparent)
+                .clickable { onPick(id) }.padding(horizontal = 16.dp, vertical = 13.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(icon, null, tint = ink, modifier = Modifier.size(18.dp))
+                Text(label, color = ink, fontSize = 16.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SmartPictureChoices(options: List<Triple<String, String, String>>, selected: String, recommended: String, onPick: (String) -> Unit) {
+    options.forEach { (id, title, description) ->
+        RowRule()
+        Row(Modifier.fillMaxWidth().clickable { onPick(id) }.padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(title, color = HarborColors.Ink, fontSize = 16.5.sp, fontWeight = FontWeight.Medium, lineHeight = 24.sp)
+                    if (id == recommended) Text("Recommended", color = HarborColors.Accent, fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold, letterSpacing = 0.72.sp,
+                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(HarborColors.Accent.copy(alpha = 0.12f)).padding(horizontal = 8.dp, vertical = 3.dp))
+                }
+                Text(description, color = HarborColors.InkMuted, fontSize = 15.sp, lineHeight = 21.sp)
+            }
+            val alpha by androidx.compose.animation.core.animateFloatAsState(if (id == selected) 1f else 0f,
+                androidx.compose.animation.core.tween(150), label = "Smart picture selection")
+            Icon(Icons.Rounded.Check, null, tint = HarborColors.Accent.copy(alpha = alpha), modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+/** Mirrors PC shaders-panel/smart-picture-section.tsx. */
+@Composable
+private fun SmartPictureSettings(settings: AppSettings, set: ((AppSettings) -> AppSettings) -> Unit) {
+    val context = LocalContext.current
+    val uri = LocalUriHandler.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var stepped by remember { mutableStateOf(app.harbor.android.player.SmartPicture.hasSteps(context)) }
+    HarborHeading("Smart picture", "Harbor picks the shaders for each video by itself: one set for anime, one for films and series, matched to the video's resolution.")
+    ToggleRow("Enable Smart picture", "Downloads the shader files it needs once. Your own Anime4K and shader choices rest while this is on.", settings.smartPicture) { on ->
+        if (!busy) {
+            error = null
+            if (!on) set { it.copy(pictureGroup = it.pictureGroup.copy(smartPicture = false)) }
+            else {
+                busy = true
+                scope.launch {
+                    try {
+                        app.harbor.android.player.SmartPicture.ensurePacks(context)
+                        set { it.copy(pictureGroup = it.pictureGroup.copy(smartPicture = true)) }
+                    } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (e: Exception) { error = e.message ?: "Download failed. Check your connection and try again." }
+                    finally { busy = false }
+                }
+            }
+        }
+    }
+    if (busy) Muted("Downloading the shader files...")
+    error?.let { Text(it, color = HarborColors.Accent, fontSize = 14.sp) }
+    if (settings.engine == "media3") Muted("Picture shaders need the mpv engine.")
+    if (settings.smartPicture && (settings.mpvQuality == "performance" || app.harbor.android.perf.Perf.playerLowEnd))
+        Muted("Resting: the mpv profile is set to Smooth on weak PCs.")
+    if (settings.smartPicture) {
+        SettingsLabel("Anime look")
+        SmartPictureChoices(listOf(
+            Triple("faithful", "Faithful", "Keeps the drawing as it is: a neural upscaler, a gentle restore and thinner lines."),
+            Triple("stylized", "Stylized", "Hands anime to Anime4K, with the preset chosen under Anime Shaders. Sharper and more processed."),
+        ), settings.smartPictureLook, "faithful") { v -> set { it.copy(pictureGroup = it.pictureGroup.copy(smartPictureLook = v)) } }
+        SettingsLabel("Strength")
+        SmartPictureChoices(listOf(
+            Triple("light", "Light", "No neural upscaler. For laptops and older graphics cards."),
+            Triple("balanced", "Balanced", "A lighter neural upscaler. Runs on most graphics cards."),
+            Triple("max", "Maximum", "The full chain. Needs a strong graphics card."),
+        ), settings.smartPictureStrength, "balanced") { v -> set { it.copy(pictureGroup = it.pictureGroup.copy(smartPictureStrength = v)) } }
+        RowText("Automatic step-down", if (stepped) "Playback stuttered before, so Smart picture now runs lighter for that kind of video on this computer."
+            else "If a video stutters, Smart picture runs lighter for that kind of video and remembers it.")
+        HGhostButton(onClick = { app.harbor.android.player.SmartPicture.resetSteps(context); stepped = false }, enabled = stepped) { Text("Reset") }
+        SettingsLabel("Finishing")
+        ToggleRow("Sharpen", "Adaptive sharpening, tuned for each resolution.", settings.smartPictureSharpen) { v -> set { it.copy(pictureGroup = it.pictureGroup.copy(smartPictureSharpen = v)) } }
+        ToggleRow("Thinner anime lines", "Makes line art finer after upscaling. Anime only, with the faithful look.", settings.smartPictureLineThinner) { v -> set { it.copy(pictureGroup = it.pictureGroup.copy(smartPictureLineThinner = v)) } }
+    }
+    Muted("The choices follow mpv-anime-build by Chinna95P, and its tuned shader files are used.")
+    HGhostButton(onClick = { uri.openUri("https://github.com/Chinna95P/mpv-anime-build") }) { Text("Chinna95P/mpv-anime-build") }
 }
 
 private fun speedLabel(speed: Float) = speed.toString().removeSuffix(".0") + "×"
@@ -1549,6 +1663,10 @@ private fun StreamingSection(repository: Repository, settings: AppSettings, set:
         HarborHeading("Addons", "${addons.size} installed: ${addons.joinToString(", ") { it.manifest.name }}")
         HButton(onClick = onOpenAddons) { Text("Manage addons") }
     }
+    // ---- Home servers ----
+    Part("Home servers") {
+        HomeServersSettingsSection(repository)
+    }
     // ---- Filters ----
     Part("Filters") {
         HarborHeading("Stream safety filter", "Hides fake and low-quality sources before you see them.")
@@ -1560,7 +1678,11 @@ private fun StreamingSection(repository: Repository, settings: AppSettings, set:
             ),
             settings.safetyFilter,
         ) { v -> set { it.copy(safetyFilter = v) } }
-        ToggleRow("Disable P2P entirely", "Hide torrent sources, even with debrid.", settings.torrentsDisabled) { v -> set { it.copy(torrentsDisabled = v) } }
+        ToggleRow("Disable P2P entirely", "Hide torrent sources, even with debrid.", settings.torrentsDisabled) { v ->
+            val next = settings.copy(torrentsDisabled = v)
+            set { it.copy(torrentsDisabled = v) }
+            repository.appScope.launch { app.harbor.android.data.TorrentEngine.syncSettings(next) }
+        }
         HarborHeading("Prefer IMDb IDs for anime", null)
         ToggleRow(
             "Prefer IMDb IDs for anime",
@@ -2345,5 +2467,155 @@ private fun LeadingToggle(leading: @Composable () -> Unit, title: String, body: 
                 uncheckedTrackColor = HarborColors.Raised, uncheckedThumbColor = HarborColors.InkSubtle, uncheckedBorderColor = Color.Transparent,
             ),
         )
+    }
+}
+
+/** Mirrors PC src/views/settings/shaders-panel/manga-upscale-card.tsx and storage-panel.tsx manga controls. */
+@Composable
+private fun MangaSettingsPage(settings: AppSettings, set: ((AppSettings) -> AppSettings) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val readerPrefs by app.harbor.android.data.manga.MangaState.prefs.collectAsState()
+    val upscaleStatus by app.harbor.android.data.manga.upscale.MangaUpscaleEngine.status.collectAsState()
+    val modelDownloads by app.harbor.android.data.manga.upscale.MangaUpscaleEngine.downloads.collectAsState()
+    val preferredHeight = remember(upscaleStatus) {
+        app.harbor.android.data.manga.upscale.MangaUpscaleEngine.preferredBestHeight()
+    }
+
+    HarborHeading("Manga", "Manga tab, reading privacy, ONNX page upscaling and cache. Phones and tablets only.")
+    ToggleRow("Show Manga tab", "Show the Manga section in phone and tablet navigation.", settings.mangaEnabled) { v ->
+        set { it.copy(mangaGroup = it.mangaGroup.copy(mangaEnabled = v)) }
+    }
+    ToggleRow("Show eBooks tab", "Show the eBooks section in phone and tablet navigation.", settings.ebooksEnabled) { v ->
+        set { it.copy(mangaGroup = it.mangaGroup.copy(ebooksEnabled = v)) }
+    }
+    ToggleRow("Private reading", "Pause reading history, chapter read marks, and AniList/MyAnimeList chapter sync.", readerPrefs.privateReading) { v ->
+        app.harbor.android.data.manga.MangaState.setPrivateReading(v)
+    }
+
+    HarborHeading(
+        "Manga page upscaling",
+        "Runs locally via ONNX Runtime (${upscaleStatus.providerLabel}); models are downloaded on demand and never bundled in the APK.",
+    )
+    // Fast 2x model row
+    val fastDl = modelDownloads["fast"]
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp)).padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Fast 2x (Waifu2x UpConv7)", color = HarborColors.Ink, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                when {
+                    fastDl != null -> "Downloading… ${(fastDl * 100).toInt()}%"
+                    upscaleStatus.fastInstalled -> "Installed · 2.1 MB · MIT"
+                    else -> "Not installed · 2.1 MB · MIT"
+                },
+                color = HarborColors.InkMuted,
+                fontSize = 12.5.sp,
+            )
+        }
+        if (upscaleStatus.fastInstalled) {
+            HGhostButton(onClick = { app.harbor.android.data.manga.upscale.MangaUpscaleEngine.removeFastModel() }) { Text("Remove") }
+        } else if (fastDl == null) {
+            HButton(onClick = {
+                scope.launch {
+                    app.harbor.android.data.manga.upscale.MangaUpscaleEngine.downloadFastModel().onFailure {
+                        Toast.makeText(context, it.message ?: "Download failed", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }) { Text("Download") }
+        }
+    }
+
+    ToggleRow("Upscale manga pages", "Enhance lower-resolution manga pages while reading.", settings.mangaUpscaleEnabled) { v ->
+        set { it.copy(mangaGroup = it.mangaGroup.copy(mangaUpscaleEnabled = v)) }
+    }
+    if (settings.mangaUpscaleEnabled) {
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Quality:", color = HarborColors.InkMuted, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            listOf("fast" to "Fast 2x", "best" to "MangaJaNai 2x").forEach { (id, label) ->
+                val active = settings.mangaUpscaleQuality == id
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(if (active) HarborColors.Accent else HarborColors.Elevated)
+                        .clickable { set { it.copy(mangaGroup = it.mangaGroup.copy(mangaUpscaleQuality = id)) } }
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                ) {
+                    Text(label, color = if (active) Color(0xFF1A1206) else HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+    ToggleRow("Pre-upscale downloaded chapters", "Automatically queue newly downloaded chapters for background upscaling.", settings.mangaPreUpscaleDownloads) { v ->
+        set { it.copy(mangaGroup = it.mangaGroup.copy(mangaPreUpscaleDownloads = v)) }
+    }
+    ToggleRow("Keep upscaled copy only", "After verifying an enhanced individual page, remove the original file to save storage.", settings.mangaKeepUpscaledOnly) { v ->
+        set { it.copy(mangaGroup = it.mangaGroup.copy(mangaKeepUpscaledOnly = v)) }
+    }
+    ToggleRow("Auto-download MangaJaNai models", "When a page needs a height model you have not downloaded (64 MB), fetch it automatically.", settings.mangaUpscaleAutoDownload) { v ->
+        set { it.copy(mangaGroup = it.mangaGroup.copy(mangaUpscaleAutoDownload = v)) }
+    }
+
+    // MangaJaNai height models (mirrors PC manga-upscale-card.tsx)
+    HarborHeading(
+        "MangaJaNai 2x models (CC BY-NC 4.0)",
+        "One 64 MB model per page height for crisp monochrome lines & screentone. Suggested for your recent pages: ${preferredHeight}p.",
+    )
+    app.harbor.android.data.manga.upscale.MangaUpscaleModels.BEST_HEIGHTS.forEach { h ->
+        val installed = h in upscaleStatus.bestHeights
+        val dl = modelDownloads["best:$h"]
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(10.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "${h}p" + (if (h == preferredHeight) " · Suggested" else ""),
+                    color = if (h == preferredHeight) HarborColors.Accent else HarborColors.Ink,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    when {
+                        dl != null -> "Downloading… ${(dl * 100).toInt()}%"
+                        installed -> "Installed · 64 MB"
+                        else -> "Not installed · 64 MB"
+                    },
+                    color = HarborColors.InkMuted,
+                    fontSize = 12.sp,
+                )
+            }
+            if (installed) {
+                HGhostButton(onClick = { app.harbor.android.data.manga.upscale.MangaUpscaleEngine.removeBestModel(h) }) { Text("Remove") }
+            } else if (dl == null) {
+                HGhostButton(onClick = {
+                    scope.launch {
+                        app.harbor.android.data.manga.upscale.MangaUpscaleEngine.downloadBestModel(h).onFailure {
+                            Toast.makeText(context, it.message ?: "Download failed", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }) { Text("Download") }
+            }
+        }
+    }
+
+    HarborHeading("Storage", null)
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        HGhostButton(onClick = {
+            app.harbor.android.data.manga.MangaApi.clearCache()
+            Toast.makeText(context, "Cleared manga browse cache", Toast.LENGTH_SHORT).show()
+        }) { Text("Clear browse cache") }
+        HGhostButton(onClick = {
+            app.harbor.android.data.manga.upscale.MangaUpscaleEngine.clearPageCache()
+            Toast.makeText(context, "Cleared upscaled page cache", Toast.LENGTH_SHORT).show()
+        }) { Text("Clear upscaled cache (${String.format("%.1f", upscaleStatus.pageCacheBytes / (1024.0 * 1024.0))} MB)") }
     }
 }

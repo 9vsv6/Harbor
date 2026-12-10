@@ -17,14 +17,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material3.Icon
+import app.harbor.android.i18n.I18n
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -43,6 +48,9 @@ import androidx.compose.ui.unit.sp
 import app.harbor.android.data.AnimeCharacter
 import app.harbor.android.data.AnimeExtra
 import app.harbor.android.data.AnimeRelated
+import app.harbor.android.data.CharacterFavorites
+import app.harbor.android.data.MAIN_PROFILE
+import app.harbor.android.data.Repository
 import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -91,9 +99,64 @@ private fun compact(n: Int): String = when {
     else -> "${n / 1000}K"
 }
 
+/** Mirrors PC `src/views/detail/character-card.tsx`: portrait, favorite heart button, name, role and favourites. */
+@Composable
+fun AnimeCharacterCard(
+    character: AnimeCharacter,
+    repository: Repository? = null,
+    modifier: Modifier = Modifier,
+    onOpen: ((AnimeCharacter) -> Unit)? = null,
+) {
+    val context = LocalContext.current
+    val activeProfile by (repository?.activeProfile?.collectAsState() ?: remember { androidx.compose.runtime.mutableStateOf(null) })
+    val profileId = activeProfile?.id ?: MAIN_PROFILE
+    val favorites by remember(context, profileId) { CharacterFavorites.observe(context, profileId) }.collectAsState()
+    val favKey = character.id.toString()
+    val isFav = favKey in favorites
+    Column(
+        modifier.then(if (onOpen != null) Modifier.clickable { onOpen(character) } else Modifier),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp))
+                .background(Brush.linearGradient(listOf(Color(0xFF2B2140), Color(0xFF3A2A12)))),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (character.image != null) {
+                AsyncImage(character.image, character.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().fillMaxHeight())
+            } else {
+                Text(character.name.take(1), color = HarborColors.InkMuted, fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Box(
+                Modifier.align(Alignment.TopEnd).padding(8.dp).size(28.dp).clip(CircleShape)
+                    .background(HarborColors.Canvas.copy(alpha = 0.7f))
+                    .clickable(onClickLabel = I18n.tr(if (isFav) "Unfavorite" else "Favorite")) {
+                        CharacterFavorites.toggle(context, profileId, favKey, character.name, character.image)
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    I18n.tr(if (isFav) "Unfavorite" else "Favorite"),
+                    tint = if (isFav) Color(0xFFFB7185) else HarborColors.InkMuted,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+        }
+        Text(character.name, color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+        character.role?.let { Text(it, color = HarborColors.InkSubtle, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        character.favourites?.takeIf { it > 0 }?.let {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Icon(Icons.Rounded.Favorite, null, tint = Color(0xFFFB7185), modifier = Modifier.size(11.dp))
+                Text(compact(it), color = HarborColors.InkSubtle, fontSize = 11.sp)
+            }
+        }
+    }
+}
+
 /** Harbor's Characters row (character-card.tsx): portrait, name, role and favourites. */
 @Composable
-fun AnimeCharactersRail(characters: List<AnimeCharacter>, side: Dp, wide: Boolean) {
+fun AnimeCharactersRail(characters: List<AnimeCharacter>, side: Dp, wide: Boolean, repository: Repository? = null) {
     val width = if (wide) 140.dp else 112.dp
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(Modifier.padding(horizontal = side), verticalAlignment = Alignment.CenterVertically) {
@@ -102,24 +165,7 @@ fun AnimeCharactersRail(characters: List<AnimeCharacter>, side: Dp, wide: Boolea
         }
         LazyRow(contentPadding = PaddingValues(horizontal = side), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             items(characters, key = { it.id }) { c ->
-                Column(Modifier.width(width), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Box(
-                        Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(14.dp))
-                            .background(Brush.linearGradient(listOf(Color(0xFF2B2140), Color(0xFF3A2A12)))),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (c.image != null) AsyncImage(c.image, c.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().fillMaxHeight())
-                        else Text(c.name.take(1), color = HarborColors.InkMuted, fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                    Text(c.name, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
-                    c.role?.let { Text(it, color = HarborColors.InkSubtle, fontSize = 12.5.sp, maxLines = 1) }
-                    c.favourites?.let {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Icon(Icons.Rounded.Favorite, null, tint = Color(0xFFFB7185), modifier = Modifier.size(11.dp))
-                            Text(compact(it), color = HarborColors.InkSubtle, fontSize = 11.5.sp)
-                        }
-                    }
-                }
+                AnimeCharacterCard(c, repository, Modifier.width(width))
             }
         }
     }

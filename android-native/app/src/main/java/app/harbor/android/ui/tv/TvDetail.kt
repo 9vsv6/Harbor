@@ -176,7 +176,9 @@ fun TvCrewRow(cells: List<Pair<String, String>>) {
     val credits = remember(cells) {
         cells.flatMap { (label, names) ->
             val people = names.split(", ").filter { it.isNotBlank() }
-            people.map { label to it }
+            // One cell per person, so each one's job is singular ("Directors" read twice before).
+            val one = if (people.size > 1 && label.endsWith("s") && !label.contains(' ')) label.dropLast(1) else label
+            people.map { one to it }
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(u(6f))) {

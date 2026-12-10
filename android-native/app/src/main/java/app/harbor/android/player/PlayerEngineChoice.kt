@@ -10,7 +10,7 @@ internal object PlayerEngineChoice {
         if (lowEnd && !chosenHere) return false
         val anime4k = Anime4K.Mode.entries.any { it.name == mode } && (!settings.anime4kAnimeOnly || anime)
         val more = MoreShaders.CATALOG.any { it.id in settings.moreShaders && (it.content != "anime" || anime) }
-        return anime4k || more
+        return settings.smartPicture && settings.mpvQuality != "performance" || anime4k || more
     }
 
     /** Automatic sends anime (styled subtitles, Anime4K) to mpv up front, films and shows to Media3. */

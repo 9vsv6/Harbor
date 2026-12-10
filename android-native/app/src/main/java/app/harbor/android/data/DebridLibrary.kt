@@ -14,7 +14,7 @@ import java.util.Locale
 @Serializable
 data class LibrarySource(val service: DebridService, val itemId: String, val fileId: String, val kind: String = "torrents", val unverified: Boolean = false)
 
-internal data class LibraryFile(val id: String, val name: String, val size: Long = 0)
+internal data class LibraryFile(val id: String, val name: String, val size: Long = 0, val stableId: Boolean = true)
 internal data class LibraryEntry(val id: String, val name: String, val files: List<LibraryFile> = emptyList(), val hash: String? = null, val kind: String = "torrents")
 
 internal object DebridLibrary {
@@ -35,7 +35,6 @@ internal object DebridLibrary {
     private val absoluteCode = Regex("""(?i)\s-\s(\d{1,4})(?:v\d)?\b""")
     private val yearCode = Regex("""(?<!\d)(?:19|20)\d{2}(?!\d)""")
     private val quality = Regex("""(?i)(?<![a-z0-9])(?:2160p|1080[pi]|720p|480p|576p|1440p|4k|uhd|web[ ._-]?(?:dl|rip)|blu[ ._-]?ray|b[dr]rip|hdtv|remux|hdr10?\+?|dovi|dv|hevc|x26[45]|h[ .]?26[45]|av1|aac|dts|ddp?|ac3|10bit|complete|batch)(?![a-z0-9])""")
-    private val extra = Regex("""(?i)(?:^|[^a-z0-9])(?:ncop|nced|creditless|opening|ending|preview|trailer|extra|special|sample|menu|bonus|interview|making|scan|booklet|ost)(?:[^a-z0-9]|$)""")
     private val video = Regex("""(?i)\.(mkv|mp4|avi|mov|m4v|webm|ts|flv|wmv|m2ts|mpg|mpeg|ogv|3gp)(?:[?#]|$)""")
     /** [titleYear]: a year before any season or episode code, so part of the name ("The.Show.2019.S01E01"). */
     private data class Parsed(val title: String, val year: Int?, val season: Int?, val episode: Int?, val titleYear: Int? = null)
@@ -86,9 +85,23 @@ internal object DebridLibrary {
         return true
     }
 
-    /** Filename, then container name, then PC's natural-order fallback for unnumbered packs. */
+    /** Physical episode evidence first; container metadata may confirm only an unnumbered single file. */
     fun match(entry: LibraryEntry, query: Query): Match? {
         val vids = entry.files.withIndex().filter { video.containsMatchIn(it.value.name) }
+        if (query.type != "movie" && query.season != null && query.episode != null) {
+            val expected = EpisodeSpan(query.season, query.episode)
+            val titleQuery = query.copy(episode = null)
+            val parent = parse(entry.name)
+            val confirmed = vids.firstOrNull {
+                val parsed = parse(it.value.name)
+                EpisodeSpans.match(it.value.name, expected) == IdentityMatch.Match && compatible(parsed, titleQuery) &&
+                    (sameTitle(query, parsed.title) || (sameTitle(query, parent.title) && compatible(parent, titleQuery)))
+            }
+            if (confirmed != null) return Match(confirmed.index)
+            // Mirrors PC episode-file.ts: no position guessing within an episode pack.
+            if (vids.any { EpisodeSpans.match(it.value.name, expected) != IdentityMatch.Unknown }) return null
+            if (vids.size != 1) return null
+        }
         vids.firstOrNull { check(it.value.name, query) }?.let { return Match(it.index) }
         val parent = parse(entry.name)
         if (sameTitle(query, parent.title) && compatible(parent, query) && query.type != "movie") {
@@ -106,14 +119,7 @@ internal object DebridLibrary {
                 }?.let { return Match(it.index, !check(it.value.name, query)) }
             }
         }
-        val episodes = vids.filter { !extra.containsMatchIn(it.value.name) }
-        if (query.type == "movie" || query.episode == null || !titleMatches(entry, query) || episodes.size < 2) return null
-        val pack = parse(entry.name)
-        if (query.season != null && pack.season != null && query.season != pack.season) return null
-        // Explicit episode numbers outrank a guessed position; never relabel a different episode.
-        if (episodes.any { parse(it.value.name).episode != null }) return null
-        val chosen = episodes.sortedWith { a, b -> naturalCompare(a.value.name, b.value.name) }.getOrNull(query.episode - 1) ?: return null
-        return Match(chosen.index, unverified = true)
+        return null
     }
 
     internal fun naturalCompare(a: String, b: String): Int {

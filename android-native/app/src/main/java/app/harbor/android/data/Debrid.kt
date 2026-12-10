@@ -62,7 +62,7 @@ object Debrid {
     }
 
     private suspend fun fetchLibrary(account: DebridAccount): List<LibraryEntry> = when (account.service) {
-        DebridService.TorBox -> TorboxCloud.list(account.apiKey).map { item ->
+        DebridService.TorBox -> TorboxCloud.list(account.apiKey, refresh = true).map { item ->
             LibraryEntry(item.id.toString(), item.name, item.files.map { LibraryFile(it.id.toString(), it.name, it.size) }, item.hash, item.kind.path)
         }
         DebridService.RealDebrid -> {
@@ -104,7 +104,7 @@ object Debrid {
     }.mapNotNull { item -> item.string("id")?.let { id ->
         LibraryEntry(id, item.string("name").orEmpty(), item["files"].arrayOrNull.orEmpty().mapIndexed { index, f ->
             val file = f.jsonObject
-            LibraryFile(file.string("id") ?: index.toString(), file.string("name").orEmpty(), file["size"]?.jsonPrimitive?.longOrNull ?: 0)
+            LibraryFile(file.string("id") ?: index.toString(), file.string("name").orEmpty(), file["size"]?.jsonPrimitive?.longOrNull ?: 0, stableId = file.string("id") != null)
         }, item.string("hashString"))
     } }
 
@@ -133,7 +133,7 @@ object Debrid {
                 val file = child.objectOrNull ?: return@forEach
                 val name = path + file.string("n").orEmpty()
                 val link = file.string("l")
-                if (link != null) flat += LibraryFile(flat.size.toString(), name, file["s"]?.jsonPrimitive?.longOrNull ?: 0) to link
+                if (link != null) flat += LibraryFile(flat.size.toString(), name, file["s"]?.jsonPrimitive?.longOrNull ?: 0, stableId = false) to link
                 else walk(file["e"], "$name/")
             }
         }
@@ -142,17 +142,39 @@ object Debrid {
     }
 
     /** Resolve an existing cloud file without adding, selecting or deleting account downloads. */
-    suspend fun resolveLibrary(account: DebridAccount, stream: Stream): String {
+    suspend fun resolveLibrary(account: DebridAccount, stream: Stream, selection: StreamSelection = StreamSelection()): ResolvedFile {
         val ref = stream.library ?: error("Not a library source")
         require(account.service == ref.service) { "This source needs ${ref.service.label}." }
-        val name = stream.behaviorHints?.filename ?: stream.name
-        val url = when (account.service) {
+        val entry = fetchLibrary(account).firstOrNull { it.id == ref.itemId && it.kind == ref.kind }
+            ?: throw ResolveFailure("exact-file-unavailable", AttemptStage.Select)
+        val listing = fetchLibraryFiles(account, entry)
+        val wanted = selection.file ?: stream.fileIdentity ?: FileIdentity(stream.infoHash, ref.service,
+            ref.fileId.takeIf { listing.files.any { f -> f.id == ref.fileId && f.stableId } }, stream.behaviorHints?.filename)
+        val file = listing.files.filter { FileSelection.compare(wanted,
+            FileIdentity(listing.hash, ref.service, it.id.takeIf { _ -> it.stableId }, it.name, it.size), listing.files.map { f -> f.name }) == IdentityMatch.Match }.singleOrNull()
+            ?: throw ResolveFailure("exact-file-unavailable", AttemptStage.Select)
+        if (!FileSelection.video(file.name)) throw ResolveFailure("exact-file-unavailable", AttemptStage.Select)
+        if (selection.series) {
+            val selected = FileSelection.pick(listing.files.map { SelectionFile(it.id.takeIf { _ -> it.stableId }, it.name, it.size) },
+                listing.files.indexOf(file), file.name, selection, account.service, listing.hash)
+            if (selected.path != file.name) throw ResolveFailure("episode-unconfirmed", AttemptStage.Select)
+        }
+        val identity = FileIdentity(listing.hash, ref.service, file.id.takeIf { file.stableId }, file.name, file.size.takeIf { it > 0 })
+        val name = file.name
+        fun confirm(id: String?, path: String?, size: Long?, hash: String? = identity.infoHash) {
+            val actual = FileIdentity(hash, account.service, id, path, size)
+            if (FileSelection.compare(identity, actual, listing.files.map { it.name }) != IdentityMatch.Match) {
+                throw ResolveFailure("exact-file-unavailable", AttemptStage.Select)
+            }
+        }
+        val url = linkRequest { when (account.service) {
             DebridService.TorBox -> {
                 val kind = TorboxCloud.Kind.entries.firstOrNull { it.path == ref.kind } ?: error("Unknown TorBox library kind")
                 val item = TorboxCloud.list(account.apiKey).firstOrNull { it.kind == kind && it.id.toString() == ref.itemId }
-                    ?: error("This library file is no longer available")
-                val file = item.files.firstOrNull { it.id.toString() == ref.fileId && it.name == name }
-                    ?: error("This library file is no longer available")
+                    ?: throw ResolveFailure("exact-file-unavailable", AttemptStage.Select)
+                val file = item.files.singleOrNull { it.id.toString() == ref.fileId && it.name == name }
+                    ?: throw ResolveFailure("exact-file-unavailable", AttemptStage.Select)
+                confirm(file.id.toString(), file.name, file.size, item.hash)
                 TorboxCloud.link(account.apiKey, item, file)
             }
             DebridService.RealDebrid -> {
@@ -160,36 +182,41 @@ object Debrid {
                 if (info.string("status") != "downloaded") error("Library download is no longer ready")
                 val selected = info["files"].arrayOrNull.orEmpty().map { it.jsonObject }.filter { it["selected"]?.jsonPrimitive?.intOrNull == 1 }
                 val index = selected.indexOfFirst { it.string("id") == ref.fileId && it.string("path")?.trimStart('/') == name }
-                val link = info["links"].arrayOrNull?.getOrNull(index)?.jsonPrimitive?.contentOrNull ?: error("This library file is no longer available")
+                val actual = selected.getOrNull(index) ?: throw ResolveFailure("exact-file-unavailable", AttemptStage.Select)
+                confirm(actual.string("id"), actual.string("path"), actual["bytes"]?.jsonPrimitive?.longOrNull, info.string("hash"))
+                val link = info["links"].arrayOrNull?.getOrNull(index)?.jsonPrimitive?.contentOrNull ?: throw ResolveFailure("link-failure", AttemptStage.Link)
                 Net.json.parseToJsonElement(rdPost(account, "/unrestrict/link", mapOf("link" to link))).jsonObject.string("download")
             }
             DebridService.AllDebrid -> {
-                val file = adLibraryFiles(account, ref.itemId).firstOrNull { it.first.name == name }
-                    ?: error("This library file is no longer available")
+                val file = adLibraryFiles(account, ref.itemId).singleOrNull { it.first.name == name }
+                    ?: throw ResolveFailure("exact-file-unavailable", AttemptStage.Select)
+                confirm(null, file.first.name, file.first.size)
                 adGet(account, "/v4/link/unlock?link=${Uri.encode(file.second)}").string("link")
             }
             DebridService.Premiumize -> {
                 val file = pmGet(account, "/item/details?id=${Uri.encode(ref.fileId)}")
-                if (file.string("name") != name) error("This library file is no longer available")
+                confirm(file.string("id"), file.string("name"), file["size"]?.jsonPrimitive?.longOrNull)
                 file.string("link")
             }
             DebridService.DebridLink -> {
                 val item = dlLibrary(account).firstOrNull { it.string("id") == ref.itemId }
-                    ?: error("This library file is no longer available")
-                val file = item["files"].arrayOrNull.orEmpty().map { it.jsonObject }.firstOrNull { it.string("name") == name }
-                    ?: error("This library file is no longer available")
+                    ?: throw ResolveFailure("exact-file-unavailable", AttemptStage.Select)
+                val file = item["files"].arrayOrNull.orEmpty().map { it.jsonObject }.singleOrNull { it.string("name") == name }
+                    ?: throw ResolveFailure("exact-file-unavailable", AttemptStage.Select)
                 if ((file["downloadPercent"]?.jsonPrimitive?.doubleOrNull ?: item["downloadPercent"]?.jsonPrimitive?.doubleOrNull ?: 0.0) < 100 && item["status"]?.jsonPrimitive?.intOrNull != 6) error("Library download is no longer ready")
+                confirm(file.string("id"), file.string("name"), file["size"]?.jsonPrimitive?.longOrNull, item.string("hashString"))
                 file.string("downloadUrl")
             }
         }
-        return url?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
-            ?: error("${account.service.label} returned no playable library link")
+        }
+        val playable = url?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+            ?: throw ResolveFailure("link-failure", AttemptStage.Link)
+        return ResolvedFile(playable, identity)
     }
 
     class NotCached(service: DebridService) :
         Exception("Not cached on ${service.label}. Pick a source marked Cached.")
 
-    private val videoExtensions = setOf("mkv", "mp4", "avi", "m4v", "mov", "webm", "ts", "m2ts", "wmv", "flv")
 
     /** Checks the key and returns the account's name, for Settings. */
     suspend fun verify(account: DebridAccount): String = when (account.service) {
@@ -215,14 +242,14 @@ object Debrid {
         }
     }
 
-    suspend fun resolve(account: DebridAccount, stream: Stream): String {
+    suspend fun resolve(account: DebridAccount, stream: Stream, selection: StreamSelection = StreamSelection()): ResolvedFile {
         val hash = stream.infoHash ?: error("Not a torrent")
         return when (account.service) {
-            DebridService.RealDebrid -> realDebrid(account, hash.lowercase(), stream)
-            DebridService.TorBox -> torBox(account, hash.lowercase(), stream)
-            DebridService.AllDebrid -> allDebrid(account, hash.lowercase(), stream)
-            DebridService.Premiumize -> premiumize(account, hash.lowercase(), stream)
-            DebridService.DebridLink -> debridLink(account, hash.lowercase(), stream)
+            DebridService.RealDebrid -> realDebrid(account, hash.lowercase(), stream, selection)
+            DebridService.TorBox -> torBox(account, hash.lowercase(), stream, selection)
+            DebridService.AllDebrid -> allDebrid(account, hash.lowercase(), stream, selection)
+            DebridService.Premiumize -> premiumize(account, hash.lowercase(), stream, selection)
+            DebridService.DebridLink -> debridLink(account, hash.lowercase(), stream, selection)
         }
     }
 
@@ -232,17 +259,30 @@ object Debrid {
         return "magnet:?xt=urn:btih:$hash$trackers"
     }
 
-    private data class TorrentFile(val id: Int, val path: String, val bytes: Long)
+    private data class TorrentFile(val id: Int, val path: String, val bytes: Long, val providerId: String? = id.toString())
 
-    /** The file the addon meant: its index, else its filename, else the largest video. */
-    private fun pickFile(files: List<TorrentFile>, stream: Stream, byIndex: (Int) -> TorrentFile?): TorrentFile? {
-        val wanted = stream.behaviorHints?.filename
-        stream.fileIdx?.let { idx ->
-            byIndex(idx)?.let { if (wanted == null || it.path.endsWith(wanted, ignoreCase = true)) return it }
-        }
-        wanted?.let { name -> files.firstOrNull { it.path.endsWith(name, ignoreCase = true) }?.let { return it } }
-        return files.filter { it.path.substringAfterLast('.').lowercase() in videoExtensions }.maxByOrNull { it.bytes }
-            ?: files.maxByOrNull { it.bytes }
+    // Mirrors PC src/lib/streams/episode-file.ts; provider indices are not portable.
+    private fun pickFile(files: List<TorrentFile>, stream: Stream, account: DebridAccount, selection: StreamSelection, byIndex: (Int) -> TorrentFile?): TorrentFile {
+        val index = stream.fileIdx?.let(byIndex)?.let { files.indexOf(it) }
+        val chosen = FileSelection.pick(files.map { SelectionFile(it.providerId, it.path, it.bytes) }, index,
+            stream.behaviorHints?.filename, selection, account.service, stream.infoHash)
+        return files.first { it.providerId == chosen.id && it.path == chosen.path }
+    }
+
+    private fun selectedLink(url: String?, account: DebridAccount, hash: String, file: TorrentFile): ResolvedFile {
+        if (url == null || !(url.startsWith("https://") || url.startsWith("http://"))) throw ResolveFailure("link-failure", AttemptStage.Link)
+        return ResolvedFile(url, FileIdentity(hash, account.service, file.providerId, file.path, file.bytes.takeIf { it > 0 }))
+    }
+
+    private suspend fun <T> linkRequest(block: suspend () -> T): T = try {
+        block()
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: ResolveFailure) {
+        if (e.stage == AttemptStage.Provider) throw ResolveFailure("link-failure", AttemptStage.Link, e.code)
+        throw e
+    } catch (e: Exception) {
+        throw ResolveFailure("link-failure", AttemptStage.Link, providerFailure(e).code)
     }
 
     // ---- Real-Debrid: https://api.real-debrid.com/ ----
@@ -260,7 +300,7 @@ object Debrid {
         return Net.call(rdRequest(account, path).post(body).build())
     }
 
-    private suspend fun realDebrid(account: DebridAccount, hash: String, stream: Stream): String {
+    private suspend fun realDebrid(account: DebridAccount, hash: String, stream: Stream, selection: StreamSelection): ResolvedFile {
         val added = Net.json.parseToJsonElement(rdPost(account, "/torrents/addMagnet", mapOf("magnet" to magnet(hash, stream))))
             .jsonObject
         val id = added.string("id") ?: error("Real-Debrid didn't accept the torrent")
@@ -272,16 +312,16 @@ object Debrid {
                 delay(1_000)
                 info = rdGet(account, "/torrents/info/$id")
             }
+            verifyTorrentHash(hash, info.string("hash"))
             val files = info["files"].arrayOrNull.orEmpty().map { it.jsonObject }.map {
                 TorrentFile(
-                    id = it["id"]?.jsonPrimitive?.intOrNull ?: 0,
+                    id = it["id"]?.jsonPrimitive?.intOrNull ?: throw ResolveFailure("exact-file-unavailable", AttemptStage.Select),
                     path = it.string("path").orEmpty(),
                     bytes = it["bytes"]?.jsonPrimitive?.longOrNull ?: 0,
                 )
             }
             // Real-Debrid numbers files from 1 in torrent order, so Stremio's fileIdx is id - 1.
-            val file = pickFile(files, stream) { idx -> files.firstOrNull { it.id == idx + 1 } }
-                ?: error("Real-Debrid found no files in this torrent")
+            val file = pickFile(files, stream, account, selection) { idx -> files.firstOrNull { it.id == idx + 1 } }
             if (info.string("status") == "waiting_files_selection") {
                 rdPost(account, "/torrents/selectFiles/$id", mapOf("files" to file.id.toString()))
             }
@@ -292,16 +332,21 @@ object Debrid {
                 delay(1_000)
             }
             if (info.string("status") != "downloaded") throw NotCached(DebridService.RealDebrid)
-            val links = info["links"].arrayOrNull.orEmpty().mapNotNull { it.jsonPrimitive.contentOrNull }
-            val link = links.singleOrNull() ?: run {
-                // Several files selected earlier: links follow the selected files in order.
-                val selected = info["files"].arrayOrNull.orEmpty().map { it.jsonObject }
-                    .filter { it["selected"]?.jsonPrimitive?.intOrNull == 1 }
-                val position = selected.indexOfFirst { it["id"]?.jsonPrimitive?.intOrNull == file.id }
-                links.getOrNull(position) ?: links.firstOrNull()
-            } ?: error("Real-Debrid returned no link")
-            val unrestricted = Net.json.parseToJsonElement(rdPost(account, "/unrestrict/link", mapOf("link" to link))).jsonObject
-            return unrestricted.string("download") ?: error("Real-Debrid returned no download link")
+            verifyTorrentHash(hash, info.string("hash"))
+            val links = info["links"].arrayOrNull.orEmpty().map { it.jsonPrimitive.contentOrNull }
+            // Mirrors PC src/lib/debrid/realdebrid.ts: map the chosen selected entry, never the first link.
+            val selected = info["files"].arrayOrNull.orEmpty().map { it.jsonObject }
+                .filter { it["selected"]?.jsonPrimitive?.intOrNull == 1 }
+            val position = selected.indexOfFirst { it["id"]?.jsonPrimitive?.intOrNull == file.id }
+            val listed = selected.getOrNull(position)
+            if (listed == null || listed.string("path") != file.path || listed["bytes"]?.jsonPrimitive?.longOrNull?.let { it != file.bytes } == true) {
+                throw ResolveFailure("exact-file-unavailable", AttemptStage.Select)
+            }
+            return linkRequest {
+                val link = links.getOrNull(position) ?: throw ResolveFailure("link-failure", AttemptStage.Link)
+                val unrestricted = Net.json.parseToJsonElement(rdPost(account, "/unrestrict/link", mapOf("link" to link))).jsonObject
+                selectedLink(unrestricted.string("download"), account, hash, file)
+            }
         } catch (e: Exception) {
             // Anything that stops here (not cached, an error, leaving the page) leaves no torrent behind.
             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
@@ -318,16 +363,21 @@ object Debrid {
     private fun tbRequest(account: DebridAccount, path: String) =
         Request.Builder().url(TB + path).header("Authorization", "Bearer ${account.apiKey}")
 
-    private suspend fun tbGet(account: DebridAccount, path: String): JsonObject =
-        Net.json.parseToJsonElement(Net.call(tbRequest(account, path).build())).jsonObject
+    private fun tbResponse(body: String): JsonObject {
+        val result = Net.json.parseToJsonElement(body).jsonObject
+        if (result["success"]?.jsonPrimitive?.booleanOrNull == false) providerApiFailure(result.string("error") ?: result.string("detail"))
+        return result
+    }
 
-    private suspend fun torBox(account: DebridAccount, hash: String, stream: Stream): String {
+    private suspend fun tbGet(account: DebridAccount, path: String): JsonObject =
+        tbResponse(Net.call(tbRequest(account, path).build()))
+
+    private suspend fun torBox(account: DebridAccount, hash: String, stream: Stream, selection: StreamSelection): ResolvedFile {
         val cached = tbGet(account, "/torrents/checkcached?hash=$hash&format=list")["data"]
         if (cached !is JsonArray || cached.isEmpty()) throw NotCached(DebridService.TorBox)
 
         val form = MultipartBody.Builder().setType(MultipartBody.FORM).addFormDataPart("magnet", magnet(hash, stream)).build()
-        val created = Net.json.parseToJsonElement(Net.call(tbRequest(account, "/torrents/createtorrent").post(form).build()))
-            .jsonObject
+        val created = tbResponse(Net.call(tbRequest(account, "/torrents/createtorrent").post(form).build()))
         val torrentId = created["data"].objectOrNull?.get("torrent_id")?.jsonPrimitive?.contentOrNull
             ?: error(created.string("detail") ?: "TorBox didn't accept the torrent")
 
@@ -340,20 +390,23 @@ object Debrid {
             if (finished) break
             delay(1_000)
         }
+        verifyTorrentHash(hash, torrent?.string("hash"))
         val files = torrent?.get("files").arrayOrNull.orEmpty().map { it.jsonObject }.map {
             TorrentFile(
-                id = it["id"]?.jsonPrimitive?.intOrNull ?: 0,
+                id = it["id"]?.jsonPrimitive?.intOrNull ?: throw ResolveFailure("exact-file-unavailable", AttemptStage.Select),
                 path = it.string("name") ?: it.string("short_name").orEmpty(),
                 bytes = it["size"]?.jsonPrimitive?.longOrNull ?: 0,
             )
         }
         // TorBox's file ids aren't promised to follow torrent order, so the filename decides first.
-        val file = pickFile(files, stream) { idx -> files.getOrNull(idx) } ?: error("TorBox found no files in this torrent")
-        val link = tbGet(
-            account,
-            "/torrents/requestdl?token=${Uri.encode(account.apiKey)}&torrent_id=$torrentId&file_id=${file.id}",
-        )
-        return link["data"]?.jsonPrimitive?.contentOrNull ?: error(link.string("detail") ?: "TorBox returned no link")
+        val file = pickFile(files, stream, account, selection) { idx -> files.getOrNull(idx) }
+        return linkRequest {
+            val link = tbGet(
+                account,
+                "/torrents/requestdl?token=${Uri.encode(account.apiKey)}&torrent_id=$torrentId&file_id=${file.id}",
+            )
+            selectedLink(link["data"]?.jsonPrimitive?.contentOrNull, account, hash, file)
+        }
     }
 
     // ---- AllDebrid: https://docs.alldebrid.com/ ----
@@ -377,13 +430,15 @@ object Debrid {
 
     private suspend fun adCall(request: Request): JsonObject {
         val body = Net.json.parseToJsonElement(Net.call(request)).jsonObject
-        if (body.string("status") != "success") error(body["error"].objectOrNull?.string("message") ?: "AllDebrid refused the request")
+        if (body.string("status") != "success") providerApiFailure(body["error"].objectOrNull?.string("code"))
         return body["data"].objectOrNull ?: JsonObject(emptyMap())
     }
 
-    private suspend fun allDebrid(account: DebridAccount, hash: String, stream: Stream): String {
+    private suspend fun allDebrid(account: DebridAccount, hash: String, stream: Stream, selection: StreamSelection): ResolvedFile {
         val upload = adGet(account, "/v4/magnet/upload?magnets[]=${Uri.encode(magnet(hash, stream))}")
-        val magnetId = upload["magnets"].arrayOrNull?.firstOrNull().objectOrNull?.get("id")?.jsonPrimitive?.contentOrNull
+        val uploaded = upload["magnets"].arrayOrNull?.firstOrNull().objectOrNull
+        uploaded?.get("error").objectOrNull?.let { providerApiFailure(it.string("code")) }
+        val magnetId = uploaded?.get("id")?.jsonPrimitive?.contentOrNull
             ?: error("AllDebrid didn't accept the torrent")
         try {
             var ready = upload["magnets"].arrayOrNull?.firstOrNull().objectOrNull?.get("ready")?.jsonPrimitive?.booleanOrNull == true
@@ -403,15 +458,17 @@ object Debrid {
                     val o = child.jsonObject
                     val name = o.string("n").orEmpty()
                     val link = o.string("l")
-                    if (link != null) flat += TorrentFile(flat.size, "$path$name", o["s"]?.jsonPrimitive?.longOrNull ?: 0) to link
+                    if (link != null) flat += TorrentFile(flat.size, "$path$name", o["s"]?.jsonPrimitive?.longOrNull ?: 0, null) to link
                     else walk(o["e"], "$path$name/")
                 }
             }
             walk(tree, "")
             val files = flat.map { it.first }
-            val file = pickFile(files, stream) { idx -> files.getOrNull(idx) } ?: error("AllDebrid found no files in this torrent")
-            val unlocked = adGet(account, "/v4/link/unlock?link=${Uri.encode(flat[file.id].second)}")
-            return unlocked.string("link") ?: error("AllDebrid returned no link")
+            val file = pickFile(files, stream, account, selection) { idx -> files.getOrNull(idx) }
+            return linkRequest {
+                val unlocked = adGet(account, "/v4/link/unlock?link=${Uri.encode(flat[file.id].second)}")
+                selectedLink(unlocked.string("link"), account, hash, file)
+            }
         } catch (e: Exception) {
             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
                 runCatching { adGet(account, "/v4/magnet/delete?id=$magnetId") }
@@ -427,18 +484,17 @@ object Debrid {
 
     private suspend fun pmCall(request: Request): JsonObject {
         val body = Net.json.parseToJsonElement(Net.call(request)).jsonObject
-        if (body.string("status") != "success") error(body.string("message") ?: "Premiumize refused the request")
+        if (body.string("status") != "success") providerApiFailure(body.string("message"))
         return body
     }
 
-    private suspend fun premiumize(account: DebridAccount, hash: String, stream: Stream): String {
+    private suspend fun premiumize(account: DebridAccount, hash: String, stream: Stream, selection: StreamSelection): ResolvedFile {
         val form = FormBody.Builder().add("apikey", account.apiKey).add("src", magnet(hash, stream)).build()
-        val content = runCatching { pmCall(Request.Builder().url("$PM/transfer/directdl").post(form).build()) }
-            .getOrElse { throw NotCached(DebridService.Premiumize) }["content"].arrayOrNull.orEmpty().map { it.jsonObject }
+        val content = pmCall(Request.Builder().url("$PM/transfer/directdl").post(form).build())["content"].arrayOrNull.orEmpty().map { it.jsonObject }
         if (content.isEmpty()) throw NotCached(DebridService.Premiumize)
-        val files = content.mapIndexed { i, o -> TorrentFile(i, o.string("path").orEmpty(), o["size"]?.jsonPrimitive?.longOrNull ?: 0) }
-        val file = pickFile(files, stream) { idx -> files.getOrNull(idx) } ?: error("Premiumize found no files in this torrent")
-        return content[file.id].string("link") ?: content[file.id].string("stream_link") ?: error("Premiumize returned no link")
+        val files = content.mapIndexed { i, o -> TorrentFile(i, o.string("path").orEmpty(), o["size"]?.jsonPrimitive?.longOrNull ?: 0, null) }
+        val file = pickFile(files, stream, account, selection) { idx -> files.getOrNull(idx) }
+        return selectedLink(content[file.id].string("link") ?: content[file.id].string("stream_link"), account, hash, file)
     }
 
     // ---- Debrid-Link: https://debrid-link.com/api_doc/v2 ----
@@ -451,22 +507,23 @@ object Debrid {
     /** Debrid-Link answers {success, value} or {success: false, error}. */
     private suspend fun dlCall(request: Request): JsonObject {
         val body = Net.json.parseToJsonElement(Net.call(request)).jsonObject
-        if (body["success"]?.jsonPrimitive?.booleanOrNull != true) error(body.string("error") ?: "Debrid-Link refused the request")
+        if (body["success"]?.jsonPrimitive?.booleanOrNull != true) providerApiFailure(body.string("error"))
         return body["value"].objectOrNull ?: JsonObject(emptyMap())
     }
 
-    private suspend fun debridLink(account: DebridAccount, hash: String, stream: Stream): String {
+    private suspend fun debridLink(account: DebridAccount, hash: String, stream: Stream, selection: StreamSelection): ResolvedFile {
         val form = FormBody.Builder().add("url", magnet(hash, stream)).add("async", "true").build()
         val added = dlCall(dlRequest(account, "/seedbox/add").post(form).build())
         val id = added.string("id") ?: error("Debrid-Link didn't accept the torrent")
+        verifyTorrentHash(hash, added.string("hashString"))
         val raw = added["files"].arrayOrNull.orEmpty().map { it.jsonObject }
         // Cached torrents arrive complete; anything still downloading is removed again.
         if (raw.isEmpty() || raw.any { (it["downloadPercent"]?.jsonPrimitive?.intOrNull ?: 0) < 100 }) {
             runCatching { Net.call(dlRequest(account, "/seedbox/$id/remove").delete().build()) }
             throw NotCached(DebridService.DebridLink)
         }
-        val files = raw.mapIndexed { i, o -> TorrentFile(i, o.string("name").orEmpty(), o["size"]?.jsonPrimitive?.longOrNull ?: 0) }
-        val file = pickFile(files, stream) { idx -> files.getOrNull(idx) } ?: error("Debrid-Link found no files in this torrent")
-        return raw[file.id].string("downloadUrl") ?: error("Debrid-Link returned no link")
+        val files = raw.mapIndexed { i, o -> TorrentFile(i, o.string("name").orEmpty(), o["size"]?.jsonPrimitive?.longOrNull ?: 0, o.string("id")) }
+        val file = pickFile(files, stream, account, selection) { idx -> files.getOrNull(idx) }
+        return selectedLink(raw[file.id].string("downloadUrl"), account, hash, file)
     }
 }

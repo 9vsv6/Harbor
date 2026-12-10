@@ -12,11 +12,14 @@ data class EngineTrack(
     val selected: Boolean,
     val language: String?,
     val commentary: Boolean = false,
-    /** Added from an addon (mpv loads those as its own tracks). */
+    /** Added from an addon or external audio file (mpv loads those as its own tracks). */
     val external: Boolean = false,
     val title: String? = null,
     val codec: String? = null,
     val channels: Int? = null,
+    val default: Boolean = false,
+    /** File path of an added external track (mpv's `external-filename`), when present. */
+    val externalFilename: String? = null,
 )
 
 /** A chapter mark in the file (mpv's chapter-list). */
@@ -38,6 +41,14 @@ interface EngineListener {
     fun onChaptersChanged() {}
 }
 
+@kotlinx.serialization.Serializable
+data class ExternalSubtitleTrack(
+    val url: String,
+    val language: String = "und",
+    val label: String? = null,
+    val codec: String? = null,
+)
+
 /**
  * What the player screen needs from a playback engine. mpv is the main engine, as in
  * Harbor's desktop player; Media3 is the fallback when mpv can't start on a device.
@@ -47,7 +58,13 @@ interface Engine {
     val view: View
     var listener: EngineListener?
 
-    fun load(url: String, headers: Map<String, String>, startMs: Long, filename: String? = null)
+    fun load(
+        url: String,
+        headers: Map<String, String>,
+        startMs: Long,
+        filename: String? = null,
+        externalSubtitles: List<ExternalSubtitleTrack> = emptyList(),
+    )
     fun play()
     fun pause()
     val isPlaying: Boolean
@@ -113,6 +130,23 @@ interface Engine {
 
     /** The file's chapters, in order; empty when it has none or the engine can't read them. */
     fun chapters(): List<Chapter> = emptyList()
+
+    /** True when the engine supports attaching and removing external audio tracks (mpv). */
+    val supportsExternalAudio: Boolean get() = false
+
+    /**
+     * Attaches an external audio file as a track and selects it (`audio-add ... cached ...`).
+     * Mirrors `external_audio_attach` in PC's `src-tauri/src/external_audio.rs`.
+     */
+    fun addExternalAudio(path: String, title: String, language: String?): Boolean = false
+
+    /**
+     * Removes an added external audio track, switching back to an embedded track first if it was
+     * playing so the film never goes silent. Mirrors `external_audio_remove` in PC's
+     * `src-tauri/src/external_audio.rs`.
+     */
+    fun removeExternalAudio(key: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("Only added audio can be removed"))
 
     fun release(onReleased: () -> Unit = {})
 }

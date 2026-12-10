@@ -153,7 +153,7 @@ fun PluginsScreen(onBack: (() -> Unit)?, onOpen: (PluginBrowse.Item) -> Unit, on
     val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
     val side = if (wide) 24.dp else 16.dp
 
-    LazyColumn(Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding(), contentPadding = PaddingValues(bottom = 32.dp)) {
+    LazyColumn(Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding(), contentPadding = PaddingValues(bottom = 32.dp + LocalBarInset.current)) {
         item(key = "head") {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = HarborColors.Ink) }

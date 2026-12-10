@@ -107,12 +107,13 @@ object AddonClient {
         }
     }
 
-    suspend fun catalog(addon: Addon, catalog: CatalogDef, extra: Map<String, String> = emptyMap()): List<Meta> {
+    suspend fun catalog(addon: Addon, catalog: CatalogDef, extra: Map<String, String> = emptyMap(), filterKids: Boolean = true): List<Meta> {
         val body = fetch(path(addon, "catalog", catalog.type, catalog.id, extra))
         return withContext(Net.parseDispatcher) {
-            body["metas"].arrayOrNull?.mapNotNull {
+            val raw = body["metas"].arrayOrNull?.mapNotNull {
                 runCatching { Net.json.decodeFromJsonElement(Meta.serializer(), it) }.getOrNull()
             } ?: emptyList()
+            if (filterKids) KidsFilter.filterMetas(raw) else raw
         }
     }
 
@@ -183,15 +184,15 @@ object AddonClient {
                                 async {
                                     val url = path(addon, "stream", type, id)
                                     val now = System.currentTimeMillis()
-                                    streamCache[url]?.takeIf { now - it.at < STREAM_CACHE_MS }?.let { return@async it.streams }
+                                    streamCache[url]?.takeIf { now - it.at < STREAM_CACHE_MS }?.let { return@async KidsFilter.filterStreams(it.streams) }
                                     val list = fetch(url, if (isAio(addon)) aioClient else Net.client)["streams"].arrayOrNull?.mapNotNull {
-                                        runCatching { Net.json.decodeFromJsonElement(Stream.serializer(), it) }.getOrNull()
-                                    } ?: emptyList()
+                                            runCatching { Net.json.decodeFromJsonElement(Stream.serializer(), it) }.getOrNull()
+                                        } ?: emptyList()
                                     // Only answers worth keeping; an empty one may be an addon still warming up.
                                     if (list.isNotEmpty()) {
                                         streamCache[url] = CachedStreams(now, list)
                                     }
-                                    list
+                                    KidsFilter.filterStreams(list)
                                 }
                             }.awaitAll().flatten()
                         }

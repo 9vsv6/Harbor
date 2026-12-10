@@ -1,0 +1,456 @@
+// Mirrors PC src/views/manga.tsx: top-level state machine for Harbor's Manga section.
+// Phones and tablets ONLY (never shown on Android TV / Perf.isTv).
+package app.harbor.android.ui.manga
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.harbor.android.data.Repository
+import app.harbor.android.data.manga.MangaApi
+import app.harbor.android.data.manga.MangaChapter
+import app.harbor.android.data.manga.MangaSources
+import app.harbor.android.data.manga.MangaState
+import app.harbor.android.data.manga.MangaSummary
+import app.harbor.android.data.manga.isConfidentTitleMatch
+import app.harbor.android.data.manga.makePortableMangaId
+import app.harbor.android.ui.HarborColors
+import app.harbor.android.ui.LocalBarInset
+import app.harbor.android.ui.PhoneTopBar
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+private sealed interface MangaScreenMode {
+    data object Browse : MangaScreenMode
+    data object Library : MangaScreenMode
+    data object Collections : MangaScreenMode
+    data object Universes : MangaScreenMode
+    data object Sources : MangaScreenMode
+    data object Downloads : MangaScreenMode
+    data class Detail(val mangaId: String) : MangaScreenMode
+    data class Reader(
+        val manga: MangaSummary,
+        val chapters: List<MangaChapter>,
+        val index: Int,
+        val startPage: Int,
+        val returnToDetailId: String?,
+    ) : MangaScreenMode
+}
+
+@Composable
+fun MangaRootScreen(
+    repository: Repository,
+    wide: Boolean,
+    onFullscreenChange: (Boolean) -> Unit = {},
+) {
+    // Hard guard: Manga is strictly phones & tablets only.
+    if (app.harbor.android.perf.Perf.isTv) return
+
+    val scope = rememberCoroutineScope()
+    val trackers by repository.trackers.collectAsState()
+    val progressList by MangaState.progress.collectAsState()
+    val activeSourceId by MangaSources.activeSourceId.collectAsState()
+    val sourcesRevision by MangaSources.revision.collectAsState()
+    val syncToast by MangaState.syncToast.collectAsState()
+
+    var mode by remember { mutableStateOf<MangaScreenMode>(MangaScreenMode.Browse) }
+    var query by remember { mutableStateOf("") }
+    var extensionFilterId by remember { mutableStateOf("") }
+    var statusFilter by remember { mutableStateOf("all") }
+    var sortMode by remember { mutableStateOf("latest") }
+
+    var items by remember { mutableStateOf<List<MangaSummary>>(emptyList()) }
+    var popularItems by remember { mutableStateOf<List<MangaSummary>>(emptyList()) }
+    var searchGroups by remember { mutableStateOf<List<MangaApi.SearchGroup>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+
+    val hasSources = remember(sourcesRevision) { MangaSources.hasAnySource() }
+
+    // Hide left rail, top search bar, and phone tab bar while reader is open (mirrors PC setChromeHidden)
+    LaunchedEffect(mode) {
+        onFullscreenChange(mode is MangaScreenMode.Reader)
+    }
+    DisposableEffect(Unit) {
+        onDispose { onFullscreenChange(false) }
+    }
+
+    LaunchedEffect(syncToast) {
+        if (syncToast != null) {
+            delay(3200)
+            MangaState.emitToast(null)
+        }
+    }
+
+    val effectiveSourceId = extensionFilterId.ifEmpty { activeSourceId }
+
+    LaunchedEffect(effectiveSourceId, query, sourcesRevision) {
+        if (!MangaSources.hasAnySource()) {
+            items = emptyList()
+            popularItems = emptyList()
+            searchGroups = emptyList()
+            return@LaunchedEffect
+        }
+        val q = query.trim()
+        // Debounce typing: a search per keystroke hammers every source and races the text field.
+        if (q.isNotEmpty()) delay(400)
+        loading = true
+        if (q.isNotEmpty() && effectiveSourceId == MangaSources.ALL_SOURCE_ID) {
+            searchGroups = MangaApi.searchGrouped(q)
+            items = searchGroups.flatMap { it.items }
+        } else {
+            searchGroups = emptyList()
+            val loaded = if (q.isEmpty()) MangaApi.popular(effectiveSourceId, 0)
+            else MangaApi.search(effectiveSourceId, q, 0)
+            items = loaded
+            if (q.isEmpty() && extensionFilterId.isEmpty()) {
+                popularItems = loaded
+            }
+        }
+        loading = false
+    }
+
+    val displayItems = remember(items, statusFilter, sortMode) {
+        val filtered = when (statusFilter) {
+            "ongoing" -> items.filter { it.status?.contains("ongoing", ignoreCase = true) == true || it.status?.contains("publishing", ignoreCase = true) == true }
+            "completed" -> items.filter { it.status?.contains("complete", ignoreCase = true) == true || it.status?.contains("finish", ignoreCase = true) == true }
+            else -> items
+        }
+        when (sortMode) {
+            "chapters" -> filtered.sortedByDescending { it.lastChapter?.toDoubleOrNull() ?: 0.0 }
+            "new" -> filtered.sortedByDescending { it.year ?: 0 }
+            else -> filtered
+        }
+    }
+
+    // Mirrors PC src/views/manga.tsx openMangaByTitle (for AniList / MAL manga list entries)
+    fun openMangaByTitle(summary: MangaSummary) {
+        scope.launch {
+            val hits = runCatching { MangaApi.search(MangaSources.ALL_SOURCE_ID, summary.title, 0) }.getOrDefault(emptyList())
+            val match = hits.firstOrNull { h ->
+                isConfidentTitleMatch(summary.title, h.title, listOfNotNull(h.altTitle, summary.altTitle))
+            } ?: hits.firstOrNull()
+            mode = MangaScreenMode.Detail(match?.id ?: makePortableMangaId(summary.title))
+        }
+    }
+
+    BackHandler(enabled = mode !is MangaScreenMode.Browse) {
+        val current = mode
+        mode = when (current) {
+            is MangaScreenMode.Reader -> current.returnToDetailId?.let { MangaScreenMode.Detail(it) } ?: MangaScreenMode.Browse
+            else -> MangaScreenMode.Browse
+        }
+    }
+
+    Box(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
+        when (val m = mode) {
+            is MangaScreenMode.Reader -> {
+                MangaReaderScreen(
+                    manga = m.manga,
+                    chapters = m.chapters,
+                    initialIndex = m.index,
+                    initialPage = m.startPage,
+                    trackers = trackers,
+                    onClose = {
+                        mode = m.returnToDetailId?.let { MangaScreenMode.Detail(it) } ?: MangaScreenMode.Browse
+                    },
+                )
+            }
+            is MangaScreenMode.Detail -> {
+                MangaDetailScreen(
+                    mangaId = m.mangaId,
+                    repository = repository,
+                    trackers = trackers,
+                    onBack = { mode = MangaScreenMode.Browse },
+                    onOpenManga = { id -> mode = MangaScreenMode.Detail(id) },
+                    onRead = { summary, chapters, idx, startPage ->
+                        mode = MangaScreenMode.Reader(summary, chapters, idx, startPage ?: 0, m.mangaId)
+                    },
+                    onOpenDownloads = { mode = MangaScreenMode.Downloads },
+                )
+            }
+            MangaScreenMode.Library -> {
+                MangaLibraryScreen(
+                    onBack = { mode = MangaScreenMode.Browse },
+                    onOpenManga = { id -> mode = MangaScreenMode.Detail(id) },
+                )
+            }
+            MangaScreenMode.Collections -> {
+                MangaCollectionsScreen(
+                    onBack = { mode = MangaScreenMode.Browse },
+                    onOpenManga = { id -> mode = MangaScreenMode.Detail(id) },
+                )
+            }
+            MangaScreenMode.Universes -> {
+                MangaUniversesScreen(
+                    onBack = { mode = MangaScreenMode.Browse },
+                    onOpenManga = { id -> mode = MangaScreenMode.Detail(id) },
+                )
+            }
+            MangaScreenMode.Downloads -> {
+                MangaDownloadsScreen(
+                    onBack = { mode = MangaScreenMode.Browse },
+                    onOpenDownloaded = { dl ->
+                        val ch = MangaChapter(
+                            id = dl.chapterId,
+                            chapter = dl.chapterNumber,
+                            title = dl.chapterLabel,
+                            pages = dl.totalPages,
+                            downloaded = true,
+                        )
+                        val summary = MangaSummary(dl.mangaId, dl.mangaTitle, cover = dl.mangaCover)
+                        mode = MangaScreenMode.Reader(summary, listOf(ch), 0, 0, null)
+                    },
+                )
+            }
+            MangaScreenMode.Sources -> {
+                MangaSourcesScreen(
+                    onBack = { mode = MangaScreenMode.Browse },
+                    onBrowseSource = { sid ->
+                        MangaSources.setActiveSource(sid)
+                        extensionFilterId = ""
+                        mode = MangaScreenMode.Browse
+                    },
+                )
+            }
+            MangaScreenMode.Browse -> {
+                val screenWidthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+                val barInset = LocalBarInset.current
+                val hPad = if (wide) 32.dp else 16.dp
+                Column(Modifier.fillMaxSize()) {
+                    if (!wide) PhoneTopBar(solid = true)
+                    LazyColumn(
+                        Modifier.weight(1f),
+                        contentPadding = PaddingValues(bottom = barInset + 32.dp),
+                        verticalArrangement = Arrangement.spacedBy(22.dp),
+                    ) {
+                        item(key = "banner") {
+                            Box(Modifier.padding(horizontal = hPad, vertical = 2.dp)) {
+                                PrivateReadingBanner()
+                            }
+                        }
+
+                        // 1. Featured Manga Hero (mirrors pc-manga-hero.webp & manga-hero.tsx)
+                        if (query.isBlank() && popularItems.isNotEmpty()) {
+                            item(key = "hero") {
+                                Box(Modifier.padding(horizontal = if (wide) 0.dp else 16.dp)) {
+                                    MangaHeroBanner(
+                                        featured = popularItems.take(8),
+                                        onOpen = { id -> mode = MangaScreenMode.Detail(id) },
+                                        wide = wide,
+                                    )
+                                }
+                            }
+                        }
+
+                        // 2. Three CTA cards: Collections, Universes, Library (mirrors pc-manga-hero.webp)
+                        if (query.isBlank()) {
+                            item(key = "ctas") {
+                                Box(Modifier.padding(horizontal = hPad)) {
+                                    MangaQuickCtas(
+                                        featured = popularItems,
+                                        wide = wide,
+                                        onOpenCollections = { mode = MangaScreenMode.Collections },
+                                        onOpenUniverses = { mode = MangaScreenMode.Universes },
+                                        onOpenLibrary = { mode = MangaScreenMode.Library },
+                                    )
+                                }
+                            }
+                        }
+
+                        // Continue Reading (mirrors PC MangaContinue, shown when progress exists)
+                        if (query.isBlank() && progressList.isNotEmpty()) {
+                            item(key = "continue") {
+                                Box(Modifier.padding(horizontal = hPad)) {
+                                    MangaContinueRail(
+                                        entries = progressList,
+                                        onResume = { entry ->
+                                            scope.launch {
+                                                val chs = MangaApi.chapters(entry.id)
+                                                val idx = chs.indexOfFirst { it.id == entry.chapterId }
+                                                if (idx >= 0) {
+                                                    val summary = MangaSummary(entry.id, entry.title, cover = entry.cover, sourceId = entry.sourceId)
+                                                    mode = MangaScreenMode.Reader(summary, chs, idx, (entry.page - 1).coerceAtLeast(0), entry.id)
+                                                } else {
+                                                    mode = MangaScreenMode.Detail(entry.id)
+                                                }
+                                            }
+                                        },
+                                        onOpenDetail = { id -> mode = MangaScreenMode.Detail(id) },
+                                    )
+                                }
+                            }
+                        }
+
+                        // 3. "Your AniList" (+ "Your MyAnimeList") collapsible section (mirrors pc-manga-anilist-popular.webp)
+                        if (query.isBlank() && (trackers.anilist?.accessToken != null || trackers.mal?.accessToken != null)) {
+                            item(key = "trackers") {
+                                Column(
+                                    Modifier.padding(horizontal = hPad),
+                                    verticalArrangement = Arrangement.spacedBy(22.dp),
+                                ) {
+                                    TrackerMangaListsSection(
+                                        anilistAuth = trackers.anilist,
+                                        malAuth = trackers.mal,
+                                        onOpenByTitle = ::openMangaByTitle,
+                                    )
+                                }
+                            }
+                        }
+
+                        // 4. "Popular Manga - Most read right now" collapsible row (mirrors pc-manga-anilist-popular.webp)
+                        if (query.isBlank() && popularItems.isNotEmpty()) {
+                            item(key = "popular") {
+                                Box(Modifier.padding(horizontal = hPad)) {
+                                    PopularMangaSection(
+                                        items = popularItems,
+                                        onOpen = { id -> mode = MangaScreenMode.Detail(id) },
+                                    )
+                                }
+                            }
+                        }
+
+                        // 5. "Browse manga" header, search, dropdowns, chips (mirrors pc-manga-browse.webp)
+                        item(key = "browse-header") {
+                            Box(Modifier.padding(horizontal = hPad)) {
+                                MangaBrowseHeader(
+                                    query = query,
+                                    onQueryChange = { query = it },
+                                    activeSourceId = activeSourceId,
+                                    onSelectSource = {
+                                        MangaSources.setActiveSource(it)
+                                        extensionFilterId = ""
+                                    },
+                                    extensionFilterId = extensionFilterId,
+                                    onSelectExtension = { extensionFilterId = it },
+                                    statusFilter = statusFilter,
+                                    onStatusFilter = { statusFilter = it },
+                                    sortMode = sortMode,
+                                    onSortMode = { sortMode = it },
+                                    onManageSources = { mode = MangaScreenMode.Sources },
+                                    onOpenDownloads = { mode = MangaScreenMode.Downloads },
+                                    onOpenLibrary = { mode = MangaScreenMode.Library },
+                                )
+                            }
+                        }
+
+                        when {
+                            !hasSources -> {
+                                item {
+                                    Box(Modifier.padding(horizontal = hPad)) {
+                                        MangaEmptySourcesCard(onManageSources = { mode = MangaScreenMode.Sources })
+                                    }
+                                }
+                            }
+                            loading -> {
+                                item {
+                                    Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
+                                        CircularProgressIndicator(color = HarborColors.Accent)
+                                    }
+                                }
+                            }
+                            searchGroups.isNotEmpty() -> {
+                                items(searchGroups, key = { it.sourceId }) { group ->
+                                    Column(
+                                        Modifier.padding(horizontal = hPad),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        Text(group.name, color = HarborColors.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                            items(group.items, key = { it.id }) { m ->
+                                                MangaPosterCard(
+                                                    manga = m,
+                                                    onOpen = { id -> mode = MangaScreenMode.Detail(id) },
+                                                    modifier = Modifier.width(128.dp),
+                                                    showStar = true,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            displayItems.isEmpty() -> {
+                                item {
+                                    Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                                        Text("No manga found.", color = HarborColors.InkSubtle, fontSize = 14.sp)
+                                    }
+                                }
+                            }
+                            else -> {
+                                // PC's browse grid fills the row with ~150px cards; a fixed 6 columns crushed titles
+                                // in tablet portrait ("Otherworl / dly"), so size columns to the space available.
+                                val cols = if (wide) ((screenWidthDp - 136) / 150).coerceIn(4, 8) else 3
+                                items(displayItems.chunked(cols)) { rowItems ->
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(horizontal = hPad),
+                                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                    ) {
+                                        rowItems.forEach { m ->
+                                            MangaPosterCard(
+                                                manga = m,
+                                                onOpen = { id -> mode = MangaScreenMode.Detail(id) },
+                                                modifier = Modifier.weight(1f),
+                                                showStar = true,
+                                            )
+                                        }
+                                        repeat(cols - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Sync Toast (mirrors PC src/components/manga/manga-sync-toast.tsx)
+        AnimatedVisibility(
+            visible = syncToast != null,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 84.dp),
+        ) {
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(HarborColors.Elevated)
+                    .border(1.dp, HarborColors.Accent.copy(alpha = 0.5f), RoundedCornerShape(50))
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            ) {
+                Text(syncToast.orEmpty(), color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            }
+        }
+    }
+}

@@ -38,7 +38,8 @@ import java.util.Locale
 @Composable
 internal fun ProfileMainCards(p: HarborProfile.Summary, actor: ProfileAccount, liveVersion: Int, repository: Repository, snapshot: JsonObject?, onEdit: (String) -> Unit,
     onRatings: () -> Unit, onImport: () -> Unit, onPatch: (HarborProfile.Summary) -> Unit,
-    onActivity: () -> Unit, myHandle: String?, onOpenProfile: (String) -> Unit, quoteSeed: Pair<ProfileQuote, Int>? = null, onOpenMeta: ((Meta) -> Unit)? = null) {
+    onActivity: () -> Unit, arranging: Boolean = false, onLayoutBusy: (Boolean) -> Unit = {}, arrangeScroll: androidx.compose.foundation.ScrollState? = null, myHandle: String?, onOpenProfile: (String) -> Unit, quoteSeed: Pair<ProfileQuote, Int>? = null, onOpenMeta: ((Meta) -> Unit)? = null,
+    onOpenSharedList: ((String, String) -> Unit)? = null) {
     var favorites by remember(p.handle, actor) { mutableStateOf(snapshot?.get("favorites") as? JsonObject) }
     var lists by remember(p.handle, actor) { mutableStateOf(snapshot?.profileObjects("featuredLists").orEmpty()) }
     var custom by remember(p.handle, actor) { mutableStateOf(snapshot) }
@@ -51,15 +52,15 @@ internal fun ProfileMainCards(p: HarborProfile.Summary, actor: ProfileAccount, l
         favorites = snapshot?.get("favorites") as? JsonObject ?: JsonObject(emptyMap())
         lists = snapshot?.profileObjects("featuredLists").orEmpty(); custom = snapshot
     }
-    LaunchedEffect(p.handle, actor, reload, liveVersion, p.cardLayout) {
+    LaunchedEffect(p.handle, actor, reload, liveVersion, p.cardLayout, arranging) {
         error = null
         if (reload > 0) launch { profileResult { actor.read { HarborSocial.call("GET", "/social/u/${HarborSocial.enc(p.handle)}", it) as? JsonObject ?: error("Could not load profile cards.") } }
             .onSuccess { favorites = it["favorites"] as? JsonObject ?: JsonObject(emptyMap()); lists = it.profileObjects("featuredLists"); custom = it }
             .onFailure { error = "Could not load profile cards. Try again." } }
-        if ("badges" !in p.cardLayout.hidden) launch {
+        if (arranging || "badges" !in p.cardLayout.hidden) launch {
             profileResult { actor.read { HarborProfile.badges(p.handle, it) } }.onSuccess { badges = it }.onFailure { error = "Could not load badges. Try again." }
         }
-        if ("activity" !in p.cardLayout.hidden && (p.activityPublic || p.isOwner)) launch {
+        if ((arranging || "activity" !in p.cardLayout.hidden) && (p.activityPublic || p.isOwner)) launch {
             profileResult { readProfileActivity(actor, p.handle) }.onSuccess { rows ->
                 activity = rows.map { it.first }; activityMedia = rows.mapNotNull { (event, meta) -> meta?.let { event.id to it } }.toMap()
             }.onFailure { error = "Could not load recent activity. Try again." }
@@ -67,12 +68,38 @@ internal fun ProfileMainCards(p: HarborProfile.Summary, actor: ProfileAccount, l
     }
     val hideTitles = (p.isOwner || p.customEnabled) && (custom?.get("hideCardTitles") as? JsonPrimitive)?.booleanOrNull == true
     val defaults = listOf("about", "ratings", "canvas", "showcase", "lists", "favgames", "favbooks", "favmusic", "badges", "activity", "comments")
-    val order = (p.cardLayout.order + defaults).distinct().filter { it in defaults && it !in p.cardLayout.hidden }.toMutableList()
+    val order = (p.cardLayout.order + defaults).distinct().filter { it in defaults && (arranging || it !in p.cardLayout.hidden) }.toMutableList()
     // PC profile-card-layout.ts pins comments below every favourite category.
     val commentsIndex = order.indexOf("comments")
     val lastFavorite = order.indexOfLast { it in listOf("favgames", "favbooks", "favmusic") }
-    if (commentsIndex >= 0 && commentsIndex < lastFavorite) { order.remove("comments"); order.add(lastFavorite, "comments") }
-    order.forEach { card -> when (card) {
+    if (!app.harbor.android.perf.Perf.isTv && commentsIndex >= 0 && commentsIndex < lastFavorite) { order.remove("comments"); order.add(lastFavorite, "comments") }
+    var layoutBusy by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) { onDispose { onLayoutBusy(false) } }
+    val layoutScope = rememberCoroutineScope()
+    val bounds = remember { mutableMapOf<String, androidx.compose.ui.geometry.Rect>() }
+    fun applyLayout(next: List<String>, hidden: List<String>) {
+        if (layoutBusy) return
+        layoutBusy = true; onLayoutBusy(true); error = null
+        layoutScope.launch {
+            profileResult { actor.write { token ->
+                val raw = HarborProfileSettings.patch(buildJsonObject { put("cardLayout", buildJsonObject {
+                    put("order", stringArray(next)); put("hidden", stringArray(hidden))
+                }) }, token)
+                check(raw.record("cardLayout").strings("order") == next && raw.record("cardLayout").strings("hidden").toSet() == hidden.toSet()) { "Could not confirm the card layout. Try again." }
+                Net.json.decodeFromJsonElement(HarborProfile.Summary.serializer(), raw)
+            } }.onSuccess(onPatch).onFailure { error = it.message }
+            layoutBusy = false; onLayoutBusy(false)
+        }
+    }
+    order.forEach { card -> key(card) {
+        ProfileArrangeCard(card, order, card in p.cardLayout.hidden, arranging, layoutBusy, bounds, arrangeScroll,
+            onMove = { key, target ->
+                if (order.indexOf(key) != target) {
+                    val next = order.toMutableList().apply { remove(key); add(target.coerceIn(0, size), key) }
+                    applyLayout(next, p.cardLayout.hidden)
+                }
+            }, onHide = { applyLayout(order, if (card in p.cardLayout.hidden) p.cardLayout.hidden - card else p.cardLayout.hidden + card) }) {
+        when (card) {
         "about" -> ProfileCard("About", hideTitle = hideTitles) {
             if (p.description.isNotBlank()) ProfileAboutContent(p.description, onOpenProfile, onOpenMeta)
             else if (p.isOwner) ProfileDashedBox(Modifier.clip(RoundedCornerShape(6.dp)).clickable { onEdit("General") }) {
@@ -122,7 +149,7 @@ internal fun ProfileMainCards(p: HarborProfile.Summary, actor: ProfileAccount, l
         "canvas" -> custom?.takeIf { p.isOwner || p.customEnabled }?.let { raw ->
             if (raw.profileText("customHtml").isNotBlank() || raw.profileText("customCss").isNotBlank()) ProfileCanvas(raw, p.isOwner && !p.customEnabled, hideTitles)
         }
-        "lists" -> ProfileFeaturedLists(p, actor, repository, lists, myHandle != null, onOpenMeta) { lists = it }
+        "lists" -> ProfileFeaturedLists(p, actor, repository, lists, myHandle != null, onOpenMeta, onOpenSharedList) { lists = it }
         "badges" -> if (badges.isNotEmpty()) ProfileCard("Badges") {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) { items(badges, key = { it.id }) { badge ->
                 var expanded by remember { mutableStateOf(false) }
@@ -155,7 +182,7 @@ internal fun ProfileMainCards(p: HarborProfile.Summary, actor: ProfileAccount, l
             LaunchedEffect(quoteSeed) { if (quoteSeed != null) bringIntoView.bringIntoView() }
             Column(Modifier.bringIntoViewRequester(bringIntoView)) { ProfileComments(actor, p.handle, myHandle, p.isOwner, onOpenProfile, seed = quoteSeed, onOpenMeta = onOpenMeta) }
         }
-    } }
+    } } } }
     if (error != null) { ProfileError(error); ProfileAction("Retry") { reload++ } }
 }
 
@@ -164,16 +191,17 @@ internal fun profileRatingScore(score: Double): String = if (score % 1.0 == 0.0)
 internal fun JsonObject.profileText(key: String): String = (this[key] as? JsonPrimitive)?.contentOrNull.orEmpty()
 internal fun JsonObject.profileObjects(key: String): List<JsonObject> = (this[key] as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
 
-/** PC my-lists-showcase.tsx, list-heart.tsx and my-lists-picker.tsx. */
+/** PC my-lists-showcase.tsx, list-heart.tsx, list-share-button.tsx and my-lists-picker.tsx. */
 @Composable
 private fun ProfileFeaturedLists(p: HarborProfile.Summary, actor: ProfileAccount, repository: Repository,
-    lists: List<JsonObject>, signedIn: Boolean, onOpenMeta: ((Meta) -> Unit)?, onSaved: (List<JsonObject>) -> Unit) {
+    lists: List<JsonObject>, signedIn: Boolean, onOpenMeta: ((Meta) -> Unit)?,
+    onOpenSharedList: ((String, String) -> Unit)?, onSaved: (List<JsonObject>) -> Unit) {
     var choosing by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(false) }
+    var sharingList by remember { mutableStateOf<Pair<String, String>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     val shelves by repository.shelves.collectAsState()
     val scope = rememberCoroutineScope()
-    val context = androidx.compose.ui.platform.LocalContext.current
     val shown = lists.filter { it.profileObjects("items").isNotEmpty() }
     @Composable fun listContent() {
         Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -183,16 +211,30 @@ private fun ProfileFeaturedLists(p: HarborProfile.Summary, actor: ProfileAccount
                 var busy by remember { mutableStateOf(false) }
                 var saved by remember { mutableStateOf(false) }
                 val items = list.profileObjects("items")
+                val listId = list.profileText("id")
+                val listName = list.profileText("name").ifBlank { "Untitled list" }
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(list.profileText("name").ifBlank { "Untitled list" }, color = HarborColors.Ink, fontSize = 18.sp,
-                            modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            listName,
+                            color = HarborColors.Ink,
+                            fontSize = 18.sp,
+                            modifier = Modifier
+                                .weight(1f)
+                                .then(
+                                    if (onOpenSharedList != null && listId.isNotBlank()) {
+                                        Modifier.clickable { onOpenSharedList(p.handle, listId) }
+                                    } else Modifier,
+                                ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                         Text("${items.size}", color = HarborColors.InkSubtle, fontSize = 12.sp)
                         TextButton(enabled = signedIn && !p.isOwner && !busy, contentPadding = PaddingValues(horizontal = 8.dp), onClick = {
                             busy = true
                             scope.launch {
                                 profileResult { actor.write { HarborSocial.call(if (liked) "DELETE" else "POST",
-                                    "/social/lists/${HarborSocial.enc(p.handle)}/${HarborSocial.enc(list.profileText("id"))}/like", it) as? JsonObject ?: error("Could not like list") } }
+                                    "/social/lists/${HarborSocial.enc(p.handle)}/${HarborSocial.enc(listId)}/like", it) as? JsonObject ?: error("Could not like list") } }
                                     .onSuccess { liked = (it["liked"] as? JsonPrimitive)?.booleanOrNull ?: liked; count = (it["likeCount"] as? JsonPrimitive)?.intOrNull ?: count }
                                     .onFailure { error = "Could not update list like" }
                                 busy = false
@@ -202,11 +244,11 @@ private fun ProfileFeaturedLists(p: HarborProfile.Summary, actor: ProfileAccount
                                 tint = if (liked) ProfileDanger else HarborColors.InkSubtle, modifier = Modifier.size(14.dp))
                             Text(" $count", color = HarborColors.InkSubtle, fontSize = 12.sp)
                         }
-                        IconButton(onClick = {
-                            val url = "https://harborcommunity.site/list/${HarborSocial.enc(p.handle)}/${HarborSocial.enc(list.profileText("id"))}"
-                            runCatching { context.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND)
-                                .setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, url), "Share list")) }.onFailure { error = "Could not share list" }
-                        }, modifier = Modifier.size(32.dp)) { Icon(Icons.Rounded.Share, "Share list", tint = HarborColors.InkMuted, modifier = Modifier.size(14.dp)) }
+                        if (listId.isNotBlank()) {
+                            IconButton(onClick = { sharingList = listId to listName }, modifier = Modifier.size(32.dp)) {
+                                Icon(Icons.Rounded.Share, "Share list", tint = HarborColors.InkMuted, modifier = Modifier.size(14.dp))
+                            }
+                        }
                     }
                     list.profileText("description").takeIf { it.isNotBlank() }?.let {
                         Text(it, color = HarborColors.InkMuted, fontSize = 13.sp, lineHeight = 20.sp, modifier = Modifier.padding(bottom = 12.dp))
@@ -256,6 +298,14 @@ private fun ProfileFeaturedLists(p: HarborProfile.Summary, actor: ProfileAccount
         Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState())) { listContent() }
     }
     if (choosing) ProfileChooseLists(actor, shelves.lists, lists, onClose = { choosing = false }) { onSaved(it); choosing = false }
+    sharingList?.let { (listId, listName) ->
+        app.harbor.android.ui.sharedlist.ListShareDialog(
+            handle = p.handle,
+            listId = listId,
+            name = listName,
+            onClose = { sharingList = null },
+        )
+    }
 }
 
 /** Keep server-only lists available and preserve their IDs when choosing the featured order. */

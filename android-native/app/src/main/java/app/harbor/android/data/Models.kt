@@ -161,12 +161,14 @@ data class Stream(
     /** Torrent peers and trackers as "tracker:<url>" / "dht:<hash>". */
     val sources: List<String>? = null,
     val library: LibrarySource? = null,
+    val fileIdentity: FileIdentity? = null,
 ) {
     /** A direct HTTP(S) stream: plays without any help. */
     val direct: Boolean get() = url != null && (url.startsWith("http://") || url.startsWith("https://"))
 
-    /** Direct streams always play; torrents play once a debrid account is set up. */
-    fun playable(debrid: Boolean): Boolean = direct || !ytId.isNullOrBlank() || (debrid && (infoHash != null || library != null))
+    /** Direct streams always play; torrents play with a debrid account or the local P2P torrent engine. */
+    fun playable(debrid: Boolean, localTorrent: Boolean = false): Boolean =
+        direct || !ytId.isNullOrBlank() || (debrid && (infoHash != null || library != null)) || (localTorrent && infoHash != null && library == null)
     val p2p: Boolean get() = infoHash != null && !direct && library == null
     val text: String get() = listOfNotNull(title, description).joinToString("\n").ifBlank { name ?: "Stream" }
 }

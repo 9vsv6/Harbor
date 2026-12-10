@@ -59,7 +59,13 @@ import com.airbnb.lottie.compose.rememberLottieComposition
  * sailing boat with CONNECTING under it, and Cancel at the bottom.
  */
 @Composable
-internal fun HarborConnecting(meta: Meta?, episode: Video?, caption: String = "Connecting", onCancel: () -> Unit) {
+internal fun HarborConnecting(
+    meta: Meta?,
+    episode: Video?,
+    caption: String = "Connecting",
+    p2pDetail: String? = null,
+    onCancel: () -> Unit,
+) {
     // Taps don't reach the page underneath while a source connects.
     Box(
         Modifier.fillMaxSize().background(Color.Black)
@@ -110,6 +116,16 @@ internal fun HarborConnecting(meta: Meta?, episode: Video?, caption: String = "C
                 }
             }
             HarborLoader(caption, if (short) 72.dp else 128.dp)
+            p2pDetail?.let { detail ->
+                androidx.compose.material3.Text(
+                    detail,
+                    color = Color.White.copy(alpha = 0.72f),
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 0.6.sp,
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
 
         Row(

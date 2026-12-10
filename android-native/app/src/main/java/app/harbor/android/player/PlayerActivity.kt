@@ -1,5 +1,8 @@
 package app.harbor.android.player
 
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
+
 import android.app.PictureInPictureParams
 import android.content.Context
 import android.content.Intent
@@ -59,6 +62,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -109,6 +113,10 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     private var metaId = ""
     private var meta: Meta? = null
     private var headers: Map<String, String> = emptyMap()
+    private var initialExternalSubs: List<ExternalSubtitleTrack> = emptyList()
+    private var msConnectionId: String? = null
+    private var msItemId: String? = null
+    private var msSessionId: String? = null
     private var subtitleFile: SubtitleFile? = null
     private var subtitleJob: Job? = null
     private var nearEndCheckedFor = ""
@@ -146,6 +154,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     private var pendingCastSession: CastSession? = null
     private var remotePositionMs = 0L
     private var anime4kJob: Job? = null
+    private var smartEnableJob: Job? = null
     /** Anime4K picked in this player: applies even to live action with "Anime only" on. */
     private var anime4kChosenHere = false
     /**
@@ -194,7 +203,61 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     /** The source as Harbor fingerprints it for ad skip (ih_hash_file), null for direct links. */
     private var currentSource: String? = null
     private val stalledKeys = mutableSetOf<String>()
+    private var activeTorrentRef: app.harbor.android.data.TorrentEngine.StreamRef? = null
+    private var p2pStatsJob: Job? = null
+    private var p2pReopening = false
+    private val slowSwarmReopen = SlowSwarmReopen()
     private val ticker = Handler(Looper.getMainLooper())
+    private var mediaSession: PlaybackMediaSession? = null
+    private val audioFilePicker: androidx.activity.result.ActivityResultLauncher<Array<String>> = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri -> if (uri != null) externalAudio.onFilePicked(uri) }
+    private val externalAudio by lazy {
+        ExternalAudioController(
+            context = this,
+            scope = lifecycleScope,
+            state = state,
+            engineProvider = { engine },
+            sourceProvider = {
+                ExternalAudioController.PlayingSource(
+                    url = state.currentUrl,
+                    headers = if (currentOffline != null) emptyMap() else headers,
+                    title = state.title,
+                    durationSec = (engine.durationMs.takeIf { it > 0 } ?: state.durationMs) / 1000.0,
+                    caFile = MpvEngine.caBundle(this),
+                )
+            },
+            onPickFileRequested = {
+                runCatching { audioFilePicker.launch(arrayOf("audio/*", "video/*", "application/octet-stream")) }
+            },
+        )
+    }
+
+    /** Tracks the active local P2P stream: polls stats for loading/chip UI and releases the previous hash. */
+    private fun trackTorrentStream(url: String) {
+        val next = app.harbor.android.data.TorrentEngine.parseLocalEngineUrl(url)
+        val prev = activeTorrentRef
+        if (prev != null && prev.infoHash != next?.infoHash) {
+            val settings = state.settings
+            repository.appScope.launch(Dispatchers.IO) {
+                app.harbor.android.data.TorrentEngine.onPlaybackEnded(prev.infoHash, settings)
+            }
+        }
+        activeTorrentRef = next
+        p2pStatsJob?.cancel()
+        p2pReopening = false
+        slowSwarmReopen.reset(url, instantPlay = repository.autoPlay.value)
+        if (next == null) {
+            state.p2pStats = null
+            return
+        }
+        p2pStatsJob = lifecycleScope.launch {
+            while (isActive && activeTorrentRef == next) {
+                state.p2pStats = app.harbor.android.data.TorrentEngine.stats(next.infoHash, next.fileIdx)
+                kotlinx.coroutines.delay(1_000L)
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -259,7 +322,15 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         state.engineName = engine.name
         androidx.core.content.ContextCompat.registerReceiver(this, noisy, android.content.IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
         state.anime4kAvailable = false // Set once the title is known to be anime (updateAnime4KButton).
-        lifecycleScope.launch { repository.settings.collect { state.settings = it } }
+        lifecycleScope.launch { repository.settings.collect { next ->
+            val old = state.settings
+            state.settings = next
+            if (::engine.isInitialized && listOf(old.smartPicture, old.smartPictureLook, old.smartPictureStrength, old.smartPictureSharpen, old.smartPictureLineThinner, old.mpvQuality) !=
+                listOf(next.smartPicture, next.smartPictureLook, next.smartPictureStrength, next.smartPictureSharpen, next.smartPictureLineThinner, next.mpvQuality)) {
+                updateAnime4KButton()
+                applyAnime4K()
+            }
+        } }
 
         val overlay = ComposeView(this).apply {
             setContent {
@@ -267,7 +338,10 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
                 HarborTheme {
                     PlayerUi(state, prefs, this@PlayerActivity, castButton.takeIf { castContext != null })
                     if (state.tv) TrackerSyncBadge(repository.syncEvents, state.settings)
-                    else TrackerSyncNotifications(repository.trackerSyncEvents, state.settings)
+                    else {
+                        TrackerSyncNotifications(repository.trackerSyncEvents, state.settings)
+                        app.harbor.android.ui.KidsCurfewOverlay(repository, playing = state.playing, onPause = { engine.pause() }, onResume = { engine.play() }, onExit = { finish() })
+                    }
                 }
             }
         }
@@ -287,13 +361,17 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             combine(repository.playerPrefs, repository.settings, snapshotFlow { state.controlsVisible && !state.inPip }) { p, s, lifted -> Triple(p, s, lifted) }
                 .collect { (p, s, lifted) -> engine.applySubtitleStyle(p, s, lifted) }
         }
+        mediaSession = PlaybackMediaSession(this, lifecycleScope, isTv = state.tv, callbacks = mediaSessionCallbacks)
         start(intent)
+        syncMediaSession()
         ticker.post(tick)
         setUpCast()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // The media notification brings this player forward without opening a new source.
+        if (intent.action == PlaybackMediaSession.ACTION_SHOW_PLAYER) return
         // Picked something else while this player was in picture-in-picture.
         if (::engine.isInitialized) saveResume()
         setIntent(intent)
@@ -313,6 +391,10 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
 
     private fun start(intent: Intent) {
         if (intent.getStringExtra(EXTRA_URL) == null) return finish()
+        exactRecoveryJob?.cancel()
+        exactRecoveryJob = null
+        exactRecoveryAttempts = 0
+        mediaSession?.withdraw()
         playbackJob?.cancel()
         mpvSwitchJob?.cancel()
         playbackAttempt++
@@ -366,7 +448,17 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         headers = intent.getStringExtra(EXTRA_HEADERS)
             ?.let { runCatching { Net.json.decodeFromString(headerSerializer, it) }.getOrNull() }
             .orEmpty()
+        initialExternalSubs = intent.getStringExtra(EXTRA_SUBTITLES)
+            ?.let { runCatching { Net.json.decodeFromString(subtitlesSerializer, it) }.getOrNull() }
+            .orEmpty()
+        msConnectionId = intent.getStringExtra(EXTRA_MS_CONNECTION)
+        msItemId = intent.getStringExtra(EXTRA_MS_ITEM)
+        msSessionId = intent.getStringExtra(EXTRA_MS_SESSION)
         state.title = intent.getStringExtra(EXTRA_TITLE).orEmpty().substringBefore(" · ")
+        state.episodeLine = null
+        state.year = null
+        state.next = null
+        state.previous = null
         currentAddonId = intent.getStringExtra(EXTRA_ADDON)
         queueItemId = intent.getStringExtra(EXTRA_QUEUE_ITEM)
         currentStreamKey = intent.getStringExtra(EXTRA_STREAM_KEY)
@@ -411,7 +503,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             loadXray()
             updateAnime4KButton()
             // Anime-only Anime4K needs the genres.
-            if (state.settings.anime4kAnimeOnly || state.settings.moreShaders.isNotEmpty()) applyAnime4K()
+            if (state.settings.smartPicture || state.settings.anime4kAnimeOnly || state.settings.moreShaders.isNotEmpty()) applyAnime4K()
         }
     }
 
@@ -424,6 +516,9 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         preferLocal: Boolean = true,
         resumeRequest: Deferred<(() -> Long?)?>? = null,
     ) {
+        exactRecoveryJob?.cancel()
+        exactRecoveryJob = null
+        mediaSession?.withdraw()
         playbackJob?.cancel()
         mpvSwitchJob?.cancel()
         (engine as? ExoEngine)?.cancelSourcePreparation()
@@ -449,6 +544,8 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         if (!resumeEnabled) resumeRequest?.cancel()
         fallbackPending = false
         anime4kJob?.cancel()
+        smartEnableJob?.cancel()
+        state.anime4kLoading = false
         state.videoId = videoId
         state.buffering = true
         state.error = null
@@ -490,6 +587,16 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             currentOffline?.let { obsoleteOffline += it }
             currentOffline = offline
             val openingUrl = offline?.let { android.net.Uri.fromFile(java.io.File(it.item.file)).toString() } ?: url
+            // Mirrors PC resolve.ts: the saved file owns its identity, including a legacy file's absence of one.
+            offline?.item?.let { item ->
+                currentStream = item.sourceStream?.copy(fileIdentity = item.fileIdentity)
+                    ?: app.harbor.android.data.Stream(url = openingUrl, infoHash = item.fileIdentity?.infoHash, name = item.sourceName, fileIdentity = item.fileIdentity)
+                currentAddonId = item.addonId
+                headers = currentStream?.behaviorHints?.proxyHeaders?.request.orEmpty()
+                currentStreamKey = currentStream?.let(Playback::streamKey)
+                currentSource = currentStream?.let(AdSkip::sourceKey)
+                showSource()
+            }
             openSource(videoId, url, openingUrl, startAt, localResume, remote, sameVideo, attempt, openingMeta)
         }
         job.invokeOnCompletion { cloud?.cancel() }
@@ -531,6 +638,8 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         openingMeta: String,
     ) {
         state.currentUrl = openingUrl
+        externalAudio.reset()
+        trackTorrentStream(openingUrl)
         // A weak TV warns before 4K, Dolby Vision or HDR: one froze a 1.5 GB box once (watchdog reboot).
         // It still plays: any source you pick is yours to try.
         currentStream?.let(app.harbor.android.data.StreamFit::tooHeavy)?.let { warning ->
@@ -573,7 +682,17 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         if (state.subChoice is SubChoice.Addon) state.subChoice = SubChoice.Off
 
         // Switching to another video closes the last one's session; a source fallback for the same video keeps it.
-        if (!sameVideo) stopScrobble()
+        if (!sameVideo) {
+            stopScrobble()
+            state.smartOffHere = false
+        }
+        anime4kJob?.cancel()
+        smartPacksReady = false
+        smartSizeApplied = null
+        state.smartPlan = null
+        state.smartError = null
+        state.smartShaderNames = emptyList()
+        (engine as? MpvEngine)?.setShaders(emptyList())
         animeMarked = false
         if (!sameVideo) animeWatching = false
         refractLogged = false
@@ -605,11 +724,26 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.STARTED) }
             if (attempt != playbackAttempt || state.videoId != videoId || metaId != openingMeta || isFinishing || isDestroyed) return@launch
             val start = preparingSeekMs ?: remote?.invoke() ?: resume
+            val kid = repository.activeKidConfig()
+            if (kid != null) {
+                val title = meta?.takeIf { it.id == openingMeta }
+                    ?: runCatching { AddonClient.meta(repository.metaAddons(), type, openingMeta) }.getOrNull()
+                val rating = title?.let { m -> runCatching {
+                    app.harbor.android.data.ContentAdvisory.find(m.id, m.name, m.releaseInfo, m.type == "movie").rating
+                }.getOrNull() }
+                if (attempt != playbackAttempt || metaId != openingMeta || isFinishing || isDestroyed) return@launch
+                if (title == null || !app.harbor.android.data.KidsFilter.isAllowed(title, kid, rating) ||
+                    currentStream?.let { !app.harbor.android.data.KidsFilter.isStreamAllowed(it, kid) } == true) {
+                    preparingPlayback = false
+                    showError("This title is unavailable for this kids profile.")
+                    return@launch
+                }
+            }
             if (start > 0) pendingFraction = null
             loadStartMs = start
             state.resumedFromMs = if (startAt == null && settings.resumeNotice && start > 30_000) start else 0
             loadedVideoId = videoId
-            engine.load(openingUrl, openingHeaders, start, filename)
+            engine.load(openingUrl, openingHeaders, start, filename, initialExternalSubs)
             preparingPlayback = false
         }
         engine.setAudioDelay(state.audioDelayMs)
@@ -663,7 +797,11 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         state.episodeLine = current?.let { listOfNotNull(episodeCode(it), it.label.takeUnless { label -> label.equals(meta.name, true) }).joinToString("  \u00B7  ") }
         state.year = meta.year
         // Playing from the queue, the next queue item comes before the next episode (PC queue-next precedence).
-        state.next = if (state.isSeries && app.harbor.android.data.PlayQueue.after(queueItemId) == null) nextAfter(videos, state.videoId) else null
+        val coveredEnd = app.harbor.android.data.verifiedWatchedVideos(meta, state.videoId, currentStream?.fileIdentity)
+            .maxByOrNull { it.episode ?: 0 }?.id ?: state.videoId
+        state.next = if (state.isSeries && app.harbor.android.data.PlayQueue.after(queueItemId) == null) nextAfter(videos, coveredEnd) else null
+        state.previous = if (state.isSeries) previousBefore(videos, state.videoId) else null
+        syncMediaSession()
     }
 
     // ---- Progress, skip segments, sleep timer ----
@@ -679,7 +817,14 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             // A held seek shows where it's going, not where the engine still is.
             state.positionMs = shownPosition(position)
             state.durationMs = duration
+            // PC lib/social/watch-presence.ts; publish actual engine state on phones/tablets only.
+            if (!state.tv) {
+                if (playingStub() || engine.ended) repository.profilePresence.update()
+                else repository.profilePresence.update(state.title, metaId, type, state.episodeLine?.takeIf { it.isNotBlank() } ?: state.year.orEmpty(), meta?.poster,
+                    paused = !engine.wantsPlay, positionMs = position, durationMs = duration)
+            }
             state.bufferedMs = engine.bufferedMs
+            syncMediaSession()
             if (duration > 0 && seekrAskedFor != state.videoId && state.settings.seekPreviews && state.settings.seekrApiKey.isNotBlank()) {
                 seekrAskedFor = state.videoId
                 previews.startSeekr(state.settings.seekrApiKey, metaId, type, state.videoId, duration)
@@ -849,7 +994,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     override fun onPlayingChanged(playing: Boolean) {
         if (preparingPlayback) return
         // A file that was loading when you paused, or when the player went to the background, doesn't start by itself.
-        if (playing && (pauseRequestedWhilePreparing || (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && state.castingTo == null))) {
+        if (playing && (pauseRequestedWhilePreparing || (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && !isInPictureInPictureMode && state.castingTo == null))) {
             pauseRequestedWhilePreparing = false
             engine.pause()
             return
@@ -872,12 +1017,14 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         }
         if (playing) scrobble("start") else if (!engine.ended) scrobble("pause")
         updatePipParams()
+        syncMediaSession()
     }
 
     override fun onBufferingChanged(buffering: Boolean) {
         // Stalls once playback is under way (not the first load, not a seek's), for the too-heavy notice.
         if (buffering && !state.buffering && state.hasPlayed && System.currentTimeMillis() - lastSeekAt > 3_000) rebuffers++
         state.buffering = buffering
+        syncMediaSession()
     }
 
     override fun onEnded() {
@@ -891,6 +1038,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         heldForSync = false
         cancelAutoSync()
         state.ended = true
+        syncMediaSession()
         // The finish reaches Stremio as "watched".
         syncStremio()
         endScrobble()
@@ -929,6 +1077,40 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
 
     override fun onError(message: String) {
         if (preparingSource || fallbackPending) return
+        // Slow-swarm reopen (PC commits f63fb0316 / d1e258c08 / a64cdf7ea): keep reopening a
+        // manually picked local P2P torrent after startup timeouts while THAT selected file keeps
+        // gaining bytes, within a 120s budget; other files in the same torrent don't count.
+        val torrentRef = activeTorrentRef
+        if (torrentRef != null && !state.hasPlayed) {
+            if (p2pReopening) return
+            p2pReopening = true
+            val attempt = playbackAttempt
+            val reopenUrl = state.currentUrl
+            val reopenHeaders = headers
+            val reopenStart = loadStartMs
+            val reopenFilename = currentStream?.behaviorHints?.filename
+            lifecycleScope.launch {
+                try {
+                    val stats = app.harbor.android.data.TorrentEngine.stats(torrentRef.infoHash, torrentRef.fileIdx)
+                    if (attempt != playbackAttempt || isFinishing || isDestroyed) return@launch
+                    if (slowSwarmReopen.shouldReopen(fileProgressBytes = stats?.streamProgress ?: 0L, engineFailure = stats == null)) {
+                        state.p2pStats = stats
+                        state.error = null
+                        state.buffering = true
+                        engine.load(reopenUrl, reopenHeaders, reopenStart, reopenFilename)
+                    } else {
+                        handleErrorAfterP2pCheck(message)
+                    }
+                } finally {
+                    p2pReopening = false
+                }
+            }
+            return
+        }
+        handleErrorAfterP2pCheck(message)
+    }
+
+    private fun handleErrorAfterP2pCheck(message: String) {
         // A file Media3 can't decode (4:4:4 or 10-bit anime, rare codecs) goes to mpv in place, on phones
         // as on TVs: before, choosing Media3 on a phone just showed "This source didn't play".
         val switchAllowed = state.settings.switchEngineOnError
@@ -962,6 +1144,10 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             }
             return
         }
+        if (state.currentUrl.startsWith("file:") && currentStream?.fileIdentity != null) {
+            if (!offlineRecovery) { offlineRecovery = true; recoverExactFile() } else showError(message)
+            return
+        }
         if (state.currentUrl.startsWith("file:") && !offlineRecovery) {
             offlineRecovery = true
             currentOffline?.item?.let { item ->
@@ -971,7 +1157,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             val position = engine.positionMs.takeIf { it > 0 } ?: loadStartMs
             lifecycleScope.launch {
                 val ready = onlineUrl?.let { Ready(currentStream ?: app.harbor.android.data.Stream(url = it), it, currentAddonId) }
-                    ?: runCatching { Playback.best(rankedHere(state.videoId), repository.debrid.value, accounts = repository.debridAccounts()) }.getOrNull()
+                    ?: runCatching { Playback.best(rankedHere(state.videoId), repository.debrid.value, accounts = repository.debridAccounts(), settings = state.settings) }.getOrNull()
                 if (attempt != playbackAttempt || isFinishing || isDestroyed) return@launch
                 if (ready == null) { showError("The saved file couldn't play and no streaming source is available."); return@launch }
                 switchTo(state.videoId, ready, position)
@@ -984,6 +1170,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     private fun showError(message: String) {
         state.error = message
         state.buffering = false
+        syncMediaSession()
         // A source that never started isn't "the one that worked": it shouldn't auto-play next time.
         if (!state.hasPlayed) {
             val addon = currentAddonId
@@ -1029,6 +1216,11 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
 
     private fun replaceEngine(next: Engine) {
         anime4kJob?.cancel()
+        state.anime4kLoading = false
+        state.smartPlan = null
+        state.smartError = null
+        state.smartShaderNames = emptyList()
+        smartSizeApplied = null
         val old = engine
         old.listener = null
         playerRoot.removeView(old.view)
@@ -1159,6 +1351,8 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         state.hint = app.harbor.android.i18n.I18n.tr("Audio: {name}").replace("{name}", next.title?.takeIf { it.isNotBlank() } ?: next.label)
         state.hintIcon = 0
     }
+
+    override fun externalAudio(action: ExternalAudioAction) = externalAudio.dispatch(action)
 
     override fun stepSubtitleSize(direction: Int) {
         val size = TrackControls.subtitleSize(prefs.subScale * BASE_PX, direction)
@@ -1522,10 +1716,109 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
 
     /** The Anime4K button shows for anime only, as Harbor's. */
     private fun updateAnime4KButton() {
-        state.anime4kAvailable = (engine.supportsShaders || state.settings.engine == "auto") && (isAnime() || anime4kChosenHere)
+        state.anime4kAvailable = (engine.supportsShaders || state.settings.engine == "auto") && (state.settings.smartPicture || isAnime() || anime4kChosenHere)
     }
 
     private fun needsShaders() = PlayerEngineChoice.needsShaders(state.settings, prefs.anime4kMode, isAnime(), anime4kChosenHere, app.harbor.android.perf.Perf.playerLowEnd)
+
+    private var smartSizeApplied: Pair<Int, Int>? = null
+    private val smartGuard = SmartPicture.Guard()
+    private var smartSampleAt = 0L
+    private var smartPacksReady = false
+
+    private fun smartInCharge() = state.settings.smartPicture && state.settings.mpvQuality != "performance"
+
+    // PC use-anime4k.ts: build the complete plan off the callback thread, then publish it.
+    private fun applySmartPicture(mpv: MpvEngine) {
+        anime4kJob?.cancel()
+        anime4kRunning = false
+        state.smartPlan = null
+        state.smartError = null
+        state.smartShaderNames = emptyList()
+        val size = mpv.videoSize
+        smartSizeApplied = size
+        mpv.setShaders(emptyList())
+        if (state.smartOffHere || size == null || app.harbor.android.perf.Perf.playerLowEnd && !anime4kChosenHere) {
+            state.anime4kLoading = false
+            return
+        }
+        val s = state.settings
+        val anime = isAnime()
+        val initial = SmartPicture.plan(anime, size.first, size.second, s)
+        val plan = SmartPicture.plan(anime, size.first, size.second, s, SmartPicture.steps(this, initial.key),
+            if (anime4kOffHere) Anime4K.levels.size else anime4kLevel())
+        if (!plan.active) { state.smartPlan = plan; state.anime4kLoading = false; return }
+        state.anime4kLoading = true
+        anime4kJob = lifecycleScope.launch {
+            try {
+                if (!smartPacksReady && plan.active) {
+                    try {
+                        SmartPicture.ensurePacks(this@PlayerActivity)
+                        smartPacksReady = true
+                    } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (_: Exception) {
+                        // PC smartPacksChecked: an incomplete unrelated pack must not block a whole
+                        // cached chain offline. paths() below still requires every file of this plan.
+                    }
+                }
+                val mode = Anime4K.Mode.entries.firstOrNull { it.name == prefs.anime4kMode } ?: Anime4K.Mode.A
+                val paths = SmartPicture.paths(this@PlayerActivity, plan, mode)
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                mpv.setSmartPicture(paths, plan.anime)
+                state.smartPlan = plan
+                state.smartShaderNames = paths.map { java.io.File(it).nameWithoutExtension }
+                smartGuard.reset(android.os.SystemClock.elapsedRealtime())
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) {
+                state.smartError = app.harbor.android.i18n.I18n.tr("Shader files are missing. Open Settings, Shaders.")
+                state.hint = state.smartError
+                state.hintIcon = 0
+            } finally { if (kotlinx.coroutines.currentCoroutineContext().isActive) state.anime4kLoading = false }
+        }
+    }
+
+    private fun watchSmartPicture(): Boolean {
+        val mpv = engine as? MpvEngine ?: return false
+        if (!smartInCharge()) return false
+        if (smartSizeApplied != mpv.videoSize && !state.anime4kLoading) { applyAnime4K(); return true }
+        val plan = state.smartPlan ?: return true
+        if (!plan.active || plan.stepDown == 0) return true
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (!state.playing || state.buffering || state.speed != 1f || state.anime4kLoading) { smartGuard.reset(now); return true }
+        if (now - smartSampleAt < 2000) return true
+        smartSampleAt = now
+        val fps = mpv.sourceFramesPerSecond ?: run { smartGuard.reset(now); return true }
+        if (mpv.displayFramesPerSecond?.let { fps > it * 1.02 } == true) { smartGuard.reset(now); return true }
+        if (smartGuard.sample(SmartPicture.Guard.Sample(now, engine.positionMs, engine.droppedFrames, mpv.decoderDroppedFrames), fps)) {
+            SmartPicture.rememberStep(this, plan.key, SmartPicture.steps(this, plan.key) + plan.stepDown)
+            applyAnime4K()
+            state.hint = app.harbor.android.i18n.I18n.tr("Running lighter")
+            state.hintIcon = 0
+        }
+        return true
+    }
+
+    override fun setSmartPictureAuto(auto: Boolean) {
+        if (auto && smartEnableJob?.isActive == true) return
+        smartEnableJob?.cancel()
+        state.smartOffHere = !auto
+        anime4kChosenHere = true
+        if (auto && !state.settings.smartPicture) {
+            anime4kJob?.cancel()
+            state.anime4kLoading = true
+            smartEnableJob = lifecycleScope.launch {
+                try {
+                    SmartPicture.ensurePacks(this@PlayerActivity)
+                    smartPacksReady = true
+                    repository.updateSettings { it.copy(pictureGroup = it.pictureGroup.copy(smartPicture = true)) }
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (e: Exception) { state.hint = e.message?.take(120); state.hintIcon = 0 }
+                finally { if (kotlinx.coroutines.currentCoroutineContext().isActive) state.anime4kLoading = false }
+            }
+        } else applyAnime4K()
+    }
+
+    override fun toggleStats() { state.showStats = !state.showStats }
 
     private fun applyAnime4K() {
         if (preparingSource) return
@@ -1538,6 +1831,11 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             return
         }
         if (!engine.supportsShaders) return
+        if (smartInCharge()) { applySmartPicture(engine as MpvEngine); return }
+        state.smartPlan = null
+        state.smartError = null
+        state.smartShaderNames = emptyList()
+        smartSizeApplied = null
         // Low-end boxes can't run multi-pass shader chains at 1080p: only a pick made in this player applies.
         if (app.harbor.android.perf.Perf.playerLowEnd && !anime4kChosenHere) { anime4kJob?.cancel(); state.anime4kLoading = false; engine.setShaders(emptyList()); return }
         // The level this player runs: the one you picked, or lighter where this device needed it (past the last, off).
@@ -1613,6 +1911,12 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
      * turns off for this player.
      */
     private fun watchAnime4KDrops() {
+        if (state.showStats) {
+            state.statsSize = engine.videoSize?.let { "${it.first} × ${it.second}" }.orEmpty()
+            state.statsFps = (engine as? MpvEngine)?.framesPerSecond?.let { "%.2f".format(java.util.Locale.ROOT, it) }.orEmpty()
+            state.statsDrops = engine.droppedFrames.toString()
+        }
+        if (watchSmartPicture()) return
         // The video's size arrived after the chain was chosen: choose again with that size's level.
         if (engine is MpvEngine && prefs.anime4kMode.isNotEmpty() && anime4kSizeApplied != null && engine.videoSize != null &&
             anime4kSizeApplied != anime4kSizeKey() && !state.anime4kLoading
@@ -1682,13 +1986,30 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         if (state.inPip || state.castingTo != null) return super.dispatchKeyEvent(event)
         state.keyAt = System.currentTimeMillis()
         val down = event.action == KeyEvent.ACTION_DOWN
+        if (!state.tv && !state.locked && (state.panel == null || state.panel == Panel.Anime4K) &&
+            state.liveSync == null && !state.delayBar && !state.queueOpen && state.endScreen == null) {
+            if (event.keyCode == KeyEvent.KEYCODE_I) {
+                if (down && event.repeatCount == 0) toggleStats()
+                return true
+            }
+            if (smartInCharge() && event.keyCode == KeyEvent.KEYCODE_A && !event.isCtrlPressed) {
+                if (down && event.repeatCount == 0) setSmartPictureAuto(when {
+                    event.isShiftPressed -> false
+                    event.isAltPressed -> true
+                    else -> state.smartOffHere
+                })
+                return true
+            }
+        }
         when (code) {
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> { if (down && event.repeatCount == 0) togglePlay(); return true }
             KeyEvent.KEYCODE_MEDIA_PLAY -> { if (down && !waitingForTitle) engine.play(); return true }
             KeyEvent.KEYCODE_MEDIA_PAUSE -> { if (down) engine.pause(); return true }
             KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { if (down) keySeek(forward = true); return true }
             KeyEvent.KEYCODE_MEDIA_REWIND -> { if (down) keySeek(forward = false); return true }
-            KeyEvent.KEYCODE_MEDIA_NEXT -> { if (down && event.repeatCount == 0 && state.next != null) playNext(); return true }
+            KeyEvent.KEYCODE_MEDIA_NEXT -> { if (down && event.repeatCount == 0) playNext(); return true }
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> { if (down && event.repeatCount == 0 && state.previous != null) playPrevious(); return true }
+            KeyEvent.KEYCODE_MEDIA_STOP -> { if (down && event.repeatCount == 0) finish(); return true }
             KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> {
                 // The live sync panel handles Back itself.
                 if (state.liveSync != null || state.delayBar) return super.dispatchKeyEvent(event)
@@ -1812,6 +2133,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         state.seekPreviewMs = null
         pendingSeekSentAt = 0L
         engine.seekTo(positionMs)
+        mediaSession?.notifySeeked(positionMs)
         if (byUser && state.playing) engine.durationMs.takeIf { it > 0 }?.let { d -> scrobbleSession.seeked(positionMs * 100.0 / d)?.let(repository::scrobble) }
     }
 
@@ -1870,6 +2192,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         state.speed = speed
         state.panel = null
         repository.updatePlayerPrefs { it.copy(speed = speed) }
+        syncMediaSession()
     }
 
     override fun setFit(fit: Fit) {
@@ -2481,7 +2804,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
                         app.harbor.android.data.AudioChoices.scope(repository) != scope) return@launch
                     withContext(Dispatchers.IO) {
                         Downloads.enqueue(applicationContext, ready.url, show, kind, next.id, "$title · ${episodeCode(next)}", poster,
-                            ready.stream.behaviorHints?.proxyHeaders?.request.orEmpty(), ready.addonId, Playback.streamKey(ready.stream))
+                            ready.stream.behaviorHints?.proxyHeaders?.request.orEmpty(), ready.addonId, Playback.streamKey(ready.stream), ready.stream.fileIdentity, ready.stream)
                     }
                 }
                 predownloadSatisfied = key
@@ -2506,7 +2829,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
                     val ready = Downloads.resolve(ranked, repository) ?: error("No downloadable source found")
                     withContext(Dispatchers.IO) {
                         Downloads.enqueue(applicationContext, ready.url, show, kind, video.id, title, poster,
-                            ready.stream.behaviorHints?.proxyHeaders?.request.orEmpty(), ready.addonId, Playback.streamKey(ready.stream))
+                            ready.stream.behaviorHints?.proxyHeaders?.request.orEmpty(), ready.addonId, Playback.streamKey(ready.stream), ready.stream.fileIdentity, ready.stream)
                     }
                 }
                 state.hint = "Episode is in Downloads"
@@ -2531,6 +2854,11 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         app.harbor.android.data.PlayQueue.after(queueItemId)?.let { playQueued(it); return }
         if (waitingForTitle) return
         state.next?.let { playEpisode(it) }
+    }
+
+    private fun playPrevious() {
+        if (waitingForTitle) return
+        state.previous?.let { playEpisode(it) }
     }
 
     override fun playEpisode(video: Video) {
@@ -2558,12 +2886,14 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
                 }
                 var ranked = Playback.ranked(repository.addons.value, type, video.id, debrid, settings, media3 = engine is ExoEngine, prefer = prefer, preferred = repository.preferredRelease(metaId, video.id), accounts = repository.debridAccounts())
                 // Harbor keeps the addon, quality, release group and dub you chose (or switched to).
-                if (keep) ranked = Playback.preferSource(ranked, currentRef(), debrid != null)
-                Playback.best(ranked, debrid, accounts = repository.debridAccounts(), preferred = remembered?.takeIf { !keep || it.videoId == video.id }, videoId = video.id)
+                if (keep) ranked = Playback.preferSource(ranked, currentRef(), debrid != null, app.harbor.android.data.TorrentEngine.localAllowed(settings))
+                Playback.best(ranked, debrid, accounts = repository.debridAccounts(), preferred = remembered?.takeIf { !keep || it.videoId == video.id }, videoId = video.id, settings = settings)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                null
+                state.hint = e.message ?: "Couldn't load this episode"
+                state.hintIcon = 0
+                return@launch
             } finally {
                 state.nextLoading = false
             }
@@ -2590,19 +2920,20 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             try {
                 val ranked = Playback.ranked(repository.addons.value, meta.type, video.id, repository.debrid.value,
                     state.settings, accounts = repository.debridAccounts())
-                val ready = Playback.best(ranked, repository.debrid.value, accounts = repository.debridAccounts())
+                val ready = Playback.best(ranked, repository.debrid.value, accounts = repository.debridAccounts(), settings = state.settings)
                 if (attempt != playbackAttempt || owner != app.harbor.android.data.AudioChoices.scope(repository)) return@launch
                 if (ready == null) { state.hint = "No source found for this episode"; return@launch }
                 saveResume()
                 // A new cour gets a fresh player context: track choices and metadata belong to its id.
                 state.panel = null
                 state.next = null
+                state.previous = null
                 state.episodes = emptyList()
                 state.meta = null
                 state.isSeries = false
                 startActivity(intent(this@PlayerActivity, ready, meta.type, meta.id, video.id, meta.name))
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (_: Exception) { state.hint = "Couldn't load this episode" }
+            catch (e: Exception) { state.hint = e.message ?: "Couldn't load this episode" }
             finally { state.nextLoading = false }
         }
     }
@@ -2619,6 +2950,42 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     /** The playing source, for keep-same-source on Next. */
     private var currentStream: app.harbor.android.data.Stream? = null
 
+    // Mirrors PC src/views/player/hooks/use-auto-retry.ts: recovery cannot select another physical file.
+    private var exactRecoveryJob: Job? = null
+    private var exactRecoveryAttempts = 0
+
+    private fun recoverExactFile(automatic: Boolean = false): Boolean {
+        val stream = currentStream?.takeIf { it.fileIdentity != null } ?: return false
+        if (exactRecoveryJob?.isActive == true) return true
+        if (automatic && exactRecoveryAttempts >= 5) {
+            showError(app.harbor.android.data.ResolveFailure.messageFor("exact-file-unavailable"))
+            return true
+        }
+        if (automatic) exactRecoveryAttempts++ else exactRecoveryAttempts = 0
+        val attempt = playbackAttempt
+        val videoId = state.videoId
+        val position = engine.positionMs.takeIf { it > 0 } ?: loadStartMs.takeIf { it > 0 }
+        val offline = currentOffline?.item.takeIf { state.currentUrl.startsWith("file:") }
+        state.error = null
+        state.hint = "Refreshing the selected file…"
+        state.hintIcon = 0
+        exactRecoveryJob = lifecycleScope.launch {
+            try {
+                offline?.let { item -> withContext(Dispatchers.IO) { Downloads.markUnplayable(applicationContext, item) } }
+                val ready = Playback.retryExact(stream, repository.debrid.value, currentAddonId, repository.debridAccounts())
+                if (attempt == playbackAttempt && currentStream === stream && state.videoId == videoId && !isFinishing && !isDestroyed) {
+                    exactRecoveryJob = null
+                    switchTo(videoId, ready, position)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (attempt == playbackAttempt && currentStream === stream && state.videoId == videoId && !isFinishing && !isDestroyed) showError(e.message ?: app.harbor.android.data.ResolveFailure.messageFor("exact-file-unavailable"))
+            }
+        }
+        return true
+    }
+
     private fun currentRef(): Playback.SourceRef =
         Playback.sourceRef(currentStream ?: app.harbor.android.data.Stream(name = currentStreamKey), currentAddonId)
 
@@ -2634,6 +3001,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         // Another file: other subtitles are now the ones made for it.
         if (state.addonSubs != null) showSubs(state.allAddonSubs)
         if (videoId != state.videoId) {
+            exactRecoveryAttempts = 0
             stalledKeys.clear()
             // "Off for this video": the next episode tries Anime4K again at its size's level.
             anime4kOffHere = false
@@ -2643,8 +3011,9 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
 
     private suspend fun rankedHere(videoId: String): List<RankedStream> {
         val debrid = repository.debrid.value
+        val localTorrent = app.harbor.android.data.TorrentEngine.localAllowed(state.settings)
         return Playback.ranked(repository.addons.value, type, videoId, debrid, state.settings, media3 = engine is ExoEngine, preferred = repository.preferredRelease(metaId, videoId), accounts = repository.debridAccounts())
-            .filter { it.stream.playable(debrid != null) }
+            .filter { it.stream.playable(debrid != null, localTorrent) }
     }
 
     override fun loadSources() {
@@ -2664,8 +3033,9 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         state.hint = "Switching source…"
         state.hintIcon = 0
         lifecycleScope.launch {
-            runCatching { Playback.resolve(source.stream, repository.debrid.value, source.addon.manifest.id, repository.debridAccounts()) }
+            runCatching { Playback.resolve(source.stream, repository.debrid.value, source.addon.manifest.id, repository.debridAccounts(), source.selection, state.settings) }
                 .onSuccess { ready ->
+                    exactRecoveryAttempts = 0
                     val sources = state.sources
                     repository.rememberRelease(metaId, state.videoId, source.stream, source.addon.manifest.id)
                     switchTo(state.videoId, ready, startAt = position)
@@ -2677,6 +3047,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
 
     /** The stream has buffered for too long: move to the next source that opens, from the same spot. */
     private fun switchOnStall() {
+        if (recoverExactFile(automatic = true)) return
         val videoId = state.videoId
         val position = engine.positionMs.takeIf { it > 0 }
         currentStreamKey?.let { stalledKeys += "$currentAddonId|$it" }
@@ -2687,7 +3058,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
                 .filter { "${it.addon.manifest.id}|${Playback.streamKey(it.stream)}" !in stalledKeys }
             val debrid = repository.debrid.value
             for (candidate in candidates.take(3)) {
-                val ready = runCatching { Playback.resolve(candidate.stream, debrid, candidate.addon.manifest.id, repository.debridAccounts()) }.getOrNull() ?: continue
+                val ready = runCatching { Playback.resolve(candidate.stream, debrid, candidate.addon.manifest.id, repository.debridAccounts(), candidate.selection, state.settings) }.getOrNull() ?: continue
                 if (state.videoId != videoId || !state.buffering) return@launch
                 val sources = state.sources
                 switchTo(videoId, ready, startAt = position)
@@ -2881,6 +3252,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
 
     override fun retry() {
         if (waitingForTitle || preparingSource) return
+        if (recoverExactFile()) return
         playbackJob?.cancel()
         mpvSwitchJob?.cancel()
         (engine as? ExoEngine)?.cancelSourcePreparation()
@@ -2954,6 +3326,8 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
      * picture-in-picture. Leaving it from there would land on the home screen, so Harbor comes back.
      */
     override fun finish() {
+        mediaSession?.release()
+        mediaSession = null
         heldForSync = false
         cancelAutoSync()
         if (isTaskRoot && !pipClosed) {
@@ -2970,6 +3344,15 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         if (!isInPictureInPictureMode) heldForSync = false
         cancelAutoSync()
         saveResume()
+        if (isFinishing) {
+            val cid = msConnectionId
+            val iid = msItemId
+            val sid = msSessionId
+            if (!cid.isNullOrBlank() && !iid.isNullOrBlank() && !sid.isNullOrBlank()) {
+                val pid = repository.activeProfile.value?.id ?: app.harbor.android.data.MAIN_PROFILE
+                app.harbor.android.data.mediaserver.MediaServerProgressSync.stopSession(applicationContext, pid, cid, iid, sid, nowMs())
+            }
+        }
         if (!isInPictureInPictureMode && state.castingTo == null) engine.pause()
     }
 
@@ -3044,6 +3427,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         state.castingTo = session.castDevice?.friendlyName ?: "your TV"
         state.castPlaying = true
         state.panel = null
+        mediaSession?.withdraw()
     }
 
     private var castClient: RemoteMediaClient? = null
@@ -3100,6 +3484,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         seekNow(remotePositionMs)
         // Only resume here when the player is on screen (or in picture-in-picture), not in the background.
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) || isInPictureInPictureMode) engine.play()
+        syncMediaSession()
     }
 
     /** Where playback is: the Chromecast's position while casting, else this player's. */
@@ -3119,8 +3504,114 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         castContext?.sessionManager?.endCurrentSession(true)
     }
 
+    // ---- System media session (mirrors Harbor PC src/lib/media-session.ts) ----
+
+    private val mediaSessionCallbacks = object : PlaybackMediaSession.Callbacks {
+        override fun isCasting(): Boolean = state.castingTo != null
+        override fun isLocked(): Boolean = state.locked
+
+        override fun onPlay() {
+            if (!::engine.isInitialized || waitingForTitle || state.castingTo != null) return
+            heldForSync = false
+            if (preparingPlayback) {
+                pauseRequestedWhilePreparing = false
+                return
+            }
+            if (engine.ended) seekNow(0)
+            engine.play()
+            resumeOnFocusGain = false
+        }
+
+        override fun onPause() {
+            if (!::engine.isInitialized || waitingForTitle || state.castingTo != null) return
+            heldForSync = false
+            if (preparingPlayback) {
+                pauseRequestedWhilePreparing = true
+                state.playing = false
+                return
+            }
+            engine.pause()
+            resumeOnFocusGain = false
+        }
+
+        override fun onTogglePlay() {
+            if (!::engine.isInitialized || state.castingTo != null) return
+            togglePlay()
+        }
+
+        override fun onSeekTo(positionMs: Long) {
+            if (!::engine.isInitialized || waitingForTitle || state.castingTo != null) return
+            val duration = engine.durationMs.takeIf { it > 0 } ?: Long.MAX_VALUE
+            seekTo(positionMs.coerceIn(0, duration))
+        }
+
+        override fun onSkipBy(deltaMs: Long) {
+            if (!::engine.isInitialized || waitingForTitle || state.castingTo != null) return
+            seekBy(deltaMs)
+        }
+
+        override fun onSkipToNext() {
+            if (!::engine.isInitialized || state.castingTo != null) return
+            playNext()
+        }
+
+        override fun onSkipToPrevious() {
+            if (!::engine.isInitialized || state.castingTo != null) return
+            playPrevious()
+        }
+
+        override fun onStop() {
+            if (!::engine.isInitialized || state.castingTo != null) return
+            engine.pause()
+            finish()
+        }
+    }
+
+    private fun syncMediaSession() {
+        val session = mediaSession ?: return
+        if (!::engine.isInitialized) return
+        if (state.castingTo != null || state.ended || engine.ended || state.error != null ||
+            waitingForTitle || preparingPlayback || isFinishing || isDestroyed
+        ) {
+            session.withdraw()
+            return
+        }
+        val currentEpisode = meta?.videos?.firstOrNull { it.id == state.videoId }
+        val artUrl = currentEpisode?.thumbnail?.takeIf { it.isNotBlank() }
+            ?: meta?.background?.takeIf { it.isNotBlank() }
+            ?: meta?.poster?.takeIf { it.isNotBlank() }
+        session.update(
+            PlaybackMediaSessionPolicy.StateSnapshot(
+                playing = engine.isPlaying,
+                buffering = state.buffering && engine.wantsPlay,
+                ended = state.ended,
+                title = state.title,
+                subtitle = state.episodeLine ?: state.year,
+                artUrl = artUrl,
+                durationMs = engine.durationMs,
+                positionMs = shownPosition(engine.positionMs),
+                bufferedMs = engine.bufferedMs,
+                speed = state.speed,
+                hasNext = state.next != null || app.harbor.android.data.PlayQueue.after(queueItemId) != null,
+                hasPrevious = state.previous != null,
+            ),
+        )
+    }
+
     override fun onDestroy() {
+        mediaSession?.release()
+        mediaSession = null
+        if (!state.tv) repository.profilePresence.update()
+        p2pStatsJob?.cancel()
+        activeTorrentRef?.let { ref ->
+            activeTorrentRef = null
+            val settings = state.settings
+            repository.appScope.launch(Dispatchers.IO) {
+                app.harbor.android.data.TorrentEngine.onPlaybackEnded(ref.infoHash, settings)
+            }
+        }
         cancelAutoSync()
+        externalAudio.release()
         castContext?.sessionManager?.removeSessionManagerListener(castListener, CastSession::class.java)
         castListeners()
         ticker.removeCallbacks(tick)
@@ -3196,6 +3687,10 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         val key = state.videoId + "|" + state.currentUrl
         if (stubNoticeFor == key) return
         stubNoticeFor = key
+        if (currentStream?.fileIdentity != null) {
+            showError(app.harbor.android.data.ResolveFailure.messageFor("stub-or-error-video"))
+            return
+        }
         // Instant play: straight on to a source that's ready (cached ones first), as a stalled one does.
         if (repository.autoPlay.value) {
             val videoId = state.videoId
@@ -3208,7 +3703,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
                     .sortedByDescending { app.harbor.android.data.Ranking.traits(it.stream).cached }
                 val debrid = repository.debrid.value
                 for (candidate in candidates.take(3)) {
-                    val ready = runCatching { Playback.resolve(candidate.stream, debrid, candidate.addon.manifest.id, repository.debridAccounts()) }.getOrNull() ?: continue
+                    val ready = runCatching { Playback.resolve(candidate.stream, debrid, candidate.addon.manifest.id, repository.debridAccounts(), candidate.selection, state.settings) }.getOrNull() ?: continue
                     if (state.videoId != videoId) return@launch
                     val sources = state.sources
                     // From your saved place in the episode, not the stand-in clip's.
@@ -3232,8 +3727,21 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         if (!ResumeGuard.canSave(preparingPlayback, waitingForTitle, loadedVideoId, state.videoId)) return
         val duration = engine.durationMs.takeIf { it > 0 } ?: return
         if (state.videoId.isNotEmpty()) {
-            repository.saveResume(state.videoId, nowMs(), duration, meta, meta?.videos?.firstOrNull { it.id == state.videoId })
+            val pos = nowMs()
+            repository.saveResume(state.videoId, pos, duration, meta, meta?.videos?.firstOrNull { it.id == state.videoId }, currentStream?.fileIdentity)
             syncStremio()
+            val pid = repository.activeProfile.value?.id ?: app.harbor.android.data.MAIN_PROFILE
+            app.harbor.android.data.mediaserver.MediaServerProgressSync.report(
+                context = applicationContext,
+                profileId = pid,
+                metaId = metaId,
+                videoId = state.videoId,
+                type = type,
+                positionMs = pos,
+                durationMs = duration,
+                paused = !engine.isPlaying,
+                watched = state.ended,
+            )
         }
     }
 
@@ -3285,9 +3793,26 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         private const val EXTRA_SOURCE = "adSource"
         private const val EXTRA_STREAM_TITLE = "streamTitle"
         private const val EXTRA_STREAM_DATA = "streamData"
+        private const val EXTRA_SUBTITLES = "subtitles"
+        private const val EXTRA_MS_CONNECTION = "msConnection"
+        private const val EXTRA_MS_ITEM = "msItem"
+        private const val EXTRA_MS_SESSION = "msSession"
         private val headerSerializer = MapSerializer(String.serializer(), String.serializer())
+        private val subtitlesSerializer = kotlinx.serialization.builtins.ListSerializer(ExternalSubtitleTrack.serializer())
 
-        fun intent(context: Context, ready: Ready, type: String, metaId: String, videoId: String, title: String, meta: Meta? = null): Intent =
+        fun intent(
+            context: Context,
+            ready: Ready,
+            type: String,
+            metaId: String,
+            videoId: String,
+            title: String,
+            meta: Meta? = null,
+            subtitles: List<ExternalSubtitleTrack> = emptyList(),
+            msConnectionId: String? = null,
+            msItemId: String? = null,
+            msSessionId: String? = null,
+        ): Intent =
             Intent(context, PlayerActivity::class.java)
                 .putExtra(EXTRA_URL, ready.url)
                 .putExtra(EXTRA_TYPE, type)
@@ -3301,6 +3826,12 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
                 .putExtra(EXTRA_SOURCE, AdSkip.sourceKey(ready.stream))
                 .putExtra(EXTRA_STREAM_TITLE, ready.stream.title ?: ready.stream.description)
                 .putExtra(EXTRA_HEADERS, Net.json.encodeToString(headerSerializer, ready.stream.behaviorHints?.proxyHeaders?.request.orEmpty()))
+                .apply {
+                    if (subtitles.isNotEmpty()) putExtra(EXTRA_SUBTITLES, Net.json.encodeToString(subtitlesSerializer, subtitles))
+                    if (!msConnectionId.isNullOrBlank()) putExtra(EXTRA_MS_CONNECTION, msConnectionId)
+                    if (!msItemId.isNullOrBlank()) putExtra(EXTRA_MS_ITEM, msItemId)
+                    if (!msSessionId.isNullOrBlank()) putExtra(EXTRA_MS_SESSION, msSessionId)
+                }
     }
 }
 
@@ -3310,6 +3841,14 @@ internal fun nextAfter(videos: List<Video>, videoId: String): Video? {
     val ordered = videos.filter { (it.season == 0) == (current.season == 0) }
         .sortedWith(compareBy({ it.season ?: 0 }, { it.episode ?: 0 }))
     return ordered.getOrNull(ordered.indexOf(current) + 1)
+}
+
+/** The episode before `videoId` in airing order; specials only precede specials. */
+internal fun previousBefore(videos: List<Video>, videoId: String): Video? {
+    val current = videos.firstOrNull { it.id == videoId } ?: return null
+    val ordered = videos.filter { (it.season == 0) == (current.season == 0) }
+        .sortedWith(compareBy({ it.season ?: 0 }, { it.episode ?: 0 }))
+    return ordered.getOrNull(ordered.indexOf(current) - 1)
 }
 
 private fun sameLanguage(a: String?, b: String?): Boolean {

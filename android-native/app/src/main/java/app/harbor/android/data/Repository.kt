@@ -92,7 +92,16 @@ data class AnimeNext(
 data class Account(val authKey: String, val email: String)
 
 @Serializable
-data class Profile(val id: String, val name: String, val color: Long, val avatar: String? = null)
+data class Profile(
+    val id: String, val name: String, val color: Long, val avatar: String? = null,
+    val passwordHash: String? = null,
+    val avatarBackground: Long? = null,
+    val lockedTabs: Set<String> = emptySet(),
+    /** null owns a separate Stremio session; legacy profiles share the original root. */
+    val shareStremioWith: String? = MAIN_PROFILE,
+    /** PC: lib/profiles.tsx KidConfig; non-null enables kids mode & parental controls. */
+    val kid: KidConfig? = null,
+)
 
 const val MAIN_PROFILE = "main"
 
@@ -240,6 +249,7 @@ class Repository(private val context: Context) {
 
     /** The Harbor account, the account provider (Stremio or Nuvio) and PublicMetaDB. */
     val accounts = Accounts(this)
+    internal val profilePresence = HarborProfilePresence(this, scope)
     private val resumeSerializer = MapSerializer(String.serializer(), Resume.serializer())
     private val metaListSerializer = ListSerializer(Meta.serializer())
     private val stringSet = SetSerializer(String.serializer())
@@ -433,6 +443,7 @@ class Repository(private val context: Context) {
     }
 
     private fun loadProfile(prefs: Preferences) {
+        if (!app.harbor.android.perf.Perf.isTv) _account.value = prefs[keyProfileAuth]?.let { Account(it, prefs[keyProfileEmail].orEmpty()) }
         // PC resets tracker notification ownership with the active profile.
         for (service in listOf("AniList", "MyAnimeList", "Trakt", "Simkl")) trackerSyncEvents.tryEmit(TrackerSyncEvent(service, TrackerSyncEvent.Kind.Idle))
         _autoPlay.value = prefs[keyAutoPlay] ?: true // Harbor plays the best source straight away (instantPlay).
@@ -456,6 +467,13 @@ class Repository(private val context: Context) {
         // HarborApp's settings collector loads it on the main thread.
         app.harbor.android.i18n.I18n.preload(context, profileSettings.appLanguage)
         _settings.value = profileSettings
+        settingsCache[profileId] = profileSettings
+        playerPrefsCache[profileId] = _playerPrefs.value
+        autoPlayCache[profileId] = _autoPlay.value
+        listsCache[profileId] = _shelves.value.lists
+        _ebooks.value = prefs[stringPreferencesKey(profileKey("ebooks"))]?.let {
+            runCatching { Net.json.decodeFromString(app.harbor.android.data.ebook.EbookState.serializer(), it) }.getOrNull()
+        } ?: app.harbor.android.data.ebook.EbookState()
         _lastStreams.value = prefs[keyLastStreams]?.let { runCatching { Net.json.decodeFromString(stringMap, it) }.getOrNull() } ?: emptyMap()
         refract.refresh()
         refract.flush()
@@ -492,6 +510,11 @@ class Repository(private val context: Context) {
 
     /** The profile whose preferences are loaded now. */
     internal val loadedProfileId: String get() = profileId
+    private val stremioOwner: String get() = if (app.harbor.android.perf.Perf.isTv) MAIN_PROFILE
+        else _profiles.value.firstOrNull { it.id == profileId }?.shareStremioWith ?: profileId
+    private val keyProfileAuth get() = stringPreferencesKey(profileKeyFor(stremioOwner, "authKey"))
+    private val keyProfileEmail get() = stringPreferencesKey(profileKeyFor(stremioOwner, "email"))
+    private val keyProfileAddons get() = stringPreferencesKey(profileKeyFor(stremioOwner, "localAddons"))
 
     private val keyResume get() = stringPreferencesKey(profileKey("resume"))
     private val keyMyList get() = stringPreferencesKey(profileKey("myList"))
@@ -671,6 +694,180 @@ class Repository(private val context: Context) {
     val syncEvents = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 4)
     /** Typed PC sync events for phone/tablet player and app-wide notification hosts. */
     val trackerSyncEvents = kotlinx.coroutines.flow.MutableSharedFlow<TrackerSyncEvent>(extraBufferCapacity = 32)
+
+    /** Mirrors Harbor PC `src/lib/profile-sync/` (revision/queue/status engine + layout/roster sync). */
+    val profileSync = app.harbor.android.data.profilesync.ProfileSyncManager(
+        context = context,
+        scope = scope,
+        accounts = accounts,
+        activeProfileId = { profileId },
+        notifications = trackerSyncEvents,
+    )
+
+    private val settingsCache = java.util.concurrent.ConcurrentHashMap<String, AppSettings>()
+    private val playerPrefsCache = java.util.concurrent.ConcurrentHashMap<String, PlayerPrefs>()
+    private val autoPlayCache = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+    private val listsCache = java.util.concurrent.ConcurrentHashMap<String, List<UserList>>()
+
+    internal fun onHarborAccountChanged() {
+        profileSync.onAccountChanged()
+    }
+
+    private fun wireProfileSync() {
+        profileSync.configureRosterStore(
+            object : app.harbor.android.data.profilesync.RosterStore {
+                override fun read(): List<app.harbor.android.data.profilesync.LocalProfileLike> {
+                    val list = _profiles.value
+                    return list.map { p ->
+                        app.harbor.android.data.profilesync.LocalProfileLike(
+                            id = p.id,
+                            name = p.name,
+                            avatar = p.avatar,
+                            color = app.harbor.android.data.profilesync.ProfileSyncRoster.colorLongToHex(p.color),
+                            isPrimary = p.id == MAIN_PROFILE,
+                            bootstrap = list.size == 1 && p.id == MAIN_PROFILE && p.name == "Me" && p.avatar == null,
+                        )
+                    }
+                }
+
+                override fun apply(plan: app.harbor.android.data.profilesync.RosterApply) {
+                    val existingById = _profiles.value.associateBy { it.id }
+                    val usedColors = _profiles.value.map { it.color }.toMutableSet()
+                    val adopted = plan.replaceWith.map { next ->
+                        val prev = existingById[next.id]
+                        val fallbackColor = prev?.color
+                            ?: PROFILE_COLORS.firstOrNull { it !in usedColors }
+                            ?: PROFILE_COLORS.first()
+                        val color = app.harbor.android.data.profilesync.ProfileSyncRoster.hexToColorLong(next.color, fallbackColor)
+                        usedColors += color
+                        Profile(
+                            id = next.id,
+                            name = next.name.ifBlank { prev?.name ?: "Profile" },
+                            color = color,
+                            avatar = next.avatar ?: prev?.avatar,
+                        )
+                    }
+                    if (adopted.isEmpty()) return
+                    _profiles.value = adopted
+                    val active = adopted.firstOrNull { it.id == profileId } ?: adopted.first()
+                    if (active.id != profileId) {
+                        scope.launch { switchProfile(active.id) }
+                    } else {
+                        _activeProfile.value = active
+                    }
+                    val drop = plan.dropLocalIds.filterNot { it == MAIN_PROFILE }
+                    drop.forEach { droppedId ->
+                        pendingProfileWrites.keys.filter { it.endsWith("@$droppedId") }.forEach { pendingProfileWrites.remove(it) }
+                        settingsCache.remove(droppedId)
+                        playerPrefsCache.remove(droppedId)
+                        autoPlayCache.remove(droppedId)
+                        listsCache.remove(droppedId)
+                    }
+                    scope.launch {
+                        context.store.edit { prefs ->
+                            prefs[KEY_PROFILES] = Net.json.encodeToString(profileList, adopted)
+                            for (droppedId in drop) {
+                                prefs.asMap().keys.filter { it.name.endsWith("@$droppedId") }.forEach { prefs.remove(it) }
+                            }
+                        }
+                    }
+                }
+            },
+        )
+        profileSync.configureHost(
+            object : app.harbor.android.data.profilesync.ProfileSyncHost {
+                override fun readSettings(profileId: String): AppSettings? =
+                    if (profileId == this@Repository.profileId) _settings.value else settingsCache[profileId]
+
+                override fun writeSettings(profileId: String, change: (AppSettings) -> AppSettings): Boolean {
+                    if (profileId == this@Repository.profileId) {
+                        val next = change(_settings.value)
+                        _settings.value = next
+                        settingsCache[profileId] = next
+                        val key = keySettings
+                        queueProfileWrite(key.name) { it[key] = encodeSettings(next) }
+                        return true
+                    }
+                    val cached = settingsCache[profileId]
+                    if (cached != null) settingsCache[profileId] = change(cached)
+                    val key = stringPreferencesKey(profileKeyFor(profileId, "settings"))
+                    scope.launch {
+                        context.store.edit { prefs ->
+                            val current = prefs[key]?.let { runCatching { savedSettings(it) }.getOrNull() } ?: AppSettings()
+                            val next = change(current)
+                            settingsCache[profileId] = next
+                            prefs[key] = encodeSettings(next)
+                        }
+                    }
+                    return true
+                }
+
+                override fun readPlayerPrefs(profileId: String): PlayerPrefs? =
+                    if (profileId == this@Repository.profileId) _playerPrefs.value else playerPrefsCache[profileId]
+
+                override fun writePlayerPrefs(profileId: String, change: (PlayerPrefs) -> PlayerPrefs): Boolean {
+                    if (profileId == this@Repository.profileId) {
+                        val next = change(_playerPrefs.value)
+                        _playerPrefs.value = next
+                        playerPrefsCache[profileId] = next
+                        val key = keyPlayer
+                        queueProfileWrite(key.name) { it[key] = Net.json.encodeToString(PlayerPrefs.serializer(), next) }
+                        return true
+                    }
+                    val cached = playerPrefsCache[profileId]
+                    if (cached != null) playerPrefsCache[profileId] = change(cached)
+                    val key = stringPreferencesKey(profileKeyFor(profileId, "player"))
+                    scope.launch {
+                        context.store.edit { prefs ->
+                            val current = prefs[key]?.let { runCatching { Net.json.decodeFromString(PlayerPrefs.serializer(), it) }.getOrNull() } ?: PlayerPrefs()
+                            val next = change(current)
+                            playerPrefsCache[profileId] = next
+                            prefs[key] = Net.json.encodeToString(PlayerPrefs.serializer(), next)
+                        }
+                    }
+                    return true
+                }
+
+                override fun readAutoPlay(profileId: String): Boolean? =
+                    if (profileId == this@Repository.profileId) _autoPlay.value else autoPlayCache[profileId]
+
+                override fun writeAutoPlay(profileId: String, enabled: Boolean): Boolean {
+                    autoPlayCache[profileId] = enabled
+                    if (profileId == this@Repository.profileId) {
+                        _autoPlay.value = enabled
+                        val key = keyAutoPlay
+                        queueProfileWrite(key.name) { it[key] = enabled }
+                        return true
+                    }
+                    val key = booleanPreferencesKey(profileKeyFor(profileId, "autoPlay"))
+                    scope.launch { context.store.edit { it[key] = enabled } }
+                    return true
+                }
+
+                override fun readLists(profileId: String): List<UserList>? =
+                    if (profileId == this@Repository.profileId) _shelves.value.lists else listsCache[profileId]
+
+                override fun writeLists(profileId: String, lists: List<UserList>): Boolean {
+                    listsCache[profileId] = lists
+                    if (profileId == this@Repository.profileId) {
+                        val next = _shelves.value.copy(lists = lists)
+                        _shelves.value = next
+                        val key = keyShelves
+                        queueProfileWrite(key.name) { it[key] = Net.json.encodeToString(Shelves.serializer(), next) }
+                        return true
+                    }
+                    val key = stringPreferencesKey(profileKeyFor(profileId, "shelves"))
+                    scope.launch {
+                        context.store.edit { prefs ->
+                            val current = prefs[key]?.let { runCatching { Net.json.decodeFromString(Shelves.serializer(), it) }.getOrNull() } ?: Shelves()
+                            prefs[key] = Net.json.encodeToString(Shelves.serializer(), current.copy(lists = lists))
+                        }
+                    }
+                    return true
+                }
+            },
+        )
+    }
 
     /**
      * "Use my … avatar as my Harbor avatar": the tracker's picture becomes this profile's.
@@ -893,19 +1090,98 @@ class Repository(private val context: Context) {
 
     suspend fun switchProfile(id: String) = profileSwitchLock.withLock {
         val profile = _profiles.value.firstOrNull { it.id == id } ?: return@withLock
+        check(app.harbor.android.perf.Perf.isTv || profile.passwordHash == null || id in unlockedProfiles) { "Enter this profile's PIN first." }
         val prefs = context.store.edit { it[KEY_ACTIVE_PROFILE] = id }
         // Publish the identity only once its local preferences are loaded.
         profileId = id
         loadProfile(prefs)
         _activeProfile.value = profile
+        syncKidsFilter()
         switchingFrom = null
         _profileChosen.value = true
+        markProfileSelected()
+        profileSync.onProfileChanged()
     }
 
     /** Shows "Who's watching?" again, as Harbor's Switch profile does. */
     fun showProfilePicker() {
         switchingFrom = _activeProfile.value
         _profileChosen.value = false
+    }
+
+    // PC: lib/profiles.tsx timed prompts are checked on return, never over playback.
+    private fun markProfileSelected() {
+        if (!app.harbor.android.perf.Perf.isTv) accounts.updateShared { it.copy(lastProfileSelectedAt = System.currentTimeMillis()) }
+    }
+    private val unlockedProfiles = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+    fun isProfileUnlocked(profile: Profile): Boolean = profile.passwordHash == null || profile.id in unlockedProfiles
+    fun onAccountForeground() {
+        if (app.harbor.android.perf.Perf.isTv || !_ready.value || !_profileChosen.value) return
+        val minutes = when (accounts.shared.value.profilePromptInterval) { "15m" -> 15; "30m" -> 30; else -> return }
+        val count = if (accounts.shared.value.provider == "nuvio") accounts.nuvio.value.profiles.size else _profiles.value.size
+        if (count > 1 && System.currentTimeMillis() - accounts.shared.value.lastProfileSelectedAt >= minutes * 60_000L) showProfilePicker()
+    }
+
+    suspend fun unlockProfile(id: String, pin: String) {
+        val profile = _profiles.value.firstOrNull { it.id == id } ?: error("Profile no longer exists.")
+        ProfilePinAttempts.verify("local:$id") {
+            check(withContext(Dispatchers.IO) { ProfilePins.verify(pin, profile.passwordHash) }) { "Invalid PIN. Try again." }
+        }
+        unlockedProfiles.add(id)
+    }
+
+    suspend fun setProfilePin(id: String, currentPin: String, pin: String?) = withContext(Dispatchers.IO) {
+        val profile = _profiles.value.first { it.id == id }
+        check(accounts.isPrimary() || _activeProfile.value?.id == id) { "Only the primary profile can edit other profiles." }
+        if (profile.passwordHash != null) check(ProfilePins.verify(currentPin, profile.passwordHash)) { "Invalid current PIN." }
+        saveProfile(profile.copy(passwordHash = pin?.let { ProfilePins.hash(it) }))
+        unlockedProfiles.remove(id)
+    }
+
+    /** PC: lib/profiles.tsx useActiveKid and parent PIN verification for kids profiles. */
+    fun activeKidConfig(): KidConfig? {
+        if (app.harbor.android.perf.Perf.isTv) return null
+        val shared = accounts.shared.value
+        return if (shared.provider == "nuvio") {
+            val key = "${accounts.nuvio.value.session?.userId}:${accounts.nuvioSlot.value}"
+            shared.nuvioKids[key]
+        } else {
+            _activeProfile.value?.kid
+        }
+    }
+
+    fun activeKidProfileKey(): String {
+        val shared = accounts.shared.value
+        return if (shared.provider == "nuvio") "nuvio:${accounts.nuvio.value.session?.userId}:${accounts.nuvioSlot.value}"
+        else "local:${_activeProfile.value?.id.orEmpty()}"
+    }
+
+    internal fun syncKidsFilter() {
+        KidsFilter.activeKid = activeKidConfig()
+        KidsFilter.activeKidKey = activeKidProfileKey()
+    }
+
+    suspend fun verifyKidParentPin(pin: String) {
+        val hash = accounts.shared.value.kidParentPinHash ?: return
+        ProfilePinAttempts.verify("kid-parent") {
+            check(withContext(Dispatchers.IO) { ProfilePins.verify(pin, hash) }) { "Wrong PIN" }
+        }
+    }
+
+    suspend fun setKidParentPin(pin: String) {
+        check(accounts.isPrimary()) { "Only the primary profile can change the parent PIN." }
+        val hash = withContext(Dispatchers.IO) { ProfilePins.hash(pin) }
+        accounts.updateShared { it.copy(kidParentPinHash = hash) }
+    }
+
+    /** PC: lib/account/name-sync-state.ts and avatar-sync.ts. Explicit edits only, no pull/push loop. */
+    val identitySync by lazy { ProfileIdentitySync(this, context) }
+    suspend fun saveIdentity(profile: Profile) {
+        val before = if (accounts.shared.value.provider == "nuvio") accounts.nuvio.value.profiles.firstOrNull { it.profileIndex == accounts.nuvioSlot.value }?.let {
+            _activeProfile.value?.copy(name = it.name, avatar = it.avatarUrl, color = Nuvio.colorOf(it, it.profileIndex))
+        } else _profiles.value.firstOrNull { it.id == profile.id }
+        saveProfile(profile)
+        identitySync.save(profile, before)
     }
 
     /** The profile Switch profile was opened from: Back on the picker returns to it, unchanged. */
@@ -918,12 +1194,19 @@ class Repository(private val context: Context) {
         _profileChosen.value = true
     }
 
+    fun completeNuvioSelection() {
+        switchingFrom = null
+        markProfileSelected()
+        _profileChosen.value = true
+    }
+
     suspend fun saveProfile(profile: Profile) {
         val current = _profiles.value
         val next = if (current.any { it.id == profile.id }) current.map { if (it.id == profile.id) profile else it } else current + profile
         _profiles.value = next
         if (_activeProfile.value?.id == profile.id) _activeProfile.value = profile
         context.store.edit { it[KEY_PROFILES] = Net.json.encodeToString(profileList, next) }
+        profileSync.markSectionDirty("profiles")
     }
 
     suspend fun newProfile(name: String): Profile {
@@ -932,22 +1215,76 @@ class Repository(private val context: Context) {
             id = java.util.UUID.randomUUID().toString().take(8),
             name = name.trim().ifEmpty { "Profile ${_profiles.value.size + 1}" },
             color = PROFILE_COLORS.firstOrNull { it !in used } ?: PROFILE_COLORS.random(),
+            shareStremioWith = if (app.harbor.android.perf.Perf.isTv) MAIN_PROFILE else _profiles.value.firstOrNull { it.id == accounts.shared.value.primaryProfileId }?.let { it.shareStremioWith ?: it.id } ?: MAIN_PROFILE,
         )
+        profileSync.noteProfileCreated(profile.id)
         saveProfile(profile)
         return profile
     }
 
     /** Deletes a profile and everything it kept. The first profile can't be deleted. */
     suspend fun deleteProfile(id: String) {
-        if (id == MAIN_PROFILE) return
-        if (profileId == id) switchProfile(MAIN_PROFILE)
+        val primary = if (app.harbor.android.perf.Perf.isTv) MAIN_PROFILE else accounts.shared.value.primaryProfileId
+        if (id == primary) return
+        // Record tombstone before purging local storage, while the sync id map still resolves (PC profiles.tsx).
+        profileSync.noteProfileDeleted(id)
+        val deletingActive = profileId == id
+        if (deletingActive && app.harbor.android.perf.Perf.isTv) switchProfile(MAIN_PROFILE)
         val next = _profiles.value.filterNot { it.id == id }
         _profiles.value = next
         pendingProfileWrites.keys.filter { it.endsWith("@$id") }.forEach { pendingProfileWrites.remove(it) }
-        context.store.edit { prefs ->
+        val updated = context.store.edit { prefs ->
             prefs[KEY_PROFILES] = Net.json.encodeToString(profileList, next)
+            if (deletingActive) prefs[KEY_ACTIVE_PROFILE] = primary
             prefs.asMap().keys.filter { it.name.endsWith("@$id") }.forEach { prefs.remove(it) }
         }
+        if (deletingActive && !app.harbor.android.perf.Perf.isTv) {
+            profileId = primary
+            loadProfile(updated)
+            _activeProfile.value = next.first { it.id == primary }
+            syncKidsFilter()
+            switchingFrom = null
+            _profileChosen.value = false
+        }
+        unlockedProfiles.remove(id)
+    }
+
+    /** PC: profiles.tsx setPrimary; the stable profile id and its data stay together. */
+    fun transferPrimary(target: String) {
+        check(accounts.isPrimary() && accounts.shared.value.provider != "nuvio") { "Only the primary profile can transfer this role." }
+        check(_profiles.value.any { it.id == target && it.kid == null }) { "Select an adult profile." }
+        accounts.updateShared { it.copy(primaryProfileId = target) }
+    }
+
+    /** PC: profile-picker/editor-view.tsx Stremio sharing and profile-import.ts. */
+    suspend fun setStremioSharing(id: String, shared: Boolean) {
+        check(accounts.isPrimary()) { "Only the primary profile can change account sharing." }
+        val profile = _profiles.value.first { it.id == id }
+        check(id != accounts.shared.value.primaryProfileId)
+        val primary = _profiles.value.first { it.id == accounts.shared.value.primaryProfileId }
+        val source = primary.shareStremioWith ?: primary.id
+        saveProfile(profile.copy(shareStremioWith = if (shared) source else null))
+        if (profileId == id) { loadProfile(context.store.data.first()); refresh() }
+    }
+
+    suspend fun importProfileDomains(target: String, domains: Set<String>) {
+        check(accounts.isPrimary()) { "Only the primary profile can import profile data." }
+        val source = accounts.shared.value.primaryProfileId
+        check(target != source && _profiles.value.any { it.id == target })
+        val names = domains.flatMap { when (it) {
+            "settings" -> listOf("settings", "player")
+            "trackers" -> listOf("trackers")
+            "library" -> listOf("myList", "shelves")
+            "progress" -> listOf("resume", "cwDismissed")
+            else -> emptyList()
+        } }
+        // One store transaction: other profiles' credentials are copied only for the selected tracker domain.
+        context.store.edit { prefs -> names.forEach { name ->
+            val from = stringPreferencesKey(profileKeyFor(source, name))
+            val to = stringPreferencesKey(profileKeyFor(target, name))
+            prefs[from]?.let { prefs[to] = it } ?: prefs.remove(to)
+        } }
+        if (profileId == target) loadProfile(context.store.data.first())
     }
 
     private val _addonsSyncedAt = MutableStateFlow(0L)
@@ -989,29 +1326,33 @@ class Repository(private val context: Context) {
         }
     }
 
-    private suspend fun refreshNow() {
+    private suspend fun refreshNow() = withContext(Dispatchers.IO) {
         val account = _account.value
         // With Nuvio as the account provider, the Nuvio profile's addons are the collection.
-        val nuvio = if (accounts.nuvioActive) accounts.nuvioAddons()?.filter { it.enabled }?.let { list ->
+        val nuvio = if (accounts.nuvioActive) accounts.syncNuvioAddons()?.filter { it.enabled }?.let { list ->
             kotlinx.coroutines.coroutineScope {
                 list.map { a -> async { runCatching { entry(a.url, AddonClient.manifestJson(a.url)) }.getOrNull() } }.awaitAll().filterNotNull()
             }
         } else null
-        val remote = nuvio ?: account?.let { runCatching { StremioApi.addonsRaw(it.authKey) }.getOrNull() }
+        val stremio = if (!accounts.nuvioActive || _settings.value.nuvioAddonMode == "combined") account?.let { runCatching { StremioApi.addonsRaw(it.authKey) }.getOrNull() } else null
+        val remote = if (accounts.nuvioActive) {
+            if (nuvio == null) null else (nuvio + stremio.orEmpty()).distinctBy { accounts.normalizeAddonUrl(it.string("transportUrl").orEmpty()) }
+        } else stremio
         // Offline, the last collection that loaded stands in, so titles and search still work.
-        val cache = java.io.File(context.filesDir, "addons-cache.json")
+        val cache = java.io.File(context.filesDir, if (accounts.nuvioActive) "addons-nuvio-${accounts.nuvio.value.session?.userId}-${accounts.nuvioSlot.value}-${_settings.value.nuvioAddonMode}.json" else if (app.harbor.android.perf.Perf.isTv || stremioOwner == MAIN_PROFILE) "addons-cache.json" else "addons-$stremioOwner.json")
         fun cached() = runCatching { (Net.json.parseToJsonElement(cache.readText()) as kotlinx.serialization.json.JsonArray).mapNotNull { it as? JsonObject } }.getOrDefault(emptyList())
-        val signedInOffline = account != null && nuvio == null && remote == null
+        val signedInOffline = (account != null || accounts.nuvioActive) && remote == null
         val fetched = when {
             !remote.isNullOrEmpty() -> remote
+            accounts.nuvioActive -> remote.orEmpty()
             account == null -> localCollection() ?: defaultCollection()
             // Signed in but Stremio didn't answer (offline): your saved collection, not the defaults.
             signedInOffline -> emptyList()
             else -> defaultCollection()
         }
-        rawCollection = fetched.ifEmpty { cached().ifEmpty { defaultCollection() } }
+        rawCollection = if (accounts.nuvioActive && remote != null) fetched else fetched.ifEmpty { cached().ifEmpty { if (accounts.nuvioActive) emptyList() else defaultCollection() } }
         // Only a collection that really loaded replaces the saved copy.
-        if (fetched.isNotEmpty()) runCatching { cache.writeText(kotlinx.serialization.json.JsonArray(fetched).toString()) }
+        if (fetched.isNotEmpty() || (accounts.nuvioActive && remote != null)) runCatching { cache.writeText(kotlinx.serialization.json.JsonArray(fetched).toString()) }
         _addons.value = decodeCollection(rawCollection)
         // A failed library fetch keeps the library you had (same account), instead of emptying it.
         val library = account?.let { runCatching { StremioApi.library(it.authKey) }.getOrNull() }
@@ -1050,7 +1391,7 @@ class Repository(private val context: Context) {
     }
 
     private suspend fun localCollection(): List<JsonObject>? =
-        context.store.data.first()[KEY_LOCAL_ADDONS]
+        context.store.data.first()[keyProfileAddons]
             ?.let { runCatching { Net.json.parseToJsonElement(it) as? kotlinx.serialization.json.JsonArray }.getOrNull() }
             ?.mapNotNull { it as? JsonObject }?.takeIf { it.isNotEmpty() }
 
@@ -1061,7 +1402,7 @@ class Repository(private val context: Context) {
         // In Nuvio mode, changes stay on this device rather than rewriting the cloud profile.
         val account = _account.value.takeUnless { accounts.nuvioActive }
         if (account != null) StremioApi.setAddonsRaw(account.authKey, next)
-        else context.store.edit { it[KEY_LOCAL_ADDONS] = kotlinx.serialization.json.JsonArray(next).toString() }
+        else context.store.edit { it[keyProfileAddons] = kotlinx.serialization.json.JsonArray(next).toString() }
         rawCollection = next
         _addons.value = decodeCollection(next)
         _addonUndo.value = previous
@@ -1117,6 +1458,18 @@ class Repository(private val context: Context) {
     fun isInstalled(manifestId: String?, transportUrl: String?): Boolean =
         _addons.value.any { (manifestId != null && it.manifest.id == manifestId) || it.transportUrl == transportUrl }
 
+    // PC src/lib/ebook/{library,reader-state,tracking}.ts: profile-owned state travels in backups.
+    private val _ebooks = MutableStateFlow(app.harbor.android.data.ebook.EbookState())
+    val ebooks: StateFlow<app.harbor.android.data.ebook.EbookState> = _ebooks.asStateFlow()
+
+    suspend fun updateEbooks(owner: String, change: (app.harbor.android.data.ebook.EbookState) -> app.harbor.android.data.ebook.EbookState) = profileSwitchLock.withLock {
+        if (owner != loadedProfileId) return@withLock
+        val key = stringPreferencesKey(profileKeyFor(owner, "ebooks"))
+        val next = change(_ebooks.value)
+        context.store.edit { it[key] = Net.json.encodeToString(app.harbor.android.data.ebook.EbookState.serializer(), next) }
+        if (owner == loadedProfileId) _ebooks.value = next
+    }
+
     // ---- Settings (per profile), and shared keys ----
 
     /** Harbor's settings that Harbor native acts on, for the active profile. */
@@ -1127,12 +1480,18 @@ class Repository(private val context: Context) {
         val before = _settings.value
         val next = change(before)
         _settings.value = next
+        if (before.shareWatchPresence && !next.shareWatchPresence) profilePresence.update()
         if (before.traktInContinueWatching != next.traktInContinueWatching) scope.launch { refreshTrackers() }
         if (before.pmdbInContinueWatching != next.pmdbInContinueWatching) scope.launch { accounts.refreshPmdb() }
+        if (before.nuvioAddonMode != next.nuvioAddonMode) scope.launch { refresh() }
         // These writes run on several threads and can land out of order: each saves what's current, so
         // the last to land is never an older value. (After a profile switch, what this change produced.)
         val key = keySettings
-        queueProfileWrite(key.name) { it[key] = Net.json.encodeToString(AppSettings.serializer(), next) }
+        settingsCache[profileId] = next
+        queueProfileWrite(key.name) { it[key] = encodeSettings(next) }
+        // PC settings.tsx: mark every synced profile section touched by this change.
+        app.harbor.android.data.profilesync.ProfileSyncAdapters.changedSettingsSections(before, next)
+            .forEach { profileSync.markSectionDirty(it) }
     }
 
     private val _rpdbKey = MutableStateFlow<String?>(null)
@@ -1271,10 +1630,14 @@ class Repository(private val context: Context) {
     }
 
     suspend fun signIn(email: String, password: String) {
+        val owner = stremioOwner
+        val authPref = keyProfileAuth
+        val emailPref = keyProfileEmail
         val login = StremioApi.login(email, password)
+        check(stremioOwner == owner) { "The profile changed. Sign in again." }
         context.store.edit {
-            it[KEY_AUTH] = login.authKey
-            it[KEY_EMAIL] = login.email
+            it[authPref] = login.authKey
+            it[emailPref] = login.email
         }
         _account.value = Account(login.authKey, login.email)
         refresh()
@@ -1282,20 +1645,25 @@ class Repository(private val context: Context) {
 
     /** A Stremio session made elsewhere (the phone during TV setup): checked with Stremio, then kept. */
     suspend fun signInWithKey(authKey: String, email: String?) {
+        val owner = stremioOwner
+        val authPref = keyProfileAuth
+        val emailPref = keyProfileEmail
         StremioApi.userId(authKey) ?: throw StremioException("Stremio didn't accept that session")
+        check(stremioOwner == owner) { "The profile changed. Sign in again." }
         context.store.edit {
-            it[KEY_AUTH] = authKey
-            it[KEY_EMAIL] = email.orEmpty()
+            it[authPref] = authKey
+            it[emailPref] = email.orEmpty()
         }
         _account.value = Account(authKey, email.orEmpty())
         refresh()
     }
 
     suspend fun signOut() {
+        check(app.harbor.android.perf.Perf.isTv || accounts.canSignOutRoot()) { "Only the primary profile can sign out of the root account." }
         _account.value?.let { StremioApi.logout(it.authKey) }
         context.store.edit {
-            it.remove(KEY_AUTH)
-            it.remove(KEY_EMAIL)
+            it.remove(keyProfileAuth)
+            it.remove(keyProfileEmail)
         }
         _account.value = null
         refresh()
@@ -1342,16 +1710,23 @@ class Repository(private val context: Context) {
     }
 
     fun setAutoPlay(enabled: Boolean) {
+        val before = _autoPlay.value
         _autoPlay.value = enabled
+        autoPlayCache[profileId] = enabled
         val key = keyAutoPlay
         queueProfileWrite(key.name) { it[key] = enabled }
+        if (before != enabled) profileSync.markSectionDirty("settings")
     }
 
     fun updatePlayerPrefs(change: (PlayerPrefs) -> PlayerPrefs) {
-        val next = change(_playerPrefs.value)
+        val before = _playerPrefs.value
+        val next = change(before)
         _playerPrefs.value = next
+        playerPrefsCache[profileId] = next
         val key = keyPlayer
         queueProfileWrite(key.name) { it[key] = Net.json.encodeToString(PlayerPrefs.serializer(), next) }
+        app.harbor.android.data.profilesync.ProfileSyncAdapters.changedPlayerPrefsSections(before, next)
+            .forEach { profileSync.markSectionDirty(it) }
     }
 
     // ---- My List (Harbor's watchlist), kept on this device ----
@@ -1371,10 +1746,13 @@ class Repository(private val context: Context) {
     }
 
     private fun stageShelfWrite(change: (Shelves) -> Shelves): String {
-        val next = change(_shelves.value)
+        val before = _shelves.value
+        val next = change(before)
         _shelves.value = next
+        listsCache[profileId] = next.lists
         val key = keyShelves
         pendingProfileWrites[key.name] = PendingProfileWrite { it[key] = Net.json.encodeToString(Shelves.serializer(), next) }
+        if (before.lists != next.lists) profileSync.markSectionDirty("lists")
         return key.name
     }
 
@@ -1564,6 +1942,15 @@ class Repository(private val context: Context) {
         return if (parseTime(remote.lastWatched ?: item.mtime) > local.updatedAt) remote.timeOffset else local.positionMs
     }
 
+    /** How long is left from where `videoId` resumes, when its length is known; null otherwise. */
+    fun remainingFor(videoId: String, metaId: String): Long? {
+        val at = resumeFor(videoId, metaId).takeIf { it > 0 } ?: return null
+        val local = _resume.value[videoId]?.durationMs?.takeIf { it > 0 }
+        val remote = _library.value.firstOrNull { it.id == metaId }?.state?.takeIf { (it.videoId ?: metaId) == videoId }?.duration?.takeIf { it > 0 }
+        val length = local ?: remote ?: return null
+        return (length - at).takeIf { it > 0 }
+    }
+
     /**
      * Fetches Stremio's live place in `videoId`. Compare it with current local progress when
      * playback is about to use it, since the request can finish while the player is still preparing.
@@ -1589,10 +1976,15 @@ class Repository(private val context: Context) {
         }
     }
 
-    fun saveResume(videoId: String, positionMs: Long, durationMs: Long, meta: Meta? = null, video: Video? = null) {
+    fun saveResume(videoId: String, positionMs: Long, durationMs: Long, meta: Meta? = null, video: Video? = null, fileIdentity: FileIdentity? = null) {
         // Within the last 5% counts as finished: start from the beginning next time.
         val finished = durationMs > 0 && positionMs >= durationMs * 0.95
+        val coverage = verifiedWatchedVideos(meta, videoId, fileIdentity)
         if (LibraryProgress.finished(positionMs, durationMs) && meta != null && videoId !in _shelves.value.watched) setWatched(listOf(videoId), true)
+        if (LibraryProgress.finished(positionMs, durationMs) && meta != null) {
+            val covered = coverage.filter { it.id != videoId && it.id !in _shelves.value.watched }
+            if (covered.isNotEmpty()) markEpisodesWatched(meta, covered, true)
+        }
         // A series episode played to its end: the next one waits in Continue watching, as PC's
         // advancer does. The finished episode's card (Stremio's "1m left") gave way to nothing before.
         if (finished && meta != null && !Regex("^(?:kitsu|mal|anilist):").containsMatchIn(videoId)) {
@@ -1612,7 +2004,10 @@ class Repository(private val context: Context) {
             }
         }
         if (finished && meta != null) Regex("^((?:kitsu|mal|anilist):\\d+):(\\d+)$").matchEntire(videoId)?.let { m ->
-            val episode = m.groupValues[2].toInt() + 1
+            // Native anime IDs use absolute numbers even when metadata episodes restart each season.
+            val prefix = "${m.groupValues[1]}:"
+            val episode = (coverage.mapNotNull { it.id.takeIf { id -> id.startsWith(prefix) }?.removePrefix(prefix)?.toIntOrNull() }
+                .maxOrNull() ?: m.groupValues[2].toInt()) + 1
             val entry = AnimeNext(meta.id, meta.name, meta.poster, meta.background, "${m.groupValues[1]}:$episode", episode, System.currentTimeMillis())
             val updated = (_animeNext.value + (meta.id to entry)).entries.sortedByDescending { it.value.finishedAt }.take(40).associate { it.key to it.value }
             _animeNext.value = updated
@@ -1637,6 +2032,7 @@ class Repository(private val context: Context) {
         )
         _resume.value = next
         accounts.playbackSaved(videoId, positionMs, durationMs, meta, video)
+        profileSync.markWatchedBy(meta?.id ?: videoId.substringBefore(':'))
         // Watching it again brings a dismissed card back.
         meta?.let { m ->
             val dismissed = _dismissed.value.filterNot { it.startsWith(m.id + "@") }.toSet()
@@ -1699,8 +2095,11 @@ class Repository(private val context: Context) {
             // saved progress loads, so Continue watching's first merge already has it.
             AnimeIdentity.init(context)
             loadAll()
+            wireProfileSync()
+            profileSync.start()
         }
         scope.launch { settings.collect { AddonClient.streamTimeoutMs = it.addonTimeoutSec * 1_000L } }
+        scope.launch { kotlinx.coroutines.flow.combine(_activeProfile, accounts.shared, accounts.nuvioSlot, accounts.nuvio) { _, _, _, _ -> Unit }.collect { syncKidsFilter() } }
     }
 
     /**
@@ -1828,9 +2227,30 @@ class Repository(private val context: Context) {
             loadProfile(prefs)
             // Harbor asks "Who's watching?" on launch when there's more than one profile, unless turned off;
             // with one profile it goes straight in (Switch profile still opens the picker to add one).
-            _profileChosen.value = profiles.size < 2 || !_settings.value.askProfileOnLaunch
+            if (app.harbor.android.perf.Perf.isTv) {
+                _profileChosen.value = profiles.size < 2 || !_settings.value.askProfileOnLaunch
+            } else {
+                val shared = accounts.shared.value
+                val nuvio = shared.provider == "nuvio"
+                val default = if (nuvio) null else profiles.firstOrNull { it.id == shared.defaultProfileId && it.passwordHash == null }
+                if (default != null) {
+                    profileId = default.id
+                    val updated = context.store.edit { it[KEY_ACTIVE_PROFILE] = default.id }
+                    loadProfile(updated)
+                    _activeProfile.value = default
+                }
+                val cloudDefault = accounts.nuvio.value.profiles.firstOrNull { it.profileIndex.toString() == shared.nuvioDefaultProfileId && !it.pinEnabled }
+                if (nuvio && cloudDefault != null) accounts.setNuvioSlot(cloudDefault.profileIndex)
+                val count = if (nuvio) accounts.nuvio.value.profiles.size else profiles.size
+                val locked = if (nuvio) accounts.nuvio.value.profiles.any { it.profileIndex == accounts.nuvioSlot.value && it.pinEnabled } else _activeProfile.value?.passwordHash != null
+                val interval = shared.profilePromptInterval ?: if (_settings.value.askProfileOnLaunch) "launch" else "never"
+                val timedMinutes = when (interval) { "15m" -> 15; "30m" -> 30; else -> 0 }
+                val recentSelection = timedMinutes > 0 && System.currentTimeMillis() - shared.lastProfileSelectedAt in 0L until timedMinutes * 60_000L
+                _profileChosen.value = !locked && (default != null || cloudDefault != null || count < 2 || interval == "never" || recentSelection)
+            }
             scope.launch { loadBuiltins() }
             // Local preferences are ready even when a metadata/account server is offline.
+            syncKidsFilter()
             _ready.value = true
             scope.launch { runCatching { refresh() } }
             watchConnection()

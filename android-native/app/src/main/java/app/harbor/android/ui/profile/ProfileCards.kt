@@ -89,7 +89,8 @@ private fun UriHost(value: String): String? = runCatching { android.net.Uri.pars
 
 /** PC simkl-card.tsx / letterboxd-card.tsx: public identity, statistics and published lists. */
 @Composable
-internal fun ProfilePublishedService(service: String, data: JsonObject, owner: Boolean) {
+internal fun ProfilePublishedService(service: String, data: JsonObject, owner: Boolean, hideTitle: Boolean = false, onManage: (() -> Unit)? = null) {
+    if (app.harbor.android.perf.Perf.isTv) { ProfilePublishedServiceTv(service, data, owner); return }
     val username = data.profileText("username")
     val name = data.profileText("displayName").ifBlank { username }
     if (name.isBlank()) return
@@ -97,42 +98,55 @@ internal fun ProfilePublishedService(service: String, data: JsonObject, owner: B
     var error by remember { mutableStateOf<String?>(null) }
     val link = profileLink(data.profileText("profileUrl")) ?: if (username.isNotBlank())
         "https://${if (service == "Simkl") "simkl.com" else "letterboxd.com"}/${HarborSocial.enc(username)}/" else null
-    ProfileCard(service) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 86.dp).clip(RoundedCornerShape(6.dp)).background(HarborColors.Canvas.copy(alpha = 0.4f))
-            .clickable(enabled = link != null) { runCatching { uri.openUri(link!!) }.onFailure { error = "Could not open link" } }.padding(12.dp),
+    ProfileServiceShell(service, hideTitle) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 86.dp).background(HarborColors.Canvas.copy(alpha = 0.4f))
+            .clickable(enabled = link != null) { runCatching { uri.openUri(link!!) }.onFailure { error = "Could not open link" } }.padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             if (service == "Simkl") ProfileAvatar(data.profileText("avatar"), name, 54.dp)
-            else ProfileSocialIcons.icon("letterboxd")?.let { Icon(it, null, tint = ProfileSocialIcons.tint("letterboxd") ?: HarborColors.Ink, modifier = Modifier.size(54.dp)) }
+            else ProfileServiceMark(service, 54.dp)
             Column(Modifier.weight(1f)) {
-                Text(if (owner) "Connected" else "On $service", color = HarborColors.Accent, fontSize = 10.5.sp, letterSpacing = 1.4.sp)
-                Text(name, color = HarborColors.Ink, fontSize = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (username != name && username.isNotBlank()) Text("@$username", color = HarborColors.InkSubtle, fontSize = 12.5.sp)
-                val account = data.profileText("accountType")
-                if (account in listOf("vip", "vip_plus")) Text(if (account == "vip_plus") "VIP+" else "VIP", color = HarborColors.Accent, fontSize = 9.5.sp)
-            }
-        }
-        Spacer(Modifier.height(16.dp))
-        val stats = if (service == "Simkl") data["stats"] as? JsonObject else data
-        if (stats == null) ProfileEmptyText("Nothing tracked on Simkl yet") else {
-            val fields = if (service == "Simkl") listOf("moviesCompleted" to "Movies", "showsCompleted" to "Shows", "totalCompleted" to "Watched")
-                else listOf("listCount" to "Lists", "filmCount" to "Films")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { fields.forEach { (key, label) ->
-                Column(Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).background(HarborColors.Elevated).padding(horizontal = 8.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(stats.profileText(key).ifBlank { "0" }, color = HarborColors.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                    Text(label.uppercase(), color = HarborColors.InkSubtle, fontSize = 10.5.sp, letterSpacing = 1.sp)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(if (owner) "CONNECTED" else "ON ${service.uppercase()}", color = HarborColors.Accent, fontSize = 10.5.sp, letterSpacing = 1.4.sp)
+                    val account = data.profileText("accountType")
+                    if (account in listOf("vip", "vip_plus")) Text(if (account == "vip_plus") "VIP+" else "VIP", color = HarborColors.Accent, fontSize = 9.5.sp,
+                        modifier = Modifier.background(HarborColors.Accent.copy(alpha = .15f), RoundedCornerShape(2.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
                 }
-            } }
-            stats.profileText("lastWatchedAt").takeIf { it.isNotBlank() }?.let { Text("Last watched ${profileTimeAgo(it)}", color = HarborColors.InkSubtle, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) }
+                Text(name, color = HarborColors.Ink, fontFamily = app.harbor.android.ui.HarborFonts.display(app.harbor.android.ui.HarborDisplay.settings.fontPair),
+                    fontSize = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val lastWatched = if (service == "Simkl") data.record("stats").text("lastWatchedAt") else ""
+                if (lastWatched.isNotBlank()) Text("Last watched ${profileTimeAgo(lastWatched)}", color = HarborColors.InkSubtle, fontSize = 12.5.sp)
+                else if (username != name && username.isNotBlank()) Text("@$username", color = HarborColors.InkSubtle, fontSize = 12.5.sp)
+            }
+            if (link != null) Icon(Icons.Rounded.OpenInNew, "Open $service profile", tint = HarborColors.InkSubtle, modifier = Modifier.size(15.dp))
         }
-        if (service == "Letterboxd") {
-            val lists = data.profileObjects("lists").take(4)
-            if (lists.isEmpty()) ProfileEmptyText("No Letterboxd lists shared yet")
-            lists.forEach { list -> Row(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(6.dp)).background(HarborColors.Canvas).padding(horizontal = 12.dp, vertical = 8.dp)) {
-                Text(list.profileText("name"), color = HarborColors.InkMuted, fontSize = 12.5.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                list.profileText("filmCount").takeIf { it.isNotBlank() && it != "0" }?.let { Text("$it films", color = HarborColors.InkSubtle, fontSize = 11.5.sp) }
-            } }
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val stats = if (service == "Simkl") data["stats"] as? JsonObject else data
+            if (stats == null) ProfileEmptyText("Nothing tracked on Simkl yet") else {
+                val fields = if (service == "Simkl") listOf("moviesCompleted" to "Movies", "showsCompleted" to "Shows", "totalCompleted" to "Watched")
+                    else listOf("listCount" to "Lists", "filmCount" to "Films")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { fields.forEach { (key, label) ->
+                    Column(Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).background(HarborColors.Elevated)
+                        .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(heroCompactNumber(stats.profileText(key).toIntOrNull() ?: 0), color = HarborColors.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                        Text(label.uppercase(), color = HarborColors.InkSubtle, fontSize = 10.5.sp, letterSpacing = 1.sp)
+                    }
+                } }
+            }
+            if (service == "Letterboxd") {
+                val lists = data.profileObjects("lists").take(4)
+                if (lists.isEmpty()) ProfileEmptyText("No Letterboxd lists shared yet")
+                lists.forEach { list -> Row(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(6.dp)).background(HarborColors.Canvas).padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    Text(list.profileText("name"), color = HarborColors.InkMuted, fontSize = 12.5.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    list.profileText("filmCount").takeIf { it.isNotBlank() && it != "0" }?.let { Text("$it films", color = HarborColors.InkSubtle, fontSize = 11.5.sp) }
+                } }
+            }
+            if (owner && onManage != null) OutlinedButton(onClick = onManage, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                shape = RoundedCornerShape(6.dp), border = androidx.compose.foundation.BorderStroke(1.dp, HarborColors.EdgeSoft)) {
+                Icon(Icons.Rounded.Tune, null, modifier = Modifier.size(14.dp), tint = HarborColors.InkSubtle)
+                Spacer(Modifier.width(8.dp)); Text("Manage connection", color = HarborColors.InkSubtle, fontSize = 13.sp)
+            }
+            ProfileError(error)
         }
-        ProfileError(error)
     }
 }
 
@@ -586,4 +600,52 @@ private suspend fun searchProfileFavorites(kind: String, query: String): List<Js
             if (kind == "book") (item["author_name"] as? JsonArray)?.firstOrNull()?.let { put("sub", it) }
         }
     }.distinctBy { it.favoriteText("id") }.take(24)
+}
+
+@Composable
+private fun ProfilePublishedServiceTv(service: String, data: JsonObject, owner: Boolean) {
+    val username = data.profileText("username")
+    val name = data.profileText("displayName").ifBlank { username }
+    if (name.isBlank()) return
+    val uri = LocalUriHandler.current
+    var error by remember { mutableStateOf<String?>(null) }
+    val link = profileLink(data.profileText("profileUrl")) ?: if (username.isNotBlank())
+        "https://${if (service == "Simkl") "simkl.com" else "letterboxd.com"}/${HarborSocial.enc(username)}/" else null
+    ProfileCard(service) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 86.dp).clip(RoundedCornerShape(6.dp)).background(HarborColors.Canvas.copy(alpha = 0.4f))
+            .clickable(enabled = link != null) { runCatching { uri.openUri(link!!) }.onFailure { error = "Could not open link" } }.padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (service == "Simkl") ProfileAvatar(data.profileText("avatar"), name, 54.dp)
+            else ProfileSocialIcons.icon("letterboxd")?.let { Icon(it, null, tint = ProfileSocialIcons.tint("letterboxd") ?: HarborColors.Ink, modifier = Modifier.size(54.dp)) }
+            Column(Modifier.weight(1f)) {
+                Text(if (owner) "Connected" else "On $service", color = HarborColors.Accent, fontSize = 10.5.sp, letterSpacing = 1.4.sp)
+                Text(name, color = HarborColors.Ink, fontSize = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (username != name && username.isNotBlank()) Text("@$username", color = HarborColors.InkSubtle, fontSize = 12.5.sp)
+                val account = data.profileText("accountType")
+                if (account in listOf("vip", "vip_plus")) Text(if (account == "vip_plus") "VIP+" else "VIP", color = HarborColors.Accent, fontSize = 9.5.sp)
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        val stats = if (service == "Simkl") data["stats"] as? JsonObject else data
+        if (stats == null) ProfileEmptyText("Nothing tracked on Simkl yet") else {
+            val fields = if (service == "Simkl") listOf("moviesCompleted" to "Movies", "showsCompleted" to "Shows", "totalCompleted" to "Watched")
+                else listOf("listCount" to "Lists", "filmCount" to "Films")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { fields.forEach { (key, label) ->
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).background(HarborColors.Elevated).padding(horizontal = 8.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(stats.profileText(key).ifBlank { "0" }, color = HarborColors.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Text(label.uppercase(), color = HarborColors.InkSubtle, fontSize = 10.5.sp, letterSpacing = 1.sp)
+                }
+            } }
+            stats.profileText("lastWatchedAt").takeIf { it.isNotBlank() }?.let { Text("Last watched ${profileTimeAgo(it)}", color = HarborColors.InkSubtle, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) }
+        }
+        if (service == "Letterboxd") {
+            val lists = data.profileObjects("lists").take(4)
+            if (lists.isEmpty()) ProfileEmptyText("No Letterboxd lists shared yet")
+            lists.forEach { list -> Row(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(6.dp)).background(HarborColors.Canvas).padding(horizontal = 12.dp, vertical = 8.dp)) {
+                Text(list.profileText("name"), color = HarborColors.InkMuted, fontSize = 12.5.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                list.profileText("filmCount").takeIf { it.isNotBlank() && it != "0" }?.let { Text("$it films", color = HarborColors.InkSubtle, fontSize = 11.5.sp) }
+            } }
+        }
+        ProfileError(error)
+    }
 }

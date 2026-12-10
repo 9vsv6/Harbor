@@ -1,5 +1,7 @@
 package app.harbor.android.ui.profile
 
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -244,9 +246,14 @@ private fun HeroEditHint(onEdit: () -> Unit) {
     val key = "edit-profile-hint"
     var visible by remember(key) { mutableStateOf(!prefs.getBoolean(key, false)) }
     fun dismiss() { prefs.edit().putBoolean(key, true).apply(); visible = false }
-    Box {
+    // The hint sits above the button. Once the button scrolls near the top there is no room for it,
+    // and the popup clamped to the window edge, floating over the page header and MY LISTS.
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    var anchorTop by remember { mutableStateOf(Float.MAX_VALUE) }
+    val roomAbove = with(density) { 190.dp.toPx() }
+    Box(Modifier.onGloballyPositioned { anchorTop = it.boundsInWindow().top }) {
         HeroAction("Edit profile", HeroIcons.Settings) { dismiss(); onEdit() }
-        if (visible) Popup(popupPositionProvider = heroAbovePopup(), properties = PopupProperties(focusable = false, clippingEnabled = false)) {
+        if (visible && anchorTop > roomAbove) Popup(popupPositionProvider = heroAbovePopup(), properties = PopupProperties(focusable = false, clippingEnabled = false)) {
             var entered by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) { entered = true }
             val progress by animateFloatAsState(if (entered) 1f else 0f,

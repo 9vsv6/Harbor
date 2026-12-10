@@ -142,7 +142,7 @@ internal fun CondensedPicker(
 private fun PrimaryCard(item: RankedStream, meta: Meta?, fallbackName: String, settings: AppSettings, hasDebrid: Boolean, wide: Boolean, onPlay: () -> Unit) {
     val stream = item.stream
     val clipboard = LocalClipboardManager.current
-    val playable = stream.playable(hasDebrid)
+    val playable = stream.playable(hasDebrid, app.harbor.android.data.TorrentEngine.localAllowed(settings))
     val title = releaseTitle(stream, meta?.name ?: fallbackName)
     val file = stream.behaviorHints?.filename?.takeIf { settings.showFilename && it != title }
     val badges = shownBadges(stream, settings)
@@ -312,7 +312,7 @@ private fun AddonPill(label: String, count: Int, on: Boolean, onClick: () -> Uni
 @Composable
 private fun DrawerRow(item: RankedStream, fallbackName: String, settings: AppSettings, hasDebrid: Boolean, onPlay: () -> Unit) {
     val stream = item.stream
-    val playable = stream.playable(hasDebrid)
+    val playable = stream.playable(hasDebrid, app.harbor.android.data.TorrentEngine.localAllowed(settings))
     val title = releaseTitle(stream, fallbackName)
     Row(
         Modifier.fillMaxWidth().alpha(if (playable) 1f else 0.5f).clickable(enabled = playable, onClick = onPlay).padding(horizontal = 20.dp, vertical = 16.dp),

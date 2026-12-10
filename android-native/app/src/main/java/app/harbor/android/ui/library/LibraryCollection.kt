@@ -17,9 +17,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.harbor.android.data.AnimeCharacter
+import app.harbor.android.data.CharacterFavorites
+import app.harbor.android.data.MAIN_PROFILE
 import app.harbor.android.data.Meta
 import app.harbor.android.data.Repository
 import app.harbor.android.i18n.Text
@@ -117,10 +121,19 @@ internal fun LibraryFilterBar(metas: List<Meta>, type: String, onType: (String) 
     }
 }
 
-/** favorites-tab.tsx: favorites are sections, independent of library filters and watched state. */
+/** views/library/favorites-tab.tsx: favorites are sections, independent of library filters and watched state. */
 @Composable
 internal fun LibraryFavoritesTab(repository: Repository, onOpen: (Meta) -> Unit) {
+    val context = LocalContext.current
     val shelves by repository.shelves.collectAsState()
+    val activeProfile by repository.activeProfile.collectAsState()
+    val profileId = activeProfile?.id ?: MAIN_PROFILE
+    val characterMap by remember(context, profileId) { CharacterFavorites.observe(context, profileId) }.collectAsState()
+    val characters = remember(characterMap) {
+        characterMap.values
+            .sortedByDescending { it.addedAt }
+            .map { AnimeCharacter(id = it.id.toIntOrNull() ?: it.id.hashCode(), name = it.name, native = null, image = it.image, role = null, favourites = null) }
+    }
     val animeIds = setOf("kitsu", "mal", "anilist", "anidb", "simkl")
     val sections = listOf(
         "Favorite Anime" to shelves.favorites.filter { it.id.substringBefore(':') in animeIds },
@@ -131,8 +144,14 @@ internal fun LibraryFavoritesTab(repository: Repository, onOpen: (Meta) -> Unit)
     val gutter = libraryGutter()
     LazyVerticalGrid(columns = libraryColumns(), contentPadding = PaddingValues(start = gutter, end = gutter, top = 28.dp, bottom = 56.dp + LocalBarInset.current),
         horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        if (shelves.favorites.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+        if (characters.isEmpty() && shelves.favorites.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
             LibraryEmpty("No favorites yet", "Tap the heart on any movie, show, or character to save it here. Manga lives in the manga Library.", Icons.Rounded.FavoriteBorder)
+        }
+        if (characters.isNotEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }) { LibrarySectionLabel("Favorite Characters", characters.size) }
+            items(characters, key = { "character:${it.id}" }) { character ->
+                AnimeCharacterCard(character, repository)
+            }
         }
         sections.filter { it.second.isNotEmpty() }.forEach { (title, metas) ->
             item(span = { GridItemSpan(maxLineSpan) }) { LibrarySectionLabel(title, metas.size) }

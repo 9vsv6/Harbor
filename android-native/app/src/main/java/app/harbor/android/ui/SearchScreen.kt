@@ -271,7 +271,7 @@ internal suspend fun searchCatalogs(repository: Repository, q: String): List<Met
             }.awaitAll()
             .let { lists -> (0 until (lists.maxOfOrNull { it.size } ?: 0)).flatMap { i -> lists.mapNotNull { it.getOrNull(i) } } }
             .distinctBy { it.id }
-            .let { rankSearchResults(it, q, tmdbTop?.await()) }
+            .let { app.harbor.android.data.KidsFilter.filterMetas(rankSearchResults(it, q, tmdbTop?.await())) }
     }
     val tmdb = repository.tmdbKey.value
     return if (tmdb != null && app.harbor.android.data.Tmdb.localizes) {

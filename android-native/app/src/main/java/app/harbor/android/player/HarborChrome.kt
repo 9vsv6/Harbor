@@ -32,6 +32,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.material.icons.rounded.PersonSearch
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -58,15 +60,24 @@ import androidx.compose.material.icons.outlined.ClosedCaption
 import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AspectRatio
+import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCut
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Forward30
 import androidx.compose.material.icons.rounded.Forward5
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.Replay30
@@ -78,9 +89,13 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import app.harbor.android.i18n.Text
@@ -93,13 +108,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
@@ -246,7 +266,11 @@ internal fun HarborControls(
                     if (state.settings.chapterMenu && state.chapters.isNotEmpty()) {
                         ToolIcon(painterResource(R.drawable.pl_list_tree), "Chapters", state.panel == Panel.Chapters) { onTouch(); toggle(state, Panel.Chapters) }
                     }
-                    if (state.anime4kAvailable) Anime4KPill(prefs, state.panel == Panel.Anime4K) { onTouch(); toggle(state, Panel.Anime4K) }
+                    if (state.anime4kAvailable) {
+                        if (state.settings.smartPicture) Text("Smart picture", color = Color.White, fontSize = 12.sp,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onTouch(); toggle(state, Panel.Anime4K) }.padding(8.dp))
+                        else Anime4KPill(prefs, state.panel == Panel.Anime4K) { onTouch(); toggle(state, Panel.Anime4K) }
+                    }
                     ToolIcon(Icons.Outlined.Speed, "Speed", state.panel == Panel.Speed, dot = state.speed != 1f) { onTouch(); toggle(state, Panel.Speed) }
                     // Harbor's Picture menu: Fit, Fill (no bars), Stretch and fixed shapes.
                     ToolIcon(Icons.Outlined.AspectRatio, "Picture", state.panel == Panel.Picture, dot = state.fit != Fit.Fit) { onTouch(); toggle(state, Panel.Picture) }
@@ -732,17 +756,23 @@ private fun SyncOffset(label: String, valueMs: Long, steps: List<Long>, onChange
     }
 }
 
-// ---- Audio (audio-menu.tsx) ----
+// ---- Audio (audio-menu.tsx & external-audio-panel.tsx) ----
+
+private val ExtSuccess = Color(0xFF4ADE80)
+private val ExtDanger = Color(0xFFF87171)
 
 @Composable
 private fun ColumnScope.AudioPopover(state: PlayerState, actions: PlayerActions) {
     var query by remember { mutableStateOf("") }
     val tracks = state.audioTracks
+    val mpvEnabled = state.engineName == "mpv"
+    val job = state.externalAudioJob
     val searchable = tracks.size >= 5
     val shown = if (!searchable || query.isBlank()) tracks else tracks.filter {
         "${it.label} ${it.detail.orEmpty()} ${it.language?.let(::languageName).orEmpty()}".lowercase().contains(query.trim().lowercase())
     }
     PopoverFrame("Audio", tracks.size.takeIf { it > 0 }, onClose = { state.panel = null }) {
+        if (mpvEnabled) AutoSyncNote()
         if (searchable) {
             Row(
                 Modifier.padding(horizontal = 14.dp, vertical = if (LocalCompactMenu.current) 6.dp else 10.dp).fillMaxWidth().height(36.dp).clip(RoundedCornerShape(9.dp)).background(PopRaised).padding(horizontal = 10.dp),
@@ -763,18 +793,471 @@ private fun ColumnScope.AudioPopover(state: PlayerState, actions: PlayerActions)
             if (tracks.isEmpty()) item { MenuNote("No audio track found yet.") }
             else if (shown.isEmpty()) item { MenuNote("No audio track in that language.") }
             items(shown, key = { it.key }) { track ->
-                TrackRow(
-                    title = track.label,
-                    meta = listOfNotNull(track.language?.let(::languageName), track.detail).joinToString(" · "),
-                    language = track.language,
-                    selected = track.selected,
-                ) {
-                    actions.selectAudio(track.key)
-                    state.panel = null
+                AudioTrackItem(
+                    track = track,
+                    mpvEnabled = mpvEnabled,
+                    job = job,
+                    onSelect = {
+                        actions.selectAudio(track.key)
+                        state.panel = null
+                    },
+                    onAction = actions::externalAudio,
+                )
+            }
+            if (mpvEnabled) {
+                item(key = "add-audio-button") {
+                    AddAudioButton(job = job, onAction = actions::externalAudio)
                 }
             }
         }
+        if (mpvEnabled) {
+            ExternalAudioStatus(job = job, onAction = actions::externalAudio)
+        }
         SyncOffset("Sync Offset", state.audioDelayMs, listOf(100)) { actions.setAudioDelay(it) }
+    }
+}
+
+/** Mirrors `AutoSyncNote` in PC's `src/components/player/external-audio-panel.tsx`. */
+@Composable
+private fun AutoSyncNote() {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Icon(Icons.Rounded.AutoAwesome, null, tint = HarborColors.Accent, modifier = Modifier.size(11.dp))
+        Text("Auto-Sync", color = HarborColors.Accent, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
+        Text("·", color = Subtle, fontSize = 10.5.sp)
+        Text(
+            "Audio you add is synced to this film automatically.",
+            color = Subtle,
+            fontSize = 10.5.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+    }
+    Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x14FFFFFF)))
+}
+
+/** Mirrors `AddedBadge` in PC's `src/components/player/external-audio-panel.tsx`. */
+@Composable
+private fun AddedBadge() {
+    Row(
+        Modifier.clip(RoundedCornerShape(5.dp)).background(HarborColors.Accent.copy(alpha = 0.14f)).padding(horizontal = 5.dp, vertical = 1.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Icon(Icons.Rounded.Add, null, tint = HarborColors.Accent, modifier = Modifier.size(9.dp))
+        Text("ADDED", color = HarborColors.Accent, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp)
+    }
+}
+
+/** Mirrors `ProgressRing` in PC's `src/components/player/external-audio-panel.tsx`. */
+@Composable
+private fun ExportProgressRing(value: Float) {
+    val accent = HarborColors.Accent
+    val shown = value.coerceIn(0.04f, 1f)
+    Canvas(Modifier.size(20.dp)) {
+        val stroke = 2.2.dp.toPx()
+        val inset = stroke / 2f
+        val arcSize = Size(size.width - stroke, size.height - stroke)
+        drawArc(PopRaised, 0f, 360f, false, topLeft = Offset(inset, inset), size = arcSize, style = Stroke(stroke))
+        drawArc(accent, -90f, 360f * shown, false, topLeft = Offset(inset, inset), size = arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
+    }
+}
+
+/** Mirrors one row in PC's `audio-menu.tsx` `TrackList` with `TrackActions` and `AddedBadge`. */
+@Composable
+private fun AudioTrackItem(
+    track: TrackOption,
+    mpvEnabled: Boolean,
+    job: ExternalAudioJob,
+    onSelect: () -> Unit,
+    onAction: (ExternalAudioAction) -> Unit,
+) {
+    val meta = listOfNotNull(track.language?.let(::languageName), track.detail).joinToString(" · ")
+    val saving = (job as? ExternalAudioJob.Exporting)?.takeIf { it.trackKey == track.key }?.progress
+    val saved = (job as? ExternalAudioJob.Exported)?.trackKey == track.key
+    val busy = job.isBusy
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+            .background(if (track.selected) PopRaised else Color.Transparent)
+            .then(if (track.selected) Modifier.border(1.dp, PopEdge, RoundedCornerShape(10.dp)) else Modifier),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            Modifier.weight(1f).clickable(onClick = onSelect).padding(horizontal = 10.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(11.dp),
+        ) {
+            Radio(track.selected)
+            track.language?.takeIf { it.isNotBlank() }?.let { LangTag(it) }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(track.label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (track.external || meta.isNotBlank()) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (track.external) AddedBadge()
+                        if (meta.isNotBlank()) {
+                            Text(meta.uppercase(), color = Subtle, fontSize = 10.5.sp, letterSpacing = 1.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        }
+        if (mpvEnabled) {
+            Row(Modifier.padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                when {
+                    saving != null -> Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+                        ExportProgressRing(saving)
+                    }
+                    saved -> Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.CheckCircle, "Saved to Downloads", tint = ExtSuccess, modifier = Modifier.size(16.dp))
+                    }
+                    else -> Box(
+                        Modifier.size(32.dp).clip(RoundedCornerShape(8.dp))
+                            .alpha(if (busy) 0.35f else 1f)
+                            .clickable(enabled = !busy) { onAction(ExternalAudioAction.ExportTrack(track.key)) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Rounded.Download, "Save to Downloads", tint = Subtle, modifier = Modifier.size(16.dp))
+                    }
+                }
+                if (track.external) {
+                    val removeDisabled = saving != null
+                    Box(
+                        Modifier.size(32.dp).clip(RoundedCornerShape(8.dp))
+                            .alpha(if (removeDisabled) 0.35f else 1f)
+                            .clickable(enabled = !removeDisabled) { onAction(ExternalAudioAction.RemoveTrack(track.key)) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Rounded.DeleteOutline, "Remove added audio", tint = ExtDanger.copy(alpha = 0.85f), modifier = Modifier.size(15.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Mirrors `AddAudioButton` and `AddAudioGlyph` in PC's `src/components/player/external-audio-panel.tsx`. */
+@Composable
+private fun AddAudioButton(job: ExternalAudioJob, onAction: (ExternalAudioAction) -> Unit) {
+    val busy = job.isBusy
+    val accent = HarborColors.Accent
+    val dashColor = PopEdge
+    Row(
+        Modifier.padding(top = 8.dp).fillMaxWidth()
+            .alpha(if (busy) 0.45f else 1f)
+            .clip(RoundedCornerShape(12.dp))
+            .drawBehind {
+                drawRoundRect(
+                    color = dashColor,
+                    cornerRadius = CornerRadius(12.dp.toPx()),
+                    style = Stroke(width = 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)),
+                )
+            }
+            .clickable(enabled = !busy) { onAction(ExternalAudioAction.PickFile) }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.size(36.dp)) {
+            Box(
+                Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)).background(accent.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.GraphicEq, null, tint = accent, modifier = Modifier.size(18.dp))
+            }
+            Box(
+                Modifier.align(Alignment.BottomEnd).offset(x = 3.dp, y = 3.dp).size(16.dp)
+                    .clip(CircleShape).background(accent).border(2.dp, Pop, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.Add, null, tint = HarborColors.Canvas, modifier = Modifier.size(10.dp))
+            }
+        }
+        Text("Add audio from your files", color = HarborColors.Ink, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+    }
+}
+
+private enum class ExtTone { Neutral, Success, Warning, Danger }
+
+@Composable
+private fun ExtStatusFrame(tone: ExtTone, content: @Composable ColumnScope.() -> Unit) {
+    val bg = when (tone) {
+        ExtTone.Neutral -> HarborColors.Canvas.copy(alpha = 0.30f)
+        ExtTone.Success -> ExtSuccess.copy(alpha = 0.08f)
+        ExtTone.Warning -> HarborColors.Accent.copy(alpha = 0.08f)
+        ExtTone.Danger -> ExtDanger.copy(alpha = 0.12f)
+    }
+    Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x14FFFFFF)))
+    Column(
+        Modifier.fillMaxWidth().background(bg).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        content = content,
+    )
+}
+
+@Composable
+private fun ExtHeading(
+    icon: @Composable () -> Unit,
+    title: String,
+    detail: String? = null,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.padding(top = 1.dp)) { icon() }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, color = HarborColors.Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            if (!detail.isNullOrBlank()) {
+                Text(detail, color = Subtle, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        trailing?.invoke()
+    }
+}
+
+@Composable
+private fun ExtProgressBar(value: Float) {
+    val fraction = value.coerceIn(0.03f, 1f)
+    Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(PopRaised)) {
+        Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().clip(CircleShape).background(HarborColors.Accent))
+    }
+}
+
+@Composable
+private fun ExtActionButton(
+    label: String,
+    icon: ImageVector? = null,
+    primary: Boolean = false,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier.clip(RoundedCornerShape(8.dp))
+            .background(if (primary) HarborColors.Accent else PopRaised)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        icon?.let {
+            Icon(it, null, tint = if (primary) HarborColors.Canvas else Muted, modifier = Modifier.size(13.dp))
+        }
+        Text(label, color = if (primary) HarborColors.Canvas else Muted, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun ExtFactChip(icon: ImageVector, iconTint: Color, text: String) {
+    Row(
+        Modifier.clip(RoundedCornerShape(6.dp)).background(PopRaised.copy(alpha = 0.85f)).padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(icon, null, tint = iconTint, modifier = Modifier.size(12.dp))
+        Text(text, color = Muted, fontSize = 10.5.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ExtSyncFacts(result: SyncResult) {
+    val sign = if (result.offsetSec >= 0) "+" else "−"
+    val offset = String.format(Locale.US, "%s%.2f s", sign, kotlin.math.abs(result.offsetSec))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        ExtFactChip(Icons.Rounded.Timer, Muted, app.harbor.android.i18n.I18n.tr("Shifted {offset}").replace("{offset}", offset))
+        if (result.verifyWindows > 0) {
+            val acc = if (result.verifyP95Ms < 1.0) {
+                app.harbor.android.i18n.I18n.tr("Accurate to under 1 ms")
+            } else {
+                app.harbor.android.i18n.I18n.tr("Accurate to {ms} ms").replace("{ms}", Math.round(result.verifyP95Ms).toString())
+            }
+            ExtFactChip(Icons.Rounded.VerifiedUser, ExtSuccess, acc)
+        } else {
+            ExtFactChip(Icons.Rounded.WarningAmber, HarborColors.Accent, app.harbor.android.i18n.I18n.tr("Timing not verified"))
+        }
+        if (kotlin.math.abs(result.speed - 1.0) > 0.005) {
+            ExtFactChip(Icons.Rounded.Speed, Muted, app.harbor.android.i18n.I18n.tr("Speed corrected"))
+        }
+        if (result.segments > 1 || result.cutsUnverified) {
+            if (result.cutsUnverified) {
+                ExtFactChip(Icons.Rounded.ContentCut, HarborColors.Accent, app.harbor.android.i18n.I18n.tr("Scene cuts placed approximately"))
+            } else {
+                ExtFactChip(Icons.Rounded.ContentCut, Muted, app.harbor.android.i18n.I18n.tr("Scene cuts matched"))
+            }
+        }
+    }
+}
+
+private fun extStepIndex(stage: SyncStage): Int = when (stage) {
+    SyncStage.Prepare, SyncStage.Decode -> 0
+    SyncStage.Analyze -> 1
+    SyncStage.Render -> 2
+    SyncStage.Verify, SyncStage.Refine, SyncStage.Done -> 3
+}
+
+private fun extStepLabel(index: Int, stage: SyncStage): String = when (index) {
+    0 -> "Reading both audio tracks"
+    1 -> "Matching the audio to the film"
+    2 -> "Writing the synced audio"
+    else -> if (stage == SyncStage.Refine) "Fine-tuning the timing" else "Checking the sync"
+}
+
+/** Mirrors `ExternalAudioStatus` in PC's `src/components/player/external-audio-panel.tsx`. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ExternalAudioStatus(job: ExternalAudioJob, onAction: (ExternalAudioAction) -> Unit) {
+    when (job) {
+        ExternalAudioJob.Idle -> return
+        is ExternalAudioJob.Probing -> ExtStatusFrame(ExtTone.Neutral) {
+            ExtHeading(
+                icon = { CircularProgressIndicator(Modifier.size(15.dp), color = HarborColors.Accent, strokeWidth = 2.dp) },
+                title = "Reading the file…",
+                detail = job.displayName,
+            )
+        }
+        is ExternalAudioJob.Choose -> ExtStatusFrame(ExtTone.Neutral) {
+            ExtHeading(
+                icon = { Icon(Icons.Rounded.AudioFile, null, tint = HarborColors.Accent, modifier = Modifier.size(16.dp)) },
+                title = "Which audio track from this file?",
+                detail = job.displayName,
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                job.info.streams.forEach { stream ->
+                    val lang = stream.language ?: job.info.guessedLanguage
+                    val label = when {
+                        !stream.title.isNullOrBlank() && !lang.isNullOrBlank() -> "${languageName(lang)} · ${stream.title}"
+                        !lang.isNullOrBlank() -> languageName(lang)
+                        !stream.title.isNullOrBlank() -> stream.title
+                        else -> app.harbor.android.i18n.I18n.tr("Track {number}").replace("{number}", (stream.ordinal + 1).toString())
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(PopRaised)
+                            .clickable { onAction(ExternalAudioAction.ChooseStream(stream.ordinal)) }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (!lang.isNullOrBlank()) LangTag(lang)
+                        else Icon(Icons.Rounded.GraphicEq, null, tint = Subtle, modifier = Modifier.size(14.dp))
+                        Text(label, color = HarborColors.Ink, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Text("${stream.codec.uppercase()} · ${stream.channels}CH", color = Subtle, fontSize = 10.sp)
+                    }
+                }
+            }
+            ExtActionButton("Cancel") { onAction(ExternalAudioAction.Dismiss) }
+        }
+        is ExternalAudioJob.Syncing -> {
+            val current = extStepIndex(job.stage)
+            val pct = (job.progress.coerceIn(0f, 1f) * 100f).toInt()
+            ExtStatusFrame(ExtTone.Neutral) {
+                ExtHeading(
+                    icon = {
+                        Box(
+                            Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(HarborColors.Accent.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Rounded.GraphicEq, null, tint = HarborColors.Accent, modifier = Modifier.size(15.dp))
+                        }
+                    },
+                    title = extStepLabel(current, job.stage),
+                    detail = job.displayName,
+                    trailing = { Text("$pct%", color = Subtle, fontSize = 11.sp, fontFamily = FontFamily.Monospace) },
+                )
+                ExtProgressBar(job.progress)
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    for (index in 0..3) {
+                        val done = index < current
+                        val active = index == current
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) {
+                                when {
+                                    done -> Icon(Icons.Rounded.CheckCircle, null, tint = ExtSuccess, modifier = Modifier.size(14.dp))
+                                    active -> CircularProgressIndicator(Modifier.size(13.dp), color = HarborColors.Accent, strokeWidth = 2.dp)
+                                    else -> Box(Modifier.size(10.dp).border(1.5.dp, Subtle.copy(alpha = 0.6f), CircleShape))
+                                }
+                            }
+                            Text(
+                                extStepLabel(index, job.stage),
+                                color = when {
+                                    done -> Muted
+                                    active -> HarborColors.Ink
+                                    else -> Subtle.copy(alpha = 0.7f)
+                                },
+                                fontSize = 11.5.sp,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                            )
+                        }
+                    }
+                }
+                ExtActionButton("Cancel", Icons.Rounded.Close) { onAction(ExternalAudioAction.Cancel) }
+            }
+        }
+        is ExternalAudioJob.Done -> {
+            val partial = job.result.verdict == "partial"
+            ExtStatusFrame(if (partial) ExtTone.Warning else ExtTone.Success) {
+                ExtHeading(
+                    icon = {
+                        Icon(
+                            if (partial) Icons.Rounded.WarningAmber else Icons.Rounded.CheckCircle,
+                            null,
+                            tint = if (partial) HarborColors.Accent else ExtSuccess,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    },
+                    title = if (partial) "Matches parts of this film. Synced where it matches." else "Same film. Audio added and synced.",
+                    detail = job.displayName,
+                )
+                ExtSyncFacts(job.result)
+                ExtActionButton("Done") { onAction(ExternalAudioAction.Dismiss) }
+            }
+        }
+        is ExternalAudioJob.Mismatch -> ExtStatusFrame(ExtTone.Warning) {
+            ExtHeading(
+                icon = { Icon(Icons.Rounded.WarningAmber, null, tint = HarborColors.Accent, modifier = Modifier.size(16.dp)) },
+                title = "This audio isn't from this film",
+                detail = job.displayName,
+            )
+            Text(
+                "Its sound doesn't match what's playing, so it may be another film or episode.",
+                color = Muted,
+                fontSize = 11.sp,
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                ExtActionButton("Add it anyway", Icons.Rounded.Add, primary = true) { onAction(ExternalAudioAction.AttachAnyway) }
+                ExtActionButton("Don't add it", Icons.Rounded.Close) { onAction(ExternalAudioAction.Dismiss) }
+            }
+        }
+        is ExternalAudioJob.Exporting -> {
+            val pct = (job.progress.coerceIn(0f, 1f) * 100f).toInt()
+            ExtStatusFrame(ExtTone.Neutral) {
+                ExtHeading(
+                    icon = { Icon(Icons.Rounded.Download, null, tint = HarborColors.Accent, modifier = Modifier.size(16.dp)) },
+                    title = "Saving to Downloads…",
+                    trailing = { Text("$pct%", color = Subtle, fontSize = 11.sp, fontFamily = FontFamily.Monospace) },
+                )
+                ExtProgressBar(job.progress)
+                ExtActionButton("Cancel", Icons.Rounded.Close) { onAction(ExternalAudioAction.Cancel) }
+            }
+        }
+        is ExternalAudioJob.Exported -> ExtStatusFrame(ExtTone.Success) {
+            ExtHeading(
+                icon = { Icon(Icons.Rounded.CheckCircle, null, tint = ExtSuccess, modifier = Modifier.size(16.dp)) },
+                title = "Saved to Downloads",
+                detail = job.displayName,
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                ExtActionButton("Show in folder", Icons.Rounded.FolderOpen, primary = true) { onAction(ExternalAudioAction.RevealExported) }
+                ExtActionButton("Done") { onAction(ExternalAudioAction.Dismiss) }
+            }
+        }
+        is ExternalAudioJob.Error -> ExtStatusFrame(ExtTone.Danger) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(Icons.Rounded.Cancel, null, tint = ExtDanger, modifier = Modifier.padding(top = 1.dp).size(16.dp))
+                Text(externalAudioErrorText(job.message), color = HarborColors.Ink, fontSize = 12.sp, modifier = Modifier.weight(1f))
+            }
+            ExtActionButton("Dismiss") { onAction(ExternalAudioAction.Dismiss) }
+        }
     }
 }
 
@@ -1044,7 +1527,7 @@ private fun subtitleFormat(sub: Subtitle): String = app.harbor.android.data.Subt
 private class MenuChoice(val label: String, val selected: Boolean, val tag: String?, val onClick: () -> Unit)
 
 @Composable
-private fun ChoiceMenu(title: String, note: String?, choices: List<MenuChoice>, footer: @Composable () -> Unit = {}) {
+private fun ChoiceMenu(title: String, note: String?, choices: List<MenuChoice>, selectedCheck: Boolean = false, footer: @Composable () -> Unit = {}) {
     Column(Modifier.padding(vertical = 10.dp)) {
         Text(title.uppercase(), color = Subtle, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp, modifier = Modifier.padding(horizontal = 16.dp))
         note?.let { Text(it, color = Muted, fontSize = 11.5.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 3.dp)) }
@@ -1065,6 +1548,8 @@ private fun ChoiceMenu(title: String, note: String?, choices: List<MenuChoice>, 
                         modifier = Modifier.weight(1f),
                     )
                     choice.tag?.let { Text(it.uppercase(), color = Subtle, fontSize = 10.sp, letterSpacing = 1.2.sp) }
+                    if (selectedCheck && choice.selected) Icon(Icons.Rounded.Check, null, tint = app.harbor.android.ui.HarborColors.Accent,
+                        modifier = Modifier.padding(start = 8.dp).size(15.dp))
                 }
             }
         }
@@ -1074,6 +1559,7 @@ private fun ChoiceMenu(title: String, note: String?, choices: List<MenuChoice>, 
 
 @Composable
 private fun Anime4KMenu(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions) {
+    if (state.settings.smartPicture) { SmartPictureMenu(state, actions); return }
     val current = Anime4K.Mode.entries.firstOrNull { it.name == prefs.anime4kMode }
     ChoiceMenu(
         "Anime4K",
@@ -1109,6 +1595,43 @@ private fun Anime4KMenu(state: PlayerState, prefs: PlayerPrefs, actions: PlayerA
                     modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { actions.retryAnime4KLevel() }.padding(horizontal = 8.dp, vertical = 6.dp),
                 )
             }
+        }
+    }
+}
+
+/** PC transport/smart-picture-menu.tsx: summary comes from the applied plan, never filenames. */
+@Composable
+private fun SmartPictureMenu(state: PlayerState, actions: PlayerActions) {
+    val summary = when {
+        state.anime4kLoading -> app.harbor.android.i18n.I18n.tr("Downloading the shader files...")
+        state.smartError != null -> state.smartError.orEmpty()
+        state.smartOffHere -> app.harbor.android.i18n.I18n.tr("Off")
+        state.settings.mpvQuality == "performance" || app.harbor.android.perf.Perf.playerLowEnd && state.smartPlan == null ->
+            app.harbor.android.i18n.I18n.tr("Resting: the mpv profile is set to Smooth on weak PCs.")
+        else -> state.smartPlan?.summary() ?: app.harbor.android.i18n.I18n.tr("Waiting for the video's size")
+    }
+    ChoiceMenu(app.harbor.android.i18n.I18n.tr("Smart picture") + " · A", summary, listOf(
+        MenuChoice("Auto", !state.smartOffHere, "Alt+A") { actions.setSmartPictureAuto(true) },
+        MenuChoice("Off", state.smartOffHere, "Shift+A") { actions.setSmartPictureAuto(false) },
+    ), selectedCheck = true) {
+        Text("Switch Smart picture off in Settings, Shaders to choose shaders yourself.", color = Muted, fontSize = 11.5.sp,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+        Text(app.harbor.android.i18n.I18n.tr("Playback stats") + " · I", color = Color.White, fontSize = 12.sp,
+            modifier = Modifier.fillMaxWidth().clickable { actions.toggleStats() }.padding(12.dp))
+    }
+}
+
+/** PC stats-overlay.tsx: wrap the complete selection and shader list, including on phones. */
+@Composable
+internal fun SmartPictureStats(state: PlayerState, actions: PlayerActions, modifier: Modifier) {
+    Column(modifier.widthIn(max = 360.dp).clip(RoundedCornerShape(12.dp)).background(app.harbor.android.ui.HarborColors.Canvas.copy(alpha = 0.95f))
+        .clickable { actions.toggleStats() }.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(app.harbor.android.i18n.I18n.tr("Playback stats") + " · I", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text(listOf(state.engineName, state.statsSize, state.statsFps + " fps", state.statsDrops + " drops").joinToString(" · "), color = Muted, fontSize = 11.5.sp)
+        state.smartPlan?.let { plan ->
+            Text(app.harbor.android.i18n.I18n.tr("Smart picture") + ": " + plan.summary(), color = Color.White, fontSize = 11.5.sp)
+            plan.upscaler?.let { Text(app.harbor.android.i18n.I18n.tr("Upscaler") + ": " + it, color = Muted, fontSize = 11.5.sp) }
+            if (state.smartShaderNames.isNotEmpty()) Text(state.smartShaderNames.joinToString(" · "), color = Muted, fontSize = 11.5.sp)
         }
     }
 }

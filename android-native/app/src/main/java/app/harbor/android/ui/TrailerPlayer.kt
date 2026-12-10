@@ -47,7 +47,7 @@ import kotlinx.coroutines.delay
  * is on, cropped to fill. A speaker button toggles sound. Nothing shows if YouTube won't say.
  */
 @Composable
-fun BoxScope.HeroTrailer(meta: Meta, enabled: Boolean, startDelayMs: Long = 2_500, showMute: Boolean = true, youtubeId: String? = null, loop: Boolean = true, underStatusBar: Boolean = false, crop: Boolean = true, onError: (String) -> Unit = {}, onPlaying: (Boolean) -> Unit = {}) {
+fun BoxScope.HeroTrailer(meta: Meta, enabled: Boolean, startDelayMs: Long = 2_500, showMute: Boolean = true, youtubeId: String? = null, loop: Boolean = true, underStatusBar: Boolean = false, crop: Boolean = true, onError: (String) -> Unit = {}, onPlayer: (Player?) -> Unit = {}, onEnded: () -> Unit = {}, onPlaying: (Boolean) -> Unit = {}) {
     // Only while this page is in front: a trailer lookup that finished after the film's player opened
     // built a second player (and hardware decoder) behind the film, which a TV box can't spare.
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
@@ -79,7 +79,7 @@ fun BoxScope.HeroTrailer(meta: Meta, enabled: Boolean, startDelayMs: Long = 2_50
     val player = remember(source) {
         ExoPlayer.Builder(context).build().apply {
             val http = androidx.media3.datasource.DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true).setUserAgent(app.harbor.android.data.Net.USER_AGENT)
-            val factory = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(androidx.media3.datasource.DefaultDataSource.Factory(context, http))
+            val factory = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(app.harbor.android.data.YoutubeChunkedDataSource.Factory(androidx.media3.datasource.DefaultDataSource.Factory(context, http)))
             fun media(uri: String, mime: String?) = factory.createMediaSource(MediaItem.Builder().setUri(uri).apply { if (mime != null) setMimeType(mime) }.build())
             val video = media(source.video, source.videoMime)
             setMediaSource(source.audio?.let { androidx.media3.exoplayer.source.MergingMediaSource(video, media(it, source.audioMime)) } ?: video)
@@ -101,7 +101,7 @@ fun BoxScope.HeroTrailer(meta: Meta, enabled: Boolean, startDelayMs: Long = 2_50
             }
             override fun onRenderedFirstFrame() { playing = true; onPlaying(true) }
             // Once through, the backdrop comes back and the hero can move on.
-            override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_ENDED) { playing = false; onPlaying(false) } }
+            override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_ENDED) { playing = false; onPlaying(false); onEnded() } }
             override fun onVideoSizeChanged(size: VideoSize) { videoSize = size }
         }
         player.addListener(listener)
@@ -117,7 +117,8 @@ fun BoxScope.HeroTrailer(meta: Meta, enabled: Boolean, startDelayMs: Long = 2_50
             }
         }
         lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer); player.removeListener(listener); player.release(); onPlaying(false) }
+        onPlayer(player)
+        onDispose { onPlayer(null); lifecycle.removeObserver(observer); player.removeListener(listener); player.release(); onPlaying(false) }
     }
     LaunchedEffect(muted) { player.volume = if (muted) 0f else 1f }
     val alpha by animateFloatAsState(if (playing) 1f else 0f, tween(900), label = "trailer")

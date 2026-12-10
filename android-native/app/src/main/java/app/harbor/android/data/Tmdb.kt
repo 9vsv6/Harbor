@@ -266,7 +266,7 @@ object Tmdb {
     /** A TMDB collection (a franchise's films), in release order, as Harbor's collection page. */
     suspend fun collection(key: String, id: Int): Collection? {
         if (id in collections) return collections[id]
-        val body = runCatching { get(key, "/collection/$id") }.getOrNull()
+        val body = runCatching { get(key, "/collection/$id") }.getOrNull() ?: return null // A failed lookup isn't cached: the next visit tries again.
         val result = body?.let { b ->
             Collection(
                 id = id,
@@ -430,6 +430,32 @@ object Tmdb {
         } else imdbId(key, meta)
         if (alt != null) posterIds[cacheKey] = alt else posterIdMisses += cacheKey
         return alt
+    }
+
+    private val textlessPosters = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /**
+     * The title's best-rated poster without any text on it, for the phone's poster hero (the logo is
+     * drawn on top, so a poster with its own title would show it twice). Null when TMDB has none.
+     */
+    fun cachedTextlessPoster(meta: Meta): String? = textlessPosters[meta.id]?.takeIf { it.isNotEmpty() }
+
+    suspend fun textlessPoster(key: String, meta: Meta): String? {
+        textlessPosters[meta.id]?.let { return it.takeIf { p -> p.isNotEmpty() } }
+        val path = tmdbPath(meta) ?: run {
+            val imdb = (CardIds.knownImdb(meta) ?: meta.id.substringBefore(':')).takeIf { it.matches(Regex("tt\\d+")) } ?: return null
+            val found = runCatching { get(key, "/find/$imdb", mapOf("external_source" to "imdb_id")) }.getOrNull() ?: return null
+            val kind = if (meta.type == "movie") "movie" else "tv"
+            val id = (found["${kind}_results"] as? JsonArray)?.firstOrNull().objectOrNull?.get("id")?.jsonPrimitive?.intOrNull ?: return null
+            "/$kind/$id"
+        }
+        val images = runCatching { get(key, "$path/images", mapOf("include_image_language" to "null")) }.getOrNull() ?: return null
+        val pick = (images["posters"] as? JsonArray).orEmpty().map { it.jsonObject }
+            .filter { (it["iso_639_1"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull == null }
+            .maxByOrNull { it["vote_average"]?.jsonPrimitive?.doubleOrNull ?: 0.0 }
+            ?.string("file_path")?.let { "$IMAGES/w780$it" }
+        textlessPosters[meta.id] = pick.orEmpty()
+        return pick
     }
 
     /** Keep the language code, including when the title was opened under its TMDB ID. */

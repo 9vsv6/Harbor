@@ -34,6 +34,8 @@ data class SavedDownload(
     val sourceName: String? = null,
     val playbackFailed: Boolean = false,
     val deletePending: Boolean = false,
+    val fileIdentity: FileIdentity? = null,
+    val sourceStream: Stream? = null,
 )
 
 data class DownloadState(val item: SavedDownload, val status: Int, val done: Long, val total: Long, val issue: String? = null) {
@@ -129,17 +131,19 @@ object Downloads {
         val candidates = ranked.asSequence().filter {
             canSave(it.stream) || it.stream.library != null || primary != null && it.stream.p2p
         }.take(3)
+        val failures = mutableListOf<ResolveFailure>()
         for (candidate in candidates) {
             currentCoroutineContext().ensureActive()
             try {
-                val ready = Playback.resolve(candidate.stream, primary, candidate.addon.manifest.id, accounts)
+                val ready = Playback.resolve(candidate.stream, primary, candidate.addon.manifest.id, accounts, candidate.selection)
                 if (DownloadPolicy.url(ready.url) != null) return ready
             } catch (error: CancellationException) {
                 throw error
-            } catch (_: Exception) {
-                // Another ranked source may still have a usable link.
+            } catch (error: Exception) {
+                failures += providerFailure(error)
             }
         }
+        if (failures.isNotEmpty()) throw chooseResolveFailure(failures, ranked.firstOrNull()?.selection ?: StreamSelection())
         return null
     }
 
@@ -150,7 +154,7 @@ object Downloads {
     @Synchronized
     fun enqueue(
         context: Context, url: String, metaId: String, type: String, videoId: String, title: String, poster: String?,
-        headers: Map<String, String> = emptyMap(), addonId: String? = null, sourceName: String? = null,
+        headers: Map<String, String> = emptyMap(), addonId: String? = null, sourceName: String? = null, fileIdentity: FileIdentity? = null, sourceStream: Stream? = null,
     ): Long {
         val source = requireNotNull(DownloadPolicy.url(url)) { "This source cannot be downloaded securely" }
         val related = forVideo(context, metaId, type, videoId)
@@ -164,7 +168,7 @@ object Downloads {
             id = Random.nextLong(Long.MIN_VALUE, 0)
             destination = dir.resolve(DownloadPolicy.filename(title, source, id))
         } while (id in records(context) || destination.exists() || File(destination.path + ".part").exists())
-        val item = SavedDownload(id, metaId, type, videoId, title, poster, destination.path, addonId = addonId, sourceName = sourceName)
+        val item = SavedDownload(id, metaId, type, videoId, title, poster, destination.path, addonId = addonId, sourceName = sourceName, fileIdentity = fileIdentity, sourceStream = sourceStream)
         store(context, id, TransferRecord(item, source.toString(), DownloadPolicy.headers(source, source, headers)))
         if (!DownloadJobService.schedule(context)) {
             store(context, id, TransferRecord(item, failure = "Couldn't schedule the download"))
@@ -339,11 +343,16 @@ object Downloads {
     fun localReady(context: Context, metaId: String, type: String, videoId: String): Ready? {
         val item = forVideo(context, metaId, type, videoId).firstOrNull { it.finished }?.item ?: return null
         val url = Uri.fromFile(File(item.file)).toString()
-        return Ready(Stream(url = url, name = item.sourceName ?: "Saved download"), url, item.addonId)
+        return Ready(item.sourceStream?.copy(url = url, fileIdentity = item.fileIdentity)
+            ?: Stream(url = url, infoHash = item.fileIdentity?.infoHash, name = item.sourceName ?: "Saved download", fileIdentity = item.fileIdentity), url, item.addonId)
     }
 
     private suspend fun freshSource(repository: Repository, item: SavedDownload): Ready? = withTimeoutOrNull(60_000) {
         repository.ready.first { it }
+        item.fileIdentity?.let { identity ->
+            val source = item.sourceStream ?: Stream(infoHash = identity.infoHash, fileIdentity = identity)
+            return@withTimeoutOrNull Playback.retryExact(source.copy(fileIdentity = identity), repository.debrid.value, item.addonId, repository.debridAccounts())
+        }
         AddonClient.forgetStreams()
         val ranked = Playback.ranked(repository.addons.value, item.type, item.videoId, repository.debrid.value, repository.settings.value,
             prefer = item.addonId?.let { it to item.sourceName }, accounts = repository.debridAccounts())
@@ -357,7 +366,7 @@ object Downloads {
             val previous = forVideo(context, item.metaId, item.type, item.videoId).firstOrNull { it.item.downloadId == item.downloadId }
             check(previous != null && previous.failed && !previous.item.deletePending) { "This download is no longer eligible for retry" }
             enqueue(context, ready.url, item.metaId, item.type, item.videoId, item.title, item.poster,
-                ready.stream.behaviorHints?.proxyHeaders?.request.orEmpty(), ready.addonId, Playback.streamKey(ready.stream))
+                ready.stream.behaviorHints?.proxyHeaders?.request.orEmpty(), ready.addonId, Playback.streamKey(ready.stream), ready.stream.fileIdentity, ready.stream)
         }
     }
 
@@ -444,12 +453,14 @@ object Downloads {
                         is IOException -> DownloadFailure("Connection interrupted", retry = true)
                         else -> DownloadFailure("Couldn't start the download")
                     }
+                    var refreshFailure: ResolveFailure? = null
                     val ready = if (failure.refresh && !record.refreshed) {
                         try {
                             run.refresh { freshSource(repository, record.item) }
                         } catch (cancelled: CancellationException) {
                             throw cancelled
-                        } catch (_: Exception) {
+                        } catch (refreshError: Exception) {
+                            refreshFailure = providerFailure(refreshError)
                             null
                         }
                     } else null
@@ -458,10 +469,10 @@ object Downloads {
                             val entry = current(context, id, run)
                             val source = ready?.url?.let { DownloadPolicy.url(it) }
                             when {
-                                source != null -> store(context, id, entry.copy(url = source.toString(), refreshed = true,
+                                source != null -> store(context, id, entry.copy(item = entry.item.copy(fileIdentity = ready.stream.fileIdentity, sourceStream = ready.stream), url = source.toString(), refreshed = true,
                                     headers = DownloadPolicy.headers(source, source, ready.stream.behaviorHints?.proxyHeaders?.request.orEmpty())))
                                 failure.retry && entry.attempts < 4 -> store(context, id, entry.copy(attempts = entry.attempts + 1))
-                                else -> fail(context, entry, failure.reason)
+                                else -> fail(context, entry, refreshFailure?.message ?: failure.reason)
                             }
                         }
                     }

@@ -2,6 +2,7 @@
 
 package app.harbor.android.ui
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,6 +23,8 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -35,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,14 +47,18 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.harbor.android.data.Meta
+import app.harbor.android.data.ProfileAccount
 import app.harbor.android.data.Repository
 import app.harbor.android.data.UserList
 import app.harbor.android.i18n.Text
+import app.harbor.android.ui.sharedlist.ListShareDialog
+import app.harbor.android.ui.sharedlist.SharedListsApi
 import coil.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 
 private const val MaxLists = 24
 private const val MaxListItems = 100
@@ -60,18 +68,68 @@ private const val MaxListItems = 100
 internal fun LibraryListsTab(repository: Repository, onOpen: (Meta) -> Unit) {
     val shelves by repository.shelves.collectAsState()
     val profile by repository.activeProfile.collectAsState()
+    val harbor by repository.accounts.harbor.collectAsState()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var selected by rememberSaveable(profile?.id) { mutableStateOf<String?>(null) }
     var creating by rememberSaveable(profile?.id) { mutableStateOf(false) }
     var initialAction by remember { mutableStateOf<String?>(null) }
+    var sharingBusyId by remember { mutableStateOf<String?>(null) }
+    var shareTarget by remember { mutableStateOf<Triple<String, String, String>?>(null) }
     val reorder = remember { LibraryReorderState() }
     val current = shelves.lists.firstOrNull { it.id == selected }
     ReportLibraryFeatured(emptyList())
+
+    fun shareLocalList(list: UserList) {
+        if (sharingBusyId != null) return
+        val handle = harbor?.user?.handle ?: harbor?.user?.username
+        if (handle.isNullOrBlank()) {
+            Toast.makeText(context, "Sign in to your Harbor account to share lists.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (list.items.isEmpty()) {
+            Toast.makeText(context, "Add at least one title to share this list.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        sharingBusyId = list.id
+        val actor = ProfileAccount(repository)
+        scope.launch {
+            try {
+                val (ownerHandle, serverListId) = SharedListsApi.ensureLibraryListPublished(actor, handle, list)
+                shareTarget = Triple(ownerHandle, serverListId, list.name)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Toast.makeText(context, e.message ?: "Could not share this list.", Toast.LENGTH_SHORT).show()
+            } finally {
+                sharingBusyId = null
+            }
+        }
+    }
+
+    shareTarget?.let { (ownerHandle, serverListId, listName) ->
+        ListShareDialog(
+            handle = ownerHandle,
+            listId = serverListId,
+            name = listName,
+            onClose = { shareTarget = null },
+        )
+    }
+
     if (creating) LibraryListEditor(onClose = { creating = false }) { name, description ->
         if (shelves.lists.size < MaxLists) selected = repository.newList(name, description)
         creating = false
     }
     if (current != null) {
-        LibraryListDetail(repository, current, onBack = { selected = null; initialAction = null }, onOpen = onOpen, initialAction = initialAction)
+        LibraryListDetail(
+            repository = repository,
+            list = current,
+            onBack = { selected = null; initialAction = null },
+            onOpen = onOpen,
+            onShare = { shareLocalList(current) },
+            sharing = sharingBusyId == current.id,
+            initialAction = initialAction,
+        )
         return
     }
     val gutter = libraryGutter()
@@ -118,6 +176,7 @@ internal fun LibraryListsTab(repository: Repository, onOpen: (Meta) -> Unit) {
                         val index = shelves.lists.indexOf(list)
                         Icon(Icons.Rounded.MoreHoriz, "List settings", tint = HarborColors.Ink, modifier = Modifier.size(32.dp).clip(CircleShape).background(HarborColors.Canvas.copy(alpha = 0.85f)).clickable { cardMenu = true }.padding(7.dp))
                         DropdownMenu(cardMenu, { cardMenu = false }, containerColor = HarborColors.Elevated) {
+                            DropdownMenuItem(text = { Text("Share list") }, onClick = { cardMenu = false; shareLocalList(list) })
                             DropdownMenuItem(text = { Text("Rename list") }, onClick = { cardMenu = false; initialAction = "rename"; selected = list.id })
                             DropdownMenuItem(text = { Text("Delete list") }, onClick = { cardMenu = false; initialAction = "delete"; selected = list.id })
                             DropdownMenuItem(text = { Text("Move up") }, enabled = index > 0, onClick = { repository.moveList(list.id, -1); cardMenu = false })
@@ -151,9 +210,17 @@ private fun listUpdated(list: UserList): String {
     return " · Updated $whenText"
 }
 
-/** list-detail.tsx, list-settings-menu.tsx and add-title-search.tsx. */
+/** list-detail.tsx, list-settings-menu.tsx, list-share-button.tsx and add-title-search.tsx. */
 @Composable
-private fun LibraryListDetail(repository: Repository, list: UserList, onBack: () -> Unit, onOpen: (Meta) -> Unit, initialAction: String? = null) {
+private fun LibraryListDetail(
+    repository: Repository,
+    list: UserList,
+    onBack: () -> Unit,
+    onOpen: (Meta) -> Unit,
+    onShare: () -> Unit,
+    sharing: Boolean,
+    initialAction: String? = null,
+) {
     BackHandler(onBack = onBack)
     var menu by remember { mutableStateOf(false) }
     var renaming by remember(list.id) { mutableStateOf(initialAction == "rename") }
@@ -212,11 +279,32 @@ private fun LibraryListDetail(repository: Repository, list: UserList, onBack: ()
                         if (list.description.isNotEmpty()) Text(list.description, color = HarborColors.InkMuted, fontSize = 14.sp, lineHeight = 22.sp)
                         Text("${list.items.size} / $MaxListItems items" + listUpdated(list), color = HarborColors.InkMuted, fontSize = 12.5.sp)
                     }
-                    Box {
-                        Icon(Icons.Rounded.MoreHoriz, "List settings", tint = HarborColors.Ink, modifier = Modifier.size(40.dp).clip(CircleShape).border(1.dp, HarborColors.EdgeSoft, CircleShape).clickable { menu = true }.padding(10.dp))
-                        DropdownMenu(menu, { menu = false }, containerColor = HarborColors.Elevated) {
-                            DropdownMenuItem(text = { Text("Rename list") }, onClick = { menu = false; renaming = true })
-                            DropdownMenuItem(text = { Text("Delete list", color = Color(0xFFF87171)) }, onClick = { menu = false; deleting = true })
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .border(1.dp, HarborColors.EdgeSoft, CircleShape)
+                                .clickable(enabled = !sharing, onClick = onShare),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (sharing) {
+                                CircularProgressIndicator(
+                                    strokeWidth = 2.dp,
+                                    color = HarborColors.Ink,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            } else {
+                                Icon(Icons.Rounded.Share, "Share list", tint = HarborColors.Ink, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                        Box {
+                            Icon(Icons.Rounded.MoreHoriz, "List settings", tint = HarborColors.Ink, modifier = Modifier.size(40.dp).clip(CircleShape).border(1.dp, HarborColors.EdgeSoft, CircleShape).clickable { menu = true }.padding(10.dp))
+                            DropdownMenu(menu, { menu = false }, containerColor = HarborColors.Elevated) {
+                                DropdownMenuItem(text = { Text("Share list") }, onClick = { menu = false; onShare() })
+                                DropdownMenuItem(text = { Text("Rename list") }, onClick = { menu = false; renaming = true })
+                                DropdownMenuItem(text = { Text("Delete list", color = Color(0xFFF87171)) }, onClick = { menu = false; deleting = true })
+                            }
                         }
                     }
                 }

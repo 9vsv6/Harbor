@@ -179,14 +179,15 @@ internal object TvEnrich {
     suspend fun load(meta: Meta, tmdbKey: String?, metaAddons: suspend () -> List<app.harbor.android.data.Addon>): Meta {
         val cacheKey = key(meta.id)
         cache[cacheKey]?.let { return it }
-        var out = meta
+        // Library items can carry blank art ("" from Stremio): blank is missing, so it gets looked up.
+        var out = meta.copy(background = meta.background?.takeIf { it.isNotBlank() }, logo = meta.logo?.takeIf { it.isNotBlank() })
         val imdb = meta.id.substringBefore(':').takeIf { it.startsWith("tt") }
         if (out.description.isNullOrBlank() || out.background == null || out.genres.isNullOrEmpty()) {
             runCatching { app.harbor.android.data.AddonClient.meta(metaAddons(), meta.type, imdb ?: meta.id) }.getOrNull()?.let { full ->
                 out = out.copy(
                     description = out.description?.takeIf { it.isNotBlank() } ?: full.description,
-                    background = out.background ?: full.background,
-                    logo = out.logo ?: full.logo,
+                    background = out.background ?: full.background?.takeIf { it.isNotBlank() },
+                    logo = out.logo ?: full.logo?.takeIf { it.isNotBlank() },
                     genres = out.genres?.takeIf { it.isNotEmpty() } ?: full.genres,
                     runtime = out.runtime ?: full.runtime,
                     imdbRating = out.imdbRating ?: full.imdbRating,

@@ -65,10 +65,9 @@ class DebridLibraryTest {
         assertNull(match(query, "library", "[Group] The Show - 04 (1080p) [ABCDEF12].mkv"))
     }
 
-    @Test fun naturalOrderFallbackExcludesExtrasAndNonVideos() {
-        val matched = match(episode.copy(episode = 2), "The.Show.S02", "10.mkv", "2.mkv", "1.mkv", "sample.mkv", "NCOP.mp4", "readme.txt")!!
-        assertEquals(1, matched.fileIndex)
-        assertTrue(matched.unverified)
+    @Test fun unnumberedPackDoesNotGuessAnEpisodeByNaturalOrder() {
+        assertNull(match(episode.copy(season = null, episode = 2), "The.Show", "a.mkv", "b.mkv", "c.mkv"))
+        assertNull(match(episode.copy(episode = 2), "The.Show.S02", "10.mkv", "2.mkv", "1.mkv", "sample.mkv", "NCOP.mp4", "readme.txt"))
         assertNull(match(episode.copy(episode = 4), "The.Show.S02", "10.mkv", "2.mkv", "1.mkv", "sample.mkv"))
         assertNull(match(episode.copy(episode = 0), "The.Show.S02", "1.mkv", "2.mkv"))
     }
@@ -138,6 +137,7 @@ class DebridLibraryTest {
         val files = Debrid.flattenLibraryFiles(tree)
         assertEquals(listOf("Folder/one.mkv", "Folder/Sub/two.mp4"), files.map { it.first.name })
         assertEquals(listOf("0", "1"), files.map { it.first.id })
+        assertTrue(files.none { it.first.stableId })
         assertEquals(listOf(123L, 456L), files.map { it.first.size })
         assertTrue(Debrid.flattenLibraryFiles(null).isEmpty())
     }

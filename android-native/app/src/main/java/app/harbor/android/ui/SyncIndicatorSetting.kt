@@ -13,11 +13,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -26,14 +31,20 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.harbor.android.R
 import app.harbor.android.data.AppSettings
+import app.harbor.android.data.Repository
+import app.harbor.android.data.profilesync.ProfileSyncEngine
 import app.harbor.android.i18n.Text
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** PC views/settings/sync-indicator-setting.tsx; shown in each connected anime tracker's panel. */
@@ -50,6 +61,52 @@ internal fun SyncIndicatorSetting(tracker: Tracker, settings: AppSettings, set: 
             SyncPositionChoices(settings.syncIndicatorPosition) { value -> set { it.copy(syncIndicatorPosition = value) } }
         }
     }
+}
+
+/** Profile sync notification toggle & badge position (reuses PC sync-indicator-setting.tsx). */
+@Composable
+@OptIn(ExperimentalLayoutApi::class)
+internal fun ProfileSyncIndicatorSetting(settings: AppSettings, set: ((AppSettings) -> AppSettings) -> Unit) {
+    val enabled = settings.profileSyncIndicator
+    SettingsSection("Sync notifications", "The badge that appears when your profiles or settings sync to your Harbor account.") {
+        ToggleRow("Show sync notifications", "Turn off to hide profile sync badges.", enabled) { on ->
+            set { it.copy(profileSyncIndicator = on) }
+        }
+        if (enabled) {
+            RowText("Sync badge position", "Corners keep it clear of subtitles along the bottom.")
+            SyncPositionChoices(settings.syncIndicatorPosition) { value -> set { it.copy(syncIndicatorPosition = value) } }
+        }
+    }
+}
+
+/**
+ * Mirrors PC `useSyncQueueStale` (`src/lib/profile-sync/use-sync-status.ts`):
+ * true only when unsent edits have been stuck in the queue for over a minute.
+ */
+@Composable
+internal fun rememberSyncQueueStale(repository: Repository): Boolean {
+    val status by repository.profileSync.status.collectAsState()
+    var stale by remember { mutableStateOf(ProfileSyncEngine.isQueueStale(status)) }
+    LaunchedEffect(status.queuedSince, status.queued) {
+        stale = ProfileSyncEngine.isQueueStale(repository.profileSync.status.value)
+        if (status.queuedSince == null) return@LaunchedEffect
+        while (true) {
+            delay(10_000L)
+            stale = ProfileSyncEngine.isQueueStale(repository.profileSync.status.value)
+        }
+    }
+    return stale
+}
+
+/** Mirrors PC `bp-status.tsx` stale-queue `CloudOff` indicator. */
+@Composable
+internal fun StaleSyncIndicator(modifier: Modifier = Modifier) {
+    Icon(
+        painter = painterResource(R.drawable.set_cloud_off),
+        contentDescription = "Changes not saved to your Harbor account yet",
+        tint = Color(0xFFE5484D),
+        modifier = modifier.size(18.dp),
+    )
 }
 
 /** shared.tsx Segmented's stretching thumb: 420ms across a row, 320ms between wrapped rows. */

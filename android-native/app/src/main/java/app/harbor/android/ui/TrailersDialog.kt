@@ -8,6 +8,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
@@ -15,6 +22,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.harbor.android.data.*
 import app.harbor.android.i18n.Text
+import app.harbor.android.i18n.I18n
 
 @Composable
 fun TrailersDialog(repository: Repository, meta: Meta, season: Int?, onClose: () -> Unit) {
@@ -38,7 +46,15 @@ fun TrailersDialog(repository: Repository, meta: Meta, season: Int?, onClose: ()
         videos = runCatching { Trailers.candidates(meta, repository.tmdbKey.value, repository.metaAddons(), selectedSeason) }.getOrDefault(emptyList())
         selected = videos.firstOrNull(); filter = "All"; playbackError = null; failed = videos.isEmpty(); loading = false
         videos.firstOrNull()?.let { play(it, videos) }
+        // Phones and tablets, as PC's "Watch trailer": the trailer window is all that opens, and closing it
+        // returns to the title. The list below stays for TV, and for saying when no trailer was found.
+        if (!tv) {
+            if (videos.isEmpty()) android.widget.Toast.makeText(context, I18n.tr("No trailer found for this title."), android.widget.Toast.LENGTH_SHORT).show()
+            onClose()
+        }
     }
+    if (!tv) return
+    if (tv) { TvTrailer(meta, videos.firstOrNull()?.youtubeId, loading, onClose); return }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         app.harbor.android.ui.FillDialogWindow()
         Column(Modifier.fillMaxWidth(0.92f).widthIn(max = 850.dp).fillMaxHeight(0.92f).background(HarborColors.Canvas).padding(12.dp)) {
@@ -80,4 +96,43 @@ fun TrailersDialog(repository: Repository, meta: Meta, season: Int?, onClose: ()
             }
         }
     }
+}
+
+/**
+ * Big Picture's trailer (views/big-picture/bp-trailer.tsx): the video full screen on black. OK plays
+ * or pauses, left and right skip 10 seconds, Back closes, and it closes itself at the end.
+ */
+@Composable
+private fun TvTrailer(meta: Meta, youtubeId: String?, loading: Boolean, onClose: () -> Unit) {
+    var player by remember { mutableStateOf<androidx.media3.common.Player?>(null) }
+    var playing by remember { mutableStateOf(false) }
+    var failed by remember(youtubeId) { mutableStateOf(false) }
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        app.harbor.android.ui.FillDialogWindow()
+        Box(
+            Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black).focusRequester(focus).focusable()
+                .onKeyEvent { e ->
+                    if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onKeyEvent false
+                    val p = player ?: return@onKeyEvent false
+                    when (e.key) {
+                        androidx.compose.ui.input.key.Key.DirectionCenter, androidx.compose.ui.input.key.Key.Enter, androidx.compose.ui.input.key.Key.MediaPlayPause, androidx.compose.ui.input.key.Key.Spacebar -> { p.playWhenReady = !p.playWhenReady; true }
+                        androidx.compose.ui.input.key.Key.DirectionLeft, androidx.compose.ui.input.key.Key.MediaRewind -> { p.seekTo((p.currentPosition - 10_000).coerceAtLeast(0)); true }
+                        androidx.compose.ui.input.key.Key.DirectionRight, androidx.compose.ui.input.key.Key.MediaFastForward -> { p.seekTo(p.currentPosition + 10_000); true }
+                        else -> false
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (youtubeId != null && !failed) {
+                HeroTrailer(meta, true, startDelayMs = 0, showMute = false, youtubeId = youtubeId, loop = false, crop = false,
+                    onError = { failed = true }, onPlaying = { playing = it }, onPlayer = { player = it }, onEnded = onClose)
+            }
+            if (!playing) Text(
+                if (failed || (!loading && youtubeId == null)) I18n.tr("No trailer available for {name}").replace("{name}", meta.name) else I18n.tr("Loading trailer..."),
+                color = HarborColors.InkSubtle, fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            )
+        }
+    }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 }

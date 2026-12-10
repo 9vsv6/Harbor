@@ -119,6 +119,8 @@ interface PlayerActions {
     fun setFit(fit: Fit)
     fun selectAudio(key: String)
     fun cycleAudio()
+    /** External audio import/sync, removal, and save-to-Downloads actions (mpv only). */
+    fun externalAudio(action: ExternalAudioAction) {}
     fun stepSubtitleSize(direction: Int)
     fun selectSubtitle(choice: SubChoice)
     fun setSubDelay(delayMs: Long)
@@ -147,6 +149,8 @@ interface PlayerActions {
     fun setAnime4K(mode: String?, hq: Boolean)
     /** Forgets the lighter Anime4K level this device settled on, to try your pick again. */
     fun retryAnime4KLevel() {}
+    fun setSmartPictureAuto(auto: Boolean) {}
+    fun toggleStats() {}
     fun castTogglePlay()
     fun castSeekBy(deltaMs: Long)
     fun stopCasting()
@@ -311,12 +315,64 @@ fun PlayerUi(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions, cas
         val connecting = !state.tv && !state.hasPlayed && state.error == null
         if (connecting) {
             val episode = remember(state.meta, state.videoId) { state.meta?.videos?.firstOrNull { it.id == state.videoId } }
-            app.harbor.android.ui.HarborConnecting(state.meta, episode, onCancel = { actions.back() })
+            val p2pDetail = state.p2pStats?.let { s ->
+                val peers = s.activePeers
+                val pct = s.progressPercent
+                when {
+                    pct == 100 -> "Ready"
+                    peers == 0 && s.downloadSpeed == 0L -> if (s.peerSearchRunning) "Finding peers…" else "Connecting to peers…"
+                    else -> buildList {
+                        add(if (peers == 1) "1 peer" else "$peers peers")
+                        add(app.harbor.android.data.TorrentEngine.formatSpeed(s.downloadSpeed))
+                        pct?.let { add("$it%") }
+                    }.joinToString(" · ")
+                }
+            }
+            app.harbor.android.ui.HarborConnecting(
+                state.meta,
+                episode,
+                caption = if (state.p2pStats != null) "Buffering torrent" else "Connecting",
+                p2pDetail = p2pDetail,
+                onCancel = { actions.back() },
+            )
         }
         // Nothing of the player shows over a Connecting screen (PC's auto-play-transition), on TV or not.
         val covered = connecting || state.tvCovered
         if (!connecting && state.buffering && !state.ended && state.error == null) {
             CircularProgressIndicator(Modifier.align(Alignment.Center).size(56.dp), color = Color.White, strokeWidth = 3.dp)
+        }
+        // Mirrors PC's src/components/player/p2p-status-chip.tsx (phones/tablets only; TV layout untouched).
+        if (!state.tv && !covered && state.settings.playerP2pChip && state.p2pStats != null) {
+            val s = state.p2pStats!!
+            val peers = s.activePeers
+            val pct = s.progressPercent
+            val full = pct == 100
+            val searching = !full && peers == 0 && s.downloadSpeed == 0L && s.streamProgress == 0L
+            val label = when {
+                full -> "Fully downloaded"
+                searching -> if (s.peerSearchRunning) "Finding peers" else "Connecting"
+                else -> buildList {
+                    add(if (peers == 1) "1 peer" else "$peers peers")
+                    add(app.harbor.android.data.TorrentEngine.formatSpeed(s.downloadSpeed))
+                    pct?.let { add("$it%") }
+                }.joinToString("  |  ")
+            }
+            Row(
+                Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = 20.dp, top = 74.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.78f))
+                    .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (full) {
+                    Icon(Icons.Rounded.Check, null, tint = Color(0xFF34D399), modifier = Modifier.size(13.dp))
+                }
+                Text(label, color = Color.White.copy(alpha = 0.85f), fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+            }
         }
 
         if (covered) Unit else if (state.locked) {
@@ -357,6 +413,7 @@ fun PlayerUi(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions, cas
         if (!covered) ContentAdvisoryLayer(state, actions)
         if (!state.stillWatching && !covered) BottomPills(state, prefs, actions, Modifier.align(Alignment.BottomEnd))
         if (!covered) ResumePill(state, actions, Modifier.align(Alignment.BottomStart))
+        if (!covered) StreamCheckPill(state, Modifier.align(Alignment.TopCenter))
 
         if (!state.tv) state.error?.let { ErrorCard(it, state, actions, Modifier.align(Alignment.Center)) }
 
@@ -369,6 +426,7 @@ fun PlayerUi(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions, cas
                 onPlayItem = actions::playQueued, onOpen = actions::endScreenInfo)
         }
         HarborPopovers(state, prefs, actions)
+        if (!state.tv && state.showStats) SmartPictureStats(state, actions, Modifier.align(Alignment.TopEnd).padding(16.dp))
         if (state.tv && state.panel == Panel.Subtitles) TvSubtitlePanel(state, prefs, actions)
         if (state.tv && state.panel == Panel.Audio) TvAudioPanel(state, actions)
         if (state.panel == Panel.SubStyle) SubStyleBar(state, prefs, actions)

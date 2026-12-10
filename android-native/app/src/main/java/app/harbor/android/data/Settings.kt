@@ -6,12 +6,39 @@ import kotlinx.serialization.json.JsonPrimitive
 
 /** Old saves omitted defaults. Keep those choices; new profiles use AppSettings(). */
 internal fun savedSettings(value: String): AppSettings {
-    val saved = Net.json.parseToJsonElement(value) as JsonObject
+    val saved = nestSettingsGroups(Net.json.parseToJsonElement(value) as JsonObject)
     // PC settings/load.ts: inherit the old shared indicator only when a tracker has no saved choice.
     val legacyIndicator = saved["syncIndicator"] as? JsonPrimitive ?: JsonPrimitive(true)
-    val defaults = mapOf("anilistSyncIndicator" to legacyIndicator, "malSyncIndicator" to legacyIndicator, "keepSourceNextEpisode" to JsonPrimitive(false), "animePreferImdbStreams" to JsonPrimitive(false), "engine" to JsonPrimitive("mpv"))
+    val defaults = mapOf("anilistSyncIndicator" to legacyIndicator, "malSyncIndicator" to legacyIndicator, "profileSyncIndicator" to legacyIndicator, "keepSourceNextEpisode" to JsonPrimitive(false), "animePreferImdbStreams" to JsonPrimitive(false), "engine" to JsonPrimitive("mpv"))
     return Net.json.decodeFromJsonElement(AppSettings.serializer(), JsonObject(defaults + saved + ("subtitleAutoSync" to JsonPrimitive(migrateSubtitleAutoSync(saved)))))
 }
+
+private val settingsGroups = mapOf(
+    "torrentGroup" to listOf("directTorrentStream", "playerP2pChip", "keepStreamDownloadsInBackground", "deferTorrentEngine", "streamCacheRetentionHours", "streamCacheMaxGb", "torrentUploadLimitKbps", "torrentDisableUpload"),
+    "pictureGroup" to listOf("smartPicture", "smartPictureLook", "smartPictureStrength", "smartPictureSharpen", "smartPictureLineThinner"),
+    "mangaGroup" to listOf("mangaEnabled", "mangaUpscaleEnabled", "mangaUpscaleQuality", "mangaUpscaleAutoDownload", "mangaPreUpscaleDownloads", "mangaKeepUpscaledOnly", "ebooksEnabled", "sectionsPromptSeen")
+)
+
+/** Saved settings stay flat (same keys as before and as PC); grouped fields are nested only in memory. */
+internal fun nestSettingsGroups(saved: JsonObject): JsonObject {
+    val out = saved.toMutableMap()
+    for ((group, keys) in settingsGroups) {
+        val existing = (saved[group] as? JsonObject).orEmpty()
+        val inner = existing + keys.mapNotNull { k -> saved[k]?.let { k to it } }
+        keys.forEach { out.remove(it) }
+        if (inner.isNotEmpty()) out[group] = JsonObject(inner)
+    }
+    return JsonObject(out)
+}
+
+internal fun flattenSettingsGroups(obj: JsonObject): JsonObject {
+    val out = obj.toMutableMap()
+    for (group in settingsGroups.keys) (out.remove(group) as? JsonObject)?.let { out.putAll(it) }
+    return JsonObject(out)
+}
+
+internal fun encodeSettings(settings: AppSettings): String =
+    Net.json.encodeToString(JsonObject.serializer(), flattenSettingsGroups(Net.json.encodeToJsonElement(AppSettings.serializer(), settings) as JsonObject))
 
 /** The current setting wins when present. Older profiles may only have the experimental switch. */
 internal fun migrateSubtitleAutoSync(saved: JsonObject): Boolean =
@@ -97,6 +124,9 @@ data class SubLook(
  */
 @Serializable
 data class AppSettings(
+    // Mirrors PC src/lib/ebook/reader-state.ts and settings/{defaults,types}.ts.
+    val ebookReader: app.harbor.android.data.ebook.EbookReaderSettings = app.harbor.android.data.ebook.EbookReaderSettings(),
+
     /** Last choice in the detail page's library split button, scoped with the profile. */
     val libraryAddScope: String = "library",
     // ---- Playback: player ----
@@ -278,6 +308,10 @@ data class AppSettings(
     val useSimklAvatar: Boolean = false,
     val useAnilistAvatar: Boolean = false,
     val useMalAvatar: Boolean = false,
+    // PC settings/defaults.ts: public profile sharing is always opt-in.
+    val shareWatchPresence: Boolean = false,
+    val showSimklCard: Boolean = false,
+    val showLetterboxdCard: Boolean = false,
     val simklScrobble: Boolean = true,
     /** Simkl's community score on title pages. */
     val showSimklBadge: Boolean = true,
@@ -306,6 +340,10 @@ data class AppSettings(
     @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     @kotlinx.serialization.EncodeDefault
     val malSyncIndicator: Boolean = true,
+    /** PC profile-sync notifications on the shared sync pill host. */
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault
+    val profileSyncIndicator: Boolean = true,
     /** "top-left", "top-right", "bottom-left", "bottom-right", "bottom-center". */
     val syncIndicatorPosition: String = "top-right",
     val letterboxd: LetterboxdSettings = LetterboxdSettings(),
@@ -475,10 +513,86 @@ data class AppSettings(
     val libraryGroups: List<LibraryGroup> = emptyList(),
     val libraryGroupSections: List<LibraryGroupSection> = emptyList(),
 
+
     // ---- Appearance and profiles ----
     val accent: Long = 0xFFF0A35E,
     /** "Who's watching?" on every launch when there are several profiles. */
     val askProfileOnLaunch: Boolean = true,
+    /** PC: account/nuvio-synced-addons-card.tsx. Applies to actual catalog and stream sources. */
+    val nuvioAddonMode: String = "separate",
+    val torrentGroup: TorrentEngineSettings = TorrentEngineSettings(),
+    val pictureGroup: SmartPictureSettings = SmartPictureSettings(),
+    val mangaGroup: MangaSettings = MangaSettings(),
 ) {
+    val directTorrentStream: Boolean get() = torrentGroup.directTorrentStream
+    val playerP2pChip: Boolean get() = torrentGroup.playerP2pChip
+    val keepStreamDownloadsInBackground: Boolean get() = torrentGroup.keepStreamDownloadsInBackground
+    val deferTorrentEngine: Boolean get() = torrentGroup.deferTorrentEngine
+    val streamCacheRetentionHours: Int get() = torrentGroup.streamCacheRetentionHours
+    val streamCacheMaxGb: Int get() = torrentGroup.streamCacheMaxGb
+    val torrentUploadLimitKbps: Int get() = torrentGroup.torrentUploadLimitKbps
+    val torrentDisableUpload: Boolean get() = torrentGroup.torrentDisableUpload
+    val smartPicture: Boolean get() = pictureGroup.smartPicture
+    val smartPictureLook: String get() = pictureGroup.smartPictureLook
+    val smartPictureStrength: String get() = pictureGroup.smartPictureStrength
+    val smartPictureSharpen: Boolean get() = pictureGroup.smartPictureSharpen
+    val smartPictureLineThinner: Boolean get() = pictureGroup.smartPictureLineThinner
+    val mangaEnabled: Boolean get() = mangaGroup.mangaEnabled
+    val mangaUpscaleEnabled: Boolean get() = mangaGroup.mangaUpscaleEnabled
+    val mangaUpscaleQuality: String get() = mangaGroup.mangaUpscaleQuality
+    val mangaUpscaleAutoDownload: Boolean get() = mangaGroup.mangaUpscaleAutoDownload
+    val mangaPreUpscaleDownloads: Boolean get() = mangaGroup.mangaPreUpscaleDownloads
+    val mangaKeepUpscaledOnly: Boolean get() = mangaGroup.mangaKeepUpscaledOnly
+    val ebooksEnabled: Boolean get() = mangaGroup.ebooksEnabled
+    val sectionsPromptSeen: Boolean get() = mangaGroup.sectionsPromptSeen
     val autoSyncExperimental: Boolean get() = subtitleAutoSync
 }
+
+/** Grouped so AppSettings stays under the JVM 255-slot constructor limit; saved flat (see flattenSettingsGroups). */
+@Serializable
+data class TorrentEngineSettings(
+    // ---- Local P2P torrent engine (mirrors PC src/lib/settings/defaults.ts + p2p_android.rs) ----
+    /** Stream torrents locally without a debrid service when P2P is allowed. */
+    val directTorrentStream: Boolean = true,
+    /** Show peers, download speed and progress chip on the player during local P2P playback. */
+    val playerP2pChip: Boolean = true,
+    /** When off (default), pauses/stops transfers as soon as playback ends (keep seeding off). */
+    val keepStreamDownloadsInBackground: Boolean = false,
+    /** When on, starts the local engine only on the first P2P stream instead of at launch. */
+    val deferTorrentEngine: Boolean = false,
+    /** Hours to keep cached stream files on disk; 0 deletes files when playback ends. */
+    val streamCacheRetentionHours: Int = 12,
+    /** Maximum stream cache size in GB; 0 is unlimited. */
+    val streamCacheMaxGb: Int = 20,
+    /** Upload cap in KiB/s (PC p2p_android.rs defaults to 512 KiB/s to protect Wi-Fi airtime); 0 disables upload. */
+    val torrentUploadLimitKbps: Int = 512,
+    /** Leech-only mode: disables uploading to peers completely. */
+    val torrentDisableUpload: Boolean = false,
+)
+
+@Serializable
+data class SmartPictureSettings(
+    // PC src/lib/settings/types.ts: manual shader choices rest while Smart picture is on.
+    val smartPicture: Boolean = false,
+    val smartPictureLook: String = "faithful",
+    val smartPictureStrength: String = "light",
+    val smartPictureSharpen: Boolean = true,
+    val smartPictureLineThinner: Boolean = false,
+)
+
+@Serializable
+data class MangaSettings(
+    // ---- Manga (phones & tablets only; mirrors src/lib/settings/defaults.ts) ----
+    val mangaEnabled: Boolean = true,
+    val mangaUpscaleEnabled: Boolean = false,
+    /** "fast" or "best". */
+    val mangaUpscaleQuality: String = "fast",
+    val mangaUpscaleAutoDownload: Boolean = true,
+    val mangaPreUpscaleDownloads: Boolean = true,
+    val mangaKeepUpscaledOnly: Boolean = true,
+    // ---- Optional sections (PC install features: ebook, manga; Anime uses hideAnime) ----
+    val ebooksEnabled: Boolean = true,
+    /** The one-time "Choose your sections" pop-up (and setup's Done page) has been answered. */
+    val sectionsPromptSeen: Boolean = false,
+)
+

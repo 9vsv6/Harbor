@@ -173,6 +173,14 @@ private fun ProfileIdentity(p: HarborProfile.Summary, badges: List<HarborProfile
             if (p.location.isNotBlank()) ProfileLocation(p.location)
         }
         if (p.showJoinDate) profileJoinedDate(p.memberSince)?.let { Text("Joined $it", color = HarborColors.InkSubtle, fontSize = 11.5.sp) }
+        // PC watch-now-card.tsx's live state, repeated in the hero for the phone/tablet profile.
+        p.watching?.takeIf { !app.harbor.android.perf.Perf.isTv && !it.title.isNullOrBlank() }?.let { watching ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(if (watching.paused) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = HarborColors.Accent, modifier = Modifier.size(13.dp))
+                Text("${if (watching.paused) "Paused" else "Watching"} ${watching.title}", color = HarborColors.InkMuted,
+                    fontSize = 12.5.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
+        }
     }
 }
 

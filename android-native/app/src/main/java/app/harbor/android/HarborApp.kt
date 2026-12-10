@@ -82,6 +82,14 @@ class HarborApp : Application(), coil.ImageLoaderFactory {
         // AnimeIdentity (a SQLite database, when installed) opens in Repository's background load.
         // Installed plugins (Cloudstream extensions) and their repositories.
         app.harbor.android.data.plugins.Plugins.init(this)
+        // Manga section (phones and tablets only — hidden on Android TV).
+        if (!app.harbor.android.perf.Perf.isTv) {
+            app.harbor.android.data.manga.MangaState.init(this)
+            app.harbor.android.data.manga.MangaSources.init(this)
+            app.harbor.android.data.manga.tachiyomi.TachiyomiLoader.init(this)
+            app.harbor.android.data.manga.upscale.MangaUpscaleEngine.init(this)
+            app.harbor.android.data.manga.upscale.MangaUpscaleQueue.init(this)
+        }
         app.harbor.android.data.Awards.init(this)
         app.harbor.android.data.AwardHistory.init(this)
         app.harbor.android.ui.HarborFonts.assets = assets
@@ -93,6 +101,10 @@ class HarborApp : Application(), coil.ImageLoaderFactory {
         main.launch {
             repository.ready.first { it }
             val settings = repository.settings.value
+            // Configure and (unless deferred) warm up the local P2P torrent engine in filesDir.
+            repository.appScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                app.harbor.android.data.TorrentEngine.configure(this@HarborApp, settings)
+            }
             val view = BrowseView.Home
             HomeCache.load(this@HarborApp, HomeCache.key(view, repository.tmdbKey.value != null, settings))
             HomeCache.load(this@HarborApp, HomeCache.trackerFile(TrackerRows.key(view, settings, repository.trackers.value)))

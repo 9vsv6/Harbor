@@ -598,6 +598,13 @@ private fun DoneStep(repository: Repository) {
             color = HarborColors.InkMuted, fontSize = 15.sp, lineHeight = 24.sp, textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 12.dp).widthIn(max = 420.dp),
         )
+        // PC chooses its optional sections in the installer; here they're picked before entering Harbor.
+        LaunchedEffect(Unit) {
+            if (!settings.sectionsPromptSeen) repository.updateSettings { it.copy(mangaGroup = it.mangaGroup.copy(sectionsPromptSeen = true)) }
+        }
+        Text("Choose your sections", color = HarborColors.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 28.dp).widthIn(max = 460.dp).fillMaxWidth())
+        SectionsChooser(repository, Modifier.padding(top = 12.dp).widthIn(max = 460.dp).fillMaxWidth())
     }
 }
 

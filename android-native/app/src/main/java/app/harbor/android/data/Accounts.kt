@@ -24,6 +24,7 @@ data class SecondaryPrivileges(
     val canViewAccountProvider: Boolean = false,
     val canViewHarborAccount: Boolean = false,
     val canViewProviderAccount: Boolean = false,
+    val canSignOutRoot: Boolean = false,
 )
 
 /** Device-wide account choices: the account provider and what secondary profiles may change. */
@@ -33,6 +34,18 @@ data class AccountsShared(
     val provider: String = "stremio",
     val privileges: SecondaryPrivileges = SecondaryPrivileges(),
     val nuvioPrivileges: SecondaryPrivileges = SecondaryPrivileges(),
+    // PC: account/startup-defaults.tsx and picker-background.tsx. Device-wide, before profile load.
+    val profilePromptInterval: String? = null,
+    val lastProfileSelectedAt: Long = 0,
+    val defaultProfileId: String = "",
+    val nuvioDefaultProfileId: String = "",
+    val pickerBackground: String? = null,
+    val pickerDim: Int = 55,
+    val primaryProfileId: String = MAIN_PROFILE,
+    val nuvioLockedTabs: Map<String, Set<String>> = emptyMap(),
+    /** PC: harbor.nuvio.kid.<slot> and parent PIN hash for kids profiles. */
+    val nuvioKids: Map<String, KidConfig> = emptyMap(),
+    val kidParentPinHash: String? = null,
     /** The stable id Nuvio's sync RPCs ask for (getOrCreateSyncClientId). */
     val nuvioClientId: String = "harbor-android-" + java.util.UUID.randomUUID().toString().replace("-", ""),
 )
@@ -128,7 +141,8 @@ class Accounts(private val repository: Repository) {
         val before = _shared.value
         val next = change(before)
         _shared.value = next
-        save(keyShared, AccountsShared.serializer(), next)
+        scope.launch { repository.editStore { it[keyShared] = Net.json.encodeToString(AccountsShared.serializer(), _shared.value) } }
+        repository.syncKidsFilter()
         if (before.provider != next.provider) scope.launch {
             repository.refresh()
             refreshNuvio()
@@ -138,16 +152,27 @@ class Accounts(private val repository: Repository) {
     /** What secondary profiles may do under the current provider. */
     fun privileges(): SecondaryPrivileges = _shared.value.let { if (it.provider == "nuvio") it.nuvioPrivileges else it.privileges }
 
+    fun isPrimary(): Boolean = if (_shared.value.provider == "nuvio") _nuvioSlot.value == 1
+        else repository.activeProfile.value?.id == _shared.value.primaryProfileId
+
+    fun canSignOutRoot(): Boolean = isPrimary() || privileges().canSignOutRoot
+
     // ---- Harbor account ----
 
     fun saveHarbor(session: HarborSession?) {
+        val prevId = _harbor.value?.user?.id
+        val prevRefresh = _harbor.value?.refresh
         _harbor.value = session
         save(keyHarbor, HarborSession.serializer(), session)
         // The account's picture on this profile, as Harbor PC shows it.
         session?.user?.avatar?.let { url -> scope.launch { repository.useAccountAvatar(url) } }
+        if (prevId != session?.user?.id || prevRefresh != session?.refresh) {
+            repository.onHarborAccountChanged()
+        }
     }
 
     suspend fun harborSignOut() {
+        check(app.harbor.android.perf.Perf.isTv || canSignOutRoot()) { "Only the primary profile can sign out of the root account." }
         val s = _harbor.value ?: return
         saveHarbor(null)
         HarborAccount.logout(s)
@@ -229,6 +254,7 @@ class Accounts(private val repository: Repository) {
     }
 
     suspend fun nuvioSignedIn(session: NuvioSession) {
+        unlockedNuvioSlots.clear()
         saveNuvio(NuvioState(session = session))
         refreshNuvioProfiles()
     }
@@ -236,12 +262,15 @@ class Accounts(private val repository: Repository) {
     suspend fun refreshNuvioProfiles() {
         val s = nuvioSession() ?: return
         val profiles = runCatching { Nuvio.profiles(s) }.getOrNull() ?: return
+        if (_nuvio.value.session?.userId != s.userId) return
         saveNuvio(_nuvio.value.copy(profiles = profiles, lastSyncedAt = System.currentTimeMillis()))
     }
 
     /** Signing out of Nuvio puts Stremio back as the provider (signOutNuvio). */
     suspend fun nuvioSignOut() {
+        check(app.harbor.android.perf.Perf.isTv || canSignOutRoot()) { "Only the primary profile can sign out of the root account." }
         val s = _nuvio.value.session
+        unlockedNuvioSlots.clear()
         saveNuvio(NuvioState())
         _nuvioCw.value = emptyList()
         _nuvioLibrary.value = emptyList()
@@ -250,14 +279,157 @@ class Accounts(private val repository: Repository) {
     }
 
     fun setNuvioSlot(slot: Int) {
+        if (!app.harbor.android.perf.Perf.isTv && _nuvio.value.profiles.any { it.profileIndex == slot && it.pinEnabled } && slot !in unlockedNuvioSlots) return
+        if (_nuvioSlot.value != slot) {
+            _nuvioCw.value = emptyList()
+            _nuvioLibrary.value = emptyList()
+        }
         _nuvioSlot.value = slot.coerceIn(1, 6)
+        repository.syncKidsFilter()
+        val key = keySlot
         scope.launch {
-            repository.editStore { it[keySlot] = slot.toString() }
+            repository.editStore { it[key] = slot.toString() }
             if (nuvioActive) {
                 repository.refresh()
                 refreshNuvio()
             }
         }
+    }
+
+    private val unlockedNuvioSlots = java.util.Collections.synchronizedSet(mutableSetOf<Int>())
+    fun isNuvioSlotUnlocked(slot: Int): Boolean = _nuvio.value.profiles.none { it.profileIndex == slot && it.pinEnabled } || slot in unlockedNuvioSlots
+    private val profileMutation = kotlinx.coroutines.sync.Mutex()
+
+    /** PC: lib/nuvio/nuvio-profiles.ts. Serialize roster writes and reject stale account responses. */
+    suspend fun saveNuvioProfile(profile: NuvioProfile) = profileMutation.withLock {
+        val existing = _nuvio.value.profiles
+        val creating = existing.none { it.profileIndex == profile.profileIndex }
+        check(isPrimary() || (creating && privileges().canAddProfiles) || (!creating && _nuvioSlot.value == profile.profileIndex)) { "Only the primary profile can edit other profiles." }
+        require(profile.profileIndex in 1..6 && profile.name.isNotBlank())
+        val s = nuvioSession() ?: error("Sign in to Nuvio first.")
+        val next = existing.filterNot { it.profileIndex == profile.profileIndex } + profile
+        Nuvio.pushProfiles(s, next.sortedBy { it.profileIndex }, _shared.value.nuvioClientId)
+        check(_nuvio.value.session?.userId == s.userId) { "Account changed. Reopen the editor." }
+        saveNuvio(_nuvio.value.copy(profiles = next.sortedBy { it.profileIndex }))
+        refreshNuvioProfiles()
+        if (nuvioActive) repository.refresh()
+    }
+
+    suspend fun deleteNuvioProfile(slot: Int) = profileMutation.withLock {
+        check(isPrimary()) { "Only the primary profile can delete profiles." }
+        val s = nuvioSession() ?: error("Sign in to Nuvio first.")
+        Nuvio.deleteProfile(s, slot, _shared.value.nuvioClientId)
+        val next = _nuvio.value.profiles.filterNot { it.profileIndex == slot }
+        Nuvio.pushProfiles(s, next, _shared.value.nuvioClientId)
+        check(_nuvio.value.session?.userId == s.userId) { "Account changed." }
+        unlockedNuvioSlots.remove(slot)
+        saveNuvio(_nuvio.value.copy(profiles = next))
+        val key = "${s.userId}:$slot"
+        updateShared { it.copy(nuvioKids = it.nuvioKids - key, nuvioLockedTabs = it.nuvioLockedTabs - key,
+            nuvioDefaultProfileId = it.nuvioDefaultProfileId.takeUnless { id -> id == slot.toString() }.orEmpty()) }
+        if (_nuvioSlot.value == slot) {
+            // The primary may itself require a PIN. Keep the picker open until it is verified.
+            repository.showProfilePicker()
+        }
+    }
+
+    suspend fun verifyNuvioPin(slot: Int, pin: String) {
+        val s = nuvioSession() ?: error("Sign in to Nuvio first.")
+        ProfilePinAttempts.verify("nuvio:${s.userId}:$slot") { Nuvio.verifyPin(s, slot, pin) }
+        check(_nuvio.value.session?.userId == s.userId) { "Account changed." }
+        unlockedNuvioSlots.add(slot)
+    }
+
+    suspend fun setNuvioPin(slot: Int, pin: String?, current: String?) {
+        check(isPrimary() || _nuvioSlot.value == slot) { "Only the primary profile can edit other profiles." }
+        val s = nuvioSession() ?: error("Sign in to Nuvio first.")
+        Nuvio.setPin(s, slot, pin, current)
+        check(_nuvio.value.session?.userId == s.userId) { "Account changed." }
+        unlockedNuvioSlots.remove(slot)
+        refreshNuvioProfiles()
+    }
+
+    suspend fun uploadNuvioAvatar(slot: Int, bytes: ByteArray, mime: String): String {
+        val s = nuvioSession() ?: error("Sign in to Nuvio first.")
+        return Nuvio.uploadAvatar(s, slot, bytes, mime).also {
+            check(_nuvio.value.session?.userId == s.userId) { "Account changed." }
+        }
+    }
+
+    /** PC: lib/nuvio/nuvio-profiles.ts transferPrimaryNuvioProfile. Swaps slot 1 <-> targetSlot on server. */
+    suspend fun transferPrimaryNuvioProfile(targetSlot: Int, sourcePin: String?, targetPin: String?) = profileMutation.withLock {
+        check(isPrimary()) { "Only the primary profile can transfer this role." }
+        require(targetSlot in 2..6) { "Select a secondary profile to transfer primary to." }
+        val s = nuvioSession() ?: error("Sign in to Nuvio first.")
+        val targetKidKey = "${s.userId}:$targetSlot"
+        check(_shared.value.nuvioKids[targetKidKey] == null) { "A kids profile cannot become the primary profile." }
+        val profiles = _nuvio.value.profiles
+        val slot1 = profiles.firstOrNull { it.profileIndex == 1 } ?: error("Primary profile not found.")
+        val target = profiles.firstOrNull { it.profileIndex == targetSlot } ?: error("Target profile not found.")
+        check(!target.isKids) { "A kids profile cannot become the primary profile." }
+        repository.identitySync.requireNoPendingNuvioTransfer(s.userId, targetSlot)
+        val srcPin = sourcePin?.trim()?.takeIf { it.isNotEmpty() }
+        val dstPin = targetPin?.trim()?.takeIf { it.isNotEmpty() }
+        if (slot1.pinEnabled) {
+            require(!srcPin.isNullOrEmpty()) { "Enter the primary profile PIN." }
+            ProfilePinAttempts.verify("nuvio:${s.userId}:1") { Nuvio.verifyPin(s, 1, srcPin) }
+        }
+        if (target.pinEnabled) {
+            require(!dstPin.isNullOrEmpty()) { "Enter the target profile PIN." }
+            ProfilePinAttempts.verify("nuvio:${s.userId}:$targetSlot") { Nuvio.verifyPin(s, targetSlot, dstPin) }
+        }
+        val swapped = profiles.map { p ->
+            when (p.profileIndex) {
+                1 -> target.copy(profileIndex = 1, usesPrimaryAddons = false)
+                targetSlot -> slot1.copy(profileIndex = targetSlot, usesPrimaryAddons = slot1.usesPrimaryAddons)
+                else -> p
+            }
+        }.sortedBy { it.profileIndex }
+        val clientId = _shared.value.nuvioClientId
+        var restoreCloud: (suspend () -> Unit)? = null
+        var pinAt1 = srcPin.takeIf { slot1.pinEnabled }
+        var pinAtTarget = dstPin.takeIf { target.pinEnabled }
+        var rosterAttempted = false
+        try {
+            check(_nuvio.value.session?.userId == s.userId) { "Account changed." }
+            restoreCloud = Nuvio.swapProfileCloudData(s, 1, targetSlot, clientId)
+            if (slot1.pinEnabled || target.pinEnabled) {
+                Nuvio.setPin(s, 1, dstPin.takeIf { target.pinEnabled }, pinAt1)
+                pinAt1 = dstPin.takeIf { target.pinEnabled }
+                Nuvio.setPin(s, targetSlot, srcPin.takeIf { slot1.pinEnabled }, pinAtTarget)
+                pinAtTarget = srcPin.takeIf { slot1.pinEnabled }
+            }
+            rosterAttempted = true
+            Nuvio.pushProfiles(s, swapped, clientId)
+            check(_nuvio.value.session?.userId == s.userId) { "Account changed." }
+        } catch (e: Exception) {
+            var rollbackFailed = false
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                suspend fun recover(block: suspend () -> Unit) { try { block() } catch (_: Exception) { rollbackFailed = true } }
+                if (rosterAttempted) recover { Nuvio.pushProfiles(s, profiles, clientId) }
+                if (pinAt1 != srcPin.takeIf { slot1.pinEnabled }) recover { Nuvio.setPin(s, 1, srcPin.takeIf { slot1.pinEnabled }, pinAt1) }
+                if (pinAtTarget != dstPin.takeIf { target.pinEnabled }) recover { Nuvio.setPin(s, targetSlot, dstPin.takeIf { target.pinEnabled }, pinAtTarget) }
+                restoreCloud?.let { recover(it) }
+            }
+            if (rollbackFailed) error("Transfer failed and recovery is incomplete. Check both cloud profiles before retrying.")
+            throw e
+        }
+        unlockedNuvioSlots.clear()
+        val k1 = "${s.userId}:1"
+        val kt = "${s.userId}:$targetSlot"
+        updateShared { sh ->
+            val l1 = sh.nuvioLockedTabs[k1]; val lt = sh.nuvioLockedTabs[kt]
+            val nextLocks = sh.nuvioLockedTabs.toMutableMap().apply {
+                remove(k1); remove(kt)
+                if (lt != null) put(k1, lt)
+                if (l1 != null) put(kt, l1)
+            }
+            sh.copy(nuvioLockedTabs = nextLocks)
+        }
+        saveNuvio(_nuvio.value.copy(profiles = swapped))
+        refreshNuvioProfiles()
+        if (slot1.pinEnabled) unlockedNuvioSlots.add(targetSlot)
+        setNuvioSlot(targetSlot)
     }
 
     /** The slot whose addons this profile uses: slot 1 when its cloud profile uses the primary's. */
@@ -282,9 +454,11 @@ class Accounts(private val repository: Repository) {
         val slot = _nuvioSlot.value
         if (_nuvio.value.profiles.isEmpty()) refreshNuvioProfiles()
         runCatching { Nuvio.progress(s, slot) }.getOrNull()?.let { list ->
-            _nuvioCw.value = list.filter { it.durationMs <= 0 || it.positionMs < it.durationMs * 0.95 }
+            if (_nuvio.value.session?.userId == s.userId && _nuvioSlot.value == slot) _nuvioCw.value = list.filter { it.durationMs <= 0 || it.positionMs < it.durationMs * 0.95 }
         }
-        runCatching { Nuvio.library(s, slot) }.getOrNull()?.let { _nuvioLibrary.value = it }
+        runCatching { Nuvio.library(s, slot) }.getOrNull()?.let {
+            if (_nuvio.value.session?.userId == s.userId && _nuvioSlot.value == slot) _nuvioLibrary.value = it
+        }
     }
 
     internal suspend fun addTransferredNuvioWatchlist(

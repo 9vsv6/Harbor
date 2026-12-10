@@ -306,7 +306,7 @@ private suspend fun downloadSeason(context: android.content.Context, repository:
             val ready = Downloads.resolve(ranked, repository) ?: continue
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 Downloads.enqueue(context, ready.url, meta.id, meta.type, v.id, "${meta.name} S${v.season}E${v.episode}", meta.poster,
-                    ready.stream.behaviorHints?.proxyHeaders?.request.orEmpty(), ready.addonId, Playback.streamKey(ready.stream))
+                    ready.stream.behaviorHints?.proxyHeaders?.request.orEmpty(), ready.addonId, Playback.streamKey(ready.stream), ready.stream.fileIdentity, ready.stream)
             }
             queued++
         } catch (error: kotlinx.coroutines.CancellationException) {

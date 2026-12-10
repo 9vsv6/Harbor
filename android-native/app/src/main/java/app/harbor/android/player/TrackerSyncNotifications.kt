@@ -105,9 +105,10 @@ fun TrackerSyncNotifications(events: Flow<TrackerSyncEvent>, settings: AppSettin
             },
         ) {
             shown.values.forEach { event ->
-                val enabled = when (event.service) {
-                    "AniList" -> settings.anilistSyncIndicator
-                    "MyAnimeList" -> settings.malSyncIndicator
+                val enabled = when {
+                    event.profileSync -> settings.profileSyncIndicator
+                    event.service == "AniList" -> settings.anilistSyncIndicator
+                    event.service == "MyAnimeList" -> settings.malSyncIndicator
                     else -> settings.syncIndicator
                 }
                 if (enabled) key(event.service) { TrackerSyncPill(event) }

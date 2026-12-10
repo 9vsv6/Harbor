@@ -39,6 +39,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -73,7 +74,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun ProfileAvatar(profile: Profile?, size: Dp, modifier: Modifier = Modifier) {
     Box(
-        modifier.size(size).clip(CircleShape).background(Color((profile?.color ?: PROFILE_COLORS.first()).toInt())),
+        modifier.size(size).clip(CircleShape).background(Color((if (app.harbor.android.perf.Perf.isTv) profile?.color else profile?.avatarBackground ?: profile?.color) ?: PROFILE_COLORS.first())),
         contentAlignment = Alignment.Center,
     ) {
         // The profile's picture: one of Harbor's, a URL or an uploaded one; without one (or if it won't
@@ -90,9 +91,11 @@ fun ProfileAvatar(profile: Profile?, size: Dp, modifier: Modifier = Modifier) {
             }
             return@Box
         }
-        val cat = androidx.compose.ui.res.painterResource(app.harbor.android.R.drawable.stremio_default_avatar)
-        coil.compose.AsyncImage(profile?.avatar, profile?.name, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.matchParentSize(),
-            error = cat, fallback = cat)
+        if (app.harbor.android.perf.Perf.isTv) {
+            val cat = painterResource(R.drawable.stremio_default_avatar)
+            coil.compose.AsyncImage(profile?.avatar, profile?.name, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.matchParentSize(), error = cat, fallback = cat)
+        } else AccountAvatarImage(profile?.avatar, profile?.name.orEmpty(), Modifier.matchParentSize())
     }
 }
 
@@ -340,23 +343,39 @@ internal fun AccountAvatarRing(profile: Profile, size: Dp, onClick: (() -> Unit)
         Modifier.size(size).border(3.dp, Color(profile.color), CircleShape).padding(3.dp)
             .then(if (onClick != null) Modifier.clip(CircleShape).semantics { contentDescription = "Change your picture" }.clickable(onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center,
-    ) { ProfileAvatar(profile, size - 6.dp) }
+    ) {
+        Box(Modifier.size(size - 6.dp).clip(CircleShape).background(Color(profile.avatarBackground ?: profile.color))) {
+            AccountAvatarImage(profile.avatar, profile.name, Modifier.fillMaxSize())
+        }
+    }
 }
 
 /** PC: profile-picker/picker-modal.tsx and profile-tile.tsx (touch layouts only). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PhoneWhosWatching(repository: Repository) {
+    val accountState by repository.accounts.shared.collectAsState()
+    if (accountState.provider == "nuvio") { PhoneNuvioWhosWatching(repository); return }
     val profiles by repository.profiles.collectAsState()
     val active by repository.activeProfile.collectAsState()
     val shared by repository.accounts.shared.collectAsState()
+    val syncStatus by repository.profileSync.status.collectAsState()
+    val rosterWritable = app.harbor.android.data.profilesync.ProfileSyncEngine.rosterWritable(syncStatus)
+    val firstPullPending = syncStatus.armed && syncStatus.phase == app.harbor.android.data.profilesync.SyncPhase.FirstPull
+    val firstPullFailed = syncStatus.armed && syncStatus.phase == app.harbor.android.data.profilesync.SyncPhase.FirstPullFailed
     var editing by remember { mutableStateOf<Profile?>(null) }
     var adding by remember { mutableStateOf(false) }
     var selecting by remember { mutableStateOf<String?>(null) }
     var exiting by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var unlocking by remember { mutableStateOf<Profile?>(null) }
+    var unlockingForEdit by remember { mutableStateOf<Profile?>(null) }
+    var unlockingForAdd by remember { mutableStateOf(false) }
+    var parentalLeaving by remember { mutableStateOf<Profile?>(null) }
+    val activeIsKid = active?.kid != null && shared.kidParentPinHash != null
     val privileges = if (shared.provider == "nuvio") shared.nuvioPrivileges else shared.privileges
-    val canAdd = active?.id == MAIN_PROFILE || privileges.canAddProfiles
+    val canManage = rosterWritable && active?.let { repository.isProfileUnlocked(it) } == true
+    val canAdd = canManage && active?.kid == null && (active?.id == shared.primaryProfileId || privileges.canAddProfiles)
     val pickerEasing = androidx.compose.animation.core.CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
     val alpha by animateFloatAsState(if (exiting) 0f else 1f, tween(340, easing = pickerEasing), label = "picker exit")
     LaunchedEffect(Unit) { kotlinx.coroutines.delay(250); LaunchGate.open() }
@@ -376,9 +395,124 @@ private fun PhoneWhosWatching(repository: Repository) {
     }
     androidx.activity.compose.BackHandler(enabled = repository.canLeaveProfilePicker && selecting == null) { repository.leaveProfilePicker() }
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.85f))) {
+        PickerWallpaper(shared.pickerBackground, shared.pickerDim)
         val compact = maxWidth < 600.dp
         Column(
             Modifier.fillMaxSize().graphicsLayer { this.alpha = alpha }.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(40.dp, Alignment.CenterVertically),
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Who's watching?", color = HarborColors.Ink, fontSize = if (compact) 32.sp else 40.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.8).sp)
+                Text("Pick a profile to continue.", color = HarborColors.InkMuted, fontSize = 14.sp)
+                // PC bp-who-is-watching-sync.ts: shown only during the FIRST pull on a new device.
+                if (firstPullPending) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        androidx.compose.material3.CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            strokeWidth = 1.8.dp,
+                            color = HarborColors.InkMuted,
+                        )
+                        Text("Syncing your profiles…", color = HarborColors.InkMuted, fontSize = 13.5.sp)
+                    }
+                } else if (firstPullFailed) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Couldn't reach Harbor.", color = Color(0xFFE5484D), fontSize = 13.5.sp)
+                        HLinkButton(onClick = { repository.profileSync.requestSyncPull(notify = true) }) { Text("Retry") }
+                    }
+                }
+            }
+            FlowRow(
+                Modifier.widthIn(max = 780.dp).fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 24.dp else 40.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(32.dp),
+            ) {
+                profiles.forEach { profile ->
+                    val scale by animateFloatAsState(if (selecting == profile.id) 1.14f else if (selecting != null) 0.9f else 1f, tween(440, easing = pickerEasing), label = "profile selection")
+                    val tileAlpha by animateFloatAsState(if (selecting != null && selecting != profile.id) 0f else 1f, tween(440, easing = pickerEasing), label = "profile fade")
+                    Column(Modifier.width(104.dp).graphicsLayer { scaleX = scale; scaleY = scale; this.alpha = tileAlpha }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box {
+                            AccountAvatarRing(profile, 102.dp, onClick = {
+                                if (selecting == null) {
+                                    if (activeIsKid && profile.kid == null) parentalLeaving = profile
+                                    else if (profile.passwordHash != null) unlocking = profile
+                                    else selecting = profile.id
+                                }
+                            })
+                            if (selecting == null && profile.passwordHash != null) {
+                                Box(Modifier.align(Alignment.BottomEnd).size(26.dp).clip(CircleShape).background(HarborColors.Canvas).border(1.dp, HarborColors.EdgeSoft, CircleShape), contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Rounded.Lock, "PIN", tint = HarborColors.Ink, modifier = Modifier.size(13.dp))
+                                }
+                            }
+                            if (canManage && selecting == null && (active?.id == shared.primaryProfileId || active?.id == profile.id)) {
+                                Box(Modifier.align(Alignment.TopEnd).size(28.dp).clip(CircleShape).background(HarborColors.Canvas).border(1.dp, HarborColors.EdgeSoft, CircleShape).clickable {
+                                    if (profile.passwordHash != null) unlockingForEdit = profile else editing = profile
+                                }, contentAlignment = Alignment.Center) {
+                                    Icon(painterResource(R.drawable.set_pencil), "Edit ${profile.name}", tint = HarborColors.Ink, modifier = Modifier.size(12.dp))
+                                }
+                            }
+                        }
+                        Text(profile.name, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (profile.id == shared.primaryProfileId) Text("PRIMARY", color = Color(profile.color), fontSize = 9.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
+                        else if (profile.kid != null) Text("KIDS", color = Color(0xFF42AECB), fontSize = 9.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
+                    }
+                }
+                if (canAdd && selecting == null) Column(Modifier.width(104.dp).clickable {
+                    if (active?.passwordHash != null) unlockingForAdd = true else adding = true
+                }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.size(102.dp).clip(CircleShape).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, CircleShape), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Add, "Add profile", tint = HarborColors.InkMuted, modifier = Modifier.size(28.dp))
+                    }
+                    Text("Add profile", color = HarborColors.InkMuted, fontSize = 14.sp)
+                }
+            }
+            error?.let { Text(it, color = Color(0xFFE5484D), fontSize = 14.sp) }
+        }
+    }
+    if (adding || editing != null) LocalProfileEditor(repository, editing, onDismiss = { adding = false; editing = null })
+    unlocking?.let { p -> AccountPinPrompt("PIN for ${p.name}", { unlocking = null }) { pin -> repository.unlockProfile(p.id, pin); selecting = p.id } }
+    unlockingForEdit?.let { p -> AccountPinPrompt("PIN for ${p.name}", { unlockingForEdit = null }) { pin -> repository.unlockProfile(p.id, pin); editing = p } }
+    if (unlockingForAdd) active?.let { p -> AccountPinPrompt("PIN for ${p.name}", { unlockingForAdd = false }) { pin -> repository.unlockProfile(p.id, pin); adding = true } }
+    parentalLeaving?.let { p -> ParentalPinDialog(onDismiss = { parentalLeaving = null }) { pin ->
+        repository.verifyKidParentPin(pin)
+        if (p.passwordHash != null) unlocking = p else selecting = p.id
+    } }
+}
+
+/** PC: profile-picker/picker-modal.tsx Nuvio cloud profile picker (touch layouts only). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PhoneNuvioWhosWatching(repository: Repository) {
+    val shared by repository.accounts.shared.collectAsState()
+    val nuvio by repository.accounts.nuvio.collectAsState()
+    val slot by repository.accounts.nuvioSlot.collectAsState()
+    var editing by remember { mutableStateOf<app.harbor.android.data.NuvioProfile?>(null) }
+    var adding by remember { mutableStateOf(false) }
+    var unlocking by remember { mutableStateOf<app.harbor.android.data.NuvioProfile?>(null) }
+    var unlockingForEdit by remember { mutableStateOf<app.harbor.android.data.NuvioProfile?>(null) }
+    var parentalLeaving by remember { mutableStateOf<app.harbor.android.data.NuvioProfile?>(null) }
+    val activeKidKey = "${nuvio.session?.userId}:$slot"
+    val activeIsKid = shared.nuvioKids[activeKidKey] != null && shared.kidParentPinHash != null
+    val primary = slot == 1
+    val canManage = repository.accounts.isNuvioSlotUnlocked(slot)
+    val canAdd = canManage && !activeIsKid && nuvio.profiles.size < 6 && (primary || shared.nuvioPrivileges.canAddProfiles)
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(250); LaunchGate.open() }
+    LaunchedEffect(nuvio.session?.userId) { if (nuvio.session != null) repository.accounts.refreshNuvioProfiles() }
+    androidx.activity.compose.BackHandler(enabled = repository.canLeaveProfilePicker) { repository.leaveProfilePicker() }
+    if (nuvio.session == null) {
+        Box(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
+            PickerWallpaper(shared.pickerBackground, shared.pickerDim)
+            Column(Modifier.safeDrawingPadding().fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.Center) {
+                CloudProfilesCard(repository, picker = true)
+            }
+        }
+        return
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.85f))) {
+        PickerWallpaper(shared.pickerBackground, shared.pickerDim)
+        val compact = maxWidth < 600.dp
+        Column(
+            Modifier.safeDrawingPadding().fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(40.dp, Alignment.CenterVertically),
         ) {
@@ -391,46 +525,81 @@ private fun PhoneWhosWatching(repository: Repository) {
                 horizontalArrangement = Arrangement.spacedBy(if (compact) 24.dp else 40.dp, Alignment.CenterHorizontally),
                 verticalArrangement = Arrangement.spacedBy(32.dp),
             ) {
-                profiles.forEach { profile ->
-                    val scale by animateFloatAsState(if (selecting == profile.id) 1.14f else if (selecting != null) 0.9f else 1f, tween(440, easing = pickerEasing), label = "profile selection")
-                    val tileAlpha by animateFloatAsState(if (selecting != null && selecting != profile.id) 0f else 1f, tween(440, easing = pickerEasing), label = "profile fade")
-                    Column(Modifier.width(104.dp).graphicsLayer { scaleX = scale; scaleY = scale; this.alpha = tileAlpha }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                nuvio.profiles.forEach { p ->
+                    val color = app.harbor.android.data.Nuvio.colorOf(p, p.profileIndex)
+                    val isKid = shared.nuvioKids["${nuvio.session?.userId}:${p.profileIndex}"] != null
+                    val asProfile = Profile("nuvio-${p.profileIndex}", p.name, color, p.avatarUrl)
+                    Column(Modifier.width(104.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box {
-                            AccountAvatarRing(profile, 102.dp, onClick = { if (selecting == null) selecting = profile.id })
-                            if (selecting == null && (active?.id == MAIN_PROFILE || active?.id == profile.id)) {
-                                Box(Modifier.align(Alignment.TopEnd).size(28.dp).clip(CircleShape).background(HarborColors.Canvas).border(1.dp, HarborColors.EdgeSoft, CircleShape).clickable { editing = profile }, contentAlignment = Alignment.Center) {
-                                    Icon(painterResource(R.drawable.set_pencil), "Edit ${profile.name}", tint = HarborColors.Ink, modifier = Modifier.size(12.dp))
+                            AccountAvatarRing(asProfile, 102.dp, onClick = {
+                                if (activeIsKid && !isKid) parentalLeaving = p
+                                else if (p.pinEnabled) unlocking = p
+                                else {
+                                    repository.accounts.setNuvioSlot(p.profileIndex)
+                                    repository.completeNuvioSelection()
+                                }
+                            })
+                            if (p.pinEnabled) {
+                                Box(Modifier.align(Alignment.BottomEnd).size(26.dp).clip(CircleShape).background(HarborColors.Canvas).border(1.dp, HarborColors.EdgeSoft, CircleShape), contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Rounded.Lock, "PIN", tint = HarborColors.Ink, modifier = Modifier.size(13.dp))
+                                }
+                            }
+                            if (canManage && (primary || slot == p.profileIndex)) {
+                                Box(Modifier.align(Alignment.TopEnd).size(28.dp).clip(CircleShape).background(HarborColors.Canvas).border(1.dp, HarborColors.EdgeSoft, CircleShape).clickable {
+                                    if (p.pinEnabled) unlockingForEdit = p else editing = p
+                                }, contentAlignment = Alignment.Center) {
+                                    Icon(painterResource(R.drawable.set_pencil), "Edit ${p.name}", tint = HarborColors.Ink, modifier = Modifier.size(12.dp))
                                 }
                             }
                         }
-                        Text(profile.name, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (profile.id == MAIN_PROFILE) Text("PRIMARY", color = Color(profile.color), fontSize = 9.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
+                        Text(p.name, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (p.profileIndex == 1) Text("PRIMARY", color = Color(color), fontSize = 9.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
+                        else if (isKid) Text("KIDS", color = Color(0xFF42AECB), fontSize = 9.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
                     }
                 }
-                if (canAdd && selecting == null) Column(Modifier.width(104.dp).clickable { adding = true }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (canAdd) Column(Modifier.width(104.dp).clickable { adding = true }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.size(102.dp).clip(CircleShape).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, CircleShape), contentAlignment = Alignment.Center) {
                         Icon(Icons.Rounded.Add, "Add profile", tint = HarborColors.InkMuted, modifier = Modifier.size(28.dp))
                     }
                     Text("Add profile", color = HarborColors.InkMuted, fontSize = 14.sp)
                 }
             }
-            error?.let { Text(it, color = Color(0xFFE5484D), fontSize = 14.sp) }
         }
     }
-    if (adding || editing != null) LocalProfileEditor(repository, editing, onDismiss = { adding = false; editing = null })
+    if (adding || editing != null) NuvioProfileEditor(repository, editing) { adding = false; editing = null }
+    unlocking?.let { p -> AccountPinPrompt("PIN for ${p.name}", { unlocking = null }) { pin ->
+        repository.accounts.verifyNuvioPin(p.profileIndex, pin)
+        repository.accounts.setNuvioSlot(p.profileIndex)
+        repository.completeNuvioSelection()
+    } }
+    unlockingForEdit?.let { p -> AccountPinPrompt("PIN for ${p.name}", { unlockingForEdit = null }) { pin ->
+        repository.accounts.verifyNuvioPin(p.profileIndex, pin)
+        editing = p
+    } }
+    parentalLeaving?.let { p -> ParentalPinDialog(onDismiss = { parentalLeaving = null }) { pin ->
+        repository.verifyKidParentPin(pin)
+        if (p.pinEnabled) unlocking = p else {
+            repository.accounts.setNuvioSlot(p.profileIndex)
+            repository.completeNuvioSelection()
+        }
+    } }
 }
 
 /** PC: settings/account/profiles-strip.tsx, auto-fill 160px cells with 12px gaps. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PhoneProfilesCard(repository: Repository, canAdd: Boolean) {
+    val shared by repository.accounts.shared.collectAsState()
     val profiles by repository.profiles.collectAsState()
     val active by repository.activeProfile.collectAsState()
     val scope = rememberCoroutineScope()
     var editing by remember { mutableStateOf<Profile?>(null) }
     var adding by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    val primary = active?.id == MAIN_PROFILE
+    var unlocking by remember { mutableStateOf<Profile?>(null) }
+    var parentalLeaving by remember { mutableStateOf<Profile?>(null) }
+    val activeIsKid = active?.kid != null && shared.kidParentPinHash != null
+    val primary = active?.id == shared.primaryProfileId
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("Create profiles for the people who use Harbor. Each can have its own appearance, settings, and PIN.", color = HarborColors.InkMuted, fontSize = 15.5.sp, lineHeight = 22.sp)
         SettingsLabel("Everyone on this Harbor")
@@ -444,6 +613,8 @@ private fun PhoneProfilesCard(repository: Repository, canAdd: Boolean) {
                     Box(Modifier.width(cellWidth).heightIn(min = 193.dp).clip(RoundedCornerShape(10.dp)).background(HarborColors.Canvas).border(1.dp, if (current) HarborColors.Accent else HarborColors.EdgeSoft, RoundedCornerShape(10.dp))) {
                         Column(Modifier.fillMaxWidth().clickable {
                             if (current) editing = profile
+                            else if (activeIsKid && profile.kid == null) parentalLeaving = profile
+                            else if (profile.passwordHash != null) unlocking = profile
                             else scope.launch {
                                 error = null
                                 try { repository.switchProfile(profile.id) }
@@ -451,10 +622,16 @@ private fun PhoneProfilesCard(repository: Repository, canAdd: Boolean) {
                                 catch (_: Exception) { error = "Could not switch profile. Try again." }
                             }
                         }.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            AccountAvatarRing(profile, 78.dp)
+                            Box {
+                                AccountAvatarRing(profile, 78.dp)
+                                if (profile.passwordHash != null) Box(
+                                    Modifier.align(Alignment.BottomEnd).size(24.dp).clip(CircleShape).background(HarborColors.Canvas).border(1.dp, HarborColors.EdgeSoft, CircleShape),
+                                    contentAlignment = Alignment.Center,
+                                ) { Icon(Icons.Rounded.Lock, "PIN", tint = HarborColors.Ink, modifier = Modifier.size(12.dp)) }
+                            }
                             Text(profile.name, color = HarborColors.Ink, fontSize = 16.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Box(Modifier.height(22.dp), contentAlignment = Alignment.Center) {
-                                if (current || profile.id == MAIN_PROFILE) Row(Modifier.clip(RoundedCornerShape(6.dp)).background(if (current) HarborColors.Accent.copy(alpha = 0.15f) else HarborColors.Elevated).padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                if (current || profile.id == shared.primaryProfileId) Row(Modifier.clip(RoundedCornerShape(6.dp)).background(if (current) HarborColors.Accent.copy(alpha = 0.15f) else HarborColors.Elevated).padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     if (current) Icon(Icons.Rounded.Check, null, tint = HarborColors.Accent, modifier = Modifier.size(13.dp))
                                     Text(if (current) "ACTIVE" else "PRIMARY", color = if (current) HarborColors.Accent else HarborColors.InkSubtle, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.72.sp)
                                 }
@@ -475,6 +652,11 @@ private fun PhoneProfilesCard(repository: Repository, canAdd: Boolean) {
         error?.let { Text(it, color = Color(0xFFE5484D), fontSize = 14.sp) }
     }
     if (adding || editing != null) LocalProfileEditor(repository, editing, onDismiss = { adding = false; editing = null })
+    unlocking?.let { p -> AccountPinPrompt("PIN for ${p.name}", { unlocking = null }) { pin -> repository.unlockProfile(p.id, pin); repository.switchProfile(p.id) } }
+    parentalLeaving?.let { p -> ParentalPinDialog(onDismiss = { parentalLeaving = null }) { pin ->
+        repository.verifyKidParentPin(pin)
+        if (p.passwordHash != null) unlocking = p else scope.launch { repository.switchProfile(p.id) }
+    } }
 }
 
 /** PC: profile-picker/editor-view.tsx. Creation and editing share the same identity form. */
@@ -484,12 +666,17 @@ internal fun LocalProfileEditor(repository: Repository, profile: Profile?, onDis
     val profiles by repository.profiles.collectAsState()
     val active by repository.activeProfile.collectAsState()
     val shared by repository.accounts.shared.collectAsState()
-    val primary = active?.id == MAIN_PROFILE
+    val primary = active?.id == shared.primaryProfileId
     val privileges = if (shared.provider == "nuvio") shared.nuvioPrivileges else shared.privileges
     val allowed = if (profile == null) primary || privileges.canAddProfiles else primary || profile.id == active?.id
     var name by remember(profile?.id) { mutableStateOf(profile?.name.orEmpty()) }
     var color by remember(profile?.id) { mutableStateOf(profile?.color ?: AccountProfileColors.firstOrNull { c -> profiles.none { it.color == c } } ?: AccountProfileColors.first()) }
     var avatar by remember(profile?.id) { mutableStateOf(profile?.avatar) }
+    var avatarBackground by remember(profile?.id) { mutableStateOf(profile?.avatarBackground) }
+    var draftKid by remember(profile?.id) { mutableStateOf(profile?.kid) }
+    var parentPin by remember(profile?.id) { mutableStateOf("") }
+    val isEditingPrimary = profile?.id == shared.primaryProfileId
+    val hasParentPin = shared.kidParentPinHash != null
     var catalog by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -522,33 +709,57 @@ internal fun LocalProfileEditor(repository: Repository, profile: Profile?, onDis
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     HGhostButton(onClick = { upload.launch("image/*") }, enabled = !busy) { Text("Upload photo") }
+                    TrackerAvatarButtons(repository, enabled = !busy) { avatar = it }
                     if (avatar != null) HLinkButton(onClick = { avatar = null }, enabled = !busy) { Text("Remove", color = Color(0xFFE5484D)) }
                 }
                 AccountAvatarFan(onOpen = { catalog = true }, onRandomize = { avatar = it }, enabled = !busy)
                 RowRule()
                 AccountColorPicker(color) { if (!busy) color = it }
+                AvatarBackgroundControl(avatarBackground) { if (!busy) avatarBackground = it }
+                if (primary && !isEditingPrimary) {
+                    KidToggle(draftKid) { next ->
+                        draftKid = next
+                        if (next != null && avatar == null) avatar = KID_AVATARS.first()
+                    }
+                    draftKid?.let { kidCfg ->
+                        KidsSetupPanel(
+                            avatar = avatar,
+                            onAvatar = { avatar = it },
+                            kid = kidCfg,
+                            onKid = { draftKid = it },
+                            parentPin = parentPin,
+                            onParentPin = { parentPin = it },
+                            hasExistingPin = hasParentPin,
+                        )
+                    }
+                }
+                if (profile != null && draftKid == null) LocalProfileAccess(repository, profile)
                 error?.let { Text(it, color = Color(0xFFE5484D), fontSize = 14.sp) }
                 if (deleting) {
                     Text("Delete ${profile?.name}?", color = HarborColors.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                     Text("Its My List, Continue watching, settings and tracker sign-ins are removed from this device.", color = HarborColors.InkMuted, fontSize = 14.sp)
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (profile != null && profile.id != MAIN_PROFILE && primary) HGhostButton(onClick = { deleting = !deleting }, enabled = !busy) { Text(if (deleting) "Keep profile" else "Delete profile", color = Color(0xFFE5484D)) }
+                    if (profile != null && profile.id != shared.primaryProfileId && primary) HGhostButton(onClick = { deleting = !deleting }, enabled = !busy) { Text(if (deleting) "Keep profile" else "Delete profile", color = Color(0xFFE5484D)) }
                     HGhostButton(onClick = onDismiss, enabled = !busy) { Text("Cancel") }
                     HButton(onClick = {
                         scope.launch {
                             busy = true; error = null
                             try {
+                                require(deleting || draftKid == null || parentPin.isEmpty() || Regex("[0-9]{4}").matches(parentPin)) { "Enter all 4 digits of the parent PIN." }
                                 if (deleting && profile != null) repository.deleteProfile(profile.id)
                                 else if (profile != null) {
                                     val latest = checkNotNull(repository.profiles.value.firstOrNull { it.id == profile.id })
-                                    repository.saveProfile(latest.copy(name = name.trim(), color = color, avatar = avatar))
+                                    if (draftKid != null && parentPin.length == 4) repository.setKidParentPin(parentPin)
+                                    val updated = latest.copy(name = name.trim(), color = color, avatar = avatar, avatarBackground = avatarBackground, kid = draftKid)
+                                    if (latest.id == active?.id) repository.saveIdentity(updated) else repository.saveProfile(updated)
                                 }
                                 else {
                                     // A retry after a failed switch must not create a second profile.
                                     val created = createdId?.let { id -> repository.profiles.value.firstOrNull { it.id == id } }
                                         ?: repository.newProfile(name.trim()).also { createdId = it.id }
-                                    repository.saveProfile(created.copy(name = name.trim(), color = color, avatar = avatar))
+                                    if (draftKid != null && parentPin.length == 4) repository.setKidParentPin(parentPin)
+                                    repository.saveProfile(created.copy(name = name.trim(), color = color, avatar = avatar, avatarBackground = avatarBackground, kid = draftKid))
                                     // PC selects a freshly created profile after saving its details.
                                     repository.switchProfile(created.id)
                                 }
@@ -567,6 +778,13 @@ internal fun LocalProfileEditor(repository: Repository, profile: Profile?, onDis
 
 /** Reuse the bounded, EXIF-aware decoder; copy into app storage so picker grants can expire. */
 internal suspend fun accountAvatarFile(context: android.content.Context, uri: android.net.Uri): String {
+    val original = app.harbor.android.data.avatarBytes(context, uri.toString())
+    if (original.second == "image/gif") return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val directory = java.io.File(context.filesDir, "profile-avatars").apply { mkdirs() }
+        val file = java.io.File(directory, "${java.util.UUID.randomUUID()}.gif")
+        file.writeBytes(original.first)
+        android.net.Uri.fromFile(file).toString()
+    }
     val bytes = app.harbor.android.ui.profile.profileWebp(context, uri, banner = false)
     return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val directory = java.io.File(context.filesDir, "profile-avatars").apply { mkdirs() }
@@ -579,26 +797,7 @@ internal suspend fun accountAvatarFile(context: android.content.Context, uri: an
 /** PC: avatar-picker/avatar-catalog-modal.tsx, using the existing bundled catalog. */
 @Composable
 internal fun AccountAvatarCatalog(current: String?, onPick: (String) -> Unit, onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    val pictures = remember(context) { harborAvatars(context) }
-    var query by remember { mutableStateOf("") }
-    val matches = remember(pictures, query) { pictures.filter { it.substringAfterLast('/').contains(query.trim().replace(' ', '_'), ignoreCase = true) } }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.safeDrawingPadding().imePadding().padding(16.dp).widthIn(max = 680.dp).fillMaxWidth().heightIn(max = 640.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Canvas).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text("Choose an avatar", color = HarborColors.Ink, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
-            HTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("Search") }, singleLine = true)
-            androidx.compose.foundation.lazy.grid.LazyVerticalGrid(columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(64.dp), modifier = Modifier.weight(1f, fill = false).heightIn(max = 400.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(matches.size) { index ->
-                    val picture = matches[index]
-                    Box(Modifier.size(64.dp).border(3.dp, if (current == picture) HarborColors.Accent else Color.Transparent, CircleShape).padding(3.dp).clip(CircleShape).clickable { onPick(picture) }) {
-                        coil.compose.AsyncImage(picture, "Avatar ${index + 1}", contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                    }
-                }
-            }
-            if (matches.isEmpty()) Text("No matches.", color = HarborColors.InkSubtle, fontSize = 13.5.sp)
-            HGhostButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("Done") }
-        }
-    }
+    AvatarLibraryDialog(current, onPick, onDismiss)
 }
 
 /** PC: avatar-picker/avatar-fan.tsx: five overlapping previews and a separate random action. */

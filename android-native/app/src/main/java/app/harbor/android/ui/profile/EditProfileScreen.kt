@@ -32,7 +32,7 @@ import java.util.Locale
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EditProfileScreen(repository: Repository, summary: HarborProfile.Summary, initialSection: String = "General", onBack: () -> Unit,
-    onSaved: () -> Unit, onBackRequest: ((() -> Unit) -> Unit)? = null) {
+    onSaved: () -> Unit, onArrange: (() -> Unit)? = null, onBackRequest: ((() -> Unit) -> Unit)? = null) {
     val actor = remember(repository, repository.loadedProfileId) { ProfileAccount(repository) }
     var snapshot by remember(summary.handle) { mutableStateOf<JsonObject?>(null) }
     var initial by remember(summary.handle) { mutableStateOf<JsonObject?>(null) }
@@ -44,9 +44,11 @@ fun EditProfileScreen(repository: Repository, summary: HarborProfile.Summary, in
     var picker by rememberSaveable { mutableStateOf<String?>(null) }
     var customizing by rememberSaveable { mutableStateOf(false) }
     var avatarDraft by remember { mutableStateOf<android.net.Uri?>(null) }
+    var nuvioAvatarPending by remember { mutableStateOf(false) }
     var urlStatus by remember { mutableStateOf("") }
     var retry by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
+    val settings by repository.settings.collectAsState()
     val context = LocalContext.current
     val scroll = rememberScrollState()
     val tablet = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 768
@@ -62,6 +64,13 @@ fun EditProfileScreen(repository: Repository, summary: HarborProfile.Summary, in
         }
     }
     suspend fun refresh() { snapshot = actor.read { HarborProfileSettings.read(summary.handle, it) } }
+    suspend fun syncPhoto() {
+        actor.assertCurrent()
+        if (app.harbor.android.perf.Perf.isTv) return
+        nuvioAvatarPending = repository.accounts.shared.value.provider == "nuvio"
+        repository.syncProfileAvatarToNuvio(HarborProfile.image(snapshot?.text("avatarUrl"))?.takeIf(String::isNotBlank))
+        nuvioAvatarPending = false
+    }
     fun close() { if (!busy) onBack() }
     SideEffect { onBackRequest?.invoke { if (picker != null) picker = null else if (customizing) customizing = false else close() } }
     BackHandler { if (picker != null) picker = null else if (customizing) customizing = false else close() }
@@ -104,6 +113,22 @@ fun EditProfileScreen(repository: Repository, summary: HarborProfile.Summary, in
     val backgroundPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) action { actor.write { HarborProfileSettings.upload(context, uri, "card", it) }; refresh() }
     }
+    fun save(after: () -> Unit) {
+        when {
+            form.text("alias").isBlank() -> { section = "General"; error = "Add a display name first. It is the name shown on your profile." }
+            urlStatus == "Taken" || urlStatus.startsWith("3-24") -> { section = "General"; error = "That custom url is not available." }
+            else -> action {
+                val body = form.changed("alias", form.text("alias").trim()).changed("customUrl", form.text("customUrl").trim())
+                val next = actor.write { HarborProfileSettings.patch(body, it) }
+                check(next.flag("showJoinDate", true) == form.flag("showJoinDate", true)) { "Join-date privacy requires the latest backend deployment." }
+                actor.assertCurrent()
+                repository.activeProfile.value?.takeIf { it.id == MAIN_PROFILE && repository.accounts.shared.value.provider != "nuvio" }?.let {
+                    repository.saveProfile(it.copy(name = body.text("alias")))
+                }
+                after()
+            }
+        }
+    }
     val current = snapshot
     if (customizing && current != null) {
         CustomizationEditor(actor, current, onClose = { customizing = false }, onApplied = { snapshot = it }, onBackRequest = onBackRequest)
@@ -113,20 +138,7 @@ fun EditProfileScreen(repository: Repository, summary: HarborProfile.Summary, in
             Text("Edit profile", Modifier.weight(1f), color = HarborColors.Ink, fontSize = 20.sp)
             TextButton(enabled = !busy, onClick = { close() }) { Text("Cancel", color = HarborColors.InkMuted, fontSize = 14.sp) }
             if (dirty || busy) SettingsButton(if (busy) "Saving" else "Save", !busy && current != null, primary = true) {
-                when {
-                    form.text("alias").isBlank() -> { section = "General"; error = "Add a display name first. It is the name shown on your profile." }
-                    urlStatus == "Taken" || urlStatus.startsWith("3-24") -> { section = "General"; error = "That custom url is not available." }
-                    else -> action {
-                        val body = form.changed("alias", form.text("alias").trim()).changed("customUrl", form.text("customUrl").trim())
-                        val next = actor.write { HarborProfileSettings.patch(body, it) }
-                        check(next.flag("showJoinDate", true) == form.flag("showJoinDate", true)) { "Join-date privacy requires the latest backend deployment." }
-                        actor.assertCurrent()
-                        repository.activeProfile.value?.takeIf { it.id == MAIN_PROFILE && repository.accounts.shared.value.provider != "nuvio" }?.let {
-                            repository.saveProfile(it.copy(name = body.text("alias")))
-                        }
-                        onSaved()
-                    }
-                }
+                save(onSaved)
             }
         }
         HorizontalDivider(color = HarborColors.EdgeSoft)
@@ -190,15 +202,18 @@ fun EditProfileScreen(repository: Repository, summary: HarborProfile.Summary, in
                                             actor.assertCurrent()
                                             repository.activeProfile.value?.let { repository.saveProfile(it.copy(avatar = snapshot?.text("avatarUrl")?.takeIf(String::isNotBlank))) }
                                             avatarDraft = null
+                                            syncPhoto()
                                         } }
                                         SettingsButton("Cancel", !busy) { avatarDraft = null }
                                     } else if (current.text("avatarUrl").isNotBlank()) SettingsButton("Remove", !busy) { action {
                                         actor.write { HarborProfile.media("avatar", null, it) }; refresh()
                                         actor.assertCurrent()
                                         repository.activeProfile.value?.let { repository.saveProfile(it.copy(avatar = null)) }
+                                        syncPhoto()
                                     } }
                                 }
                                 Text("PNG, JPG, WebP, or GIF · up to 8 MB.", color = HarborColors.InkSubtle, fontSize = 12.sp)
+                                if (nuvioAvatarPending) SettingsButton("Retry photo sync", !busy) { action { syncPhoto() } }
                             }
                         }
                         ProfileThemeEditor(actor, current, busy, { snapshot = it }, { error = it })
@@ -213,7 +228,8 @@ fun EditProfileScreen(repository: Repository, summary: HarborProfile.Summary, in
                             Text("PNG, JPEG, WebP or GIF, up to 8 MB. An animated GIF keeps moving in the app and in the card image.", color = HarborColors.InkSubtle, fontSize = 11.5.sp)
                         }
                         SettingsAction("Customize profile", "Custom font, page background, and a freeform HTML/CSS canvas", "Customize", !busy) { customizing = true }
-                        SettingsAction("Arrange cards", "Reorder or hide the cards on your profile", "Arrange", !busy) { picker = "cards" }
+                        if (onArrange != null) SettingsAction("Arrange cards", "Reorder or hide the cards on your profile", "Arrange", !busy) { save(onArrange) }
+                        else SettingsAction("Arrange cards", "Reorder or hide the cards on your profile", "Arrange", !busy) { picker = "cards" }
                     }
                     "Showcase" -> {
                         SettingsHead("Showcase", "Pick what appears on your profile, and the order it shows in.")
@@ -236,6 +252,24 @@ fun EditProfileScreen(repository: Repository, summary: HarborProfile.Summary, in
                             }
                         }
                         SettingsToggle("Share watch activity", "Off by default. Let visitors see what you have been watching", form.flag("shareActivity"), !busy) { setFlag("shareActivity", it) }
+                        if (!app.harbor.android.perf.Perf.isTv) {
+                            // PC profile-settings.tsx: immediate local switches are separate from Save.
+                            SettingsToggle("Share live watching status", "Off by default. Show what you are watching right now on your profile. Applies instantly", settings.shareWatchPresence, !busy) {
+                                repository.updateSettings { s -> s.copy(shareWatchPresence = it) }
+                            }
+                            SettingsToggle("Show your Simkl card", "Off by default. Shows your Simkl avatar, name and watch stats on your profile for anyone who visits. Manage the connection itself in Settings, Simkl.", settings.showSimklCard, !busy) { enabled ->
+                                action {
+                                    if (!enabled) actor.write { HarborProfileSettings.patch(buildJsonObject { put("simkl", JsonNull) }, it) }
+                                    repository.updateSettings { it.copy(showSimklCard = enabled) }
+                                }
+                            }
+                            SettingsToggle("Show your Letterboxd card", "Off by default. Shows your Letterboxd name, lists and film counts on your profile for anyone who visits. Manage the connection itself in Settings, Letterboxd.", settings.showLetterboxdCard, !busy) { enabled ->
+                                action {
+                                    if (!enabled) actor.write { HarborProfileSettings.patch(buildJsonObject { put("letterboxd", JsonNull) }, it) }
+                                    repository.updateSettings { it.copy(showLetterboxdCard = enabled) }
+                                }
+                            }
+                        }
                         SettingsCard("Who can message you", "Choose who can start a new conversation. Existing conversations stay open, and blocked accounts can never message you.") {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf("friends" to "Friends only", "everyone" to "Everyone").forEach { (id, label) ->

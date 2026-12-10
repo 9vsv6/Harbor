@@ -22,6 +22,7 @@
 
 # harbor-core over JNI: the native methods and the class that holds them.
 -keep class app.harbor.android.data.HarborCore { native <methods>; }
+-keep class app.harbor.android.data.TorrentEngine { native <methods>; }
 
 # Cloudstream extensions (.cs3) are loaded at run time and link against these by name, so none of
 # their classes or members may be removed or renamed: Cloudstream's library and the app-class
@@ -51,9 +52,14 @@
 -dontwarn io.ktor.**
 -dontwarn org.jspecify.annotations.**
 
-# Subtitle sync entry points are looked up by their JNI names.
+# Subtitle sync & external audio sync entry points are looked up by their JNI names.
 -keep class app.harbor.android.player.AudioSync { native <methods>; }
 -keep class app.harbor.android.player.WhisperNative { native <methods>; }
+-keep class app.harbor.android.player.ExternalAudioNative { native <methods>; }
+-keep interface app.harbor.android.player.ExternalAudioNative$ProgressCallback { *; }
+-keep class * implements app.harbor.android.player.ExternalAudioNative$ProgressCallback {
+    public void onProgress(java.lang.String, double);
+}
 
 # Moonshine's native code builds its transcript objects (Transcript, TranscriptLine, WordTiming…)
 # and calls back into the library by name.
@@ -63,3 +69,20 @@
 # zstd-jni's native code reaches its Java classes by name (anime identity database).
 -keep class com.github.luben.zstd.** { *; }
 -dontwarn com.github.luben.zstd.**
+
+# Tachiyomi / Mihon extensions (tachiyomix 1.6) are loaded at run time and link against Mihon's own
+# classes by name: the source API, network helpers, Injekt and RxJava 1. Keep all of them, and the
+# OkHttp 5 compression add-ons (Brotli, Zstd) that keiyoushi's generated client names directly.
+-keep class eu.kanade.tachiyomi.** { *; }
+-keep interface eu.kanade.tachiyomi.** { *; }
+-keep class uy.kohesive.injekt.** { *; }
+-keep class rx.** { *; }
+-keep class com.squareup.zstd.** { *; }
+-keep class org.brotli.** { *; }
+-dontwarn rx.**
+-dontwarn com.squareup.zstd.**
+-dontwarn org.brotli.**
+
+# pdfbox-android (eBook PDF text) only uses the JPEG 2000 decoder when a PDF has JPX images, and that
+# optional library isn't bundled; such images are skipped instead of failing the release build.
+-dontwarn com.gemalto.jp2.**

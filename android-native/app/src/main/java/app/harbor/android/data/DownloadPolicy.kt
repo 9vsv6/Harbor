@@ -44,7 +44,7 @@ internal object DownloadPolicy {
         if (!sameOrigin(original, current)) return emptyMap()
         return headers.filterKeys {
             val name = it.lowercase()
-            name !in blockedHeaders && (current.isHttps || name in setOf("user-agent", "accept"))
+            name !in blockedHeaders && (current.isHttps || lanAddress(current.host) || name in setOf("user-agent", "accept"))
         }
     }
 

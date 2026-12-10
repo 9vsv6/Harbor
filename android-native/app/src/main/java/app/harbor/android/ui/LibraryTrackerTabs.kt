@@ -107,6 +107,7 @@ import app.harbor.android.data.PmdbList
 import app.harbor.android.data.PmdbListItem
 import app.harbor.android.data.PmdbTarget
 import app.harbor.android.data.PublicMetaDb
+import app.harbor.android.data.Ready
 import app.harbor.android.data.Repository
 import app.harbor.android.data.Simkl
 import app.harbor.android.data.SimklAnimeFranchise
@@ -120,6 +121,10 @@ import app.harbor.android.data.TorboxCloud
 import app.harbor.android.data.TrackerLibraryEntry
 import app.harbor.android.data.Trakt
 import app.harbor.android.data.libraryEntries
+import app.harbor.android.data.manga.AniListMangaLists
+import app.harbor.android.data.manga.MalMangaLists
+import app.harbor.android.data.manga.MangaTrackerListItem
+import app.harbor.android.data.manga.MangaTrackerListRail
 import app.harbor.android.i18n.I18n
 import app.harbor.android.i18n.Text
 import coil.compose.AsyncImage
@@ -142,6 +147,7 @@ internal fun LibraryTrackerTab(
     onOpen: (Meta) -> Unit,
     onConnect: () -> Unit = {},
     onPlay: (String, String, String) -> Unit = { _, _, _ -> },
+    onPlayStream: (Ready, String, String, String, String, Meta?) -> Unit = { ready, _, id, _, title, _ -> onPlay(ready.url, id, title) },
 ) {
     val profile by repository.activeProfile.collectAsState()
     val trackers by repository.trackers.collectAsState()
@@ -164,7 +170,7 @@ internal fun LibraryTrackerTab(
             "letterboxd" -> TrackerLetterboxdTab(repository, onOpen)
             "publicmetadb" -> TrackerPmdbTab(repository, onOpen)
             "torbox" -> TrackerTorboxTab(repository, onConnect, onPlay)
-            "media-servers" -> LibraryMediaServersTab(onConnect)
+            "media-servers" -> LibraryMediaServersTab(repository, onOpen, onPlayStream)
         }
     }
 }
@@ -503,6 +509,16 @@ private fun TrackerLetterboxdTab(repository: Repository, onOpen: (Meta) -> Unit)
 private fun TrackerAnimeTab(anilist: Boolean, repository: Repository, onOpen: (Meta) -> Unit) {
     val service = if (anilist) "AniList" else "MyAnimeList"
     val scope = rememberCoroutineScope()
+    val showMangaSwitch = !app.harbor.android.perf.Perf.isTv && HarborDisplay.settings.mangaEnabled
+    var mediaKind by rememberSaveable(anilist) { mutableStateOf("anime") }
+    if (showMangaSwitch && mediaKind == "manga") {
+        TrackerMangaTab(
+            anilist = anilist,
+            repository = repository,
+            onSwitchToAnime = { mediaKind = "anime" },
+        )
+        return
+    }
     var entries by remember { mutableStateOf<List<ListEntry>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf<Set<Int>>(emptySet()) }
@@ -566,6 +582,18 @@ private fun TrackerAnimeTab(anilist: Boolean, repository: Repository, onOpen: (M
     TrackerGrid {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                if (showMangaSwitch) {
+                    Row(
+                        Modifier
+                            .clip(CircleShape)
+                            .background(HarborColors.Elevated.copy(alpha = 0.4f))
+                            .border(1.dp, HarborColors.EdgeSoft, CircleShape)
+                            .padding(2.dp),
+                    ) {
+                        TrackerPill("Anime", mediaKind == "anime") { mediaKind = "anime" }
+                        TrackerPill("Manga", mediaKind == "manga") { mediaKind = "manga" }
+                    }
+                }
                 if (list.isNotEmpty()) TrackerFilters(matching.map { it.meta }, type, { type = it }, query, { query = it })
                 error?.let { TrackerMessage(it, true) }
                 if (entries == null && error == null) TrackerMessage("Loading your $service…")
@@ -579,6 +607,203 @@ private fun TrackerAnimeTab(anilist: Boolean, repository: Repository, onOpen: (M
                 TrackerAnimeCard(entry, repository, statuses, entry.mediaId in busy, anilist, onOpen,
                     onStatus = { update(entry, status = it) }, onProgress = { update(entry, progress = it) },
                     onPrivate = { update(entry, isPrivate = it) }, onRemove = { update(entry, remove = true) })
+            }
+        }
+    }
+}
+
+/**
+ * Mirrors PC src/views/manga/anilist-manga-rows.tsx & src/lib/anilist/manga-lists.ts:
+ * AniList / MyAnimeList manga lists inside Library with orange-active status chips + counts,
+ * search filter, status picker, and chapter progress stepper.
+ */
+@Composable
+private fun TrackerMangaTab(
+    anilist: Boolean,
+    repository: Repository,
+    onSwitchToAnime: () -> Unit,
+) {
+    val service = if (anilist) "AniList" else "MyAnimeList"
+    val scope = rememberCoroutineScope()
+    val trackers by repository.trackers.collectAsState()
+    val auth = if (anilist) trackers.anilist else trackers.mal
+    var rails by remember(anilist, auth?.accountIdentity) {
+        mutableStateOf<List<MangaTrackerListRail>?>(
+            if (anilist) AniListMangaLists.cached(auth) else MalMangaLists.cached(auth),
+        )
+    }
+    var activeStatusIdx by rememberSaveable(anilist) { mutableIntStateOf(0) }
+    var query by rememberSaveable(anilist) { mutableStateOf("") }
+    var busy by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    val statusOptions = if (anilist) AniListMangaLists.STATUS_OPTIONS else MalMangaLists.STATUS_OPTIONS
+
+    LaunchedEffect(anilist, auth?.accountIdentity) {
+        if (auth?.accessToken == null) {
+            rails = emptyList()
+            return@LaunchedEffect
+        }
+        try {
+            rails = if (anilist) AniListMangaLists.fetchRails(auth) else MalMangaLists.fetchRails(auth)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            error = "Couldn't reach $service. Try refreshing."
+        }
+    }
+
+    fun updateManga(item: MangaTrackerListItem, status: String? = null, progress: Int? = null, isPrivate: Boolean? = null) {
+        if (auth == null || item.mediaId in busy) return
+        busy = busy + item.mediaId
+        val nextStatus = status ?: item.status
+        val nextProg = progress ?: item.progress
+        val nextPriv = isPrivate ?: item.isPrivate
+        rails = rails?.map { r ->
+            r.copy(items = r.items.map { if (it.mediaId == item.mediaId) it.copy(status = nextStatus, progress = nextProg, isPrivate = nextPriv) else it })
+        }
+        scope.launch {
+            try {
+                val ok = if (anilist) {
+                    AniListMangaLists.saveEntry(auth, item.mediaId, status = status, progress = progress, isPrivate = isPrivate)
+                } else {
+                    MalMangaLists.saveEntry(auth, item.mediaId, status = status, progress = progress)
+                }
+                if (ok) {
+                    rails = if (anilist) AniListMangaLists.fetchRails(auth, forceRefresh = true)
+                    else MalMangaLists.fetchRails(auth, forceRefresh = true)
+                } else {
+                    error = "Could not save the list change."
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                error = "Could not save the list change."
+            } finally {
+                busy = busy - item.mediaId
+            }
+        }
+    }
+
+    val listRails = rails.orEmpty()
+    val idx = activeStatusIdx.coerceIn(0, maxOf(0, listRails.lastIndex))
+    val currentRail = listRails.getOrNull(idx)
+    val q = query.trim()
+    val visibleItems = remember(currentRail, q) {
+        val base = currentRail?.items.orEmpty()
+        if (q.isEmpty()) base else base.filter { it.title.contains(q, ignoreCase = true) || it.altTitle?.contains(q, ignoreCase = true) == true }
+    }
+
+    TrackerGrid {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(
+                    Modifier
+                        .clip(CircleShape)
+                        .background(HarborColors.Elevated.copy(alpha = 0.4f))
+                        .border(1.dp, HarborColors.EdgeSoft, CircleShape)
+                        .padding(2.dp),
+                ) {
+                    TrackerPill("Anime", false) { onSwitchToAnime() }
+                    TrackerPill("Manga", true) {}
+                }
+                if (listRails.isNotEmpty()) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listRails.forEachIndexed { i, rail ->
+                            val selected = i == idx
+                            Row(
+                                Modifier
+                                    .clip(CircleShape)
+                                    .background(if (selected) HarborColors.Accent else HarborColors.Elevated.copy(alpha = 0.42f))
+                                    .then(if (!selected) Modifier.border(1.dp, HarborColors.EdgeSoft, CircleShape) else Modifier)
+                                    .clickable { activeStatusIdx = i }
+                                    .padding(horizontal = 13.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(rail.title, color = if (selected) HarborColors.Canvas else HarborColors.InkMuted, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                                Text(rail.items.size.toString(), color = if (selected) HarborColors.Canvas.copy(alpha = 0.78f) else HarborColors.InkSubtle, fontSize = 11.5.sp)
+                            }
+                        }
+                    }
+                    TrackerSearch(query) { query = it }
+                }
+                error?.let { TrackerMessage(it, true) }
+                if (rails == null && error == null) TrackerMessage("Loading your $service manga…")
+                if (rails != null && listRails.isEmpty()) {
+                    TrackerEmpty("Your $service manga list is empty", "Add manga to your $service and they show up here, grouped by status and ready to edit.")
+                }
+            }
+        }
+        items(visibleItems, key = { "manga:${currentRail?.key}:${it.mediaId}" }) { item ->
+            val isBusy = item.mediaId in busy
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(2f / 3f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(HarborColors.Elevated)
+                        .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp)),
+                ) {
+                    if (!item.cover.isNullOrBlank()) {
+                        AsyncImage(item.cover, item.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    }
+                    if (item.isPrivate) {
+                        Box(
+                            Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(6.dp)
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(HarborColors.Canvas.copy(alpha = 0.78f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Rounded.Lock, "Private", tint = HarborColors.InkMuted, modifier = Modifier.size(13.dp))
+                        }
+                    }
+                }
+                Text(item.title, color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                TrackerMenu(
+                    options = statusOptions,
+                    value = item.status,
+                    disabled = isBusy,
+                    onPick = { updateManga(item, status = it) },
+                    isPrivate = if (anilist) item.isPrivate else null,
+                    onPrivate = { updateManga(item, isPrivate = it) },
+                )
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(HarborColors.Elevated.copy(alpha = 0.5f))
+                        .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(8.dp)),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val less = !isBusy && item.progress > 0
+                    val more = !isBusy && (item.totalChapters == null || item.progress < item.totalChapters)
+                    Icon(
+                        Icons.Rounded.Remove,
+                        I18n.tr("Decrease progress"),
+                        tint = HarborColors.InkMuted,
+                        modifier = Modifier.size(44.dp).alpha(if (less) 1f else 0.4f).clickable(enabled = less) { updateManga(item, progress = item.progress - 1) }.padding(14.dp),
+                    )
+                    Text(
+                        "${item.progress}${item.totalChapters?.let { " / $it" }.orEmpty()}",
+                        color = HarborColors.Ink,
+                        fontSize = 12.5.sp,
+                        modifier = Modifier.weight(1f),
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                    )
+                    Icon(
+                        Icons.Rounded.Add,
+                        I18n.tr("Increase progress"),
+                        tint = HarborColors.InkMuted,
+                        modifier = Modifier.size(44.dp).alpha(if (more) 1f else 0.4f).clickable(enabled = more) { updateManga(item, progress = item.progress + 1) }.padding(14.dp),
+                    )
+                }
             }
         }
     }
@@ -745,17 +970,14 @@ private fun TrackerPmdbTab(repository: Repository, onOpen: (Meta) -> Unit) {
     }
 }
 
-/** media-servers-tab.tsx disconnected state. Android has no media-server adapter/index yet. */
+/** Mirrors PC `src/views/library/media-servers-tab.tsx`: Plex/Jellyfin/Emby media servers. */
 @Composable
-internal fun LibraryMediaServersTab(onConnect: () -> Unit) {
-    Column(Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).trackerDashedPanel()
-        .padding(horizontal = 32.dp, vertical = 64.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Icon(Icons.Rounded.Storage, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(32.dp))
-        Text("You haven’t connected a media server", color = HarborColors.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-        Text("Connect Jellyfin, Emby, or Plex in Streaming sources.", color = HarborColors.InkMuted, fontSize = 13.sp, textAlign = TextAlign.Center)
-        Text("Connect now", color = HarborColors.Canvas, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(HarborColors.Ink).clickable(onClick = onConnect).padding(horizontal = 16.dp, vertical = 8.dp))
-    }
+internal fun LibraryMediaServersTab(
+    repository: Repository,
+    onOpen: (Meta) -> Unit,
+    onPlayStream: (Ready, String, String, String, String, Meta?) -> Unit,
+) {
+    MediaServersTabContent(repository = repository, onOpen = onOpen, onPlayStream = onPlayStream)
 }
 
 private fun trackerCloudSize(bytes: Long) = if (bytes > 0) String.format(Locale.US, "%.2f GB", bytes / 1024.0 / 1024.0 / 1024.0) else ""

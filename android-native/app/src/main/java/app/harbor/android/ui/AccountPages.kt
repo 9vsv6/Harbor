@@ -27,6 +27,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.DeviceHub
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -97,7 +99,7 @@ fun AccountGate(repository: Repository, tab: AccountTab, content: @Composable ()
     val shared by repository.accounts.shared.collectAsState()
     val privileges = if (shared.provider == "nuvio") shared.nuvioPrivileges else shared.privileges
     val slot by repository.accounts.nuvioSlot.collectAsState()
-    val primary = if (!app.harbor.android.perf.Perf.isTv && shared.provider == "nuvio") slot == 1 else profile?.id == MAIN_PROFILE
+    val primary = if (app.harbor.android.perf.Perf.isTv) profile?.id == MAIN_PROFILE else if (shared.provider == "nuvio") slot == 1 else profile?.id == shared.primaryProfileId
     val allowed = primary || when (tab) {
         AccountTab.Provider -> privileges.canViewAccountProvider
         AccountTab.Harbor -> privileges.canViewHarborAccount
@@ -122,26 +124,22 @@ fun AccountGate(repository: Repository, tab: AccountTab, content: @Composable ()
     }
 }
 
-/** PC: account.tsx ProfilesTab. Startup currently supports the persisted launch/never choices. */
+/** PC: account.tsx ProfilesTab and account/startup-defaults.tsx. */
 @Composable
 fun PhoneProfilesPage(repository: Repository) {
     val active by repository.activeProfile.collectAsState()
     val profiles by repository.profiles.collectAsState()
     val shared by repository.accounts.shared.collectAsState()
-    val settings by repository.settings.collectAsState()
     val nuvio by repository.accounts.nuvio.collectAsState()
     val slot by repository.accounts.nuvioSlot.collectAsState()
     val isNuvio = shared.provider == "nuvio"
-    val primary = if (isNuvio) slot == 1 else active?.id == MAIN_PROFILE
+    val primary = if (isNuvio) slot == 1 else active?.id == shared.primaryProfileId
     val privileges = if (isNuvio) shared.nuvioPrivileges else shared.privileges
     if (isNuvio) NuvioProfilesSection(repository)
     else SettingsSection("Profiles") { ProfilesCard(repository, primary || privileges.canAddProfiles) }
     val count = if (isNuvio) nuvio.profiles.size else profiles.size
     if (count > 1 && (primary || privileges.canManageStartup)) {
-        SettingsSection("Startup & default") {
-            RowText("Who's watching", "Choose when Harbor asks you to pick a profile.")
-            OptionScale(listOf(true to "Every launch", false to "Never"), { it == settings.askProfileOnLaunch }) { value -> repository.updateSettings { it.copy(askProfileOnLaunch = value) } }
-        }
+        AccountStartupDefaults(repository)
     }
     if (primary) SecondaryPrivilegesCard(repository)
 }
@@ -300,8 +298,8 @@ private fun PhoneIdentityPage(repository: Repository) {
     val current = profile ?: return
     val cloud = if (shared.provider == "nuvio") nuvio.profiles.firstOrNull { it.profileIndex == slot } else null
     val identity = cloud?.let { current.copy(name = it.name, avatar = it.avatarUrl, color = Nuvio.colorOf(it, slot)) } ?: current
-    var name by remember(current.id) { mutableStateOf(identity.name) }
-    var previousName by remember(current.id) { mutableStateOf(identity.name) }
+    var name by remember(current.id, shared.provider, slot) { mutableStateOf(identity.name) }
+    var previousName by remember(current.id, shared.provider, slot) { mutableStateOf(identity.name) }
     var catalog by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -318,7 +316,7 @@ private fun PhoneIdentityPage(repository: Repository) {
             busy = true; error = null
             try {
                 val latest = repository.activeProfile.value?.takeIf { it.id == current.id }
-                if (latest != null) repository.saveProfile(change(latest))
+                if (latest != null) repository.saveIdentity(change(identity))
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
             catch (_: Exception) { error = "Could not save profile. Try again." }
             finally { busy = false }
@@ -329,7 +327,7 @@ private fun PhoneIdentityPage(repository: Repository) {
             busy = true; error = null
             try {
                 val avatar = accountAvatarFile(context, uri)
-                repository.activeProfile.value?.takeIf { it.id == current.id }?.let { repository.saveProfile(it.copy(avatar = avatar)) }
+                repository.activeProfile.value?.takeIf { it.id == current.id }?.let { repository.saveIdentity(identity.copy(avatar = avatar)) }
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
             catch (_: Exception) { error = "Could not process image." }
             finally { busy = false }
@@ -337,28 +335,29 @@ private fun PhoneIdentityPage(repository: Repository) {
     }
     SettingsSection("Your profile", "Your avatar, name, and handle across Harbor.") {
         Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            AccountAvatarRing(identity, 88.dp, if (cloud == null && !busy) ({ upload.launch("image/*") }) else null)
+            AccountAvatarRing(identity, 88.dp, if (!busy) ({ upload.launch("image/*") }) else null)
             Column(Modifier.weight(1f).widthIn(max = 560.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(if (cloud != null) "Profile name" else "Display name", color = HarborColors.InkMuted, fontSize = 15.5.sp, lineHeight = 22.sp)
-                if (cloud != null) Text(identity.name, color = HarborColors.Ink, fontSize = 17.sp, fontWeight = FontWeight.Medium)
-                else HTextField(name, { if (!busy) name = it.take(32) }, Modifier.fillMaxWidth().height(48.dp).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(10.dp)), singleLine = true)
-                harbor?.user?.handle?.takeIf { current.id == MAIN_PROFILE }?.let { Text("@$it", color = HarborColors.InkMuted, fontSize = 14.sp) }
-                if (cloud == null && name.trim() != current.name) HButton(onClick = { save { it.copy(name = name.trim()) } }, enabled = !busy && name.isNotBlank()) { Text(if (busy) "Saving…" else "Save") }
+                HTextField(name, { if (!busy) name = it.take(32) }, Modifier.fillMaxWidth().height(48.dp).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(10.dp)), singleLine = true)
+                harbor?.user?.handle?.takeIf { if (shared.provider == "nuvio") slot == 1 else current.id == shared.primaryProfileId }?.let { Text("@$it", color = HarborColors.InkMuted, fontSize = 14.sp) }
+                if (name.trim() != identity.name) HButton(onClick = { save { it.copy(name = name.trim()) } }, enabled = !busy && name.isNotBlank()) { Text(if (busy) "Saving…" else "Save") }
             }
         }
         error?.let { Text(it, color = Danger, fontSize = 14.sp) }
-        if (cloud == null) {
+        IdentitySyncStatus(repository)
+        run {
             AccountRow(R.drawable.set_image, false, "Avatar", "Upload a picture of your own, or pick one from the Harbor catalog.") {
                 HGhostButton(onClick = { upload.launch("image/*") }, enabled = !busy) { Text("Upload photo") }
                 AccountAvatarFan(onOpen = { catalog = true }, onRandomize = { avatar -> save { it.copy(avatar = avatar) } }, enabled = !busy, label = "or use one of our avatars")
-                if (current.avatar != null) HLinkButton(onClick = { save { it.copy(avatar = null) } }, enabled = !busy) { Text("Reset to default", color = Danger) }
+                if (identity.avatar != null) HLinkButton(onClick = { save { it.copy(avatar = null) } }, enabled = !busy) { Text("Reset to default", color = Danger) }
             }
             RowRule()
             RowText("Your color", "Colors your name, your cursor in Watch Together, and the ring around your avatar.")
-            AccountColorPicker(current.color) { color -> save { it.copy(color = color) } }
+            AccountColorPicker(identity.color) { color -> save { it.copy(color = color) } }
+            AvatarBackgroundControl(identity.avatarBackground) { color -> save { it.copy(avatarBackground = color) } }
         }
     }
-    if (catalog) AccountAvatarCatalog(current.avatar, onPick = { avatar -> save { it.copy(avatar = avatar) }; catalog = false }, onDismiss = { catalog = false })
+    if (catalog) AccountAvatarCatalog(identity.avatar, onPick = { avatar -> save { it.copy(avatar = avatar) }; catalog = false }, onDismiss = { catalog = false })
 }
 
 @Composable
@@ -393,6 +392,7 @@ fun HarborAccountPage(repository: Repository, onOpenStremio: () -> Unit) {
         if (formMode != null) HarborAuthForm(repository, formMode!!, onRecovery = { reveal = it }, onClose = { formMode = null })
         else SignedOutHero(onSignIn = { formMode = it }, onOpenStremio)
     } else {
+        val settings by repository.settings.collectAsState()
         SettingsSection("Harbor account", "Your handle across Harbor.") {
             HarborIdentityCard(repository, current.user)
             HGhostButton(onClick = { profileOpen = true }) { Text("Your profile") }
@@ -409,8 +409,151 @@ fun HarborAccountPage(repository: Repository, onOpenStremio: () -> Unit) {
                 HGhostButton(onClick = { uri.openUri("https://discord.gg/harbor") }) { Text("Join") }
             }
         }
+        ProfileSyncStatusSection(repository)
+        ProfileSyncIndicatorSetting(settings, repository::updateSettings)
     }
     reveal?.let { code -> RecoveryReveal(code) { reveal = null } }
+}
+
+private fun syncAgo(at: Long, now: Long): String {
+    if (at <= 0L) return ""
+    val s = ((now - at) / 1000L).coerceAtLeast(0L)
+    if (s < 10L) return "just now"
+    if (s < 60L) return "${s}s ago"
+    val m = (s + 30L) / 60L
+    if (m < 60L) return "${m}m ago"
+    return "${(m + 30L) / 60L}h ago"
+}
+
+private fun syncSectionLabel(section: String): String = when (section) {
+    "profiles" -> "profiles"
+    "home" -> "home rows"
+    "anime" -> "anime rows"
+    "nav" -> "navigation"
+    "services" -> "streaming services"
+    "lists" -> "lists"
+    "detail" -> "detail layout"
+    "pinned" -> "pinned rows"
+    "collrows" -> "collection rows"
+    "catalogs" -> "catalogs"
+    "theme" -> "theme"
+    "playerlayout" -> "subtitle style"
+    "settings" -> "settings"
+    "page.movies" -> "Movies page"
+    "page.shows" -> "Shows page"
+    "page.discover" -> "Discover page"
+    else -> section
+}
+
+/**
+ * Mirrors PC `src/views/settings/tv-panel/status-header.tsx` + parked conflict recovery
+ * (`src/lib/profile-sync/parked.ts` / `restoreParkedSection`).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ProfileSyncStatusSection(repository: Repository) {
+    val status by repository.profileSync.status.collectAsState()
+    val stale = rememberSyncQueueStale(repository)
+    val active by repository.activeProfile.collectAsState()
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    var parkedTick by remember { mutableStateOf(0) }
+    val parkedList = remember(status.lastPullAt, status.lastPushAt, status.queued, parkedTick) {
+        repository.profileSync.allParked()
+    }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(15_000L)
+            now = System.currentTimeMillis()
+        }
+    }
+
+    val (tone, line) = when {
+        status.phase == app.harbor.android.data.profilesync.SyncPhase.Off ->
+            "off" to "Cloud sync is off. Changes stay saved on this device."
+        status.phase == app.harbor.android.data.profilesync.SyncPhase.SignedOut ->
+            "warn" to "Sign in to Harbor to sync these settings through your account."
+        status.phase == app.harbor.android.data.profilesync.SyncPhase.NoRefresh ->
+            "warn" to "Sign in again to resume cloud sync. Your changes are saved on this device."
+        status.lastError != null ->
+            "warn" to "Cloud sync couldn't finish. Your changes are saved here; try syncing again."
+        stale ->
+            "warn" to "Changes not saved to your Harbor account yet (${status.queued} pending)."
+        status.queued > 0 ->
+            "on" to "${status.queued} change${if (status.queued == 1) "" else "s"} waiting to sync."
+        status.lastPushAt > 0L ->
+            "on" to "Sent to your account ${syncAgo(status.lastPushAt, now)}."
+        status.lastPullAt > 0L ->
+            "on" to "Synced with your account ${syncAgo(status.lastPullAt, now)}."
+        else ->
+            "off" to "Changes sync automatically through your Harbor account."
+    }
+
+    val dotColor = when (tone) {
+        "on" -> HarborColors.Accent
+        "warn" -> Danger
+        else -> HarborColors.InkSubtle
+    }
+    val busy = status.phase == app.harbor.android.data.profilesync.SyncPhase.Pushing ||
+        status.phase == app.harbor.android.data.profilesync.SyncPhase.Pulling ||
+        status.phase == app.harbor.android.data.profilesync.SyncPhase.FirstPull
+
+    SettingsSection("Profile sync", "Sync your profiles, layout, lists, theme, subtitle look, and settings across your Harbor devices.") {
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (stale) StaleSyncIndicator()
+            else Box(Modifier.size(8.dp).clip(CircleShape).background(dotColor))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    active?.let { "Profile sync for ${it.name}" } ?: "Profile sync",
+                    color = HarborColors.Ink,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+                Text(line, color = HarborColors.InkMuted, fontSize = 15.sp, lineHeight = 21.sp)
+            }
+            HGhostButton(
+                onClick = {
+                    if (status.queued > 0) repository.profileSync.flushSyncNow(notify = true)
+                    else repository.profileSync.requestSyncPull(notify = true)
+                },
+                enabled = status.armed && !busy,
+            ) {
+                Text(if (busy) "Syncing…" else "Sync now")
+            }
+        }
+        if (parkedList.isNotEmpty()) {
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Danger.copy(alpha = 0.15f)).padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+                    Icon(painterResource(R.drawable.set_cloud_off), null, tint = Danger, modifier = Modifier.padding(top = 3.dp).size(18.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Local changes were kept aside", color = Danger, fontSize = 16.5.sp, fontWeight = FontWeight.Medium)
+                        Text(
+                            "A newer copy from another device replaced your local ${parkedList.joinToString(", ") { syncSectionLabel(it.section) }}. You can restore your version once.",
+                            color = HarborColors.InkMuted,
+                            fontSize = 15.sp,
+                            lineHeight = 21.sp,
+                        )
+                    }
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HGhostButton(onClick = {
+                        parkedList.forEach { entry -> repository.profileSync.restoreParkedKey(entry.key) }
+                        parkedTick += 1
+                    }) { Text("Restore my version") }
+                    HLinkButton(onClick = {
+                        parkedList.forEach { entry -> repository.profileSync.dismissParked(entry.key) }
+                        parkedTick += 1
+                    }) { Text("Dismiss") }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -953,6 +1096,7 @@ private fun NuvioSlotCard(repository: Repository) {
     val state by repository.accounts.nuvio.collectAsState()
     val slot by repository.accounts.nuvioSlot.collectAsState()
     val profile by repository.activeProfile.collectAsState()
+    var unlocking by remember { mutableStateOf<app.harbor.android.data.NuvioProfile?>(null) }
     if (state.session == null) {
         Muted("Connect your Nuvio account first.")
         return
@@ -964,7 +1108,10 @@ private fun NuvioSlotCard(repository: Repository) {
             Row(
                 Modifier.clip(RoundedCornerShape(12.dp)).background(if (on) Color(0x3306B6D4) else HarborColors.Raised)
                     .border(1.dp, if (on) Color(0xFF22D3EE) else HarborColors.EdgeSoft, RoundedCornerShape(12.dp))
-                    .clickable { repository.accounts.setNuvioSlot(i) }.padding(horizontal = 12.dp, vertical = 8.dp),
+                    .clickable {
+                        if (!app.harbor.android.perf.Perf.isTv && p?.pinEnabled == true) unlocking = p
+                        else repository.accounts.setNuvioSlot(i)
+                    }.padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 NuvioAvatar(p?.avatarUrl, p?.name ?: "$i", Nuvio.colorOf(p, i), 18)
@@ -972,6 +1119,7 @@ private fun NuvioSlotCard(repository: Repository) {
             }
         }
     }
+    unlocking?.let { p -> AccountPinPrompt("PIN for ${p.name}", { unlocking = null }) { pin -> repository.accounts.verifyNuvioPin(p.profileIndex, pin); repository.accounts.setNuvioSlot(p.profileIndex) } }
 }
 
 @Composable
@@ -1032,6 +1180,9 @@ private fun NuvioAddonsCard(repository: Repository, onOpenAddons: () -> Unit) {
 /** PC: account/nuvio-synced-addons-card.tsx. Keep results scoped to the account and slot. */
 @Composable
 private fun PhoneNuvioAddonsCard(repository: Repository, onOpenAddons: () -> Unit) {
+    val settings by repository.settings.collectAsState()
+
+
     val state by repository.accounts.nuvio.collectAsState()
     val slot by repository.accounts.nuvioSlot.collectAsState()
     val profile by repository.activeProfile.collectAsState()
@@ -1074,12 +1225,87 @@ private fun PhoneNuvioAddonsCard(repository: Repository, onOpenAddons: () -> Uni
                 HGhostButton(onClick = onOpenAddons) { Text("Manage") }
             }
             AccountAddonPeek(addons.orEmpty().map { AccountAddonPreview(it.name, null) })
+            RowRule()
+            RowText("Addon collection mode", "Choose whether Nuvio operates with its own isolated addons or merges with your Stremio library.")
+            NuvioAddonModeCards(settings.nuvioAddonMode) { mode -> repository.updateSettings { it.copy(nuvioAddonMode = mode) } }
             error?.let { Text(it, color = Danger, fontSize = 14.sp) }
         }
     }
 }
 
 private data class AccountAddonPreview(val name: String, val logo: String?)
+
+/** PC: account/nuvio-synced-addons-card.tsx separate vs combined collection cards. */
+@Composable
+private fun NuvioAddonModeCards(mode: String, onSelect: (String) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val twoCol = maxWidth >= 520.dp
+        val separate = @Composable { m: Modifier ->
+            AddonModeCard(
+                modifier = m,
+                selected = mode == "separate",
+                title = "Maintain separate addons",
+                badge = "ISOLATED",
+                icon = Icons.Rounded.Layers,
+                desc = "Maintain an independent addon roster for Nuvio. Stremio addons are kept separate and will not leach into Nuvio pages or playback stream sources.",
+                onClick = { onSelect("separate") },
+            )
+        }
+        val combined = @Composable { m: Modifier ->
+            AddonModeCard(
+                modifier = m,
+                selected = mode == "combined",
+                title = "Display combined addons",
+                badge = "WITH TAGS",
+                icon = Icons.Rounded.DeviceHub,
+                desc = "Show both Nuvio and Stremio addons together in your library, with [Nuvio] and [Stremio] origin tags across the Addons manager and streaming sources.",
+                onClick = { onSelect("combined") },
+            )
+        }
+        if (twoCol) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            separate(Modifier.weight(1f))
+            combined(Modifier.weight(1f))
+        } else Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            separate(Modifier.fillMaxWidth())
+            combined(Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
+private fun AddonModeCard(
+    modifier: Modifier,
+    selected: Boolean,
+    title: String,
+    badge: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    desc: String,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier.clip(RoundedCornerShape(12.dp))
+            .background(if (selected) HarborColors.Accent.copy(alpha = 0.10f) else HarborColors.Canvas.copy(alpha = 0.4f))
+            .border(if (selected) 1.5.dp else 1.dp, if (selected) HarborColors.Accent else HarborColors.EdgeSoft, RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
+                Icon(icon, null, tint = if (selected) HarborColors.Accent else HarborColors.InkSubtle, modifier = Modifier.size(17.dp))
+                Text(title, color = HarborColors.Ink, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Text(
+                badge,
+                color = if (selected) HarborColors.Canvas else HarborColors.InkSubtle,
+                fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp,
+                modifier = Modifier.clip(RoundedCornerShape(6.dp))
+                    .background(if (selected) HarborColors.Accent else HarborColors.Elevated)
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+            )
+        }
+        Text(desc, color = HarborColors.InkSubtle, fontSize = 12.5.sp, lineHeight = 19.sp)
+    }
+}
 
 @Composable
 private fun AccountAddonLogo(addon: AccountAddonPreview) {
@@ -1176,60 +1402,7 @@ fun NuvioProfilesSection(repository: Repository) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PhoneNuvioProfilesSection(repository: Repository) {
-    val state by repository.accounts.nuvio.collectAsState()
-    val slot by repository.accounts.nuvioSlot.collectAsState()
-    val scope = rememberCoroutineScope()
-    var auth by remember { mutableStateOf(false) }
-    var refreshing by remember { mutableStateOf(false) }
-    var error by remember(state.session?.userId) { mutableStateOf<String?>(null) }
-    suspend fun refresh() {
-        refreshing = true
-        error = null
-        try { repository.accounts.refreshNuvioProfiles() }
-        catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-        catch (_: Exception) { error = "Could not refresh profiles. Try again." }
-        finally { refreshing = false }
-    }
-    LaunchedEffect(state.session?.userId) { if (state.session != null) refresh() }
-    SettingsSection("Profiles", "Create profiles for the people who use Harbor. Each can have its own appearance, settings, and PIN.") {
-        if (state.session == null) {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(16.dp)).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text("Sign in to Nuvio", color = HarborColors.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                Text("Nuvio supports up to 6 cloud profiles with isolated continue watching, synced addons, and PIN locks.", color = HarborColors.InkMuted, fontSize = 14.sp, lineHeight = 21.sp, textAlign = TextAlign.Center)
-                HButton(onClick = { auth = true }) { Text("Connect Nuvio account") }
-            }
-        } else {
-            SettingsLabel("Everyone on this Harbor")
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Choose a profile to switch.", color = HarborColors.InkMuted, fontSize = 15.5.sp, modifier = Modifier.weight(1f))
-                HLinkButton(onClick = { scope.launch {
-                    refresh()
-                } }, enabled = !refreshing) { Text(if (refreshing) "Syncing…" else "Refresh") }
-            }
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val columns = ((maxWidth.value + 12) / 172).toInt().coerceAtLeast(2)
-                val cellWidth = (maxWidth - 12.dp * (columns - 1)) / columns
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    state.profiles.forEach { profile ->
-                        val current = profile.profileIndex == slot
-                        Column(Modifier.width(cellWidth).clip(RoundedCornerShape(10.dp)).background(HarborColors.Canvas).border(1.dp, if (current) HarborColors.Accent else HarborColors.EdgeSoft, RoundedCornerShape(10.dp)).clickable { repository.accounts.setNuvioSlot(profile.profileIndex) }.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Box {
-                                Box(Modifier.size(78.dp).border(3.dp, Color(Nuvio.colorOf(profile, profile.profileIndex)), CircleShape).padding(3.dp)) { NuvioAvatar(profile.avatarUrl, profile.name, Nuvio.colorOf(profile, profile.profileIndex), 72) }
-                                if (profile.pinEnabled) Box(Modifier.align(Alignment.BottomEnd).size(24.dp).clip(CircleShape).background(HarborColors.Canvas), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Lock, "PIN", tint = HarborColors.Ink, modifier = Modifier.size(12.dp)) }
-                            }
-                            Text(profile.name, color = HarborColors.Ink, fontSize = 16.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Box(Modifier.height(22.dp), contentAlignment = Alignment.Center) {
-                                if (current || profile.profileIndex == 1) Text(if (current) "ACTIVE" else "PRIMARY", color = if (current) HarborColors.Accent else HarborColors.InkSubtle, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.72.sp, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(if (current) HarborColors.Accent.copy(alpha = 0.15f) else HarborColors.Elevated).padding(horizontal = 8.dp, vertical = 2.dp))
-                            }
-                        }
-                    }
-                }
-            }
-            Muted("Create, edit and lock cloud profiles in the Nuvio app; Harbor follows them here.")
-            error?.let { Text(it, color = Danger, fontSize = 14.sp) }
-        }
-    }
-    if (auth) NuvioAuthDialog(repository, onDismiss = { auth = false }) { auth = false }
+    CloudProfilesCard(repository)
 }
 
 @Composable
@@ -1250,4 +1423,5 @@ fun SecondaryPrivilegesCard(repository: Repository) {
     ToggleRow("Allow switching account provider", "Allows secondary profiles to access the Account Provider tab and switch between Stremio and Nuvio modes.", p.canViewAccountProvider) { v -> update { it.copy(canViewAccountProvider = v) } }
     ToggleRow("Allow managing Harbor account", "Allows secondary profiles to access the Harbor account tab to view sync status and manage cloud credentials.", p.canViewHarborAccount) { v -> update { it.copy(canViewHarborAccount = v) } }
     ToggleRow("Allow managing Stremio & Nuvio account", "Allows secondary profiles to access the Stremio or Nuvio account tab to view credentials, profile mapping, install links, and synced addons.", p.canViewProviderAccount) { v -> update { it.copy(canViewProviderAccount = v) } }
+    if (!app.harbor.android.perf.Perf.isTv) ToggleRow("Allow signing out of Stremio & Nuvio from menu", "Allows secondary profiles to disconnect or log out of the root Stremio or Nuvio account from the top-right profile dropdown.", p.canSignOutRoot) { v -> update { it.copy(canSignOutRoot = v) } }
 }

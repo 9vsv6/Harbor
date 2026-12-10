@@ -131,6 +131,7 @@ internal fun MoreShadersPage(settings: AppSettings, set: ((AppSettings) -> AppSe
     var error by remember { mutableStateOf<String?>(null) }
     if (settings.engine == "media3") Text("Picture shaders need the mpv engine.", color = HarborColors.InkMuted, fontSize = 15.sp)
     if (settings.engine == "auto") Text("Automatic uses mpv for titles with picture shaders applied.", color = HarborColors.InkMuted, fontSize = 15.sp)
+    if (settings.smartPicture) Text("Smart picture is on and picks the shaders. The choices here rest until you switch it off.", color = HarborColors.InkMuted, fontSize = 15.sp)
     HarborHeading("More picture shaders", "Optional video effects downloaded from their authors. Harbor applies enabled shaders in the order shown below.")
     MoreShaders.Stage.entries.forEach { stage ->
         val entries = MoreShaders.CATALOG.filter { it.stage == stage }
@@ -318,6 +319,7 @@ private val CREDIT_GROUPS = listOf(
 )
 
 private val BUILT_ON = listOf(
+    Triple("mpv-anime-build 5.6 (Smart picture)", "MIT; downloaded shaders retain their header licences", "https://github.com/Chinna95P/mpv-anime-build"),
     Triple("mpv and libmpv-android", "mpv: LGPL-2.1+; libmpv-android: MIT", "https://mpv.io"),
     Triple("FFmpeg", "LGPL-2.1+ / GPL-2.0+", "https://ffmpeg.org"),
     Triple("AndroidX Media3", "Apache-2.0", "https://github.com/androidx/media"),

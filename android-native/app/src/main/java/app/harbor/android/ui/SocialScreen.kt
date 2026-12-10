@@ -94,7 +94,12 @@ private val Danger = Color(0xFFE5534B)
 private enum class SocialTab(val label: String) { People("Discover people"), Friends("Friends"), Messages("Messages"), Invites("Invites") }
 
 @Composable
-fun SocialScreen(repository: Repository, onBack: (() -> Unit)?) {
+fun SocialScreen(
+    repository: Repository,
+    onBack: (() -> Unit)?,
+    onOpenMeta: ((app.harbor.android.data.Meta) -> Unit)? = null,
+    onOpenSharedList: ((String, String) -> Unit)? = null,
+) {
     val harbor by repository.accounts.harbor.collectAsState()
     var tab by rememberSaveable { mutableStateOf(SocialTab.People) }
     var profileOf by remember { mutableStateOf<String?>(null) }
@@ -143,7 +148,12 @@ fun SocialScreen(repository: Repository, onBack: (() -> Unit)?) {
             return@Column
         }
         when (tab) {
-            SocialTab.People -> PeopleTab(repository, harbor) { profileOf = it }
+            SocialTab.People -> app.harbor.android.ui.discovery.UserDiscoveryContent(
+                repository = repository,
+                showHeader = false,
+                onClose = null,
+                onOpenProfile = { profileOf = it },
+            )
             SocialTab.Friends -> FriendsTab(repository, harbor!!) { profileOf = it }
             SocialTab.Messages -> InboxTab(repository, harbor!!) { id, name -> chat = id to name }
             SocialTab.Invites -> InvitesTab(repository, harbor!!)
@@ -151,7 +161,16 @@ fun SocialScreen(repository: Repository, onBack: (() -> Unit)?) {
     }
     profileOf?.let { handle ->
         key(handle, harbor?.user?.id) {
-            ProfileOverlay(repository, handle, onChat = { id, name -> profileOf = null; chat = id to name }, onClose = { profileOf = null })
+            ProfileOverlay(
+                repository,
+                handle,
+                onChat = { id, name -> profileOf = null; chat = id to name },
+                onOpenMeta = onOpenMeta?.let { openMeta -> { meta -> profileOf = null; openMeta(meta) } },
+                onOpenSharedList = onOpenSharedList?.let { openList ->
+                    { listHandle, listId -> profileOf = null; openList(listHandle, listId) }
+                },
+                onClose = { profileOf = null },
+            )
         }
     }
 }
@@ -532,8 +551,8 @@ private fun FriendsTab(repository: Repository, harbor: HarborSession, onOpen: (S
             item { SectionLabel("Friend requests", pending.size) }
             items(pending, key = { "p" + it.edgeId }) { r ->
                 FriendRow(r.avatar, r.name, "@${r.handle}", null, onOpen = { onOpen(r.handle) }) {
-                    Pill(null, "Accept", color = HarborColors.Canvas, background = HarborColors.Accent) { act { HarborPeople.accept(r.edgeId, it); noteRelationship(harbor, r.handle, "friends") } }
-                    Pill(null, "Decline", color = HarborColors.InkMuted) { act { HarborPeople.decline(r.edgeId, it); noteRelationship(harbor, r.handle, "none") } }
+                    Pill(null, "Accept", color = HarborColors.Canvas, background = HarborColors.Accent) { act { HarborPeople.accept(r.edgeId, it); noteRelationship(harbor, r.handle, "friends"); app.harbor.android.ui.discovery.DiscoveryProfileCache.publishFriendStatus(harbor.user.id, r.handle, "friends") } }
+                    Pill(null, "Decline", color = HarborColors.InkMuted) { act { HarborPeople.decline(r.edgeId, it); noteRelationship(harbor, r.handle, "none"); app.harbor.android.ui.discovery.DiscoveryProfileCache.publishFriendStatus(harbor.user.id, r.handle, "none") } }
                 }
             }
         }

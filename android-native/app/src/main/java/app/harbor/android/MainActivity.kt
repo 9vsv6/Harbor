@@ -10,6 +10,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.verticalScroll
 import app.harbor.android.ui.BrowseView
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import app.harbor.android.ui.PhoneSection
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -31,6 +33,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -45,6 +48,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
@@ -103,7 +108,22 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         // Back from the player or another app: progress made elsewhere shows in Continue watching.
-        runCatching { (application as HarborApp).repository.refreshLibraryIfStale() }
+        val repo = runCatching { (application as HarborApp).repository }.getOrNull()
+        runCatching { repo?.refreshLibraryIfStale() }
+        runCatching { repo?.onAccountForeground() }
+        // PC scheduler.ts visibilitychange (visible): pull if foreground stale (> 5 min).
+        runCatching { repo?.profileSync?.onForeground() }
+        // Probe connected media servers and sync any whose refresh schedule is due.
+        runCatching {
+            val pid = repo?.activeProfile?.value?.id ?: app.harbor.android.data.MAIN_PROFILE
+            app.harbor.android.data.mediaserver.MediaServerHealth.onAppResume(applicationContext, pid)
+        }
+    }
+
+    override fun onStop() {
+        // PC scheduler.ts visibilitychange (hidden) / pagehide: flush pending sync writes.
+        runCatching { (application as HarborApp).repository.profileSync.onBackground() }
+        super.onStop()
     }
 
     override fun onDestroy() {
@@ -155,8 +175,19 @@ class MainActivity : ComponentActivity() {
                         // Each profile's screens (the back stack included) are kept while "Who's watching?"
                         // is up, so Back from Manage profiles returns to where it was opened.
                         val profileId = repository.activeProfile.collectAsState().value?.id
+                        val provider = repository.accounts.shared.collectAsState().value.provider
+                        val nuvioUser = repository.accounts.nuvio.collectAsState().value.session?.userId
+                        val nuvioSlot = repository.accounts.nuvioSlot.collectAsState().value
+                        val screenScope = if (!app.harbor.android.perf.Perf.isTv && provider == "nuvio") "$profileId:nuvio:$nuvioUser:$nuvioSlot" else profileId ?: "none"
                         val saved = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
-                        if (chosen) saved.SaveableStateProvider(profileId ?: "none") { HarborRoot(repository) } else WhosWatching(repository)
+                        // Existing installs: ask once which of the optional sections to show (new users pick on setup's Done page).
+                        val sectionsSeen = repository.settings.collectAsState().value.sectionsPromptSeen
+                        if (chosen && !app.harbor.android.perf.Perf.isTv && !sectionsSeen) app.harbor.android.ui.SectionsPrompt(repository)
+                        // Cloudflare checks from manga sources open here, over whatever page asked for them.
+                        if (!app.harbor.android.perf.Perf.isTv) app.harbor.android.ui.manga.cloudflare.MangaCloudflareHost()
+                        if (chosen) androidx.compose.runtime.key(screenScope) {
+                            saved.SaveableStateProvider(screenScope) { HarborRoot(repository) }
+                        } else WhosWatching(repository)
                     }
                     // A newer Harbor on GitHub, offered once per launch.
                     if (loaded && setupStep == app.harbor.android.data.SetupProgress.COMPLETE) app.harbor.android.ui.UpdatePrompt()
@@ -191,6 +222,10 @@ class MainActivity : ComponentActivity() {
             app.harbor.android.ui.IncomingTvLink.value = app.harbor.android.ui.TvLink(host)
             return
         }
+        app.harbor.android.ui.sharedlist.SharedListsApi.parseDeepLink(link)?.let { pair ->
+            app.harbor.android.ui.sharedlist.IncomingSharedList.pending.value = pair
+            return
+        }
         if (link.scheme == "stremio" && link.isHierarchical && !link.host.isNullOrBlank() && link.userInfo == null) {
             (application as HarborApp).repository.pendingInstall.value = url
         }
@@ -216,6 +251,10 @@ private fun HarborRoot(repository: Repository) {
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     // Phones: the menu that rises from your picture in the tab bar.
     var accountOpen by rememberSaveable { mutableStateOf(false) }
+    var readerFullscreen by remember { mutableStateOf(false) }
+    LaunchedEffect(route) { if (route != "manga" && route != "ebooks") readerFullscreen = false }
+    var rootSignOut by rememberSaveable { mutableStateOf(false) }
+    var nuvioSignOut by rememberSaveable { mutableStateOf(false) }
     // Your Harbor profile, opened from the phone's account menu (PC's "View my profile").
     var myProfile by rememberSaveable { mutableStateOf<String?>(null) }
     val context = LocalContext.current
@@ -285,6 +324,15 @@ private fun HarborRoot(repository: Repository) {
         if (pendingInstall != null && entry?.destination?.route != "addons") nav.navigate("addons")
     }
 
+    // A harbor://list/{handle}/{listId} or https://harborcommunity.site/list/{handle}/{listId} link opens SharedListScreen.
+    val pendingSharedList by app.harbor.android.ui.sharedlist.IncomingSharedList.pending.collectAsState()
+    LaunchedEffect(pendingSharedList) {
+        val (listHandle, listId) = pendingSharedList ?: return@LaunchedEffect
+        app.harbor.android.ui.sharedlist.IncomingSharedList.pending.value = null
+        myProfile = null
+        nav.navigate("sharedlist/${enc(listHandle)}/${enc(listId)}")
+    }
+
     // A title picked on the player's "More like this" screen.
     // A TV's setup QR code opened this app: offer to send the setup there.
     val tvLink by app.harbor.android.ui.IncomingTvLink.collectAsState()
@@ -338,8 +386,8 @@ private fun HarborRoot(repository: Repository) {
     // The screen's width from its configuration: maxWidth is measured with the density the window
     // started with, so after Display size changed in Android's settings a tablet kept the phone layout.
     val wide = tv || (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp >= 720.dp && app.harbor.android.ui.tabletLayout())
-    // Phones: Discover is one of the top bar's sections, so the tab bar stays with it.
-    val phoneBar = showBar || (!wide && route == "discover")
+    // Phones: Discover and Manga are top-level sections, so the tab bar stays with them.
+    val phoneBar = showBar || (!wide && (route == "discover" || route == "manga" || route == "ebooks" || route == "plugins"))
     // A phone held sideways: the sections go into the top bar, nothing floats over the bottom.
     val sideways = !tv && app.harbor.android.ui.phoneSideways()
     val onSection: (app.harbor.android.ui.PhoneSection) -> Unit = { section ->
@@ -350,8 +398,15 @@ private fun HarborRoot(repository: Repository) {
             app.harbor.android.ui.PhoneSection.Shows -> BrowseView.Shows
             app.harbor.android.ui.PhoneSection.Anime -> BrowseView.Anime
             app.harbor.android.ui.PhoneSection.Discover -> null
+            app.harbor.android.ui.PhoneSection.Manga, app.harbor.android.ui.PhoneSection.Ebooks, app.harbor.android.ui.PhoneSection.Plugins -> null
         }
         when {
+            section == app.harbor.android.ui.PhoneSection.Manga && !tv ->
+                nav.navigate("manga") { popUpTo(Tab.Home.route); launchSingleTop = true }
+            section == app.harbor.android.ui.PhoneSection.Ebooks && !tv ->
+                nav.navigate("ebooks") { popUpTo(Tab.Home.route); launchSingleTop = true }
+            section == app.harbor.android.ui.PhoneSection.Plugins ->
+                nav.navigate("plugins") { popUpTo(Tab.Home.route); launchSingleTop = true }
             view == null -> nav.navigate("discover") { popUpTo(Tab.Home.route); launchSingleTop = true }
             // The open section again: back to its top.
             route == Tab.Home.route && view == browseView -> app.harbor.android.ui.PhoneTopTap.taps.value++
@@ -359,8 +414,8 @@ private fun HarborRoot(repository: Repository) {
         }
     }
     Row(Modifier.fillMaxSize()) {
-    // The app rail stays on every page, Settings included (its own sidebar sits beside it).
-    if (!tv && wide) SideRail(route, browseView, onSelect = { nav.selectTab(it) }, onView = { v ->
+    // The app rail stays on every page except full-screen readers (PC setChromeHidden).
+    if (!tv && wide && !readerFullscreen) SideRail(route, browseView, onSelect = { nav.selectTab(it) }, onView = { v ->
         browseView = v
         if (route != Tab.Home.route) nav.selectTab(Tab.Home)
     }, onPage = { nav.navigate(it) { popUpTo(Tab.Home.route); launchSingleTop = true } }, onOpenProfile = { myProfile = it })
@@ -368,8 +423,8 @@ private fun HarborRoot(repository: Repository) {
         modifier = Modifier.weight(1f),
         containerColor = Color.Transparent,
         bottomBar = {
-            // Hidden while the account menu is open, so the menu (and its dimmed backdrop) sits above everything.
-            if (phoneBar && !wide && !sideways && !accountOpen) TabBar(route, browseView, onSelect = onSection)
+            // Hidden while the account menu or a full-screen reader is open.
+            if (phoneBar && !wide && !sideways && !accountOpen && !readerFullscreen) TabBar(route, browseView, onSelect = onSection)
         },
     ) { padding ->
         // The phone's floating bar sits over the page: pages run underneath it and leave this much
@@ -427,12 +482,55 @@ private fun HarborRoot(repository: Repository) {
                         onGenre = { type, genre -> nav.openCatalog(AddonClient.CINEMETA_ID, type, "top", genre, "$genre Movies") },
                     )
                 }
-                tvPage("community") { app.harbor.android.ui.SocialScreen(repository, onBack = { nav.popBackStack() }) }
+                if (!tv) tvPage("manga") {
+                    app.harbor.android.ui.manga.MangaRootScreen(repository, wide, onFullscreenChange = { readerFullscreen = it })
+                }
+                // PC nav-items.tsx / view.tsx: ebooks is registered only for phones/tablets.
+                if (!tv) composable("ebooks") {
+                    Box(Modifier.fillMaxSize()) {
+                        app.harbor.android.ui.ebook.EbookScreen(repository, onBack = { nav.popBackStack() }, onFullscreenChange = { readerFullscreen = it })
+                        // Phones: Search and your picture float over the page, as on Home; not over an open book.
+                        if (!wide && !readerFullscreen) app.harbor.android.ui.PhoneTopBar(solid = false)
+                    }
+                }
+                tvPage("community") {
+                    app.harbor.android.ui.SocialScreen(
+                        repository,
+                        onBack = { nav.popBackStack() },
+                        onOpenMeta = { open(it) },
+                        onOpenSharedList = { h, id -> nav.navigate("sharedlist/${enc(h)}/${enc(id)}") },
+                    )
+                }
+                tvPage("user-discovery") {
+                    app.harbor.android.ui.discovery.UserDiscoveryScreen(
+                        repository = repository,
+                        onBack = { nav.popBackStack() },
+                        onOpenProfile = { myProfile = it },
+                    )
+                }
+                tvPage(
+                    "sharedlist/{handle}/{listId}",
+                    arguments = listOf(
+                        navArgument("handle") { type = NavType.StringType },
+                        navArgument("listId") { type = NavType.StringType },
+                    ),
+                ) { back ->
+                    val listHandle = back.arguments?.getString("handle").orEmpty()
+                    val sharedListId = back.arguments?.getString("listId").orEmpty()
+                    app.harbor.android.ui.sharedlist.SharedListScreen(
+                        repository = repository,
+                        handle = listHandle,
+                        listId = sharedListId,
+                        onBack = { nav.popBackStack() },
+                        onOpenProfile = { myProfile = it },
+                        onOpenMeta = { open(it) },
+                    )
+                }
                 tvPage("calendar") { app.harbor.android.ui.CalendarScreen(repository, onBack = if (wide) null else ({ nav.popBackStack() }), onOpen = { open(it) }, onSettings = { nav.selectTab(Tab.Profile) }) }
                 tvPage("downloads") {
                     app.harbor.android.ui.DownloadsScreen(onBack = if (wide) null else ({ nav.popBackStack() })) { d ->
                         val uri = android.net.Uri.fromFile(java.io.File(d.file)).toString()
-                        context.startActivity(PlayerActivity.intent(context, app.harbor.android.data.Ready(app.harbor.android.data.Stream(url = uri, name = "Downloaded"), uri), d.type, d.metaId, d.videoId, d.title))
+                        context.startActivity(PlayerActivity.intent(context, app.harbor.android.data.Ready(d.sourceStream?.copy(url = uri, fileIdentity = d.fileIdentity) ?: app.harbor.android.data.Stream(url = uri, infoHash = d.fileIdentity?.infoHash, name = "Downloaded", fileIdentity = d.fileIdentity), uri), d.type, d.metaId, d.videoId, d.title))
                     }
                 }
                 tvPage("collections") {
@@ -492,7 +590,18 @@ private fun HarborRoot(repository: Repository) {
                             val ready = app.harbor.android.data.Ready(app.harbor.android.data.Stream(url = url, name = if (url.startsWith("content:")) "Local" else "TorBox"), url)
                             context.startActivity(PlayerActivity.intent(context, ready, "movie", id, id, title))
                         },
+                        onPlayStream = { ready, type, metaId, videoId, title, meta ->
+                            context.startActivity(PlayerActivity.intent(context, ready, type, metaId, videoId, title, meta))
+                        },
+                        onOpenStats = { nav.navigate("wrapped") { launchSingleTop = true } },
                     ) }
+                }
+                tvPage("wrapped") {
+                    app.harbor.android.ui.wrapped.WrappedScreen(
+                        repository = repository,
+                        onBack = { nav.popBackStack() },
+                        onOpen = { open(it) },
+                    )
                 }
                 tvPage(Tab.Profile.route) {
                     // TV: Big Picture's settings (ui/tv/TvSettings.kt); "Every setting" opens these.
@@ -602,10 +711,17 @@ private fun HarborRoot(repository: Repository) {
             }
             }
             }
+            // Tablets draw pages edge to edge, so scrolled headings slid under the status-bar clock
+            // (e.g. "Manga" over the time). A short canvas fade keeps the system icons readable.
+            if (!tv && wide && !readerFullscreen) Box(
+                Modifier.align(Alignment.TopCenter).fillMaxWidth()
+                    .windowInsetsTopHeight(androidx.compose.foundation.layout.WindowInsets.statusBars)
+                    .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(HarborColors.Canvas.copy(alpha = 0.92f), HarborColors.Canvas.copy(alpha = 0.55f)))),
+            )
             // Tablets: Harbor's search bar at the top of every page, opening its search panel.
             // Not over the "See all" grids, whose titles sit where the bar would. TV has Search in its top bar.
-            val gridPage = listOf("catalog/", "tmdbrow", "rowgrid/").any { route?.startsWith(it) == true }
-            if (!tv && wide && route != Tab.Profile.route && route != Tab.Search.route && route?.startsWith("streams") != true && !gridPage) {
+            val gridPage = listOf("catalog/", "tmdbrow", "rowgrid/", "sharedlist/", "user-discovery").any { route?.startsWith(it) == true }
+            if (!tv && wide && !readerFullscreen && route != Tab.Profile.route && route != Tab.Search.route && route?.startsWith("streams") != true && !gridPage) {
                 // Portrait: page titles reach the middle of the narrower screen, so the bar moves to the right
                 // and narrows instead of covering them.
                 val portrait = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenHeightDp > it.screenWidthDp }
@@ -631,6 +747,11 @@ private fun HarborRoot(repository: Repository) {
                 val plugins = app.harbor.android.data.plugins.Plugins.state.collectAsState().value.installed.isNotEmpty()
                 fun page(route: String) = { nav.navigate(route) { popUpTo(Tab.Home.route); launchSingleTop = true } }
                 val harbor = repository.accounts.harbor.collectAsState().value
+                val accountShared = repository.accounts.shared.collectAsState().value
+                val activeProfile = repository.activeProfile.collectAsState().value
+                val accountSlot = repository.accounts.nuvioSlot.collectAsState().value
+                val primaryAccount = if (accountShared.provider == "nuvio") accountSlot == 1 else activeProfile?.id == accountShared.primaryProfileId
+                val signOutAllowed = primaryAccount || (if (accountShared.provider == "nuvio") accountShared.nuvioPrivileges else accountShared.privileges).canSignOutRoot
                 val handle = harbor?.user?.handle ?: harbor?.user?.username
                 app.harbor.android.ui.AccountMenu(
                     profile,
@@ -639,18 +760,35 @@ private fun HarborRoot(repository: Repository) {
                         if (handle != null) app.harbor.android.ui.AccountItem("View my profile", R.drawable.set_user) { myProfile = handle }
                         else app.harbor.android.ui.AccountItem("Harbor account", R.drawable.set_user) { app.harbor.android.ui.SettingsJump.value = "HarborAccount"; nav.selectTab(Tab.Profile) },
                         app.harbor.android.ui.AccountItem("Library", R.drawable.nav_library) { nav.selectTab(Tab.MyStuff) },
+                        if (!tv && app.harbor.android.ui.HarborDisplay.settings.ebooksEnabled) app.harbor.android.ui.AccountItem("eBooks", R.drawable.nav_ebook, page("ebooks")) else null,
                         app.harbor.android.ui.AccountItem("Downloads", R.drawable.nav_download, page("downloads")),
                         app.harbor.android.ui.AccountItem("Calendar", R.drawable.nav_calendar, page("calendar")),
                         app.harbor.android.ui.AccountItem("Collections", R.drawable.nav_collections, page("collections")),
                         app.harbor.android.ui.AccountItem("Community", R.drawable.set_users, page("community")),
                         app.harbor.android.ui.AccountItem("Plugins", R.drawable.set_puzzle, page("plugins")).takeIf { plugins },
                         app.harbor.android.ui.AccountItem("Settings", R.drawable.nav_settings) { nav.selectTab(Tab.Profile) },
+                        if (accountShared.provider == "nuvio" && signOutAllowed && repository.accounts.nuvio.collectAsState().value.session != null) app.harbor.android.ui.AccountItem("Sign out of Nuvio", R.drawable.set_account_setup) { nuvioSignOut = true }
+                        else if (accountShared.provider == "nuvio" && signOutAllowed) app.harbor.android.ui.AccountItem("Sign in to Nuvio", R.drawable.set_account_setup) { app.harbor.android.ui.SettingsJump.value = "NuvioAccount"; nav.selectTab(Tab.Profile) }
+                        else null,
+                        if (handle != null && signOutAllowed) app.harbor.android.ui.AccountItem("Sign out of Harbor", R.drawable.set_account_setup) { rootSignOut = true } else null,
                     ),
                     onSwitch = { repository.showProfilePicker() },
                     onDismiss = { accountOpen = false },
                 )
             }
-            myProfile?.let { h -> app.harbor.android.ui.profile.ProfileOverlay(repository, h) { myProfile = null } }
+            myProfile?.let { h ->
+                app.harbor.android.ui.profile.ProfileOverlay(
+                    repository,
+                    h,
+                    onOpenMeta = { myProfile = null; open(it) },
+                    onOpenSharedList = { listHandle, listId ->
+                        myProfile = null
+                        nav.navigate("sharedlist/${enc(listHandle)}/${enc(listId)}")
+                    },
+                ) { myProfile = null }
+            }
+            if (rootSignOut) app.harbor.android.ui.RootSignOutDialog(repository) { rootSignOut = false }
+            if (nuvioSignOut) app.harbor.android.ui.NuvioSignOutDialog(repository) { nuvioSignOut = false }
             // PC app-wide tracker toasts; the player owns its host while this activity is paused.
             if (!tv) app.harbor.android.player.TrackerSyncNotifications(repository.trackerSyncEvents, app.harbor.android.ui.HarborDisplay.settings)
             if (searchOpen) {
@@ -664,6 +802,8 @@ private fun HarborRoot(repository: Repository) {
                         app.harbor.android.ui.JumpTo("Movies", G.movies, view(BrowseView.Movies)),
                         app.harbor.android.ui.JumpTo("Shows", G.shows, view(BrowseView.Shows)),
                         app.harbor.android.ui.JumpTo("Anime", G.anime, view(BrowseView.Anime)).takeIf { !app.harbor.android.ui.HarborDisplay.settings.hideAnime },
+                        app.harbor.android.ui.JumpTo("Manga", R.drawable.nav_manga, page("manga")).takeIf { !tv && app.harbor.android.ui.HarborDisplay.settings.mangaEnabled },
+                        app.harbor.android.ui.JumpTo("eBooks", R.drawable.nav_ebook, page("ebooks")).takeIf { !tv && app.harbor.android.ui.HarborDisplay.settings.ebooksEnabled },
                         app.harbor.android.ui.JumpTo("Calendar", G.calendar, page("calendar")),
                         app.harbor.android.ui.JumpTo("My Library", G.library) { nav.selectTab(Tab.MyStuff) },
                         app.harbor.android.ui.JumpTo("Collections", G.collections, page("collections")),
@@ -676,6 +816,34 @@ private fun HarborRoot(repository: Repository) {
                     onClose = { searchOpen = false },
                 )
             }
+            if (!tv) {
+                val lockedTab = when {
+                    route == "discover" -> "discover"
+                    route == Tab.MyStuff.route -> "library"
+                    route == "calendar" -> "calendar"
+                    route == "addons" -> "addons"
+                    route == "sports" -> "sports"
+                    route == "live" || route == "livetv" -> "liveTv"
+                    route == Tab.Home.route && browseView == BrowseView.Movies -> "movies"
+                    route == Tab.Home.route && browseView == BrowseView.Shows -> "shows"
+                    route == Tab.Home.route && browseView == BrowseView.Anime -> "anime"
+                    else -> null
+                }
+                app.harbor.android.ui.AccountTabLock(repository, lockedTab) { browseView = BrowseView.Home; nav.selectTab(Tab.Home) }
+                if (route == Tab.Profile.route && app.harbor.android.data.KidsFilter.activeKid != null && repository.accounts.shared.collectAsState().value.kidParentPinHash != null) {
+                    var kidSettingsUnlocked by remember(repository.activeProfile.collectAsState().value?.id, repository.accounts.nuvioSlot.collectAsState().value) { mutableStateOf(false) }
+                    if (!kidSettingsUnlocked) {
+                        Box(Modifier.fillMaxSize().background(HarborColors.Canvas).clickable {})
+                        app.harbor.android.ui.ParentalPinDialog(
+                            subtitle = "Parental controls are on. Ask a grown-up to enter the parent PIN to access settings.",
+                            onDismiss = { if (!kidSettingsUnlocked) { browseView = BrowseView.Home; nav.selectTab(Tab.Home) } },
+                        ) { pin ->
+                            repository.verifyKidParentPin(pin)
+                            kidSettingsUnlocked = true
+                        }
+                    }
+                }
+            }
         }
     }
     }
@@ -683,23 +851,39 @@ private fun HarborRoot(repository: Repository) {
 }
 
 /**
- * The phone's tab bar, a floating pill: Home, Discover, Movies, Shows and Anime as icons, the open one
- * a white capsule with its name. Search and your picture live in the top bar.
+ * The phone's tab bar, a floating pill: Home, Discover, Movies and Shows as icons, the open one a white
+ * capsule with its name, then More for Anime, Manga, eBooks and Plugins. Search and your picture live in the top bar.
  */
 @Composable
 private fun TabBar(route: String?, view: BrowseView, inTopBar: Boolean = false, onSelect: (app.harbor.android.ui.PhoneSection) -> Unit) {
-    val sections = app.harbor.android.ui.PhoneSection.entries.filter { it != app.harbor.android.ui.PhoneSection.Anime || !app.harbor.android.ui.HarborDisplay.settings.hideAnime }
-    val current = when {
-        route == "discover" -> app.harbor.android.ui.PhoneSection.Discover
-        route != Tab.Home.route -> null
-        view == BrowseView.Movies -> app.harbor.android.ui.PhoneSection.Movies
-        view == BrowseView.Shows -> app.harbor.android.ui.PhoneSection.Shows
-        view == BrowseView.Anime -> app.harbor.android.ui.PhoneSection.Anime
-        else -> app.harbor.android.ui.PhoneSection.Home
+    val settings = app.harbor.android.ui.HarborDisplay.settings
+    val phoneOnly = !app.harbor.android.perf.Perf.isTv
+    // Home, Discover, Movies and Shows always sit in the bar; Anime, Manga, eBooks and Plugins (whichever
+    // are on; Plugins always) go behind "More" (the user's pick), unless only one is on: then it sits in the bar itself.
+    val extras = buildList {
+        if (!settings.hideAnime) add(PhoneSection.Anime)
+        if (phoneOnly && settings.mangaEnabled) add(PhoneSection.Manga)
+        if (phoneOnly && settings.ebooksEnabled) add(PhoneSection.Ebooks)
+        add(PhoneSection.Plugins)
     }
+    val folded = extras.size > 1
+    val sections = listOf(PhoneSection.Home, PhoneSection.Discover, PhoneSection.Movies, PhoneSection.Shows) + (if (folded) emptyList() else extras)
+    val current = when {
+        route == "discover" -> PhoneSection.Discover
+        route == "manga" -> PhoneSection.Manga
+        route == "ebooks" -> PhoneSection.Ebooks
+        route == "plugins" || route?.startsWith("plugintitle") == true -> PhoneSection.Plugins
+        route != Tab.Home.route -> null
+        view == BrowseView.Movies -> PhoneSection.Movies
+        view == BrowseView.Shows -> PhoneSection.Shows
+        view == BrowseView.Anime -> PhoneSection.Anime
+        else -> PhoneSection.Home
+    }
+    var moreOpen by remember { mutableStateOf(false) }
     // A floating pill (the user's pick): the open tab is a white capsule with its name; the others are icons.
     // A phone held sideways has little height: the pill is shorter, narrower and centred there.
     val sideways = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenHeightDp < 480 && it.screenWidthDp > it.screenHeightDp }
+    val chipHeight = if (inTopBar) 34.dp else if (sideways) 36.dp else 44.dp
     Box(
         // In the top bar (a phone held sideways) the bar itself places it; at the bottom it clears the gesture bar.
         if (inTopBar) Modifier.fillMaxWidth()
@@ -717,23 +901,94 @@ private fun TabBar(route: String?, view: BrowseView, inTopBar: Boolean = false, 
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             sections.forEach { section ->
-                val on = section == current
-                Row(
-                    Modifier.height(if (inTopBar) 34.dp else if (sideways) 36.dp else 44.dp).clip(RoundedCornerShape(50))
-                        .background(if (on) HarborColors.Ink else Color.Transparent)
-                        .clickable(onClickLabel = app.harbor.android.i18n.I18n.tr(section.label)) { onSelect(section) }
-                        .animateContentSize()
-                        .padding(horizontal = if (on) 16.dp else 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                ) {
-                    Icon(
-                        androidx.compose.ui.res.painterResource(section.glyph),
-                        if (on) null else app.harbor.android.i18n.I18n.tr(section.label),
-                        tint = if (on) HarborColors.Canvas else HarborColors.InkSubtle,
-                        modifier = Modifier.size(21.dp),
-                    )
-                    if (on) app.harbor.android.i18n.Text(section.label, color = HarborColors.Canvas, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                TabChip(section.glyph, section.label, section == current, chipHeight) { moreOpen = false; onSelect(section) }
+            }
+            if (folded) Box {
+                // Inside one of them, "More" turns into that section, so the bar still says where you are.
+                val inside = current?.takeIf { it in extras }
+                if (inside != null) TabChip(inside.glyph, inside.label, true, chipHeight, opensMenu = true) { moreOpen = !moreOpen }
+                else TabChip(null, "More", moreOpen, chipHeight, opensMenu = true) { moreOpen = !moreOpen }
+                if (moreOpen) MorePanel(extras, current, below = inTopBar, onDismiss = { moreOpen = false }) { moreOpen = false; onSelect(it) }
+            }
+        }
+    }
+}
+
+/** One place in the phone's section bar: the open one is a white capsule with its name, the rest icons. */
+@Composable
+private fun TabChip(glyph: Int?, label: String, on: Boolean, height: androidx.compose.ui.unit.Dp, opensMenu: Boolean = false, onClick: () -> Unit) {
+    val name = app.harbor.android.i18n.I18n.tr(label)
+    Row(
+        Modifier.height(height).clip(RoundedCornerShape(50))
+            .background(if (on) HarborColors.Ink else Color.Transparent)
+            .clickable(onClickLabel = name, onClick = onClick)
+            .animateContentSize()
+            .padding(horizontal = if (on && glyph != null) 16.dp else 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        val tint = if (on) HarborColors.Canvas else HarborColors.InkSubtle
+        if (glyph != null) Icon(androidx.compose.ui.res.painterResource(glyph), if (on) null else name, tint = tint, modifier = Modifier.size(21.dp))
+        else Icon(androidx.compose.material.icons.Icons.Rounded.MoreHoriz, name, tint = tint, modifier = Modifier.size(24.dp))
+        if (on && glyph != null) {
+            app.harbor.android.i18n.Text(label, color = HarborColors.Canvas, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            if (opensMenu) Icon(androidx.compose.material.icons.Icons.Rounded.UnfoldMore, null, tint = HarborColors.Canvas.copy(alpha = 0.6f), modifier = Modifier.size(15.dp))
+        }
+    }
+}
+
+/**
+ * The sections behind "More": a small panel that rises from the bar, its right edge on the bar's
+ * (a phone held sideways: it drops below the top bar instead). Tapping outside or Back closes it.
+ */
+@Composable
+private fun MorePanel(
+    items: List<app.harbor.android.ui.PhoneSection>,
+    current: app.harbor.android.ui.PhoneSection?,
+    below: Boolean,
+    onDismiss: () -> Unit,
+    onPick: (app.harbor.android.ui.PhoneSection) -> Unit,
+) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val gap = with(density) { 10.dp.roundToPx() }
+    val edge = with(density) { 7.dp.roundToPx() }
+    val position = remember(below, gap, edge) {
+        object : androidx.compose.ui.window.PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: androidx.compose.ui.unit.IntRect, windowSize: androidx.compose.ui.unit.IntSize,
+                layoutDirection: androidx.compose.ui.unit.LayoutDirection, popupContentSize: androidx.compose.ui.unit.IntSize,
+            ): androidx.compose.ui.unit.IntOffset {
+                val x = (anchorBounds.right + edge - popupContentSize.width).coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0))
+                val y = if (below) anchorBounds.bottom + gap else anchorBounds.top - gap - popupContentSize.height
+                return androidx.compose.ui.unit.IntOffset(x, y)
+            }
+        }
+    }
+    androidx.compose.ui.window.Popup(popupPositionProvider = position, onDismissRequest = onDismiss, properties = androidx.compose.ui.window.PopupProperties(focusable = true)) {
+        val shown = remember { androidx.compose.animation.core.MutableTransitionState(false) }.apply { targetState = true }
+        androidx.compose.animation.AnimatedVisibility(
+            shown,
+            enter = if (!app.harbor.android.perf.Perf.motion) EnterTransition.None
+            else fadeIn(tween(140)) + androidx.compose.animation.scaleIn(tween(180), initialScale = 0.88f,
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, if (below) 0f else 1f)),
+        ) {
+            androidx.compose.foundation.layout.Column(
+                Modifier.width(196.dp).clip(RoundedCornerShape(24.dp)).background(HarborColors.Elevated)
+                    .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(24.dp)).padding(6.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                items.forEach { s ->
+                    val on = s == current
+                    Row(
+                        Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(18.dp))
+                            .background(if (on) HarborColors.Ink else Color.Transparent)
+                            .clickable { onPick(s) }.padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        Icon(androidx.compose.ui.res.painterResource(s.glyph), null, tint = if (on) HarborColors.Canvas else HarborColors.Ink, modifier = Modifier.size(22.dp))
+                        app.harbor.android.i18n.Text(s.label, color = if (on) HarborColors.Canvas else HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    }
                 }
             }
         }
@@ -811,6 +1066,11 @@ private fun SideRail(route: String?, view: BrowseView, onSelect: (Tab) -> Unit, 
         BrowseView.entries.drop(1).filter { it != BrowseView.Anime || !app.harbor.android.ui.HarborDisplay.settings.hideAnime }.forEach { v ->
             RailIcon(v.glyph, v.label, homeView && view == v) { onView(v) }
         }
+        // Manga sits right after Anime on tablets (mirrors PC nav-items.tsx; never shown on TV).
+        if (!app.harbor.android.perf.Perf.isTv && app.harbor.android.ui.HarborDisplay.settings.mangaEnabled) {
+            RailIcon(R.drawable.nav_manga, "Manga", route == "manga") { onPage("manga") }
+        }
+        if (!app.harbor.android.perf.Perf.isTv && app.harbor.android.ui.HarborDisplay.settings.ebooksEnabled) RailIcon(R.drawable.nav_ebook, "eBooks", route == "ebooks") { onPage("ebooks") }
         page(app.harbor.android.ui.ExtraPage.CalendarPage)
         RailIcon(Tab.MyStuff.glyph, "Library", route == Tab.MyStuff.route) { onSelect(Tab.MyStuff) }
         page(app.harbor.android.ui.ExtraPage.CollectionsPage)
@@ -819,6 +1079,11 @@ private fun SideRail(route: String?, view: BrowseView, onSelect: (Tab) -> Unit, 
         RailIcon(R.drawable.nav_settings, "Settings", route == Tab.Profile.route) { onSelect(Tab.Profile) }
         }
         Box(Modifier.height(8.dp))
+        if (app.harbor.android.ui.rememberSyncQueueStale(repository)) {
+            Box(Modifier.padding(bottom = 8.dp).size(32.dp), contentAlignment = Alignment.Center) {
+                app.harbor.android.ui.StaleSyncIndicator()
+            }
+        }
         Box(
             Modifier.size(58.dp).clip(RoundedCornerShape(50)).then(
                 if (route == Tab.Profile.route) Modifier.border(2.dp, HarborColors.Accent, RoundedCornerShape(50)) else Modifier,
@@ -845,6 +1110,13 @@ private fun RailAccountMenu(
     val handle = harbor?.user?.handle ?: harbor?.user?.username
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var confirmSignOut by androidx.compose.runtime.remember { mutableStateOf(false) }
+    var confirmNuvioSignOut by androidx.compose.runtime.remember { mutableStateOf(false) }
+    val nuvio by repository.accounts.nuvio.collectAsState()
+    val shared by repository.accounts.shared.collectAsState()
+    val active by repository.activeProfile.collectAsState()
+    val slot by repository.accounts.nuvioSlot.collectAsState()
+    val primary = if (shared.provider == "nuvio") slot == 1 else active?.id == shared.primaryProfileId
+    val canSignOut = primary || (if (shared.provider == "nuvio") shared.nuvioPrivileges else shared.privileges).canSignOutRoot
     androidx.compose.material3.MaterialTheme(shapes = androidx.compose.material3.MaterialTheme.shapes.copy(extraSmall = RoundedCornerShape(12.dp))) {
         androidx.compose.material3.DropdownMenu(
             expanded = open, onDismissRequest = onDismiss,
@@ -864,17 +1136,25 @@ private fun RailAccountMenu(
             if (handle != null) item(R.drawable.set_users, "Messages", onCommunity)
             item(R.drawable.set_users, "Manage profiles") { repository.showProfilePicker() }
             item(R.drawable.set_users, "Community", onCommunity)
-            if (handle != null) {
+            if (shared.provider == "nuvio" && canSignOut && nuvio.session != null) {
+                androidx.compose.material3.HorizontalDivider(color = HarborColors.EdgeSoft)
+                item(R.drawable.set_account_setup, "Sign out of Nuvio") { confirmNuvioSignOut = true }
+            } else if (shared.provider == "nuvio" && canSignOut) {
+                androidx.compose.material3.HorizontalDivider(color = HarborColors.EdgeSoft)
+                item(R.drawable.set_account_setup, "Sign in to Nuvio") { app.harbor.android.ui.SettingsJump.value = "NuvioAccount"; onSettings() }
+            }
+            if (handle != null && canSignOut) {
                 androidx.compose.material3.HorizontalDivider(color = HarborColors.EdgeSoft)
                 item(R.drawable.set_account_setup, "Sign out of Harbor") { confirmSignOut = true }
             }
         }
     }
-    if (confirmSignOut) androidx.compose.material3.AlertDialog(
+    if (confirmNuvioSignOut && canSignOut) app.harbor.android.ui.NuvioSignOutDialog(repository) { confirmNuvioSignOut = false }
+    if (confirmSignOut && canSignOut) androidx.compose.material3.AlertDialog(
         onDismissRequest = { confirmSignOut = false },
         title = { androidx.compose.material3.Text("Sign out of Harbor?") },
         text = { androidx.compose.material3.Text("Your profile, friends and messages stay on your account. Sign in again any time.") },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = { confirmSignOut = false; scope.launch { repository.accounts.harborSignOut() } }) { androidx.compose.material3.Text("Sign out") } },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { confirmSignOut = false; scope.launch { if (repository.accounts.canSignOutRoot()) repository.accounts.harborSignOut() } }) { androidx.compose.material3.Text("Sign out") } },
         dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmSignOut = false }) { androidx.compose.material3.Text("Cancel") } },
     )
 }

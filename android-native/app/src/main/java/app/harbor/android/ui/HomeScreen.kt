@@ -112,7 +112,7 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
             view == BrowseView.Anime -> allCw.filter { isAnimeCw(it) }
             animeRoomOnly || hideAnime -> allCw.filterNot { isAnimeCw(it) }
             else -> allCw
-        }
+        }.filter { app.harbor.android.data.KidsFilter.isAllowed(it.meta) }
     }
     val tmdbKey by repository.tmdbKey.collectAsState()
     // Rebuilt from scratch when the TMDB key changes.
@@ -136,13 +136,14 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
     val context = androidx.compose.ui.platform.LocalContext.current
     val trackers by repository.trackers.collectAsState()
     val settings = HarborDisplay.settings
-    val cacheKey = HomeCache.key(view, tmdbKey != null, settings)
+    val kidCacheScope = app.harbor.android.data.KidsFilter.activeKid?.let { "-kid-${it.age}" }.orEmpty()
+    val cacheKey = HomeCache.key(view, tmdbKey != null, settings) + kidCacheScope
     val trackerKey = TrackerRows.key(view, settings, trackers)
     val trackerFile = HomeCache.trackerFile(trackerKey)
-    val activeCacheKeys = remember(tmdbKey != null, settings, trackers) {
+    val activeCacheKeys = remember(tmdbKey != null, settings, trackers, kidCacheScope) {
         BrowseView.entries.flatMap {
             listOf(
-                HomeCache.key(it, tmdbKey != null, settings),
+                HomeCache.key(it, tmdbKey != null, settings) + kidCacheScope,
                 HomeCache.trackerFile(TrackerRows.key(it, settings, trackers)),
             )
         }.toSet()
@@ -396,7 +397,7 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
                             item(key = "cw") { ContinueWatchingRow(cw, nav::resume, repository::dismissContinueWatching, onCopyDiagnostics = copyCwDiagnostics(repository)) }
                         }
                         // Shows: your series in progress, as Harbor's "Pick up where you left off".
-                        val showsCw = if (view == BrowseView.Shows) allCw.filter { it.meta.type == "series" && !app.harbor.android.data.AnimeDetect.isAnime(it.meta) } else emptyList()
+                        val showsCw = if (view == BrowseView.Shows) allCw.filter { it.meta.type == "series" && !app.harbor.android.data.AnimeDetect.isAnime(it.meta) && app.harbor.android.data.KidsFilter.isAllowed(it.meta) } else emptyList()
                         if (showsCw.isNotEmpty()) item(key = "cw") { ContinueWatchingRow(showsCw, nav::resume, repository::dismissContinueWatching, "Pick up where you left off", onCopyDiagnostics = copyCwDiagnostics(repository)) }
                         // PC's "Your Streaming" (streaming-rail.tsx), after Continue watching: each tile opens that
                         // service's "Popular on" page. The TV has Big Picture's own tiles.
@@ -408,7 +409,7 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
                             }
                         }
                         if (view == BrowseView.Home && newEpisodes.isNotEmpty()) {
-                            item(key = "new-episodes") { Rail("New Episodes", newEpisodes.map { it.meta }, browse::openMeta) }
+                            item(key = "new-episodes") { Rail("New Episodes", app.harbor.android.data.KidsFilter.filterMetas(newEpisodes.map { it.meta }), browse::openMeta) }
                         }
                         // Harbor's My Groups row: the library groups pinned to Home.
                         val pinnedGroups = display.libraryGroups.filter { it.pinnedToHome }
@@ -443,7 +444,7 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
                         items(lead, key = { it.key }, contentType = { "rail" }) { row ->
                             Rail(row.title, remember(row.metas) { row.metas.distinctBy { it.id }.take(18) }, browse::openMeta) { nav.openCatalog(row) }
                         }
-                        items(trackerRows, key = { it.key }, contentType = { "rail" }) { row ->
+                        items(if (app.harbor.android.data.KidsFilter.activeKid == null) trackerRows else tidyRows(trackerRows, display), key = { it.key }, contentType = { "rail" }) { row ->
                             Rail(row.title, remember(row.metas) { row.metas.distinctBy { it.id }.take(18) }, browse::openMeta) { nav.openCatalog(row) }
                         }
                         // Harbor's curated lists: the NYT's TV 100 for shows, the Registry's newest for films, and the shelf.
@@ -655,7 +656,7 @@ private val CatalogDef.supportsSearchOnly: Boolean get() = id.contains("search",
 
 /** Settings → Library: drop unreleased titles and anime from the rows when asked. */
 private fun tidyRows(rows: List<CatalogRow>, settings: app.harbor.android.data.AppSettings): List<CatalogRow> {
-    if (!settings.hideUnreleased && !settings.hideAnime && !settings.hideWatched && !settings.animeRoomOnly) return rows
+    if (!settings.hideUnreleased && !settings.hideAnime && !settings.hideWatched && !settings.animeRoomOnly && app.harbor.android.data.KidsFilter.activeKid == null) return rows
     val year = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
     return rows.map { row ->
         row.copy(
@@ -666,7 +667,7 @@ private fun tidyRows(rows: List<CatalogRow>, settings: app.harbor.android.data.A
                 val anime = (settings.hideAnime || (settings.animeRoomOnly && !animeRow)) && looksAnime
                 // Harbor hides finished films; a show you have seen once may still have new seasons.
                 val watched = settings.hideWatched && meta.type == "movie" && meta.id in HarborDisplay.watchedIds
-                !unreleased && !anime && !watched
+                !unreleased && !anime && !watched && app.harbor.android.data.KidsFilter.isAllowed(meta)
             },
         )
     }.filter { it.metas.isNotEmpty() }
@@ -704,10 +705,10 @@ private suspend fun cinemetaRows(metaAddons: List<Addon>): List<CatalogRow> = co
         val catalog = top(type) ?: return@map null
         val page = pages.getOrPut(type to genre) {
             async { slots.withPermit {
-                val first = runCatching { AddonClient.catalog(cinemeta, catalog, genre?.let { mapOf("genre" to it) } ?: emptyMap()) }.getOrDefault(emptyList())
+                val first = runCatching { AddonClient.catalog(cinemeta, catalog, genre?.let { mapOf("genre" to it) } ?: emptyMap(), filterKids = false) }.getOrDefault(emptyList())
                 // "Popular Movies" reads past the first page of Cinemeta's list.
                 if (genre == null && type == "movie" && first.size < 40) {
-                    first + runCatching { AddonClient.catalog(cinemeta, catalog, mapOf("skip" to "${first.size}")) }.getOrDefault(emptyList())
+                    first + runCatching { AddonClient.catalog(cinemeta, catalog, mapOf("skip" to "${first.size}"), filterKids = false) }.getOrDefault(emptyList())
                 } else first
             } }
         }

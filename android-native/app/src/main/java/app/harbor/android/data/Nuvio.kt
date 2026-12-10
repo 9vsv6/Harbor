@@ -38,6 +38,7 @@ data class NuvioProfile(
     val isKids: Boolean = false,
     val usesPrimaryAddons: Boolean = false,
     val pinEnabled: Boolean = false,
+    val cloudFields: JsonObject = JsonObject(emptyMap()),
 )
 
 /** The device's Nuvio state: the sign-in and the cloud profiles it last pulled. */
@@ -184,8 +185,74 @@ object Nuvio {
                 isKids = o.bool("is_kids") == true,
                 usesPrimaryAddons = o.bool("uses_primary_addons") == true,
                 pinEnabled = o.bool("pin_enabled") == true,
+                cloudFields = o,
             )
         }.sortedBy { it.profileIndex }
+    }
+
+    /** PC: lib/nuvio/nuvio-profiles.ts; preserve fields this client does not edit. */
+    suspend fun pushProfiles(s: NuvioSession, profiles: List<NuvioProfile>, clientId: String) {
+        val rows = buildJsonArray {
+            profiles.forEach { p -> add(buildJsonObject {
+                listOf("uses_primary_plugins", "avatar_id", "profile_background_id", "profile_background_url").forEach { key ->
+                    p.cloudFields[key]?.let { put(key, it) }
+                }
+                put("profile_index", p.profileIndex); put("name", p.name.trim())
+                put("avatar_color_hex", p.avatarColorHex ?: PROFILE_COLORS[(p.profileIndex - 1).coerceIn(0, 5)])
+                put("uses_primary_addons", p.usesPrimaryAddons); put("pin_enabled", p.pinEnabled); put("is_kids", p.isKids)
+                val catalogId = (p.cloudFields["avatar_id"] as? JsonPrimitive)?.contentOrNull
+                val catalogUrl = catalogId?.let { if (it.startsWith("http")) it else "$API/storage/v1/object/public/avatars/$it" }
+                val keepCatalogAvatar = catalogId != null && p.avatarUrl == catalogUrl
+                put("avatar_url", if (keepCatalogAvatar) null else p.avatarUrl)
+                if (p.avatarUrl != null && !keepCatalogAvatar) put("avatar_id", kotlinx.serialization.json.JsonNull)
+            }) }
+        }
+        suspend fun send(origin: Boolean) = authed(s, "/rest/v1/rpc/sync_push_profiles", buildJsonObject {
+            put("p_client_max_profiles", 6); put("p_profiles", rows)
+            if (origin) put("p_origin_client_id", clientId)
+        })
+        try { send(true) } catch (e: Net.HttpError) { if (e.code == 400 || e.code == 404) send(false) else throw e }
+    }
+
+    suspend fun deleteProfile(s: NuvioSession, slot: Int, clientId: String) {
+        require(slot in 2..6) { "The primary profile cannot be deleted." }
+        suspend fun send(origin: Boolean) = authed(s, "/rest/v1/rpc/sync_delete_profile_data", buildJsonObject {
+            put("p_profile_id", slot); if (origin) put("p_origin_client_id", clientId)
+        })
+        try { send(true) } catch (e: Net.HttpError) { if (e.code == 400 || e.code == 404) send(false) else throw e }
+    }
+
+    suspend fun verifyPin(s: NuvioSession, slot: Int, pin: String) {
+        val raw = parse(authed(s, "/rest/v1/rpc/verify_profile_pin", buildJsonObject { put("p_profile_id", slot); put("p_pin", pin) }))
+        val result = first(raw)
+        check((raw as? JsonPrimitive)?.booleanOrNull == true || result?.bool("unlocked") == true) {
+            result?.str("message") ?: "Invalid PIN. Try again."
+        }
+    }
+
+    suspend fun setPin(s: NuvioSession, slot: Int, pin: String?, current: String?) {
+        require(pin == null || Regex("[0-9]{4}").matches(pin)) { "Enter a 4-digit PIN." }
+        val path = if (pin == null) "clear_profile_pin" else "set_profile_pin"
+        val raw = parse(authed(s, "/rest/v1/rpc/$path", buildJsonObject {
+            put("p_profile_id", slot); if (pin != null) put("p_pin", pin)
+            if (!current.isNullOrBlank()) put("p_current_pin", current)
+        }))
+        val result = first(raw)
+        check((raw as? JsonPrimitive)?.booleanOrNull != false && result?.bool("unlocked") != false) {
+            result?.str("message") ?: "Could not update PIN."
+        }
+    }
+
+    /** PC uploadNuvioCustomAvatar: Nuvio public storage, never send local file URLs to the cloud. */
+    suspend fun uploadAvatar(s: NuvioSession, slot: Int, bytes: ByteArray, mime: String): String {
+        require(bytes.size in 1..(2 * 1024 * 1024)) { "Avatars must be smaller than 2 MB." }
+        require(mime in listOf("image/png", "image/jpeg", "image/webp")) { "Nuvio supports PNG, JPEG and WebP avatars." }
+        val ext = when (mime) { "image/png" -> "png"; "image/jpeg" -> "jpg"; else -> "webp" }
+        val path = "custom/${s.userId}/avatar_p$slot-${java.util.UUID.randomUUID()}.$ext"
+        Net.call(Request.Builder().url("$API/storage/v1/object/avatars/$path")
+            .header("apikey", ANON_KEY).header("Authorization", "Bearer ${s.accessToken}")
+            .header("x-upsert", "true").post(bytes.toRequestBody(mime.toMediaType())).build())
+        return "$API/storage/v1/object/public/avatars/$path"
     }
 
     /** A profile's addon collection, in Nuvio's order. */
@@ -295,6 +362,88 @@ object Nuvio {
         })
     }
 
+    /** Full snapshots also let the caller recover if subsequent PIN/roster writes fail. */
+    suspend fun swapProfileCloudData(s: NuvioSession, slotA: Int, slotB: Int, clientId: String): suspend () -> Unit {
+        require(slotA != slotB && slotA in 1..6 && slotB in 1..6)
+        val domains = listOf("watch_progress", "library", "watched_items")
+        suspend fun readAll(domain: String, slot: Int): List<JsonObject> {
+            val out = mutableListOf<JsonObject>()
+            var offset = 0
+            while (true) {
+                val raw = if (domain == "library") authed(s, "/rest/v1/rpc/sync_pull_library", buildJsonObject {
+                    put("p_profile_id", slot); put("p_limit", 100); put("p_offset", offset)
+                }) else authed(s, "/rest/v1/$domain?profile_id=eq.$slot&order=content_id.asc&limit=100&offset=$offset")
+                val rows = parse(raw) as? JsonArray ?: error("Could not read profile data. Transfer cancelled.")
+                out += rows.map { it as? JsonObject ?: error("Invalid profile data.") }
+                if (rows.size < 100) return out
+                offset += rows.size
+            }
+        }
+        fun key(domain: String, row: JsonObject): JsonElement = when (domain) {
+            "watch_progress" -> JsonPrimitive(row.str("progress_key") ?: if (row.int("season") != null && row.int("episode") != null)
+                "${row.str("content_id")}_s${row.int("season")}e${row.int("episode")}" else row.str("content_id") ?: error("Missing content id."))
+            else -> buildJsonObject {
+                put("content_id", row.str("content_id") ?: error("Missing content id."))
+                if (domain == "library") put("content_type", row.str("content_type"))
+                else { put("season", row.int("season")); put("episode", row.int("episode")) }
+            }
+        }
+        suspend fun push(domain: String, slot: Int, rows: List<JsonObject>) {
+            for (batch in rows.chunked(100)) authed(s, "/rest/v1/rpc/sync_push_${if (domain == "library") "library_items" else domain}", buildJsonObject {
+                put("p_profile_id", slot); put("p_origin_client_id", clientId)
+                put(if (domain == "watch_progress") "p_entries" else "p_items", buildJsonArray {
+                    batch.forEach { row -> add(buildJsonObject {
+                        row.filterKeys { it !in setOf("id", "user_id", "profile_id", "created_at", "updated_at") }.forEach { (k, v) -> put(k, v) }
+                        if (domain == "watch_progress") {
+                            put("progress_key", key(domain, row))
+                            put("position", row.long("position") ?: ((row.long("progress_seconds") ?: 0) * 1000))
+                            put("duration", row.long("duration") ?: ((row.long("duration_seconds") ?: 0) * 1000))
+                        }
+                    }) }
+                })
+            })
+        }
+        suspend fun delete(domain: String, slot: Int, rows: List<JsonObject>) {
+            for (batch in rows.chunked(100)) authed(s, "/rest/v1/rpc/sync_delete_${if (domain == "library") "library_items" else domain}", buildJsonObject {
+                put("p_profile_id", slot); put("p_origin_client_id", clientId)
+                put("p_keys", buildJsonArray { batch.forEach { add(key(domain, it)) } })
+            })
+        }
+        val originalA = domains.associateWith { readAll(it, slotA) }
+        val originalB = domains.associateWith { readAll(it, slotB) }
+        fun difference(domain: String, from: List<JsonObject>, keep: List<JsonObject>): List<JsonObject> {
+            val keys = keep.map { key(domain, it) }.toSet()
+            return from.filter { key(domain, it) !in keys }
+        }
+        val restore: suspend () -> Unit = {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                var failure: Throwable? = null
+                for (domain in domains) {
+                    val a = originalA.getValue(domain); val b = originalB.getValue(domain)
+                    for (action in listOf<suspend () -> Unit>(
+                        { delete(domain, slotA, difference(domain, b, a)) },
+                        { delete(domain, slotB, difference(domain, a, b)) },
+                        { push(domain, slotA, a) }, { push(domain, slotB, b) },
+                    )) try { action() } catch (e: Exception) { failure = e }
+                }
+                failure?.let { throw IllegalStateException("Cloud restore incomplete. Check both profiles before retrying.", it) }
+            }
+        }
+        try {
+            for (domain in domains) {
+                push(domain, slotB, originalA.getValue(domain))
+                push(domain, slotA, originalB.getValue(domain))
+            }
+            for (domain in domains) {
+                delete(domain, slotA, difference(domain, originalA.getValue(domain), originalB.getValue(domain)))
+                delete(domain, slotB, difference(domain, originalB.getValue(domain), originalA.getValue(domain)))
+            }
+        } catch (e: Exception) {
+            try { restore() } catch (rollback: Exception) { throw IllegalStateException("Transfer failed; cloud restore incomplete. Check both profiles.", rollback) }
+            throw e
+        }
+        return restore
+    }
     /** True when the token is due (within a minute) for a refresh. */
     fun expiring(s: NuvioSession) = s.expiresAt - System.currentTimeMillis() / 1000 < 60
 

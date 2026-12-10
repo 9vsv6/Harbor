@@ -209,7 +209,13 @@ class ExoEngine internal constructor(
         return probe
     }
 
-    override fun load(url: String, headers: Map<String, String>, startMs: Long, filename: String?) {
+    override fun load(
+        url: String,
+        headers: Map<String, String>,
+        startMs: Long,
+        filename: String?,
+        externalSubtitles: List<ExternalSubtitleTrack>,
+    ) {
         main.removeCallbacks(firstFrameTimeout)
         waitingForFrame = false
         renderedFirstFrame = false
@@ -222,7 +228,7 @@ class ExoEngine internal constructor(
         val type = knownStreamType(url, filename) ?: streamTypes[StreamProbeKey(url, headers)]
         if (type != null) {
             cancelSourcePreparation()
-            start(mediaItem(url, type), startMs)
+            start(mediaItem(url, type, externalSubtitles), startMs)
             return
         }
         prepareSource(url, headers, filename)
@@ -232,17 +238,40 @@ class ExoEngine internal constructor(
             val detected = pending?.await()
             probe = null
             probeKey = null
-            start(mediaItem(url, detected), startMs)
+            start(mediaItem(url, detected, externalSubtitles), startMs)
         }
     }
 
-    private fun mediaItem(url: String, type: StreamType?): MediaItem = MediaItem.Builder().setUri(url)
-        .setMimeType(when (type) {
-            StreamType.HLS -> MimeTypes.APPLICATION_M3U8
-            StreamType.DASH -> MimeTypes.APPLICATION_MPD
-            else -> null
-        })
-        .build()
+    private fun subtitleMimeType(sub: ExternalSubtitleTrack): String {
+        val hint = (sub.codec ?: sub.url.substringBefore('?').substringAfterLast('.', "")).lowercase(Locale.ROOT)
+        return when (hint) {
+            "vtt", "webvtt" -> MimeTypes.TEXT_VTT
+            "ass", "ssa" -> MimeTypes.TEXT_SSA
+            "ttml", "dfxp" -> MimeTypes.APPLICATION_TTML
+            else -> MimeTypes.APPLICATION_SUBRIP
+        }
+    }
+
+    private fun mediaItem(url: String, type: StreamType?, externalSubtitles: List<ExternalSubtitleTrack>): MediaItem {
+        val builder = MediaItem.Builder().setUri(url)
+            .setMimeType(when (type) {
+                StreamType.HLS -> MimeTypes.APPLICATION_M3U8
+                StreamType.DASH -> MimeTypes.APPLICATION_MPD
+                else -> null
+            })
+        if (externalSubtitles.isNotEmpty()) {
+            builder.setSubtitleConfigurations(
+                externalSubtitles.map { sub ->
+                    MediaItem.SubtitleConfiguration.Builder(Uri.parse(sub.url))
+                        .setMimeType(subtitleMimeType(sub))
+                        .setLanguage(sub.language.ifBlank { "und" })
+                        .setLabel(sub.label?.takeIf { it.isNotBlank() } ?: sub.language)
+                        .build()
+                },
+            )
+        }
+        return builder.build()
+    }
 
     private fun start(item: MediaItem, startMs: Long) {
         renderedFirstFrame = false

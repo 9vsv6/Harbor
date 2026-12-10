@@ -1,0 +1,1039 @@
+// Mirrors PC src/views/manga/manga-reader.tsx, src/views/manga/manga-reader/*,
+// and src/components/reader-background/*.
+package app.harbor.android.ui.manga
+
+import android.graphics.Bitmap
+import android.graphics.drawable.BitmapDrawable
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.harbor.android.data.TrackerSettings
+import app.harbor.android.data.manga.BookPhysics
+import app.harbor.android.data.manga.BorderCrop
+import app.harbor.android.data.manga.MangaApi
+import app.harbor.android.data.manga.MangaChapter
+import app.harbor.android.data.manga.MangaPage
+import app.harbor.android.data.manga.MangaProgressEntry
+import app.harbor.android.data.manga.MangaState
+import app.harbor.android.data.manga.MangaSummary
+import app.harbor.android.data.manga.MangaTrackerSync
+import app.harbor.android.data.manga.ReaderBg
+import app.harbor.android.data.manga.ReaderFit
+import app.harbor.android.data.manga.ReaderMode
+import app.harbor.android.data.manga.SpreadLayout
+import app.harbor.android.data.manga.chapterLabel
+import app.harbor.android.ui.HarborColors
+import coil.compose.AsyncImage
+import coil.imageLoader
+import coil.request.ImageRequest
+import coil.request.SuccessResult
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+@Composable
+fun MangaReaderScreen(
+    manga: MangaSummary,
+    chapters: List<MangaChapter>,
+    initialIndex: Int,
+    initialPage: Int = 0,
+    trackers: TrackerSettings,
+    onClose: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val prefs by MangaState.prefs.collectAsState()
+    val bookmarks by MangaState.bookmarks.collectAsState()
+
+    var chapterIdx by remember(initialIndex) { mutableIntStateOf(initialIndex.coerceIn(0, maxOf(0, chapters.lastIndex))) }
+    val currentChapter = chapters.getOrNull(chapterIdx)
+
+    var pages by remember(chapterIdx) { mutableStateOf<List<MangaPage>>(emptyList()) }
+    var loading by remember(chapterIdx) { mutableStateOf(true) }
+    var error by remember(chapterIdx) { mutableStateOf<String?>(null) }
+
+    var currentPage by remember(chapterIdx) { mutableIntStateOf(if (chapterIdx == initialIndex) initialPage.coerceAtLeast(0) else 0) }
+    var pendingJumpPage by remember { mutableStateOf<Int?>(null) }
+    val readerFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { readerFocus.requestFocus() } }
+    var hudVisible by remember { mutableStateOf(false) }
+    var settingsOpen by remember { mutableStateOf(false) }
+    var bookmarksOpen by remember { mutableStateOf(false) }
+    var pageJumpOpen by remember { mutableStateOf(false) }
+
+    // Pinch / double-tap zoom over every reading mode (ReaderZoom.kt)
+    val zoom = remember { ReaderZoomState() }
+    val stripMode = prefs.readerMode == ReaderMode.LONG || prefs.readerMode == ReaderMode.LONG_H
+    zoom.minScale = if (stripMode) ReaderZoomState.STRIP_MIN_SCALE else 1f
+    // Turning a page starts it unzoomed; scrolling a strip keeps the zoom.
+    LaunchedEffect(currentPage) { if (prefs.readerMode != ReaderMode.LONG && prefs.readerMode != ReaderMode.LONG_H) zoom.reset() }
+    // Auto-scroll state (Long strip mode)
+    var autoScrollOn by remember { mutableStateOf(false) }
+    var autoScrollSpeed by remember { mutableFloatStateOf(1.2f) }
+
+    // Track wide pages for Smart Spreads
+    val widePages = remember(chapterIdx) { mutableStateMapOf<Int, Boolean>() }
+    // Book 3D page flip animatable (-1f..1f)
+    val bookTurnAnim = remember { Animatable(0f) }
+
+    // Adaptive preload & prepared-chapters cache (mirrors PC adaptive-preload.ts + prepared-chapters.ts)
+    val readingPace = remember { app.harbor.android.data.manga.upscale.ReadingPace() }
+    val preparedChapters = remember { app.harbor.android.data.manga.upscale.PreparedChapters<List<MangaPage>>() }
+    val deviceMemGiB = remember { app.harbor.android.data.manga.upscale.AdaptivePreload.deviceMemoryGiB(context) }
+    val appSettings = app.harbor.android.ui.HarborDisplay.settings
+
+    val longListState = rememberLazyListState()
+    val horizListState = rememberLazyListState()
+
+    BackHandler {
+        when {
+            settingsOpen -> settingsOpen = false
+            bookmarksOpen -> bookmarksOpen = false
+            pageJumpOpen -> pageJumpOpen = false
+            else -> onClose()
+        }
+    }
+
+    // Load chapter pages (checking PreparedChapters first for instant chapter transitions)
+    LaunchedEffect(currentChapter?.id) {
+        val ch = currentChapter ?: return@LaunchedEffect
+        readingPace.reset()
+        app.harbor.android.data.manga.upscale.MangaUpscaleEngine.activateChapter("${manga.id}:${ch.id}")
+        loading = true
+        error = null
+        pages = emptyList()
+        val loaded = preparedChapters.take(ch.id) ?: MangaApi.pageUrls(ch.id)
+        if (loaded.isEmpty()) {
+            error = "Could not load pages for ${chapterLabel(ch)}."
+        } else {
+            pages = loaded
+            val targetPage = pendingJumpPage?.also { pendingJumpPage = null } ?: currentPage
+            currentPage = targetPage.coerceIn(0, loaded.lastIndex)
+            // The strip lists are only composed once loading is off, and scrollToItem waits for their
+            // first layout: clear loading first, or the reader spins forever in the long-strip modes.
+            loading = false
+            if (prefs.readerMode == ReaderMode.LONG) {
+                longListState.scrollToItem(currentPage)
+            } else if (prefs.readerMode == ReaderMode.LONG_H) {
+                horizListState.scrollToItem(currentPage)
+            }
+        }
+        loading = false
+    }
+
+    // Adaptive page preloading + foreground ONNX upscaling + next-chapter preparation
+    LaunchedEffect(currentPage, pages, appSettings.mangaUpscaleEnabled, appSettings.mangaUpscaleQuality) {
+        val ch = currentChapter ?: return@LaunchedEffect
+        if (pages.isEmpty()) return@LaunchedEffect
+        val paceSec = readingPace.sample(currentPage)
+        val plan = app.harbor.android.data.manga.upscale.AdaptivePreload.plan(
+            app.harbor.android.data.manga.upscale.PreloadSignals(
+                secondsPerPage = paceSec,
+                secondsPerFetch = 1.5,
+                deviceMemoryGiB = deviceMemGiB,
+            ),
+        )
+        val loader = context.imageLoader
+        for (offset in 1..plan.pages) {
+            val idx = currentPage + offset
+            if (idx in pages.indices) {
+                val p = pages[idx]
+                val req = ImageRequest.Builder(context)
+                    .data(p.url)
+                    .apply { p.headers?.forEach { (k, v) -> addHeader(k, v) } }
+                    .build()
+                loader.enqueue(req)
+            }
+        }
+        // Prepare next chapter when nearing the end of the current chapter
+        if (currentPage >= (pages.size - plan.leadPages).coerceAtLeast(0)) {
+            val nextIdx = (if (chapters.size < 2 || (chapters.first().chapter?.toDoubleOrNull() ?: 0.0) >= (chapters.last().chapter?.toDoubleOrNull() ?: 0.0)) chapterIdx - 1 else chapterIdx + 1)
+                .takeIf { it in chapters.indices }
+            val nextCh = nextIdx?.let { chapters[it] }
+            if (nextCh != null) {
+                scope.launch {
+                    val nextPages = MangaApi.pageUrls(nextCh.id)
+                    if (nextPages.isNotEmpty()) {
+                        preparedChapters.put(nextCh.id, nextPages)
+                        val first = nextPages.first()
+                        loader.enqueue(
+                            ImageRequest.Builder(context)
+                                .data(first.url)
+                                .apply { first.headers?.forEach { (k, v) -> addHeader(k, v) } }
+                                .build(),
+                        )
+                    }
+                }
+            }
+        }
+        // Foreground ONNX upscaling of current page + next 2 pages (background WorkManager yields while active)
+        if (appSettings.mangaUpscaleEnabled) {
+            val reqQuality = if (appSettings.mangaUpscaleQuality == "best") {
+                app.harbor.android.data.manga.upscale.RequestedUpscaleQuality.BEST
+            } else {
+                app.harbor.android.data.manga.upscale.RequestedUpscaleQuality.FAST
+            }
+            app.harbor.android.data.manga.upscale.MangaUpscaleEngine.readerForegroundActive = true
+            try {
+                for (offset in 0..2) {
+                    val idx = currentPage + offset
+                    if (idx !in pages.indices) break
+                    val p = pages[idx]
+                    val key = "${manga.id}:${ch.id}:$idx"
+                    runCatching {
+                        app.harbor.android.data.manga.upscale.MangaUpscaleEngine.enhancePage(
+                            key = key,
+                            url = p.url,
+                            headers = p.headers,
+                            quality = reqQuality,
+                            autoDownload = appSettings.mangaUpscaleAutoDownload,
+                        )
+                    }
+                }
+            } finally {
+                app.harbor.android.data.manga.upscale.MangaUpscaleEngine.readerForegroundActive = false
+            }
+        }
+    }
+
+    // Record progress & sync trackers at chapter end
+    LaunchedEffect(currentPage, pages.size, currentChapter?.id) {
+        val ch = currentChapter ?: return@LaunchedEffect
+        if (pages.isEmpty()) return@LaunchedEffect
+        val completed = currentPage >= pages.lastIndex
+        MangaState.recordProgress(
+            MangaProgressEntry(
+                id = manga.id,
+                title = manga.title,
+                cover = manga.cover,
+                sourceId = manga.sourceId,
+                chapterId = ch.id,
+                chapterNumber = ch.chapter,
+                chapterLabel = chapterLabel(ch),
+                page = currentPage + 1,
+                totalPages = pages.size,
+                fraction = (currentPage + 1).toFloat() / pages.size.toFloat(),
+                completed = completed,
+            ),
+        )
+        if (completed) {
+            val chNum = ch.chapter?.toDoubleOrNull()?.toInt()
+            if (chNum != null && chNum > 0) {
+                scope.launch { MangaTrackerSync.syncChapter(trackers, manga.title, chNum) }
+            }
+        }
+    }
+
+    // Sync Long-strip scroll position -> currentPage
+    val firstVisibleLong by remember { derivedStateOf { longListState.firstVisibleItemIndex } }
+    LaunchedEffect(firstVisibleLong, prefs.readerMode) {
+        if (prefs.readerMode == ReaderMode.LONG && pages.isNotEmpty()) {
+            currentPage = firstVisibleLong.coerceIn(0, pages.lastIndex)
+        }
+    }
+
+    val firstVisibleHoriz by remember { derivedStateOf { horizListState.firstVisibleItemIndex } }
+    LaunchedEffect(firstVisibleHoriz, prefs.readerMode) {
+        if (prefs.readerMode == ReaderMode.LONG_H && pages.isNotEmpty()) {
+            currentPage = firstVisibleHoriz.coerceIn(0, pages.lastIndex)
+        }
+    }
+
+    // Auto-scroll loop for Long Strip
+    LaunchedEffect(autoScrollOn, autoScrollSpeed, prefs.readerMode) {
+        while (autoScrollOn && prefs.readerMode == ReaderMode.LONG) {
+            longListState.scrollBy(autoScrollSpeed * 4f)
+            delay(16L)
+        }
+    }
+
+    // Chapters are typically newest-first in chapter list, so "next chapter" is chapterIdx - 1 (higher number)
+    // unless chapters are ascending. Detect direction from first/last chapter numbers.
+    val newestFirst = remember(chapters) {
+        if (chapters.size < 2) true
+        else {
+            val first = chapters.first().chapter?.toDoubleOrNull() ?: 0.0
+            val last = chapters.last().chapter?.toDoubleOrNull() ?: 0.0
+            first >= last
+        }
+    }
+    fun nextChapterIndex(): Int? = (if (newestFirst) chapterIdx - 1 else chapterIdx + 1).takeIf { it in chapters.indices }
+    fun prevChapterIndex(): Int? = (if (newestFirst) chapterIdx + 1 else chapterIdx - 1).takeIf { it in chapters.indices }
+
+    val spreads = remember(pages.size, widePages.size, prefs.singleCover, prefs.smartSpreads) {
+        SpreadLayout.buildSpreads(
+            pageCount = pages.size,
+            widePages = widePages.filterValues { it }.keys,
+            singleCover = prefs.singleCover,
+            smartSpreads = prefs.smartSpreads,
+        )
+    }
+
+    fun goPage(delta: Int) {
+        if (pages.isEmpty()) return
+        val mode = prefs.readerMode
+        if (mode == ReaderMode.DOUBLE || mode == ReaderMode.BOOK) {
+            val curSpread = SpreadLayout.spreadIndexForPage(spreads, currentPage)
+            val targetSpread = curSpread + delta
+            if (targetSpread in spreads.indices) {
+                if (mode == ReaderMode.BOOK) {
+                    scope.launch {
+                        bookTurnAnim.snapTo(if (delta > 0) 1f else -1f)
+                        currentPage = spreads[targetSpread].first()
+                        bookTurnAnim.animateTo(0f, tween(340))
+                    }
+                } else {
+                    currentPage = spreads[targetSpread].first()
+                }
+            } else if (delta > 0 && prefs.autoNextChapter) {
+                nextChapterIndex()?.let { chapterIdx = it; currentPage = 0 }
+            } else if (delta < 0) {
+                prevChapterIndex()?.let { chapterIdx = it; currentPage = 0 }
+            }
+        } else {
+            val target = currentPage + delta
+            if (target in pages.indices) {
+                currentPage = target
+                if (mode == ReaderMode.LONG) scope.launch { longListState.animateScrollToItem(target) }
+                else if (mode == ReaderMode.LONG_H) scope.launch { horizListState.animateScrollToItem(target) }
+            } else if (delta > 0 && prefs.autoNextChapter) {
+                nextChapterIndex()?.let { chapterIdx = it; currentPage = 0 }
+            } else if (delta < 0) {
+                prevChapterIndex()?.let { chapterIdx = it; currentPage = 0 }
+            }
+        }
+    }
+
+    fun stepLogical(forward: Boolean) = goPage(if (forward) 1 else -1)
+
+    val bgColor = Color(prefs.readerBg.hex)
+    val bgPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            scope.launch { MangaState.saveCustomBackground(uri) }
+        }
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(bgColor)
+            .focusRequester(readerFocus)
+            .focusable()
+            .onPreviewKeyEvent { ev ->
+                if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (ev.key) {
+                    Key.DirectionRight, Key.VolumeDown -> {
+                        stepLogical(!prefs.rtl)
+                        true
+                    }
+                    Key.DirectionLeft, Key.VolumeUp -> {
+                        stepLogical(prefs.rtl)
+                        true
+                    }
+                    Key.Spacebar -> {
+                        stepLogical(true)
+                        true
+                    }
+                    else -> false
+                }
+            },
+    ) {
+        // Custom reader background image (mirrors src/components/reader-background/*)
+        prefs.customBgPath?.let { path ->
+            val f = File(path)
+            if (f.exists()) {
+                AsyncImage(
+                    model = f,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                    alpha = 0.35f,
+                )
+            }
+        }
+
+        // Main reading surface, inside the pinch/double-tap zoom (ReaderZoom.kt)
+        Box(Modifier.fillMaxSize().readerZoomGestures(zoom, panVertical = prefs.readerMode != ReaderMode.LONG && prefs.readerMode != ReaderMode.LONG_H)) {
+        Box(Modifier.fillMaxSize().readerZoomLayer(zoom), contentAlignment = Alignment.Center) {
+        when {
+            loading -> {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = HarborColors.Accent)
+                }
+            }
+            error != null -> {
+                Column(
+                    Modifier.fillMaxSize().padding(32.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(error!!, color = HarborColors.InkMuted, fontSize = 15.sp)
+                    Spacer(Modifier.height(14.dp))
+                    TextButton(onClick = onClose) { Text("Back", color = HarborColors.Accent) }
+                }
+            }
+            prefs.readerMode == ReaderMode.LONG -> {
+                LazyColumn(
+                    state = longListState,
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(zoom.widthFraction)
+                        .pointerInput(Unit) {
+                            detectTapGestures(onDoubleTap = { zoom.toggle(it) }, onTap = { hudVisible = !hudVisible })
+                        },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    itemsIndexed(pages, key = { idx, p -> "${p.url}_$idx" }) { idx, page ->
+                        ReaderPageBitmap(
+                            page = page,
+                            pageKey = "${manga.id}:${currentChapter?.id}:$idx",
+                            cropBorders = prefs.cropBorders,
+                            fit = prefs.readerFit,
+                            zoom = prefs.zoom,
+                            onMeasured = { w, h -> if (w > h) widePages[idx] = true },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    if (!prefs.hideChapterEndHint) {
+                        item {
+                            ChapterEndFooter(
+                                nextChapter = nextChapterIndex()?.let { chapters[it] },
+                                onNext = { nextChapterIndex()?.let { chapterIdx = it; currentPage = 0 } },
+                            )
+                        }
+                    }
+                }
+            }
+            prefs.readerMode == ReaderMode.LONG_H -> {
+                LazyRow(
+                    state = horizListState,
+                    reverseLayout = prefs.rtl,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .fillMaxHeight(zoom.widthFraction)
+                        .pointerInput(Unit) {
+                            detectTapGestures(onDoubleTap = { zoom.toggle(it) }, onTap = { hudVisible = !hudVisible })
+                        },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    itemsIndexed(pages, key = { idx, p -> "${p.url}_$idx" }) { idx, page ->
+                        ReaderPageBitmap(
+                            page = page,
+                            pageKey = "${manga.id}:${currentChapter?.id}:$idx",
+                            cropBorders = prefs.cropBorders,
+                            fit = ReaderFit.HEIGHT,
+                            zoom = prefs.zoom,
+                            onMeasured = { w, h -> if (w > h) widePages[idx] = true },
+                            modifier = Modifier.fillParentMaxHeight(),
+                        )
+                    }
+                }
+            }
+            prefs.readerMode == ReaderMode.PAGED -> {
+                val page = pages.getOrNull(currentPage)
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .pointerInput(prefs.rtl, currentPage, pages.size) {
+                            detectTapGestures(
+                                onDoubleTap = { zoom.toggle(it) },
+                                onTap = { offset ->
+                                    val third = size.width / 3f
+                                    when {
+                                        offset.x < third -> stepLogical(prefs.rtl)
+                                        offset.x > third * 2f -> stepLogical(!prefs.rtl)
+                                        else -> hudVisible = !hudVisible
+                                    }
+                                },
+                            )
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (page != null) {
+                        ReaderPageBitmap(
+                            page = page,
+                            pageKey = "${manga.id}:${currentChapter?.id}:$currentPage",
+                            cropBorders = prefs.cropBorders,
+                            fit = prefs.readerFit,
+                            zoom = prefs.zoom,
+                            onMeasured = { w, h -> if (w > h) widePages[currentPage] = true },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+            }
+            else -> {
+                // DOUBLE or BOOK mode (with 3D page-turn curl physics + spine shadow in BOOK mode)
+                val spreadIdx = SpreadLayout.spreadIndexForPage(spreads, currentPage)
+                val group = spreads.getOrNull(spreadIdx).orEmpty()
+                val ordered = if (prefs.rtl && group.size == 2) listOf(group[1], group[0]) else group
+                val isBook = prefs.readerMode == ReaderMode.BOOK
+                val turnFrac = BookPhysics.paperReturnProgress(kotlin.math.abs(bookTurnAnim.value)) *
+                    if (bookTurnAnim.value >= 0f) 1f else -1f
+
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .pointerInput(prefs.rtl, spreadIdx, spreads.size) {
+                            detectTapGestures(
+                                onDoubleTap = { zoom.toggle(it) },
+                                onTap = { offset ->
+                                    val third = size.width / 3f
+                                    when {
+                                        offset.x < third -> stepLogical(prefs.rtl)
+                                        offset.x > third * 2f -> stepLogical(!prefs.rtl)
+                                        else -> hudVisible = !hudVisible
+                                    }
+                                },
+                            )
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(
+                        Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 8.dp)
+                            .graphicsLayer {
+                                if (isBook && turnFrac != 0f) {
+                                    rotationY = turnFrac * 26f
+                                    cameraDistance = 18f * density
+                                }
+                            },
+                        horizontalArrangement = Arrangement.spacedBy(if (isBook) 0.dp else prefs.doubleGap.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ordered.forEach { pIdx ->
+                            val pg = pages.getOrNull(pIdx) ?: return@forEach
+                            ReaderPageBitmap(
+                                page = pg,
+                                pageKey = "${manga.id}:${currentChapter?.id}:$pIdx",
+                                cropBorders = prefs.cropBorders,
+                                fit = ReaderFit.HEIGHT,
+                                zoom = prefs.zoom,
+                                onMeasured = { w, h -> if (w > h) widePages[pIdx] = true },
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                            )
+                        }
+                    }
+                    // Book center spine shadow
+                    if (isBook && ordered.size == 2) {
+                        Box(
+                            Modifier
+                                .width(22.dp)
+                                .fillMaxHeight()
+                                .background(
+                                    Brush.horizontalGradient(
+                                        0f to Color.Transparent,
+                                        0.5f to Color(0x75000000),
+                                        1f to Color.Transparent,
+                                    ),
+                                ),
+                        )
+                    }
+                }
+            }
+        }
+        }
+        }
+
+        // Top HUD bar
+        AnimatedVisibility(
+            visible = hudVisible && !prefs.focusMode,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.TopCenter),
+        ) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xD90E0F12))
+                    .statusBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onClose),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Close", tint = HarborColors.Ink)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(manga.title, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        currentChapter?.let(::chapterLabel).orEmpty() + if (pages.isNotEmpty()) " · ${currentPage + 1}/${pages.size}" else "",
+                        color = HarborColors.InkMuted,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                    )
+                }
+                Box(
+                    Modifier.size(38.dp).clip(CircleShape).clickable { bookmarksOpen = true },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.Bookmark, "Bookmarks", tint = HarborColors.Ink)
+                }
+                Box(
+                    Modifier.size(38.dp).clip(CircleShape).clickable { settingsOpen = true },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.Settings, "Reader settings", tint = HarborColors.Ink)
+                }
+            }
+        }
+
+        // Bottom HUD bar
+        AnimatedVisibility(
+            visible = hudVisible,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xD90E0F12))
+                    .navigationBarsPadding()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (pages.size > 1) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "${currentPage + 1}",
+                            color = HarborColors.Ink,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clickable { pageJumpOpen = true },
+                        )
+                        Slider(
+                            value = currentPage.toFloat(),
+                            onValueChange = { v ->
+                                val idx = v.toInt().coerceIn(0, pages.lastIndex)
+                                currentPage = idx
+                                if (prefs.readerMode == ReaderMode.LONG) scope.launch { longListState.scrollToItem(idx) }
+                                else if (prefs.readerMode == ReaderMode.LONG_H) scope.launch { horizListState.scrollToItem(idx) }
+                            },
+                            valueRange = 0f..pages.lastIndex.toFloat(),
+                            colors = SliderDefaults.colors(thumbColor = HarborColors.Accent, activeTrackColor = HarborColors.Accent),
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text("${pages.size}", color = HarborColors.InkMuted, fontSize = 12.5.sp)
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        val prevIdx = prevChapterIndex()
+                        val nextIdx = nextChapterIndex()
+                        HudPill("Prev ch", enabled = prevIdx != null, icon = Icons.Rounded.SkipPrevious) {
+                            if (prevIdx != null) { chapterIdx = prevIdx; currentPage = 0 }
+                        }
+                        HudPill("Next ch", enabled = nextIdx != null, icon = Icons.Rounded.SkipNext) {
+                            if (nextIdx != null) { chapterIdx = nextIdx; currentPage = 0 }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (prefs.readerMode == ReaderMode.LONG) {
+                            HudPill(
+                                if (autoScrollOn) "Stop" else "Auto",
+                                enabled = true,
+                                icon = if (autoScrollOn) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            ) { autoScrollOn = !autoScrollOn }
+                        }
+                        if (prefs.enablePageDownload && pages.getOrNull(currentPage) != null && currentChapter != null) {
+                            HudPill("Save", enabled = true, icon = Icons.Rounded.Download) {
+                                scope.launch {
+                                    MangaState.saveIndividualPage(
+                                        manga.id, manga.title, chapterLabel(currentChapter), currentPage + 1, pages[currentPage],
+                                    ).onSuccess {
+                                        Toast.makeText(context, "Saved page ${currentPage + 1}", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Bookmarks Dialog
+    if (bookmarksOpen && currentChapter != null) {
+        val mangaBookmarks = bookmarks.filter { it.mangaId == manga.id }
+        AlertDialog(
+            onDismissRequest = { bookmarksOpen = false },
+            containerColor = HarborColors.Elevated,
+            title = { Text("Bookmarks", color = HarborColors.Ink) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(HarborColors.Accent)
+                            .clickable {
+                                MangaState.addBookmark(
+                                    manga.id, manga.title, manga.cover,
+                                    currentChapter.id, currentChapter.chapter, chapterLabel(currentChapter),
+                                    currentPage + 1, pages.size,
+                                )
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(Icons.Rounded.BookmarkAdd, null, tint = Color(0xFF1A1206), modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Bookmark Page ${currentPage + 1}", color = Color(0xFF1A1206), fontWeight = FontWeight.SemiBold)
+                    }
+                    if (mangaBookmarks.isEmpty()) {
+                        Text("No bookmarks for this manga yet.", color = HarborColors.InkSubtle, fontSize = 13.sp)
+                    } else {
+                        mangaBookmarks.take(12).forEach { bm ->
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(HarborColors.Surface)
+                                    .clickable {
+                                        val idx = chapters.indexOfFirst { it.id == bm.chapterId }
+                                        if (idx >= 0) {
+                                            val target = (bm.page - 1).coerceAtLeast(0)
+                                            if (idx == chapterIdx) {
+                                                val clamped = target.coerceIn(0, maxOf(0, pages.lastIndex))
+                                                currentPage = clamped
+                                                if (prefs.readerMode == ReaderMode.LONG) scope.launch { longListState.scrollToItem(clamped) }
+                                                else if (prefs.readerMode == ReaderMode.LONG_H) scope.launch { horizListState.scrollToItem(clamped) }
+                                            } else {
+                                                pendingJumpPage = target
+                                                chapterIdx = idx
+                                            }
+                                        }
+                                        bookmarksOpen = false
+                                    }
+                                    .padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(bm.name, color = HarborColors.Ink, fontSize = 13.5.sp, modifier = Modifier.weight(1f))
+                                Icon(
+                                    Icons.Rounded.Delete,
+                                    "Delete",
+                                    tint = HarborColors.InkSubtle,
+                                    modifier = Modifier.size(18.dp).clickable { MangaState.removeBookmark(bm.id) },
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { bookmarksOpen = false }) { Text("Close", color = HarborColors.Accent) } },
+        )
+    }
+
+    // Reader Settings Dialog (mirrors PC reader-settings.tsx)
+    if (settingsOpen) {
+        MangaReaderSettingsDialog(
+            prefs = prefs,
+            onPickBackground = { bgPicker.launch("image/*") },
+            onDismiss = { settingsOpen = false },
+        )
+    }
+
+    // Page Jump Dialog (mirrors PC reader-page-jump.tsx)
+    if (pageJumpOpen && pages.isNotEmpty()) {
+        var input by remember { mutableStateOf((currentPage + 1).toString()) }
+        AlertDialog(
+            onDismissRequest = { pageJumpOpen = false },
+            containerColor = HarborColors.Elevated,
+            title = { Text("Jump to Page (1–${pages.size})", color = HarborColors.Ink) },
+            text = {
+                androidx.compose.material3.OutlinedTextField(
+                    value = input,
+                    onValueChange = { s -> input = s.filter { it.isDigit() } },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val target = (input.toIntOrNull()?.minus(1) ?: currentPage).coerceIn(0, pages.lastIndex)
+                    currentPage = target
+                    if (prefs.readerMode == ReaderMode.LONG) scope.launch { longListState.scrollToItem(target) }
+                    else if (prefs.readerMode == ReaderMode.LONG_H) scope.launch { horizListState.scrollToItem(target) }
+                    pageJumpOpen = false
+                }) { Text("Go", color = HarborColors.Accent) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pageJumpOpen = false }) { Text("Cancel", color = HarborColors.InkMuted) }
+            },
+        )
+    }
+}
+
+@Composable
+private fun ReaderToggle(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(label, color = HarborColors.Ink, fontSize = 13.5.sp, modifier = Modifier.weight(1f))
+        Switch(
+            checked = checked,
+            onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(checkedTrackColor = HarborColors.Accent, checkedThumbColor = Color(0xFF1A1206)),
+        )
+    }
+}
+
+@Composable
+private fun HudPill(
+    label: String,
+    enabled: Boolean,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (enabled) HarborColors.Elevated else HarborColors.Surface.copy(alpha = 0.4f))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(icon, null, tint = if (enabled) HarborColors.Ink else HarborColors.InkSubtle, modifier = Modifier.size(16.dp))
+        Text(label, color = if (enabled) HarborColors.Ink else HarborColors.InkSubtle, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+private fun ChapterEndFooter(nextChapter: MangaChapter?, onNext: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 32.dp, horizontal = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text("End of chapter", color = HarborColors.InkSubtle, fontSize = 13.sp)
+        if (nextChapter != null) {
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(HarborColors.Accent)
+                    .clickable(onClick = onNext)
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text("Next: ${chapterLabel(nextChapter)}", color = Color(0xFF1A1206), fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Color(0xFF1A1206), modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReaderPageBitmap(
+    page: MangaPage,
+    pageKey: String,
+    cropBorders: Boolean,
+    fit: ReaderFit,
+    zoom: Float,
+    onMeasured: (Int, Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val appSettings = app.harbor.android.ui.HarborDisplay.settings
+    val preferredQuality = if (appSettings.mangaUpscaleQuality == "best") {
+        app.harbor.android.data.manga.upscale.UpscaleQuality.BEST
+    } else {
+        app.harbor.android.data.manga.upscale.UpscaleQuality.FAST
+    }
+
+    // Live-upgrade to enhanced cached file as soon as foreground or WorkManager upscaling finishes.
+    var enhancedFile by remember(pageKey, appSettings.mangaUpscaleEnabled, preferredQuality) {
+        mutableStateOf(
+            if (appSettings.mangaUpscaleEnabled) {
+                app.harbor.android.data.manga.upscale.MangaUpscaleEngine.cachedPageFile(pageKey, preferredQuality)
+            } else null,
+        )
+    }
+    LaunchedEffect(pageKey, appSettings.mangaUpscaleEnabled, preferredQuality) {
+        if (!appSettings.mangaUpscaleEnabled) {
+            enhancedFile = null
+            return@LaunchedEffect
+        }
+        enhancedFile = app.harbor.android.data.manga.upscale.MangaUpscaleEngine.cachedPageFile(pageKey, preferredQuality)
+        app.harbor.android.data.manga.upscale.MangaUpscaleEngine.pageCached.collect { cachedKey ->
+            if (cachedKey == pageKey) {
+                enhancedFile = app.harbor.android.data.manga.upscale.MangaUpscaleEngine.cachedPageFile(pageKey, preferredQuality)
+            }
+        }
+    }
+
+    val displayModel: Any = enhancedFile ?: page.url
+    val displayHeaders: Map<String, String>? = if (enhancedFile != null) null else page.headers
+
+    var cropped by remember(displayModel, cropBorders) { mutableStateOf<Bitmap?>(null) }
+
+    LaunchedEffect(displayModel, cropBorders) {
+        if (!cropBorders) {
+            cropped = null
+            return@LaunchedEffect
+        }
+        val req = ImageRequest.Builder(context)
+            .data(displayModel)
+            .allowHardware(false)
+            .apply { displayHeaders?.forEach { (k, v) -> addHeader(k, v) } }
+            .build()
+        val res = context.imageLoader.execute(req)
+        val bmp = ((res as? SuccessResult)?.drawable as? BitmapDrawable)?.bitmap ?: return@LaunchedEffect
+        onMeasured(bmp.width, bmp.height)
+        val result = withContext(Dispatchers.Default) {
+            val rect = BorderCrop.detect(bmp)
+            if (rect != null) BorderCrop.applyCrop(bmp, rect) else bmp
+        }
+        cropped = result
+    }
+
+    val scale = when (fit) {
+        ReaderFit.WIDTH -> ContentScale.FillWidth
+        ReaderFit.HEIGHT -> ContentScale.Fit
+        ReaderFit.ORIGINAL -> ContentScale.Inside
+    }
+
+    val zoomMod = if (zoom != 1f) modifier.graphicsLayer(scaleX = zoom, scaleY = zoom) else modifier
+
+    if (cropBorders && cropped != null) {
+        Image(
+            bitmap = cropped!!.asImageBitmap(),
+            contentDescription = null,
+            contentScale = scale,
+            modifier = zoomMod,
+        )
+    } else {
+        val request = remember(displayModel, displayHeaders) {
+            ImageRequest.Builder(context)
+                .data(displayModel)
+                .apply { displayHeaders?.forEach { (k, v) -> addHeader(k, v) } }
+                .listener(onSuccess = { _, result ->
+                    val d = result.drawable
+                    if (d.intrinsicWidth > 0 && d.intrinsicHeight > 0) {
+                        onMeasured(d.intrinsicWidth, d.intrinsicHeight)
+                    }
+                })
+                .build()
+        }
+        AsyncImage(
+            model = request,
+            contentDescription = null,
+            contentScale = scale,
+            modifier = zoomMod,
+        )
+    }
+}

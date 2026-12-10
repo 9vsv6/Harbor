@@ -4,7 +4,10 @@ import android.content.Context
 import app.harbor.android.data.Net
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.Request
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.io.IOException
 
@@ -106,25 +109,32 @@ object Anime4K {
 
     /** Paths of the mode's shaders, downloading any that are missing. */
     suspend fun shaders(context: Context, mode: Mode, level: String): List<String> = withContext(Dispatchers.IO) {
-        val folder = dir(context).apply { mkdirs() }
         chain(mode, level).map { name ->
-            val file = File(folder, name)
-            if (!file.exists() || file.length() == 0L) download(name, file)
-            file.absolutePath
+            currentCoroutineContext().ensureActive()
+            file(context, name)
         }
     }
 
-    private fun download(name: String, target: File) {
+    /** PC smart-packs.ts: check every file before enabling Smart picture. */
+    internal suspend fun ensureFiles(context: Context) = withContext(Dispatchers.IO) {
+        FILES.keys.forEach { currentCoroutineContext().ensureActive(); file(context, it) }
+    }
+
+    private val downloads = Mutex()
+
+    internal suspend fun file(context: Context, name: String): String = downloads.withLock {
+        val target = File(dir(context).apply { mkdirs() }, name)
+        if (!target.exists() || target.length() == 0L) download(name, target)
+        target.absolutePath
+    }
+
+    private suspend fun download(name: String, target: File) {
         val remote = FILES[name] ?: throw IOException("Unknown shader $name")
-        val request = Request.Builder().url("$BASE/$remote").header("User-Agent", Net.USER_AGENT).build()
-        Net.client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("Couldn't download $name (HTTP ${response.code})")
-            val body = response.body?.string().orEmpty()
-            // A real shader starts with mpv hook directives; anything else is an error page.
-            if ("//!" !in body) throw IOException("$name didn't look like a shader")
-            val partial = File(target.parentFile, "$name.part")
-            partial.writeText(body)
-            partial.renameTo(target)
-        }
+        val body = Net.get("$BASE/$remote")
+        // A real shader starts with mpv hook directives; anything else is an error page.
+        if ("//!" !in body) throw IOException("$name didn't look like a shader")
+        val partial = File(target.parentFile, "$name.part")
+        partial.writeText(body)
+        if (!partial.renameTo(target)) throw IOException("Couldn't save $name")
     }
 }

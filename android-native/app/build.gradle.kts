@@ -21,6 +21,19 @@ val keyProperties = Properties().apply {
 val abis = listOf("arm64-v8a", "armeabi-v7a", "x86_64")
 val splitAbis = gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
 
+// ---- Full ONNX Runtime for the manga upscaler (Moonshine bundles a slim build of the same version) ----
+val ortFullDir = layout.buildDirectory.dir("ort-full").get().asFile
+val extractOrtFull by tasks.registering(Copy::class) {
+    val aar = configurations.detachedConfiguration(dependencies.create("com.microsoft.onnxruntime:onnxruntime-android:1.23.2@aar"))
+    from({ zipTree(aar.singleFile) }) {
+        include("jni/**/libonnxruntime.so")
+        eachFile { path = path.removePrefix("jni/") }
+    }
+    includeEmptyDirs = false
+    into(ortFullDir)
+}
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach { dependsOn(extractOrtFull) }
+
 // ---- Harbor's shared core (../../harbor-core), built for Android through harbor-core-jni ----
 // The same Rust crate the desktop app links, so ranking matches it exactly. Needs rustup with
 // the aarch64-linux-android and x86_64-linux-android targets, and the NDK below.
@@ -55,10 +68,15 @@ val buildHarborCore by tasks.registering {
         val cargo = File(cargoHome, if (windows) "cargo.exe" else "cargo").takeIf { it.exists() }?.path ?: "cargo"
         rustTargets.forEach { (abi, triple) ->
             val linker = File(clangDir, "${clangPrefix[triple] ?: triple}26-clang" + if (windows) ".cmd" else "")
+            val ar = File(clangDir, "llvm-ar" + if (windows) ".exe" else "")
+            val tripleEnv = triple.replace('-', '_')
             providers.exec {
                 workingDir = coreJniDir
                 commandLine(cargo, "build", "--release", "--target", triple)
-                environment("CARGO_TARGET_${triple.uppercase().replace('-', '_')}_LINKER", linker.path)
+                environment("CARGO_TARGET_${tripleEnv.uppercase()}_LINKER", linker.path)
+                // Needed by cc-rs / ring inside librqbit when cross-compiling C/asm for Android ABIs.
+                environment("CC_$tripleEnv", linker.path)
+                environment("AR_$tripleEnv", ar.path)
                 environment("PATH", cargoHome.path + File.pathSeparator + System.getenv("PATH"))
                 // 16 KB pages (Android 15+ devices): the library must be aligned for them to load.
                 environment("RUSTFLAGS", "-C link-arg=-Wl,-z,max-page-size=16384")
@@ -170,6 +188,8 @@ android {
 
     // harbor-core's library (buildHarborCore above) ships beside mpv's.
     sourceSets["main"].jniLibs.srcDir(coreLibsDir)
+    // The full ONNX Runtime (loads .onnx upscaler models) wins over Moonshine's slim copy.
+    sourceSets["main"].jniLibs.srcDir(ortFullDir)
     sourceSets["main"].assets.srcDir(fontshareDir)
 
     compileOptions {
@@ -181,8 +201,12 @@ android {
     }
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        // OkHttp 5 add-ons each ship the same OSGi manifest.
+        resources.excludes += "/META-INF/versions/9/OSGI-INF/MANIFEST.MF"
         // libmpv and the FFmpeg audio decoder both ship the C++ runtime.
         jniLibs.pickFirsts += "**/libc++_shared.so"
+        // Moonshine voice and the manga upscaler both bundle ONNX Runtime 1.23.2; one copy ships.
+        jniLibs.pickFirsts += "**/libonnxruntime.so"
     }
 }
 
@@ -216,7 +240,24 @@ dependencies {
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json-okio:1.7.3")
+    // OkHttp 5: Mihon extensions on tachiyomix 1.6 use its CompressionInterceptor / Gzip and the
+    // Brotli + Zstd decoders from the host app.
+    implementation("com.squareup.okhttp3:okhttp:5.4.0")
+    implementation("com.squareup.okhttp3:okhttp-brotli:5.4.0")
+    implementation("com.squareup.okhttp3:okhttp-zstd:5.4.0")
+    // Manga section: HTML parsing (Tachiyomi ParsedHttpSource, HTML sources, JS DOM bridge),
+    // RxJava 1.x (Tachiyomi/Mihon extension API surface), and Rhino JS engine (Harbor plugins & Mangayomi JS).
+    implementation("org.jsoup:jsoup:1.18.3")
+    implementation("io.reactivex:rxjava:1.3.8")
+    implementation("io.reactivex:rxandroid:1.2.1")
+    implementation("org.mozilla:rhino:1.7.15")
+    implementation("androidx.documentfile:documentfile:1.0.1")
+    // Manga page upscaling: ONNX Runtime (NNAPI/GPU where available, CPU fallback) + WorkManager for persistent queue.
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.23.2")
+    // Mihon extensions built on tachiyomix 1.6 expect kotlin-stdlib 2.3+ from the host app.
+    implementation("org.jetbrains.kotlin:kotlin-stdlib:2.3.0")
+    implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
     // Harbor's streaming-service logos are SVGs (assets/services).
     implementation("io.coil-kt:coil-svg:2.7.0")
@@ -245,10 +286,13 @@ dependencies {
     implementation("com.github.luben:zstd-jni:1.5.7-6@aar")
     // Plays PC's Harbor boat loader (assets/lottie/harbor-loader.json); Apache 2.0.
     implementation("com.airbnb.android:lottie-compose:6.6.2")
+    // PDF text + bounding-box extraction on Android API 26+ (Android's PdfRenderer text layer is API 35+ only); Apache 2.0.
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0")
 
     // Chromecast: the Cast framework with Google's default media receiver.
     implementation("com.google.android.gms:play-services-cast-framework:22.0.0")
     implementation("androidx.mediarouter:mediarouter:1.7.0")
+    implementation("androidx.media:media:1.6.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.fragment:fragment-ktx:1.8.5")
 }

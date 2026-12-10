@@ -307,10 +307,28 @@ object Trakt {
     private fun playbackMeta(id: String, type: String, name: String) =
         if (id.startsWith("tt")) metahubMeta(id, type, name) else Meta(id, type, name)
 
-    /** The profile picture on Trakt, for "Use my Trakt avatar". */
+    private fun normalizeAvatarUrl(raw: String?): String? {
+        val url = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return when {
+            url.startsWith("//") -> "https:$url"
+            url.startsWith("http://") -> "https://${url.removePrefix("http://")}"
+            url.startsWith("https://") || url.startsWith("data:image/") -> url
+            Regex("""^[a-z0-9.-]+\.[a-z]{2,}/""", RegexOption.IGNORE_CASE).containsMatchIn(url) -> "https://$url"
+            else -> null
+        }
+    }
+
+    /** The profile picture on Trakt, for "Use my Trakt avatar" (PC: trakt/profile.ts). */
     suspend fun avatar(auth: TrackerAuth): String? = runCatching {
-        Net.json.parseToJsonElement(traktCall(request(auth, "/users/settings?extended=full").build())).jsonObject["user"].objectOrNull
-            ?.get("images").objectOrNull?.get("avatar").objectOrNull?.string("full")
+        val me = runCatching {
+            Net.json.parseToJsonElement(traktCall(request(auth, "/users/me?extended=full").build())).jsonObject
+                .get("images").objectOrNull?.get("avatar").objectOrNull?.string("full")
+        }.getOrNull()
+        val settings = if (me == null) {
+            Net.json.parseToJsonElement(traktCall(request(auth, "/users/settings?extended=full").build())).jsonObject["user"].objectOrNull
+                ?.get("images").objectOrNull?.get("avatar").objectOrNull?.string("full")
+        } else null
+        normalizeAvatarUrl(me ?: settings)
     }.getOrNull()
 
     /** The Trakt watchlist, as titles (watchlist-sync.tsx's import). */
@@ -457,8 +475,14 @@ object Simkl {
     const val PUBLIC_CLIENT = "9609ef0a6051b6fdcf3290fd962fd65e0f8e969c942555410cffd37afca91997"
 
     suspend fun avatar(auth: TrackerAuth): String? = runCatching {
-        Net.json.parseToJsonElement(send(request(auth, "/users/settings").post("{}".toRequestBody(jsonType)).build()))
-            .jsonObject["user"].objectOrNull?.string("avatar")
+        val raw = Net.json.parseToJsonElement(send(request(auth, "/users/settings").post("{}".toRequestBody(jsonType)).build()))
+            .jsonObject["user"].objectOrNull?.string("avatar")?.trim()?.takeIf { it.isNotEmpty() }
+        when {
+            raw == null -> null
+            raw.startsWith("//") -> "https:$raw"
+            raw.startsWith("http://") -> "https://${raw.removePrefix("http://")}"
+            else -> raw
+        }
     }.getOrNull()
 
     private data class PublicTitle(val ids: SimklListIds, val relations: Set<Long>, val poster: String?)

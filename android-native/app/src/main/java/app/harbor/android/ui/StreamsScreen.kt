@@ -244,10 +244,11 @@ private fun StreamsScreenBody(
         status = when {
             stream.direct -> null
             !stream.ytId.isNullOrBlank() -> "Loading YouTube video…"
+            stream.infoHash != null && debrid == null && stream.library == null -> "Starting local torrent engine…"
             else -> "Getting the link from ${stream.library?.service?.label ?: debrid?.service?.label ?: "debrid"}…"
         }
         job = scope.launch {
-            val result = runCatching { Playback.resolve(stream, debrid, item.addon.manifest.id, repository.debridAccounts()) }
+            val result = runCatching { Playback.resolve(stream, debrid, item.addon.manifest.id, repository.debridAccounts(), item.selection, settings) }
             // Cancelled (Cancel, or another source tapped meanwhile): not an error, and the newer
             // play's Connecting state is left alone.
             if (!isActive) return@launch
@@ -263,7 +264,7 @@ private fun StreamsScreenBody(
         meta = runCatching { AddonClient.meta(repository.metaAddons(), type, metaId) }.getOrNull()
     }
 
-    LaunchedEffect(addons, type, videoId, debridKeys, refreshKey, settings.streamFilter, settings.streamSort, settings.safetyFilter, settings.streamLanguages, settings.torrentsDisabled, settings.requireStreamLanguage, settings.animePreferImdbStreams) {
+    LaunchedEffect(addons, type, videoId, debridKeys, refreshKey, settings.streamFilter, settings.streamSort, settings.safetyFilter, settings.streamLanguages, settings.torrentsDisabled, settings.directTorrentStream, settings.requireStreamLanguage, settings.animePreferImdbStreams) {
         if (!autoPlayed && settings.preferOfflineDownloads) {
             val local = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.harbor.android.data.Downloads.localReady(downloadContext, metaId, type, videoId) }
             if (local != null) { autoPlayed = true; loading = false; onPlay(local); return@LaunchedEffect }
@@ -273,12 +274,16 @@ private fun StreamsScreenBody(
         val list = Playback.ranked(addons, type, videoId, debrid, settings, prefer = remembered, preferred = repository.preferredRelease(metaId, videoId), onFailures = { failures = it }, onPartial = { showSources(it) }, accounts = repository.debridAccounts())
         showSources(list)
         loading = false
+        val localTorrent = app.harbor.android.data.TorrentEngine.localAllowed(settings)
         // Nothing that can play here: the empty list says so, without a "wouldn't open" error on top.
-        if ((autoPlay || forceAutoPlay) && !autoPlayed && list.any { it.stream.playable(debrid != null) }) {
+        if ((autoPlay || forceAutoPlay) && !autoPlayed && list.any { it.stream.playable(debrid != null, localTorrent) }) {
             autoPlayed = true
             status = "Playing the best source…"
             job = scope.launch {
-                val best = Playback.best(list, debrid, accounts = repository.debridAccounts(), preferred = repository.preferredRelease(metaId, videoId), videoId = videoId)
+                val best = try {
+                    Playback.best(list, debrid, accounts = repository.debridAccounts(), preferred = repository.preferredRelease(metaId, videoId), videoId = videoId, settings = settings)
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (e: Exception) { error = e.message; status = null; return@launch }
                 if (best != null) {
                     onPlay(best)
                     // As above: the player covers the Connecting screen before it goes.
@@ -489,7 +494,7 @@ private fun StreamsScreenBody(
                 else -> items(shown, key = { Playback.rowKey(it) }) { item ->
                     val last = remembered != null && item.addon.manifest.id == remembered.first &&
                         (remembered.second == null || Playback.streamKey(item.stream) == remembered.second) && item === shown.first()
-                    SourceCard(item, wide, last, settings, item.stream.playable(debrid != null), onDownload = { onFinished ->
+                    SourceCard(repository, item, wide, last, settings, item.stream.playable(debrid != null, app.harbor.android.data.TorrentEngine.localAllowed(settings)), onDownload = { onFinished ->
                         val ctx = downloadContext
                         scope.launch {
                             try {
@@ -662,7 +667,7 @@ private fun FacetMenuItem(label: String, count: Int, selected: Boolean, badge: I
 /** stremio-row.tsx: logo, the addon's own text, badges, copy link and the round Play button. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SourceCard(item: RankedStream, wide: Boolean, last: Boolean, settings: app.harbor.android.data.AppSettings, playable: Boolean, onDownload: ((onFinished: () -> Unit) -> Unit)? = null, onPlay: () -> Unit) {
+private fun SourceCard(repository: Repository, item: RankedStream, wide: Boolean, last: Boolean, settings: app.harbor.android.data.AppSettings, playable: Boolean, onDownload: ((onFinished: () -> Unit) -> Unit)? = null, onPlay: () -> Unit) {
     val stream = item.stream
     val clipboard = LocalClipboardManager.current
     // Phones and tablets open each source at a few lines, "Show more" for the rest: whole
@@ -736,6 +741,7 @@ private fun SourceCard(item: RankedStream, wide: Boolean, last: Boolean, setting
                     Text("LAST PLAYED", color = HarborColors.Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                 }
                 Text((stream.name ?: item.addon.manifest.name).trim().replace('\n', ' '), color = HarborColors.Ink, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (repository.accounts.nuvioActive && settings.nuvioAddonMode == "combined") AccountOriginBadge(repository, item.addon.transportUrl)
                 if (body.isNotEmpty()) {
                     Text(
                         body,
@@ -756,7 +762,7 @@ private fun SourceCard(item: RankedStream, wide: Boolean, last: Boolean, setting
                 if (wide) Badges(stream, settings)
                 if (!playable) {
                     Text(
-                        if (stream.infoHash != null) "Torrent: add a debrid account in Settings to play it" else "Not playable in Harbor yet",
+                        if (stream.infoHash != null) "Torrent: enable Local P2P streaming or add a debrid account in Settings" else "Not playable in Harbor yet",
                         color = Color(0xFFE57373),
                         fontSize = 13.sp,
                     )
@@ -980,7 +986,7 @@ private fun TvSourceCard(item: RankedStream, last: Boolean, debrid: app.harbor.a
     val settings = HarborDisplay.settings
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
-    val playable = stream.playable(debrid != null)
+    val playable = stream.playable(debrid != null, app.harbor.android.data.TorrentEngine.localAllowed(settings))
     val values = remember(stream) { facetValues(stream) }
     val shape = RoundedCornerShape(app.harbor.android.ui.tv.u(8f))
     Row(
@@ -1022,7 +1028,7 @@ private fun TvSourceCard(item: RankedStream, last: Boolean, debrid: app.harbor.a
             val body = listOfNotNull(stream.title, stream.description).joinToString("\n").trim()
             if (body.isNotEmpty()) Text(body, color = HarborColors.InkMuted, fontSize = app.harbor.android.ui.tv.s(8f), lineHeight = app.harbor.android.ui.tv.s(11.5f), maxLines = 6, overflow = TextOverflow.Ellipsis)
             if (!playable) Text(
-                if (stream.infoHash != null) "Torrent: add a debrid account in Settings to play it" else "Not playable in Harbor yet",
+                if (stream.infoHash != null) "Torrent: enable Local P2P streaming or add a debrid account in Settings" else "Not playable in Harbor yet",
                 color = Color(0xFFE57373), fontSize = app.harbor.android.ui.tv.s(8.5f),
             )
         }

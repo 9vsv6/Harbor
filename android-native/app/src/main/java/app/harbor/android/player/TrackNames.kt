@@ -10,7 +10,7 @@ internal object TrackNames {
     fun rows(tracks: List<EngineTrack>): List<TrackOption> {
         val same = tracks.groupingBy { it.label to it.detail }.eachCount()
         return tracks.mapIndexed { i, track ->
-            if ((same[track.label to track.detail] ?: 0) < 2) return@mapIndexed TrackOption(track.key, track.label, track.detail, track.selected, track.language)
+            if ((same[track.label to track.detail] ?: 0) < 2) return@mapIndexed TrackOption(track.key, track.label, track.detail, track.selected, track.language, track.external)
             val title = track.title?.trim()?.takeIf { it.isNotEmpty() && !track.label.contains(it, ignoreCase = true) && it != track.detail }
             val twins = tracks.filter { it.label == track.label && it.detail == track.detail }
             val titlesDiffer = twins.mapNotNull { it.title?.trim()?.ifEmpty { null } }.distinct().size == twins.size
@@ -20,7 +20,7 @@ internal object TrackNames {
                 else -> "Track ${i + 1}"
             }
             // In the name, not the second line: that one is cut short on a narrow menu.
-            TrackOption(track.key, "${track.label} · $tag", track.detail, track.selected, track.language)
+            TrackOption(track.key, "${track.label} · $tag", track.detail, track.selected, track.language, track.external)
         }
     }
 }

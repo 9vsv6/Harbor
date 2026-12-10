@@ -163,6 +163,13 @@ fun ViewSwitcher(current: BrowseView, onSelect: (BrowseView) -> Unit) {
             // Harbor's other pages, under the views.
             val openPage = LocalOpenPage.current
             androidx.compose.material3.HorizontalDivider(color = HarborColors.EdgeSoft, modifier = Modifier.padding(vertical = 4.dp))
+            // PC nav-items.tsx: eBooks is a phone/tablet destination, excluded from Big Picture.
+            if (!app.harbor.android.perf.Perf.isTv && HarborDisplay.settings.ebooksEnabled) DropdownMenuItem(
+                text = { Text("eBooks", color = HarborColors.InkMuted, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) },
+                leadingIcon = { Icon(androidx.compose.ui.res.painterResource(app.harbor.android.R.drawable.nav_ebook), null, tint = HarborColors.InkMuted, modifier = Modifier.size(21.dp)) },
+                onClick = { open = false; openPage("ebooks") },
+                modifier = Modifier.width(186.dp),
+            )
             ExtraPage.entries.forEach { page ->
                 DropdownMenuItem(
                     text = { Text(page.label, color = HarborColors.InkMuted, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) },
@@ -215,7 +222,8 @@ fun HeroCarousel(
             // A phone held sideways: 72% of the screen's height (Nuvio's), so the first row shows under it
             // (10:9 of a sideways phone is taller than the screen).
             if (fullBleed && landscape) Modifier.fillMaxWidth().height(screenHeight * HeroSidewaysShare).background(HarborColors.Surface)
-            else if (fullBleed) Modifier.fillMaxWidth().aspectRatio(10f / 9f).background(HarborColors.Surface)
+            // A phone held upright: the title's poster, tall and edge to edge (the user's pick).
+            else if (fullBleed) Modifier.fillMaxWidth().aspectRatio(3f / 4f).background(HarborColors.Surface)
             // A tablet held sideways: full width, half the screen tall (21:9 of its width filled the screen).
             else Modifier.padding(horizontal = 16.dp).fillMaxWidth()
                 .then(if (wide && landscape) Modifier.height(screenHeight * 0.52f) else Modifier.aspectRatio(if (wide) 21f / 9f else 16f / 13f))
@@ -225,7 +233,7 @@ fun HeroCarousel(
             // Two full-size slides are drawn while they fade; without motion the slide switches at once.
             val slide: @Composable (Int) -> Unit = { i ->
                 val meta = slides[i.coerceIn(0, slides.lastIndex)]
-                Box(Modifier.fillMaxSize().clickable { onOpen(meta) }) {
+                if (fullBleed && !landscape) PosterSlide(meta, onOpen) else Box(Modifier.fillMaxSize().clickable { onOpen(meta) }) {
                     val art = meta.background ?: meta.poster
                     AsyncImage(remember(art) { heroRequest(context, art) }, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     // Harbor's hero trailer: the slide holds still while it plays.
@@ -301,6 +309,70 @@ fun HeroCarousel(
     }
 }
 
+/**
+ * An upright phone's hero slide: the poster fills the width, fading into the page, with the logo,
+ * a type · genre · year line, status / IMDb / language, and View details, all centred.
+ */
+@Composable
+private fun PosterSlide(meta: Meta, onOpen: (Meta) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Box(Modifier.fillMaxSize().clickable { onOpen(meta) }) {
+        // A poster without text when TMDB has one: the logo goes on top, so a titled poster would show it twice.
+        val key = HarborDisplay.tmdbKey
+        val textless by androidx.compose.runtime.produceState(app.harbor.android.data.Tmdb.cachedTextlessPoster(meta), meta.id, key) {
+            if (value == null && key != null) value = app.harbor.android.data.Tmdb.textlessPoster(key, meta)
+        }
+        val art = textless ?: meta.poster ?: meta.background
+        AsyncImage(
+            remember(art) { art?.let { ImageRequest.Builder(context).data(it).size(720, 1080).precision(Precision.INEXACT).build() } },
+            null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize(),
+        )
+        Box(Modifier.fillMaxSize().background(PosterScrim))
+        Column(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            TitleArt(meta, maxHeight = 84, center = true)
+            val type = if (meta.type == "series") "Series" else if (meta.type == "movie") "Movie" else null
+            val line = listOfNotNull(type?.let { app.harbor.android.i18n.I18n.tr(it) }, meta.genres?.firstOrNull(), meta.year).joinToString("  •  ")
+            if (line.isNotEmpty()) Text(line, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val status = when (meta.status?.lowercase()) {
+                    null, "" -> null
+                    "continuing", "returning series", "in production", "ongoing" -> "ONGOING"
+                    "ended", "canceled", "cancelled" -> "ENDED"
+                    else -> meta.status.uppercase()
+                }
+                var first = true
+                val dot: @Composable () -> Unit = { if (!first) Box(Modifier.size(4.dp).clip(CircleShape).background(Color(0x99FFFFFF))); first = false }
+                status?.let {
+                    dot()
+                    Box(Modifier.border(1.dp, Color(0x99FFFFFF), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 3.dp)) {
+                        Text(it, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
+                    }
+                }
+                val anime = meta.id.substringBefore(':') in AnimeIdPrefixes
+                val harbor by androidx.compose.runtime.produceState<String?>(null, meta.id) {
+                    if (!anime) value = app.harbor.android.data.CardIds.knownImdb(meta)?.let { app.harbor.android.data.HarborImdb.title(it) }
+                }
+                (harbor ?: meta.imdbRating?.takeIf { it.isNotBlank() })?.let { dot(); ImdbBadge(it) }
+                meta.originalLanguage?.takeIf { it.isNotBlank() }?.let { dot(); Text(it.uppercase(), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+            }
+            Box(
+                Modifier.padding(top = 2.dp).height(48.dp).widthIn(min = 180.dp).clip(RoundedCornerShape(50)).background(Color.White)
+                    .clickable { onOpen(meta) }.padding(horizontal = 32.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text("View details", color = Color.Black, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+        }
+    }
+}
+
+private val PosterScrim = Brush.verticalGradient(
+    0f to Color(0x59000000), 0.14f to Color.Transparent, 0.45f to Color.Transparent,
+    0.72f to HarborColors.Canvas.copy(alpha = 0.78f), 1f to HarborColors.Canvas,
+)
+
 // Shapes, brushes and painters shared by every hero/tile instead of allocated per item per composition.
 private val HeroShape = RoundedCornerShape(24.dp)
 
@@ -349,7 +421,7 @@ internal fun rememberContinueWatchingTitle(meta: Meta): String {
 
 /** The title's logo when it has one, else its name in large type. */
 @Composable
-fun TitleArt(meta: Meta, maxHeight: Int) {
+fun TitleArt(meta: Meta, maxHeight: Int, center: Boolean = false) {
     // Anime (Kitsu, MAL, AniList) in another language: TMDB's logo and title through the anime id map.
     val tmdbKey = HarborDisplay.tmdbKey
     val languages = HarborDisplay.textLanguages
@@ -370,14 +442,15 @@ fun TitleArt(meta: Meta, maxHeight: Int) {
             tone.request,
             contentDescription = name,
             contentScale = ContentScale.Fit,
-            alignment = Alignment.CenterStart,
+            alignment = if (center) Alignment.Center else Alignment.CenterStart,
             colorFilter = tone.filter,
             onSuccess = tone.onSuccess,
             onError = { failed = true },
             modifier = Modifier.heightIn(max = maxHeight.dp).fillMaxWidth(0.74f),
         )
     } else {
-        Text(name, color = Color.White, fontSize = 30.sp, lineHeight = 31.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(name, color = Color.White, fontSize = 30.sp, lineHeight = 31.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            textAlign = if (center) androidx.compose.ui.text.style.TextAlign.Center else null)
     }
 }
 

@@ -6,6 +6,10 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -304,8 +308,26 @@ fun DetailScreen(
         (id.substringBefore(':').startsWith("tt") || id.substringBefore(':') in setOf("kitsu", "mal", "anilist"))
 
     // A TV paints the page colour inside its backdrop's layer (TvAmbient); the window's is the same colour.
+    val activeKid = if (app.harbor.android.perf.Perf.isTv) null else app.harbor.android.data.KidsFilter.activeKid
+    var kidRating by remember(id) { mutableStateOf<String?>(null) }
+    var kidRatingLoaded by remember(id, activeKid) { mutableStateOf(false) }
+    LaunchedEffect(meta?.id, activeKid) {
+        val m = meta ?: return@LaunchedEffect
+        if (activeKid != null) {
+            kidRating = runCatching { app.harbor.android.data.ContentAdvisory.find(m.id, m.name, m.releaseInfo, m.type == "movie").rating }.getOrNull()
+            kidRatingLoaded = true
+        }
+    }
     Box(Modifier.fillMaxSize().then(if (app.harbor.android.perf.Perf.isTv) Modifier else Modifier.background(HarborColors.Canvas))) {
         val current = meta
+        if (activeKid != null && current != null && !kidRatingLoaded) {
+            Box(Modifier.fillMaxSize().background(HarborColors.Canvas))
+            return@Box
+        }
+        if (activeKid != null && current != null && !app.harbor.android.data.KidsFilter.isAllowed(current, activeKid, kidRating)) {
+            KidsDetailGate(activeKid.age, onBack)
+            return@Box
+        }
         // Built once per change of what they're made from: new copies on every recomposition of this
         // screen (the bar below appearing as the page scrolls, say) made the whole page recompose.
         val shownMeta = remember(current, details?.title, art, harborImdb, scores, cinemetaImdb) {
@@ -605,6 +627,12 @@ private fun DetailBody(
         val wide = maxWidth >= 720.dp && tabletLayout()
         val side = if (tv) app.harbor.android.ui.tv.TvInsets.Gutter else if (wide) 48.dp else 20.dp
         val heroHeight = if (wide) (maxHeight * 0.78f).coerceAtMost(680.dp) else (maxHeight * 0.68f).coerceIn(420.dp, 620.dp)
+        // A phone held upright: the poster page (the user's pick); the sections below stay one page.
+        val phonePage = !tv && !wide && maxWidth < maxHeight
+        val cast = details?.cast?.takeIf { it.isNotEmpty() } ?: meta.castNames.map { CastMember(it, null, null) }
+        val crew = crewOf(meta, details)
+        val recommendations = details?.recommendations?.filterNot { HarborDisplay.settings.hideWatchedRecommendations && (it.id in HarborDisplay.watchedIds || it.id in hiddenRecommendations) }.orEmpty()
+        val similar = details?.similar?.filterNot { HarborDisplay.settings.hideWatchedRecommendations && (it.id in HarborDisplay.watchedIds || it.id in hiddenRecommendations) }.orEmpty()
         // The screen, not this box: the page can be measured shorter while it settles in.
         val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.toFloat()
         val unit = (screenH / 540f).coerceIn(0.8f, 2.2f)
@@ -662,13 +690,18 @@ private fun DetailBody(
                         )
                     }
                     LaunchedEffect(Unit) { runCatching { tvPlay.requestFocus() } }
-                } else Hero(repository, meta, details, awards, scores, heroHeight, side, wide, isSeries, next, play, holdText, short = wide && maxHeight < 560.dp,
+                } else if (phonePage) PhoneHero(repository, meta, details, awards, scores, (maxWidth * 1.5f).coerceIn(460.dp, maxHeight * 0.84f), side, isSeries, next, play, holdText,
+                    download = { onStreams(meta.id, meta.name) },
+                    reviewTarget = app.harbor.android.data.HarborReviews.target(meta, meta.id.takeIf { it.matches(Regex("tt\\d+")) }, details?.tmdbId),
+                    onOpenProfile = onOpenProfile,
+                ) else Hero(repository, meta, details, awards, scores, heroHeight, side, wide, isSeries, next, play, holdText, short = wide && maxHeight < 560.dp,
                     download = { onStreams(meta.id, meta.name) },
                     // A tablet has room beside the buttons: See reviews and Rate join their line.
                     reviews = { if (wide) socialReviews() },
                 )
             }
-            if (!tv && !wide) item(key = "social-reviews") {
+            // An upright phone has See reviews and Rate behind the star in the buttons' row.
+            if (!tv && !wide && !phonePage) item(key = "social-reviews") {
                 Box(Modifier.padding(horizontal = side)) { socialReviews() }
             }
             // TV: Big Picture's episode strip comes straight after the hero (bp-detail's row order).
@@ -733,7 +766,6 @@ private fun DetailBody(
                     }
                 }
             }
-            val crew = crewOf(meta, details)
             if (crew.isNotEmpty()) item(key = "crew") { if (tv) app.harbor.android.ui.tv.TvCrewRow(crew) else CrewGrid(crew, if (wide) 3 else 2, side) }
             if (showExplorer && !tv) {
                 item(key = "season-explorer") {
@@ -756,11 +788,10 @@ private fun DetailBody(
                     page = episodePage, onPage = selectPage,
                 )
             }
-            val cast = details?.cast?.takeIf { it.isNotEmpty() } ?: meta.castNames.map { CastMember(it, null, null) }
             if (cast.isNotEmpty()) item(key = "cast") { if (tv) app.harbor.android.ui.tv.TvCastRow(cast) else CastRail(cast, details?.castCount?.takeIf { it > 0 } ?: cast.size, side, wide) }
-            anime?.characters?.takeIf { it.isNotEmpty() }?.let { item(key = "characters") { AnimeCharactersRail(it, side, wide) } }
-            details?.recommendations?.filterNot { HarborDisplay.settings.hideWatchedRecommendations && (it.id in HarborDisplay.watchedIds || it.id in hiddenRecommendations) }?.takeIf { it.isNotEmpty() }?.let { item(key = "more") { if (tv) app.harbor.android.ui.tv.TvPosterRow("More Like This", it, onOpen) else Rail("More Like This", it, onOpen) } }
-            details?.similar?.filterNot { HarborDisplay.settings.hideWatchedRecommendations && (it.id in HarborDisplay.watchedIds || it.id in hiddenRecommendations) }?.takeIf { it.isNotEmpty() }?.let { item(key = "also") { if (tv) app.harbor.android.ui.tv.TvPosterRow("You Might Also Like", it, onOpen) else Rail("You Might Also Like", it, onOpen) } }
+            anime?.characters?.takeIf { it.isNotEmpty() }?.let { item(key = "characters") { AnimeCharactersRail(it, side, wide, repository) } }
+            recommendations.takeIf { it.isNotEmpty() }?.let { item(key = "more") { if (tv) app.harbor.android.ui.tv.TvPosterRow("More Like This", it, onOpen) else Rail("More Like This", it, onOpen) } }
+            similar.takeIf { it.isNotEmpty() }?.let { item(key = "also") { if (tv) app.harbor.android.ui.tv.TvPosterRow("You Might Also Like", it, onOpen) else Rail("You Might Also Like", it, onOpen) } }
             anime?.related?.takeIf { it.isNotEmpty() }?.let { nodes ->
                 item(key = "related") {
                     AnimeRelatedRail(nodes, relatedKitsu, side) { node, kitsu ->
@@ -948,6 +979,122 @@ private fun Hero(
             )
         }
     }
+}
+
+/**
+ * A phone's title page header (the user's pick): the poster, tall and edge to edge, fading into the
+ * page; the logo, one line of facts (year · IMDb · scores · runtime), the genres as outlined pills,
+ * and the buttons (Resume with the time left, +, rate, ⋯).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PhoneHero(
+    repository: Repository,
+    meta: Meta,
+    details: TmdbDetails?,
+    awards: List<AwardEntry>,
+    scores: List<Score>,
+    height: Dp,
+    side: Dp,
+    isSeries: Boolean,
+    next: Video?,
+    play: () -> Unit,
+    holdText: Boolean,
+    download: () -> Unit,
+    reviewTarget: app.harbor.android.data.HarborReviews.Target,
+    onOpenProfile: (String) -> Unit,
+) {
+    var trailersOpen by remember(meta.id) { mutableStateOf(false) }
+    if (trailersOpen) TrailersDialog(repository, meta, next?.season) { trailersOpen = false }
+    val key = HarborDisplay.tmdbKey
+    // A poster without text when TMDB has one: the logo sits on it, so a titled poster would show the name twice.
+    val textless by androidx.compose.runtime.produceState(Tmdb.cachedTextlessPoster(meta), meta.id, key) {
+        if (value == null && key != null) value = Tmdb.textlessPoster(key, meta)
+    }
+    Box(Modifier.fillMaxWidth().height(height)) {
+        AsyncImage(
+            model = textless ?: meta.poster ?: details?.backdrop ?: meta.background,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            alignment = Alignment.TopCenter,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+            0f to Color(0x66000000), 0.16f to Color.Transparent, 0.42f to Color.Transparent,
+            0.66f to HarborColors.Canvas.copy(alpha = 0.82f), 1f to HarborColors.Canvas,
+        )))
+        Column(
+            Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = side, end = side, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            val logo = details?.logo ?: meta.logoUrl
+            if (holdText) Box(Modifier.height(84.dp))
+            else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                var failed by remember(logo) { mutableStateOf(false) }
+                if (logo != null && !failed) {
+                    val tone = rememberToneLogo(logo)
+                    AsyncImage(
+                        tone.request, meta.name, contentScale = ContentScale.Fit, alignment = Alignment.CenterStart,
+                        colorFilter = tone.filter, onSuccess = tone.onSuccess, onError = { failed = true },
+                        modifier = Modifier.heightIn(max = 96.dp).widthIn(max = 290.dp),
+                    )
+                } else HeroTitle(details?.title?.takeIf { it.isNotBlank() } ?: meta.name, false)
+                // The original title under a translated one ("THE ODYSSEY" under its Arabic logo).
+                details?.originalTitle?.takeIf { o -> o.isNotBlank() && !o.equals(details.title ?: meta.name, ignoreCase = true) && o.any { it.isLetter() && it.code < 0x250 } }
+                    ?.let { Text(it.uppercase(), color = HarborColors.InkMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp, maxLines = 1) }
+            }
+            // One line of facts, wrapping on a narrow phone.
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                var first = true
+                // Each in a box of one height, so the dots, the IMDb badge and the words line up.
+                @Composable fun dot() { if (!first) Box(Modifier.height(24.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(3.5.dp).clip(CircleShape).background(HarborColors.InkSubtle)) }; first = false }
+                @Composable fun fact(text: String) { dot(); Box(Modifier.height(24.dp), contentAlignment = Alignment.Center) { Text(text, color = HarborColors.Ink, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, maxLines = 1) } }
+                meta.year?.let { fact(it) }
+                meta.imdbRating?.takeIf { it.isNotBlank() }?.let { dot(); Box(Modifier.height(24.dp), contentAlignment = Alignment.Center) { ImdbBadge(it) } }
+                scores.filter { it.source != "IMDb" }.take(2).forEach { score ->
+                    fact(when (score.source) { "Rotten Tomatoes" -> "🍅 ${score.value}"; "Audience" -> "🍿 ${score.value}"; else -> "${score.source} ${score.value}" })
+                }
+                if (isSeries) meta.videos.orEmpty().mapNotNull { it.season }.filter { it > 0 }.distinct().size.takeIf { it > 0 }?.let { fact(if (it == 1) "1 season" else "$it seasons") }
+                else (details?.runtimeMinutes?.let { "$it min" } ?: meta.runtime)?.let { fact(it) }
+            }
+            if (!holdText) (details?.genres?.takeIf { it.isNotEmpty() } ?: meta.genres.orEmpty()).take(3).takeIf { it.isNotEmpty() }?.let { genres ->
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    genres.forEach { g ->
+                        Text(g, color = HarborColors.Ink, fontSize = 13.sp, maxLines = 1,
+                            modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 6.dp))
+                    }
+                }
+            }
+            AccoladePills(meta.id.substringBefore(':').takeIf { it.startsWith("tt") })
+            if (!isSeries) details?.movieReleases?.let { MovieReleaseCountdowns(it) }
+            HeroAwards(awards, Modifier)
+            val target = if (isSeries) next?.id else meta.id
+            val resuming = target != null && repository.resumeFor(target, meta.id) > 0
+            HeroActions(
+                repository, meta, details, isSeries, false,
+                playLabel = when {
+                    isSeries && next != null && resuming -> "Resume S${next.season}:E${next.episode}"
+                    isSeries && next != null -> "Play S${next.season}:E${next.episode}"
+                    resuming -> "Resume"
+                    else -> "Play"
+                },
+                play = play,
+                trailer = { trailersOpen = true },
+                download = download,
+                reviews = reviewTarget,
+                onOpenProfile = onOpenProfile,
+                playDetail = target?.takeIf { resuming }?.let { repository.remainingFor(it, meta.id) }?.let { remainingText(it) },
+            )
+        }
+    }
+}
+
+private fun remainingText(ms: Long): String {
+    val minutes = ((ms + 59_999) / 60_000).coerceAtLeast(1)
+    val hours = minutes / 60
+    val rest = minutes % 60
+    val time = if (hours == 0L) "${minutes}m" else if (rest == 0L) "${hours}h" else "${hours}h ${rest}m"
+    return app.harbor.android.i18n.I18n.tr("{time} remaining").replace("{time}", time)
 }
 
 @Composable

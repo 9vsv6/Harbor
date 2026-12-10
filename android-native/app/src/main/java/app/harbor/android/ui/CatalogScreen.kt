@@ -64,24 +64,28 @@ fun CatalogScreen(
     val grid = rememberLazyGridState()
     val nearEnd by remember { derivedStateOf { (grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= metas.size - 12 } }
     val canPage = catalog?.let { c -> c.extra.any { it.name == "skip" } || "skip" in c.extraSupported } == true
+    var fetchedCount by remember(addon, catalog) { mutableStateOf(0) }
+    var fetchedIds by remember(addon, catalog) { mutableStateOf(emptySet<String>()) }
 
     // metas.size too: a first page that fits on a wide screen leaves nearEnd true, and the next page must still load.
-    LaunchedEffect(addon, catalog, nearEnd, metas.size) {
+    LaunchedEffect(addon, catalog, nearEnd, metas.size, fetchedCount) {
         if (addon == null || catalog == null || loading || done) return@LaunchedEffect
         if (metas.isNotEmpty() && (!nearEnd || !canPage)) return@LaunchedEffect
         loading = true
         val extra = buildMap {
             genre?.let { put("genre", it) }
-            if (metas.isNotEmpty()) put("skip", metas.size.toString())
+            if (fetchedCount > 0) put("skip", fetchedCount.toString())
         }
         // Scrolled back up mid-load: that cancels this; it mustn't count as "no more pages".
-        val page = try { AddonClient.catalog(addon, catalog, extra) }
+        val page = try { AddonClient.catalog(addon, catalog, extra, filterKids = false) }
             catch (e: kotlinx.coroutines.CancellationException) { loading = false; throw e }
             catch (_: Exception) { emptyList() }
         val known = metas.map { it.id }.toSet()
         // distinctBy: a title repeated within one page would crash the grid (each cell's key must be unique).
-        val fresh = page.filter { it.id !in known }.distinctBy { it.id }
-        if (fresh.isEmpty()) done = true
+        val fresh = app.harbor.android.data.KidsFilter.filterMetas(page).filter { it.id !in known }.distinctBy { it.id }
+        if (page.isEmpty() || !canPage || page.all { it.id in fetchedIds }) done = true
+        fetchedIds = fetchedIds + page.map { it.id }
+        fetchedCount += page.size
         metas = metas + fresh
         loading = false
     }
@@ -120,7 +124,7 @@ private fun TmdbCatalog(repository: Repository, spec: Tmdb.RowSpec, title: Strin
     val grid = rememberLazyGridState()
     val nearEnd by remember { derivedStateOf { (grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= metas.size - 12 } }
 
-    LaunchedEffect(key, nearEnd, metas.size) {
+    LaunchedEffect(key, nearEnd, metas.size, page) {
         val k = key ?: return@LaunchedEffect
         if (loading || done || (metas.isNotEmpty() && !nearEnd) || page >= 20) return@LaunchedEffect
         loading = true
@@ -128,8 +132,8 @@ private fun TmdbCatalog(repository: Repository, spec: Tmdb.RowSpec, title: Strin
             catch (e: kotlinx.coroutines.CancellationException) { loading = false; throw e }
             catch (_: Exception) { emptyList() }
         val known = metas.map { it.id }.toSet()
-        val fresh = next.filter { it.id !in known }.distinctBy { it.id }
-        if (fresh.isEmpty()) done = true
+        val fresh = app.harbor.android.data.KidsFilter.filterMetas(next).filter { it.id !in known }.distinctBy { it.id }
+        if (next.isEmpty()) done = true
         metas = metas + fresh
         page++
         loading = false

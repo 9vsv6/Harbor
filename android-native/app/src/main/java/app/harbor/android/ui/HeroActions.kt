@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAddCheck
 import androidx.compose.material.icons.outlined.Movie
@@ -101,6 +102,11 @@ fun HeroActions(
     trailer: (() -> Unit)?,
     download: () -> Unit,
     extra: @Composable () -> Unit = {},
+    /** A line under Play on a phone: how long is left ("1h 12m remaining"). */
+    playDetail: String? = null,
+    /** An upright phone: the star opens your rating, Harbor's rating and review, and everyone's reviews. */
+    reviews: app.harbor.android.data.HarborReviews.Target? = null,
+    onOpenProfile: (String) -> Unit = {},
 ) {
     val myList by repository.myList.collectAsState()
     val nuvioLibrary by repository.accounts.nuvioLibrary.collectAsState()
@@ -119,6 +125,12 @@ fun HeroActions(
     var shareInMenu by remember(meta.id) { mutableStateOf(false) }
     val poster = meta.poster ?: details?.posters?.firstOrNull()
     val queued = queue.any { it.meta.id == meta.id && it.season == null }
+    var reviewsOpen by remember(meta.id) { mutableStateOf(false) }
+    var harborRateOpen by remember(meta.id) { mutableStateOf(false) }
+    var socialOpen by remember(meta.id) { mutableStateOf(false) }
+    val reviewTarget = reviews?.let { t ->
+        androidx.compose.runtime.produceState(t, t) { value = app.harbor.android.data.HarborReviews.resolveTarget(repository, t) }.value
+    }
     if (!wide) {
         // PC's phone title page (mobile-detail/actions.tsx): Play across the row and ⋯ beside it, on one
         // level; everything else is in the ⋯ sheet.
@@ -127,17 +139,22 @@ fun HeroActions(
         val narrow = maxWidth < 520.dp
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(
-                Modifier.weight(1f).height(48.dp).clip(CircleShape).background(HarborColors.Ink).clickable(onClick = play),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                Modifier.weight(1f).height(if (playDetail != null) 56.dp else 48.dp).clip(CircleShape).background(HarborColors.Ink).clickable(onClick = play),
+                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(painterResource(R.drawable.ui_play_filled), null, tint = HarborColors.Canvas, modifier = Modifier.size(18.dp))
-                Text(playLabel, color = HarborColors.Canvas, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Icon(painterResource(R.drawable.ui_play_filled), null, tint = HarborColors.Canvas, modifier = Modifier.size(if (playDetail != null) 20.dp else 18.dp))
+                Column {
+                    Text(playLabel, color = HarborColors.Canvas, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    // Resuming: how long is left, under the label (the user's pick).
+                    playDetail?.let { Text(it, color = HarborColors.Canvas.copy(alpha = 0.62f), fontSize = 12.sp, maxLines = 1) }
+                }
             }
             LibrarySplitButton(repository, meta, listed, compact = narrow) { trackerVersion++ }
             Box(
                 Modifier.size(48.dp).clip(CircleShape).background(if (rating != null) InkOn else Scrim)
-                    .semantics { contentDescription = I18n.tr("Rate this") }.clickable { rateOpen = true },
+                    .semantics { contentDescription = I18n.tr(if (reviews != null) "Rate and reviews" else "Rate this") }
+                    .clickable { if (reviews != null) reviewsOpen = true else rateOpen = true },
                 contentAlignment = Alignment.Center,
             ) {
                 if (rating != null) Text("$rating", color = HarborColors.Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
@@ -154,6 +171,16 @@ fun HeroActions(
             }
         }
         }
+        // Rating and reviews together (the user's pick): your own score, Harbor's rating and review, then everyone's.
+        if (reviewsOpen) PhoneActionSheet(meta.name, onDismiss = { reviewsOpen = false }) {
+            HeroMenuItem(rating?.let { I18n.tr("Your rating · {n}/10").replace("{n}", "$it") } ?: "Rate it", rating != null, icon = painterResource(R.drawable.ui_rate), height = 48.dp) {
+                reviewsOpen = false; rateOpen = true
+            }
+            HeroMenuItem("Rate and review on Harbor", icon = painterResource(R.drawable.harbor_mark), height = 48.dp) { reviewsOpen = false; harborRateOpen = true }
+            HeroMenuItem("See reviews", icon = rememberVectorPainter(Icons.Outlined.ChatBubbleOutline), height = 48.dp) { reviewsOpen = false; socialOpen = true }
+        }
+        if (harborRateOpen && reviewTarget != null) app.harbor.android.ui.reviews.HarborRatingDialog(repository, reviewTarget, onClose = { harborRateOpen = false }, onSaved = {})
+        if (socialOpen && reviewTarget != null) app.harbor.android.ui.reviews.SocialReviewsDialog(repository, reviewTarget, onOpenProfile, onClose = { socialOpen = false })
         if (moreOpen) PhoneActionSheet(meta.name, onDismiss = { moreOpen = false }) {
             var trackerRows by remember { mutableStateOf(false) }
             Column(Modifier.onSizeChanged { trackerRows = it.height > 0 }) {
@@ -276,7 +303,7 @@ private fun RoundButton(icon: Painter, description: String, active: Boolean, onC
 
 /** components/ratings/rating-modal.tsx: the poster and title, a big n/10, ten stars, Save. */
 @Composable
-private fun RatingDialog(title: String, poster: String?, current: Int?, onClose: () -> Unit, onSave: (Int?) -> Unit) {
+internal fun RatingDialog(title: String, poster: String?, current: Int?, onClose: () -> Unit, onSave: (Int?) -> Unit) {
     var selected by remember { mutableIntStateOf(current ?: 0) }
     Dialog(onDismissRequest = onClose) {
         Column(
