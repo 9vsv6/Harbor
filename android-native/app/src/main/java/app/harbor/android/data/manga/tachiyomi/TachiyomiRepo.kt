@@ -1,4 +1,5 @@
-// Native Tachiyomi / Mihon extension repository manager (index.min.json).
+// Native Tachiyomi / Mihon extension repository manager: Mihon 0.20's repo format (repo.json and
+// index.json, APKs on any host) and the older index.min.json lists.
 // Replaces PC src/views/manga/manga-sources-panel/suwayomi/extension-repos.tsx + extensions-manager.tsx.
 package app.harbor.android.data.manga.tachiyomi
 
@@ -37,7 +38,13 @@ data class TachiyomiRepoExtension(
     val version: String = "1.0",
     val nsfw: Int = 0,
     val sources: List<TachiyomiRepoSourceEntry> = emptyList(),
+    /** Mihon 0.20's format: the APK's and icon's full addresses (the old one builds them from [apk]). */
+    val apkUrl: String? = null,
+    val iconUrl: String? = null,
 )
+
+/** One repository's extensions, and its own name when it gives one. */
+private class RepoIndex(val name: String?, val extensions: List<TachiyomiRepoExtension>)
 
 data class AvailableTachiyomiExtension(
     val ext: TachiyomiRepoExtension,
@@ -81,6 +88,8 @@ object TachiyomiRepoManager {
     fun normalizeIndexUrl(raw: String): String {
         val trimmed = raw.trim()
         return when {
+            // Mihon 0.20's links name repo.json or index.json; the folder is what's kept.
+            trimmed.endsWith("/repo.json", ignoreCase = true) -> trimmed.dropLast("repo.json".length) + "index.min.json"
             trimmed.endsWith("/index.min.json", ignoreCase = true) -> trimmed
             trimmed.endsWith("/index.json", ignoreCase = true) -> trimmed
             trimmed.endsWith("/") -> "${trimmed}index.min.json"
@@ -98,10 +107,10 @@ object TachiyomiRepoManager {
                 "Repository URL must start with http:// or https://"
             }
             // Validate by fetching the index.
-            val entries = fetchIndex(url)
-            require(entries.isNotEmpty()) { "Repository index has no extensions." }
+            val index = fetchIndex(url)
+            require(index.extensions.isNotEmpty()) { "Repository index has no extensions." }
             val host = runCatching { java.net.URI(url).host }.getOrNull().orEmpty().removePrefix("www.")
-            val repo = TachiyomiRepoConfig(url = url, name = host.ifBlank { url })
+            val repo = TachiyomiRepoConfig(url = url, name = index.name?.takeIf { it.isNotBlank() } ?: host.ifBlank { url })
             val updated = (_repos.value.filterNot { it.url == url } + repo)
             _repos.value = updated
             save(updated)
@@ -117,9 +126,58 @@ object TachiyomiRepoManager {
         refreshAvailable()
     }
 
-    private suspend fun fetchIndex(indexUrl: String): List<TachiyomiRepoExtension> {
+    /**
+     * A repository's extensions. Mihon 0.20 repos (keiyoushi and others) list only two "update your
+     * app" placeholders in index.min.json; their real list is index.json (the JSON twin of repo.json's
+     * index_v2), with each APK's own address. Older repos keep the plain list.
+     */
+    private suspend fun fetchIndex(indexUrl: String): RepoIndex {
+        val base = repoBaseUrl(indexUrl)
+        runCatching { parseV2(Net.get("$base/index.json", maxBytes = 32L * 1024 * 1024)) }.getOrNull()
+            ?.takeIf { it.extensions.isNotEmpty() }?.let { return it }
         val body = Net.get(indexUrl, maxBytes = 16L * 1024 * 1024)
-        return Net.json.decodeFromString(ListSerializer(TachiyomiRepoExtension.serializer()), body)
+        val list = Net.json.decodeFromString(ListSerializer(TachiyomiRepoExtension.serializer()), body)
+            .filterNot { it.pkg in PLACEHOLDERS }
+        val name = runCatching {
+            val meta = Net.json.parseToJsonElement(Net.get("$base/repo.json", maxBytes = 1024 * 1024)) as? kotlinx.serialization.json.JsonObject
+            ((meta?.get("meta") as? kotlinx.serialization.json.JsonObject)?.get("name") as? kotlinx.serialization.json.JsonPrimitive)?.content
+        }.getOrNull()
+        return RepoIndex(name, list)
+    }
+
+    /** The "update your app" entries a Mihon 0.20 repo shows older apps; never real extensions. */
+    private val PLACEHOLDERS = setOf("eu.kanade.tachiyomi.extension.all.keiyoushi", "eu.kanade.tachiyomi.extension.all.mihon")
+
+    private fun parseV2(body: String): RepoIndex? {
+        val root = Net.json.parseToJsonElement(body) as? kotlinx.serialization.json.JsonObject ?: return null
+        fun kotlinx.serialization.json.JsonElement?.obj() = this as? kotlinx.serialization.json.JsonObject
+        fun kotlinx.serialization.json.JsonObject.str(key: String) = (this[key] as? kotlinx.serialization.json.JsonPrimitive)?.content
+        val list = (root["extensionList"].obj()?.get("extensions") as? kotlinx.serialization.json.JsonArray) ?: return null
+        val extensions = list.mapNotNull { el ->
+            val e = el.obj() ?: return@mapNotNull null
+            val pkg = e.str("packageName") ?: return@mapNotNull null
+            val res = e["resources"].obj()
+            val apkUrl = res?.str("apkUrl") ?: return@mapNotNull null
+            val sources = (e["sources"] as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { s ->
+                s.obj()?.let { TachiyomiRepoSourceEntry(it.str("name").orEmpty(), it.str("language").orEmpty(), it.str("id").orEmpty(), it.str("homeUrl").orEmpty()) }
+            }
+            // The language is in the package name (eu.kanade.tachiyomi.extension.<lang>.<name>), as Mihon shows it.
+            val lang = pkg.removePrefix("eu.kanade.tachiyomi.extension.").substringBefore('.').takeIf { it.isNotBlank() && it != pkg }
+                ?: sources.map { it.lang }.distinct().singleOrNull() ?: "all"
+            TachiyomiRepoExtension(
+                name = e.str("name") ?: pkg,
+                pkg = pkg,
+                apk = apkUrl.substringAfterLast('/'),
+                lang = lang,
+                code = e.str("versionCode")?.toLongOrNull() ?: 0,
+                version = e.str("versionName") ?: "1.0",
+                nsfw = if (e.str("contentWarning") == "CONTENT_WARNING_NSFW" || e.str("contentWarning") == "CONTENT_WARNING_ADULT") 1 else 0,
+                sources = sources,
+                apkUrl = apkUrl,
+                iconUrl = res.str("iconUrl"),
+            )
+        }.filterNot { it.pkg in PLACEHOLDERS }
+        return RepoIndex(root.str("name"), extensions)
     }
 
     suspend fun refreshAvailable() = withContext(Dispatchers.IO) {
@@ -136,10 +194,10 @@ object TachiyomiRepoManager {
         for (repo in list) {
             runCatching {
                 val base = repoBaseUrl(repo.url)
-                val entries = fetchIndex(repo.url)
+                val entries = fetchIndex(repo.url).extensions
                 for (ext in entries) {
-                    val apkUrl = if (ext.apk.startsWith("http")) ext.apk else "$base/apk/${ext.apk}"
-                    val iconUrl = "$base/icon/${ext.pkg}.png"
+                    val apkUrl = ext.apkUrl ?: if (ext.apk.startsWith("http")) ext.apk else "$base/apk/${ext.apk}"
+                    val iconUrl = ext.iconUrl ?: "$base/icon/${ext.pkg}.png"
                     val existing = out[ext.pkg]
                     if (existing == null || ext.code > existing.ext.code) {
                         out[ext.pkg] = AvailableTachiyomiExtension(ext, base, apkUrl, iconUrl)

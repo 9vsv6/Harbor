@@ -16,7 +16,8 @@ class CloudflareInterceptor : Interceptor {
         val url = originalRequest.url.toString()
 
         // Reuse an already-solved WebView session for this host so subsequent requests don't re-challenge.
-        val outgoingRequest = if (MangaCloudflare.hasValidClearance(host)) {
+        // A pass kept in the WebView's cookies counts too: after a restart the source asked again every time.
+        val outgoingRequest = if (MangaCloudflare.hasValidClearance(host) || MangaCloudflare.hasStoredClearance(url)) {
             applyWebViewSession(originalRequest)
         } else {
             originalRequest
@@ -34,7 +35,7 @@ class CloudflareInterceptor : Interceptor {
             return chain.proceed(applyWebViewSession(originalRequest))
         }
 
-        return chain.proceed(originalRequest)
+        throw java.io.IOException("$host needs a Cloudflare check: open it from the banner or the source's WebView")
     }
 
     private fun applyWebViewSession(request: Request): Request {

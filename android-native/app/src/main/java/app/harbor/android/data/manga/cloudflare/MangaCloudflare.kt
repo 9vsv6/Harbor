@@ -51,6 +51,9 @@ object MangaCloudflare {
     private val activeSolvesLock = Any()
     private val activeSolves = ConcurrentHashMap<String, CompletableDeferred<Boolean>>()
     private val clearances = ConcurrentHashMap<String, Clearance>()
+    /** Sites you've told to stop asking, until when: each page they load would otherwise ask again. */
+    private val ignoredUntil = ConcurrentHashMap<String, Long>()
+    private const val IGNORE_MS = 10L * 60L * 1000L
 
     private val _pending = MutableStateFlow<Request?>(null)
     val pending: StateFlow<Request?> = _pending.asStateFlow()
@@ -58,7 +61,26 @@ object MangaCloudflare {
     @Volatile
     private var webViewUserAgent: String? = null
 
-    fun userAgent(): String? = webViewUserAgent
+    @Volatile
+    var appContext: android.content.Context? = null
+
+    /**
+     * The agent the solving WebView uses. After a restart no WebView has run yet, but a pass from before
+     * is still in the cookies, and it only counts with the same agent: the WebView's default, made to
+     * look like Chrome as the solver does.
+     */
+    fun userAgent(): String? = webViewUserAgent ?: appContext?.let { ctx ->
+        runCatching { browserUserAgent(android.webkit.WebSettings.getDefaultUserAgent(ctx)) }.getOrNull()
+    }?.also { webViewUserAgent = it }
+
+    /** Chrome's own agent string from a WebView's: without "; wv" and the "Version/4.0" WebViews add. */
+    fun browserUserAgent(ua: String): String =
+        ua.replace("; wv)", ")").replace(Regex("""Version/\d+(\.\d+)* """), "")
+
+    /** A Cloudflare pass for [url] in the WebView's cookies, kept from an earlier visit (even before a restart). */
+    fun hasStoredClearance(url: String): Boolean = runCatching {
+        android.webkit.CookieManager.getInstance().getCookie(url)?.split(';')?.any { it.trim().startsWith("cf_clearance=") } == true
+    }.getOrDefault(false)
 
     fun setWebViewUserAgent(userAgent: String?) {
         if (!userAgent.isNullOrBlank()) {
@@ -104,6 +126,7 @@ object MangaCloudflare {
     fun requestSolveBlocking(url: String, failedAfterMs: Long = 0L): Boolean {
         if (Looper.myLooper() == Looper.getMainLooper()) return false
         val host = hostOf(url) ?: return false
+        if ((ignoredUntil[host] ?: 0L) > System.currentTimeMillis()) return false
 
         // If another request for this host already solved the challenge after ours started, reuse it.
         if (failedAfterMs > 0L) {
@@ -133,7 +156,7 @@ object MangaCloudflare {
             }
 
             try {
-                uiMutex.withLock {
+                withTimeoutOrNull(SOLVE_TIMEOUT_MS) { uiMutex.withLock {
                     // Re-check clearance in case it became valid while waiting for another host's dialog.
                     if (failedAfterMs > 0L) {
                         val refreshed = clearances[host]
@@ -158,6 +181,10 @@ object MangaCloudflare {
                         }
                     }
 
+                    // A check the user opened by hand stays up: this one waits its turn.
+                    _pending.value?.takeIf { it.manual && !it.deferred.isCompleted }?.let { open ->
+                        withTimeoutOrNull(SOLVE_TIMEOUT_MS) { open.deferred.await() }
+                    }
                     clearances.remove(host)
                     val request = Request(url = url, host = host, deferred = deferred, manual = false)
                     _pending.value = request
@@ -168,7 +195,7 @@ object MangaCloudflare {
                     } finally {
                         if (_pending.value == request) _pending.value = null
                     }
-                }
+                } } ?: false
             } finally {
                 if (!deferred.isCompleted) deferred.complete(false)
                 activeSolves.remove(host, deferred)
@@ -191,6 +218,12 @@ object MangaCloudflare {
         if (_pending.value == request) _pending.value = null
     }
 
+    /** "Ignore" on the banner: this check fails, and the site doesn't ask again for a while. */
+    fun ignore(request: Request) {
+        ignoredUntil[request.host] = System.currentTimeMillis() + IGNORE_MS
+        cancel(request)
+    }
+
     fun cancel(request: Request) {
         request.deferred.complete(false)
         if (_pending.value == request) _pending.value = null
@@ -199,6 +232,7 @@ object MangaCloudflare {
     /** Opens [url] in the Cloudflare WebView dialog so the user can solve a challenge manually. */
     fun openInWebView(url: String) {
         val host = hostOf(url) ?: return
+        ignoredUntil.remove(host)
         val current = _pending.value
         if (current != null && !current.deferred.isCompleted) return
         _pending.value = Request(

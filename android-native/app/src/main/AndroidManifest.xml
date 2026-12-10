@@ -84,6 +84,14 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="harbor" android:host="send-to-tv" />
             </intent-filter>
+            <!-- A manga repository's "Add to Mihon" button (tachiyomi://add-repo?url=…), as Mihon takes it. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="tachiyomi" android:host="add-repo" />
+                <data android:scheme="mihon" android:host="add-repo" />
+            </intent-filter>
             <!-- Shared Harbor lists (PC lib/deep-link.ts parseHarborList + web share URLs). -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

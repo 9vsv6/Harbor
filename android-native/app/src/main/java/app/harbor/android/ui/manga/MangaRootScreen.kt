@@ -10,6 +10,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -78,6 +80,11 @@ fun MangaRootScreen(
 ) {
     // Hard guard: Manga is strictly phones & tablets only.
     if (app.harbor.android.perf.Perf.isTv) return
+    // Cloudflare's banner only shows while you're in Manga (the user's pick).
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        app.harbor.android.ui.manga.cloudflare.CloudflareBannerGate.open++
+        onDispose { app.harbor.android.ui.manga.cloudflare.CloudflareBannerGate.open-- }
+    }
 
     val scope = rememberCoroutineScope()
     val trackers by repository.trackers.collectAsState()
@@ -249,11 +256,11 @@ fun MangaRootScreen(
                 val screenWidthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
                 val barInset = LocalBarInset.current
                 val hPad = if (wide) 32.dp else 16.dp
-                Column(Modifier.fillMaxSize()) {
-                    if (!wide) PhoneTopBar(solid = true)
+                Box(Modifier.fillMaxSize()) {
+                    val topRoom = if (wide) 0.dp else androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + app.harbor.android.ui.PhoneSectionBarHeight
                     LazyColumn(
-                        Modifier.weight(1f),
-                        contentPadding = PaddingValues(bottom = barInset + 32.dp),
+                        Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(top = topRoom, bottom = barInset + 32.dp),
                         verticalArrangement = Arrangement.spacedBy(22.dp),
                     ) {
                         item(key = "banner") {
@@ -431,6 +438,8 @@ fun MangaRootScreen(
                             }
                         }
                     }
+                    // Search and your picture float over the page, as on Home: no bar behind them (the user's pick).
+                    if (!wide) PhoneTopBar(solid = false)
                 }
             }
         }

@@ -7,6 +7,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -1273,7 +1274,8 @@ private fun MediaGallery(details: TmdbDetails, side: Dp, wide: Boolean) {
         MediaTab.Logos -> details.logos
     }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Row(Modifier.padding(horizontal = side), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        // Scrolls sideways when the tabs don't fit a phone (the last count broke onto two lines).
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = side), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Media", color = HarborColors.Ink, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(end = 8.dp))
             MediaTab.entries.forEach { entry ->
                 val count = when (entry) {
@@ -1288,8 +1290,8 @@ private fun MediaGallery(details: TmdbDetails, side: Dp, wide: Boolean) {
                         .padding(horizontal = 12.dp, vertical = 7.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Text(entry.label, color = if (on) HarborColors.Ink else HarborColors.InkMuted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text("$count", color = HarborColors.InkSubtle, fontSize = 12.sp)
+                    Text(entry.label, color = if (on) HarborColors.Ink else HarborColors.InkMuted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+                    Text("$count", color = HarborColors.InkSubtle, fontSize = 12.sp, maxLines = 1, softWrap = false)
                 }
             }
         }

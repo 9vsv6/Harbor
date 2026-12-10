@@ -1,5 +1,6 @@
 package app.harbor.android.player
 
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -163,7 +164,8 @@ internal fun HarborControls(
     castButton: (@Composable () -> Unit)?,
     onTouch: () -> Unit,
 ) {
-    Box(Modifier.fillMaxSize()) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    Box(Modifier.fillMaxSize().onSizeChanged { state.playerHeightDp = it.height / density.density }) {
         // Harbor's scrims: from-black/55 at the top, from-black/70 at the bottom.
         Box(
             Modifier.fillMaxWidth().height(130.dp).align(Alignment.TopCenter)
@@ -237,7 +239,9 @@ internal fun HarborControls(
 
         // Bottom: time, seek bar, length; then the tools.
         Column(
-            Modifier.fillMaxWidth().align(Alignment.BottomCenter).padding(start = 22.dp, end = 22.dp, bottom = 8.dp),
+            // Measured with its padding: subtitles and the Skip pill sit just above it.
+            Modifier.fillMaxWidth().align(Alignment.BottomCenter).onSizeChanged { state.controlsHeightDp = it.height / density.density }
+                .padding(start = 22.dp, end = 22.dp, bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {

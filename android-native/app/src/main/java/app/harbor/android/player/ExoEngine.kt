@@ -360,7 +360,7 @@ class ExoEngine internal constructor(
     override val drawsSubtitles = false
     override fun addExternalSubtitle(url: String, language: String, title: String, done: (Boolean) -> Unit) = false
     override fun removeExternalSubtitles() {}
-    override fun applySubtitleStyle(prefs: PlayerPrefs, style: AppSettings, lifted: Boolean) {}
+    override fun applySubtitleStyle(prefs: PlayerPrefs, style: AppSettings, lift: Float) {}
 
     override fun cuesAt(positionMs: Long): List<UiCue> = cueStore.at(positionMs).mapNotNull { it.toUi() }
 

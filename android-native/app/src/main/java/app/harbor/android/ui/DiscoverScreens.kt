@@ -141,6 +141,8 @@ fun DiscoverScreen(
     onOpen: (Meta) -> Unit,
     onTmdbRow: (Tmdb.RowSpec, String) -> Unit,
     onGenre: (type: String, genre: String) -> Unit,
+    /** A phone: the page runs under the floating Search and picture, starting this far down. */
+    topInset: androidx.compose.ui.unit.Dp? = null,
 ) {
     val tmdbKey by repository.tmdbKey.collectAsState()
     val addons by repository.addons.collectAsState()
@@ -176,8 +178,8 @@ fun DiscoverScreen(
     val registry = remember { Curated.list("national-film-registry-latest") }
 
     LazyColumn(
-        Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding(),
-        contentPadding = PaddingValues(bottom = 110.dp),
+        Modifier.fillMaxSize().background(HarborColors.Canvas).let { if (topInset == null) it.statusBarsPadding() else it },
+        contentPadding = PaddingValues(top = topInset ?: 0.dp, bottom = 110.dp),
         verticalArrangement = Arrangement.spacedBy(28.dp),
     ) {
         item(key = "header") {

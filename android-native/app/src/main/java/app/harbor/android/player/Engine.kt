@@ -101,7 +101,8 @@ interface Engine {
      */
     fun addExternalSubtitle(url: String, language: String, title: String, done: (Boolean) -> Unit = {}): Boolean
     fun removeExternalSubtitles()
-    fun applySubtitleStyle(prefs: PlayerPrefs, style: AppSettings, lifted: Boolean)
+    /** [lift]: how far (a fraction of the height) bottom subtitles rise to clear the controls. */
+    fun applySubtitleStyle(prefs: PlayerPrefs, style: AppSettings, lift: Float)
     /** Subtitle events for Harbor to draw at `positionMs` (engines that don't draw them). */
     fun cuesAt(positionMs: Long): List<UiCue>
 

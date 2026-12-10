@@ -358,8 +358,8 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         engine.setFit(state.fit)
         // mpv draws subtitles itself: keep its style in step with the settings and the controls.
         lifecycleScope.launch {
-            combine(repository.playerPrefs, repository.settings, snapshotFlow { state.controlsVisible && !state.inPip }) { p, s, lifted -> Triple(p, s, lifted) }
-                .collect { (p, s, lifted) -> engine.applySubtitleStyle(p, s, lifted) }
+            combine(repository.playerPrefs, repository.settings, snapshotFlow { Triple(state.controlsVisible && !state.inPip, state.controlsHeightDp, state.playerHeightDp) }) { p, s, _ -> p to s }
+                .collect { (p, s) -> engine.applySubtitleStyle(p, s, state.subLift(p.subBottom)) }
         }
         mediaSession = PlaybackMediaSession(this, lifecycleScope, isTv = state.tv, callbacks = mediaSessionCallbacks)
         start(intent)
@@ -1240,7 +1240,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         next.setSpeed(state.speed)
         next.setFit(state.fit)
         next.setVolume(if (state.muted) 0f else volumeLevel.coerceAtLeast(1f))
-        next.applySubtitleStyle(prefs, state.settings, state.controlsVisible && !state.inPip)
+        next.applySubtitleStyle(prefs, state.settings, state.subLift(prefs.subBottom))
     }
 
     override fun onVideoSizeChanged() = updatePipParams()

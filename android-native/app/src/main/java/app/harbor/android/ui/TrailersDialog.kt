@@ -6,6 +6,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.sp
@@ -99,40 +101,98 @@ fun TrailersDialog(repository: Repository, meta: Meta, season: Int?, onClose: ()
 }
 
 /**
- * Big Picture's trailer (views/big-picture/bp-trailer.tsx): the video full screen on black. OK plays
- * or pauses, left and right skip 10 seconds, Back closes, and it closes itself at the end.
+ * Big Picture's trailer (views/big-picture/bp-trailer.tsx): the video full screen on black, with the
+ * video's own controls as on PC. OK plays or pauses, left and right skip 10 seconds, Back closes,
+ * and it closes itself at the end. The controls show on any key and fade after a few seconds of play.
  */
 @Composable
 private fun TvTrailer(meta: Meta, youtubeId: String?, loading: Boolean, onClose: () -> Unit) {
     var player by remember { mutableStateOf<androidx.media3.common.Player?>(null) }
-    var playing by remember { mutableStateOf(false) }
+    // Paused or playing, from the player (the trailer view's own flag means "frames are showing").
+    var playing by remember { mutableStateOf(true) }
+    var started by remember(youtubeId) { mutableStateOf(false) }
     var failed by remember(youtubeId) { mutableStateOf(false) }
+    var position by remember { mutableLongStateOf(0L) }
+    var duration by remember { mutableLongStateOf(0L) }
+    var keyAt by remember { mutableLongStateOf(0L) }
+    var uiShown by remember { mutableStateOf(true) }
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    fun poke() { keyAt = android.os.SystemClock.elapsedRealtime(); uiShown = true }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         app.harbor.android.ui.FillDialogWindow()
         Box(
             Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black).focusRequester(focus).focusable()
                 .onKeyEvent { e ->
                     if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onKeyEvent false
-                    val p = player ?: return@onKeyEvent false
-                    when (e.key) {
-                        androidx.compose.ui.input.key.Key.DirectionCenter, androidx.compose.ui.input.key.Key.Enter, androidx.compose.ui.input.key.Key.MediaPlayPause, androidx.compose.ui.input.key.Key.Spacebar -> { p.playWhenReady = !p.playWhenReady; true }
-                        androidx.compose.ui.input.key.Key.DirectionLeft, androidx.compose.ui.input.key.Key.MediaRewind -> { p.seekTo((p.currentPosition - 10_000).coerceAtLeast(0)); true }
-                        androidx.compose.ui.input.key.Key.DirectionRight, androidx.compose.ui.input.key.Key.MediaFastForward -> { p.seekTo(p.currentPosition + 10_000); true }
-                        else -> false
+                    val k = e.key
+                    if (k == androidx.compose.ui.input.key.Key.Back || k == androidx.compose.ui.input.key.Key.Escape) { onClose(); return@onKeyEvent true }
+                    poke()
+                    val p = player ?: return@onKeyEvent true
+                    when (k) {
+                        androidx.compose.ui.input.key.Key.DirectionCenter, androidx.compose.ui.input.key.Key.Enter, androidx.compose.ui.input.key.Key.NumPadEnter,
+                        androidx.compose.ui.input.key.Key.MediaPlayPause, androidx.compose.ui.input.key.Key.Spacebar -> p.playWhenReady = !p.playWhenReady
+                        androidx.compose.ui.input.key.Key.MediaPlay -> p.playWhenReady = true
+                        androidx.compose.ui.input.key.Key.MediaPause -> p.playWhenReady = false
+                        androidx.compose.ui.input.key.Key.DirectionLeft, androidx.compose.ui.input.key.Key.MediaRewind -> p.seekTo((p.currentPosition - 10_000).coerceAtLeast(0))
+                        androidx.compose.ui.input.key.Key.DirectionRight, androidx.compose.ui.input.key.Key.MediaFastForward ->
+                            p.seekTo((p.currentPosition + 10_000).let { if (p.duration > 0) it.coerceAtMost(p.duration - 500) else it })
+                        else -> Unit
                     }
+                    position = p.currentPosition
+                    playing = p.playWhenReady
+                    true
                 },
             contentAlignment = Alignment.Center,
         ) {
             if (youtubeId != null && !failed) {
                 HeroTrailer(meta, true, startDelayMs = 0, showMute = false, youtubeId = youtubeId, loop = false, crop = false,
-                    onError = { failed = true }, onPlaying = { playing = it }, onPlayer = { player = it }, onEnded = onClose)
+                    onError = { failed = true }, onPlaying = { if (it) started = true }, onPlayer = { player = it }, onEnded = onClose)
             }
-            if (!playing) Text(
+            if (!started) Text(
                 if (failed || (!loading && youtubeId == null)) I18n.tr("No trailer available for {name}").replace("{name}", meta.name) else I18n.tr("Loading trailer..."),
                 color = HarborColors.InkSubtle, fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
             )
+            // The controls: always up while paused, faded while it plays and nothing is pressed.
+            androidx.compose.animation.AnimatedVisibility(started && (uiShown || !playing), Modifier.align(Alignment.BottomCenter),
+                enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
+                TvTrailerControls(meta.name, playing, position, duration)
+            }
+        }
+        LaunchedEffect(Unit) {
+            // The dialog's window takes a moment to attach; until the box has focus no key reaches it.
+            repeat(20) { if (runCatching { focus.requestFocus() }.isSuccess) return@LaunchedEffect; kotlinx.coroutines.delay(50) }
         }
     }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    LaunchedEffect(player) {
+        while (true) {
+            player?.let { p -> position = p.currentPosition; duration = p.duration.coerceAtLeast(0L); playing = p.playWhenReady }
+            kotlinx.coroutines.delay(500)
+        }
+    }
+    LaunchedEffect(keyAt, playing) {
+        if (playing) { kotlinx.coroutines.delay(3_500); uiShown = false }
+    }
+}
+
+@Composable
+private fun TvTrailerControls(title: String, playing: Boolean, position: Long, duration: Long) {
+    fun clock(ms: Long): String { val t = (ms / 1000).coerceAtLeast(0); return "%d:%02d".format(t / 60, t % 60) }
+    Column(
+        Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color.Transparent, androidx.compose.ui.graphics.Color(0xD9000000))))
+            .padding(start = 48.dp, end = 48.dp, top = 60.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(title, color = androidx.compose.ui.graphics.Color.White, fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Icon(if (playing) androidx.compose.material.icons.Icons.Rounded.Pause else androidx.compose.material.icons.Icons.Rounded.PlayArrow,
+                if (playing) "Pause" else "Play", tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(30.dp))
+            Text(clock(position), color = androidx.compose.ui.graphics.Color.White, fontSize = 15.sp)
+            val fraction = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
+            Box(Modifier.weight(1f).height(5.dp).background(androidx.compose.ui.graphics.Color(0x40FFFFFF), androidx.compose.foundation.shape.RoundedCornerShape(50))) {
+                Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(HarborColors.Accent, androidx.compose.foundation.shape.RoundedCornerShape(50)))
+            }
+            Text(clock(duration), color = androidx.compose.ui.graphics.Color.White, fontSize = 15.sp)
+        }
+        Text(I18n.tr("OK play or pause  ·  ◀ ▶ 10 seconds  ·  Back close"), color = HarborColors.InkMuted, fontSize = 13.sp)
+    }
 }

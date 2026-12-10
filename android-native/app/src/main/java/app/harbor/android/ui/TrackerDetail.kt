@@ -128,17 +128,17 @@ fun LetterboxdAccountPanel(session: LetterboxdSession, imdb: String, side: Dp) {
                     RatingBadge(s.userRating?.let { "You ★ %.1f".format(Locale.US, it) } ?: "Not rated", if (s.userRating != null) LetterboxdAmber else HarborColors.InkMuted)
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ActionChip(Icons.Rounded.Star, s.userRating?.let { "★ %.1f — Change".format(Locale.US, it) } ?: "★ Rate", s.userRating != null, LetterboxdAmber, busy == null && s.rateUrl != null) {
+                    ActionChip(Icons.Rounded.Star, s.userRating?.let { "%.1f — Change".format(Locale.US, it) } ?: "Rate", s.userRating != null, LetterboxdAmber, busy == null && s.rateUrl != null) {
                         showRater = !showRater
                         pending = s.userRating
                     }
-                    ActionChip(Icons.Rounded.Visibility, if (s.watched) "✓ Watched" else "○ Mark watched", s.watched, Success, busy == null && s.watchedUrl != null) {
+                    ActionChip(Icons.Rounded.Visibility, if (s.watched) "Watched" else "Mark watched", s.watched, Success, busy == null && s.watchedUrl != null) {
                         toggle("watched", s.watchedUrl, s.watched) { s.copy(watched = it) }
                     }
-                    ActionChip(if (s.liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (s.liked) "♥ Liked" else "♡ Like", s.liked, LetterboxdRose, busy == null && s.likedUrl != null) {
+                    ActionChip(if (s.liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (s.liked) "Liked" else "Like", s.liked, LetterboxdRose, busy == null && s.likedUrl != null) {
                         toggle("liked", s.likedUrl, s.liked) { s.copy(liked = it) }
                     }
-                    ActionChip(if (s.inWatchlist) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder, if (s.inWatchlist) "In Watchlist" else "+ Watchlist", s.inWatchlist, Success, busy == null && s.watchlistUrl != null) {
+                    ActionChip(if (s.inWatchlist) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder, if (s.inWatchlist) "In Watchlist" else "Watchlist", s.inWatchlist, Success, busy == null && s.watchlistUrl != null) {
                         toggle("watchlist", s.watchlistUrl, s.inWatchlist) { s.copy(inWatchlist = it) }
                     }
                 }

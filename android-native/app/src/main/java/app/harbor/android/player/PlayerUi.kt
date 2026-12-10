@@ -469,7 +469,8 @@ private fun SubtitleLayer(state: PlayerState, prefs: PlayerPrefs) {
             place in setOf("left", "center", "right") -> Box(Modifier.fillMaxSize().padding(horizontal = 48.dp), contentAlignment = Alignment.Center) {
                 CueColumn(bottom, prefs, state.settings)
             }
-            else -> BoxWithFraction(prefs.subBottom + if (state.controlsVisible && !state.inPip) CONTROLS_LIFT else 0f) {
+            // Slides up just enough to clear the controls (often not at all), instead of jumping a fixed amount.
+            else -> BoxWithFraction(prefs.subBottom + androidx.compose.animation.core.animateFloatAsState(state.subLift(prefs.subBottom), label = "subLift").value) {
                 CueColumn(bottom, prefs, state.settings)
             }
         }
@@ -568,9 +569,18 @@ fun subHorizontal(style: app.harbor.android.data.AppSettings): String = when {
 @Composable
 private fun Hint(state: PlayerState) {
     val text = state.hint ?: return
-    Box(Modifier.fillMaxSize().padding(top = 70.dp), contentAlignment = Alignment.TopCenter) {
+    // Under the stream check pill when it shows (they were drawn on top of each other), and wrapping
+    // inside the screen rather than running off its sides.
+    val top = when {
+        state.streamCheckVisible && state.controlsVisible -> 156.dp
+        state.streamCheckVisible -> 92.dp
+        // Under the title and its year line, which it ran into.
+        state.controlsVisible && !state.tv -> 100.dp
+        else -> 70.dp
+    }
+    Box(Modifier.fillMaxSize().padding(top = top, start = 24.dp, end = 24.dp), contentAlignment = Alignment.TopCenter) {
         Row(
-            Modifier.background(Color(0xCC000000), RoundedCornerShape(50)).padding(horizontal = 18.dp, vertical = 10.dp),
+            Modifier.widthIn(max = 720.dp).background(Color(0xCC000000), RoundedCornerShape(24.dp)).padding(horizontal = 18.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -588,11 +598,11 @@ private fun Hint(state: PlayerState) {
 private fun BottomPills(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions, modifier: Modifier) {
     // TV's controls are two rows of buttons under the progress bar: the pills sit above all of it (they
     // covered the "left · Ends" line); a phone's controls are one row.
-    val bottom = when {
+    val bottom by androidx.compose.animation.core.animateDpAsState(when {
         !state.controlsVisible -> 36.dp
         app.harbor.android.perf.Perf.isTv -> 300.dp
-        else -> 120.dp
-    }
+        else -> state.pillsAboveControlsDp.dp
+    }, label = "pillsBottom")
     Column(modifier.padding(end = 32.dp, bottom = bottom), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         val skip = state.skip
         val s = state.settings
@@ -757,7 +767,8 @@ private fun ResumePill(state: PlayerState, actions: PlayerActions, modifier: Mod
         delay(7_000)
         state.resumedFromMs = 0
     }
-    val bottom = if (state.controlsVisible) 120.dp else 36.dp
+    val bottom by androidx.compose.animation.core.animateDpAsState(
+        if (!state.controlsVisible) 36.dp else if (state.tv) 120.dp else state.pillsAboveControlsDp.dp, label = "resumeBottom")
     Row(
         modifier.padding(start = 32.dp, bottom = bottom).background(Color(0xE6000000), RoundedCornerShape(50))
             .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),

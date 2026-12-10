@@ -68,7 +68,8 @@ internal fun LibraryCollectionTab(repository: Repository, entries: List<LibraryT
                     if (sort == "recent") LibrarySegments(listOf(false to "Grouped", true to "One list"), flat) { flat = it; prefs.edit().putBoolean("$mode.flat", it).apply() }
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("${entries.size} ${if (entries.size == 1) "item" else "items"}", color = HarborColors.InkMuted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    // What's showing, after the Movies/Shows and search filters (it said 149 with Shows 94 picked).
+                    Text("${visible.size} ${if (visible.size == 1) "item" else "items"}", color = HarborColors.InkMuted, fontSize = 12.sp, modifier = Modifier.weight(1f))
                     LibraryRefreshButton(refreshing) {
                         refreshing = true
                         scope.launch {

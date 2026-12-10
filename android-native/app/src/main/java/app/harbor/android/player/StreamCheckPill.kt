@@ -46,11 +46,14 @@ internal fun StreamCheckPill(state: PlayerState, modifier: Modifier = Modifier) 
         if (app.harbor.android.data.KidsFilter.activeKid != null) return@LaunchedEffect
         StreamCheckSession.shown = true
         open = true
-        delay(5_500)
-        open = false
     }
+    // Its own timer: one keyed on playback was cancelled by a stall and left the pill up for good.
+    LaunchedEffect(open) { if (open) { delay(5_500); open = false } }
     val visible = open && state.panel != Panel.Sources && !state.inPip && state.endScreen == null
-    AnimatedVisibility(visible, modifier.padding(top = 28.dp), enter = fadeIn() + slideInVertically { -it / 3 }, exit = fadeOut()) {
+    androidx.compose.runtime.SideEffect { state.streamCheckVisible = visible }
+    // Below the title while the controls show, so a long title doesn't run under it.
+    val top by androidx.compose.animation.core.animateDpAsState(if (state.controlsVisible) 92.dp else 28.dp, label = "checkTop")
+    AnimatedVisibility(visible, modifier.padding(top = top), enter = fadeIn() + slideInVertically { -it / 3 }, exit = fadeOut()) {
         val shape = RoundedCornerShape(16.dp)
         Row(
             Modifier.widthIn(max = 520.dp).clip(shape).background(Color.Black.copy(alpha = 0.85f))

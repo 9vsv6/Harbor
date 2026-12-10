@@ -75,6 +75,25 @@ class PlayerState {
 
     var queueOpen by mutableStateOf(false)
     var controlsVisible by mutableStateOf(true)
+    /**
+     * Phones and tablets: how tall the bottom controls (seek bar and tools) are, and the player's height,
+     * in dp. Subtitles and the Skip pill sit just above them instead of a fixed guess, which left
+     * subtitles under the seek bar on short screens and threw them far up on tall ones.
+     */
+    var controlsHeightDp by mutableFloatStateOf(0f)
+    /** The "Does this stream look right?" pill is up: hints move below it. */
+    var streamCheckVisible by mutableStateOf(false)
+    var playerHeightDp by mutableFloatStateOf(0f)
+
+    /** How far bottom subtitles at [subBottom] must rise (a fraction of the height) to clear the controls. */
+    fun subLift(subBottom: Float): Float {
+        if (!controlsVisible || inPip) return 0f
+        if (tv || controlsHeightDp <= 0f || playerHeightDp <= 0f) return CONTROLS_LIFT
+        return ((controlsHeightDp + 10f) / playerHeightDp - subBottom).coerceAtLeast(0f)
+    }
+
+    /** Where the Skip and Resume pills sit above the bottom while the controls show (phones and tablets). */
+    val pillsAboveControlsDp: Float get() = if (controlsHeightDp > 0f) controlsHeightDp + 12f else 120f
     /** Running on a TV (remote, no touch). */
     var tv = false
     /** When a key was last pressed: keeps the controls up while you move through them with a remote. */

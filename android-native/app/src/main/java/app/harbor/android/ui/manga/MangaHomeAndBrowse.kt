@@ -468,27 +468,24 @@ fun MangaHeroBanner(
 
         // Left / right arrows + pagination pill dots
         if (featured.size > 1) {
-            Box(
-                Modifier
-                    .align(Alignment.CenterStart)
-                    .padding(start = 6.dp)
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .clickable { index = (index - 1 + featured.size) % featured.size },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Rounded.ChevronLeft, "Previous", tint = HarborColors.Ink.copy(alpha = 0.7f), modifier = Modifier.size(28.dp))
+            // On a phone the side arrows sat on the title's text ("<ngoing"): there they go together
+            // at the bottom right, by the dots. A tablet keeps them at the sides, clear of its wider margin.
+            val prev: @Composable (Modifier) -> Unit = { m ->
+                Box(m.size(40.dp).clip(CircleShape).clickable { index = (index - 1 + featured.size) % featured.size }, contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.ChevronLeft, "Previous", tint = HarborColors.Ink.copy(alpha = 0.7f), modifier = Modifier.size(28.dp))
+                }
             }
-            Box(
-                Modifier
-                    .align(Alignment.CenterEnd)
-                    .padding(end = 6.dp)
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .clickable { index = (index + 1) % featured.size },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Rounded.ChevronRight, "Next", tint = HarborColors.Ink.copy(alpha = 0.7f), modifier = Modifier.size(28.dp))
+            val next: @Composable (Modifier) -> Unit = { m ->
+                Box(m.size(40.dp).clip(CircleShape).clickable { index = (index + 1) % featured.size }, contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.ChevronRight, "Next", tint = HarborColors.Ink.copy(alpha = 0.7f), modifier = Modifier.size(28.dp))
+                }
+            }
+            if (wide) {
+                prev(Modifier.align(Alignment.CenterStart).padding(start = 6.dp))
+                next(Modifier.align(Alignment.CenterEnd).padding(end = 6.dp))
+            } else Row(Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = 2.dp)) {
+                prev(Modifier)
+                next(Modifier)
             }
             Row(
                 Modifier
@@ -1045,7 +1042,23 @@ fun MangaBrowseHeader(
                 color = HarborColors.Ink,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
             )
+            // A phone's controls row has no room for the gear at its end (it fell off the screen):
+            // Extensions sits here, beside Downloads (a tablet has room for the gear, so not there).
+            if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 500) Row(
+                Modifier
+                    .padding(end = 8.dp)
+                    .height(36.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(HarborColors.Elevated.copy(alpha = 0.42f))
+                    .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(10.dp))
+                    .clickable(onClick = onManageSources)
+                    .padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.Extension, "Extensions", tint = HarborColors.InkMuted, modifier = Modifier.size(18.dp))
+            }
             Row(
                 Modifier
                     .height(36.dp)

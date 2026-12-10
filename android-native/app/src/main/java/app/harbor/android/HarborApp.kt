@@ -57,6 +57,7 @@ class HarborApp : Application(), coil.ImageLoaderFactory {
         super.onCreate()
         // First, so a crash anywhere after this is kept for the next launch to report.
         app.harbor.android.data.CrashReport.install(this)
+        app.harbor.android.data.manga.cloudflare.MangaCloudflare.appContext = applicationContext
         // Create the display language's state here, in the global snapshot. Made lazily by the first
         // screen to read it, it belonged to that screen's unfinished snapshot, and another screen
         // reading it then crashed ("Reading a state that was created after the snapshot was taken",

@@ -28,6 +28,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -185,6 +186,7 @@ class MainActivity : ComponentActivity() {
                         if (chosen && !app.harbor.android.perf.Perf.isTv && !sectionsSeen) app.harbor.android.ui.SectionsPrompt(repository)
                         // Cloudflare checks from manga sources open here, over whatever page asked for them.
                         if (!app.harbor.android.perf.Perf.isTv) app.harbor.android.ui.manga.cloudflare.MangaCloudflareHost()
+                        if (!app.harbor.android.perf.Perf.isTv) app.harbor.android.ui.manga.MangaRepoLinkPrompt()
                         if (chosen) androidx.compose.runtime.key(screenScope) {
                             saved.SaveableStateProvider(screenScope) { HarborRoot(repository) }
                         } else WhosWatching(repository)
@@ -220,6 +222,12 @@ class MainActivity : ComponentActivity() {
             val port = link.getQueryParameter("p")
             if (port != null && port != app.harbor.android.data.PhoneSetup.PORT.toString()) return
             app.harbor.android.ui.IncomingTvLink.value = app.harbor.android.ui.TvLink(host)
+            return
+        }
+        // A repository's "Add to Mihon" link: ask, then add it (manga is phone and tablet only).
+        if ((link.scheme == "tachiyomi" || link.scheme == "mihon") && link.host == "add-repo") {
+            val repo = link.getQueryParameter("url")?.trim()?.takeIf { it.startsWith("https://") || it.startsWith("http://") } ?: return
+            if (!app.harbor.android.perf.Perf.isTv) app.harbor.android.ui.manga.MangaRepoLink.pending.value = repo
             return
         }
         app.harbor.android.ui.sharedlist.SharedListsApi.parseDeepLink(link)?.let { pair ->
@@ -463,17 +471,18 @@ private fun HarborRoot(repository: Repository) {
             ) {
                 tvPage("discover") {
                     // Phones: the top bar, as on Home (the page's own Back steps aside).
-                    if (!wide) androidx.compose.foundation.layout.Column(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
-                        app.harbor.android.ui.PhoneTopBar(solid = true)
-                        Box(Modifier.weight(1f).consumeWindowInsets(androidx.compose.foundation.layout.WindowInsets.statusBars)) {
-                            app.harbor.android.ui.DiscoverScreen(
-                                repository,
-                                onBack = null,
-                                onOpen = { open(it) },
-                                onTmdbRow = { spec, title -> nav.navigate("tmdbrow?spec=${enc(Net.json.encodeToString(Tmdb.RowSpec.serializer(), spec))}&title=${enc(title)}") },
-                                onGenre = { type, genre -> nav.openCatalog(AddonClient.CINEMETA_ID, type, "top", genre, "$genre Movies") },
-                            )
-                        }
+                    // The page runs under the floating Search and picture, as on Home (no bar behind them).
+                    if (!wide) Box(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
+                        val statusTop = androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+                        app.harbor.android.ui.DiscoverScreen(
+                            repository,
+                            onBack = null,
+                            onOpen = { open(it) },
+                            onTmdbRow = { spec, title -> nav.navigate("tmdbrow?spec=${enc(Net.json.encodeToString(Tmdb.RowSpec.serializer(), spec))}&title=${enc(title)}") },
+                            onGenre = { type, genre -> nav.openCatalog(AddonClient.CINEMETA_ID, type, "top", genre, "$genre Movies") },
+                            topInset = statusTop + app.harbor.android.ui.PhoneSectionBarHeight,
+                        )
+                        app.harbor.android.ui.PhoneTopBar(solid = false)
                     } else app.harbor.android.ui.DiscoverScreen(
                         repository,
                         onBack = null,
@@ -549,11 +558,17 @@ private fun HarborRoot(repository: Repository) {
                     app.harbor.android.ui.RowGridScreen(back.arguments?.getString("key").orEmpty(), onBack = { nav.popBackStack() }, onOpen = { open(it) })
                 }
                 tvPage("plugins") {
-                    app.harbor.android.ui.PluginsScreen(
-                        onBack = if (wide) null else ({ nav.popBackStack() }),
-                        onOpen = { nav.navigate("plugintitle/${enc(it.key)}") },
-                        onSettings = { nav.navigate(Tab.Profile.route) },
-                    )
+                    // Plugins is a section of the bar now (under More): no Back, and on phones Search and
+                    // your picture float at the top as on the other sections, with the page starting below them.
+                    Box(Modifier.fillMaxSize()) {
+                        app.harbor.android.ui.PluginsScreen(
+                            onBack = null,
+                            onOpen = { nav.navigate("plugintitle/${enc(it.key)}") },
+                            onSettings = { nav.navigate(Tab.Profile.route) },
+                            topInset = if (wide) 0.dp else app.harbor.android.ui.PhoneSectionBarHeight,
+                        )
+                        if (!wide) app.harbor.android.ui.PhoneTopBar(solid = false)
+                    }
                 }
                 tvPage("plugintitle/{key}", arguments = listOf(navArgument("key") { type = NavType.StringType })) { back ->
                     val key = back.arguments?.getString("key").orEmpty()
@@ -721,7 +736,9 @@ private fun HarborRoot(repository: Repository) {
             // Tablets: Harbor's search bar at the top of every page, opening its search panel.
             // Not over the "See all" grids, whose titles sit where the bar would. TV has Search in its top bar.
             val gridPage = listOf("catalog/", "tmdbrow", "rowgrid/", "sharedlist/", "user-discovery").any { route?.startsWith(it) == true }
-            if (!tv && wide && !readerFullscreen && route != Tab.Profile.route && route != Tab.Search.route && route?.startsWith("streams") != true && !gridPage) {
+            // Nor over a page with its own buttons in that corner: Manga's Extensions page (its search and store sat
+            // under it) and Plugins (its refresh did; it has its own search).
+            if (!tv && wide && !readerFullscreen && route != Tab.Profile.route && route != Tab.Search.route && route?.startsWith("streams") != true && !gridPage && route != "plugins" && app.harbor.android.ui.manga.MangaChrome.ownHeader == 0) {
                 // Portrait: page titles reach the middle of the narrower screen, so the bar moves to the right
                 // and narrows instead of covering them.
                 val portrait = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenHeightDp > it.screenWidthDp }
@@ -758,9 +775,9 @@ private fun HarborRoot(repository: Repository) {
                     listOfNotNull(
                         // First, as PC's account menu: your Harbor profile, or the Harbor account page to sign in.
                         if (handle != null) app.harbor.android.ui.AccountItem("View my profile", R.drawable.set_user) { myProfile = handle }
-                        else app.harbor.android.ui.AccountItem("Harbor account", R.drawable.set_user) { app.harbor.android.ui.SettingsJump.value = "HarborAccount"; nav.selectTab(Tab.Profile) },
+                        else app.harbor.android.ui.AccountItem("Profile", R.drawable.set_user) { app.harbor.android.ui.SettingsJump.value = "HarborAccount"; nav.selectTab(Tab.Profile) },
                         app.harbor.android.ui.AccountItem("Library", R.drawable.nav_library) { nav.selectTab(Tab.MyStuff) },
-                        if (!tv && app.harbor.android.ui.HarborDisplay.settings.ebooksEnabled) app.harbor.android.ui.AccountItem("eBooks", R.drawable.nav_ebook, page("ebooks")) else null,
+                        // eBooks isn't here: a phone has it under More in the bottom bar, a tablet in the rail.
                         app.harbor.android.ui.AccountItem("Downloads", R.drawable.nav_download, page("downloads")),
                         app.harbor.android.ui.AccountItem("Calendar", R.drawable.nav_calendar, page("calendar")),
                         app.harbor.android.ui.AccountItem("Collections", R.drawable.nav_collections, page("collections")),

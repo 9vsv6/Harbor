@@ -1,5 +1,7 @@
 package app.harbor.android.ui.ebook
 
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -422,7 +424,9 @@ internal fun EbookHeroShowcase(
                     .padding(
                         start = if (wide) 52.dp else 24.dp,
                         end = if (wide) 48.dp else 20.dp,
-                        top = if (wide) 44.dp else 28.dp,
+                        // A phone's hero runs up under the status bar and the floating Search and picture:
+                        // its text starts below them (it sat under the clock).
+                        top = if (wide) 44.dp else androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + app.harbor.android.ui.PhoneSectionBarHeight,
                         bottom = 52.dp,
                     ),
                 verticalAlignment = Alignment.CenterVertically,

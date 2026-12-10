@@ -253,6 +253,8 @@ dependencies {
     implementation("io.reactivex:rxandroid:1.2.1")
     implementation("org.mozilla:rhino:1.7.15")
     implementation("androidx.documentfile:documentfile:1.0.1")
+    // Lets the Cloudflare WebView drop its "X-Requested-With: app.harbor.android" header, a tell of an app WebView.
+    implementation("androidx.webkit:webkit:1.12.1")
     // Manga page upscaling: ONNX Runtime (NNAPI/GPU where available, CPU fallback) + WorkManager for persistent queue.
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.23.2")
     // Mihon extensions built on tachiyomix 1.6 expect kotlin-stdlib 2.3+ from the host app.

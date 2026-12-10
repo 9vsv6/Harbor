@@ -874,9 +874,9 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
     }
 
     /** Harbor's subtitle style on mpv's text subtitles; styled (ASS) ones keep their look, scaled. */
-    override fun applySubtitleStyle(prefs: PlayerPrefs, style: AppSettings, lifted: Boolean) = later { applySubtitleStyleNow(prefs, style, lifted) }
+    override fun applySubtitleStyle(prefs: PlayerPrefs, style: AppSettings, lift: Float) = later { applySubtitleStyleNow(prefs, style, lift) }
 
-    private fun applySubtitleStyleNow(prefs: PlayerPrefs, style: AppSettings, lifted: Boolean) {
+    private fun applySubtitleStyleNow(prefs: PlayerPrefs, style: AppSettings, lift: Float) {
         // mpv takes #AARRGGBB.
         fun argb(c: Long, alpha: Float = 1f) = "#%02X%06X".format(java.util.Locale.ROOT, (alpha * 255).toInt().coerceIn(0, 255), c and 0xFFFFFF)
         val color = argb(prefs.subColor, style.subOpacity.coerceIn(0.2f, 1f))
@@ -927,7 +927,7 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
             }
         }
         // sub-pos: 100 is the bottom of the picture; lifted above the controls while they show.
-        val bottom = prefs.subBottom + if (lifted) CONTROLS_LIFT else 0f
+        val bottom = prefs.subBottom + lift
         mpv.setPropertyInt("sub-pos", (100 - bottom * 100 + 6).toInt().coerceIn(0, 100))
     }
 

@@ -168,7 +168,7 @@ internal fun LibraryHistoryTab(repository: Repository, onOpen: (Meta) -> Unit) {
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(if (loading && merged.isEmpty()) "Loading your history…" else
-                        "${merged.size} ${if (merged.size == 1) "item" else "items"}" + if (loading && trackers.trakt != null) " · Syncing Trakt…" else "",
+                        "${visible.size} ${if (visible.size == 1) "item" else "items"}" + if (loading && trackers.trakt != null) " · Syncing Trakt…" else "",
                         color = HarborColors.InkMuted, fontSize = 12.sp, modifier = Modifier.weight(1f))
                     LibraryRefreshButton(loading) { refresh++ }
                 }

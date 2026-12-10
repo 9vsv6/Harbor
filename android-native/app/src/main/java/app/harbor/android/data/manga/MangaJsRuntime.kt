@@ -512,11 +512,32 @@ object MangaPluginStore {
     private val _mangayomiSources = MutableStateFlow<List<InstalledMangayomiSource>>(emptyList())
     val mangayomiSources: StateFlow<List<InstalledMangayomiSource>> = _mangayomiSources.asStateFlow()
 
+    /** Mangayomi stores you've added, kept so their sources (and updates) show again next time. */
+    private val _mangayomiRepos = MutableStateFlow<List<String>>(emptyList())
+    val mangayomiRepos: StateFlow<List<String>> = _mangayomiRepos.asStateFlow()
+
     fun init(context: Context) {
         dir = File(context.filesDir, "manga_plugins").apply { mkdirs() }
         _pluginRepos.value = readJson("plugin_repos.json", ListSerializer(String.serializer()))
         _plugins.value = readJson("plugins.json", ListSerializer(InstalledHarborPlugin.serializer()))
         _mangayomiSources.value = readJson("mangayomi.json", ListSerializer(InstalledMangayomiSource.serializer()))
+        // Before stores were kept, the only record of one is the sources installed from it.
+        _mangayomiRepos.value = readJson("mangayomi_repos.json", ListSerializer(String.serializer()))
+            .ifEmpty { _mangayomiSources.value.map { it.repoUrl }.distinct() }
+    }
+
+    suspend fun addMangayomiRepo(url: String): Result<List<MangayomiIndexEntry>> = fetchMangayomiIndex(url).mapCatching { list ->
+        require(list.isNotEmpty()) { "That store has no manga sources Harbor can run." }
+        val next = _mangayomiRepos.value.filterNot { it == url.trim() } + url.trim()
+        _mangayomiRepos.value = next
+        writeJson("mangayomi_repos.json", ListSerializer(String.serializer()), next)
+        list
+    }
+
+    fun removeMangayomiRepo(url: String) {
+        val next = _mangayomiRepos.value.filterNot { it == url }
+        _mangayomiRepos.value = next
+        writeJson("mangayomi_repos.json", ListSerializer(String.serializer()), next)
     }
 
     private fun <T> readJson(name: String, ser: kotlinx.serialization.KSerializer<List<T>>): List<T> = runCatching {

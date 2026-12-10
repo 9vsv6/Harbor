@@ -230,7 +230,8 @@ object MangaApi {
                         }
                     }.awaitAll()
                 }
-                val merged = interleave(results)
+                // Two sources often carry the same series: show it once (the first source's copy), not twice in a row.
+                val merged = interleave(results).distinctBy { m -> m.title.lowercase().filter { it.isLetterOrDigit() }.ifEmpty { m.id } }
                 rememberSeeds(merged)
                 merged
             } else {
