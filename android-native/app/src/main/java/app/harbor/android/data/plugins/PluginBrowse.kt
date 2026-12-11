@@ -244,16 +244,15 @@ object PluginBrowse {
      * extractor and one slow server held the whole list back for up to 40 s (it read as a failure).
      */
     suspend fun links(context: Context, item: Item, data: String, onPartial: (List<Stream>) -> Unit = {}): List<Stream> = withContext(Dispatchers.IO) {
-        val api = apiFor(context, item) ?: return@withContext emptyList()
+        val api = apiFor(context, item)
+        android.util.Log.i("HarborPlugins", "links: ${item.apiName} api=${api?.name} data=${data.take(160)}")
+        if (api == null) return@withContext emptyList()
+        val started = System.currentTimeMillis()
         val links = mutableListOf<ExtractorLink>()
         fun snapshot() = synchronized(links) { links.toList() }.mapNotNull { CloudstreamHost.streamOf(api, it) }.distinctBy { it.url ?: it.infoHash }
         try {
             withTimeoutOrNull(40_000) {
-                api.loadLinks(data, false, { file ->
-                    // Subtitles the plugin brings with its links: kept for the player to list beside the addons'.
-                    val sub = app.harbor.android.data.Subtitle(url = file.url, lang = subtitleLang(file.lang), label = file.lang, from = item.apiName)
-                    subtitleCache.merge("${item.apiName}|$data", listOf(sub)) { old, new -> (old + new).distinctBy { it.url } }
-                }, { link ->
+                api.loadLinks(data, false, { file -> PluginSubtitles.add("plugin:$data", file, item.apiName) }, { link ->
                     synchronized(links) { links.add(link) }
                     runCatching { onPartial(snapshot()) }
                 })
@@ -262,24 +261,9 @@ object PluginBrowse {
             if (t is kotlinx.coroutines.CancellationException) throw t
             android.util.Log.w("HarborPlugins", "${item.apiName} loadLinks failed", t)
         }
-        snapshot()
+        snapshot().also { android.util.Log.i("HarborPlugins", "links: ${item.apiName} ${links.size} links -> ${it.size} streams in ${System.currentTimeMillis() - started} ms") }
     }
 
     /** The installed plugin's icon, for the sources page's addon logo. */
-    private val subtitleCache = ConcurrentHashMap<String, List<app.harbor.android.data.Subtitle>>()
-
-    /** Subtitles the plugin handed over while finding links for this episode. */
-    fun subtitles(item: Item, data: String): List<app.harbor.android.data.Subtitle> = subtitleCache["${item.apiName}|$data"].orEmpty()
-
-    /** CloudStream plugins name a language ("Arabic", "English", "ar"); Harbor lists by ISO 639 code. */
-    private fun subtitleLang(name: String): String {
-        val clean = name.trim().substringBefore(' ').substringBefore('(').lowercase(java.util.Locale.ROOT)
-        if (clean.length in 2..3 && clean.all { it.isLetter() }) return clean
-        val match = java.util.Locale.getAvailableLocales().firstOrNull {
-            it.getDisplayLanguage(java.util.Locale.ENGLISH).equals(clean, true) || it.getDisplayLanguage(it).equals(clean, true)
-        }
-        return match?.language?.takeIf { it.isNotBlank() } ?: "und"
-    }
-
     fun iconOf(item: Item): String? = Plugins.state.value.installed.firstOrNull { it.id == item.pluginId }?.icon
 }

@@ -1553,8 +1553,12 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         state.subLanguages = subLanguages()
         state.videoRelease = videoRelease()
         if (!state.settings.subtitleAddons) {
-            state.addonSubs = emptyList()
+            // Subtitle add-ons off: a plugin's own subtitles still come with its links.
+            val pluginSubs = pluginSubtitles(videoId)
             state.subSearching = false
+            if (pluginSubs.isEmpty()) { state.addonSubs = emptyList(); return }
+            showSubs(pluginSubs)
+            maybeAutoSelectAddon(engine.textTracks())
             return
         }
         state.subSearching = true
@@ -3009,13 +3013,10 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         begin(videoId, ready.url, startAt, preferLocal = videoId != state.videoId)
     }
 
-    /** A CloudStream plugin's own subtitles for this episode (found with its links). */
-    private fun pluginSubtitles(videoId: String): List<app.harbor.android.data.Subtitle> {
-        if (!metaId.startsWith("plugin:") || !videoId.startsWith("plugin:")) return emptyList()
-        val plugins = app.harbor.android.data.plugins.PluginBrowse
-        val item = plugins.item(metaId.removePrefix("plugin:")) ?: return emptyList()
-        return plugins.subtitles(item, videoId.removePrefix("plugin:"))
-    }
+    /** A CloudStream plugin's own subtitles for this episode (found with its links, on any page). */
+    private fun pluginSubtitles(videoId: String): List<app.harbor.android.data.Subtitle> =
+        app.harbor.android.data.plugins.PluginSubtitles.get(videoId)
+            .also { android.util.Log.i("HarborPlugins", "player: ${it.size} plugin subtitles for $videoId") }
 
     private suspend fun rankedHere(videoId: String, onPartial: (List<RankedStream>) -> Unit = {}): List<RankedStream> {
         // A CloudStream plugin title: its links come from the plugin, not from Stremio add-ons.

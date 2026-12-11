@@ -429,7 +429,7 @@ object Plugins {
         val series = type != "movie"
         val season = if (series) parts.getOrNull(parts.size - 2)?.toIntOrNull() else null
         val episode = if (series) parts.lastOrNull()?.toIntOrNull() else null
-        val req = CloudstreamHost.LinkRequest(if (series) "series" else "movie", title.name, title.year, season, episode, null)
+        val req = CloudstreamHost.LinkRequest(if (series) "series" else "movie", title.name, title.year, season, episode, null, videoId = id)
         val each = coroutineScope {
             plugins.map { plugin ->
                 async(Dispatchers.IO) {

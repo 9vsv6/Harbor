@@ -42,6 +42,8 @@ object CloudstreamHost {
 
     /** The providers an installed extension registers, loading it the first time (or after an update). */
     fun load(context: Context, plugin: InstalledPlugin): Result<List<MainAPI>> = synchronized(this) {
+
+
         val file = File(plugin.file)
         // Looked up live: some extensions register more providers after load().
         loaded[plugin.id]?.takeIf { it.stamp == file.lastModified() }?.let { entry ->
@@ -96,6 +98,8 @@ object CloudstreamHost {
         val season: Int?,
         val episode: Int?,
         val absoluteEpisode: Int?,
+        /** The episode's video id, which the plugin's subtitles are kept under. */
+        val videoId: String? = null,
     )
 
     /** Links one provider has for `req`: empty when it has none, fails or runs out of time. */
@@ -116,7 +120,7 @@ object CloudstreamHost {
             val out = LinkedHashMap<String, Stream>()
             for (d in data) {
                 val links = mutableListOf<ExtractorLink>()
-                safely { api.loadLinks(d, false, {}, { synchronized(links) { links.add(it) } }) }
+                safely { api.loadLinks(d, false, { file -> req.videoId?.let { PluginSubtitles.add(it, file, api.name) } }, { synchronized(links) { links.add(it) } }) }
                 synchronized(links) { links.toList() }.forEach { link ->
                     val stream = safely { toStream(api, link) } ?: return@forEach
                     out.putIfAbsent(stream.url ?: stream.infoHash ?: return@forEach, stream)
