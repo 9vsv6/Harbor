@@ -9,7 +9,7 @@
 
 ### Harbor for Android: A Stremio Client Built for Adventure, on Your Phone, Tablet and TV!
 
-A native Android app with Harbor's look, a native player, Harbor's stream ranking engine, subtitles from many sources, profiles, and a Big Picture layout made for the remote.
+A native Android app with Harbor's look, a native player, Harbor's stream ranking engine, subtitles that time themselves, manga and eBooks, CloudStream plugins, and a Big Picture layout made for the remote.
 
 <br/>
 
@@ -70,14 +70,19 @@ HARBOR IS AN OPEN CONCEPT AND NOT AN ENTITY. WE DO NOT PROFIT OR ACCEPT MONEY FO
 
 **Harbor for Android** brings Harbor to phones, tablets, and Android TV as a native app, not a web view. Out of the box it runs on Cinemeta. Add a free TMDB key and it grows into a full companion for finding and watching what you love.
 
-- **One app, three layouts.** On phones, a full-width banner with Home, Movies, Shows, Anime, and Discover as labelled tabs at the bottom, and Search and your profile at the top; on tablets, a side rail; on Android TV, Harbor's Big Picture layout with the menu across the top or down the left side, driven entirely by the remote.
+- **One app, three layouts.** On phones, a tall poster hero and a bottom bar with Home, Discover, Movies, Shows, and More (Anime, Manga, eBooks, Plugins), with Search and your picture floating at the top; on tablets, a side rail; on Android TV, Harbor's Big Picture layout with the menu across the top or down the left side, driven entirely by the remote.
 - **People and awards.** Tap anyone in the cast or crew for their photo, biography, awards, and filmography. Every award (Oscars, Emmys, Golden Globes, BAFTA, Cannes and more) has its own page of winners and nominees by year.
-- **A native player.** mpv on phones and tablets, with shaders, Anime4K upscaling, subtitle styling, and live subtitle sync. Android TV plays through Media3 and the TV's own hardware decoders, so streams start reliably even on modest TVs.
+- **A native player.** mpv on phones and tablets, with shaders, Anime4K upscaling, subtitle styling, skip intro, picture-in-picture, and casting. Android TV plays through Media3 and the TV's own hardware decoders, so streams start reliably even on modest TVs.
+- **Subtitles that time themselves.** Auto sync first checks your subtitle against the subtitles stored inside the video (in about a second, accurate to a few milliseconds), then against other subtitles for the same release, and finally by listening to the dialogue on the device with Whisper or Moonshine. A subtitle made for another cut is swapped for one that fits. Live sync and manual offsets are there too.
 - **Harbor's stream ranking.** The same Rust core as Harbor on the desktop parses every stream, filters out fakes, and ranks the best sources first, with "Cached on" labels for your debrid service.
-- **Subtitles done right.** Subtitles from your addons and from OpenSubtitles, SubDL, SubSource, and Wyzie, named the way Harbor PC names them and filtered to your languages.
+- **Subtitles done right.** Subtitles from your addons, from OpenSubtitles, SubDL, SubSource, and Wyzie, and from CloudStream plugins on their own streams, named the way Harbor PC names them, filtered to your languages, and ranked by how well they match your file.
+- **Manga and eBooks.** On phones and tablets: Tachiyomi/Mihon extensions, Harbor plugins and Mangayomi sources for manga, with a Mihon-style reader and upscaler; eBook sources, EPUB and PDF import, a page-curl reader, read-aloud, and DeepSeek translation.
+- **CloudStream plugins.** Install CloudStream plugins, browse them on the Plugins page, and their links join a title's sources page beside your addons.
+- **Your servers and your torrents.** Plex, Jellyfin, and Emby, found on your Wi-Fi by themselves, with progress synced back. Harbor PC's own torrent engine plays torrent sources without a debrid service.
 - **Posters that tell you more.** Award pills (Oscar, Emmys, Saturns and more), NEW and IN CINEMA tags, and IMDb and Simkl scores on every poster.
-- **Profiles for the whole house.** Several profiles, each with its own library, progress, and settings, plus your Harbor account picture.
-- **Sync what you already use.** Sign in to Stremio for your addons and library, and connect Trakt or Simkl to keep your history in step.
+- **Profiles for the whole house.** Several profiles, each with its own library, progress, settings, and PIN, plus kids profiles with an age filter and a daily watch-time limit.
+- **Sync what you already use.** Sign in to Stremio for your addons and library, and connect Trakt, Simkl, AniList, MyAnimeList, or Letterboxd to keep your history and ratings in step.
+- **Share with friends.** Discover other Harbor users, share and save lists, and look back on what you watched with Wrapped.
 - **Send to a TV.** Set up Harbor on a TV from your phone: sign-ins, settings, lists, and progress go straight over your home network.
 - **Speaks your language.** Harbor PC's 16 app languages, right to left for Arabic.
 - **Updates itself.** Harbor checks GitHub for a new version and installs the right APK for your device when you say so.
@@ -147,21 +152,21 @@ HARBOR IS AN OPEN CONCEPT AND NOT AN ENTITY. WE DO NOT PROFIT OR ACCEPT MONEY FO
 
 **Browse and discover**
 
-Home, Discover, Movies, Shows, Anime, Library, Collections, Calendar, and Downloads. Cinemeta rows out of the box, curated lists, Top 10 rows, genre tiles, and richer rows with a TMDB key.
+Home, Discover, Movies, Shows, Anime, Manga, eBooks, Plugins, Library, Collections, Calendar, and Downloads. Cinemeta rows out of the box, curated lists, Top 10 rows, genre tiles, and richer rows with a TMDB key.
 
 </td>
 <td width="33%" valign="top">
 
 **Play anything**
 
-mpv on phones and tablets, Media3 on Android TV. Subtitle and audio panels, live subtitle sync, skip intro, next episode, and downloads for watching offline.
+mpv on phones and tablets, Media3 on Android TV. Subtitle and audio panels, Auto sync and live sync, skip intro, next episode, picture-in-picture, casting, and downloads for watching offline.
 
 </td>
 <td width="33%" valign="top">
 
 **Make it yours**
 
-Profiles, app language, poster badges, accent colour and fonts, the home rows you want, and the same settings on phone, tablet, and TV.
+Profiles and kids mode, app language, poster badges, accent colour and fonts, the home rows and sections you want, and the same settings on phone, tablet, and TV.
 
 </td>
 </tr>
@@ -173,18 +178,26 @@ Profiles, app language, poster badges, accent colour and fonts, the home rows yo
 | **Details**    | The title's logo, IMDb and Simkl scores, awards, cast and crew, seasons and episodes, trailers, and your lists                                           |
 | **People**     | Photo, biography, awards, Known For, and the full filmography by role, sortable by popularity, rating, or newest (needs a TMDB key)                     |
 | **Awards**     | 18 awards with their winners by year, headline winners as posters, and every category with its nominees                                                 |
-| **Streams**    | Sources from your addons ranked by Harbor's Rust core, quality and size tags, and "In TorBox" / "Cached on" labels for debrid                            |
-| **Player**     | mpv (phones and tablets) or Media3 (TV), subtitle search, styling and sync, audio tracks, and playback speed                                             |
+| **Streams**    | Sources from your addons and CloudStream plugins ranked by Harbor's Rust core, quality and size tags, "In TorBox" / "Cached on" labels, and built-in torrent streaming |
+| **Player**     | mpv (phones and tablets) or Media3 (TV), subtitle search and styling, audio tracks (add your own dub), playback speed, picture-in-picture, and casting  |
+| **Auto sync**  | Times a subtitle against the video's own subtitle tracks, other subtitles for the same release, or the dialogue itself (Whisper / Moonshine, on device)   |
+| **Manga**      | Tachiyomi/Mihon extensions, Harbor plugins and Mangayomi sources, stores, a Mihon-style reader with zoom and long strip, and a page upscaler (phones and tablets) |
+| **eBooks**     | Extension repositories and sources, EPUB/PDF import, shelves and collections, page-curl reading, bookmarks and notes, read-aloud, and translation (phones and tablets) |
+| **Plugins**    | CloudStream plugins with their own pages, sources page, and subtitles                                                                                     |
+| **Library**    | Harbor PC's Library with history, lists, favorites, local files, and Trakt, Simkl, AniList, MAL, Letterboxd, PublicMetaDB, and TorBox tabs                |
+| **Servers**    | Plex, Jellyfin, and Emby: found on your Wi-Fi, browse and play with subtitles, fix matches, and progress synced back                                     |
 | **Android TV** | Harbor's Big Picture layout with the menu on top or on the left, an on-screen keyboard for search, and panels built for the remote                       |
-| **Accounts**   | Stremio, Harbor account, Trakt, and Simkl                                                                                                                |
-| **Settings**   | Profiles, languages, subtitles, player, poster badges, streaming services, keys, backups, and updates                                                    |
+| **Accounts**   | Stremio, Harbor account, Trakt, Simkl, AniList, MyAnimeList, and Letterboxd, with ratings, comments, and transfers between trackers                      |
+| **People**     | Profiles with PINs, kids mode with age filter and daily limit, discover other users, shared lists, and Wrapped                                           |
+| **Settings**   | Profiles, languages, subtitles and subtitle timing, player, poster badges, streaming services, sections, keys, backups, and updates                     |
 
 <p align="right"><a href="#readme-top">&#9650; back to top</a></p>
 
 ## Privacy
 
 - **No telemetry.** Harbor collects no analytics and sends nothing home.
-- **Your keys stay local.** TMDB, RPDB, Trakt, Simkl, and debrid credentials live on your device.
+- **Your keys stay local.** TMDB, RPDB, tracker, DeepSeek, media-server, and debrid credentials live on your device.
+- **Speech stays on the device.** When Auto sync listens to the dialogue, Whisper or Moonshine runs on your phone or TV; no audio is uploaded.
 - **Send to a TV stays at home.** It goes over your own network, sealed with the code the TV shows.
 - **You choose your sources.** What metadata and streams Harbor sees is entirely set by the addons and services you configure.
 
@@ -216,7 +229,9 @@ All keys and preferences live in **Settings** and stay on the device.
 | `TMDB API key`    | none         | Trending, in theaters, top rated, per service rows, and richer details |
 | `RPDB API key`    | none         | Rating overlays on posters                                             |
 | `Debrid keys`     | none         | Real-Debrid, AllDebrid, Premiumize, Debrid-Link, TorBox, Offcloud      |
-| `Trakt` / `Simkl` | disconnected | Scrobbling, watchlist, and history                                     |
+| `Trackers`        | disconnected | Trakt, Simkl, AniList, MAL, Letterboxd: scrobbling, lists, history     |
+| `Subtitle timing` | Auto sync off | Auto sync, and an on-device speech model (Whisper Tiny or Moonshine)  |
+| `Sections`        | chosen at setup | Show or hide Anime, Manga, and eBooks                              |
 | `Player engine`   | `mpv`        | mpv or Media3 on phones and tablets; Android TV always uses Media3     |
 | `App language`    | device       | One of Harbor PC's 16 languages                                        |
 
@@ -289,6 +304,8 @@ Harbor for Android stands on the shoulders of a generous open ecosystem.
 - **Cinemeta** and the wider **addon community**, whose work makes the experience possible out of the box.
 - **TMDB**, **Trakt**, **Simkl**, **RPDB**, **Kitsu**, and **Wikidata** for the metadata that brings catalogs to life.
 - **mpv**, **AndroidX Media3**, and **Jellyfin's FFmpeg decoder** for playback, and the **Anime4K** project for its upscaling shaders.
+- **whisper.cpp** and **Moonshine** for on-device speech recognition in Auto sync.
+- **Tachiyomi**, **Mihon**, **Mangayomi**, and **CloudStream** and their extension communities.
 - **Kotlin**, **Jetpack Compose**, **OkHttp**, **Coil**, and **Rust** for the foundation.
 - **OpenSubtitles**, **SubDL**, **SubSource**, **Wyzie**, and **TheIntroDB** for subtitles and skip data.
 
