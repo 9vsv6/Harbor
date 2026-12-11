@@ -20,7 +20,19 @@ object PluginSubtitles {
         android.util.Log.i("HarborPlugins", "$from subtitle ${file.lang} -> ${sub.lang} for $videoId")
     }
 
-    fun get(videoId: String): List<Subtitle> = byVideo[videoId].orEmpty()
+    /** Which plugin each of its streams (URL or torrent hash) came from. */
+    private val streamPlugin = ConcurrentHashMap<String, String>()
+
+    fun stream(key: String, plugin: String) { streamPlugin[key] = plugin }
+
+    /**
+     * The episode's subtitles from the plugin that [streamKeys] (the playing stream's URL or hash)
+     * came from; none for any other source: they're timed to that plugin's own video.
+     */
+    fun get(videoId: String, streamKeys: List<String?>): List<Subtitle> {
+        val plugin = streamKeys.firstNotNullOfOrNull { it?.let(streamPlugin::get) } ?: return emptyList()
+        return byVideo[videoId].orEmpty().filter { it.from == plugin }
+    }
 
     /** CloudStream plugins name a language ("Arabic", "English", "ar"); Harbor lists by ISO 639 code. */
     private fun lang(name: String): String {

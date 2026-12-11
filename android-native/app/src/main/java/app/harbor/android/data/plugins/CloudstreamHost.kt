@@ -176,7 +176,10 @@ object CloudstreamHost {
     /** An ExtractorLink as a stream to play, its headers kept for the player. */
     fun streamOf(api: MainAPI, link: ExtractorLink): Stream? = runCatching { toStream(api, link) }.getOrNull()
 
-    private fun toStream(api: MainAPI, link: ExtractorLink): Stream? {
+    private fun toStream(api: MainAPI, link: ExtractorLink): Stream? =
+        buildStream(api, link)?.also { s -> (s.url ?: s.infoHash)?.let { PluginSubtitles.stream(it, api.name) } }
+
+    private fun buildStream(api: MainAPI, link: ExtractorLink): Stream? {
         val name = "${api.name}\n${qualityLabel(link.quality)}"
         if (link.type == ExtractorLinkType.TORRENT || link.type == ExtractorLinkType.MAGNET) {
             val hash = Regex("btih:([a-zA-Z0-9]+)").find(link.url)?.groupValues?.get(1) ?: return null

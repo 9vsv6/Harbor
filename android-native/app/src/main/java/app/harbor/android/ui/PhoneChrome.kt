@@ -81,7 +81,6 @@ fun PhoneTopBar(solid: Boolean, modifier: Modifier = Modifier) {
     val actions = LocalPhoneActions.current
     val repo = (androidx.compose.ui.platform.LocalContext.current.applicationContext as app.harbor.android.HarborApp).repository
     val profile = repo.activeProfile.collectAsState().value
-    val syncStale = rememberSyncQueueStale(repo)
     // No bar behind them (the user's pick): Search and your picture float, each on a small dark
     // circle so they read over the hero and over the page as it scrolls under them.
     Box(modifier.fillMaxWidth()) {
@@ -94,7 +93,6 @@ fun PhoneTopBar(solid: Boolean, modifier: Modifier = Modifier) {
             val tabs = LocalPhoneTabs.current
             if (tabs != null) Box(Modifier.weight(1f).padding(start = 88.dp, end = 12.dp), contentAlignment = Alignment.Center) { tabs() }
             else Spacer(Modifier.weight(1f))
-            if (syncStale) Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) { StaleSyncIndicator() }
             Box(
                 Modifier.size(44.dp).clip(RoundedCornerShape(50)).background(IconScrim).clickable { actions?.onSearch?.invoke() },
                 contentAlignment = Alignment.Center,

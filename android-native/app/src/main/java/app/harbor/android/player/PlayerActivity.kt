@@ -1544,7 +1544,9 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         state.allAddonSubs = all
         state.subLanguages = subLanguages()
         state.videoRelease = video
-        state.addonSubs = (picked + keep).distinctBy { it.url }
+        // A CloudStream stream's own subtitles first: they're timed to exactly this video.
+        val own = pluginSubtitles(state.videoId).map { it.url }.toSet()
+        state.addonSubs = (picked + keep).distinctBy { it.url }.sortedByDescending { it.url in own }
     }
 
     private fun loadAddonSubtitles(videoId: String) {
@@ -2377,7 +2379,9 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) || !state.hasPlayed ||
             (!audioChecked && !userPickedAudio) || state.durationMs <= 0) return
         val audio = selectedSyncAudio ?: return
-        if (state.subChoice !is SubChoice.Addon) return
+        val addon = state.subChoice as? SubChoice.Addon ?: return
+        // A CloudStream plugin's subtitle with its own stream is already timed to that video.
+        if (pluginSubtitles(state.videoId).any { it.url == addon.subtitle.url }) return
         val file = subtitleFile ?: return
         if (file.lines.size < SubtitleAutoSync.MIN_CUES) return
         val key = currentAutoSyncTarget(file, audio.index).key
@@ -2416,6 +2420,61 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         state.autoSyncOffer = offer
         applyAutoSync(remember = false)
         if (!showUndo) dismissAutoSync()
+    }
+
+    /** How many of the video's own subtitle tracks the last [embeddedSync] matched. */
+    private var embeddedMatches = 0
+
+    /** The subtitle timed against a subtitle track inside the video itself (its Matroska index). */
+    private suspend fun embeddedSync(
+        target: List<SubtitleFile.Cue>, url: String, headers: Map<String, String>, language: String, onStatus: (String) -> Unit,
+    ): AudioSync.Result? {
+        embeddedMatches = -1
+        onStatus("Reading the video's own subtitle timing…")
+        val tracks = EmbeddedSubtitleIndex.tracks(url, headers)
+        val ranked = EmbeddedSubtitleIndex.ranked(tracks, language, target.size).take(6)
+        if (ranked.isEmpty()) return null
+        val results = ranked.mapNotNull { track ->
+            kotlinx.coroutines.yield()
+            val result = kotlinx.coroutines.withContext(Dispatchers.Default) { ReferenceSync.solve(target, track.cues) }
+            android.util.Log.i("HarborSync", "embedded track #${track.number} ${track.codec} ${track.language} (${track.cues.size} lines): " +
+                (result?.let { "${it.offsetMs} ms x${it.timeScale} conf ${it.confidence}" } ?: "no match"))
+            result
+        }
+        embeddedMatches = results.size
+        val agreed = EmbeddedSubtitleIndex.consensus(results) ?: return null
+        return agreed.copy(method = "the subtitles inside this video")
+    }
+
+    /**
+     * Another subtitle in [current]'s language that fits the video's own subtitle tracks, with its
+     * cues and timing; null when the video has no usable tracks or none fits.
+     */
+    private suspend fun fittingSubtitle(
+        current: app.harbor.android.data.Subtitle, url: String, headers: Map<String, String>, onStatus: (String) -> Unit,
+    ): Triple<app.harbor.android.data.Subtitle, List<SubtitleFile.Cue>, AudioSync.Result>? {
+        val tracks = EmbeddedSubtitleIndex.tracks(url, headers)
+        if (EmbeddedSubtitleIndex.ranked(tracks, current.lang, 0).isEmpty()) return null
+        val video = videoRelease()
+        val others = state.addonSubs.orEmpty().filter {
+            it.url != current.url && app.harbor.android.data.AudioChoices.sameLanguage(it.lang, current.lang) &&
+                !app.harbor.android.data.SubtitleNames.forced(it)
+        }.distinctBy { it.url }
+            .sortedByDescending { ReleaseMatch.score(listOfNotNull(it.label, it.release, it.id).joinToString(" "), video) }
+            .take(8)
+        if (others.isEmpty()) return null
+        onStatus("Looking for a ${languageName(current.lang)} subtitle that fits this video…")
+        val (season, episode) = seasonEpisode()
+        for (other in others) {
+            kotlinx.coroutines.yield()
+            val cues = runCatching {
+                kotlinx.coroutines.withContext(Net.parseDispatcher) { SubtitleFile.load(other.url, other.lang, season, episode).lines }
+            }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull() ?: continue
+            if (cues.size < SubtitleAutoSync.MIN_CUES) continue
+            val result = embeddedSync(cues, url, headers, other.lang) {} ?: continue
+            return Triple(other, cues, result)
+        }
+        return null
     }
 
     /**
@@ -2558,7 +2617,29 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         }
         autoSyncJob = lifecycleScope.launch {
             try {
-                val reference = withTimeoutOrNull(15_000) {
+                // The video's own subtitles first: when the file indexes them, their timing is this
+                // exact cut's, and reading the index takes seconds without listening to anything.
+                val embedded = withTimeoutOrNull(12_000) {
+                    embeddedSync(file.lines, source, sourceHeaders, choice.subtitle.lang) { if (generation == syncGeneration) state.autoSync = it }
+                }
+                // The video has its own subtitles and this one fits none of them: it belongs to
+                // another cut (or another title). A subtitle in the same language that fits is used instead, timed.
+                if (embedded == null && embeddedMatches == 0) {
+                    val swap = withTimeoutOrNull(25_000) {
+                        fittingSubtitle(choice.subtitle, source, sourceHeaders) { if (generation == syncGeneration) state.autoSync = it }
+                    }
+                    if (swap != null && generation == syncGeneration && attempt == playbackAttempt && state.subChoice == choice) {
+                        val (other, cues, result) = swap
+                        val sourceKey = SubtitleAutoSync.sourceKey(state.currentUrl, currentStream?.infoHash, currentStream?.fileIdx)
+                        savedAutoSync.write(SubtitleAutoSync.key(metaId, state.videoId, sourceKey, audio.index, cues),
+                            SubtitleAutoSync.Timing.Correction(result.offsetMs, result.timeScale))
+                        applySubtitle(SubChoice.Addon(other), remember = false)
+                        state.hint = "That subtitle doesn't match this video. Switched to one that does."
+                        state.hintIcon = 0
+                        return@launch
+                    }
+                }
+                val reference = embedded ?: withTimeoutOrNull(15_000) {
                     referenceSync(file.lines, choice.subtitle.url, audioLanguage) { if (generation == syncGeneration) state.autoSync = it }
                 }
                 val result = reference ?: run {
@@ -2606,6 +2687,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
                 lastFailedSyncKey = null
                 val decision = SubtitleAutoSync.decide(
                     result, reference != null, state.settings.autoSyncApplyCorrections, baseDelay, baseScale, file.lines.last().endMs,
+                    ownTiming = embedded != null,
                 )
                 when (decision) {
                     SubtitleAutoSync.Decision.Unreliable ->
@@ -3013,10 +3095,9 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         begin(videoId, ready.url, startAt, preferLocal = videoId != state.videoId)
     }
 
-    /** A CloudStream plugin's own subtitles for this episode (found with its links, on any page). */
+    /** A CloudStream plugin's own subtitles for this episode, only while one of its streams plays. */
     private fun pluginSubtitles(videoId: String): List<app.harbor.android.data.Subtitle> =
-        app.harbor.android.data.plugins.PluginSubtitles.get(videoId)
-            .also { android.util.Log.i("HarborPlugins", "player: ${it.size} plugin subtitles for $videoId") }
+        app.harbor.android.data.plugins.PluginSubtitles.get(videoId, listOf(currentStream?.url, currentStream?.infoHash, state.currentUrl))
 
     private suspend fun rankedHere(videoId: String, onPartial: (List<RankedStream>) -> Unit = {}): List<RankedStream> {
         // A CloudStream plugin title: its links come from the plugin, not from Stremio add-ons.
@@ -3925,12 +4006,15 @@ internal object SubtitleAutoSync {
     fun decide(
         result: AudioSync.Result, referenceOnly: Boolean, applyEstimates: Boolean,
         baseDelay: Long, baseScale: Double, lastCueMs: Long,
+        /** Timed against the video's own subtitles: this cut's exact timing, so it applies like heard words. */
+        ownTiming: Boolean = false,
     ): Decision {
         if (!validTiming(result.offsetMs, result.timeScale) || result.confidence !in 0f..1f) return Decision.Unreliable
         val delayChange = (result.offsetMs - baseDelay).toDouble()
         val endChange = delayChange + lastCueMs * (1.0 / result.timeScale - 1.0 / baseScale)
         if (maxOf(kotlin.math.abs(delayChange), kotlin.math.abs(endChange)) < MIN_SHIFT_MS) return Decision.Unchanged
         val verifiedWords = result.method == "speech recognition" && result.confidence >= 0.9f
+        if (ownTiming) return if (result.confidence >= 0.6f) Decision.Apply else Decision.Review
         return if (!referenceOnly && (verifiedWords || (applyEstimates && result.confidence >= 0.8f))) Decision.Apply else Decision.Review
     }
 

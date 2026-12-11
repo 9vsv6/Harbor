@@ -252,7 +252,7 @@ object PluginBrowse {
         fun snapshot() = synchronized(links) { links.toList() }.mapNotNull { CloudstreamHost.streamOf(api, it) }.distinctBy { it.url ?: it.infoHash }
         try {
             withTimeoutOrNull(40_000) {
-                api.loadLinks(data, false, { file -> PluginSubtitles.add("plugin:$data", file, item.apiName) }, { link ->
+                api.loadLinks(data, false, { file -> PluginSubtitles.add("plugin:$data", file, api.name) }, { link ->
                     synchronized(links) { links.add(link) }
                     runCatching { onPartial(snapshot()) }
                 })
