@@ -90,12 +90,27 @@ HARBOR IS AN OPEN CONCEPT AND NOT AN ENTITY. WE DO NOT PROFIT OR ACCEPT MONEY FO
 <tr>
 <td width="33%" align="center">
 <img src="/docs/media/android/phone-home.jpg" width="100%"><br/>
-<sub><b>Phone</b> &middot; Home, with every section a labelled tab at the bottom.</sub>
+<sub><b>Phone</b> &middot; Home, with a full-height poster and the title's logo.</sub>
+</td>
+<td width="33%" align="center">
+<img src="/docs/media/android/phone-more.jpg" width="100%"><br/>
+<sub><b>Phone</b> &middot; More opens Anime, Manga, eBooks, and Plugins.</sub>
 </td>
 <td width="33%" align="center">
 <img src="/docs/media/android/phone-menu.jpg" width="100%"><br/>
-<sub><b>Phone</b> &middot; Your picture opens Library, Downloads, Calendar, and Settings.</sub>
+<sub><b>Phone</b> &middot; Your picture opens Profile, Library, Downloads, Calendar, and Settings.</sub>
 </td>
+</tr>
+<tr>
+<td width="33%" align="center">
+<img src="/docs/media/android/phone-discover.jpg" width="100%"><br/>
+<sub><b>Phone</b> &middot; Discover, with top titles and genres.</sub>
+</td>
+<td width="33%" align="center">
+<img src="/docs/media/android/phone-manga.jpg" width="100%"><br/>
+<sub><b>Phone</b> &middot; Manga, with Tachiyomi/Mihon extensions, Harbor plugins, and local folders.</sub>
+</td>
+<td width="33%"></td>
 </tr>
 </table>
 
