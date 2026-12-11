@@ -89,7 +89,7 @@ HARBOR IS AN OPEN CONCEPT AND NOT AN ENTITY. WE DO NOT PROFIT OR ACCEPT MONEY FO
 <table>
 <tr>
 <td width="33%" align="center">
-<img src="/docs/media/android/phone-home.jpg" width="100%"><br/>
+<img src="/docs/media/android/phone-home-1022.jpg" width="100%"><br/>
 <sub><b>Phone</b> &middot; Home, with a full-height poster and the title's logo.</sub>
 </td>
 <td width="33%" align="center">
@@ -97,7 +97,7 @@ HARBOR IS AN OPEN CONCEPT AND NOT AN ENTITY. WE DO NOT PROFIT OR ACCEPT MONEY FO
 <sub><b>Phone</b> &middot; More opens Anime, Manga, eBooks, and Plugins.</sub>
 </td>
 <td width="33%" align="center">
-<img src="/docs/media/android/phone-menu.jpg" width="100%"><br/>
+<img src="/docs/media/android/phone-menu-1022.jpg" width="100%"><br/>
 <sub><b>Phone</b> &middot; Your picture opens Profile, Library, Downloads, Calendar, and Settings.</sub>
 </td>
 </tr>
@@ -117,21 +117,21 @@ HARBOR IS AN OPEN CONCEPT AND NOT AN ENTITY. WE DO NOT PROFIT OR ACCEPT MONEY FO
 <table>
 <tr>
 <td width="50%" align="center">
-<img src="/docs/media/android/tablet-discover.jpg" width="100%"><br/>
+<img src="/docs/media/android/tablet-discover-1022.jpg" width="100%"><br/>
 <sub><b>Tablet</b> &middot; Discover, with award pills and scores on every poster.</sub>
 </td>
 <td width="50%" align="center">
-<img src="/docs/media/android/tablet-detail.jpg" width="100%"><br/>
+<img src="/docs/media/android/tablet-detail-1022.jpg" width="100%"><br/>
 <sub><b>Tablet</b> &middot; The details page with the title's own logo.</sub>
 </td>
 </tr>
 <tr>
 <td width="50%" align="center">
-<img src="/docs/media/android/tv-home.jpg" width="100%"><br/>
+<img src="/docs/media/android/tv-home-1022.jpg" width="100%"><br/>
 <sub><b>Android TV</b> &middot; Big Picture Home with the menu across the top.</sub>
 </td>
 <td width="50%" align="center">
-<img src="/docs/media/android/tv-sidebar.jpg" width="100%"><br/>
+<img src="/docs/media/android/tv-sidebar-1022.jpg" width="100%"><br/>
 <sub><b>Android TV</b> &middot; Or the menu down the left side (Settings &gt; Home &gt; Menu position).</sub>
 </td>
 </tr>
