@@ -50,6 +50,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.harbor.android.data.manga.cloudflare.MangaCloudflare
+import app.harbor.android.data.manga.cloudflare.configureSolverWebView
+import app.harbor.android.data.manga.cloudflare.extractCfClearance
+import app.harbor.android.data.manga.cloudflare.tapCheckbox
 import app.harbor.android.i18n.Text
 import app.harbor.android.ui.HarborColors
 import kotlinx.coroutines.delay
@@ -80,6 +83,12 @@ private fun sourceIconFor(context: android.content.Context, host: String): Any? 
     return "https://$host/favicon.ico"
 }
 
+/** How long the hidden WebView tries alone before the banner asks you. */
+private const val BANNER_AFTER_MS = 15_000L
+
+/** How long a check with no banner to show (no Manga screen open) tries before it fails. */
+private const val QUIET_LIMIT_MS = 30_000L
+
 @Composable
 fun MangaCloudflareHost() {
     val pending by MangaCloudflare.pending.collectAsState()
@@ -107,7 +116,17 @@ fun MangaCloudflareHost() {
         Box(Modifier.size(1.dp).clipToBounds()) {
             SolverWebView(request, solver, Modifier.requiredSize(390.dp, 720.dp))
         }
-        if (CloudflareBannerGate.open > 0) CloudflareBanner(request.host, onIgnore = { solver.ignore() }, onOpen = { opened = true })
+        // Quiet first: most checks pass on their own within seconds (some sites ask every few minutes), so
+        // the banner only comes up when the hidden try is taking a while.
+        var waited by remember(request) { mutableStateOf(false) }
+        LaunchedEffect(request) { kotlinx.coroutines.delay(BANNER_AFTER_MS); waited = true }
+        // No Manga screen, so no banner to answer: give up after Mihon's 30 s rather than holding the
+        // source for the full limit. With the banner up you get the whole time to press Open.
+        LaunchedEffect(request) {
+            kotlinx.coroutines.delay(QUIET_LIMIT_MS)
+            if (!opened && CloudflareBannerGate.open == 0) solver.cancel()
+        }
+        if (waited && CloudflareBannerGate.open > 0) CloudflareBanner(request.host, onIgnore = { solver.ignore() }, onOpen = { opened = true })
     }
 }
 
@@ -139,7 +158,7 @@ private fun CloudflareBanner(host: String, onIgnore: () -> Unit, onOpen: () -> U
                 }
                 Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                     Text("Cloudflare check", fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp, color = HarborColors.Ink, maxLines = 1)
-                    Text("$host wants a quick check. Trying on its own\u2026", fontSize = 12.sp, color = HarborColors.InkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text("$host needs a check. Still trying on its own\u2026", fontSize = 12.sp, color = HarborColors.InkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 TextButton(onClick = onIgnore) { Text("Ignore", color = HarborColors.InkMuted) }
                 TextButton(onClick = onOpen) { Text("Open", color = HarborColors.Accent, fontWeight = FontWeight.SemiBold) }
@@ -197,23 +216,7 @@ private fun SolverWebView(request: MangaCloudflare.Request, solver: CloudflareSo
         factory = { ctx ->
             WebView(ctx).apply {
                 solver.webView = this
-                val cm = CookieManager.getInstance()
-                cm.setAcceptCookie(true)
-                cm.setAcceptThirdPartyCookies(this, true)
-                settings.apply {
-                    javaScriptEnabled = true
-                    domStorageEnabled = true
-                    loadsImagesAutomatically = true
-                    useWideViewPort = true
-                    loadWithOverviewMode = true
-                }
-                // Look like Chrome rather than an app's WebView: Cloudflare scores "; wv" and the
-                // X-Requested-With header against you. The same agent then goes with the source's requests.
-                settings.userAgentString = browserUserAgent(settings.userAgentString)
-                if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
-                    runCatching { androidx.webkit.WebSettingsCompat.setRequestedWithHeaderOriginAllowList(settings, emptySet()) }
-                }
-                MangaCloudflare.setWebViewUserAgent(settings.userAgentString)
+                configureSolverWebView(this)
                 webViewClient = object : WebViewClient() {
                     override fun onPageFinished(view: WebView, url: String?) {
                         if (!url.isNullOrBlank()) solver.currentUrl = url
@@ -231,43 +234,6 @@ private fun SolverWebView(request: MangaCloudflare.Request, solver: CloudflareSo
             view.destroy()
         },
     )
-}
-
-private fun browserUserAgent(ua: String): String = MangaCloudflare.browserUserAgent(ua)
-
-/** Finds Cloudflare's "Verify you are human" box on the page: its place and the page's width, or "". */
-private const val FIND_CHECKBOX_JS = """(function(){
-  var el = document.querySelector('iframe[src*="challenges.cloudflare.com"]');
-  if (!el) { var i = document.querySelector('input[name="cf-turnstile-response"]'); if (i) el = i.parentElement; }
-  if (!el) el = document.querySelector('.cf-turnstile, #turnstile-wrapper, [id^="cf-chl-widget"]');
-  if (!el) return '';
-  var r = el.getBoundingClientRect();
-  if (r.width < 20 || r.height < 20) return '';
-  if (r.top < 0 || r.bottom > window.innerHeight) { el.scrollIntoView({block: 'center'}); r = el.getBoundingClientRect(); }
-  return [r.left, r.top, r.width, r.height, window.innerWidth].join(',');
-})()"""
-
-/**
- * Taps Cloudflare's checkbox when it shows one, as a real touch on the WebView (a script's click
- * doesn't count with Cloudflare): the box sits near the left of its frame, halfway down.
- */
-private fun tapCheckbox(view: WebView) {
-    view.evaluateJavascript(FIND_CHECKBOX_JS) { raw ->
-        val parts = raw?.trim('"')?.split(',')?.mapNotNull { it.toFloatOrNull() } ?: return@evaluateJavascript
-        if (parts.size != 5 || parts[4] <= 0f || view.width == 0) return@evaluateJavascript
-        val scale = view.width / parts[4]
-        val x = (parts[0] + minOf(30f, parts[2] / 2f)) * scale
-        val y = (parts[1] + parts[3] / 2f) * scale
-        val down = android.os.SystemClock.uptimeMillis()
-        val press = android.view.MotionEvent.obtain(down, down, android.view.MotionEvent.ACTION_DOWN, x, y, 0)
-        view.dispatchTouchEvent(press)
-        press.recycle()
-        view.postDelayed({
-            val up = android.view.MotionEvent.obtain(down, android.os.SystemClock.uptimeMillis(), android.view.MotionEvent.ACTION_UP, x, y, 0)
-            view.dispatchTouchEvent(up)
-            up.recycle()
-        }, 90L)
-    }
 }
 
 @Composable
@@ -295,13 +261,4 @@ private fun MangaCloudflareDialog(request: MangaCloudflare.Request, solver: Clou
             SolverWebView(request, solver, Modifier.weight(1f).fillMaxWidth())
         }
     }
-}
-
-private fun extractCfClearance(cookieHeader: String?): String? {
-    if (cookieHeader.isNullOrBlank()) return null
-    return cookieHeader.split(';')
-        .map { it.trim() }
-        .firstOrNull { it.startsWith("cf_clearance=") }
-        ?.substringAfter("cf_clearance=")
-        ?.takeIf { it.isNotBlank() }
 }

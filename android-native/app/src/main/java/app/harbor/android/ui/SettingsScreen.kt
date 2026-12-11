@@ -201,7 +201,7 @@ private enum class Section(
     SubtitleLanguages("Subtitle languages", "Which subtitles turn on, dual subtitles and choosing a track.", R.drawable.set_subtitle_languages, "subtitles languages dual second forced embedded sdh start off choose upgrade indicator", setOf("Subtitle languages")),
     SubtitleSources("Subtitle sources", "SubDL, Subsource, Wyzie, OpenSubtitles and your addons.", R.drawable.set_download, "subdl subsource wyzie opensubtitles api key addons sources", setOf("Subtitle sources")),
     SubtitleTiming("Subtitle timing", "Automatic sync, speech model and manual timing.", R.drawable.set_timer, "sync timing delay offset indicator auto sync whisper speech model", setOf("Subtitle timing")),
-    SubtitleLook("Subtitle style", "Background, outline, colours, font, position and size.", R.drawable.set_subtitle_style, "subtitle style size colour color bold position ass font outline background opacity pip", setOf("Subtitle style")),
+    SubtitleLook("Subtitle style", "Background, outline, colours, font, position and size.", R.drawable.set_subtitle_style, "subtitle style size colour color bold position ass font outline background opacity pip move lift above player controls overlap", setOf("Subtitle style")),
     Services("Streaming services", "Your addons, debrid service, and home servers.", R.drawable.set_tv, "addons debrid real-debrid torbox services plex jellyfin emby home servers media server", setOf("Services", "Home servers")),
     TorrentEngine("Torrent engine", "Built-in P2P streaming, cache limit, retention and upload cap.", R.drawable.set_hard_drive, "torrent p2p engine dht cache limit retention seeding upload magnet local"),
     SourcePreferences("Source preferences", "The safety filter, P2P and how long to wait for addons.", R.drawable.set_source_preferences, "safety cam filter torrents p2p timeout wait imdb anime streams stream id kitsu mal anime mapping", setOf("Filters")),
@@ -1607,6 +1607,11 @@ private fun SubtitlesSection(repository: Repository, settings: AppSettings, set:
             }
         }
         ToggleRow("Show subtitles in Picture-in-Picture", "Keep subtitles on while the video plays in a small window.", settings.subsInPip) { v -> set { it.copy(subsInPip = v) } }
+        ToggleRow(
+            "Move subtitles above player controls",
+            "Lifts subtitles while the player controls are showing so the controls never cover them. Subtitles you have already placed higher stay where they are.",
+            prefs.subLiftAboveControls,
+        ) { v -> repository.updatePlayerPrefs { it.copy(subLiftAboveControls = v) } }
         Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             HGhostButton(onClick = {
                 repository.updatePlayerPrefs { it.copy(subScale = 1f, subColor = 0xFFFFFFFF, subBackground = "shadow", subBottom = 0.08f) }

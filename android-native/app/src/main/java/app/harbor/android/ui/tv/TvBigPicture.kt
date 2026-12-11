@@ -573,13 +573,20 @@ private fun TvRailRow(
             seenFirst = firstCw
         }
     }
+    // Any reorder while you're elsewhere (back from a title): the row keeps its place by card, so the
+    // old first card stayed at the edge with the new first one cut off before it. Start over instead.
+    var rowFocused by remember { mutableStateOf(false) }
+    val cwIds = row.cw.map { it.meta.id }
+    LaunchedEffect(cwIds) {
+        if (cwIds.isNotEmpty() && !rowFocused && !takeFocus && rowState.firstVisibleItemIndex + rowState.firstVisibleItemScrollOffset > 0) rowState.scrollToItem(0)
+    }
         // The focused card keeps to the gutter as the row moves under it.
         CompositionLocalProvider(LocalBringIntoViewSpec provides remember(gutterPx) { startAligned(gutterPx) }) {
             LazyRow(
                 state = rowState,
                 contentPadding = PaddingValues(start = TvInsets.Gutter, end = TvInsets.Gutter, top = u(6f), bottom = u(12f)),
                 horizontalArrangement = Arrangement.spacedBy(u(when { row.services.isNotEmpty() -> 10f; row.cw.isNotEmpty() -> 23f; else -> 21f })),
-                modifier = Modifier.onPreviewKeyEvent { e ->
+                modifier = Modifier.onFocusChanged { rowFocused = it.hasFocus }.onPreviewKeyEvent { e ->
                     // Right from the last card reaches the header's link (bp-row-header's see-all).
                     if (e.type == KeyEventType.KeyDown && e.key.nativeKeyCode == (if (rtl) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT) &&
                         row.onAction != null && lastFocusedIndex() == count - 1
@@ -905,11 +912,15 @@ internal val TvDefaultScroll = object : BringIntoViewSpec {
     override val scrollAnimationSpec: AnimationSpec<Float> get() = tvScrollSpec
 }
 
-/** A row keeps its focused card at the gutter, so the ring never wanders across the screen. */
+/**
+ * Big Picture's centerScroll (bp-focus-core.ts): the focused card goes to the middle of the row, and the
+ * row stops at its start and end. Keeping it at the gutter instead cut the card before it in half
+ * (Jump back in after coming back from a title).
+ */
 @OptIn(ExperimentalFoundationApi::class)
-internal fun startAligned(leadPx: Float) = object : BringIntoViewSpec {
+internal fun startAligned(@Suppress("UNUSED_PARAMETER") leadPx: Float) = object : BringIntoViewSpec {
     override val scrollAnimationSpec: AnimationSpec<Float> get() = tvScrollSpec
-    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = offset - leadPx
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = offset - (containerSize - size) / 2f
 }
 
 // ---- Card marks (bp-card-state-marks: the top-start ribbon) ----

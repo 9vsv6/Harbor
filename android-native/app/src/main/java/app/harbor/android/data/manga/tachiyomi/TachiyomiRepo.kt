@@ -92,6 +92,10 @@ object TachiyomiRepoManager {
             trimmed.endsWith("/repo.json", ignoreCase = true) -> trimmed.dropLast("repo.json".length) + "index.min.json"
             trimmed.endsWith("/index.min.json", ignoreCase = true) -> trimmed
             trimmed.endsWith("/index.json", ignoreCase = true) -> trimmed
+            // Newer repos link their binary index (index.pb) or another file in the folder: the same
+            // folder has index.min.json, so use that.
+            Regex("""/(index|repo)\.[A-Za-z.]+$""", RegexOption.IGNORE_CASE).containsMatchIn(trimmed) ->
+                trimmed.substringBeforeLast('/') + "/index.min.json"
             trimmed.endsWith("/") -> "${trimmed}index.min.json"
             else -> "$trimmed/index.min.json"
         }

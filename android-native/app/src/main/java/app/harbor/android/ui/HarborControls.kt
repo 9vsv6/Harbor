@@ -378,17 +378,17 @@ fun PositionGrid(selected: String, onPick: (String) -> Unit) {
     )
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val columns = if (maxWidth >= 900.dp) 6 else 3
+        // On a phone a tile is about 115dp: beside the picture "Bottom" broke into "Bott / om", so
+        // the picture goes above the name there.
+        val stacked = (maxWidth - 10.dp * (columns - 1)) / columns < 150.dp
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             places.chunked(columns).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     row.forEach { (value, label) ->
                         val on = value == selected
-                        Row(
-                            Modifier.weight(1f).heightIn(min = 64.dp).clip(Tile).background(if (on) Color(0xFF3A2A1C) else HarborColors.Elevated)
-                                .border(1.dp, if (on) HarborColors.Accent else Color.Transparent, Tile).clickable { onPick(value) }.padding(horizontal = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
+                        val tile = Modifier.weight(1f).heightIn(min = 64.dp).clip(Tile).background(if (on) Color(0xFF3A2A1C) else HarborColors.Elevated)
+                            .border(1.dp, if (on) HarborColors.Accent else Color.Transparent, Tile).clickable { onPick(value) }
+                        val content: @Composable () -> Unit = {
                             Box(Modifier.size(width = 46.dp, height = 30.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF121316)).padding(5.dp)) {
                                 val align = when (value) {
                                     "top-left" -> Alignment.TopStart; "top" -> Alignment.TopCenter; "top-right" -> Alignment.TopEnd
@@ -397,8 +397,21 @@ fun PositionGrid(selected: String, onPick: (String) -> Unit) {
                                 }
                                 Box(Modifier.align(align).size(7.dp).clip(CircleShape).background(if (on) HarborColors.Accent else HarborColors.InkMuted))
                             }
-                            Text(label, color = HarborColors.Ink, fontSize = 15.5.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+                            Text(
+                                label, color = HarborColors.Ink, fontSize = if (stacked) 13.5.sp else 15.5.sp,
+                                fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, softWrap = false,
+                            )
                         }
+                        if (stacked) Column(
+                            tile.padding(horizontal = 8.dp, vertical = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(7.dp),
+                        ) { content() }
+                        else Row(
+                            tile.padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) { content() }
                     }
                     repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }

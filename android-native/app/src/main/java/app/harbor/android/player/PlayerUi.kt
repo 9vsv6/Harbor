@@ -339,7 +339,7 @@ fun PlayerUi(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions, cas
         // Nothing of the player shows over a Connecting screen (PC's auto-play-transition), on TV or not.
         val covered = connecting || state.tvCovered
         if (!connecting && state.buffering && !state.ended && state.error == null) {
-            CircularProgressIndicator(Modifier.align(Alignment.Center).size(56.dp), color = Color.White, strokeWidth = 3.dp)
+            CircularProgressIndicator(Modifier.align(Alignment.Center).offset(y = if (state.controlsVisible) (-state.middleLiftDp).dp else 0.dp).size(56.dp), color = Color.White, strokeWidth = 3.dp)
         }
         // Mirrors PC's src/components/player/p2p-status-chip.tsx (phones/tablets only; TV layout untouched).
         if (!state.tv && !covered && state.settings.playerP2pChip && state.p2pStats != null) {
@@ -470,7 +470,7 @@ private fun SubtitleLayer(state: PlayerState, prefs: PlayerPrefs) {
                 CueColumn(bottom, prefs, state.settings)
             }
             // Slides up just enough to clear the controls (often not at all), instead of jumping a fixed amount.
-            else -> BoxWithFraction(prefs.subBottom + androidx.compose.animation.core.animateFloatAsState(state.subLift(prefs.subBottom), label = "subLift").value) {
+            else -> BoxWithFraction(prefs.subBottom + androidx.compose.animation.core.animateFloatAsState(if (prefs.subLiftAboveControls) state.subLift(prefs.subBottom) else 0f, label = "subLift").value) {
                 CueColumn(bottom, prefs, state.settings)
             }
         }
@@ -597,10 +597,10 @@ private fun Hint(state: PlayerState) {
 @Composable
 private fun BottomPills(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions, modifier: Modifier) {
     // TV's controls are two rows of buttons under the progress bar: the pills sit above all of it (they
-    // covered the "left · Ends" line); a phone's controls are one row.
+    // covered the "left · Ends" line). On a phone or tablet they stay put just above where the controls
+    // go, as PC's skip pill does (bottom-44), so opening the controls moves nothing.
     val bottom by androidx.compose.animation.core.animateDpAsState(when {
-        !state.controlsVisible -> 36.dp
-        app.harbor.android.perf.Perf.isTv -> 300.dp
+        app.harbor.android.perf.Perf.isTv -> if (state.controlsVisible) 300.dp else 36.dp
         else -> state.pillsAboveControlsDp.dp
     }, label = "pillsBottom")
     Column(modifier.padding(end = 32.dp, bottom = bottom), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -768,7 +768,7 @@ private fun ResumePill(state: PlayerState, actions: PlayerActions, modifier: Mod
         state.resumedFromMs = 0
     }
     val bottom by androidx.compose.animation.core.animateDpAsState(
-        if (!state.controlsVisible) 36.dp else if (state.tv) 120.dp else state.pillsAboveControlsDp.dp, label = "resumeBottom")
+        if (state.tv) (if (state.controlsVisible) 120.dp else 36.dp) else state.pillsAboveControlsDp.dp, label = "resumeBottom")
     Row(
         modifier.padding(start = 32.dp, bottom = bottom).background(Color(0xE6000000), RoundedCornerShape(50))
             .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),

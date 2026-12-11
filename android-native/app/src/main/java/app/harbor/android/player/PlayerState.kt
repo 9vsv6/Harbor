@@ -93,6 +93,22 @@ class PlayerState {
     }
 
     /** Where the Skip and Resume pills sit above the bottom while the controls show (phones and tablets). */
+    /**
+     * How far the middle buttons (and the loading ring in their place) move up. On a short screen (a
+     * phone on its side) the exact middle is where a second subtitle line goes, so they sit in the gap
+     * between the title and two lines of subtitles instead.
+     */
+    val middleLiftDp: Float get() {
+        val h = playerHeightDp
+        val bottom = controlsHeightDp
+        if (tv || h <= 0f || bottom <= 0f) return 0f
+        val subsTop = h - bottom - 10f - 92f
+        // Under the title; while "Does this stream look right?" shows (92dp down, about 44dp tall), under that.
+        val clear = if (streamCheckVisible) 92f + 44f + 6f else 84f
+        val center = (84f + (subsTop - 84f) / 2f).coerceAtLeast(clear + 29f)
+        return (h / 2f - center).coerceAtLeast(0f)
+    }
+    /** Where Skip and Resume sit on a phone or tablet: just above the controls, whether or not they show. */
     val pillsAboveControlsDp: Float get() = if (controlsHeightDp > 0f) controlsHeightDp + 12f else 120f
     /** Running on a TV (remote, no touch). */
     var tv = false

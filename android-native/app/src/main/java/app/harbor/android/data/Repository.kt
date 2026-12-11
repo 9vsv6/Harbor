@@ -119,6 +119,8 @@ data class PlayerPrefs(
     val subBackground: String = "shadow",
     /** Distance from the bottom of the picture, as a fraction of its height. */
     val subBottom: Float = 0.08f,
+    /** PC's subLiftAboveControls: subtitles rise above the controls while they show. */
+    val subLiftAboveControls: Boolean = true,
     val autoSkipIntro: Boolean = false,
     val speed: Float = 1f,
     /** Ask "Still watching?" after this many episodes in a row; 0 turns it off. */

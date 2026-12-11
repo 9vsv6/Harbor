@@ -216,7 +216,7 @@ internal fun HarborControls(
         // Middle: rewind, play and forward, as Harbor's phone transport. Hidden while you drag the
         // seek bar, as on PC, so the preview above it is clear.
         if (!state.scrubbing) Row(
-            Modifier.align(Alignment.Center),
+            Modifier.align(Alignment.Center).offset(y = (-androidx.compose.animation.core.animateFloatAsState(state.middleLiftDp, label = "middleLift").value).dp),
             horizontalArrangement = Arrangement.spacedBy(44.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

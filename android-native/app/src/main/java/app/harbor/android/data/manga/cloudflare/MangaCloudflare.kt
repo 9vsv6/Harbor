@@ -34,6 +34,7 @@ object MangaCloudflare {
     // Under NetworkHelper's 2-minute call timeout, so a solved request still has time to retry.
     private const val SOLVE_TIMEOUT_MS = 90_000L
     private const val COLLECTOR_GRACE_MS = 1_500L
+    private const val BACKGROUND_TIMEOUT_MS = 30_000L
     private const val CLEARANCE_TTL_MS = 25L * 60L * 1000L
     private const val PEEK_BODY_BYTES = 24_000L
 
@@ -169,15 +170,22 @@ object MangaCloudflare {
                         }
                     }
 
-                    // If no Activity is collecting pending (e.g. background work), fail quietly without blocking 120 s.
+                    // No screen to show a banner (background work, the app closed): pass it with a WebView
+                    // that's never shown, as Mihon does, and give up after its 30 s.
                     if (_pending.subscriptionCount.value == 0) {
                         val hasCollector = withTimeoutOrNull(COLLECTOR_GRACE_MS) {
                             _pending.subscriptionCount.first { it > 0 }
                             true
                         } ?: false
                         if (!hasCollector) {
-                            deferred.complete(false)
-                            return@withLock false
+                            val ctx = appContext
+                            val solved = ctx != null && runCatching { solveWithoutScreen(ctx, url, host, BACKGROUND_TIMEOUT_MS) }.getOrDefault(false)
+                            if (solved) {
+                                val now = System.currentTimeMillis()
+                                clearances[host] = Clearance(solvedAt = now, expiresAt = now + CLEARANCE_TTL_MS)
+                            }
+                            deferred.complete(solved)
+                            return@withLock solved
                         }
                     }
 
