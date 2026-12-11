@@ -208,7 +208,9 @@ class ProfileSyncManager(
         when (outcome) {
             is ProfileSyncEngine.PushOutcome.Ok -> {
                 lastPushAt = System.currentTimeMillis()
-                if (notify || outcome.accepted > 0 || outcome.rejected > 0) {
+                // PC shows no toast for background saves (only a status dot when something is unsaved);
+                // a toast only answers "Sync now", or a conflict worth knowing about.
+                if (notify || outcome.rejected > 0) {
                     val detail = when {
                         outcome.rejected > 0 -> "Synced with conflict; previous version kept locally."
                         outcome.accepted > 0 -> "Changes saved to your Harbor account."
@@ -249,7 +251,7 @@ class ProfileSyncManager(
         when (outcome) {
             is ProfileSyncEngine.PullOutcome.Ok -> {
                 pullFailures = 0
-                if (notify || (outcome.firstPull && outcome.appliedCount > 0)) {
+                if (notify) {
                     emitNotification(TrackerSyncEvent.Kind.Ok, "Synced with your Harbor account.")
                 }
                 // A6 reconnect order: pull first, then push only what still differs.

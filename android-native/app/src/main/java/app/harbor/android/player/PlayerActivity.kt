@@ -1559,7 +1559,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         }
         state.subSearching = true
         lifecycleScope.launch {
-            val subs = withTimeoutOrNull(15_000) { AddonClient.subtitles(repository.addons.value, type, videoId) }.orEmpty()
+            val subs = withTimeoutOrNull(15_000) { AddonClient.subtitles(repository.addons.value, type, videoId) }.orEmpty() + pluginSubtitles(videoId)
             if (state.videoId != videoId) return@launch
             showSubs(subs)
             maybeAutoSelectAddon(engine.textTracks())
@@ -3009,7 +3009,27 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         begin(videoId, ready.url, startAt, preferLocal = videoId != state.videoId)
     }
 
-    private suspend fun rankedHere(videoId: String): List<RankedStream> {
+    /** A CloudStream plugin's own subtitles for this episode (found with its links). */
+    private fun pluginSubtitles(videoId: String): List<app.harbor.android.data.Subtitle> {
+        if (!metaId.startsWith("plugin:") || !videoId.startsWith("plugin:")) return emptyList()
+        val plugins = app.harbor.android.data.plugins.PluginBrowse
+        val item = plugins.item(metaId.removePrefix("plugin:")) ?: return emptyList()
+        return plugins.subtitles(item, videoId.removePrefix("plugin:"))
+    }
+
+    private suspend fun rankedHere(videoId: String, onPartial: (List<RankedStream>) -> Unit = {}): List<RankedStream> {
+        // A CloudStream plugin title: its links come from the plugin, not from Stremio add-ons.
+        if (metaId.startsWith("plugin:") && videoId.startsWith("plugin:")) {
+            val plugins = app.harbor.android.data.plugins.PluginBrowse
+            val item = plugins.item(metaId.removePrefix("plugin:")) ?: return emptyList()
+            val source = app.harbor.android.data.Addon(
+                "plugin:${item.pluginId}",
+                app.harbor.android.data.Manifest(id = "plugin:${item.apiName}", name = item.apiName, logo = plugins.iconOf(item)),
+            )
+            fun rank(links: List<app.harbor.android.data.Stream>) = links.map { RankedStream(source, it) }.filter { it.stream.playable(false) }
+            // Links arrive one extractor at a time; the list fills in as they do.
+            return rank(plugins.links(this, item, videoId.removePrefix("plugin:")) { onPartial(rank(it)) })
+        }
         val debrid = repository.debrid.value
         val localTorrent = app.harbor.android.data.TorrentEngine.localAllowed(state.settings)
         return Playback.ranked(repository.addons.value, type, videoId, debrid, state.settings, media3 = engine is ExoEngine, preferred = repository.preferredRelease(metaId, videoId), accounts = repository.debridAccounts())
@@ -3020,7 +3040,11 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         if (state.sources != null) return
         val videoId = state.videoId
         lifecycleScope.launch {
-            val ranked = rankedHere(videoId)
+            var done = false
+            val ranked = rankedHere(videoId) { partial ->
+                if (partial.isNotEmpty()) lifecycleScope.launch { if (!done && state.videoId == videoId) state.sources = partial }
+            }
+            done = true
             if (state.videoId == videoId) state.sources = ranked
         }
     }

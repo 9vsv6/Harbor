@@ -572,9 +572,27 @@ private fun HarborRoot(repository: Repository) {
                 }
                 tvPage("plugintitle/{key}", arguments = listOf(navArgument("key") { type = NavType.StringType })) { back ->
                     val key = back.arguments?.getString("key").orEmpty()
-                    app.harbor.android.ui.PluginTitleScreen(key, onBack = { nav.popBackStack() }) { stream, title, data ->
-                        val url = stream.url ?: return@PluginTitleScreen
-                        context.startActivity(PlayerActivity.intent(context, app.harbor.android.data.Ready(stream, url), "movie", "plugin:$key", "plugin:$data", title))
+                    app.harbor.android.ui.PluginTitleScreen(key, onBack = { nav.popBackStack() }) { title, data ->
+                        nav.navigate("pluginstreams/${enc(key)}?data=${enc(data)}&title=${enc(title)}")
+                    }
+                }
+                // A plugin's film or episode: Harbor's sources page, filled by the plugin (PC parity).
+                tvPage(
+                    "pluginstreams/{key}?data={data}&title={title}",
+                    arguments = listOf(
+                        navArgument("key") { type = NavType.StringType },
+                        navArgument("data") { type = NavType.StringType; defaultValue = "" },
+                        navArgument("title") { type = NavType.StringType; defaultValue = "" },
+                    ),
+                ) { back ->
+                    val key = back.arguments?.getString("key").orEmpty()
+                    val data = back.arguments?.getString("data").orEmpty()
+                    val title = back.arguments?.getString("title").orEmpty()
+                    StreamsScreen(
+                        repository, "movie", "plugin:$key", "plugin:$data", title, onBack = { nav.popBackStack() },
+                        plugin = app.harbor.android.ui.PluginLinks(key, data),
+                    ) { ready ->
+                        context.startActivity(PlayerActivity.intent(context, ready, "movie", "plugin:$key", "plugin:$data", title.replace(" · ", " ")))
                     }
                 }
                 tvPage("spooktober") { app.harbor.android.ui.SpooktoberScreen(onBack = { nav.popBackStack() }, onOpen = { open(it) }) }
@@ -738,7 +756,7 @@ private fun HarborRoot(repository: Repository) {
             val gridPage = listOf("catalog/", "tmdbrow", "rowgrid/", "sharedlist/", "user-discovery").any { route?.startsWith(it) == true }
             // Nor over a page with its own buttons in that corner: Manga's Extensions page (its search and store sat
             // under it) and Plugins (its refresh did; it has its own search).
-            if (!tv && wide && !readerFullscreen && route != Tab.Profile.route && route != Tab.Search.route && route?.startsWith("streams") != true && !gridPage && route != "plugins" && app.harbor.android.ui.manga.MangaChrome.ownHeader == 0) {
+            if (!tv && wide && !readerFullscreen && route != Tab.Profile.route && route != Tab.Search.route && route?.startsWith("streams") != true && route?.startsWith("pluginstreams") != true && !gridPage && route != "plugins" && app.harbor.android.ui.manga.MangaChrome.ownHeader == 0) {
                 // Portrait: page titles reach the middle of the narrower screen, so the bar moves to the right
                 // and narrows instead of covering them.
                 val portrait = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenHeightDp > it.screenWidthDp }
@@ -1096,7 +1114,8 @@ private fun SideRail(route: String?, view: BrowseView, onSelect: (Tab) -> Unit, 
         RailIcon(R.drawable.nav_settings, "Settings", route == Tab.Profile.route) { onSelect(Tab.Profile) }
         }
         Box(Modifier.height(8.dp))
-        if (app.harbor.android.ui.rememberSyncQueueStale(repository)) {
+        // PC shows this only in Big Picture's status bar (bp-status.tsx), so only the TV rail has it.
+        if (app.harbor.android.perf.Perf.isTv && app.harbor.android.ui.rememberSyncQueueStale(repository)) {
             Box(Modifier.padding(bottom = 8.dp).size(32.dp), contentAlignment = Alignment.Center) {
                 app.harbor.android.ui.StaleSyncIndicator()
             }

@@ -651,14 +651,6 @@ private fun DetailBody(
         androidx.compose.runtime.CompositionLocalProvider(
             androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides (if (tv) pageScroll else androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current),
         ) {
-        val socialReviews: @Composable () -> Unit = {
-            app.harbor.android.ui.reviews.SocialReviewsEntry(
-                repository,
-                app.harbor.android.data.HarborReviews.target(meta,
-                    meta.id.takeIf { it.matches(Regex("tt\\d+")) }, details?.tmdbId),
-                onOpenProfile,
-            )
-        }
         LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 110.dp), verticalArrangement = Arrangement.spacedBy(if (tv) 26.dp else 30.dp)) {
             item(key = "hero") {
                 if (tv) app.harbor.android.ui.tv.TvHeroFocusRoot(listState) {
@@ -697,13 +689,9 @@ private fun DetailBody(
                     onOpenProfile = onOpenProfile,
                 ) else Hero(repository, meta, details, awards, scores, heroHeight, side, wide, isSeries, next, play, holdText, short = wide && maxHeight < 560.dp,
                     download = { onStreams(meta.id, meta.name) },
-                    // A tablet has room beside the buttons: See reviews and Rate join their line.
-                    reviews = { if (wide) socialReviews() },
+                    reviewTarget = app.harbor.android.data.HarborReviews.target(meta, meta.id.takeIf { it.matches(Regex("tt\\d+")) }, details?.tmdbId),
+                    onOpenProfile = onOpenProfile,
                 )
-            }
-            // An upright phone has See reviews and Rate behind the star in the buttons' row.
-            if (!tv && !wide && !phonePage) item(key = "social-reviews") {
-                Box(Modifier.padding(horizontal = side)) { socialReviews() }
             }
             // TV: Big Picture's episode strip comes straight after the hero (bp-detail's row order).
             if (tv && isSeries && seasons.isNotEmpty()) item(key = "tv-episodes") {
@@ -898,8 +886,11 @@ private fun Hero(
     short: Boolean = false,
     /** Opens the sources, whose cards download (Harbor's download button on films). */
     download: () -> Unit,
-    /** See reviews and Rate, on the buttons' line on a wide screen. */
+    /** See reviews, on the buttons' line on a wide screen. */
     reviews: @Composable () -> Unit = {},
+    /** The rate button opens this title's reviews sheet with your stars on top. */
+    reviewTarget: app.harbor.android.data.HarborReviews.Target? = null,
+    onOpenProfile: (String) -> Unit = {},
 ) {
     val uri = LocalUriHandler.current
     var trailersOpen by remember(meta.id) { mutableStateOf(false) }
@@ -977,6 +968,8 @@ private fun Hero(
                 trailer = { trailersOpen = true },
                 download = download,
                 extra = reviews,
+                reviews = reviewTarget,
+                onOpenProfile = onOpenProfile,
             )
         }
     }

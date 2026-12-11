@@ -154,7 +154,7 @@ fun HeroActions(
             Box(
                 Modifier.size(48.dp).clip(CircleShape).background(if (rating != null) InkOn else Scrim)
                     .semantics { contentDescription = I18n.tr(if (reviews != null) "Rate and reviews" else "Rate this") }
-                    .clickable { if (reviews != null) reviewsOpen = true else rateOpen = true },
+                    .clickable { if (reviewTarget != null) socialOpen = true else rateOpen = true },
                 contentAlignment = Alignment.Center,
             ) {
                 if (rating != null) Text("$rating", color = HarborColors.Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
@@ -180,7 +180,6 @@ fun HeroActions(
             HeroMenuItem("See reviews", icon = rememberVectorPainter(Icons.Outlined.ChatBubbleOutline), height = 48.dp) { reviewsOpen = false; socialOpen = true }
         }
         if (harborRateOpen && reviewTarget != null) app.harbor.android.ui.reviews.HarborRatingDialog(repository, reviewTarget, onClose = { harborRateOpen = false }, onSaved = {})
-        if (socialOpen && reviewTarget != null) app.harbor.android.ui.reviews.SocialReviewsDialog(repository, reviewTarget, onOpenProfile, onClose = { socialOpen = false })
         if (moreOpen) PhoneActionSheet(meta.name, onDismiss = { moreOpen = false }) {
             var trackerRows by remember { mutableStateOf(false) }
             Column(Modifier.onSizeChanged { trackerRows = it.height > 0 }) {
@@ -213,7 +212,7 @@ fun HeroActions(
         // Rate: the star, or your score once you've rated it.
         Box(
             Modifier.size(48.dp).clip(CircleShape).background(if (rating != null) InkOn else Scrim)
-                .then(Modifier.semantics { contentDescription = I18n.tr("Rate this") }).clickable { rateOpen = true },
+                .then(Modifier.semantics { contentDescription = I18n.tr("Rate this") }).clickable { if (reviewTarget != null) socialOpen = true else rateOpen = true },
             contentAlignment = Alignment.Center,
         ) {
             if (rating != null) Text("$rating", color = HarborColors.Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
@@ -271,6 +270,11 @@ fun HeroActions(
         repository.rate(meta, value)
         rateOpen = false
     }
+    // The rate button's sheet: your stars (this device + Harbor account) over everyone's reviews.
+    if (socialOpen && reviewTarget != null) app.harbor.android.ui.reviews.SocialReviewsDialog(
+        repository, reviewTarget, onOpenProfile, onClose = { socialOpen = false },
+        localRating = rating, onLocalRate = { value -> repository.rate(meta, value) },
+    )
     if (listOpen) AddToListDialog(repository, meta) { listOpen = false }
     if (shareOpen) HeroShareDialog(repository, meta) { shareOpen = false }
 }

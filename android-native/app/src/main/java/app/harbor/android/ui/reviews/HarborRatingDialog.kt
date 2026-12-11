@@ -24,19 +24,19 @@ import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun HarborRatingDialog(repository: Repository, target: HarborReviews.Target, onClose: () -> Unit, onSaved: () -> Unit) {
+internal fun HarborRatingDialog(repository: Repository, target: HarborReviews.Target, onClose: () -> Unit, onSaved: () -> Unit, startReviewing: Boolean = false) {
     val account by repository.accounts.harbor.collectAsState()
     // Keyed by the title, not the whole target: its aliases and poster fill in after the form opens.
     key(target.itemKey, target.mediaType, repository.loadedProfileId, account?.user?.id) {
-        RatingContent(repository, target, account != null, onClose, onSaved)
+        RatingContent(repository, target, account != null, onClose, onSaved, startReviewing)
     }
 }
 
 @Composable
-private fun RatingContent(repository: Repository, target: HarborReviews.Target, signedIn: Boolean, onClose: () -> Unit, onSaved: () -> Unit) {
+private fun RatingContent(repository: Repository, target: HarborReviews.Target, signedIn: Boolean, onClose: () -> Unit, onSaved: () -> Unit, startReviewing: Boolean) {
     var existing by remember { mutableStateOf<HarborReviews.OwnRating?>(null) }
     var score by remember { mutableDoubleStateOf(0.0) }
-    var reviewing by remember { mutableStateOf(false) }
+    var reviewing by remember { mutableStateOf(startReviewing) }
     var draft by remember { mutableStateOf("") }
     var spoiler by remember { mutableStateOf(false) }
     var loaded by remember { mutableStateOf(!signedIn) }

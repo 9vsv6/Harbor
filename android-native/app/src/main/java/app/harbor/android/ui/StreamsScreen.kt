@@ -161,6 +161,9 @@ private fun facetValues(stream: Stream): Map<Facet, String?> {
     )
 }
 
+/** A plugin title's film or episode: its links come from the plugin rather than the addons. */
+data class PluginLinks(val key: String, val data: String)
+
 @Composable
 fun StreamsScreen(
     repository: Repository,
@@ -171,11 +174,13 @@ fun StreamsScreen(
     onBack: () -> Unit,
     /** Start the best source without asking (the play queue), whatever the auto-play setting says. */
     forceAutoPlay: Boolean = false,
+    /** Harbor PC: a plugin's links fill this same page, each as its server answers. */
+    plugin: PluginLinks? = null,
     onPlay: (Ready) -> Unit,
 ) {
     // The rows' DUB/SUB pill is only for anime (PC's isAnime).
     androidx.compose.runtime.CompositionLocalProvider(LocalAnimeStreams provides app.harbor.android.data.AnimeDetect.isAnimeId(metaId)) {
-        StreamsScreenBody(repository, type, metaId, videoId, title, onBack, forceAutoPlay, onPlay)
+        StreamsScreenBody(repository, type, metaId, videoId, title, onBack, forceAutoPlay, plugin, onPlay)
     }
 }
 
@@ -188,6 +193,7 @@ private fun StreamsScreenBody(
     title: String,
     onBack: () -> Unit,
     forceAutoPlay: Boolean,
+    plugin: PluginLinks?,
     onPlay: (Ready) -> Unit,
 ) {
     val addons by repository.addons.collectAsState()
@@ -261,6 +267,7 @@ private fun StreamsScreenBody(
     }
 
     LaunchedEffect(type, metaId) {
+        if (plugin != null) return@LaunchedEffect
         meta = runCatching { AddonClient.meta(repository.metaAddons(), type, metaId) }.getOrNull()
     }
 
@@ -271,6 +278,28 @@ private fun StreamsScreenBody(
         }
         if (refreshKey > 0) ranked = null
         loading = true
+        if (plugin != null) {
+            val item = app.harbor.android.data.plugins.PluginBrowse.item(plugin.key)
+            if (item == null) { error = "This title is no longer available"; loading = false; ranked = emptyList(); return@LaunchedEffect }
+            // The plugin stands in the addon's place: its name and icon on each card and in the addon menu.
+            val source = app.harbor.android.data.Addon(
+                "plugin:${item.pluginId}",
+                app.harbor.android.data.Manifest(id = "plugin:${item.apiName}", name = item.apiName, logo = app.harbor.android.data.plugins.PluginBrowse.iconOf(item)),
+            )
+            fun rank(streams: List<app.harbor.android.data.Stream>) = streams.map { RankedStream(source, it) }
+            val partial = kotlinx.coroutines.channels.Channel<List<app.harbor.android.data.Stream>>(kotlinx.coroutines.channels.Channel.CONFLATED)
+            // Auto-play starts the first link that arrives: a provider's slowest server can take 40 s.
+            fun autoStart(list: List<RankedStream>) {
+                if ((autoPlay || forceAutoPlay) && !autoPlayed) list.firstOrNull { it.stream.playable(false) }?.let { autoPlayed = true; play(it) }
+            }
+            val shower = launch { for (links in partial) rank(links).also { showSources(it); autoStart(it) } }
+            val links = app.harbor.android.data.plugins.PluginBrowse.links(downloadContext, item, plugin.data) { partial.trySend(it) }
+            partial.close(); shower.join()
+            showSources(rank(links))
+            loading = false
+            autoStart(ranked.orEmpty())
+            return@LaunchedEffect
+        }
         val list = Playback.ranked(addons, type, videoId, debrid, settings, prefer = remembered, preferred = repository.preferredRelease(metaId, videoId), onFailures = { failures = it }, onPartial = { showSources(it) }, accounts = repository.debridAccounts())
         showSources(list)
         loading = false

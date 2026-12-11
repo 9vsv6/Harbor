@@ -280,7 +280,25 @@ private fun EbookProfileScreen(
         )
     }
 
-    if (settingsOpen) EbookSettings(repository, client, state, onClose = { settingsOpen = false })
+    if (settingsOpen && !reading) {
+        // PC ebook.tsx: the gear swaps the catalog for EBookSourcesView ("eBook source settings").
+        androidx.activity.compose.BackHandler { settingsOpen = false }
+        EbookSourceSettingsPage(
+            repository = repository,
+            state = state,
+            onBack = { settingsOpen = false },
+            onAdd = { source ->
+                work {
+                    client.change { it.copy(sources = it.sources.filterNot { old -> old.id == source.id } + source) }
+                    pluginUpdates = pluginUpdates.filterNot { "plugin:${it.pluginId}" == source.id }
+                }
+            },
+            onRemove = { source -> work { client.change { it.copy(sources = it.sources.filterNot { old -> old.id == source.id }) } } },
+            onSaveRepo = { url -> work { client.change { it.copy(repoUrls = (it.repoUrls + url).distinct()) } } },
+            onRemoveRepo = { url -> work { client.change { it.copy(repoUrls = it.repoUrls.filterNot { r -> r == url }) } } },
+            onFolder = { folder.launch(null) },
+        )
+    }
     if (!reading) pendingChallenge?.let { req -> EbookChallengeDialog(req) }
     error?.let { message ->
         AlertDialog(

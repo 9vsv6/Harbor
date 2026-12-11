@@ -539,25 +539,21 @@ private fun PluginImage(url: String?, headers: Map<String, String>, modifier: Mo
 /** A plugin title's page (extension/detail.ts): artwork, story, then Play or its episodes. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-fun PluginTitleScreen(key: String, onBack: () -> Unit, onPlay: (Stream, String, String) -> Unit) {
+fun PluginTitleScreen(key: String, onBack: () -> Unit, onLinks: (label: String, data: String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val item = remember(key) { PluginBrowse.item(key) }
     var title by remember(key) { mutableStateOf<PluginBrowse.Title?>(null) }
     var error by remember(key) { mutableStateOf<String?>(null) }
     var season by rememberSaveable(key) { mutableStateOf<Int?>(null) }
-    var picking by remember { mutableStateOf<Pair<String, List<Stream>?>?>(null) }
     LaunchedEffect(key) {
         val it = item ?: run { error = "This title is no longer available"; return@LaunchedEffect }
         PluginBrowse.title(context, it).onSuccess { t -> title = t; season = t.episodes.mapNotNull { e -> e.season }.minOrNull() }.onFailure { e -> error = e.message ?: "Couldn't open it" }
     }
+    // Harbor PC: a plugin's film or episode opens the same sources page as everything else.
     fun play(label: String, data: String) {
-        val it = item ?: return
-        picking = label to null
-        scope.launch {
-            val links = PluginBrowse.links(context, it, data)
-            if (links.size == 1) { picking = null; onPlay(links.first(), label, data) } else picking = label to links
-        }
+        if (item == null) return
+        onLinks(label, data)
     }
     LazyColumn(Modifier.fillMaxSize().background(HarborColors.Canvas), contentPadding = PaddingValues(bottom = 40.dp)) {
         item(key = "hero") {
@@ -609,7 +605,7 @@ fun PluginTitleScreen(key: String, onBack: () -> Unit, onPlay: (Stream, String, 
             items(shown, key = { it.data }) { e ->
                 val label = listOfNotNull(e.season?.let { "S$it" }, e.episode?.let { "E$it" }).joinToString("") .ifBlank { null }
                 Row(
-                    Modifier.fillMaxWidth().clickable { play("${title?.name.orEmpty()} ${label.orEmpty()}".trim(), e.data) }.padding(horizontal = 16.dp, vertical = 10.dp),
+                    Modifier.fillMaxWidth().clickable { play(listOfNotNull(title?.name, label ?: e.name).joinToString(" · "), e.data) }.padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Box(Modifier.width(120.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
@@ -620,36 +616,6 @@ fun PluginTitleScreen(key: String, onBack: () -> Unit, onPlay: (Stream, String, 
                         label?.let { Text(it, color = HarborColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
                         Text(e.name ?: "Episode ${e.episode ?: ""}", color = HarborColors.Ink, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         e.description?.takeIf { it.isNotBlank() }?.let { Text(it, color = HarborColors.InkSubtle, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-                    }
-                }
-            }
-        }
-    }
-    // The links for what was picked, as Cloudstream lists them: server and quality.
-    picking?.let { (label, links) ->
-        ModalBottomSheet(onDismissRequest = { picking = null }, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = HarborColors.Elevated) {
-            Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(label, color = HarborColors.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                when {
-                    links == null -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 16.dp)) {
-                        CircularProgressIndicator(Modifier.size(20.dp), color = HarborColors.Accent, strokeWidth = 2.dp)
-                        Text("Finding links…", color = HarborColors.InkMuted, fontSize = 15.sp)
-                    }
-                    links.isEmpty() -> Text("No links came back. The site may be down.", color = HarborColors.InkMuted, fontSize = 15.sp, modifier = Modifier.padding(vertical = 16.dp))
-                    else -> links.forEach { s ->
-                        Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(HarborColors.Surface).clickable {
-                                picking = null
-                                onPlay(s, label, s.url ?: label)
-                            }.padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Icon(Icons.Rounded.PlayArrow, null, tint = HarborColors.Ink, modifier = Modifier.size(20.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(s.title ?: "Link", color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(s.name?.replace('\n', ' ').orEmpty(), color = HarborColors.InkSubtle, fontSize = 12.sp, maxLines = 1)
-                            }
-                        }
                     }
                 }
             }
