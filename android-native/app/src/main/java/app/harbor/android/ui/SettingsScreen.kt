@@ -215,7 +215,7 @@ private enum class Section(
     AiSearchPage("Search", "AI search: describe what you want to watch.", R.drawable.set_discovery_search, "ai search openrouter groq model jina natural language", setOf("Search")),
     LibraryContent("Library", "Content filters and downloads.", R.drawable.set_saved_library, "library content filters hide anime downloads delete", setOf("Library")),
     Manga("Manga", "Manga tab, reader upscaling, private reading and browse cache.", R.drawable.nav_manga, "manga reader tachiyomi mihon mangayomi plugins cbz upscale cache private"),
-    Theme("Theme & appearance", "Accent colour, poster size and corners.", R.drawable.set_theme_swatches, "accent colour color theme poster size corner radius card title size font size text under posters spooktober banner seasonal", null),
+    Theme("Theme & appearance", "Accent colour, poster size and corners.", R.drawable.set_theme_swatches, "accent colour color theme poster size corner radius card title size font size text under posters spooktober christmas midwinter banner seasonal", null),
     StreamBadges("Stream badges", "The format chips on stream rows, and which badges show.", R.drawable.set_badge_check, "badges format chips 4k hdr dolby vision codec audio atmos hide badge art"),
     BadgeRules("Badge rules", "Your own badges, matched against each stream.", R.drawable.set_badge_rules, "custom rules badge pattern regex release group remaps"),
     BadgePacks("Badge packs", "Badge packs, import from a link or a file, and export.", R.drawable.set_package, "badge packs import export nuvio json betterformatter gist"),
@@ -1983,13 +1983,27 @@ private val ACCENTS = listOf(0xFFF0A35E, 0xFFE57373, 0xFFF06292, 0xFFBA68C8, 0xF
 /** Harbor's Theme & appearance: the accent, then poster size and corners, as its Theme tab. */
 @Composable
 private fun AppearanceSection(settings: AppSettings, set: ((AppSettings) -> AppSettings) -> Unit) {
-    if (app.harbor.android.data.Spooktober.inSeason()) {
-        HarborHeading("Spooktober", "Temporary seasonal settings for Spooktober.")
-        RowText("Spooktober banner", "Hide the banner, keep it small in the top-right corner of the hero, or show the full banner below the hero.")
-        HarborSelect(
-            listOf("disabled" to "Disabled", "small" to "Small - Top Right", "below-hero" to "Below hero"),
-            settings.spooktoberBanner ?: "small",
-        ) { v -> set { it.copy(spooktoberBanner = v) } }
+    val spooktoberSeason = app.harbor.android.data.Spooktober.inSeason()
+    val midwinterSeason = app.harbor.android.data.Midwinter.inSeason()
+    if (spooktoberSeason || midwinterSeason) {
+        HarborHeading("Seasonal events", "Temporary settings for the current season.")
+        if (spooktoberSeason) {
+            RowText("Spooktober banner", "Hide the banner, keep it small in the top-right corner of the hero, or show the full banner below the hero.")
+            HarborSelect(
+                listOf("disabled" to "Disabled", "small" to "Small - Top Right", "below-hero" to "Below hero"),
+                settings.spooktoberBanner ?: "small",
+            ) { v -> set { it.copy(spooktoberBanner = v) } }
+        }
+        if (midwinterSeason) {
+            RowText(
+                "Christmas banner",
+                "Hide the banner, keep it small in the top-right corner of the hero, or show the full banner below the hero. Hiding the banner also hides the Christmas Picks row on Home.",
+            )
+            HarborSelect(
+                listOf("disabled" to "Disabled", "small" to "Small - Top Right", "below-hero" to "Below hero"),
+                settings.christmasBanner ?: "small",
+            ) { v -> set { it.copy(seasonalGroup = it.seasonalGroup.copy(christmasBanner = v)) } }
+        }
     }
     ColorSwatches(ACCENTS, settings.accent, 0xFFF0A35E) { c -> set { it.copy(accent = c) } }
     HarborHeading("Typography", "The typeface Harbor is drawn in. Upload your own TTF or OTF if none of these suit.")

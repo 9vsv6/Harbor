@@ -318,11 +318,21 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
             kotlinx.coroutines.delay(250)
             LaunchGate.open()
         }
+        // Midwinter December picks (PC christmas-home.tsx): loaded once from assets when in season and enabled.
+        val midwinterContext = androidx.compose.ui.platform.LocalContext.current
+        val midwinterPlacement = if (view == BrowseView.Home) MidwinterHome.placement() else null
+        val midwinterPicks by androidx.compose.runtime.produceState<List<Meta>>(emptyList(), midwinterPlacement) {
+            value = if (midwinterPlacement != null) {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    app.harbor.android.data.Midwinter.load(midwinterContext).homePicks
+                }
+            } else emptyList()
+        }
         // TV: Harbor PC's Big Picture home (ui/tv/TvBigPicture.kt), from the same rows.
         val tvRows = if (Perf.isTv && current != null && (current.isNotEmpty() || cw.isNotEmpty())) {
             val openPage = LocalOpenPage.current
-            remember(view, current, cw, allCw, trackerRows, newEpisodes, tmdbKey, display.streaming, display.region) {
-                bigPictureRows(view, current, cw, allCw, trackerRows, newEpisodes, tmdbKey != null, display, nav, openPage)
+            remember(view, current, cw, allCw, trackerRows, newEpisodes, midwinterPicks, tmdbKey, display.streaming, display.region) {
+                bigPictureRows(view, current, cw, allCw, trackerRows, newEpisodes, midwinterPicks, tmdbKey != null, display, nav, openPage)
             }
         } else null
         if (tvRows != null) CompositionLocalProvider(LocalHomeFocusRestore provides true) {
@@ -355,9 +365,14 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
                         // Harbor's Shows page opens with its time-of-day heading (shows.tsx PageMast).
                         if (view == BrowseView.Shows) item(key = "mast") { ShowsMast() }
                         val heroSlides = heroSlides.orEmpty()
-                        // Harbor's Spooktober invitation: in the hero's corner, or its own band below the hero.
+                        // Harbor's seasonal invitation (Spooktober in October, Midwinter in December): hero corner or below hero.
                         val spooktober = if (view == BrowseView.Home) SpooktoberHome.placement() else null
                         val dismissSpooktober = { repository.updateSettings { it.copy(spooktoberDismissed = true, spooktoberBanner = "small") } }
+                        val dismissMidwinter = {
+                            repository.updateSettings {
+                                it.copy(seasonalGroup = it.seasonalGroup.copy(christmasDismissed = true, christmasBanner = "small"))
+                            }
+                        }
                         item(key = "hero", contentType = "hero") {
                             Box {
                                 if (Perf.isTv) {
@@ -387,11 +402,21 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
                                         modifier = Modifier.align(Alignment.TopEnd).padding(top = if (tvHero && view != BrowseView.Shows) top + 14.dp else if (phoneHero) phoneTop + 10.dp else 14.dp, end = if (phoneHero) 16.dp else 30.dp).fillMaxWidth(if (wide) 0.42f else 0.62f).widthIn(max = 360.dp)
                                             .wrapContentWidth(Alignment.End),
                                     )
+                                } else if (midwinterPlacement == "small" && heroSlides.isNotEmpty()) {
+                                    val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 720 && tabletLayout()
+                                    MidwinterEntry(
+                                        compact = true,
+                                        onDismiss = dismissMidwinter,
+                                        modifier = Modifier.align(Alignment.TopEnd).padding(top = if (tvHero && view != BrowseView.Shows) top + 14.dp else if (phoneHero) phoneTop + 10.dp else 14.dp, end = if (phoneHero) 16.dp else 30.dp).fillMaxWidth(if (wide) 0.42f else 0.62f).widthIn(max = 360.dp)
+                                            .wrapContentWidth(Alignment.End),
+                                    )
                                 }
                             }
                         }
                         if (spooktober == "below-hero" || (spooktober != null && heroSlides.isEmpty())) {
                             item(key = "spooktober") { SpooktoberEntry(compact = false, onDismiss = dismissSpooktober, modifier = Modifier.padding(horizontal = 16.dp)) }
+                        } else if (midwinterPlacement == "below-hero" || (midwinterPlacement != null && heroSlides.isEmpty())) {
+                            item(key = "midwinter") { MidwinterEntry(compact = false, onDismiss = dismissMidwinter, modifier = Modifier.padding(horizontal = 16.dp)) }
                         }
                         if ((view == BrowseView.Home || view == BrowseView.Anime) && cw.isNotEmpty()) {
                             item(key = "cw") { ContinueWatchingRow(cw, nav::resume, repository::dismissContinueWatching, onCopyDiagnostics = copyCwDiagnostics(repository)) }
@@ -410,6 +435,9 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
                         }
                         if (view == BrowseView.Home && newEpisodes.isNotEmpty()) {
                             item(key = "new-episodes") { Rail("New Episodes", app.harbor.android.data.KidsFilter.filterMetas(newEpisodes.map { it.meta }), browse::openMeta) }
+                        }
+                        if (view == BrowseView.Home && midwinterPicks.isNotEmpty()) {
+                            item(key = "christmas-picks") { Rail("Christmas Picks", app.harbor.android.data.KidsFilter.filterMetas(midwinterPicks), browse::openMeta) }
                         }
                         // Harbor's My Groups row: the library groups pinned to Home.
                         val pinnedGroups = display.libraryGroups.filter { it.pinnedToHome }
@@ -502,6 +530,7 @@ private fun bigPictureRows(
     allCw: List<CwItem>,
     trackerRows: List<CatalogRow>,
     newEpisodes: List<app.harbor.android.data.CalendarItem>,
+    midwinterPicks: List<Meta>,
     hasTmdb: Boolean,
     display: app.harbor.android.data.AppSettings,
     nav: BrowseNav,
@@ -527,6 +556,9 @@ private fun bigPictureRows(
         if (services.isNotEmpty()) out += app.harbor.android.ui.tv.TvRow("services", "Your streaming", services = services)
     }
     if (view == BrowseView.Home && newEpisodes.isNotEmpty()) out += app.harbor.android.ui.tv.TvRow("new-episodes", "New Episodes", metas = newEpisodes.map { it.meta })
+    if (view == BrowseView.Home && midwinterPicks.isNotEmpty()) out += app.harbor.android.ui.tv.TvRow(
+        "christmas-picks", "Christmas Picks", metas = midwinterPicks, action = "Midwinter", onAction = { openPage("midwinter") },
+    )
     fun catalog(row: CatalogRow, title: String = row.title) = app.harbor.android.ui.tv.TvRow(
         row.key, title, metas = row.metas.distinctBy { it.id }.take(24), action = "View all", onAction = { nav.openCatalog(row) },
     )

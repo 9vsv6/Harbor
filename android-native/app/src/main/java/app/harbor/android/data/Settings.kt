@@ -16,7 +16,8 @@ internal fun savedSettings(value: String): AppSettings {
 private val settingsGroups = mapOf(
     "torrentGroup" to listOf("directTorrentStream", "playerP2pChip", "keepStreamDownloadsInBackground", "deferTorrentEngine", "streamCacheRetentionHours", "streamCacheMaxGb", "torrentUploadLimitKbps", "torrentDisableUpload"),
     "pictureGroup" to listOf("smartPicture", "smartPictureLook", "smartPictureStrength", "smartPictureSharpen", "smartPictureLineThinner"),
-    "mangaGroup" to listOf("mangaEnabled", "mangaUpscaleEnabled", "mangaUpscaleQuality", "mangaUpscaleAutoDownload", "mangaPreUpscaleDownloads", "mangaKeepUpscaledOnly", "ebooksEnabled", "sectionsPromptSeen")
+    "mangaGroup" to listOf("mangaEnabled", "mangaUpscaleEnabled", "mangaUpscaleQuality", "mangaUpscaleAutoDownload", "mangaPreUpscaleDownloads", "mangaKeepUpscaledOnly", "ebooksEnabled", "sectionsPromptSeen"),
+    "seasonalGroup" to listOf("christmasBanner", "christmasDismissed"),
 )
 
 /** Saved settings stay flat (same keys as before and as PC); grouped fields are nested only in memory. */
@@ -523,6 +524,7 @@ data class AppSettings(
     val torrentGroup: TorrentEngineSettings = TorrentEngineSettings(),
     val pictureGroup: SmartPictureSettings = SmartPictureSettings(),
     val mangaGroup: MangaSettings = MangaSettings(),
+    val seasonalGroup: SeasonalSettings = SeasonalSettings(),
 ) {
     val directTorrentStream: Boolean get() = torrentGroup.directTorrentStream
     val playerP2pChip: Boolean get() = torrentGroup.playerP2pChip
@@ -545,6 +547,8 @@ data class AppSettings(
     val mangaKeepUpscaledOnly: Boolean get() = mangaGroup.mangaKeepUpscaledOnly
     val ebooksEnabled: Boolean get() = mangaGroup.ebooksEnabled
     val sectionsPromptSeen: Boolean get() = mangaGroup.sectionsPromptSeen
+    val christmasBanner: String? get() = seasonalGroup.christmasBanner
+    val christmasDismissed: Boolean get() = seasonalGroup.christmasDismissed
     val autoSyncExperimental: Boolean get() = subtitleAutoSync
 }
 
@@ -594,5 +598,13 @@ data class MangaSettings(
     val ebooksEnabled: Boolean = true,
     /** The one-time "Choose your sections" pop-up (and setup's Done page) has been answered. */
     val sectionsPromptSeen: Boolean = false,
+)
+
+@Serializable
+data class SeasonalSettings(
+    /** Harbor's Midwinter / Christmas banner: null (default, small), "disabled", "small" or "below-hero". */
+    val christmasBanner: String? = null,
+    /** The Midwinter banner was dismissed to its small chip. */
+    val christmasDismissed: Boolean = false,
 )
 

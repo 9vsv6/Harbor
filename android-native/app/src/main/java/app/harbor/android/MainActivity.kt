@@ -596,6 +596,7 @@ private fun HarborRoot(repository: Repository) {
                     }
                 }
                 tvPage("spooktober") { app.harbor.android.ui.SpooktoberScreen(onBack = { nav.popBackStack() }, onOpen = { open(it) }) }
+                tvPage("midwinter") { app.harbor.android.ui.MidwinterScreen(repository, onBack = { nav.popBackStack() }, onOpen = { open(it) }) }
                 tvPage("collection/{id}", arguments = listOf(navArgument("id") { type = NavType.IntType })) { back ->
                     app.harbor.android.ui.CollectionScreen(repository, back.arguments?.getInt("id") ?: 0, onBack = { nav.popBackStack() }, onOpen = { open(it) })
                 }

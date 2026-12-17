@@ -478,6 +478,13 @@ private fun otherControls(cat: Cat, s: AppSettings, p: app.harbor.android.data.P
  * (experimental)" (Settings → Home → Continue Watching), with the phone's texts.
  */
 private fun homeExtras(s: AppSettings, identity: app.harbor.android.data.AnimeIdentity.State): List<Control> = buildList {
+    if (app.harbor.android.data.Midwinter.inSeason()) {
+        add(Control.Options(
+            "christmasBanner", "Christmas banner", s.christmasBanner ?: "small",
+            listOf(Opt("disabled", "Disabled"), Opt("small", "Small - Top Right"), Opt("below-hero", "Below hero")),
+            detail = "Hide the banner, keep it small in the top-right corner of the hero, or show the full banner below the hero. Hiding the banner also hides the Christmas Picks row on Home.",
+        ))
+    }
     add(Control.Options(
         "tvdbSeasonType", "Which order", s.tvdbSeasonType,
         listOf(Opt("aired", "Aired"), Opt("official", "Official"), Opt("dvd", "DVD"), Opt("absolute", "Absolute"), Opt("alternate", "Alternate")),
@@ -603,6 +610,7 @@ private fun commit(repository: Repository, id: String, value: String) {
         "cwPlayUnreleased" -> repository.updateSettings { it.copy(cwPlayUnreleased = value == "on") }
         "top10" -> repository.updateSettings { it.copy(showTop10 = value == "on") }
         "navSide" -> repository.updateSettings { it.copy(tvNavSide = value) }
+        "christmasBanner" -> repository.updateSettings { it.copy(seasonalGroup = it.seasonalGroup.copy(christmasBanner = value)) }
         "tvdbSeasonType" -> repository.updateSettings { it.copy(tvdbSeasonType = value) }
         "animeIdentity" -> repository.updateSettings { it.copy(animeIdentityEnabled = value == "on") }
         "animeIdentityRepair" -> repository.updateSettings { it.copy(animeIdentityRepairEnabled = value == "on") }

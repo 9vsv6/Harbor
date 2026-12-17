@@ -257,6 +257,9 @@ class HarborImport(private val repository: Repository, private val context: Cont
                 posterScale = s.num("posterScale")?.toFloat() ?: a.posterScale,
                 cardTitleScale = s.num("cardTitleScale")?.toFloat() ?: a.cardTitleScale,
                 spooktoberBanner = s.str("spooktoberBanner")?.takeIf { it in listOf("disabled", "small", "below-hero") } ?: a.spooktoberBanner,
+                seasonalGroup = a.seasonalGroup.copy(
+                    christmasBanner = s.str("christmasBanner")?.takeIf { it in listOf("disabled", "small", "below-hero") } ?: a.christmasBanner,
+                ),
                 showTop10 = s.bool("top10Ribbon") ?: a.showTop10,
                 hideUnreleased = s.bool("hideUnreleased") ?: a.hideUnreleased,
                 hideSpoilers = s.bool("hideSpoilers") ?: a.hideSpoilers,
