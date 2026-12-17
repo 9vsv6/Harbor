@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -147,7 +148,7 @@ fun EpisodeHeatmapSection(
     var sort by remember { mutableStateOf(HeatmapSort.fromId(prefs.getString(KEY_SORT, null))) }
     var showRatingsInCells by remember { mutableStateOf(false) }
     var filter by remember { mutableStateOf(RatingFilter.All) }
-    var scrollToEpisode by remember { mutableStateOf(prefs.getBoolean(KEY_SCROLL_TO_EPISODE, true)) }
+    var scrollToEpisode by remember { mutableStateOf(prefs.getBoolean(KEY_SCROLL_TO_EPISODE, false)) }
     var previewCell by remember(meta.id) { mutableStateOf<HeatmapEpisode?>(null) }
     var reviewTarget by remember(meta.id) { mutableStateOf<Pair<Int, Int>?>(null) }
     var imdbRuntimes by remember(imdbId) { mutableStateOf<Map<String, Int>>(emptyMap()) }
@@ -255,7 +256,7 @@ fun EpisodeHeatmapSection(
                     )
                     HeatmapPill(
                         label = if (showRatingsInCells) "Show episode numbers" else "Show ratings",
-                        active = showRatingsInCells,
+                        active = false,
                         onClick = { showRatingsInCells = !showRatingsInCells },
                     )
                     HeatmapDropdownChip(
@@ -302,7 +303,7 @@ fun EpisodeHeatmapSection(
                             ) {
                                 if (scrollToEpisode) Icon(Icons.Rounded.Check, null, tint = HarborColors.Canvas, modifier = Modifier.size(11.dp))
                             }
-                            Text("Jump to episode on tap", color = HarborColors.InkMuted, fontSize = 11.5.sp)
+                            Text("Jump to episode on click", color = HarborColors.InkMuted, fontSize = 11.5.sp)
                         }
                     }
                 }
@@ -362,22 +363,26 @@ fun EpisodeHeatmapSection(
                                         }
                                         val cellText = if (!showRatingsInCells || hidden) ep.episode.toString() else rate(ep.rating)
 
-                                        Box(Modifier.padding(top = if (isSeriesBest) 2.dp else 0.dp)) {
+                                        val canClick = imdbId != null || (scrollToEpisode && onScrollToEpisode != null)
+                                        Box {
                                             Box(
                                                 Modifier
-                                                    .size(40.dp)
+                                                    .height(40.dp)
+                                                    .widthIn(min = 40.dp)
                                                     .clip(RoundedCornerShape(6.dp))
                                                     .background(bg)
                                                     .combinedClickable(
+                                                        enabled = canClick,
                                                         onClick = {
                                                             if (scrollToEpisode && onScrollToEpisode != null) {
                                                                 onScrollToEpisode(ep.season, ep.episode)
-                                                            } else {
-                                                                previewCell = ep
+                                                            } else if (imdbId != null) {
+                                                                reviewTarget = ep.season to ep.episode
                                                             }
                                                         },
                                                         onLongClick = { previewCell = ep },
-                                                    ),
+                                                    )
+                                                    .padding(horizontal = 4.dp),
                                                 contentAlignment = Alignment.Center,
                                             ) {
                                                 if (dimmed) {
@@ -385,7 +390,7 @@ fun EpisodeHeatmapSection(
                                                 }
                                                 Text(
                                                     cellText,
-                                                    color = if (dimmed) fg.copy(alpha = 0.65f) else fg,
+                                                    color = fg,
                                                     fontSize = 11.5.sp,
                                                     fontWeight = FontWeight.Bold,
                                                     maxLines = 1,
@@ -395,6 +400,7 @@ fun EpisodeHeatmapSection(
                                                 CrownBadge(
                                                     Modifier
                                                         .align(Alignment.TopEnd)
+                                                        .offset(x = 6.dp, y = (-6).dp)
                                                         .size(14.dp),
                                                 )
                                             }

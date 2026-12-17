@@ -593,13 +593,42 @@ private fun DetailBody(
             }
         }
     }
-    val heatmapWatchedEpisodes = remember(airedVideos, shelves.watched) {
-        buildSet {
-            for (v in airedVideos) {
-                if (v.id in shelves.watched) {
-                    val s = v.season ?: continue
-                    val e = v.episode ?: continue
-                    add("$s:$e")
+    val isAnimeEntry = meta.id.substringBefore(':') in setOf("kitsu", "mal", "anilist")
+    val heatmapWatchedEpisodes = remember(airedVideos, shelves.watched, isAnimeEntry, meta.id) {
+        if (isAnimeEntry) {
+            val watchedKeys = buildSet {
+                for (v in airedVideos) {
+                    if (v.id in shelves.watched) {
+                        val s = v.season ?: 1
+                        val e = v.episode ?: continue
+                        add("$s:$e")
+                    }
+                }
+            }
+            val rows = airedVideos.mapNotNull { v ->
+                val e = v.episode ?: return@mapNotNull null
+                val s = v.season ?: 1
+                app.harbor.android.data.AnimeWatchedRow(
+                    owner = meta.id,
+                    season = s,
+                    episode = e,
+                    imdbSeason = s,
+                    imdbEpisode = e,
+                    imdbMapped = false,
+                )
+            }
+            app.harbor.android.data.EpisodeHeatmapUtils.animeWatchedImdbKeys(
+                rows,
+                mapOf(meta.id to app.harbor.android.data.ManualWatchedKeys(watched = watchedKeys)),
+            )
+        } else {
+            buildSet {
+                for (v in airedVideos) {
+                    if (v.id in shelves.watched) {
+                        val s = v.season ?: continue
+                        val e = v.episode ?: continue
+                        add("$s:$e")
+                    }
                 }
             }
         }
@@ -747,7 +776,6 @@ private fun DetailBody(
                     if (details?.watchOn.orEmpty().ifEmpty { animeStreamers }.isNotEmpty()) before++
                     if (crew.isNotEmpty()) before++
                     if (showExplorer) before++
-                    before++ // episode-heatmap
                     val inTargetSeason = shownVideos.filter { it.season == target.season }.sortedBy { it.episode ?: 0 }
                         .let { if (HarborDisplay.settings.episodesNewestFirst) it.reversed() else it }
                     val idxInPage = app.harbor.android.data.EpisodePages.slice(inTargetSeason, episodePage).indexOfFirst { it.id == target.id }
@@ -912,20 +940,6 @@ private fun DetailBody(
                 }
             }
             if (isSeries && seasons.isNotEmpty() && !tv) {
-                item(key = "episode-heatmap") {
-                    EpisodeHeatmapSection(
-                        repository = repository,
-                        meta = meta,
-                        ratings = heatmapRatings,
-                        imdbId = resolvedHeatmapImdb,
-                        episodeInfo = heatmapEpisodeInfo,
-                        watchedComplete = heatmapWatchedComplete,
-                        watchedEpisodes = heatmapWatchedEpisodes,
-                        runtimeScope = meta.id,
-                        side = side,
-                        onScrollToEpisode = jumpToHeatmapEpisode,
-                    )
-                }
                 // Harbor's episode section: the season's tools, then each episode as a row of this list.
                 episodesSection(
                     episodeQuery, repository, meta, shownVideos, seasons, season,
@@ -945,6 +959,20 @@ private fun DetailBody(
                     page = episodePage, onPage = selectPage,
                     stripState = episodeStripState,
                 )
+                item(key = "episode-heatmap") {
+                    EpisodeHeatmapSection(
+                        repository = repository,
+                        meta = meta,
+                        ratings = heatmapRatings,
+                        imdbId = resolvedHeatmapImdb,
+                        episodeInfo = heatmapEpisodeInfo,
+                        watchedComplete = heatmapWatchedComplete,
+                        watchedEpisodes = heatmapWatchedEpisodes,
+                        runtimeScope = meta.id,
+                        side = side,
+                        onScrollToEpisode = jumpToHeatmapEpisode,
+                    )
+                }
             }
             if (cast.isNotEmpty()) item(key = "cast") { if (tv) app.harbor.android.ui.tv.TvCastRow(cast) else CastRail(cast, details?.castCount?.takeIf { it > 0 } ?: cast.size, side, wide) }
             anime?.characters?.takeIf { it.isNotEmpty() }?.let { item(key = "characters") { AnimeCharactersRail(it, side, wide, repository) } }

@@ -56,10 +56,22 @@ data class MidwinterPersonJson(
 )
 
 @Serializable
+data class MidwinterReadingJson(
+    val title: String,
+    val author: String = "",
+    val year: String = "",
+    val cover: String = "",
+    val id: String? = null,
+    val anilistId: Int? = null,
+)
+
+@Serializable
 data class MidwinterFestivalJson(
     val media: List<MidwinterMediaJson> = emptyList(),
     val people: List<MidwinterPersonJson> = emptyList(),
     val stars: List<MidwinterPersonJson> = emptyList(),
+    val books: List<MidwinterReadingJson> = emptyList(),
+    val manga: List<MidwinterReadingJson> = emptyList(),
     val world: List<String> = emptyList(),
     val special: List<String> = emptyList(),
     val shows: List<String> = emptyList(),
@@ -77,15 +89,29 @@ data class MidwinterMood(
     val metas: List<Meta>,
 )
 
+data class MidwinterSpotlight(
+    val name: String,
+    val lead: Meta?,
+    val items: List<Meta>,
+    val portrait: String?,
+)
+
 data class MidwinterData(
     val rows: List<MidwinterRow> = emptyList(),
     val advent: List<Meta> = emptyList(),
     val afterChristmas: List<Meta> = emptyList(),
     val homePicks: List<Meta> = emptyList(),
+    val heroExtras: List<Meta> = emptyList(),
+    val creators: List<MidwinterSpotlight> = emptyList(),
+    val collections: List<MidwinterRow> = emptyList(),
+    val stars: List<MidwinterSpotlight> = emptyList(),
     val shows: List<Meta> = emptyList(),
+    val afterDark: Meta? = null,
     val specials: List<Meta> = emptyList(),
     val postcards: List<Pair<String, Meta>> = emptyList(),
     val carols: List<Meta> = emptyList(),
+    val books: List<MidwinterReadingJson> = emptyList(),
+    val manga: List<MidwinterReadingJson> = emptyList(),
     val moods: List<MidwinterMood> = emptyList(),
 ) {
     val isEmpty: Boolean get() = rows.isEmpty() && homePicks.isEmpty()
@@ -97,6 +123,8 @@ data class MidwinterData(
  * `src/lib/christmas.ts`, `src/lib/christmas-festival.ts`, and `src/data/christmas*.json`).
  */
 object Midwinter {
+    val NIGHT_TIME_OPTIONS = listOf(150, 120, 240, 300, 360)
+
     private val hoursRegex = Regex("""(\d+)\s*h""", RegexOption.IGNORE_CASE)
     private val minutesRegex = Regex("""(\d+)\s*m""", RegexOption.IGNORE_CASE)
 
@@ -119,7 +147,9 @@ object Midwinter {
         "London",
     )
 
-    private val carolIds = listOf("tt0044008", "tt0104940", "tt1067106", "tt0087056")
+    private val heroExtraIds = listOf("tt4729430", "tt3850590", "tt0338348")
+    private val carolIds = listOf("tt0096061", "tt0104940", "tt1067106", "tt10999120")
+    private val collectionRowIds = listOf("animated", "romance", "unusual", "dark")
 
     @Volatile
     private var cached: MidwinterData? = null
@@ -141,6 +171,19 @@ object Midwinter {
         }
         return data.advent.firstOrNull() ?: data.homePicks.firstOrNull()
     }
+
+    /** Up to 3 hero switcher films starting with today's pick (PC `FestivalHero`). */
+    fun heroOptions(data: MidwinterData, date: LocalDate = LocalDate.now()): List<Meta> {
+        val today = todayPick(data, date) ?: return data.heroExtras.take(3)
+        return (listOf(today) + data.heroExtras.filter { it.id != today.id }).take(3)
+    }
+
+    fun nightPlanCount(timeIndex: Int): Int =
+        when {
+            timeIndex >= 3 -> 3
+            timeIndex == 2 -> 2
+            else -> 1
+        }
 
     /** Parses runtimes like "103 min" or "1h 40m" into minutes (PC `christmas-festival.ts`). */
     fun runtimeMinutes(meta: Meta): Int {
@@ -268,15 +311,32 @@ object Midwinter {
                 place to meta
             }
 
+            val creators = festival.people.mapNotNull { p ->
+                val items = resolve(p.ids)
+                if (items.isEmpty()) null else MidwinterSpotlight(p.name, byId[p.lead] ?: items.firstOrNull(), items, p.portrait)
+            }
+            val stars = festival.stars.mapNotNull { p ->
+                val items = resolve(p.ids)
+                if (items.isEmpty()) null else MidwinterSpotlight(p.name, byId[p.lead] ?: items.firstOrNull(), items, p.portrait)
+            }
+            val collections = baseRows.filter { it.id in collectionRowIds && it.metas.isNotEmpty() }
+
             MidwinterData(
                 rows = baseRows,
                 advent = resolve(index.advent),
                 afterChristmas = resolve(index.afterChristmas),
                 homePicks = resolve(index.home),
+                heroExtras = resolve(heroExtraIds),
+                creators = creators,
+                collections = collections,
+                stars = stars,
                 shows = resolve(festival.shows),
+                afterDark = byId["tt3850590"],
                 specials = resolve(festival.special),
                 postcards = postcards,
                 carols = resolve(carolIds),
+                books = festival.books,
+                manga = festival.manga,
                 moods = moods,
             )
         }.getOrDefault(MidwinterData())
