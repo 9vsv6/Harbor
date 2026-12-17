@@ -356,6 +356,7 @@ private fun PluginHero(rows: List<PluginBrowse.Row>, modifier: Modifier, wide: B
     val context = LocalContext.current
     val key = rows.take(6).joinToString("|") { it.key }
     var slides by remember(rows.firstOrNull()?.pluginId) { mutableStateOf<List<PluginBrowse.Title>>(emptyList()) }
+    var settled by remember(rows.firstOrNull()?.pluginId) { mutableStateOf(false) }
     LaunchedEffect(key) {
         if (slides.isNotEmpty()) return@LaunchedEffect
         val pool = rows.take(6).flatMap { r -> r.items.filter { it.poster != null }.shuffled().take(2) }.distinctBy { it.url }.shuffled().take(4)
@@ -364,10 +365,15 @@ private fun PluginHero(rows: List<PluginBrowse.Row>, modifier: Modifier, wide: B
         }
         val withArt = loaded.filter { it.background != null }
         slides = if (withArt.size > 1) withArt else loaded
+        settled = true
     }
     val height = if (wide) 420.dp else 300.dp
     if (slides.isEmpty()) {
-        Box(modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(20.dp)).background(HarborColors.Elevated.copy(alpha = 0.25f)).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(20.dp)))
+        // Nothing came back: no hero, rather than an empty frame that never fills.
+        if (settled) return
+        Box(modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(20.dp)).background(HarborColors.Elevated.copy(alpha = 0.25f)).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(Modifier.size(28.dp), color = HarborColors.Accent, strokeWidth = 2.dp)
+        }
         return
     }
     val pager = androidx.compose.foundation.pager.rememberPagerState { slides.size }

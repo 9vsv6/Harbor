@@ -1,5 +1,7 @@
 package app.harbor.android.ui.ebook
 
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.animation.Crossfade
@@ -371,13 +373,28 @@ internal fun EbookHeroShowcase(
     }
     val density = LocalDensity.current.density
 
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    val swipeSlop = with(LocalDensity.current) { 48.dp.toPx() }
     BoxWithConstraints(
         Modifier
             .fillMaxWidth()
+            .pointerInput(books, rtl) {
+                var travel = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { travel = 0f },
+                    onDragEnd = {
+                        if (books.size > 1 && kotlin.math.abs(travel) > swipeSlop) {
+                            val forward = if (rtl) travel > 0 else travel < 0
+                            index = (index + if (forward) 1 else books.size - 1) % books.size
+                        }
+                    },
+                ) { change, dx -> change.consume(); travel += dx }
+            }
             .heightIn(min = 340.dp)
             .background(HarborColors.Canvas),
     ) {
         val wide = maxWidth > 620.dp
+        val heroWidth = maxWidth
         val canvasColor = HarborColors.Canvas
 
         // Library background photo (.ebook-hero-library-photo, PC public/ebook-hero-open-books.png)
@@ -449,13 +466,21 @@ internal fun EbookHeroShowcase(
                             )
                         }
                     }
+                    val title = book?.let { EbookMetadata.ebookTitleForLanguage(it, titleLanguage) } ?: "eBooks"
+                    // A long word ("Frankenstein;") broke mid-word at the full size: the size comes down until
+                    // the longest word fits the text column. Two lines are always kept, so the hero
+                    // doesn't jump in height from one book to the next.
+                    val column = heroWidth - if (wide) (52 + 48 + 44 + 210).dp else (24 + 20 + 18 + 118).dp
+                    val longest = title.split(' ').maxOf { it.length }.coerceAtLeast(1)
+                    val size = minOf(if (wide) 44f else 30f, column.value / (longest * 0.58f)).coerceAtLeast(18f)
                     Text(
-                        book?.let { EbookMetadata.ebookTitleForLanguage(it, titleLanguage) } ?: "eBooks",
-                        fontSize = if (wide) 44.sp else 30.sp,
-                        lineHeight = if (wide) 46.sp else 33.sp,
+                        title,
+                        fontSize = size.sp,
+                        lineHeight = (size * 1.06f).sp,
                         fontFamily = HarborFonts.family("sentient"),
                         color = HarborColors.Ink,
-                        maxLines = 3,
+                        minLines = 2,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                     if (book != null && book.authors.isNotEmpty()) {
@@ -474,6 +499,7 @@ internal fun EbookHeroShowcase(
                         fontSize = 13.5.sp,
                         lineHeight = 21.sp,
                         color = HarborColors.InkMuted,
+                        minLines = if (wide) 3 else 2,
                         maxLines = if (wide) 3 else 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -544,7 +570,9 @@ internal fun EbookHeroShowcase(
 
         // Left / right arrows + Pill stepper (.ebook-hero-stepper, mirrors PC EBookLibraryHero)
         if (books.size > 1) {
-            Box(
+            // On a phone the arrows sat on the author line and the cover: there a swipe turns the book
+            // instead (the arrows stay on wider screens, as on PC).
+            if (wide) Box(
                 Modifier
                     .align(Alignment.CenterStart)
                     .padding(start = 6.dp)
@@ -555,7 +583,7 @@ internal fun EbookHeroShowcase(
             ) {
                 Icon(Icons.Rounded.ChevronLeft, "Previous", tint = HarborColors.Ink.copy(alpha = 0.7f), modifier = Modifier.size(28.dp))
             }
-            Box(
+            if (wide) Box(
                 Modifier
                     .align(Alignment.CenterEnd)
                     .padding(end = 6.dp)

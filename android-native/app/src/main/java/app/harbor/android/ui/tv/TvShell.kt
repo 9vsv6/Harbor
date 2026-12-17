@@ -69,7 +69,9 @@ internal fun TvPage(route: String?, content: @Composable () -> Unit) {
     if (!Perf.isTv) { content(); return }
     val showBar = route in barRoutes
     val side = showBar && app.harbor.android.ui.HarborDisplay.settings.tvNavSide == "left"
-    val fullBleed = route == Tab.Home.route || route == DETAIL_ROUTE || route == SERVICE_ROUTE || route?.startsWith("streams/") == true
+    // Midwinter draws its own backdrop edge to edge and keeps its content in the gutter, as Home does.
+    val fullBleed = route == Tab.Home.route || route == DETAIL_ROUTE || route == SERVICE_ROUTE || route?.startsWith("streams/") == true ||
+        route == "midwinter"
     Box(
         Modifier.fillMaxSize().then(
             when {

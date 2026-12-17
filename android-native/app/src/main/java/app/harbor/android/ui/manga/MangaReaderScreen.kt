@@ -51,6 +51,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
@@ -88,6 +89,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
@@ -141,6 +144,13 @@ fun MangaReaderScreen(
     val scope = rememberCoroutineScope()
     val prefs by MangaState.prefs.collectAsState()
     val bookmarks by MangaState.bookmarks.collectAsState()
+
+    // PC use-night-reading.ts: saved prefs are normalized before use, so a bad value falls back.
+    val night = remember(prefs.night) { prefs.night.normalized() }
+    val nightActive = rememberNightActive(night)
+    val nightFilter = remember(night, nightActive) {
+        if (nightActive) night.matrix()?.let { ColorFilter.colorMatrix(ColorMatrix(it)) } else null
+    }
 
     var chapterIdx by remember(initialIndex) { mutableIntStateOf(initialIndex.coerceIn(0, maxOf(0, chapters.lastIndex))) }
     val currentChapter = chapters.getOrNull(chapterIdx)
@@ -482,6 +492,7 @@ fun MangaReaderScreen(
                 ) {
                     itemsIndexed(pages, key = { idx, p -> "${p.url}_$idx" }) { idx, page ->
                         ReaderPageBitmap(
+                            nightFilter = nightFilter,
                             page = page,
                             pageKey = "${manga.id}:${currentChapter?.id}:$idx",
                             cropBorders = prefs.cropBorders,
@@ -515,6 +526,7 @@ fun MangaReaderScreen(
                 ) {
                     itemsIndexed(pages, key = { idx, p -> "${p.url}_$idx" }) { idx, page ->
                         ReaderPageBitmap(
+                            nightFilter = nightFilter,
                             page = page,
                             pageKey = "${manga.id}:${currentChapter?.id}:$idx",
                             cropBorders = prefs.cropBorders,
@@ -548,6 +560,7 @@ fun MangaReaderScreen(
                 ) {
                     if (page != null) {
                         ReaderPageBitmap(
+                            nightFilter = nightFilter,
                             page = page,
                             pageKey = "${manga.id}:${currentChapter?.id}:$currentPage",
                             cropBorders = prefs.cropBorders,
@@ -602,6 +615,7 @@ fun MangaReaderScreen(
                         ordered.forEach { pIdx ->
                             val pg = pages.getOrNull(pIdx) ?: return@forEach
                             ReaderPageBitmap(
+                                nightFilter = nightFilter,
                                 page = pg,
                                 pageKey = "${manga.id}:${currentChapter?.id}:$pIdx",
                                 cropBorders = prefs.cropBorders,
@@ -666,6 +680,14 @@ fun MangaReaderScreen(
                         fontSize = 12.sp,
                         maxLines = 1,
                     )
+                }
+                Box(
+                    Modifier.size(38.dp).clip(CircleShape)
+                        .background(if (nightActive) HarborColors.Accent.copy(alpha = 0.15f) else Color.Transparent)
+                        .clickable { MangaState.updatePrefs { it.copy(night = it.night.copy(mode = if (nightActive) "off" else "on")) } },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.DarkMode, "Night reading", tint = if (nightActive) HarborColors.Accent else HarborColors.Ink)
                 }
                 Box(
                     Modifier.size(38.dp).clip(CircleShape).clickable { bookmarksOpen = true },
@@ -939,6 +961,7 @@ private fun ChapterEndFooter(nextChapter: MangaChapter?, onNext: () -> Unit) {
 
 @Composable
 private fun ReaderPageBitmap(
+    nightFilter: ColorFilter?,
     page: MangaPage,
     pageKey: String,
     cropBorders: Boolean,
@@ -1015,6 +1038,7 @@ private fun ReaderPageBitmap(
             contentDescription = null,
             contentScale = scale,
             modifier = zoomMod,
+            colorFilter = nightFilter,
         )
     } else {
         val request = remember(displayModel, displayHeaders) {
@@ -1034,6 +1058,8 @@ private fun ReaderPageBitmap(
             contentDescription = null,
             contentScale = scale,
             modifier = zoomMod,
+            colorFilter = nightFilter,
         )
     }
 }
+

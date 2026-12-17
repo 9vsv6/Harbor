@@ -2037,7 +2037,7 @@ private fun AppearanceSection(settings: AppSettings, set: ((AppSettings) -> AppS
 private fun StorageSection(repository: Repository, set: ((AppSettings) -> AppSettings) -> Unit) {
     val context = LocalContext.current
     fun say(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
-    HarborHeading("Caches", "What Harbor keeps on this phone. Clearing frees space; it all comes back as needed.")
+    HarborHeading("Caches", "What Harbor keeps on this device. Clearing frees space; it all comes back as needed.")
     val cacheScope = rememberCoroutineScope()
     run {
         ActionRow("Image cache", "Posters and artwork. They download again as needed.", "Clear") {
@@ -2156,7 +2156,7 @@ private fun BackupSection(repository: Repository) {
     }
     // Harbor to Harbor on the home network: this phone's setup straight onto a TV.
     var sendToTv by remember { mutableStateOf(false) }
-    SettingsSection("Send to a TV", "Sets up Harbor on a TV from this phone: your sign-ins, settings, lists and progress go straight over your home network, sealed with the code the TV shows. Nothing goes through the internet.") {
+    SettingsSection("Send to a TV", "Sets up Harbor on a TV from this device: your sign-ins, settings, lists and progress go straight over your home network, sealed with the code the TV shows. Nothing goes through the internet.") {
         HButton(onClick = { sendToTv = true }) { Text("Send to a TV") }
     }
     if (sendToTv) SendToTvDialog(repository, null) { sendToTv = false }

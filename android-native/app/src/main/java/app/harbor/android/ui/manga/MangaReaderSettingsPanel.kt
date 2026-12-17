@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Image
@@ -39,6 +41,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,6 +63,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.harbor.android.data.manga.MangaState
+import app.harbor.android.data.manga.NightReading
 import app.harbor.android.data.manga.ReaderBg
 import app.harbor.android.data.manga.ReaderFit
 import app.harbor.android.data.manga.ReaderMode
@@ -77,6 +82,22 @@ private enum class ReaderSettingsCategory(val label: String, val icon: String) {
     FIT("Fit", "image-position"),
     BACKGROUND("Background", "brightness"),
     ZOOM("Zoom & sharpness", "zoom"),
+    // PC reader-settings.tsx: its own tab, drawn with a moon rather than a reader icon.
+    NIGHT("Night reading", ""),
+}
+
+@Composable
+private fun CategoryGlyph(item: ReaderSettingsCategory, active: Boolean, size: androidx.compose.ui.unit.Dp) {
+    if (item == ReaderSettingsCategory.NIGHT) {
+        Icon(Icons.Rounded.DarkMode, null, tint = if (active) HarborColors.Accent else HarborColors.InkMuted, modifier = Modifier.size(size))
+    } else {
+        AsyncImage(
+            model = "$READER_ICON_BASE/${item.icon}.png",
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.size(size).alpha(if (active) 1f else 0.65f),
+        )
+    }
 }
 
 private data class ModeCardSpec(
@@ -119,6 +140,10 @@ fun MangaReaderSettingsDialog(
     val config = LocalConfiguration.current
     val wide = config.screenWidthDp >= 600 || config.orientation == Configuration.ORIENTATION_LANDSCAPE
 
+    if (!wide) {
+        PhoneReaderSheet(category, { category = it }, prefs, onPickBackground, onDismiss)
+        return
+    }
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -164,14 +189,7 @@ fun MangaReaderSettingsDialog(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            AsyncImage(
-                                model = "$READER_ICON_BASE/${item.icon}.png",
-                                contentDescription = null,
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier
-                                    .size(22.dp)
-                                    .alpha(if (active) 1f else 0.65f),
-                            )
+                            CategoryGlyph(item, active, 22.dp)
                             Text(
                                 text = item.label,
                                 color = if (active) HarborColors.Accent else HarborColors.InkMuted,
@@ -231,111 +249,103 @@ fun MangaReaderSettingsDialog(
                             category = category,
                             prefs = prefs,
                             onPickBackground = onPickBackground,
+                            titled = true,
                         )
                     }
                 }
             }
-        } else {
-            val maxHeight = (config.screenHeightDp * 0.84f).roundToInt().coerceAtLeast(360).dp
+        }
+    }
+}
+
+/**
+ * On a phone held upright the settings slide up from the bottom (the user's pick): the page stays
+ * in sight above, the tabs stay put while the options scroll, and a swipe down closes it.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun PhoneReaderSheet(
+    category: ReaderSettingsCategory,
+    onPick: (ReaderSettingsCategory) -> Unit,
+    prefs: ReaderPrefs,
+    onPickBackground: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.55f).roundToInt().coerceAtLeast(320).dp
+    androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = HarborColors.Raised,
+        scrimColor = Color.Black.copy(alpha = 0.2f),
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        dragHandle = {
+            Box(Modifier.padding(top = 10.dp, bottom = 8.dp).size(width = 36.dp, height = 4.dp).clip(CircleShape).background(HarborColors.EdgeSoft))
+        },
+    ) {
+        Column(Modifier.fillMaxWidth().heightIn(max = maxHeight).navigationBarsPadding()) {
+            CategoryTabs(category, onPick)
+            Spacer(Modifier.height(6.dp))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(HarborColors.EdgeSoft.copy(alpha = 0.6f)))
             Column(
                 modifier = Modifier
-                    .fillMaxWidth(0.94f)
-                    .widthIn(max = 520.dp)
-                    .heightIn(max = maxHeight)
-                    .clip(panelShape)
-                    .background(HarborColors.Raised.copy(alpha = 0.96f))
-                    .border(1.dp, HarborColors.EdgeSoft, panelShape),
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                // Header
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 18.dp, end = 12.dp, top = 14.dp, bottom = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = "Reader settings",
-                        color = HarborColors.Ink,
-                        fontSize = 15.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    DoneButton(onClick = onDismiss)
-                }
-
-                // Horizontal scrollable category pill row
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 14.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    ReaderSettingsCategory.entries.forEach { item ->
-                        val active = category == item
-                        val pillShape = RoundedCornerShape(14.dp)
-                        Row(
-                            modifier = Modifier
-                                .clip(pillShape)
-                                .background(
-                                    if (active) HarborColors.Accent.copy(alpha = 0.15f)
-                                    else HarborColors.Elevated.copy(alpha = 0.55f),
-                                )
-                                .border(
-                                    width = 1.dp,
-                                    color = if (active) HarborColors.Accent.copy(alpha = 0.55f) else HarborColors.EdgeSoft,
-                                    shape = pillShape,
-                                )
-                                .clickable { category = item }
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            AsyncImage(
-                                model = "$READER_ICON_BASE/${item.icon}.png",
-                                contentDescription = null,
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier
-                                    .size(18.dp)
-                                    .alpha(if (active) 1f else 0.65f),
-                            )
-                            Text(
-                                text = item.label,
-                                color = if (active) HarborColors.Accent else HarborColors.InkMuted,
-                                fontSize = 12.sp,
-                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(6.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(HarborColors.EdgeSoft.copy(alpha = 0.6f)),
-                )
-
-                // Content
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    CategoryContent(
-                        category = category,
-                        prefs = prefs,
-                        onPickBackground = onPickBackground,
-                    )
+                CompositionLocalProvider(LocalOptionList provides true) {
+                    CategoryContent(category = category, prefs = prefs, onPickBackground = onPickBackground)
                 }
             }
         }
     }
+}
+
+/** In the phone sheet the option cards read as a list, one row each, with a check on the chosen one. */
+private val LocalOptionList = compositionLocalOf { false }
+
+@Composable
+private fun CategoryTabs(category: ReaderSettingsCategory, onPick: (ReaderSettingsCategory) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 14.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        ReaderSettingsCategory.entries.forEach { item ->
+            val active = category == item
+            val pillShape = RoundedCornerShape(14.dp)
+            Row(
+                modifier = Modifier
+                    .clip(pillShape)
+                    .background(
+                        if (active) HarborColors.Accent.copy(alpha = 0.15f)
+                        else HarborColors.Elevated.copy(alpha = 0.55f),
+                    )
+                    .border(
+                        width = 1.dp,
+                        color = if (active) HarborColors.Accent.copy(alpha = 0.55f) else HarborColors.EdgeSoft,
+                        shape = pillShape,
+                    )
+                    .clickable { onPick(item) }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                CategoryGlyph(item, active, 18.dp)
+                Text(
+                    text = item.label,
+                    color = if (active) HarborColors.Accent else HarborColors.InkMuted,
+                    fontSize = 12.sp,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+
 }
 
 @Composable
@@ -369,6 +379,8 @@ private fun CategoryContent(
     category: ReaderSettingsCategory,
     prefs: ReaderPrefs,
     onPickBackground: () -> Unit,
+    /** The wide panel already heads the content with the category's name. */
+    titled: Boolean = false,
 ) {
     when (category) {
         ReaderSettingsCategory.MODE -> {
@@ -592,6 +604,8 @@ private fun CategoryContent(
             )
         }
 
+        ReaderSettingsCategory.NIGHT -> NightReadingSettings(prefs.night, showTitle = !titled)
+
         ReaderSettingsCategory.ZOOM -> {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -718,6 +732,11 @@ private fun CategoryContent(
 
 @Composable
 private fun CardRow(content: @Composable () -> Unit) {
+    if (LocalOptionList.current) {
+        val shape = RoundedCornerShape(14.dp)
+        Column(Modifier.fillMaxWidth().clip(shape).background(HarborColors.Elevated.copy(alpha = 0.45f)).border(1.dp, HarborColors.EdgeSoft, shape)) { content() }
+        return
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -737,6 +756,39 @@ private fun IconCard(
     rotate90: Boolean = false,
     glyph: (@Composable () -> Unit)? = null,
 ) {
+    if (LocalOptionList.current) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+                .background(if (selected) HarborColors.Accent.copy(alpha = 0.10f) else Color.Transparent)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
+                if (glyph != null) glyph()
+                else if (icon != null) AsyncImage(
+                    model = "$READER_ICON_BASE/$icon.png",
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(28.dp).then(if (rotate90) Modifier.rotate(90f) else Modifier),
+                )
+            }
+            Text(
+                text = label,
+                color = if (selected) HarborColors.Accent else HarborColors.Ink,
+                fontSize = 14.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (selected) Icon(Icons.Rounded.Check, contentDescription = null, tint = HarborColors.Accent, modifier = Modifier.size(20.dp))
+        }
+        return
+    }
     val shape = RoundedCornerShape(16.dp)
     Box(
         modifier = Modifier
@@ -975,3 +1027,90 @@ private fun SectionDivider() {
             .background(HarborColors.EdgeSoft.copy(alpha = 0.6f)),
     )
 }
+
+/** PC night-reading-settings.tsx. Changes apply at once; only the reader's display changes. */
+@Composable
+private fun NightReadingSettings(saved: NightReading, showTitle: Boolean) {
+    val night = remember(saved) { saved.normalized() }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    fun update(transform: (NightReading) -> NightReading) =
+        MangaState.updatePrefs { it.copy(night = transform(it.night).normalized()) }
+    // PC's moon + title row; the wide panel's own heading already names the tab, so there only Reset shows.
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = if (showTitle) Arrangement.SpaceBetween else Arrangement.End) {
+        if (showTitle) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Rounded.DarkMode, null, tint = HarborColors.Ink, modifier = Modifier.size(17.dp))
+                Text("Night reading", color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        Row(
+            Modifier.clip(RoundedCornerShape(8.dp)).clickable { update { NightReading.DEFAULT } }.padding(horizontal = 6.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(Icons.Rounded.Refresh, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(14.dp))
+            Text("Reset", color = HarborColors.InkSubtle, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated.copy(alpha = 0.6f)).padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        listOf("off" to "Off", "on" to "On", "scheduled" to "Scheduled").forEach { (mode, label) ->
+            val on = night.mode == mode
+            Box(
+                Modifier.weight(1f).clip(RoundedCornerShape(9.dp)).background(if (on) HarborColors.Accent.copy(alpha = 0.15f) else Color.Transparent)
+                    .clickable { update { it.copy(mode = mode) } }.padding(vertical = 9.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(label, color = if (on) HarborColors.Accent else HarborColors.InkMuted, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+    NightSlider("Page brightness", night.brightness, 20, 100) { v -> update { it.copy(brightness = v) } }
+    NightSlider("Color warmth", night.warmth, 0, 100) { v -> update { it.copy(warmth = v) } }
+    SettingsToggleRow(label = "Invert colors", checked = night.inverted, onToggle = { v -> update { it.copy(inverted = v) } })
+    if (night.mode == "scheduled") {
+        SectionDivider()
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            listOf(Triple("Start time", night.start, true), Triple("End time", night.end, false)).forEach { (label, value, isStart) ->
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(label, color = HarborColors.InkMuted, fontSize = 12.sp)
+                    Box(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(8.dp))
+                            .clickable {
+                                val h = value.substringBefore(':').toIntOrNull()?.coerceIn(0, 23) ?: 0
+                                val m = value.substringAfter(':', "").toIntOrNull()?.coerceIn(0, 59) ?: 0
+                                android.app.TimePickerDialog(context, { _, hour, minute ->
+                                    val picked = "%02d:%02d".format(java.util.Locale.ROOT, hour, minute)
+                                    update { if (isStart) it.copy(start = picked) else it.copy(end = picked) }
+                                }, h, m, android.text.format.DateFormat.is24HourFormat(context)).show()
+                            }
+                            .padding(horizontal = 10.dp, vertical = 9.dp),
+                    ) { Text(value, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium) }
+                }
+            }
+        }
+        val active = rememberNightActive(night)
+        Text(if (active) "Active" else "Inactive", color = HarborColors.InkSubtle, fontSize = 12.sp)
+    }
+    Text("Only the displayed pages change. Downloads and cached images stay original.", color = HarborColors.InkSubtle, fontSize = 11.5.sp, lineHeight = 15.sp)
+}
+
+@Composable
+private fun NightSlider(label: String, value: Int, min: Int, max: Int, onChange: (Int) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Text("$value%", color = HarborColors.InkMuted, fontSize = 13.sp)
+        }
+        Slider(
+            value = value.coerceIn(min, max).toFloat(),
+            onValueChange = { v -> onChange(((v / 5f).roundToInt() * 5).coerceIn(min, max)) },
+            valueRange = min.toFloat()..max.toFloat(),
+            steps = (max - min) / 5 - 1,
+            colors = SliderDefaults.colors(thumbColor = HarborColors.Accent, activeTrackColor = HarborColors.Accent, inactiveTrackColor = HarborColors.Elevated),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+

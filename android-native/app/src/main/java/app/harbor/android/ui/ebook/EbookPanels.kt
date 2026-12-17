@@ -1,5 +1,28 @@
 package app.harbor.android.ui.ebook
 
+import kotlin.math.roundToInt
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material3.OutlinedIconButton
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.alpha
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.runtime.CompositionLocalProvider
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -177,7 +200,7 @@ internal fun EbookDetail(
                             color = HarborColors.Accent,
                         )
                     }
-                    Text(displayTitle, fontSize = if (wide) 34.sp else 24.sp, fontWeight = FontWeight.SemiBold)
+                    Text(displayTitle, color = HarborColors.Ink, fontSize = if (wide) 34.sp else 24.sp, fontWeight = FontWeight.SemiBold)
                     if (enriched.authors.isNotEmpty()) Text(enriched.authors.joinToString(", "), color = HarborColors.InkMuted)
                     val meta = buildList {
                         enriched.year?.let { add(it.toString()) }
@@ -197,16 +220,27 @@ internal fun EbookDetail(
                         fontSize = 12.sp,
                         color = HarborColors.InkSubtle,
                     )
-                    if (enriched.localFile != null || enriched.downloadUrl != null || enriched.hasReadingSource) {
+                    // Read and Download side by side (the user's pick); Download is a round icon button so
+                    // both fit beside the cover on a phone.
+                    if (enriched.localFile != null || enriched.downloadUrl != null || enriched.hasReadingSource) Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Button(onClick = onRead, enabled = !busy) {
-                            Text(if (state.positions.containsKey(enriched.id)) "Continue reading" else "Read now")
+                            Text(if (state.positions.containsKey(enriched.id)) "Continue reading" else "Read now", maxLines = 1)
                         }
                         if (enriched.localFile == null && (enriched.downloadUrl != null || enriched.hasReadingSource)) {
-                            OutlinedButton(onClick = onDownload, enabled = !busy) {
-                                Icon(Icons.Rounded.Download, null)
-                                Spacer(Modifier.width(6.dp))
-                                Text("Download")
+                            OutlinedIconButton(onClick = onDownload, enabled = !busy, modifier = Modifier.size(44.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, HarborColors.EdgeSoft)) {
+                                Icon(Icons.Rounded.Download, "Download", tint = HarborColors.Accent)
                             }
+                        } else if (enriched.localFile != null) {
+                            // Already on this device: a check in the Download button's place.
+                            Box(
+                                Modifier.size(44.dp).clip(CircleShape).border(1.dp, HarborColors.EdgeSoft, CircleShape)
+                                    .semantics { contentDescription = "Downloaded" },
+                                contentAlignment = Alignment.Center,
+                            ) { Icon(Icons.Rounded.DownloadDone, null, tint = HarborColors.Accent) }
                         }
                     }
                 }
@@ -394,6 +428,7 @@ internal fun EbookDetail(
  */
 @Composable
 internal fun EbookSources(
+    repository: app.harbor.android.data.Repository,
     state: EbookState,
     updates: List<EbookPluginUpdate>,
     busy: Boolean,
@@ -416,87 +451,127 @@ internal fun EbookSources(
     val extensionContext = LocalContext.current
     var error by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text("eBook sources") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Add the places you read from.", color = HarborColors.InkMuted)
+    // Laid out like Manga's Sources & Extensions page (the user's pick): a full page with a back
+    // button, tabs, and each source as a row with its icon and one button.
+    var tab by remember { mutableStateOf(0) }
+    // Drawn over the eBooks page like the source settings page, not in a window of its own: a
+    // full-screen dialog window took taps a row lower than it drew them.
+    androidx.activity.compose.BackHandler(onBack = onClose)
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        app.harbor.android.ui.manga.MangaChrome.ownHeader++
+        onDispose { app.harbor.android.ui.manga.MangaChrome.ownHeader-- }
+    }
+    run {
+        Column(Modifier.fillMaxSize().background(HarborColors.Canvas).clickable(indication = null, interactionSource = null) {}.statusBarsPadding().imePadding()) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    Modifier.size(38.dp).clip(CircleShape).background(HarborColors.Surface)
+                        .border(1.dp, HarborColors.EdgeSoft, CircleShape).clickable(onClick = onClose),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = HarborColors.Ink, modifier = Modifier.size(18.dp)) }
+                Column(Modifier.weight(1f)) {
+                    Text("eBook Sources & Extensions", color = HarborColors.Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("Libraries, metadata & translation, extensions", color = HarborColors.InkSubtle, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (busy || extensionBusy) CircularProgressIndicator(color = HarborColors.Accent, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
+            }
+            // PC's section names, each with the same line under it as PC's contents rail.
+            app.harbor.android.ui.manga.SegmentedTabs(
                 listOf(
-                    EbookSource("gutenberg", "Project Gutenberg", "gutendex", "https://gutendex.com"),
-                    EbookSource("openlibrary", "Open Library", "openlibrary", "https://openlibrary.org"),
-                    EbookSource("anilist", "Light novels", "anilist", "https://anilist.co"),
-                ).forEach { source ->
-                    val installed = state.sources.any { it.id == source.id }
-                    OutlinedButton(onClick = { if (installed) onRemove(source) else onAdd(source) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                        Text(source.name, Modifier.weight(1f))
-                        Icon(if (installed) Icons.Rounded.Check else Icons.Rounded.Add, if (installed) "Remove source" else "Add source")
-                    }
-                }
-                OutlinedButton(onClick = onImport, enabled = !busy) { Text("Import local eBook") }
-                OutlinedButton(onClick = onFolder, enabled = !busy) { Text("Add local folder") }
-
-                state.sources.filter { it.kind in setOf("html", "local", "plugin") }.forEach { source ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(source.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (source.kind == "plugin") {
-                            IconButton(onClick = { settingsPlugin = source }, enabled = !busy) {
-                                Icon(Icons.Rounded.Tune, "Plugin settings")
+                    "Library" to "${state.sources.size} connected",
+                    "Metadata & translation" to null,
+                    "Extensions" to if (updates.isEmpty()) "${state.repoUrls.size} repositories" else "${updates.size} updates",
+                ),
+                tab, Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            ) { tab = it }
+            Column(
+                Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
+                    .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp + app.harbor.android.ui.LocalBarInset.current),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                error?.let { Text(it, color = Color(0xFFEF4444), fontSize = 12.5.sp) }
+                when (tab) {
+                    0 -> {
+                        SourcesHeader("Free libraries")
+                        listOf(
+                            // Each library's own logo, shipped with Harbor.
+                            Triple(EbookSource("gutenberg", "Project Gutenberg", "gutendex", "https://gutendex.com"), "file:///android_asset/ebook/gutenberg.png", "75,000 free public-domain books"),
+                            Triple(EbookSource("openlibrary", "Open Library", "openlibrary", "https://openlibrary.org"), "file:///android_asset/ebook/openlibrary.png", "Books from the Internet Archive"),
+                            Triple(EbookSource("anilist", "Light novels", "anilist", "https://anilist.co"), "file:///android_asset/ebook/anilist.png", "Light novel listings from AniList"),
+                        ).forEach { (source, logo, detail) ->
+                            val installed = state.sources.any { it.id == source.id }
+                            SourceRow(Icons.AutoMirrored.Rounded.MenuBook, source.name, detail, if (installed) "Remove" else "Add", !busy, outlined = installed, logo = logo, onButton = {
+                                if (installed) onRemove(source) else onAdd(source)
+                            })
+                        }
+                        SourcesHeader("Local files")
+                        SourceRow(Icons.Rounded.UploadFile, "Import local eBook", "EPUB, PDF and more from this device", "Import", !busy, onButton = onImport)
+                        SourceRow(Icons.Rounded.Folder, "Add local folder", "Every book in a folder, kept in sync", "Add", !busy, onButton = onFolder)
+                        state.sources.filter { it.kind == "local" }.forEach { source ->
+                            SourceRow(Icons.Rounded.Folder, source.name, "Local folder", null, !busy) {
+                                IconButton(onClick = { onRefresh(source) }, enabled = !busy) { Icon(Icons.Rounded.Refresh, "Rescan folder", tint = HarborColors.InkMuted) }
+                                IconButton(onClick = { onRemove(source) }, enabled = !busy) { Icon(Icons.Rounded.DeleteOutline, "Remove source", tint = HarborColors.InkMuted) }
                             }
-                            Switch(source.enabled, { onAdd(source.copy(enabled = it)) })
                         }
-                        if (source.kind == "local") {
-                            IconButton(onClick = { onRefresh(source) }, enabled = !busy) { Icon(Icons.Rounded.Refresh, "Rescan folder") }
+                        SourcesHeader("Custom HTML sources")
+                        state.sources.filter { it.kind == "html" }.forEach { source ->
+                            SourceRow(Icons.Rounded.Code, source.name, "HTML source", null, !busy) {
+                                IconButton(onClick = { onRemove(source) }, enabled = !busy) { Icon(Icons.Rounded.DeleteOutline, "Remove source", tint = HarborColors.InkMuted) }
+                            }
                         }
-                        IconButton(onClick = { onRemove(source) }, enabled = !busy) { Icon(Icons.Rounded.DeleteOutline, "Remove source") }
+                        OutlinedTextField(config, { config = it; error = null }, label = { Text("Paste source config JSON") }, minLines = 4, modifier = Modifier.fillMaxWidth())
+                        SourcesPill("Add source", config.isNotBlank() && !busy) {
+                            runCatching { EbookHtmlSource.parse(config) }.onSuccess { onAdd(it); config = "" }.onFailure { error = it.message }
+                        }
                     }
-                }
-
-                // Plugin Updates section
-                if (updates.isNotEmpty()) {
-                    Text("Updates available (${updates.size})", fontWeight = FontWeight.SemiBold, color = HarborColors.Accent)
-                    updates.forEach { upd ->
-                        OutlinedButton(
-                            enabled = !extensionBusy,
-                            onClick = {
-                                extensionScope.launch {
-                                    extensionBusy = true
-                                    try {
-                                        val existing = state.sources.firstOrNull { it.id == "plugin:${upd.pluginId}" }
-                                        val preservedSettings = existing?.let {
-                                            runCatching { app.harbor.android.data.Net.json.parseToJsonElement(it.config).jsonObject["settings"] as? JsonObject }.getOrNull()
+                    1 -> EbookMetadataAndTranslation(repository)
+                    else -> {
+                        if (updates.isNotEmpty()) {
+                            SourcesHeader("Updates available")
+                            updates.forEach { upd ->
+                                SourceRow(Icons.Rounded.Extension, upd.name, "${upd.currentVersion} → ${upd.newVersion}", "Update", !extensionBusy, onButton = {
+                                    extensionScope.launch {
+                                        extensionBusy = true
+                                        try {
+                                            val existing = state.sources.firstOrNull { it.id == "plugin:${upd.pluginId}" }
+                                            val preservedSettings = existing?.let {
+                                                runCatching { app.harbor.android.data.Net.json.parseToJsonElement(it.config).jsonObject["settings"] as? JsonObject }.getOrNull()
+                                            }
+                                            onAdd(EbookExtensions.install(extensionContext, upd.manifest, upd.repoUrl, preservedSettings).copy(enabled = existing?.enabled ?: true))
+                                        } catch (cancel: CancellationException) {
+                                            throw cancel
+                                        } catch (failure: Exception) {
+                                            error = failure.message
+                                        } finally {
+                                            extensionBusy = false
                                         }
-                                        onAdd(EbookExtensions.install(extensionContext, upd.manifest, upd.repoUrl, preservedSettings).copy(enabled = existing?.enabled ?: true))
-                                    } catch (cancel: CancellationException) {
-                                        throw cancel
-                                    } catch (failure: Exception) {
-                                        error = failure.message
-                                    } finally {
-                                        extensionBusy = false
                                     }
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text("Update ${upd.name} (${upd.currentVersion} → ${upd.newVersion})")
+                                })
+                            }
                         }
-                    }
-                }
-
-                // Saved repositories & auto-update check
-                Text("Extension repositories", fontWeight = FontWeight.SemiBold)
-                state.repoUrls.forEach { repo ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(repo, Modifier.weight(1f), fontSize = 12.sp, color = HarborColors.InkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        IconButton(onClick = { repositoryUrl = repo }, enabled = !extensionBusy) { Icon(Icons.Rounded.Search, "Browse repo") }
-                        IconButton(onClick = { onRemoveRepo(repo) }, enabled = !extensionBusy) { Icon(Icons.Rounded.DeleteOutline, "Remove repo") }
-                    }
-                }
-                OutlinedTextField(repositoryUrl, { repositoryUrl = it; manifests = emptyList() }, label = { Text("Repository URL") }, singleLine = true)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(
-                        enabled = repositoryUrl.isNotBlank() && !extensionBusy,
-                        onClick = {
+                        val plugins = state.sources.filter { it.kind == "plugin" }
+                        SourcesHeader("Installed", if (state.repoUrls.isEmpty()) null else "Check updates", enabled = !extensionBusy && !busy, onAction = onCheckUpdates)
+                        if (plugins.isEmpty()) Text("No extensions yet. Add a repository below and install from it.", color = HarborColors.InkMuted, fontSize = 13.sp)
+                        plugins.forEach { source ->
+                            SourceRow(Icons.Rounded.Extension, source.name, if (source.enabled) "On" else "Off", null, !busy, logo = pluginIcon(source.config)) {
+                                IconButton(onClick = { settingsPlugin = source }, enabled = !busy) { Icon(Icons.Rounded.Tune, "Plugin settings", tint = HarborColors.InkMuted) }
+                                Switch(source.enabled, { onAdd(source.copy(enabled = it)) })
+                                IconButton(onClick = { onRemove(source) }, enabled = !busy) { Icon(Icons.Rounded.DeleteOutline, "Remove source", tint = HarborColors.InkMuted) }
+                            }
+                        }
+                        SourcesHeader("Repositories")
+                        state.repoUrls.forEach { repo ->
+                            SourceRow(Icons.Rounded.Storefront, repo.substringAfter("://").substringBefore('/'), repo, null, !extensionBusy) {
+                                IconButton(onClick = { repositoryUrl = repo }, enabled = !extensionBusy) { Icon(Icons.Rounded.Search, "Browse repo", tint = HarborColors.InkMuted) }
+                                IconButton(onClick = { onRemoveRepo(repo) }, enabled = !extensionBusy) { Icon(Icons.Rounded.DeleteOutline, "Remove repo", tint = HarborColors.InkMuted) }
+                            }
+                        }
+                        OutlinedTextField(repositoryUrl, { repositoryUrl = it; manifests = emptyList() }, label = { Text("Repository URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        SourcesPill(if (extensionBusy) "Loading…" else "Browse repository", repositoryUrl.isNotBlank() && !extensionBusy) {
                             extensionScope.launch {
                                 extensionBusy = true
                                 error = null
@@ -512,42 +587,30 @@ internal fun EbookSources(
                                     extensionBusy = false
                                 }
                             }
-                        },
-                    ) { Text(if (extensionBusy) "Loading…" else "Browse repository") }
-                    TextButton(enabled = !extensionBusy && !busy, onClick = onCheckUpdates) { Text("Check updates") }
-                }
-                manifests.forEach { manifest ->
-                    val name = (manifest["name"] as? JsonPrimitive)?.content.orEmpty()
-                    OutlinedButton(
-                        enabled = !extensionBusy,
-                        onClick = {
-                            extensionScope.launch {
-                                extensionBusy = true
-                                try {
-                                    onAdd(EbookExtensions.install(extensionContext, manifest, repositoryUrl.trim()))
-                                } catch (cancel: CancellationException) {
-                                    throw cancel
-                                } catch (failure: Exception) {
-                                    error = failure.message
-                                } finally {
-                                    extensionBusy = false
+                        }
+                        manifests.forEach { manifest ->
+                            val name = (manifest["name"] as? JsonPrimitive)?.content.orEmpty()
+                            val version = (manifest["version"] as? JsonPrimitive)?.content.orEmpty()
+                            SourceRow(Icons.Rounded.Extension, name, version, "Install", !extensionBusy, logo = pluginIcon(manifest), onButton = {
+                                extensionScope.launch {
+                                    extensionBusy = true
+                                    try {
+                                        onAdd(EbookExtensions.install(extensionContext, manifest, repositoryUrl.trim()))
+                                    } catch (cancel: CancellationException) {
+                                        throw cancel
+                                    } catch (failure: Exception) {
+                                        error = failure.message
+                                    } finally {
+                                        extensionBusy = false
+                                    }
                                 }
-                            }
-                        },
-                    ) { Text("Install $name") }
+                            })
+                        }
+                    }
                 }
-
-                Text("Custom HTML source", fontWeight = FontWeight.SemiBold)
-                OutlinedTextField(config, { config = it; error = null }, label = { Text("Paste source config JSON") }, minLines = 4)
-                TextButton(
-                    onClick = { runCatching { EbookHtmlSource.parse(config) }.onSuccess { onAdd(it); config = "" }.onFailure { error = it.message } },
-                    enabled = config.isNotBlank() && !busy,
-                ) { Text("Add source") }
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
-        },
-        confirmButton = { TextButton(onClick = onClose) { Text("Done") } },
-    )
+        }
+    }
 
     settingsPlugin?.let { plugin ->
         PluginSettingsDialog(
@@ -555,6 +618,71 @@ internal fun EbookSources(
             onClose = { settingsPlugin = null },
             onSave = { updated -> onAdd(updated) },
         )
+    }
+}
+
+@Composable
+private fun SourcesHeader(title: String, action: String? = null, enabled: Boolean = true, onAction: () -> Unit = {}) {
+    Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, color = HarborColors.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        action?.let { SourcesPill(it, enabled, onAction) }
+    }
+}
+
+@Composable
+private fun SourcesPill(label: String, enabled: Boolean, onClick: () -> Unit) {
+    Text(label, color = Color(0xFF1A1206), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.alpha(if (enabled) 1f else 0.45f).clip(RoundedCornerShape(50)).background(HarborColors.Accent)
+            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 14.dp, vertical = 7.dp))
+}
+
+/** An extension's own icon from its manifest (PC ebook.tsx shows it the same way); web addresses only. */
+private fun pluginIcon(manifest: JsonObject): String? =
+    (manifest["icon"] as? JsonPrimitive)?.content?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+
+private fun pluginIcon(config: String): String? =
+    runCatching { pluginIcon(app.harbor.android.data.Net.json.parseToJsonElement(config).jsonObject) }.getOrNull()
+
+/** One source as Manga's Sources page lists an extension: icon, name, a line under it, and its button. */
+@Composable
+private fun SourceRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    name: String,
+    detail: String,
+    button: String?,
+    enabled: Boolean,
+    outlined: Boolean = true,
+    /** The source's own picture; the icon shows until it loads, or if it can't. */
+    logo: String? = null,
+    onButton: () -> Unit = {},
+    trailing: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
+) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(HarborColors.Surface).padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.size(42.dp).clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
+            var loaded by remember(logo) { mutableStateOf(false) }
+            if (!loaded) Icon(icon, null, tint = HarborColors.Accent, modifier = Modifier.size(22.dp))
+            if (logo != null) coil.compose.AsyncImage(
+                logo, null, contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                onSuccess = { loaded = true }, onError = { loaded = false },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        Column(Modifier.weight(1f)) {
+            Text(name, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (detail.isNotBlank()) Text(detail, color = HarborColors.InkMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        trailing()
+        button?.let {
+            val shape = RoundedCornerShape(8.dp)
+            Text(it, color = if (outlined) HarborColors.Accent else Color(0xFF1A1206), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.alpha(if (enabled) 1f else 0.45f).clip(shape)
+                    .then(if (outlined) Modifier.border(1.dp, HarborColors.Accent.copy(alpha = 0.6f), shape) else Modifier.background(HarborColors.Accent))
+                    .clickable(enabled = enabled, onClick = onButton).padding(horizontal = 14.dp, vertical = 7.dp))
+        }
     }
 }
 
@@ -607,11 +735,15 @@ internal fun EbookSettings(
         }
     }
 
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text("Reading settings") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    // On a phone held upright the settings slide up from the bottom in tabs, like the manga reader's
+    // (the user's pick); elsewhere the one long dialog stays.
+    val config = androidx.compose.ui.platform.LocalConfiguration.current
+    val phone = config.screenWidthDp < 600 && config.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    var tab by remember { mutableStateOf(EbookSettingsTab.TEXT) }
+    val body: @Composable (EbookSettingsTab?) -> Unit = { only ->
+        val show = { t: EbookSettingsTab -> only == null || only == t }
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (show(EbookSettingsTab.TEXT)) {
                 Choice("Reader", prefs.mode, listOf("harbor", "book")) { value -> update { it.copy(mode = value) } }
                 Choice("Font", prefs.font, listOf("literary", "arabic", "classic", "system", "custom")) { value -> update { it.copy(font = value) } }
                 TextButton(onClick = { fontPicker.launch(EbookFonts.mimeTypes) }) { Text("Upload font (TTF, OTF, WOFF, WOFF2)") }
@@ -642,6 +774,8 @@ internal fun EbookSettings(
                 ReaderSlider("Reading width", prefs.width.toFloat(), 320f..1200f) { value -> update { it.copy(width = value.toInt()) } }
                 ReaderSlider("Double-page gap", prefs.doubleGap.toFloat(), 0f..64f) { value -> update { it.copy(doubleGap = value.toInt()) } }
                 ReaderSlider("Margins", prefs.margin.toFloat(), 8f..80f) { value -> update { it.copy(margin = value.toInt()) } }
+                }
+                if (show(EbookSettingsTab.PAGE)) {
                 Choice("Theme", prefs.background, listOf("dark", "dim", "light")) { value -> update { it.copy(background = value) } }
                 Choice("Direction", prefs.direction, listOf("auto", "ltr", "rtl")) { value -> update { it.copy(direction = value) } }
                 Choice("Title language", prefs.titleLanguage, listOf("auto", "en", "ar", "original")) { value -> update { it.copy(titleLanguage = value) } }
@@ -654,10 +788,14 @@ internal fun EbookSettings(
                 if (prefs.backgroundImage.isNotBlank()) TextButton(onClick = { update { it.copy(backgroundImage = "") } }) { Text("Remove background") }
                 ReaderSlider("Background opacity", prefs.backgroundOpacity, 0f..1f) { value -> update { it.copy(backgroundOpacity = value) } }
                 ReaderSlider("Background blur", prefs.backgroundBlur.toFloat(), 0f..24f) { value -> update { it.copy(backgroundBlur = value.toInt()) } }
+                }
+                if (show(EbookSettingsTab.LISTEN)) {
                 if (voices.isNotEmpty()) Choice("Voice", prefs.narrationVoice, voices) { value -> update { it.copy(narrationVoice = value) } }
                 ReaderSlider("Narration speed", prefs.narrationRate, .5f..2f) { value -> update { it.copy(narrationRate = value) } }
+                }
 
-                Text("Metadata & Extensions", fontWeight = FontWeight.SemiBold)
+                if (show(EbookSettingsTab.SOURCES)) {
+                if (only == null) Text("Metadata & Extensions", fontWeight = FontWeight.SemiBold)
                 ReaderToggle("Auto-check plugin repositories (24h)", prefs.autoCheckRepos) { value -> update { it.copy(autoCheckRepos = value) } }
                 OutlinedTextField(
                     prefs.googleBooksApiKey,
@@ -688,24 +826,95 @@ internal fun EbookSettings(
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                 )
+                }
 
-                Text("Chapter translation · DeepSeek", fontWeight = FontWeight.SemiBold)
+                if (show(EbookSettingsTab.TRANSLATE)) {
+                if (only == null) Text("Chapter translation · DeepSeek", fontWeight = FontWeight.SemiBold)
                 ReaderToggle("Automatically translate chapters", prefs.translationEnabled) { value -> update { it.copy(translationEnabled = value) } }
                 OutlinedTextField(prefs.translationApiKey, { value -> update { it.copy(translationApiKey = value) } }, label = { Text("DeepSeek API key") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
                 OutlinedTextField(prefs.translationModel, { value -> update { it.copy(translationModel = value) } }, label = { Text("Model") }, singleLine = true)
                 Choice("Translation language", prefs.translationLanguage, listOf("en", "ar", "fr", "de", "es", "it", "pt", "ja", "zh", "ko", "hi", "ru", "tr")) { value -> update { it.copy(translationLanguage = value) } }
+                }
 
                 notice?.let { Text(it, color = HarborColors.Accent, fontSize = 12.sp) }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
             }
-        },
+    }
+    if (phone) {
+        EbookSettingsSheet(tab, { tab = it }, onClose) {
+            CompositionLocalProvider(LocalChoiceList provides true) { body(tab) }
+        }
+        return
+    }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Reading settings") },
+        text = { Column(Modifier.verticalScroll(rememberScrollState())) { body(null) } },
         confirmButton = { TextButton(onClick = onClose) { Text("Done") } },
     )
 }
 
+private enum class EbookSettingsTab(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    TEXT("Text", Icons.Rounded.TextFields),
+    PAGE("Page", Icons.Rounded.Palette),
+    LISTEN("Listen", Icons.Rounded.Headphones),
+    TRANSLATE("Translate", Icons.Rounded.Translate),
+    SOURCES("Sources", Icons.Rounded.Extension),
+}
+
+/** The phone's reading settings: a bottom sheet with the tabs fixed on top and the options scrolling under them. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun EbookSettingsSheet(tab: EbookSettingsTab, onTab: (EbookSettingsTab) -> Unit, onClose: () -> Unit, content: @Composable () -> Unit) {
+    val maxHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.6f).roundToInt().coerceAtLeast(320).dp
+    androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = onClose,
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = HarborColors.Raised,
+        scrimColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.2f),
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        dragHandle = {
+            Box(Modifier.padding(top = 10.dp, bottom = 8.dp).size(width = 36.dp, height = 4.dp)
+                .clip(androidx.compose.foundation.shape.CircleShape).background(HarborColors.EdgeSoft))
+        },
+    ) {
+        Column(Modifier.fillMaxWidth().heightIn(max = maxHeight).navigationBarsPadding()) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                EbookSettingsTab.entries.forEach { item ->
+                    val active = item == tab
+                    val shape = RoundedCornerShape(14.dp)
+                    Row(
+                        Modifier.clip(shape)
+                            .background(if (active) HarborColors.Accent.copy(alpha = 0.15f) else HarborColors.Elevated.copy(alpha = 0.55f))
+                            .border(1.dp, if (active) HarborColors.Accent.copy(alpha = 0.55f) else HarborColors.EdgeSoft, shape)
+                            .clickable { onTab(item) }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(item.icon, null, tint = if (active) HarborColors.Accent else HarborColors.InkMuted, modifier = Modifier.size(17.dp))
+                        Text(item.label, color = if (active) HarborColors.Accent else HarborColors.InkMuted, fontSize = 12.sp,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(HarborColors.EdgeSoft.copy(alpha = 0.6f)))
+            Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 14.dp)) {
+                content()
+            }
+        }
+    }
+}
+
 @Composable
 internal fun ReaderSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
-    Column { Text("$label · ${"%.2f".format(value)}", fontSize = 13.sp); Slider(value.coerceIn(range), onChange, valueRange = range) }
+    // Whole-number settings (size, width, margins) read "19", fractional ones (line height) "1.85".
+    val shown = if (range.endInclusive > 10f) value.roundToInt().toString() else "%.2f".format(value).trimEnd('0').trimEnd('.', ',')
+    Column { Text("$label · $shown", fontSize = 13.sp); Slider(value.coerceIn(range), onChange, valueRange = range) }
 }
 
 @Composable

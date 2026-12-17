@@ -254,6 +254,12 @@ object EbookFiles {
                 if (node is Element && tag == "img" && collecting) {
                     image(zip, resolve(chapterPath, node.getAttribute("src")))?.let { images.add(it) }
                 }
+                // Cover pages (Project Gutenberg's among them) draw the picture as an SVG <image>.
+                if (node is Element && tag == "image" && collecting) {
+                    val href = node.getAttributeNS("http://www.w3.org/1999/xlink", "href")
+                        .ifEmpty { node.getAttribute("xlink:href") }.ifEmpty { node.getAttribute("href") }
+                    if (href.isNotEmpty()) image(zip, resolve(chapterPath, href))?.let { images.add(it) }
+                }
                 val block = tag in setOf("p", "div", "br", "h1", "h2", "h3", "li", "blockquote", "section", "tr")
                 if (block) text.append('\n')
                 for (i in 0 until node.childNodes.length) visit(node.childNodes.item(i))

@@ -169,10 +169,48 @@ fun chapterLanguages(chapters: List<MangaChapter>): List<ChapterLanguageCount> {
         }
 }
 
-/** Mirrors PC src/lib/manga/title.ts stripColorTag */
-private val COLOR_TAG_RE = Regex("\\s*[(\\[](?:digital\\s+)?colou?r(?:ed)?(?:\\s+edition)?[)\\]]", RegexOption.IGNORE_CASE)
+/*
+ * Mirrors PC src/lib/manga/title.ts stripColorTag: a bracket holding only color words plus edition
+ * words or numbers goes ("(Color)", "[Full Color]", "（Color）", "(Colored Edition)"), as does an
+ * explicit release label after a dash or colon (" - Digital Colored Comics"). The bare word "Color"
+ * in a real title stays.
+ */
+private val COLOR_BRACKETED = Regex("[(\\[{｛【（]\\s*([^)\\]}｝】）]*?)\\s*[)\\]}｝】）]")
+private val COLOR_WORDS = setOf("color", "colour", "colored", "coloured", "colorized", "colorised")
+private val COLOR_EDITION_WORDS = setOf(
+    "official", "full", "complete", "digital", "comics", "fan", "long", "strip", "webtoon",
+    "version", "ver", "volume", "vol", "edition",
+)
+private val COLOR_SUFFIX = Regex(
+    "\\s*(?:\\s[-\u2013\u2014]\\s*|:\\s+)(?:digital colou?red comics|official colou?r(?:ed)?|fan colou?red|colou?red edition|long strip official colou?red)\\s*$",
+    RegexOption.IGNORE_CASE,
+)
 
-fun stripColorTag(title: String): String = title.replace(COLOR_TAG_RE, "").trim()
+private fun isColorQualifier(inner: String): Boolean {
+    val tokens = inner.lowercase(Locale.ROOT).split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
+    if (tokens.isEmpty()) return false
+    var hasColor = false
+    for (token in tokens) {
+        when {
+            token in COLOR_WORDS -> hasColor = true
+            token in COLOR_EDITION_WORDS || token.all(Char::isDigit) -> Unit
+            else -> return false
+        }
+    }
+    return hasColor
+}
+
+fun stripColorTag(title: String): String {
+    if (title.isEmpty()) return title
+    val stripped = title
+        .replace(COLOR_BRACKETED) { if (isColorQualifier(it.groupValues[1])) "" else it.value }
+        .replace(COLOR_SUFFIX, "")
+        .replace(Regex("\\s+"), " ")
+        .replace(Regex("\\s+([,;:.!?])"), "$1")
+        .replace(Regex("[\\s\\-–—]+$"), "")
+        .trim()
+    return stripped.ifEmpty { title }
+}
 
 /** Mirrors PC src/lib/manga/chapter-identity.ts */
 fun chapterNumberKey(chapter: String?): String? {

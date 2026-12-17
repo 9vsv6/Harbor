@@ -255,6 +255,7 @@ private fun EbookProfileScreen(
 
     if (sourcesOpen) {
         EbookSources(
+            repository = repository,
             state = state,
             updates = pluginUpdates,
             busy = busy,
@@ -1086,8 +1087,34 @@ private fun BookCard(
     }
 }
 
+/** True inside the phone's reading-settings sheet, where a choice shows as a list instead of a dropdown. */
+internal val LocalChoiceList = androidx.compose.runtime.compositionLocalOf { false }
+
 @Composable
 internal fun Choice(label: String, value: String, options: List<String>, onSelect: (String) -> Unit) {
+    if (LocalChoiceList.current) {
+        // In the phone sheet: the choices in sight as a list, a check on the current one.
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(label, color = HarborColors.InkMuted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            val shape = RoundedCornerShape(14.dp)
+            Column(Modifier.fillMaxWidth().clip(shape).background(HarborColors.Elevated.copy(alpha = 0.45f)).border(1.dp, HarborColors.EdgeSoft, shape)) {
+                options.forEach { option ->
+                    val selected = option == value
+                    Row(
+                        Modifier.fillMaxWidth().height(48.dp)
+                            .background(if (selected) HarborColors.Accent.copy(alpha = 0.10f) else androidx.compose.ui.graphics.Color.Transparent)
+                            .clickable { onSelect(option) }.padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(choiceLabel(option), color = if (selected) HarborColors.Accent else HarborColors.Ink, fontSize = 14.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, modifier = Modifier.weight(1f))
+                        if (selected) Icon(androidx.compose.material.icons.Icons.Rounded.Check, null, tint = HarborColors.Accent, modifier = Modifier.size(20.dp))
+                    }
+                }
+            }
+        }
+        return
+    }
     var expanded by remember { mutableStateOf(false) }
     Box {
         Row(

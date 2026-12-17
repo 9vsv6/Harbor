@@ -360,32 +360,33 @@ object MangaUpscaleEngine {
         refreshStatus()
     }
 
-    // ---- Color Page Detection (color pages use Fast 2x; monochrome uses MangaJaNai 2x) ----
+    // ---- Page type (PC page-color.ts): only black and white screentone pages use MangaJaNai ----
 
     fun isColorBitmap(bitmap: Bitmap): Boolean {
-        val w = bitmap.width
-        val h = bitmap.height
-        if (w <= 0 || h <= 0) return false
-        val stepX = max(1, w / 48)
-        val stepY = max(1, h / 48)
-        var sampled = 0
-        var colored = 0
-        var y = 0
-        while (y < h) {
-            var x = 0
-            while (x < w) {
-                val c = bitmap.getPixel(x, y)
-                val r = Color.red(c)
-                val g = Color.green(c)
-                val b = Color.blue(c)
-                val spread = max(r, max(g, b)) - min(r, min(g, b))
-                if (spread > 24) colored++
-                sampled++
-                x += stepX
-            }
-            y += stepY
+        if (bitmap.width <= 0 || bitmap.height <= 0) return false
+        val sample = Bitmap.createScaledBitmap(bitmap, 128, 128, true)
+        val px = IntArray(128 * 128)
+        sample.getPixels(px, 0, 128, 0, 0, 128, 128)
+        if (sample !== bitmap) sample.recycle()
+        return MangaPageTone.hasPageChroma(px)
+    }
+
+    /** Color, smooth gray shading (Fast keeps it smooth), or screentone black and white (Best). */
+    fun classifyPage(bitmap: Bitmap): MangaPageType {
+        if (isColorBitmap(bitmap)) return MangaPageType.COLOR
+        val tile = MangaPageTone.TILE
+        val grid = MangaPageTone.GRID
+        if (bitmap.width < tile || bitmap.height < tile) return MangaPageType.MONO
+        val size = tile * grid
+        val px = IntArray(size * size)
+        val patch = IntArray(tile * tile)
+        for (gy in 0 until grid) for (gx in 0 until grid) {
+            val sx = Math.round((bitmap.width - tile) * gx / (grid - 1f))
+            val sy = Math.round((bitmap.height - tile) * gy / (grid - 1f))
+            bitmap.getPixels(patch, 0, tile, sx, sy, tile, tile)
+            for (row in 0 until tile) System.arraycopy(patch, row * tile, px, (gy * tile + row) * size + gx * tile, tile)
         }
-        return sampled > 0 && (colored.toFloat() / sampled.toFloat()) > 0.04f
+        return if (MangaPageTone.hasSmoothMonochromeShading(px, size, size)) MangaPageType.SMOOTH else MangaPageType.MONO
     }
 
     // ---- ONNX Session lifecycle (NNAPI/GPU where available, CPU fallback) ----
@@ -512,6 +513,7 @@ object MangaUpscaleEngine {
                             val b = (outVals.get(2 * outPlane + i) * 255f).toInt().coerceIn(0, 255)
                             outPx[i] = Color.rgb(r, g, b)
                         }
+                        if (quality == UpscaleQuality.BEST) MangaPageTone.preserveBestTone(px, outPx, paddedW, paddedH)
                         Bitmap.createBitmap(outPx, outW, outH, Bitmap.Config.ARGB_8888)
                     }
                 }
@@ -590,7 +592,8 @@ object MangaUpscaleEngine {
             if (pixels > UpscaleEligibility.MAX_GPU_PAGE_PIXELS) {
                 throw IllegalStateException("Page is too large to upscale")
             }
-            val color = isColorBitmap(bitmap)
+            // Color and smooth gray shading go to Fast: MangaJaNai flattens color and adds tone to gradients.
+            val color = classifyPage(bitmap) != MangaPageType.MONO
             if (!color) noteMangaPageHeight(bitmap.height)
 
             val useBest = quality != RequestedUpscaleQuality.FAST && !color

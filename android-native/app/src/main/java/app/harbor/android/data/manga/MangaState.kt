@@ -143,6 +143,7 @@ data class ReaderPrefs(
     val hideChapterEndHint: Boolean = false,
     val enablePageDownload: Boolean = false,
     val customBgPath: String? = null,
+    val night: NightReading = NightReading(),
 ) {
     val readerMode: ReaderMode get() = ReaderMode.entries.firstOrNull { it.id == mode } ?: ReaderMode.LONG
     val readerFit: ReaderFit get() = ReaderFit.entries.firstOrNull { it.id == fit } ?: ReaderFit.WIDTH

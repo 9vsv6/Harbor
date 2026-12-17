@@ -150,6 +150,11 @@ internal fun EbookSourceSettingsPage(
     val installed = state.sources.filter { it.kind == "plugin" }
     val sources = state.sources.filter { it.kind != "plugin" }
     val total = sources.size + installed.size
+    // Done sits in the top corner, where a tablet's floating search bar would cover it.
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        app.harbor.android.ui.manga.MangaChrome.ownHeader++
+        onDispose { app.harbor.android.ui.manga.MangaChrome.ownHeader-- }
+    }
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -274,8 +279,7 @@ internal fun EbookSourceSettingsPage(
                             "Metadata & translation", "Shape the metadata and reading language Harbor uses without changing your original files.",
                             Modifier.topRule().padding(top = 32.dp).then(mark("intelligence")),
                         ) {
-                            MetadataProviders(repository)
-                            Translation(repository)
+                            EbookMetadataAndTranslation(repository)
                         }
                         WorkspaceSection(
                             "Extensions", "Add eBook sources from a repository you trust.",
@@ -494,6 +498,7 @@ private fun SourceRow(source: EbookSource, onRemove: () -> Unit) {
     Row(Modifier.fillMaxWidth().bottomRule().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         when (source.kind) {
             "gutendex" -> GutenbergMark()
+            "openlibrary", "anilist" -> AsyncImage("file:///android_asset/ebook/${source.kind}.png", null, contentScale = ContentScale.Crop, modifier = Modifier.size(44.dp).clip(RoundedCornerShape(6.dp)))
             else -> Box(Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
                 Icon(if (source.kind == "local") Icons.Rounded.FolderOpen else Icons.Rounded.Description, null, tint = HarborColors.InkMuted, modifier = Modifier.size(20.dp))
             }
@@ -588,6 +593,13 @@ private fun TreeLine(depth: Int, icon: ImageVector, label: String, iconTint: Col
 }
 
 // ---------------- Metadata & translation ----------------
+
+/** PC's "Metadata & translation" section, shared by this page and the eBook sources page. */
+@Composable
+internal fun EbookMetadataAndTranslation(repository: Repository) {
+    MetadataProviders(repository)
+    Translation(repository)
+}
 
 @Composable
 private fun MetadataProviders(repository: Repository) {

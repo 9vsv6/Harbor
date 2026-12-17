@@ -769,11 +769,11 @@ private fun SourceCard(repository: Repository, item: RankedStream, wide: Boolean
                 if (last) {
                     Text("LAST PLAYED", color = HarborColors.Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                 }
-                Text((stream.name ?: item.addon.manifest.name).trim().replace('\n', ' '), color = HarborColors.Ink, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(isolateLatin((stream.name ?: item.addon.manifest.name).trim().replace('\n', ' ')), color = HarborColors.Ink, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (repository.accounts.nuvioActive && settings.nuvioAddonMode == "combined") AccountOriginBadge(repository, item.addon.transportUrl)
                 if (body.isNotEmpty()) {
                     Text(
-                        body,
+                        isolateLatin(body),
                         color = HarborColors.InkMuted,
                         fontSize = 13.sp,
                         lineHeight = 18.sp,
@@ -1234,3 +1234,14 @@ internal fun compactDescription(text: String): String {
     }
     return out.toString()
 }
+
+private val rtlChar = Regex("[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]")
+private val latinToken = Regex("[A-Za-z0-9][A-Za-z0-9.+_-]*[A-Za-z0-9]")
+
+/**
+ * Keeps Latin tokens such as "1080p" or "x265" whole beside Arabic or Hebrew text: digits after an
+ * Arabic word join its right-to-left run, so "ايجي ديد 1080p" drew as "1080 ايجي ديدp".
+ */
+internal fun isolateLatin(text: String): String =
+    if (!rtlChar.containsMatchIn(text)) text else latinToken.replace(text) { "\u2066${it.value}\u2069" }
+

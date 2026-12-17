@@ -120,6 +120,7 @@ fun EditProfileScreen(repository: Repository, summary: HarborProfile.Summary, in
             else -> action {
                 val body = form.changed("alias", form.text("alias").trim()).changed("customUrl", form.text("customUrl").trim())
                 val next = actor.write { HarborProfileSettings.patch(body, it) }
+                repository.profilePresence.recordOwnSharing(next.flag("shareActivity"), next.flag("private"))
                 check(next.flag("showJoinDate", true) == form.flag("showJoinDate", true)) { "Join-date privacy requires the latest backend deployment." }
                 actor.assertCurrent()
                 repository.activeProfile.value?.takeIf { it.id == MAIN_PROFILE && repository.accounts.shared.value.provider != "nuvio" }?.let {
@@ -241,6 +242,7 @@ fun EditProfileScreen(repository: Repository, summary: HarborProfile.Summary, in
                             action {
                                 val next = actor.write { HarborProfileSettings.patch(buildJsonObject { put("private", value) }, it) }
                                 snapshot = next; setFlag("private", value)
+                                repository.profilePresence.recordOwnSharing(next.flag("shareActivity"), next.flag("private"))
                             }
                         }
                         SettingsToggle("Show join date", "Show when you joined Harbor on your profile, cards, and other public views.", form.flag("showJoinDate", true), !busy) { setFlag("showJoinDate", it) }
@@ -254,7 +256,14 @@ fun EditProfileScreen(repository: Repository, summary: HarborProfile.Summary, in
                         SettingsToggle("Share watch activity", "Off by default. Let visitors see what you have been watching", form.flag("shareActivity"), !busy) { setFlag("shareActivity", it) }
                         if (!app.harbor.android.perf.Perf.isTv) {
                             // PC profile-settings.tsx: immediate local switches are separate from Save.
-                            SettingsToggle("Share live watching status", "Off by default. Show what you are watching right now on your profile. Applies instantly", settings.shareWatchPresence, !busy) {
+                            // PC profile-settings.tsx: only with watch activity shared on a public profile.
+                            val liveAvailable = form.flag("shareActivity") && !form.flag("private")
+                            SettingsToggle(
+                                "Share live watching status",
+                                app.harbor.android.i18n.I18n.tr("Off by default. Show what you are watching right now on your profile. Applies instantly") +
+                                    if (liveAvailable) "" else "\n" + app.harbor.android.i18n.I18n.tr("Needs Share watch activity on and a public profile."),
+                                settings.shareWatchPresence && liveAvailable, !busy && liveAvailable,
+                            ) {
                                 repository.updateSettings { s -> s.copy(shareWatchPresence = it) }
                             }
                             SettingsToggle("Show your Simkl card", "Off by default. Shows your Simkl avatar, name and watch stats on your profile for anyone who visits. Manage the connection itself in Settings, Simkl.", settings.showSimklCard, !busy) { enabled ->

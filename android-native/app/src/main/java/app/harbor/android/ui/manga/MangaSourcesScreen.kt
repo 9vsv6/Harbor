@@ -10,7 +10,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,7 +26,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -145,18 +143,10 @@ fun MangaSourcesScreen(
         }
 
         // Tabs
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            FilterPill("Tachiyomi / Mihon", tab == 0) { tab = 0 }
-            FilterPill("Harbor Plugins", tab == 1) { tab = 1 }
-            FilterPill("Mangayomi JS", tab == 2) { tab = 2 }
-            FilterPill("Local & HTML", tab == 3) { tab = 3 }
-        }
+        SegmentedTabs(
+            listOf("Tachiyomi / Mihon" to null, "Harbor Plugins" to null, "Mangayomi JS" to null, "Local & HTML" to null),
+            tab, Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        ) { tab = it }
 
         when (tab) {
             0 -> TachiyomiTab(barInset, onBrowseSource, search)

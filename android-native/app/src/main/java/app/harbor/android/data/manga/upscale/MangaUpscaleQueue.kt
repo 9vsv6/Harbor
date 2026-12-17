@@ -438,17 +438,19 @@ class MangaUpscaleWorker(
                 if (!MangaUpscaleQueue.isJobActive(job.id)) return
             }
             val page = pages[index]
-            val res = MangaUpscaleEngine.enhancePage(
-                key = "${job.mangaId}:${job.chapterId}:$index",
-                url = page.url,
-                headers = page.headers,
-                quality = job.requestedQuality,
-                autoDownload = job.autoDownload,
-                onModel = { m ->
-                    MangaUpscaleQueue.updateJob(job.id) { it.copy(currentModel = m.id) }
-                },
-                isValid = { MangaUpscaleQueue.isJobActive(job.id) },
-            )
+            val res = yieldingToReader(job) { valid ->
+                MangaUpscaleEngine.enhancePage(
+                    key = "${job.mangaId}:${job.chapterId}:$index",
+                    url = page.url,
+                    headers = page.headers,
+                    quality = job.requestedQuality,
+                    autoDownload = job.autoDownload,
+                    onModel = { m ->
+                        MangaUpscaleQueue.updateJob(job.id) { it.copy(currentModel = m.id) }
+                    },
+                    isValid = valid,
+                )
+            } ?: return
             if (res.quality == UpscaleQuality.BEST) bestCount++ else fastCount++
             MangaUpscaleQueue.updateJob(job.id) {
                 it.copy(
@@ -456,6 +458,26 @@ class MangaUpscaleWorker(
                     total = pages.size,
                     modelCounts = UpscaleModelCounts(fast = fastCount, best = bestCount),
                 )
+            }
+        }
+    }
+
+    /**
+     * PC 20bd6c6f (visible pages first): a queued page stops between tiles when the reader needs the
+     * model for the page on screen, waits for it, then starts that page again. Null when the job ends.
+     */
+    private suspend fun <T> yieldingToReader(job: UpscaleJob, run: suspend (isValid: () -> Boolean) -> T): T? {
+        while (true) {
+            while (MangaUpscaleEngine.readerForegroundActive) {
+                delay(400L)
+                if (!MangaUpscaleQueue.isJobActive(job.id)) return null
+            }
+            try {
+                return run { MangaUpscaleQueue.isJobActive(job.id) && !MangaUpscaleEngine.readerForegroundActive }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                if (!MangaUpscaleQueue.isJobActive(job.id)) return null
+                if (!MangaUpscaleEngine.readerForegroundActive) throw e
             }
         }
     }

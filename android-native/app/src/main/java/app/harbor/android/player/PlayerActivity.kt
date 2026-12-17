@@ -1015,7 +1015,10 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             // Replayed from the end: it isn't over any more, and a queued "next" mustn't take you away.
             state.ended = false
         }
-        if (playing) scrobble("start") else if (!engine.ended) scrobble("pause")
+        // Trackers hear the state it settles on, not every tap of a quick play/pause run.
+        scrobbleHandler.removeCallbacks(scrobbleSettled)
+        scrobblePending = true
+        scrobbleHandler.postDelayed(scrobbleSettled, 1_000)
         updatePipParams()
         syncMediaSession()
     }
@@ -3705,6 +3708,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     }
 
     override fun onDestroy() {
+        scrobbleHandler.removeCallbacks(scrobbleSettled)
         mediaSession?.release()
         mediaSession = null
         if (!state.tv) repository.profilePresence.update()
@@ -3761,6 +3765,14 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         return (nowMs() * 100.0 / duration).coerceIn(0.0, 100.0)
     }
 
+    private val scrobbleHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var scrobblePending = false
+    private val scrobbleSettled = Runnable {
+        scrobblePending = false
+        if (isFinishing || isDestroyed || !::engine.isInitialized || preparingPlayback) return@Runnable
+        if (state.playing) scrobble("start") else if (!engine.ended) scrobble("pause")
+    }
+
     /** "start" when playback begins or resumes, "pause" when it stops; the session drops repeats. */
     private fun scrobble(action: String) {
         if (playingStub()) return
@@ -3778,6 +3790,12 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
 
     /** Leaving the video: "stop" at 100% once 90% was reached (watched), else "pause" so it stays resumable. */
     private fun stopScrobble() {
+        // A play/pause still settling is sent first, so "stop" follows a "start".
+        if (scrobblePending) {
+            scrobbleHandler.removeCallbacks(scrobbleSettled)
+            scrobblePending = false
+            if (::engine.isInitialized && state.playing) scrobble("start")
+        }
         scrobbleSession.close(progressPercent())?.let(repository::scrobble)
     }
 

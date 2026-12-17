@@ -152,7 +152,8 @@ fun DownloadsScreen(onBack: (() -> Unit)?, onPlay: (SavedDownload) -> Unit) {
                 }
             }
         }
-        item(key = "batch-actions") {
+        // Nothing to select until there is a download.
+        if (states.isNotEmpty() || selecting) item(key = "batch-actions") {
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item { androidx.compose.material3.TextButton(onClick = { selecting = !selecting; selected = emptySet() }) { Text(if (selecting) "Done (${selected.size} selected)" else "Select downloads") } }
                 if (selecting) {

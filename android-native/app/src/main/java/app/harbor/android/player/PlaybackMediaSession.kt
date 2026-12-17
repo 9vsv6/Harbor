@@ -308,11 +308,43 @@ internal class PlaybackMediaSession(
             lastPlaying = snapshot.playing
             lastPositionMs = snapshot.positionMs.coerceAtLeast(0L)
             lastPositionAtMs = now
-            publishPlaybackState(snapshot)
+            publishStateSoon(now)
         }
         if (decision.updateNotification) {
-            publishNotification(snapshot)
+            postNotificationSoon()
         }
+    }
+
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private var stateAtMs = 0L
+    private val stateLatest = Runnable {
+        if (released || !active) return@Runnable
+        stateAtMs = SystemClock.elapsedRealtime()
+        lastSnapshot?.let(::publishPlaybackState)
+    }
+
+    /** Same for the session's playback state, which the system's media panel also redraws on. */
+    private fun publishStateSoon(now: Long) {
+        main.removeCallbacks(stateLatest)
+        val wait = stateAtMs + STATE_GAP_MS - now
+        if (wait <= 0L) stateLatest.run() else main.postDelayed(stateLatest, wait)
+    }
+    private var notifiedAtMs = 0L
+    private val notifyLatest = Runnable {
+        if (released || !active) return@Runnable
+        notifiedAtMs = SystemClock.elapsedRealtime()
+        lastSnapshot?.let(::publishNotification)
+    }
+
+    /**
+     * At most one notification post per [NOTIFY_GAP_MS], carrying the latest state. Each post makes
+     * the system rebuild its media panel and copy the artwork (on HyperOS, three services do), so
+     * tapping play/pause quickly made the whole device stutter.
+     */
+    private fun postNotificationSoon() {
+        main.removeCallbacks(notifyLatest)
+        val wait = notifiedAtMs + NOTIFY_GAP_MS - SystemClock.elapsedRealtime()
+        if (wait <= 0L) notifyLatest.run() else main.postDelayed(notifyLatest, wait)
     }
 
     /** Mirrors PC `notifyMediaSeeked` in `src/lib/media-session.ts`. */
@@ -346,6 +378,8 @@ internal class PlaybackMediaSession(
         lastPositionAtMs = 0L
         lastPlaying = false
         mediaSession.isActive = false
+        main.removeCallbacks(notifyLatest)
+        main.removeCallbacks(stateLatest)
         if (ownedNotification) cancelNotification()
     }
 
@@ -442,7 +476,7 @@ internal class PlaybackMediaSession(
             artBitmap = loaded
             lastSnapshot?.let { current ->
                 publishMetadata(current)
-                publishNotification(current)
+                postNotificationSoon()
             }
         }
     }
@@ -548,6 +582,8 @@ internal class PlaybackMediaSession(
         private const val SESSION_TAG = "HarborPlaybackSession"
         private const val CHANNEL_ID = "harbor_playback_controls"
         private const val NOTIFICATION_ID = 0x48415250 // "HARP"
+        private const val NOTIFY_GAP_MS = 700L
+        private const val STATE_GAP_MS = 300L
         private const val CUSTOM_ACTION_REWIND_10 = "app.harbor.android.player.action.REWIND_10"
         private const val CUSTOM_ACTION_FORWARD_10 = "app.harbor.android.player.action.FORWARD_10"
         private const val ACTION_TOGGLE_PLAY = "app.harbor.android.player.action.TOGGLE_PLAY"

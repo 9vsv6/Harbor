@@ -498,8 +498,9 @@ private fun HarborRoot(repository: Repository) {
                 if (!tv) composable("ebooks") {
                     Box(Modifier.fillMaxSize()) {
                         app.harbor.android.ui.ebook.EbookScreen(repository, onBack = { nav.popBackStack() }, onFullscreenChange = { readerFullscreen = it })
-                        // Phones: Search and your picture float over the page, as on Home; not over an open book.
-                        if (!wide && !readerFullscreen) app.harbor.android.ui.PhoneTopBar(solid = false)
+                        // Phones: Search and your picture float over the page, as on Home; not over an open book,
+                        // nor over the source pages, which have their own buttons in that corner.
+                        if (!wide && !readerFullscreen && app.harbor.android.ui.manga.MangaChrome.ownHeader == 0) app.harbor.android.ui.PhoneTopBar(solid = false)
                     }
                 }
                 tvPage("community") {

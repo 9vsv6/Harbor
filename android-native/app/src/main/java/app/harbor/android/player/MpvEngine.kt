@@ -56,6 +56,24 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
     @Volatile private var cacheTime = 0.0
     @Volatile private var paused = false
     @Volatile private var pausedForCache = false
+    @Volatile private var seeking = false
+    /** What the player was last told about buffering. */
+    private var reportedBuffering = false
+
+    /**
+     * A seek still waiting for data (a resume point in a heavy file on a slow connection) never
+     * sets paused-for-cache, so it counts as buffering once it has lasted half a second: the
+     * spinner shows and the stall rules (next source, too-heavy notice) see it. Main thread.
+     */
+    private var seekStalled = false
+    private val slowSeek = Runnable { if (seeking) { seekStalled = true; reportBuffering() } }
+
+    private fun reportBuffering(always: Boolean = false) {
+        val now = pausedForCache || (seekStalled && !paused)
+        if (now == reportedBuffering && !always) return
+        reportedBuffering = now
+        listener?.onBufferingChanged(now)
+    }
     @Volatile private var eof = false
     @Volatile private var loaded = false
     /** Set by load() until mpv starts that file; END_FILE events before then belong to the old one. */
@@ -279,6 +297,7 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
         mpv.observeProperty("decoder-frame-drop-count", MPVLib.MpvFormat.MPV_FORMAT_INT64)
         mpv.observeProperty("pause", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
         mpv.observeProperty("paused-for-cache", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
+        mpv.observeProperty("seeking", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
         mpv.observeProperty("eof-reached", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
         mpv.observeProperty("width", MPVLib.MpvFormat.MPV_FORMAT_INT64)
         mpv.observeProperty("height", MPVLib.MpvFormat.MPV_FORMAT_INT64)
@@ -425,10 +444,22 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
 
     override fun eventProperty(property: String, value: Boolean) {
         when (property) {
-            "pause" -> paused = value
+            "pause" -> {
+                paused = value
+                main.post { reportBuffering() }
+            }
             "paused-for-cache" -> {
                 pausedForCache = value
-                main.post { listener?.onBufferingChanged(value) }
+                main.post { reportBuffering(always = true) }
+            }
+            "seeking" -> {
+                seeking = value
+                main.post {
+                    main.removeCallbacks(slowSeek)
+                    seekStalled = false
+                    if (value) main.postDelayed(slowSeek, 500)
+                    reportBuffering()
+                }
             }
             "eof-reached" -> {
                 eof = value
@@ -1042,6 +1073,7 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
     }
 
     override fun release(onReleased: () -> Unit) {
+        main.removeCallbacks(slowSeek)
         output.release()
         surface.holder.removeCallback(this)
         calls.shutdownNow()

@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -1349,6 +1351,49 @@ private fun BrowseDropdownTrigger(
         Icon(Icons.Rounded.KeyboardArrowDown, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(15.dp))
     }
 }
+
+/**
+ * One bar of equal tabs with the chosen one filled in, for the Sources & Extensions pages (the user's
+ * pick): each tab has its name and, if given, a short line under it as PC's contents rail does.
+ */
+@Composable
+fun SegmentedTabs(tabs: List<Pair<String, String?>>, selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
+    val outer = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+    val inner = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)
+    Row(
+        modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).clip(outer)
+            .background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, outer).padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        tabs.forEachIndexed { i, (label, sub) ->
+            val on = i == selected
+            Column(
+                Modifier.weight(1f).fillMaxHeight().defaultMinSize(minHeight = 44.dp).clip(inner)
+                    .background(if (on) HarborColors.Elevated else androidx.compose.ui.graphics.Color.Transparent)
+                    .then(if (on) Modifier.border(1.dp, HarborColors.EdgeSoft, inner) else Modifier)
+                    .tabSelectable(on) { onSelect(i) }
+                    .padding(horizontal = 6.dp, vertical = 7.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(
+                    label, color = if (on) HarborColors.Ink else HarborColors.InkMuted, fontSize = 13.5.sp, lineHeight = 16.sp,
+                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 2,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+                sub?.let {
+                    Text(
+                        it, color = HarborColors.InkMuted, fontSize = 11.5.sp, maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun Modifier.tabSelectable(on: Boolean, onClick: () -> Unit) =
+    selectable(selected = on, role = androidx.compose.ui.semantics.Role.Tab, onClick = onClick)
 
 @Composable
 fun FilterPill(

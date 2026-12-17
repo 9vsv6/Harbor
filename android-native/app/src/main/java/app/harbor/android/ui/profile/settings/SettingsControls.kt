@@ -11,6 +11,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
@@ -130,7 +131,8 @@ internal fun SettingsToggle(title: String, description: String, value: Boolean, 
             Text(description, color = HarborColors.InkSubtle, fontSize = 12.5.sp, lineHeight = 19.sp)
         }
         val offset by animateDpAsState(if (value) 20.dp else 0.dp, tween(200), label = "profile switch")
-        Box(Modifier.size(44.dp, 24.dp).background(if (value) HarborColors.Accent else HarborColors.Raised, CircleShape)
+        // PC: disabled:opacity-50 on the switch.
+        Box(Modifier.size(44.dp, 24.dp).alpha(if (enabled) 1f else 0.5f).background(if (value) HarborColors.Accent else HarborColors.Raised, CircleShape)
             .semantics { contentDescription = title }
             .toggleable(value = value, enabled = enabled, role = Role.Switch, onValueChange = onChange).padding(2.dp)) {
             Box(Modifier.offset(x = offset).size(20.dp).background(Color.White, CircleShape))

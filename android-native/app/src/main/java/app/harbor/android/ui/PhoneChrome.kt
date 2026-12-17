@@ -81,8 +81,8 @@ fun PhoneTopBar(solid: Boolean, modifier: Modifier = Modifier) {
     val actions = LocalPhoneActions.current
     val repo = (androidx.compose.ui.platform.LocalContext.current.applicationContext as app.harbor.android.HarborApp).repository
     val profile = repo.activeProfile.collectAsState().value
-    // No bar behind them (the user's pick): Search and your picture float, each on a small dark
-    // circle so they read over the hero and over the page as it scrolls under them.
+    // No bar behind them (the user's pick): Search and your picture float over the hero, with no
+    // circle behind Search either (the user's pick).
     Box(modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().statusBarsPadding().height(PhoneSectionBarHeight).padding(start = 18.dp, end = 10.dp),
@@ -94,7 +94,7 @@ fun PhoneTopBar(solid: Boolean, modifier: Modifier = Modifier) {
             if (tabs != null) Box(Modifier.weight(1f).padding(start = 88.dp, end = 12.dp), contentAlignment = Alignment.Center) { tabs() }
             else Spacer(Modifier.weight(1f))
             Box(
-                Modifier.size(44.dp).clip(RoundedCornerShape(50)).background(IconScrim).clickable { actions?.onSearch?.invoke() },
+                Modifier.size(44.dp).clip(RoundedCornerShape(50)).clickable { actions?.onSearch?.invoke() },
                 contentAlignment = Alignment.Center,
             ) { Icon(painterResource(R.drawable.nav_search), "Search", tint = HarborColors.Ink, modifier = Modifier.size(23.dp)) }
             Spacer(Modifier.width(8.dp))
@@ -136,7 +136,6 @@ fun ServiceTiles(tiles: List<ServiceTile>, modifier: Modifier = Modifier) {
     }
 }
 
-private val IconScrim = Color(0x66000000)
 
 /** One row of the account menu. */
 class AccountItem(val label: String, val glyph: Int, val onClick: () -> Unit)

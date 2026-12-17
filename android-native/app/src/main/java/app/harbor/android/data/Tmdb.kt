@@ -728,9 +728,13 @@ object Tmdb {
         val country = regionCode() ?: "US"
         val providers = d["watch/providers"].objectOrNull?.get("results").objectOrNull?.let { it[country] ?: it["US"] }.objectOrNull
         val watchLink = providers?.string("link")
+        // PC tmdb-watch.ts: by TMDB's display priority, one per provider, logo required, at most 8.
         val watchOn = listOf("flatrate", "free", "ads").flatMap { (providers?.get(it) as? JsonArray).orEmpty() }.map { it.jsonObject }
-            .distinctBy { it.string("provider_name") }
+            .sortedBy { it.string("display_priority")?.toIntOrNull() ?: 99 }
+            .filter { it.string("logo_path") != null }
+            .distinctBy { it.string("provider_id") ?: it.string("provider_name") }
             .mapNotNull { p -> p.string("provider_name")?.let { WatchProvider(it, p.string("logo_path")?.let { l -> "$IMAGES/w92$l" }, watchLink) } }
+            .take(8)
         val forced = if (kind == "movie") "movie" else "series"
         // More Like This and You Might Also Like in your title and poster languages, as Home's rows are:
         // the two lists asked again in each language that differs.

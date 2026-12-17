@@ -39,7 +39,8 @@ internal class HarborProfilePresence(private val repository: Repository, scope: 
                     owner = sample.owner; lastKey = ""; lastSent = 0L; shared = false; mayHaveShared = false
                     lastPosition = 0L; lastPositionAt = 0L; lastPaused = false
                 }
-                val payload = sample.payload?.takeIf { repository.settings.value.shareWatchPresence }
+                // PC watch-sharing.ts: live status also needs "Share watch activity" on and a public profile.
+                val payload = sample.payload?.takeIf { repository.settings.value.shareWatchPresence && sharesActivity(sample) }
                 // Position timestamps do not make an otherwise unchanged activity a new status.
                 val key = payload?.filterKeys { it !in setOf("positionAt", "positionSec") }.toString()
                 val now = System.currentTimeMillis()
@@ -65,6 +66,27 @@ internal class HarborProfilePresence(private val repository: Repository, scope: 
                 }
             }
         }
+    }
+
+    /** The signed-in account's own "Share watch activity" and public profile, by Harbor user id. Unknown shares nothing. */
+    @Volatile private var ownSharing: Triple<String, Boolean, Long>? = null
+
+    /** What the profile's own settings say now (after a save, or the private switch). */
+    fun recordOwnSharing(shareActivity: Boolean, isPrivate: Boolean) {
+        val user = repository.accounts.harbor.value?.user?.id ?: return
+        ownSharing = Triple(user, shareActivity && !isPrivate, System.currentTimeMillis())
+        // No longer shared: take down a status already showing. The player's next update re-checks otherwise.
+        if (!shareActivity || isPrivate) update()
+    }
+
+    private suspend fun sharesActivity(sample: Sample): Boolean {
+        val user = sample.owner.second ?: return false
+        ownSharing?.takeIf { it.first == user && System.currentTimeMillis() - it.third < 10 * 60_000 }?.let { return it.second }
+        val handle = repository.accounts.harbor.value?.user?.handle ?: return false
+        val summary = profileResult { sample.actor.read { HarborProfile.summary(handle, it) } }.getOrNull()
+            ?.takeIf { it.isOwner } ?: return false // PC watch-sharing.ts: unknown shares nothing, even after an earlier yes.
+        ownSharing = Triple(user, summary.shareActivity && !summary.isPrivate, System.currentTimeMillis())
+        return ownSharing!!.second
     }
 
     @Synchronized
