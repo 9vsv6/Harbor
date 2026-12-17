@@ -129,6 +129,7 @@ fun LazyListScope.episodesSection(
     seasonItems: List<SeasonItem> = emptyList(),
     page: Int = 0,
     onPage: (Int) -> Unit = {},
+    stripState: androidx.compose.foundation.lazy.LazyListState? = null,
 ) {
     val display = HarborDisplay.settings
     // Absolute numbers ("Abs E13"): the episode's place in the whole run, specials aside.
@@ -158,7 +159,11 @@ fun LazyListScope.episodesSection(
         }
         display.episodeLayout == "strip" -> item(key = "episodes-strip") {
             val watched by repository.shelves.collectAsState()
-            LazyRow(contentPadding = PaddingValues(horizontal = side), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            LazyRow(
+                state = stripState ?: androidx.compose.foundation.lazy.rememberLazyListState(),
+                contentPadding = PaddingValues(horizontal = side),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
                 items(shown, key = { it.id }) { v ->
                     EpisodeCard(v, absolute[v.id], spoiler(v), v.id in watched.watched, rating(v), Modifier.width(if (wide) 300.dp else 240.dp), strip = true, onLongPress = previewOf(v)) { onPlay(v) }
                 }

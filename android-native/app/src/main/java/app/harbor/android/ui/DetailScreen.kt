@@ -539,6 +539,100 @@ private fun DetailBody(
     var comments by remember(meta.id) { mutableStateOf<List<app.harbor.android.data.TraktComment>>(emptyList()) }
     var letterboxd by remember(meta.id) { mutableStateOf<app.harbor.android.data.LetterboxdFilm?>(null) }
     val imdbId = meta.id.substringBefore(':').takeIf { it.startsWith("tt") }
+    // Episode ratings heatmap: Harbor's all-season IMDb scores merged with per-season OMDb/TMDB and addon ratings.
+    var resolvedHeatmapImdb by remember(meta.id, imdbId) { mutableStateOf(imdbId ?: AnimeInfo.cachedImdb(meta.id)) }
+    LaunchedEffect(meta.id, imdbId, tmdbKey) {
+        if (resolvedHeatmapImdb != null || !isSeries) return@LaunchedEffect
+        resolvedHeatmapImdb = when {
+            meta.id.substringBefore(':') in setOf("kitsu", "mal", "anilist") -> AnimeInfo.ids(meta.id)?.imdb
+            tmdbKey != null -> runCatching { Tmdb.imdbId(tmdbKey!!, meta) }.getOrNull()
+            else -> null
+        }
+    }
+    var harborEpisodeRatings by remember(meta.id, resolvedHeatmapImdb) { mutableStateOf<Map<String, Double>>(emptyMap()) }
+    LaunchedEffect(resolvedHeatmapImdb, isSeries) {
+        val tt = resolvedHeatmapImdb ?: return@LaunchedEffect
+        if (!isSeries) return@LaunchedEffect
+        val loaded = runCatching { app.harbor.android.data.HarborImdb.episodes(tt) }.getOrDefault(emptyMap())
+        if (loaded.isNotEmpty()) harborEpisodeRatings = loaded
+    }
+    val shelves by repository.shelves.collectAsState()
+    val heatmapRatings = remember(airedVideos, ratings.toMap(), harborEpisodeRatings) {
+        buildMap<String, Double> {
+            for (v in airedVideos) {
+                val s = v.season ?: continue
+                val e = v.episode ?: continue
+                val r = v.rating?.removePrefix(TmdbRatingPrefix)?.toDoubleOrNull()
+                if (r != null && r.isFinite() && r > 0.0 && r <= 10.0) put("$s:$e", r)
+            }
+            for ((s, map) in ratings) {
+                for ((e, raw) in map) {
+                    val r = raw.removePrefix(TmdbRatingPrefix).toDoubleOrNull()
+                    if (r != null && r.isFinite() && r > 0.0 && r <= 10.0) put("$s:$e", r)
+                }
+            }
+            putAll(harborEpisodeRatings)
+        }
+    }
+    val heatmapEpisodeInfo = remember(shownVideos, airedNumbers, details?.backdrop, meta.background) {
+        val fallback = details?.backdrop ?: meta.background
+        buildMap<String, EpisodeHeatmapEpisodeInfo> {
+            for (v in shownVideos) {
+                val (s, e) = aired(v)
+                if (s < 0 || e < 1) continue
+                put(
+                    "$s:$e",
+                    EpisodeHeatmapEpisodeInfo(
+                        title = v.title ?: v.name,
+                        thumbnail = v.thumbnail,
+                        fallbackThumbnail = fallback,
+                        released = v.released,
+                        video = v,
+                    ),
+                )
+            }
+        }
+    }
+    val heatmapWatchedEpisodes = remember(airedVideos, shelves.watched) {
+        buildSet {
+            for (v in airedVideos) {
+                if (v.id in shelves.watched) {
+                    val s = v.season ?: continue
+                    val e = v.episode ?: continue
+                    add("$s:$e")
+                }
+            }
+        }
+    }
+    val heatmapWatchedComplete = remember(heatmapRatings, heatmapWatchedEpisodes) {
+        heatmapRatings.isNotEmpty() && heatmapRatings.keys.all { it in heatmapWatchedEpisodes }
+    }
+    var pendingHeatmapJump by remember(meta.id) { mutableStateOf<app.harbor.android.data.HeatmapJump?>(null) }
+    val episodeStripState = rememberLazyListState()
+    val jumpToHeatmapEpisode: (Int, Int) -> Unit = { targetSeason, targetEpisode ->
+        val target = shownVideos.firstOrNull { aired(it) == (targetSeason to targetEpisode) }
+            ?: shownVideos.firstOrNull { it.season == targetSeason && it.episode == targetEpisode }
+        if (target != null) {
+            episodeQuery.value = null
+            val destSeason = target.season
+            if (destSeason != null && destSeason != season) {
+                season = destSeason
+                seasonPrefs.edit().putInt(meta.id, destSeason).apply()
+            }
+            val inTargetSeason = shownVideos.filter { it.season == destSeason }.sortedBy { it.episode ?: 0 }
+                .let { if (HarborDisplay.settings.episodesNewestFirst) it.reversed() else it }
+            val idx = inTargetSeason.indexOfFirst { it.id == target.id }
+            if (idx >= 0) {
+                val destPage = idx / app.harbor.android.data.EpisodePages.SIZE
+                if (destPage != episodePage) selectPage(destPage)
+            }
+            pendingHeatmapJump = app.harbor.android.data.HeatmapJump(
+                season = targetSeason,
+                episode = targetEpisode,
+                nonce = (pendingHeatmapJump?.nonce ?: 0) + 1,
+            )
+        }
+    }
     val showTraktComments = HarborDisplay.settings.showTraktComments
     val tvComments = app.harbor.android.perf.Perf.isTv
     val commentTarget = if (showTraktComments && !tvComments && anime == null && !app.harbor.android.data.AnimeDetect.isAnime(meta))
@@ -638,6 +732,44 @@ private fun DetailBody(
         val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.toFloat()
         val unit = (screenH / 540f).coerceIn(0.8f, 2.2f)
         val tvPlay = remember { androidx.compose.ui.focus.FocusRequester() }
+        LaunchedEffect(pendingHeatmapJump) {
+            val jump = pendingHeatmapJump ?: return@LaunchedEffect
+            kotlinx.coroutines.yield()
+            val target = shownVideos.firstOrNull { aired(it) == (jump.season to jump.episode) }
+                ?: shownVideos.firstOrNull { it.season == jump.season && it.episode == jump.episode }
+            if (target != null) {
+                if (tv) {
+                    runCatching { listState.animateScrollToItem(1) }
+                } else {
+                    var before = 1 // hero
+                    if ((details?.overview ?: meta.description)?.takeIf { !holdText } != null) before++
+                    if (anime?.nextAiring != null) before++
+                    if (details?.watchOn.orEmpty().ifEmpty { animeStreamers }.isNotEmpty()) before++
+                    if (crew.isNotEmpty()) before++
+                    if (showExplorer) before++
+                    before++ // episode-heatmap
+                    val inTargetSeason = shownVideos.filter { it.season == target.season }.sortedBy { it.episode ?: 0 }
+                        .let { if (HarborDisplay.settings.episodesNewestFirst) it.reversed() else it }
+                    val idxInPage = app.harbor.android.data.EpisodePages.slice(inTargetSeason, episodePage).indexOfFirst { it.id == target.id }
+                    if (idxInPage >= 0) {
+                        when (HarborDisplay.settings.episodeLayout) {
+                            "strip" -> {
+                                runCatching { listState.animateScrollToItem(before + 1) }
+                                runCatching { episodeStripState.animateScrollToItem(idxInPage) }
+                            }
+                            "grid" -> {
+                                val cols = if (wide) 3 else 2
+                                runCatching { listState.animateScrollToItem(before + 1 + idxInPage / cols) }
+                            }
+                            else -> runCatching { listState.animateScrollToItem(before + 1 + idxInPage) }
+                        }
+                    } else {
+                        runCatching { listState.animateScrollToItem(before) }
+                    }
+                }
+            }
+            pendingHeatmapJump = null
+        }
         androidx.compose.runtime.CompositionLocalProvider(app.harbor.android.ui.tv.LocalUnit provides unit) {
         if (tv) {
             // One Meta per backdrop, so the page's other updates (ratings, cast, episodes) don't redraw it.
@@ -702,10 +834,28 @@ private fun DetailBody(
                     // The phone's list (TMDB air dates over placeholder ones), not the addon's raw dates.
                     episodes = remember(shownVideos, season) { shownVideos.filter { it.season == season }.sortedBy { it.episode ?: 0 } },
                     backdrop = details?.backdrop ?: meta.background,
-                    rating = { video -> aired(video).let { (s, e) -> ratings[s]?.get(e) } ?: video.rating?.takeIf { it.isNotBlank() && it != "0" } },
+                    rating = { video ->
+                        aired(video).let { (s, e) ->
+                            ratings[s]?.get(e) ?: harborEpisodeRatings["$s:$e"]?.let { "%.1f".format(Locale.US, it) }
+                        } ?: video.rating?.takeIf { it.isNotBlank() && it != "0" }
+                    },
                     onPlay = { video -> onStreams(video.id, "${meta.name} · ${episodeLabel(video)}") },
                     reviewMeta = meta,
                     page = episodePage, onPage = selectPage,
+                )
+            }
+            if (tv && isSeries && seasons.isNotEmpty()) item(key = "tv-episode-heatmap") {
+                EpisodeHeatmapSection(
+                    repository = repository,
+                    meta = meta,
+                    ratings = heatmapRatings,
+                    imdbId = resolvedHeatmapImdb,
+                    episodeInfo = heatmapEpisodeInfo,
+                    watchedComplete = heatmapWatchedComplete,
+                    watchedEpisodes = heatmapWatchedEpisodes,
+                    runtimeScope = meta.id,
+                    side = side,
+                    onScrollToEpisode = jumpToHeatmapEpisode,
                 )
             }
             if (!tv) (details?.overview ?: meta.description)?.takeIf { !holdText }?.let { synopsis ->
@@ -762,6 +912,20 @@ private fun DetailBody(
                 }
             }
             if (isSeries && seasons.isNotEmpty() && !tv) {
+                item(key = "episode-heatmap") {
+                    EpisodeHeatmapSection(
+                        repository = repository,
+                        meta = meta,
+                        ratings = heatmapRatings,
+                        imdbId = resolvedHeatmapImdb,
+                        episodeInfo = heatmapEpisodeInfo,
+                        watchedComplete = heatmapWatchedComplete,
+                        watchedEpisodes = heatmapWatchedEpisodes,
+                        runtimeScope = meta.id,
+                        side = side,
+                        onScrollToEpisode = jumpToHeatmapEpisode,
+                    )
+                }
                 // Harbor's episode section: the season's tools, then each episode as a row of this list.
                 episodesSection(
                     episodeQuery, repository, meta, shownVideos, seasons, season,
@@ -769,12 +933,17 @@ private fun DetailBody(
                     side = side,
                     wide = wide,
                     next = next,
-                    rating = { video -> aired(video).let { (s, e) -> ratings[s]?.get(e) } ?: video.rating?.takeIf { it.isNotBlank() && it != "0" } },
+                    rating = { video ->
+                        aired(video).let { (s, e) ->
+                            ratings[s]?.get(e) ?: harborEpisodeRatings["$s:$e"]?.let { "%.1f".format(Locale.US, it) }
+                        } ?: video.rating?.takeIf { it.isNotBlank() && it != "0" }
+                    },
                     onPlay = { video -> onStreams(video.id, "${meta.name} · ${episodeLabel(video)}") },
                     set = repository::updateSettings,
                     listGap = 30.dp,
                     seasonItems = seasonList,
                     page = episodePage, onPage = selectPage,
+                    stripState = episodeStripState,
                 )
             }
             if (cast.isNotEmpty()) item(key = "cast") { if (tv) app.harbor.android.ui.tv.TvCastRow(cast) else CastRail(cast, details?.castCount?.takeIf { it > 0 } ?: cast.size, side, wide) }
