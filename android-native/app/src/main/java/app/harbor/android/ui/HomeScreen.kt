@@ -404,12 +404,25 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
                                     )
                                 } else if (midwinterPlacement == "small" && heroSlides.isNotEmpty()) {
                                     val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 720 && tabletLayout()
-                                    MidwinterEntry(
-                                        compact = true,
-                                        onDismiss = dismissMidwinter,
-                                        modifier = Modifier.align(Alignment.TopEnd).padding(top = if (tvHero && view != BrowseView.Shows) top + 14.dp else if (phoneHero) phoneTop + 10.dp else 14.dp, end = if (phoneHero) 16.dp else 30.dp).fillMaxWidth(if (wide) 0.42f else 0.62f).widthIn(max = 360.dp)
-                                            .wrapContentWidth(Alignment.End),
-                                    )
+                                    if (phoneHero) {
+                                        // Phones: top-left on the same row and height as Search and Avatar.
+                                        MidwinterEntry(
+                                            compact = true,
+                                            phoneBar = true,
+                                            onDismiss = dismissMidwinter,
+                                            modifier = Modifier
+                                                .align(Alignment.TopStart)
+                                                .padding(top = statusTop + 6.dp, start = 16.dp, end = 114.dp)
+                                                .wrapContentWidth(Alignment.Start),
+                                        )
+                                    } else {
+                                        MidwinterEntry(
+                                            compact = true,
+                                            onDismiss = dismissMidwinter,
+                                            modifier = Modifier.align(Alignment.TopEnd).padding(top = if (tvHero && view != BrowseView.Shows) top + 14.dp else 14.dp, end = 30.dp).fillMaxWidth(if (wide) 0.42f else 0.62f).widthIn(max = 360.dp)
+                                                .wrapContentWidth(Alignment.End),
+                                        )
+                                    }
                                 }
                             }
                         }

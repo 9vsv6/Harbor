@@ -15,10 +15,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -69,6 +71,10 @@ import app.harbor.android.ui.EmptyState
 import app.harbor.android.ui.HarborColors
 import app.harbor.android.ui.Loading
 import app.harbor.android.ui.MidwinterTree
+import app.harbor.android.ui.XfDoorGradientBottom
+import app.harbor.android.ui.XfDoorInk
+import app.harbor.android.ui.XfDoorInnerBorder
+import app.harbor.android.ui.XfDoorSelectedBorder
 import app.harbor.android.ui.XfGold
 import app.harbor.android.ui.XfSurface
 import coil.compose.AsyncImage
@@ -364,19 +370,20 @@ private fun TvAdventRow(
                     val isToday = day == todayDay
                     val source = remember { MutableInteractionSource() }
                     val focused by source.collectIsFocusedAsState()
-                    val shape = RoundedCornerShape(u(8f))
+                    val shape = RoundedCornerShape(u(3f))
                     val lockedLabel = "Opens on ${LocalDate.of(today.year, 12, day).format(dateFmt)}"
                     Box(
                         Modifier
-                            .width(u(108f))
-                            .aspectRatio(2f / 3f)
+                            .width(u(68f))
+                            .height(u(79f))
+                            .then(if (unlocked) Modifier else Modifier.alpha(0.55f))
                             .clip(shape)
-                            .background(XfSurface)
+                            .background(HarborColors.Surface)
                             .border(
                                 width = if (focused) u(2f) else 1.dp,
                                 color = when {
                                     focused -> Color.White
-                                    isToday -> XfGold
+                                    isToday -> XfDoorSelectedBorder
                                     else -> HarborColors.EdgeSoft
                                 },
                                 shape = shape,
@@ -397,35 +404,32 @@ private fun TvAdventRow(
                             Box(
                                 Modifier
                                     .matchParentSize()
-                                    .background(Brush.verticalGradient(0f to Color(0x88000000), 0.4f to Color.Transparent, 1f to Color(0xCC121316))),
+                                    .background(Brush.verticalGradient(0f to Color.Transparent, 1f to XfDoorGradientBottom)),
                             )
                             Box(
                                 Modifier
-                                    .align(Alignment.TopStart)
-                                    .padding(u(6f))
-                                    .clip(RoundedCornerShape(u(5f)))
-                                    .background(if (isToday) XfGold else Color(0xB3000000))
-                                    .padding(horizontal = u(6f), vertical = u(2f)),
-                            ) {
-                                Text(
-                                    "$day",
-                                    color = if (isToday) HarborColors.Canvas else Color.White,
-                                    fontSize = s(7.5f),
-                                    fontWeight = FontWeight.Bold,
-                                )
-                            }
+                                    .matchParentSize()
+                                    .padding(u(3f))
+                                    .border(1.dp, XfDoorInnerBorder),
+                            )
                             Text(
-                                meta.name,
-                                color = Color.White,
-                                fontSize = s(8.5f),
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.align(Alignment.BottomStart).padding(u(7f)),
+                                "$day",
+                                color = XfDoorInk,
+                                fontFamily = FontFamily.Serif,
+                                fontSize = s(18f),
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(bottom = u(6f)),
                             )
                         } else {
+                            Box(
+                                Modifier
+                                    .matchParentSize()
+                                    .padding(u(3f))
+                                    .border(1.dp, XfDoorInnerBorder),
+                            )
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Text("$day", color = HarborColors.InkMuted, fontSize = s(18f), fontWeight = FontWeight.SemiBold)
+                                Text("$day", color = HarborColors.Ink, fontFamily = FontFamily.Serif, fontSize = s(18f))
                             }
                         }
                     }

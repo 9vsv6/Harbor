@@ -33,7 +33,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CardGiftcard
@@ -62,6 +61,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
@@ -116,6 +116,30 @@ private val MidwinterInvitationShape = RoundedCornerShape(14.dp)
 // PC christmas-festival.css tokens
 internal val XfSurface = lerp(HarborColors.Surface, Color(0xFF203449), 0.28f)
 internal val XfGold = lerp(HarborColors.Ink, Color(0xFFD6B47C), 0.65f)
+internal val XfDoorInk = Color(0xFFF5EAD8)
+internal val XfDoorInnerBorder = Color(0x55B7A887)
+internal val XfDoorSelectedBorder = Color(0xFFE2BF7E)
+internal val XfDoorGradientBottom = Color(0xF0101922)
+
+/** PC `@container christmas-festival` responsive breakpoints (christmas-festival.css). */
+private data class FestivalLayout(val pageWidth: Dp) {
+    val narrow: Boolean get() = pageWidth <= 650.dp
+    val medium: Boolean get() = pageWidth > 650.dp && pageWidth <= 1000.dp
+    val wide: Boolean get() = pageWidth > 1000.dp
+
+    val side: Dp get() = (pageWidth * 0.04f).coerceIn(20.dp, 52.dp)
+    val heroMinHeight: Dp get() = if (narrow) 440.dp else 520.dp
+    val heroPaddingTop: Dp get() = if (narrow) 70.dp else 100.dp
+    val heroSwitchWidth: Dp get() = if (narrow) 65.dp else 95.dp
+    val doorCols: Int get() = if (wide) 12 else 8
+    val doorHeight: Dp get() = if (narrow) 60.dp else 79.dp
+    val postcardsCols: Int get() = when { narrow -> 1; medium -> 2; else -> 3 }
+    val specialsCols: Int get() = when { narrow -> 1; medium -> 2; else -> 4 }
+    val carolCols: Int get() = if (narrow) 2 else 4
+    val railCols: Int get() = if (wide) 6 else 3
+    val editorialCols: Int get() = when { narrow -> 2; medium -> 4; else -> 6 }
+    val scrollCardWidth: Dp get() = (pageWidth * 0.14f).coerceIn(145.dp, 246.dp)
+}
 
 /** Vector Christmas tree drawn natively (matches PC `christmas-art.tsx` `ChristmasTree`). */
 @Composable
@@ -186,6 +210,7 @@ fun MidwinterTree(modifier: Modifier = Modifier) {
 /**
  * Harbor's Midwinter invitation (PC `christmas-entry.tsx` + `christmas-entry.css`):
  * blue winter-night surface, snowy hills, two pine silhouettes, Christmas tree, "Midwinter" and "Step inside".
+ * When [phoneBar] is true (phones top-left), it matches the 44dp height of Search & Avatar.
  */
 @Composable
 fun MidwinterInvitation(
@@ -193,7 +218,68 @@ fun MidwinterInvitation(
     onOpen: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    phoneBar: Boolean = false,
 ) {
+    if (phoneBar) {
+        Box(modifier) {
+            Box(
+                Modifier
+                    .height(44.dp)
+                    .shadow(14.dp, RoundedCornerShape(50), ambientColor = Color.Black, spotColor = Color.Black)
+                    .clip(RoundedCornerShape(50))
+                    .background(MidwinterNight)
+                    .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(50))
+                    .clickable(onClick = onOpen),
+            ) {
+                MidwinterLandscape(Modifier.matchParentSize())
+                Row(
+                    Modifier
+                        .height(44.dp)
+                        .padding(start = 10.dp, end = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    MidwinterTree(Modifier.size(24.dp))
+                    Text(
+                        "Midwinter",
+                        color = HarborColors.Ink,
+                        fontFamily = FontFamily.Serif,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 17.sp,
+                        letterSpacing = (-0.25).sp,
+                        maxLines = 1,
+                    )
+                    Icon(
+                        Icons.AutoMirrored.Rounded.ArrowForward,
+                        "Step inside",
+                        tint = HarborColors.Ink,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = 8.dp, y = (-8).dp)
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onDismiss),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(HarborColors.Canvas.copy(alpha = 0.88f))
+                        .border(1.dp, Color(0x1FFFFFFF), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.Close, "Shrink the Christmas banner", tint = HarborColors.InkMuted, modifier = Modifier.size(12.dp))
+                }
+            }
+        }
+        return
+    }
     BoxWithConstraints(modifier) {
         val narrow = maxWidth < 420.dp
         val treeSize = when {
@@ -335,14 +421,15 @@ private fun MidwinterLandscape(modifier: Modifier) {
 
 /** Collapsed pill left behind after shrinking the banner (PC `.christmas-invitation-chip`). */
 @Composable
-fun MidwinterChip(onOpen: () -> Unit, modifier: Modifier = Modifier) {
+fun MidwinterChip(onOpen: () -> Unit, modifier: Modifier = Modifier, phoneBar: Boolean = false) {
     Row(
         modifier
+            .then(if (phoneBar) Modifier.height(44.dp) else Modifier)
             .clip(RoundedCornerShape(50))
             .background(lerp(HarborColors.Canvas, MidwinterNight, 0.85f))
             .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(50))
             .clickable(onClick = onOpen)
-            .padding(start = 8.dp, end = 13.dp, top = 7.dp, bottom = 7.dp),
+            .padding(start = 10.dp, end = 14.dp, top = if (phoneBar) 0.dp else 7.dp, bottom = if (phoneBar) 0.dp else 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -363,16 +450,21 @@ object MidwinterHome {
 }
 
 @Composable
-fun MidwinterEntry(compact: Boolean, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+fun MidwinterEntry(
+    compact: Boolean,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    phoneBar: Boolean = false,
+) {
     val open = LocalOpenPage.current
     if (HarborDisplay.settings.christmasDismissed && (HarborDisplay.settings.christmasBanner ?: "small") == "small") {
-        MidwinterChip(onOpen = { open("midwinter") }, modifier = modifier)
+        MidwinterChip(onOpen = { open("midwinter") }, modifier = modifier, phoneBar = phoneBar)
     } else {
-        MidwinterInvitation(compact, onOpen = { open("midwinter") }, onDismiss = onDismiss, modifier = modifier)
+        MidwinterInvitation(compact, onOpen = { open("midwinter") }, onDismiss = onDismiss, modifier = modifier, phoneBar = phoneBar)
     }
 }
 
-// ---------------- Festival Page (PC christmas-view.tsx + christmas-festival.tsx) ----------------
+// ---------------- Festival Page (PC christmas-view.tsx + christmas-festival.tsx + christmas-festival.css) ----------------
 
 @Composable
 fun MidwinterScreen(repository: Repository, onBack: () -> Unit, onOpen: (Meta) -> Unit) {
@@ -394,8 +486,7 @@ fun MidwinterScreen(repository: Repository, onBack: () -> Unit, onOpen: (Meta) -
     val mangaOn = HarborDisplay.settings.mangaEnabled
 
     BoxWithConstraints(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
-        val wide = maxWidth >= 720.dp && tabletLayout()
-        val side = if (wide) 40.dp else 18.dp
+        val layout = remember(maxWidth) { FestivalLayout(maxWidth) }
         // Subtle viewport snow layer (PC ChristmasPageSnow).
         Canvas(Modifier.fillMaxSize()) {
             for (i in 0 until 28) {
@@ -417,7 +508,6 @@ fun MidwinterScreen(repository: Repository, onBack: () -> Unit, onOpen: (Meta) -
             val shows = remember(data) { data.shows.ifEmpty { data.row("series") } }
             val showReading = (ebooksOn && data.books.isNotEmpty()) || (mangaOn && data.manga.isNotEmpty())
 
-            // Exact LazyColumn indices for FestivalLaunch jump chips.
             val itemOrder = remember(data, classics, family, shows, showReading, ebooksOn, mangaOn) {
                 buildList {
                     add("xf-hero")
@@ -449,14 +539,13 @@ fun MidwinterScreen(repository: Repository, onBack: () -> Unit, onOpen: (Meta) -
             LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(bottom = 110.dp),
-                verticalArrangement = Arrangement.spacedBy(40.dp),
+                verticalArrangement = Arrangement.spacedBy(if (layout.narrow) 36.dp else 52.dp),
             ) {
                 item(key = "xf-hero") {
                     FestivalHero(
                         data = data,
                         today = today,
-                        side = side,
-                        wide = wide,
+                        layout = layout,
                         myListIds = myListIds,
                         onOpen = onOpen,
                         onToggleList = repository::toggleMyList,
@@ -464,7 +553,7 @@ fun MidwinterScreen(repository: Repository, onBack: () -> Unit, onOpen: (Meta) -
                 }
                 item(key = "xf-launch") {
                     FestivalLaunch(
-                        side = side,
+                        layout = layout,
                         ebooksOn = ebooksOn && data.books.isNotEmpty(),
                         mangaOn = mangaOn && data.manga.isNotEmpty(),
                         onJump = ::scrollToSection,
@@ -475,8 +564,7 @@ fun MidwinterScreen(repository: Repository, onBack: () -> Unit, onOpen: (Meta) -
                         FestivalAdvent(
                             advent = data.advent,
                             today = today,
-                            side = side,
-                            wide = wide,
+                            layout = layout,
                             onOpen = onOpen,
                         )
                     }
@@ -485,8 +573,7 @@ fun MidwinterScreen(repository: Repository, onBack: () -> Unit, onOpen: (Meta) -
                     item(key = "xf-plan") {
                         FestivalNightPlanner(
                             data = data,
-                            side = side,
-                            wide = wide,
+                            layout = layout,
                             myListIds = myListIds,
                             onOpen = onOpen,
                             onSaveAll = { picks ->
@@ -497,70 +584,70 @@ fun MidwinterScreen(repository: Repository, onBack: () -> Unit, onOpen: (Meta) -
                 }
                 if (classics.isNotEmpty()) {
                     item(key = "xf-classics") {
-                        FestivalShelf(Icons.Rounded.Movie, "Christmas classics", classics, side, onOpen)
+                        FestivalShelf(Icons.Rounded.Movie, "Christmas classics", classics, layout, onOpen)
                     }
                 }
                 if (data.creators.isNotEmpty()) {
                     item(key = "xf-creators") {
-                        FestivalCreators(data.creators, side, wide, onOpen)
+                        FestivalCreators(data.creators, layout, onOpen)
                     }
                 }
                 if (data.collections.isNotEmpty()) {
                     item(key = "xf-collections") {
-                        FestivalCollections(data.collections, side, onOpen)
+                        FestivalCollections(data.collections, layout, onOpen)
                     }
                 }
                 if (data.stars.isNotEmpty()) {
                     item(key = "xf-stars") {
-                        FestivalStars(data.stars, side, onOpen)
+                        FestivalStars(data.stars, layout, onOpen)
                     }
                 }
                 if (data.postcards.isNotEmpty()) {
                     item(key = "xf-postcards") {
-                        FestivalPostcards(data.postcards, side, onOpen)
+                        FestivalPostcards(data.postcards, layout, onOpen)
                     }
                 }
                 if (data.carols.isNotEmpty()) {
                     item(key = "xf-carol") {
-                        FestivalCarol(data.carols, side, onOpen)
+                        FestivalCarol(data.carols, layout, onOpen)
                     }
                 }
                 if (family.isNotEmpty()) {
                     item(key = "xf-family") {
-                        FestivalShelf(Icons.Rounded.Movie, "Family night", family, side, onOpen)
+                        FestivalShelf(Icons.Rounded.Movie, "Family night", family, layout, onOpen)
                     }
                 }
                 if (shows.isNotEmpty()) {
                     item(key = "xf-shows") {
-                        FestivalShelf(Icons.Rounded.Tv, "Christmas series", shows, side, onOpen)
+                        FestivalShelf(Icons.Rounded.Tv, "Christmas series", shows, layout, onOpen)
                     }
                 }
                 data.afterDark?.let { krampus ->
                     item(key = "xf-after-dark") {
-                        FestivalAfterDark(krampus, side, onOpen)
+                        FestivalAfterDark(krampus, layout, onOpen)
                     }
                 }
                 if (data.specials.isNotEmpty()) {
                     item(key = "xf-specials") {
-                        FestivalSpecials(data.specials, side, onOpen)
+                        FestivalSpecials(data.specials, layout, onOpen)
                     }
                 }
                 if (showReading) {
                     item(key = "xf-reading-head") {
-                        Box(Modifier.padding(horizontal = side)) {
+                        Box(Modifier.padding(horizontal = layout.side)) {
                             FestivalHeading(Icons.Rounded.MenuBook, "By the fireplace")
                         }
                     }
                     if (ebooksOn && data.books.isNotEmpty()) {
                         item(key = "xf-books") {
-                            FestivalReadingShelf(Icons.Rounded.MenuBook, "Christmas books", data.books, side) {
+                            FestivalReadingShelf(Icons.Rounded.MenuBook, "Christmas books", data.books, layout) {
                                 openPage("ebooks")
                             }
                         }
                     }
                     if (mangaOn && data.manga.isNotEmpty()) {
                         item(key = "xf-manga") {
-                            FestivalReadingShelf(Icons.Rounded.CollectionsBookmark, "Winter manga", data.manga, side) {
+                            FestivalReadingShelf(Icons.Rounded.CollectionsBookmark, "Winter manga", data.manga, layout) {
                                 openPage("manga")
                             }
                         }
@@ -602,8 +689,7 @@ private fun FestivalHeading(icon: ImageVector, title: String, subtitle: String? 
 private fun FestivalHero(
     data: MidwinterData,
     today: LocalDate,
-    side: Dp,
-    wide: Boolean,
+    layout: FestivalLayout,
     myListIds: Set<String>,
     onOpen: (Meta) -> Unit,
     onToggleList: (Meta) -> Unit,
@@ -617,7 +703,7 @@ private fun FestivalHero(
     Box(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = if (wide) 520.dp else 540.dp)
+            .heightIn(min = layout.heroMinHeight)
             .background(HarborColors.Canvas),
     ) {
         AsyncImage(
@@ -626,29 +712,49 @@ private fun FestivalHero(
             contentScale = ContentScale.Crop,
             modifier = Modifier.matchParentSize(),
         )
-        Box(
-            Modifier
-                .matchParentSize()
-                .background(
-                    Brush.horizontalGradient(
-                        0f to HarborColors.Canvas,
-                        0.30f to HarborColors.Canvas.copy(alpha = 0.88f),
-                        0.75f to HarborColors.Canvas.copy(alpha = 0.28f),
-                        1f to Color.Transparent,
+        if (layout.narrow) {
+            // PC @container (max-width:650px): bottom-to-top gradient on hero art.
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            0.55f to HarborColors.Canvas.copy(alpha = 0.75f),
+                            1f to HarborColors.Canvas,
+                        ),
                     ),
-                ),
-        )
-        Box(
-            Modifier
-                .matchParentSize()
-                .background(Brush.verticalGradient(0f to Color(0x44000000), 0.55f to Color.Transparent, 1f to HarborColors.Canvas)),
-        )
+            )
+        } else {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.horizontalGradient(
+                            0f to HarborColors.Canvas,
+                            0.26f to HarborColors.Canvas.copy(alpha = 0.92f),
+                            0.72f to HarborColors.Canvas.copy(alpha = 0.20f),
+                            1f to Color.Transparent,
+                        ),
+                    ),
+            )
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .background(Brush.verticalGradient(0f to Color.Transparent, 0.58f to Color.Transparent, 1f to HarborColors.Canvas)),
+            )
+        }
         Column(
             Modifier
-                .fillMaxWidth()
+                .fillMaxWidth(if (layout.narrow) 0.90f else 0.62f)
                 .statusBarsPadding()
-                .padding(start = side, end = side, top = 64.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+                .padding(
+                    start = layout.side,
+                    end = layout.side,
+                    top = layout.heroPaddingTop,
+                    bottom = if (layout.narrow) 104.dp else 90.dp,
+                ),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("HARBOR", color = XfGold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.6.sp)
@@ -656,8 +762,8 @@ private fun FestivalHero(
                     "Midnight Christmas",
                     color = HarborColors.Ink,
                     fontFamily = FontFamily.Serif,
-                    fontSize = if (wide) 54.sp else 38.sp,
-                    lineHeight = if (wide) 56.sp else 40.sp,
+                    fontSize = if (layout.narrow) 36.sp else 54.sp,
+                    lineHeight = if (layout.narrow) 38.sp else 56.sp,
                     letterSpacing = (-1.4).sp,
                 )
             }
@@ -673,8 +779,8 @@ private fun FestivalHero(
                     active.name,
                     color = HarborColors.Ink,
                     fontFamily = FontFamily.Serif,
-                    fontSize = if (wide) 44.sp else 30.sp,
-                    lineHeight = if (wide) 46.sp else 32.sp,
+                    fontSize = if (layout.narrow) 30.sp else 44.sp,
+                    lineHeight = if (layout.narrow) 32.sp else 46.sp,
                     letterSpacing = (-1.0).sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -687,7 +793,7 @@ private fun FestivalHero(
                 if (facts.isNotEmpty()) Text(facts, color = HarborColors.InkMuted, fontSize = 13.5.sp)
                 Text("Films and shows for the coziest nights of the year.", color = HarborColors.InkMuted, fontSize = 14.sp)
                 Row(
-                    Modifier.padding(top = 8.dp),
+                    Modifier.padding(top = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -721,44 +827,46 @@ private fun FestivalHero(
                     }
                 }
             }
-            if (options.size > 1) {
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    options.forEach { opt ->
-                        val isSelected = opt.id == active.id
-                        Column(
+        }
+        // PC .xf-hero-switch: absolutely positioned at bottom-end 27dp.
+        if (options.size > 1) {
+            Row(
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = layout.side, bottom = 27.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                options.forEach { opt ->
+                    val isSelected = opt.id == active.id
+                    Column(
+                        Modifier
+                            .width(layout.heroSwitchWidth)
+                            .clickable { selectedId = opt.id },
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        AsyncImage(
+                            model = opt.background ?: opt.poster,
+                            contentDescription = opt.name,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(1.7f)
+                                .clip(RoundedCornerShape(4.dp))
+                                .graphicsLayer { alpha = if (isSelected) 1f else 0.65f },
+                        )
+                        Text(
+                            opt.name,
+                            color = if (isSelected) HarborColors.Ink else HarborColors.InkMuted,
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Box(
                             Modifier
-                                .width(95.dp)
-                                .clickable { selectedId = opt.id }
-                                .padding(bottom = 4.dp),
-                            verticalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            AsyncImage(
-                                model = opt.background ?: opt.poster,
-                                contentDescription = opt.name,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .aspectRatio(1.7f)
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .graphicsLayer { alpha = if (isSelected) 1f else 0.65f },
-                            )
-                            Text(
-                                opt.name,
-                                color = if (isSelected) HarborColors.Ink else HarborColors.InkMuted,
-                                fontSize = 10.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .height(2.dp)
-                                    .background(if (isSelected) XfGold else Color.Transparent),
-                            )
-                        }
+                                .fillMaxWidth()
+                                .height(2.dp)
+                                .background(if (isSelected) XfGold else Color.Transparent),
+                        )
                     }
                 }
             }
@@ -769,7 +877,7 @@ private fun FestivalHero(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FestivalLaunch(
-    side: Dp,
+    layout: FestivalLayout,
     ebooksOn: Boolean,
     mangaOn: Boolean,
     onJump: (String) -> Unit,
@@ -781,7 +889,7 @@ private fun FestivalLaunch(
         if (mangaOn) add(Triple(Icons.Rounded.CollectionsBookmark, "Manga", "xf-manga"))
     }
     FlowRow(
-        Modifier.fillMaxWidth().padding(horizontal = side),
+        Modifier.fillMaxWidth().padding(horizontal = layout.side),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -807,8 +915,7 @@ private fun FestivalLaunch(
 private fun FestivalAdvent(
     advent: List<Meta>,
     today: LocalDate,
-    side: Dp,
-    wide: Boolean,
+    layout: FestivalLayout,
     onOpen: (Meta) -> Unit,
 ) {
     val openDoors = remember(advent.size, today) { Midwinter.adventDoorsOpen(advent.size, today) }
@@ -818,7 +925,7 @@ private fun FestivalAdvent(
     val dateFmt = remember(I18n.code) { DateTimeFormatter.ofPattern("d MMMM", I18n.locale) }
     fun dateLabel(idx: Int): String = LocalDate.of(today.year, 12, idx + 1).format(dateFmt)
 
-    Column(Modifier.fillMaxWidth().padding(horizontal = side), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = layout.side), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         FestivalHeading(
             Icons.Rounded.CalendarMonth,
             "Advent calendar",
@@ -863,28 +970,29 @@ private fun FestivalAdvent(
                 Text("$openDoors / 24", color = HarborColors.InkSubtle, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
             }
         }
+        // PC .xf-doors: 8 columns (<=1000dp) or 12 columns (>1000dp), short number tiles (60dp / 79dp).
         val doorsGrid: @Composable (Modifier) -> Unit = { mod ->
-            val cols = if (wide) 6 else 4
-            Column(mod, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val cols = layout.doorCols
+            val doorShape = RoundedCornerShape(3.dp)
+            Column(mod, verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 advent.chunked(cols).forEachIndexed { rowIdx, row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                         row.forEachIndexed { colIdx, meta ->
                             val i = rowIdx * cols + colIdx
                             val unlocked = i < openDoors
                             val isSelected = unlocked && dayIndex == i
                             val isToday = today.monthValue == 12 && i == today.dayOfMonth - 1
-                            val shape = RoundedCornerShape(6.dp)
                             if (unlocked) {
                                 Box(
                                     Modifier
                                         .weight(1f)
-                                        .aspectRatio(2f / 3f)
-                                        .clip(shape)
-                                        .background(XfSurface)
+                                        .height(layout.doorHeight)
+                                        .clip(doorShape)
+                                        .background(HarborColors.Surface)
                                         .border(
                                             width = if (isSelected || isToday) 1.5.dp else 1.dp,
-                                            color = if (isSelected || isToday) XfGold else HarborColors.EdgeSoft,
-                                            shape = shape,
+                                            color = if (isSelected || isToday) XfDoorSelectedBorder else HarborColors.EdgeSoft,
+                                            shape = doorShape,
                                         )
                                         .clickable { selected = i }
                                         .semantics { contentDescription = "Door ${i + 1}: ${meta.name}" },
@@ -897,33 +1005,50 @@ private fun FestivalAdvent(
                                     )
                                     Box(
                                         Modifier
-                                            .align(Alignment.TopStart)
-                                            .padding(4.dp)
-                                            .clip(RoundedCornerShape(4.dp))
-                                            .background(if (isToday) XfGold else Color(0xB3000000))
-                                            .padding(horizontal = 5.dp, vertical = 1.dp),
-                                    ) {
-                                        Text(
-                                            "${i + 1}",
-                                            color = if (isToday) HarborColors.Canvas else Color.White,
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
-                                        )
-                                    }
+                                            .matchParentSize()
+                                            .background(Brush.verticalGradient(0f to Color.Transparent, 1f to XfDoorGradientBottom)),
+                                    )
+                                    Box(
+                                        Modifier
+                                            .matchParentSize()
+                                            .padding(3.dp)
+                                            .border(1.dp, XfDoorInnerBorder),
+                                    )
+                                    Text(
+                                        "${i + 1}",
+                                        color = XfDoorInk,
+                                        fontFamily = FontFamily.Serif,
+                                        fontSize = 21.sp,
+                                        modifier = Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .padding(bottom = 6.dp),
+                                    )
                                 }
                             } else {
                                 val lockedDesc = "Opens on ${dateLabel(i)}"
                                 Box(
                                     Modifier
                                         .weight(1f)
-                                        .aspectRatio(2f / 3f)
-                                        .clip(shape)
-                                        .background(XfSurface.copy(alpha = 0.72f))
-                                        .border(1.dp, HarborColors.EdgeSoft, shape)
+                                        .height(layout.doorHeight)
+                                        .alpha(0.55f)
+                                        .clip(doorShape)
+                                        .background(HarborColors.Surface)
+                                        .border(1.dp, HarborColors.EdgeSoft, doorShape)
                                         .semantics { contentDescription = lockedDesc },
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Text("${i + 1}", color = HarborColors.InkMuted, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                                    Box(
+                                        Modifier
+                                            .matchParentSize()
+                                            .padding(3.dp)
+                                            .border(1.dp, XfDoorInnerBorder),
+                                    )
+                                    Text(
+                                        "${i + 1}",
+                                        color = HarborColors.Ink,
+                                        fontFamily = FontFamily.Serif,
+                                        fontSize = 21.sp,
+                                    )
                                 }
                             }
                         }
@@ -932,7 +1057,7 @@ private fun FestivalAdvent(
                 }
             }
         }
-        if (wide) {
+        if (!layout.narrow) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.Top) {
                 storyCard(Modifier.width(260.dp))
                 doorsGrid(Modifier.weight(1f))
@@ -948,8 +1073,7 @@ private fun FestivalAdvent(
 @Composable
 private fun FestivalNightPlanner(
     data: MidwinterData,
-    side: Dp,
-    wide: Boolean,
+    layout: FestivalLayout,
     myListIds: Set<String>,
     onOpen: (Meta) -> Unit,
     onSaveAll: (List<Meta>) -> Unit,
@@ -970,123 +1094,142 @@ private fun FestivalNightPlanner(
     val allAlreadySaved = picks.isNotEmpty() && picks.all { it.id in myListIds }
     val shape = RoundedCornerShape(10.dp)
 
-    Column(
+    val formColumn: @Composable (Modifier) -> Unit = { mod ->
+        Column(mod, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Rounded.CardGiftcard, null, tint = XfGold, modifier = Modifier.size(18.dp))
+                    Text("MIDWINTER", color = XfGold, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.4.sp)
+                }
+                Text("Plan your Christmas night", color = HarborColors.Ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                Text("Choose a mood and the time you have to put together a festive movie night.", color = HarborColors.InkMuted, fontSize = 13.sp)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("What are you in the mood for?", color = HarborColors.Ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    data.moods.forEachIndexed { i, mood ->
+                        XfOptionPill(mood.label, active = i == moodIndex) {
+                            moodIndex = i
+                            planIndex = 0
+                            saved = false
+                        }
+                    }
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("How much time do you have?", color = HarborColors.Ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Midwinter.NIGHT_TIME_OPTIONS.forEachIndexed { i, minutes ->
+                        val label = if (i == 0) "One film" else "Up to ${minutes / 60} hours"
+                        XfOptionPill(label, active = i == timeChoice) {
+                            timeChoice = i
+                            planIndex = 0
+                            saved = false
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    val resultColumn: @Composable (Modifier) -> Unit = { mod ->
+        Column(mod, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val heading = when {
+                picks.size >= 3 -> "Your Christmas movie marathon"
+                picks.size == 2 -> "Your festive double feature"
+                else -> "Your Christmas screening"
+            }
+            Text(heading, color = HarborColors.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text("$total min total", color = XfGold, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+            // Non-scrolling .xf-rail is a grid, matching PC.
+            FestivalFilmGrid(
+                items = picks,
+                cols = picks.size.coerceIn(1, layout.railCols),
+                onOpen = onOpen,
+            )
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (plans.size > 1) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(HarborColors.Canvas.copy(alpha = 0.5f))
+                                .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(6.dp))
+                                .clickable(enabled = safePlanIdx > 0) {
+                                    planIndex = (safePlanIdx - 1).coerceAtLeast(0)
+                                    saved = false
+                                }
+                                .padding(6.dp),
+                        ) {
+                            Icon(Icons.Rounded.ChevronLeft, "Previous", tint = if (safePlanIdx > 0) HarborColors.Ink else HarborColors.InkSubtle, modifier = Modifier.size(16.dp))
+                        }
+                        Text("${safePlanIdx + 1} / ${plans.size}", color = HarborColors.InkMuted, fontSize = 12.sp)
+                        Row(
+                            Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(HarborColors.Canvas.copy(alpha = 0.5f))
+                                .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(6.dp))
+                                .clickable {
+                                    planIndex = (safePlanIdx + 1) % plans.size
+                                    saved = false
+                                }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text("Next", color = HarborColors.Ink, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            Icon(Icons.Rounded.ChevronRight, null, tint = HarborColors.Ink, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                } else {
+                    Spacer(Modifier.width(1.dp))
+                }
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(6.dp))
+                        .clickable {
+                            onSaveAll(picks)
+                            saved = true
+                        }
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                ) {
+                    Text(
+                        if (saved || allAlreadySaved) "Saved to watchlist" else "Add to watchlist",
+                        color = if (saved || allAlreadySaved) XfGold else HarborColors.Ink,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        }
+    }
+
+    Box(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = side)
+            .padding(horizontal = layout.side)
             .clip(shape)
             .background(XfSurface)
             .border(1.dp, HarborColors.EdgeSoft, shape)
-            .padding(if (wide) 24.dp else 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+            .padding(if (layout.narrow) 16.dp else 24.dp),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Rounded.CardGiftcard, null, tint = XfGold, modifier = Modifier.size(18.dp))
-                Text("MIDWINTER", color = XfGold, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.4.sp)
-            }
-            Text("Plan your Christmas night", color = HarborColors.Ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-            Text("Choose a mood and the time you have to put together a festive movie night.", color = HarborColors.InkMuted, fontSize = 13.sp)
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("What are you in the mood for?", color = HarborColors.Ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                data.moods.forEachIndexed { i, mood ->
-                    XfOptionPill(mood.label, active = i == moodIndex) {
-                        moodIndex = i
-                        planIndex = 0
-                        saved = false
-                    }
+        if (layout.narrow) {
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                formColumn(Modifier.fillMaxWidth())
+                if (picks.isNotEmpty()) {
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(HarborColors.EdgeSoft))
+                    resultColumn(Modifier.fillMaxWidth())
                 }
             }
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("How much time do you have?", color = HarborColors.Ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Midwinter.NIGHT_TIME_OPTIONS.forEachIndexed { i, minutes ->
-                    val label = if (i == 0) "One film" else "Up to ${minutes / 60} hours"
-                    XfOptionPill(label, active = i == timeChoice) {
-                        timeChoice = i
-                        planIndex = 0
-                        saved = false
-                    }
-                }
-            }
-        }
-        if (picks.isNotEmpty()) {
-            Box(Modifier.fillMaxWidth().height(1.dp).background(HarborColors.EdgeSoft))
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                val heading = when {
-                    picks.size >= 3 -> "Your Christmas movie marathon"
-                    picks.size == 2 -> "Your festive double feature"
-                    else -> "Your Christmas screening"
-                }
-                Text(heading, color = HarborColors.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                Text("$total min total", color = XfGold, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(picks, key = { "plan-${it.id}" }) { meta ->
-                        FestivalFilmCard(meta, onOpen)
-                    }
-                }
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (plans.size > 1) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Box(
-                                Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(HarborColors.Canvas.copy(alpha = 0.5f))
-                                    .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(6.dp))
-                                    .clickable(enabled = safePlanIdx > 0) {
-                                        planIndex = (safePlanIdx - 1).coerceAtLeast(0)
-                                        saved = false
-                                    }
-                                    .padding(6.dp),
-                            ) {
-                                Icon(Icons.Rounded.ChevronLeft, "Previous", tint = if (safePlanIdx > 0) HarborColors.Ink else HarborColors.InkSubtle, modifier = Modifier.size(16.dp))
-                            }
-                            Text("${safePlanIdx + 1} / ${plans.size}", color = HarborColors.InkMuted, fontSize = 12.sp)
-                            Row(
-                                Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(HarborColors.Canvas.copy(alpha = 0.5f))
-                                    .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(6.dp))
-                                    .clickable {
-                                        planIndex = (safePlanIdx + 1) % plans.size
-                                        saved = false
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Text("Next", color = HarborColors.Ink, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                                Icon(Icons.Rounded.ChevronRight, null, tint = HarborColors.Ink, modifier = Modifier.size(16.dp))
-                            }
-                        }
-                    } else {
-                        Spacer(Modifier.width(1.dp))
-                    }
-                    Box(
-                        Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(6.dp))
-                            .clickable {
-                                onSaveAll(picks)
-                                saved = true
-                            }
-                            .padding(horizontal = 12.dp, vertical = 7.dp),
-                    ) {
-                        Text(
-                            if (saved || allAlreadySaved) "Saved to watchlist" else "Add to watchlist",
-                            color = if (saved || allAlreadySaved) XfGold else HarborColors.Ink,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                }
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.Top) {
+                formColumn(Modifier.weight(1f))
+                if (picks.isNotEmpty()) resultColumn(Modifier.weight(1f))
             }
         }
     }
@@ -1113,12 +1256,9 @@ private fun XfOptionPill(label: String, active: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun FestivalFilmCard(meta: Meta, onOpen: (Meta) -> Unit) {
-    val width = 128.dp * HarborDisplay.settings.posterScale
+private fun FestivalFilmCard(meta: Meta, modifier: Modifier, onOpen: (Meta) -> Unit) {
     Column(
-        Modifier
-            .width(width)
-            .clickable { onOpen(meta) },
+        modifier.clickable { onOpen(meta) },
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Box(
@@ -1156,12 +1296,29 @@ private fun FestivalFilmCard(meta: Meta, onOpen: (Meta) -> Unit) {
     }
 }
 
+/** Non-scrolling `.xf-rail`: a multi-column grid, matching PC `christmas-festival.css`. */
 @Composable
-private fun FestivalShelf(icon: ImageVector, title: String, items: List<Meta>, side: Dp, onOpen: (Meta) -> Unit) {
+private fun FestivalFilmGrid(items: List<Meta>, cols: Int, onOpen: (Meta) -> Unit, modifier: Modifier = Modifier) {
+    val distinct = remember(items) { items.distinctBy { it.id } }
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        distinct.chunked(cols.coerceAtLeast(1)).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEach { meta -> FestivalFilmCard(meta, Modifier.weight(1f), onOpen) }
+                repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+/** Scrollable `.xf-rail-scroll`: horizontal strip with item width `clamp(145dp, 14%, 246dp)`. */
+@Composable
+private fun FestivalShelf(icon: ImageVector, title: String, items: List<Meta>, layout: FestivalLayout, onOpen: (Meta) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Box(Modifier.padding(horizontal = side)) { FestivalHeading(icon, title) }
-        LazyRow(contentPadding = PaddingValues(horizontal = side), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(items.distinctBy { it.id }, key = { it.id }) { meta -> FestivalFilmCard(meta, onOpen) }
+        Box(Modifier.padding(horizontal = layout.side)) { FestivalHeading(icon, title) }
+        LazyRow(contentPadding = PaddingValues(horizontal = layout.side), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(items.distinctBy { it.id }, key = { it.id }) { meta ->
+                FestivalFilmCard(meta, Modifier.width(layout.scrollCardWidth), onOpen)
+            }
         }
     }
 }
@@ -1169,8 +1326,7 @@ private fun FestivalShelf(icon: ImageVector, title: String, items: List<Meta>, s
 @Composable
 private fun FestivalCreators(
     creators: List<MidwinterSpotlight>,
-    side: Dp,
-    wide: Boolean,
+    layout: FestivalLayout,
     onOpen: (Meta) -> Unit,
 ) {
     var index by remember { mutableIntStateOf(0) }
@@ -1187,7 +1343,7 @@ private fun FestivalCreators(
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = side),
+            Modifier.fillMaxWidth().padding(horizontal = layout.side),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -1215,41 +1371,87 @@ private fun FestivalCreators(
                 Text("Auto-advance", color = HarborColors.InkMuted, fontSize = 11.5.sp)
             }
         }
-        LazyRow(contentPadding = PaddingValues(horizontal = side), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            itemsIndexed(creators, key = { _, p -> p.name }) { i, p ->
-                val selected = i == index
-                Row(
-                    Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(if (selected) XfGold else XfSurface)
-                        .border(1.dp, if (selected) XfGold else HarborColors.EdgeSoft, RoundedCornerShape(50))
-                        .clickable { index = i }
-                        .padding(start = 5.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (p.portrait != null) {
-                        AsyncImage(
-                            model = p.portrait,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.size(26.dp).clip(CircleShape),
+        // PC @container (max-width:650px): .xf-maker-nav is a 2-column grid with 42dp portraits.
+        if (layout.narrow) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = layout.side),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                creators.chunked(2).forEachIndexed { rowIdx, row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEachIndexed { colIdx, p ->
+                            val i = rowIdx * 2 + colIdx
+                            val selected = i == index
+                            Row(
+                                Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(if (selected) XfGold else XfSurface)
+                                    .border(1.dp, if (selected) XfGold else HarborColors.EdgeSoft, RoundedCornerShape(6.dp))
+                                    .clickable { index = i }
+                                    .padding(7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                if (p.portrait != null) {
+                                    AsyncImage(
+                                        model = p.portrait,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.size(42.dp).clip(RoundedCornerShape(4.dp)),
+                                    )
+                                }
+                                Text(
+                                    p.name,
+                                    color = if (selected) HarborColors.Canvas else HarborColors.Ink,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        if (row.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        } else {
+            LazyRow(contentPadding = PaddingValues(horizontal = layout.side), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                itemsIndexed(creators, key = { _, p -> p.name }) { i, p ->
+                    val selected = i == index
+                    Row(
+                        Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(if (selected) XfGold else XfSurface)
+                            .border(1.dp, if (selected) XfGold else HarborColors.EdgeSoft, RoundedCornerShape(50))
+                            .clickable { index = i }
+                            .padding(start = 5.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (p.portrait != null) {
+                            AsyncImage(
+                                model = p.portrait,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.size(32.dp).clip(CircleShape),
+                            )
+                        }
+                        Text(
+                            p.name,
+                            color = if (selected) HarborColors.Canvas else HarborColors.Ink,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
                         )
                     }
-                    Text(
-                        p.name,
-                        color = if (selected) HarborColors.Canvas else HarborColors.Ink,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
                 }
             }
         }
         Box(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = side)
-                .height(if (wide) 190.dp else 155.dp)
+                .padding(horizontal = layout.side)
+                .height(if (layout.narrow) 160.dp else 190.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .background(XfSurface)
                 .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(8.dp)),
@@ -1266,8 +1468,10 @@ private fun FestivalCreators(
                 }
             }
         }
-        LazyRow(contentPadding = PaddingValues(horizontal = side), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(person.items.distinctBy { it.id }, key = { "${person.name}-${it.id}" }) { meta -> FestivalFilmCard(meta, onOpen) }
+        LazyRow(contentPadding = PaddingValues(horizontal = layout.side), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(person.items.distinctBy { it.id }, key = { "${person.name}-${it.id}" }) { meta ->
+                FestivalFilmCard(meta, Modifier.width(layout.scrollCardWidth), onOpen)
+            }
         }
     }
 }
@@ -1277,15 +1481,14 @@ private fun FestivalEditorialBlock(
     title: String,
     items: List<Meta>,
     art: String?,
-    side: Dp,
+    layout: FestivalLayout,
     onOpen: (Meta) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = layout.side), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = side)
-                .height(112.dp)
+                .height(if (layout.narrow) 160.dp else 130.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .background(XfSurface)
                 .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(8.dp)),
@@ -1299,103 +1502,110 @@ private fun FestivalEditorialBlock(
                 Text(title, color = HarborColors.Ink, fontFamily = FontFamily.Serif, fontSize = 22.sp)
             }
         }
-        LazyRow(contentPadding = PaddingValues(horizontal = side), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(items.distinctBy { it.id }, key = { "$title-${it.id}" }) { meta -> FestivalFilmCard(meta, onOpen) }
-        }
+        // PC .xf-editorial .xf-rail: 2 columns (<=650dp), 4 columns (651-1000dp), 6 columns (>1000dp).
+        FestivalFilmGrid(
+            items = items.take(layout.editorialCols * 2),
+            cols = layout.editorialCols,
+            onOpen = onOpen,
+        )
     }
 }
 
 @Composable
-private fun FestivalCollections(collections: List<MidwinterRow>, side: Dp, onOpen: (Meta) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        Box(Modifier.padding(horizontal = side)) {
+private fun FestivalCollections(collections: List<MidwinterRow>, layout: FestivalLayout, onOpen: (Meta) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
+        Box(Modifier.padding(horizontal = layout.side)) {
             FestivalHeading(Icons.Rounded.CollectionsBookmark, "Find your kind of Christmas")
         }
         collections.forEach { row ->
-            FestivalEditorialBlock(row.title, row.metas, row.metas.firstOrNull()?.background, side, onOpen)
+            FestivalEditorialBlock(row.title, row.metas, row.metas.firstOrNull()?.background, layout, onOpen)
         }
     }
 }
 
 @Composable
-private fun FestivalStars(stars: List<MidwinterSpotlight>, side: Dp, onOpen: (Meta) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        Box(Modifier.padding(horizontal = side)) {
+private fun FestivalStars(stars: List<MidwinterSpotlight>, layout: FestivalLayout, onOpen: (Meta) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
+        Box(Modifier.padding(horizontal = layout.side)) {
             FestivalHeading(Icons.Rounded.Person, "Familiar faces")
         }
         stars.forEach { star ->
-            FestivalEditorialBlock(star.name, star.items, star.portrait ?: star.lead?.background, side, onOpen)
+            FestivalEditorialBlock(star.name, star.items, star.portrait ?: star.lead?.background, layout, onOpen)
         }
     }
 }
 
 @Composable
-private fun FestivalPostcards(postcards: List<Pair<String, Meta>>, side: Dp, onOpen: (Meta) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Box(Modifier.padding(horizontal = side)) {
-            FestivalHeading(Icons.Rounded.Public, "Postcards from Christmas")
-        }
-        LazyRow(contentPadding = PaddingValues(horizontal = side), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(postcards, key = { (place, m) -> "$place-${m.id}" }) { (place, meta) ->
-                Row(
-                    Modifier
-                        .width(248.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(XfSurface)
-                        .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(8.dp))
-                        .clickable { onOpen(meta) }
-                        .padding(10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    AsyncImage(
-                        model = meta.poster,
-                        contentDescription = meta.name,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.width(64.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(5.dp)),
-                    )
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(place.uppercase(), color = XfGold, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
-                        Text(meta.name, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        val facts = listOfNotNull(meta.releaseInfo, meta.runtime).joinToString(" · ")
-                        if (facts.isNotEmpty()) Text(facts, color = HarborColors.InkMuted, fontSize = 11.5.sp)
+private fun FestivalPostcards(postcards: List<Pair<String, Meta>>, layout: FestivalLayout, onOpen: (Meta) -> Unit) {
+    val cols = layout.postcardsCols
+    Column(Modifier.fillMaxWidth().padding(horizontal = layout.side), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        FestivalHeading(Icons.Rounded.Public, "Postcards from Christmas")
+        postcards.chunked(cols).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEach { (place, meta) ->
+                    Row(
+                        Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(XfSurface)
+                            .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(8.dp))
+                            .clickable { onOpen(meta) }
+                            .padding(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AsyncImage(
+                            model = meta.poster,
+                            contentDescription = meta.name,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.width(64.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(5.dp)),
+                        )
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(place.uppercase(), color = XfGold, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                            Text(meta.name, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            val facts = listOfNotNull(meta.releaseInfo, meta.runtime).joinToString(" · ")
+                            if (facts.isNotEmpty()) Text(facts, color = HarborColors.InkMuted, fontSize = 11.5.sp)
+                        }
                     }
                 }
+                repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
 }
 
 @Composable
-private fun FestivalCarol(carols: List<Meta>, side: Dp, onOpen: (Meta) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Box(Modifier.padding(horizontal = side)) {
-            FestivalHeading(Icons.Rounded.MenuBook, "One story, four Christmases")
-        }
-        LazyRow(contentPadding = PaddingValues(horizontal = side), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            items(carols, key = { "carol-${it.id}" }) { meta ->
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        meta.releaseInfo.orEmpty(),
-                        color = XfGold,
-                        fontFamily = FontFamily.Serif,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    FestivalFilmCard(meta, onOpen)
+private fun FestivalCarol(carols: List<Meta>, layout: FestivalLayout, onOpen: (Meta) -> Unit) {
+    val cols = layout.carolCols
+    Column(Modifier.fillMaxWidth().padding(horizontal = layout.side), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        FestivalHeading(Icons.Rounded.MenuBook, "One story, four Christmases")
+        carols.chunked(cols).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                row.forEach { meta ->
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            meta.releaseInfo.orEmpty(),
+                            color = XfGold,
+                            fontFamily = FontFamily.Serif,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        FestivalFilmCard(meta, Modifier.fillMaxWidth(), onOpen)
+                    }
                 }
+                repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
 }
 
 @Composable
-private fun FestivalAfterDark(meta: Meta, side: Dp, onOpen: (Meta) -> Unit) {
+private fun FestivalAfterDark(meta: Meta, layout: FestivalLayout, onOpen: (Meta) -> Unit) {
     val shape = RoundedCornerShape(10.dp)
     Box(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = side)
+            .padding(horizontal = layout.side)
             .height(210.dp)
             .clip(shape)
             .background(XfSurface)
@@ -1428,37 +1638,40 @@ private fun FestivalAfterDark(meta: Meta, side: Dp, onOpen: (Meta) -> Unit) {
 }
 
 @Composable
-private fun FestivalSpecials(specials: List<Meta>, side: Dp, onOpen: (Meta) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Box(Modifier.padding(horizontal = side)) {
-            FestivalHeading(Icons.Rounded.Star, "Short & sweet")
-        }
-        LazyRow(contentPadding = PaddingValues(horizontal = side), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(specials.distinctBy { it.id }, key = { "special-${it.id}" }) { meta ->
-                Row(
-                    Modifier
-                        .width(236.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(XfSurface)
-                        .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(8.dp))
-                        .clickable { onOpen(meta) }
-                        .padding(10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    AsyncImage(
-                        model = meta.poster,
-                        contentDescription = meta.name,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.width(56.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(5.dp)),
-                    )
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        meta.runtime?.let { Text(it, color = XfGold, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
-                        Text(meta.name, color = HarborColors.Ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        val facts = listOfNotNull(meta.releaseInfo, meta.imdbRating?.let { "IMDb $it" }).joinToString(" · ")
-                        if (facts.isNotEmpty()) Text(facts, color = HarborColors.InkMuted, fontSize = 11.5.sp)
+private fun FestivalSpecials(specials: List<Meta>, layout: FestivalLayout, onOpen: (Meta) -> Unit) {
+    val cols = layout.specialsCols
+    val distinct = remember(specials) { specials.distinctBy { it.id } }
+    Column(Modifier.fillMaxWidth().padding(horizontal = layout.side), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        FestivalHeading(Icons.Rounded.Star, "Short & sweet")
+        distinct.chunked(cols).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEach { meta ->
+                    Row(
+                        Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(XfSurface)
+                            .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(8.dp))
+                            .clickable { onOpen(meta) }
+                            .padding(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AsyncImage(
+                            model = meta.poster,
+                            contentDescription = meta.name,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.width(56.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(5.dp)),
+                        )
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            meta.runtime?.let { Text(it, color = XfGold, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
+                            Text(meta.name, color = HarborColors.Ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            val facts = listOfNotNull(meta.releaseInfo, meta.imdbRating?.let { "IMDb $it" }).joinToString(" · ")
+                            if (facts.isNotEmpty()) Text(facts, color = HarborColors.InkMuted, fontSize = 11.5.sp)
+                        }
                     }
                 }
+                repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
@@ -1469,16 +1682,16 @@ private fun FestivalReadingShelf(
     icon: ImageVector,
     title: String,
     items: List<MidwinterReadingJson>,
-    side: Dp,
+    layout: FestivalLayout,
     onOpen: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.padding(horizontal = side)) { FestivalHeading(icon, title) }
-        LazyRow(contentPadding = PaddingValues(horizontal = side), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.padding(horizontal = layout.side)) { FestivalHeading(icon, title) }
+        LazyRow(contentPadding = PaddingValues(horizontal = layout.side), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(items, key = { it.title }) { item ->
                 Column(
                     Modifier
-                        .width(124.dp * HarborDisplay.settings.posterScale)
+                        .width(layout.scrollCardWidth)
                         .clickable(onClick = onOpen),
                     verticalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
