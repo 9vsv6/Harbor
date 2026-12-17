@@ -58,6 +58,7 @@ import app.harbor.android.data.manga.MANGA_COLLECTIONS
 import app.harbor.android.data.manga.MANGA_UNIVERSES
 import app.harbor.android.data.manga.MangaState
 import app.harbor.android.data.manga.MangaSummary
+import app.harbor.android.data.manga.MangaTitleStatus
 import app.harbor.android.data.manga.makePortableMangaId
 import app.harbor.android.ui.HarborColors
 import app.harbor.android.ui.LocalBarInset
@@ -100,6 +101,7 @@ fun MangaLibraryScreen(
     val bookmarks by MangaState.bookmarks.collectAsState()
     val progress by MangaState.progress.collectAsState()
     val savedPages by MangaState.savedPages.collectAsState()
+    val completed = remember(progress) { progress.filter { it.titleStatus == MangaTitleStatus.COMPLETED } }
     var tab by remember { mutableIntStateOf(0) }
     val barInset = LocalBarInset.current
 
@@ -113,6 +115,7 @@ fun MangaLibraryScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             FilterPill("Favorites (${favorites.size})", tab == 0) { tab = 0 }
+            FilterPill("Completed manga (${completed.size})", tab == 5) { tab = 5 }
             FilterPill("Lists (${lists.size})", tab == 1) { tab = 1 }
             FilterPill("Bookmarks (${bookmarks.size})", tab == 2) { tab = 2 }
             FilterPill("History (${progress.size})", tab == 3) { tab = 3 }
@@ -239,7 +242,29 @@ fun MangaLibraryScreen(
                                 MangaCoverImage(entry.cover, entry.title, Modifier.width(46.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)))
                                 Column(Modifier.weight(1f)) {
                                     Text(entry.title, color = HarborColors.Ink, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text("${entry.chapterLabel} · Page ${entry.page}/${maxOf(1, entry.totalPages)}", color = HarborColors.InkMuted, fontSize = 12.sp)
+                                    val subtitle = when {
+                                        entry.titleStatus == MangaTitleStatus.COMPLETED ->
+                                            if (entry.chapterLabel.isNotBlank()) "${entry.chapterLabel} · Completed" else "Completed"
+                                        entry.titleStatus == MangaTitleStatus.CAUGHT_UP ->
+                                            if (entry.chapterLabel.isNotBlank()) "${entry.chapterLabel} · Caught up" else "Caught up"
+                                        entry.upNext ->
+                                            "${entry.chapterLabel} · Up Next"
+                                        entry.completed ->
+                                            if (entry.chapterLabel.isNotBlank()) "${entry.chapterLabel} · Chapter read" else "Chapter read"
+                                        entry.chapterLabel.isNotBlank() ->
+                                            "${entry.chapterLabel} · Page ${entry.page}/${maxOf(1, entry.totalPages)}"
+                                        else -> "Reading"
+                                    }
+                                    val accentSubtitle = entry.titleStatus == MangaTitleStatus.COMPLETED ||
+                                        entry.titleStatus == MangaTitleStatus.CAUGHT_UP ||
+                                        entry.upNext ||
+                                        entry.completed
+                                    Text(
+                                        subtitle,
+                                        color = if (accentSubtitle) HarborColors.Accent else HarborColors.InkMuted,
+                                        fontSize = 12.sp,
+                                        fontWeight = if (accentSubtitle) FontWeight.Medium else FontWeight.Normal,
+                                    )
                                 }
                                 Icon(
                                     Icons.Rounded.Delete,
@@ -248,6 +273,25 @@ fun MangaLibraryScreen(
                                     modifier = Modifier.size(18.dp).clickable { MangaState.removeProgress(entry.id) },
                                 )
                             }
+                        }
+                    }
+                }
+            }
+            5 -> {
+                if (completed.isEmpty()) {
+                    EmptyLibraryState("No completed manga yet.")
+                } else {
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(118.dp),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = barInset + 24.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        items(completed, key = { it.id }) { m ->
+                            MangaPosterCard(
+                                MangaSummary(m.id, m.title, cover = m.cover, sourceId = m.sourceId),
+                                onOpen = onOpenManga,
+                            )
                         }
                     }
                 }

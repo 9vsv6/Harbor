@@ -110,16 +110,19 @@ import app.harbor.android.data.manga.BookPhysics
 import app.harbor.android.data.manga.BorderCrop
 import app.harbor.android.data.manga.MangaApi
 import app.harbor.android.data.manga.MangaChapter
+import app.harbor.android.data.manga.MangaCompletionContext
 import app.harbor.android.data.manga.MangaPage
 import app.harbor.android.data.manga.MangaProgressEntry
 import app.harbor.android.data.manga.MangaState
 import app.harbor.android.data.manga.MangaSummary
+import app.harbor.android.data.manga.MangaTitleStatus
 import app.harbor.android.data.manga.MangaTrackerSync
 import app.harbor.android.data.manga.ReaderBg
 import app.harbor.android.data.manga.ReaderFit
 import app.harbor.android.data.manga.ReaderMode
 import app.harbor.android.data.manga.SpreadLayout
 import app.harbor.android.data.manga.chapterLabel
+import app.harbor.android.data.manga.finishedTitleStatus
 import app.harbor.android.ui.HarborColors
 import coil.compose.AsyncImage
 import coil.imageLoader
@@ -138,6 +141,7 @@ fun MangaReaderScreen(
     initialIndex: Int,
     initialPage: Int = 0,
     trackers: TrackerSettings,
+    completionContext: MangaCompletionContext? = null,
     onClose: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -303,11 +307,32 @@ fun MangaReaderScreen(
         }
     }
 
+    // Chapters are typically newest-first in chapter list, so "next chapter" is chapterIdx - 1 (higher number)
+    // unless chapters are ascending. Detect direction from first/last chapter numbers.
+    val newestFirst = remember(chapters) {
+        if (chapters.size < 2) true
+        else {
+            val first = chapters.first().chapter?.toDoubleOrNull() ?: 0.0
+            val last = chapters.last().chapter?.toDoubleOrNull() ?: 0.0
+            first >= last
+        }
+    }
+    fun nextChapterIndex(): Int? = (if (newestFirst) chapterIdx - 1 else chapterIdx + 1).takeIf { it in chapters.indices }
+    fun prevChapterIndex(): Int? = (if (newestFirst) chapterIdx + 1 else chapterIdx - 1).takeIf { it in chapters.indices }
+
+    val nextIdxForCurrent = nextChapterIndex()
+    val atLastChapter = nextIdxForCurrent == null
+    val titleCompleted = atLastChapter &&
+        currentChapter?.let { finishedTitleStatus(it, completionContext) } == MangaTitleStatus.COMPLETED
+
     // Record progress & sync trackers at chapter end
-    LaunchedEffect(currentPage, pages.size, currentChapter?.id) {
+    LaunchedEffect(currentPage, pages.size, currentChapter?.id, completionContext) {
         val ch = currentChapter ?: return@LaunchedEffect
         if (pages.isEmpty()) return@LaunchedEffect
         val completed = currentPage >= pages.lastIndex
+        val titleStatus = if (completed && nextChapterIndex() == null) {
+            finishedTitleStatus(ch, completionContext)
+        } else null
         MangaState.recordProgress(
             MangaProgressEntry(
                 id = manga.id,
@@ -321,6 +346,7 @@ fun MangaReaderScreen(
                 totalPages = pages.size,
                 fraction = (currentPage + 1).toFloat() / pages.size.toFloat(),
                 completed = completed,
+                titleStatus = titleStatus,
             ),
         )
         if (completed) {
@@ -353,19 +379,6 @@ fun MangaReaderScreen(
             delay(16L)
         }
     }
-
-    // Chapters are typically newest-first in chapter list, so "next chapter" is chapterIdx - 1 (higher number)
-    // unless chapters are ascending. Detect direction from first/last chapter numbers.
-    val newestFirst = remember(chapters) {
-        if (chapters.size < 2) true
-        else {
-            val first = chapters.first().chapter?.toDoubleOrNull() ?: 0.0
-            val last = chapters.last().chapter?.toDoubleOrNull() ?: 0.0
-            first >= last
-        }
-    }
-    fun nextChapterIndex(): Int? = (if (newestFirst) chapterIdx - 1 else chapterIdx + 1).takeIf { it in chapters.indices }
-    fun prevChapterIndex(): Int? = (if (newestFirst) chapterIdx + 1 else chapterIdx - 1).takeIf { it in chapters.indices }
 
     val spreads = remember(pages.size, widePages.size, prefs.singleCover, prefs.smartSpreads) {
         SpreadLayout.buildSpreads(
@@ -505,8 +518,10 @@ fun MangaReaderScreen(
                     if (!prefs.hideChapterEndHint) {
                         item {
                             ChapterEndFooter(
-                                nextChapter = nextChapterIndex()?.let { chapters[it] },
-                                onNext = { nextChapterIndex()?.let { chapterIdx = it; currentPage = 0 } },
+                                nextChapter = nextIdxForCurrent?.let { chapters[it] },
+                                titleCompleted = titleCompleted,
+                                onNext = { nextIdxForCurrent?.let { chapterIdx = it; currentPage = 0 } },
+                                onExit = onClose,
                             )
                         }
                     }
@@ -645,6 +660,79 @@ fun MangaReaderScreen(
             }
         }
         }
+        }
+
+        // Floating end-of-chapter hint for non-vertical-strip modes (mirrors PC EndOfChapterHint)
+        val atChapterEnd = !loading && error == null && pages.isNotEmpty() && currentPage >= pages.lastIndex
+        AnimatedVisibility(
+            visible = atChapterEnd && prefs.readerMode != ReaderMode.LONG && !prefs.hideChapterEndHint && !hudVisible,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 24.dp),
+        ) {
+            val nextChapter = nextIdxForCurrent?.let { chapters[it] }
+            val hintTitle = when {
+                titleCompleted -> "COMPLETED"
+                atLastChapter -> "ALL CAUGHT UP"
+                else -> "CHAPTER FINISHED"
+            }
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(HarborColors.Canvas.copy(alpha = 0.9f))
+                    .border(1.dp, HarborColors.EdgeSoft.copy(alpha = 0.7f), RoundedCornerShape(50))
+                    .padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Column {
+                    Text(
+                        hintTitle,
+                        color = if (titleCompleted) HarborColors.Accent else HarborColors.InkSubtle,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.4.sp,
+                    )
+                    if (nextChapter != null) {
+                        Text(
+                            chapterLabel(nextChapter),
+                            color = HarborColors.InkMuted,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                if (nextChapter != null) {
+                    Row(
+                        Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(HarborColors.Accent)
+                            .clickable { nextIdxForCurrent?.let { chapterIdx = it; currentPage = 0 } }
+                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text("Next", color = Color(0xFF1A1206), fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Color(0xFF1A1206), modifier = Modifier.size(16.dp))
+                    }
+                } else {
+                    Row(
+                        Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(HarborColors.Elevated)
+                            .clickable(onClick = onClose)
+                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Back", color = HarborColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
+                    }
+                }
+            }
         }
 
         // Top HUD bar
@@ -935,13 +1023,29 @@ private fun HudPill(
 }
 
 @Composable
-private fun ChapterEndFooter(nextChapter: MangaChapter?, onNext: () -> Unit) {
+private fun ChapterEndFooter(
+    nextChapter: MangaChapter?,
+    titleCompleted: Boolean,
+    onNext: () -> Unit,
+    onExit: () -> Unit,
+) {
+    val heading = when {
+        nextChapter != null -> "CHAPTER COMPLETE"
+        titleCompleted -> "COMPLETED"
+        else -> "ALL CAUGHT UP"
+    }
     Column(
         Modifier.fillMaxWidth().padding(vertical = 32.dp, horizontal = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text("End of chapter", color = HarborColors.InkSubtle, fontSize = 13.sp)
+        Text(
+            heading,
+            color = if (titleCompleted) HarborColors.Accent else HarborColors.InkSubtle,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 2.sp,
+        )
         if (nextChapter != null) {
             Row(
                 Modifier
@@ -954,6 +1058,18 @@ private fun ChapterEndFooter(nextChapter: MangaChapter?, onNext: () -> Unit) {
             ) {
                 Text("Next: ${chapterLabel(nextChapter)}", color = Color(0xFF1A1206), fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
                 Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Color(0xFF1A1206), modifier = Modifier.size(18.dp))
+            }
+        } else {
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(HarborColors.Elevated)
+                    .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(50))
+                    .clickable(onClick = onExit)
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Back", color = HarborColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
             }
         }
     }

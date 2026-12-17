@@ -214,9 +214,58 @@ fun stripColorTag(title: String): String {
 
 /** Mirrors PC src/lib/manga/chapter-identity.ts */
 fun chapterNumberKey(chapter: String?): String? {
-    val raw = chapter?.trim() ?: return null
-    val num = Regex("\\d+(?:\\.\\d+)?").find(raw)?.value?.toDoubleOrNull() ?: return null
+    val raw = chapter?.lowercase(Locale.ROOT)?.replace(',', '.') ?: return null
+    val last = Regex("\\d+(?:\\.\\d+)?").findAll(raw).lastOrNull()?.value ?: return null
+    val num = last.toDoubleOrNull() ?: return null
+    if (!num.isFinite()) return null
     return if (num % 1.0 == 0.0) num.toLong().toString() else num.toString()
+}
+
+fun chapterGroupKey(c: MangaChapter): String {
+    val numberKey = chapterNumberKey(c.chapter)
+    if (numberKey != null) return "${c.language}|$numberKey"
+    val slug = (c.chapter ?: c.title ?: "oneshot").trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
+    return "${c.language}|$slug"
+}
+
+private fun chapterSourceIdFromId(id: String): String {
+    val i = id.indexOf("::")
+    return if (i == -1) "" else id.substring(0, i)
+}
+
+fun resolveReaderChapters(
+    chapters: List<MangaChapter>,
+    sourceId: String? = null,
+    group: String? = null,
+): List<MangaChapter> {
+    val groups = LinkedHashMap<String, MutableList<MangaChapter>>()
+    for (c in chapters) {
+        groups.getOrPut(chapterGroupKey(c)) { mutableListOf() }.add(c)
+    }
+    val picked = ArrayList<MangaChapter>(groups.size)
+    for (list in groups.values) {
+        var winner = list[0]
+        for (c in list) {
+            if ((c.publishAt ?: "") > (winner.publishAt ?: "")) {
+                winner = c
+            }
+        }
+        val preferred = if (sourceId != null || group != null) {
+            list.firstOrNull { c ->
+                (sourceId == null || chapterSourceIdFromId(c.id) == sourceId) &&
+                    (group == null || c.group == group)
+            }
+        } else null
+        picked.add(preferred ?: winner)
+    }
+    return picked.sortedWith { a, b ->
+        val an = chapterNumberKey(a.chapter ?: a.title)?.toDoubleOrNull()
+        val bn = chapterNumberKey(b.chapter ?: b.title)?.toDoubleOrNull()
+        when {
+            an != null && bn != null -> an.compareTo(bn)
+            else -> (a.chapter ?: a.title ?: "").compareTo(b.chapter ?: b.title ?: "")
+        }
+    }
 }
 
 fun chapterLabel(c: MangaChapter): String {

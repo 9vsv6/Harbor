@@ -44,11 +44,14 @@ import androidx.compose.ui.unit.sp
 import app.harbor.android.data.Repository
 import app.harbor.android.data.manga.MangaApi
 import app.harbor.android.data.manga.MangaChapter
+import app.harbor.android.data.manga.MangaCompletionContext
 import app.harbor.android.data.manga.MangaSources
 import app.harbor.android.data.manga.MangaState
 import app.harbor.android.data.manga.MangaSummary
+import app.harbor.android.data.manga.MangaTitleStatus
 import app.harbor.android.data.manga.isConfidentTitleMatch
 import app.harbor.android.data.manga.makePortableMangaId
+import app.harbor.android.data.manga.mangaCompletionContext
 import app.harbor.android.ui.HarborColors
 import app.harbor.android.ui.LocalBarInset
 import app.harbor.android.ui.PhoneTopBar
@@ -69,6 +72,7 @@ private sealed interface MangaScreenMode {
         val index: Int,
         val startPage: Int,
         val returnToDetailId: String?,
+        val completionContext: MangaCompletionContext? = null,
     ) : MangaScreenMode
 }
 
@@ -190,6 +194,7 @@ fun MangaRootScreen(
                     initialIndex = m.index,
                     initialPage = m.startPage,
                     trackers = trackers,
+                    completionContext = m.completionContext,
                     onClose = {
                         mode = m.returnToDetailId?.let { MangaScreenMode.Detail(it) } ?: MangaScreenMode.Browse
                     },
@@ -202,8 +207,8 @@ fun MangaRootScreen(
                     trackers = trackers,
                     onBack = { mode = MangaScreenMode.Browse },
                     onOpenManga = { id -> mode = MangaScreenMode.Detail(id) },
-                    onRead = { summary, chapters, idx, startPage ->
-                        mode = MangaScreenMode.Reader(summary, chapters, idx, startPage ?: 0, m.mangaId)
+                    onRead = { summary, chapters, idx, startPage, completionContext ->
+                        mode = MangaScreenMode.Reader(summary, chapters, idx, startPage ?: 0, m.mangaId, completionContext)
                     },
                     onOpenDownloads = { mode = MangaScreenMode.Downloads },
                 )
@@ -297,19 +302,34 @@ fun MangaRootScreen(
                             }
                         }
 
-                        // Continue Reading (mirrors PC MangaContinue, shown when progress exists)
-                        if (query.isBlank() && progressList.isNotEmpty()) {
+                        // Continue Reading (mirrors PC MangaContinue, shown when active progress exists)
+                        val continueEntries = progressList.filter {
+                            it.titleStatus != MangaTitleStatus.COMPLETED && it.chapterId.isNotBlank()
+                        }
+                        if (query.isBlank() && continueEntries.isNotEmpty()) {
                             item(key = "continue") {
                                 Box(Modifier.padding(horizontal = hPad)) {
                                     MangaContinueRail(
-                                        entries = progressList,
+                                        entries = continueEntries,
                                         onResume = { entry ->
+                                            if (
+                                                entry.completed ||
+                                                entry.titleStatus == MangaTitleStatus.COMPLETED ||
+                                                entry.titleStatus == MangaTitleStatus.CAUGHT_UP ||
+                                                entry.chapterId.isBlank()
+                                            ) {
+                                                mode = MangaScreenMode.Detail(entry.id)
+                                                return@MangaContinueRail
+                                            }
                                             scope.launch {
                                                 val chs = MangaApi.chapters(entry.id)
                                                 val idx = chs.indexOfFirst { it.id == entry.chapterId }
                                                 if (idx >= 0) {
-                                                    val summary = MangaSummary(entry.id, entry.title, cover = entry.cover, sourceId = entry.sourceId)
-                                                    mode = MangaScreenMode.Reader(summary, chs, idx, (entry.page - 1).coerceAtLeast(0), entry.id)
+                                                    val loadedDetail = runCatching { MangaApi.detail(entry.id) }.getOrNull()
+                                                    val summary = loadedDetail ?: MangaSummary(entry.id, entry.title, cover = entry.cover, sourceId = entry.sourceId)
+                                                    val ctx = mangaCompletionContext(chs, chs[idx].language, summary)
+                                                    val startPage = if (entry.upNext) 0 else (entry.page - 1).coerceAtLeast(0)
+                                                    mode = MangaScreenMode.Reader(summary, chs, idx, startPage, entry.id, ctx)
                                                 } else {
                                                     mode = MangaScreenMode.Detail(entry.id)
                                                 }

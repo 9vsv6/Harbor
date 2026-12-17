@@ -95,6 +95,7 @@ import app.harbor.android.data.manga.MangaProgressEntry
 import app.harbor.android.data.manga.MangaSources
 import app.harbor.android.data.manga.MangaState
 import app.harbor.android.data.manga.MangaSummary
+import app.harbor.android.data.manga.MangaTitleStatus
 import app.harbor.android.data.manga.MangaTrackerListItem
 import app.harbor.android.data.manga.MangaTrackerListRail
 import app.harbor.android.data.manga.badgeAssetForCollection
@@ -943,10 +944,15 @@ fun MangaContinueRail(
     onResume: (MangaProgressEntry) -> Unit,
     onOpenDetail: (String) -> Unit,
 ) {
-    if (entries.isEmpty()) return
+    val visible = remember(entries) {
+        entries.filter { it.titleStatus != MangaTitleStatus.COMPLETED && it.chapterId.isNotBlank() }.take(20)
+    }
+    if (visible.isEmpty()) return
     MangaCollapsibleSection(title = "Continue Reading") {
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(entries.take(20), key = { it.id }) { entry ->
+            items(visible, key = { it.id }) { entry ->
+                val isCaughtUp = entry.titleStatus == MangaTitleStatus.CAUGHT_UP
+                val showProgressBar = !entry.upNext && !entry.completed && !isCaughtUp
                 Column(
                     Modifier
                         .width(142.dp)
@@ -973,15 +979,17 @@ fun MangaContinueRail(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        val pct = if (entry.totalPages > 0) (entry.page.toFloat() / entry.totalPages).coerceIn(0f, 1f) else 0f
-                        Box(
-                            Modifier
-                                .align(Alignment.BottomStart)
-                                .fillMaxWidth()
-                                .height(3.dp)
-                                .background(Color(0x55FFFFFF)),
-                        ) {
-                            Box(Modifier.fillMaxWidth(pct).height(3.dp).background(HarborColors.Accent))
+                        if (showProgressBar) {
+                            val pct = if (entry.totalPages > 0) (entry.page.toFloat() / entry.totalPages).coerceIn(0f, 1f) else 0f
+                            Box(
+                                Modifier
+                                    .align(Alignment.BottomStart)
+                                    .fillMaxWidth()
+                                    .height(3.dp)
+                                    .background(Color(0x55FFFFFF)),
+                            ) {
+                                Box(Modifier.fillMaxWidth(pct).height(3.dp).background(HarborColors.Accent))
+                            }
                         }
                     }
                     Column(
@@ -991,7 +999,30 @@ fun MangaContinueRail(
                             .padding(8.dp),
                     ) {
                         Text(entry.title, color = HarborColors.Ink, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("Page ${entry.page}/${maxOf(1, entry.totalPages)}", color = HarborColors.InkSubtle, fontSize = 11.sp)
+                        when {
+                            isCaughtUp || entry.completed -> Text(
+                                if (isCaughtUp) "Caught up" else "Chapter read",
+                                color = HarborColors.Accent,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            entry.upNext -> Text(
+                                "${entry.chapterLabel} · Up Next",
+                                color = HarborColors.Accent,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            else -> Text(
+                                "Page ${entry.page}/${maxOf(1, entry.totalPages)}",
+                                color = HarborColors.InkSubtle,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
             }

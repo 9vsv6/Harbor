@@ -69,8 +69,10 @@ import app.harbor.android.data.TrackerSettings
 import app.harbor.android.data.manga.AniListMangaLists
 import app.harbor.android.data.manga.MangaApi
 import app.harbor.android.data.manga.MangaChapter
+import app.harbor.android.data.manga.MangaCompletionContext
 import app.harbor.android.data.manga.MangaState
 import app.harbor.android.data.manga.MangaSummary
+import app.harbor.android.data.manga.MangaTitleStatus
 import app.harbor.android.data.manga.MangaTrackerListItem
 import app.harbor.android.data.manga.MangaUpdatesApi
 import app.harbor.android.data.manga.MangaUpdatesInfo
@@ -81,6 +83,8 @@ import app.harbor.android.data.manga.collectionsForTitle
 import app.harbor.android.data.manga.languageFlag
 import app.harbor.android.data.manga.languageName
 import app.harbor.android.data.manga.makePortableMangaId
+import app.harbor.android.data.manga.mangaCompletionContext
+import app.harbor.android.data.manga.reconcileTitleProgress
 import app.harbor.android.ui.HarborColors
 import app.harbor.android.ui.LocalBarInset
 import kotlinx.coroutines.launch
@@ -92,7 +96,7 @@ fun MangaDetailScreen(
     trackers: TrackerSettings = TrackerSettings(),
     onBack: () -> Unit,
     onOpenManga: (String) -> Unit,
-    onRead: (MangaSummary, List<MangaChapter>, Int, Int?) -> Unit,
+    onRead: (MangaSummary, List<MangaChapter>, Int, Int?, MangaCompletionContext?) -> Unit,
     onOpenDownloads: () -> Unit,
     repository: app.harbor.android.data.Repository? = null,
 ) {
@@ -118,11 +122,40 @@ fun MangaDetailScreen(
     val downloads by MangaState.downloads.collectAsState()
     val activeDownloads by MangaState.activeDownloads.collectAsState()
     val customLists by MangaState.lists.collectAsState()
+    val prefs by MangaState.prefs.collectAsState()
 
     val effectiveId = detail?.id ?: mangaId
     val isFav = favorites.any { it.id == effectiveId }
     val readSet = readMap[effectiveId].orEmpty()
     val progress = progressList.firstOrNull { it.id == effectiveId }
+    val titleStatus = progress?.titleStatus
+    val canResume = !progress?.chapterId.isNullOrBlank() &&
+        progress?.completed != true &&
+        titleStatus != MangaTitleStatus.COMPLETED &&
+        titleStatus != MangaTitleStatus.CAUGHT_UP
+
+    fun openReader(list: List<MangaChapter>, idx: Int, startPage: Int? = null) {
+        val d = detail ?: return
+        val ch = list.getOrNull(idx)
+        val context = if (!chaptersLoading && ch != null) {
+            mangaCompletionContext(chapters, ch.language, d, muInfo?.completed)
+        } else null
+        onRead(d, list, idx, startPage, context)
+    }
+
+    LaunchedEffect(prefs.privateReading, chaptersLoading, loading, detail, progress, chapters, muInfo?.completed) {
+        if (prefs.privateReading || chaptersLoading || loading) return@LaunchedEffect
+        val d = detail ?: return@LaunchedEffect
+        val p = progress ?: return@LaunchedEffect
+        if (chapters.isEmpty()) return@LaunchedEffect
+        val next = reconcileTitleProgress(
+            entry = p,
+            chapters = chapters,
+            metadata = d,
+            metadataComplete = muInfo?.completed,
+        )
+        if (next != null) MangaState.updateTitleProgress(next)
+    }
 
     LaunchedEffect(mangaId, refreshTick) {
         loading = detail == null
@@ -247,6 +280,27 @@ fun MangaDetailScreen(
                                     )
                                 }
                             }
+                            if (progress != null) {
+                                val statusLabel = when (titleStatus) {
+                                    MangaTitleStatus.COMPLETED -> "Completed"
+                                    MangaTitleStatus.CAUGHT_UP -> "Caught up"
+                                    else -> "Reading"
+                                }
+                                Box(
+                                    Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .background(HarborColors.Accent.copy(alpha = 0.15f))
+                                        .border(1.dp, HarborColors.Accent.copy(alpha = 0.3f), RoundedCornerShape(50))
+                                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                                ) {
+                                    Text(
+                                        "Reading status: $statusLabel",
+                                        color = HarborColors.Accent,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                }
+                            }
                         }
                     }
 
@@ -281,7 +335,9 @@ fun MangaDetailScreen(
 
                     // Action buttons: Read / Resume, Favorite, Add to List
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        val resumeIdx = progress?.let { p -> filteredChapters.indexOfFirst { it.id == p.chapterId }.takeIf { it >= 0 } }
+                        val resumeIdx = if (canResume) {
+                            progress?.let { p -> filteredChapters.indexOfFirst { it.id == p.chapterId }.takeIf { it >= 0 } }
+                        } else null
                         val readLabel = when {
                             resumeIdx != null -> "Resume ${progress?.chapterLabel ?: ""}"
                             filteredChapters.isNotEmpty() -> "Start reading"
@@ -295,8 +351,10 @@ fun MangaDetailScreen(
                                 .background(if (filteredChapters.isNotEmpty()) HarborColors.Ink else HarborColors.Elevated)
                                 .clickable(enabled = filteredChapters.isNotEmpty() && detail != null) {
                                     val idx = resumeIdx ?: if (ascending) 0 else filteredChapters.lastIndex
-                                    val startPage = if (resumeIdx != null) (progress?.page ?: 1) - 1 else 0
-                                    onRead(detail!!, filteredChapters, idx, startPage)
+                                    val startPage = if (resumeIdx != null && progress?.upNext != true) {
+                                        ((progress?.page ?: 1) - 1).coerceAtLeast(0)
+                                    } else 0
+                                    openReader(filteredChapters, idx, startPage)
                                 },
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Center,
@@ -384,6 +442,52 @@ fun MangaDetailScreen(
                         }
                     }
 
+                    // Manual reading-status toggle (mirrors PC manga-detail.tsx)
+                    if (detail != null) {
+                        val isCompleted = titleStatus == MangaTitleStatus.COMPLETED
+                        val toggleEnabled = !prefs.privateReading
+                        Row(
+                            Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(if (isCompleted) HarborColors.Accent.copy(alpha = 0.16f) else HarborColors.Elevated)
+                                .border(
+                                    1.dp,
+                                    if (isCompleted) HarborColors.Accent.copy(alpha = 0.4f) else HarborColors.EdgeSoft,
+                                    RoundedCornerShape(50),
+                                )
+                                .clickable(enabled = toggleEnabled) {
+                                    MangaState.setTitleStatus(
+                                        manga = detail!!,
+                                        status = if (isCompleted) MangaTitleStatus.READING else MangaTitleStatus.COMPLETED,
+                                    )
+                                }
+                                .padding(horizontal = 14.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                tint = when {
+                                    !toggleEnabled -> HarborColors.InkSubtle
+                                    isCompleted -> HarborColors.Accent
+                                    else -> HarborColors.Ink
+                                },
+                                modifier = Modifier.size(17.dp),
+                            )
+                            Text(
+                                if (isCompleted) "Mark as reading" else "Mark as completed",
+                                color = when {
+                                    !toggleEnabled -> HarborColors.InkSubtle
+                                    isCompleted -> HarborColors.Accent
+                                    else -> HarborColors.Ink
+                                },
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+
                     // AniList manga status & progress pill (mirrors PC manga-detail tracker controls)
                     if (trackers.anilist?.accessToken != null && anilistEntry != null) {
                         val entry = anilistEntry!!
@@ -451,7 +555,7 @@ fun MangaDetailScreen(
                                 .background(HarborColors.Elevated.copy(alpha = 0.65f))
                                 .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(14.dp))
                                 .clickable(enabled = nextChIdx != null) {
-                                    if (nextChIdx != null) onRead(detail!!, filteredChapters, nextChIdx, 0)
+                                    if (nextChIdx != null) openReader(filteredChapters, nextChIdx, 0)
                                 }
                                 .padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -592,7 +696,7 @@ fun MangaDetailScreen(
                     Modifier
                         .fillMaxWidth()
                         .clickable {
-                            detail?.let { onRead(it, filteredChapters, idx, 0) }
+                            openReader(filteredChapters, idx, 0)
                         }
                         .padding(horizontal = 16.dp, vertical = 11.dp),
                     verticalAlignment = Alignment.CenterVertically,

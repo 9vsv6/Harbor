@@ -35,7 +35,12 @@ data class MangaProgressEntry(
     val totalPages: Int,
     val fraction: Float = 0f,
     val updatedAt: Long = System.currentTimeMillis(),
+    /** This chapter is finished; not necessarily the entire title. */
     val completed: Boolean = false,
+    val upNext: Boolean = false,
+    val titleStatus: String? = null,
+    /** Manual completion is independent of actual chapter progress. */
+    val manualTitleStatus: Boolean = false,
 )
 
 @Serializable
@@ -258,13 +263,44 @@ object MangaState {
 
     // ---- Reading Progress & Read Chapters ----
 
-    fun recordProgress(entry: MangaProgressEntry) {
-        if (_prefs.value.privateReading) return
-        val next = (listOf(entry.copy(updatedAt = System.currentTimeMillis())) +
-            _progress.value.filterNot { it.id == entry.id }).take(60)
+    private fun saveProgressEntry(entry: MangaProgressEntry) {
+        if (entry.id.isBlank() || entry.title.isBlank()) return
+        val next = (listOf(entry) + _progress.value.filterNot { it.id == entry.id }).take(60)
         _progress.value = next
         save("progress.json", ListSerializer(MangaProgressEntry.serializer()), next)
-        if (entry.completed) markChapterRead(entry.id, entry.chapterId)
+    }
+
+    fun recordProgress(entry: MangaProgressEntry) {
+        if (_prefs.value.privateReading) return
+        val merged = mergeRecordedProgress(
+            previous = progressFor(entry.id),
+            incoming = entry.copy(updatedAt = System.currentTimeMillis()),
+        )
+        saveProgressEntry(merged)
+        if (merged.completed && merged.chapterId.isNotBlank()) {
+            markChapterRead(merged.id, merged.chapterId)
+        }
+    }
+
+    /** Status-only edits never manufacture chapter progress or mark chapters read. */
+    fun updateTitleProgress(entry: MangaProgressEntry) {
+        if (_prefs.value.privateReading) return
+        saveProgressEntry(entry)
+    }
+
+    fun setTitleStatus(manga: MangaSummary, status: String) {
+        if (_prefs.value.privateReading) return
+        val previous = progressFor(manga.id)
+        updateTitleProgress(
+            applyManualTitleStatus(
+                previous = previous,
+                id = manga.id,
+                title = manga.title,
+                cover = manga.cover,
+                sourceId = manga.sourceId ?: previous?.sourceId,
+                status = status,
+            ),
+        )
     }
 
     fun removeProgress(mangaId: String) {
