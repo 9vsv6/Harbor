@@ -7,6 +7,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -505,13 +507,24 @@ class IptvStore(private val context: Context, private val scope: CoroutineScope)
         }
     }
 
+    /** The guides to read for a playlist that lists several, or null for one that doesn't or whose guide the user typed in. */
+    internal fun listedGuides(source: PlaylistSource, playlist: IptvPlaylist?, region: String): List<String>? {
+        val listed = playlist?.guides.orEmpty()
+        if (listed.size < 2 || !source.epgUrl.isNullOrBlank() && source.epgUrl !in listed) return null
+        return GuidePicker.pick(listed, playlist!!.channels, _countryPrefs.value[source.id].orEmpty(), region, guideLimit + 4)
+    }
+
     /** The guide for [source], merged with every guide-only source; null when none is configured. */
     suspend fun loadEpg(
         source: PlaylistSource,
         playlist: IptvPlaylist?,
         force: Boolean = false,
+        region: String = "",
+        onPart: (EpgIndex) -> Unit = {},
     ): EpgIndex? {
+        val listed = listedGuides(source, playlist, region)
         val ownUrls = when {
+            listed != null -> listed
             !source.epgUrl.isNullOrBlank() -> listOf(source.epgUrl)
             !playlist?.epgUrl.isNullOrBlank() -> listOf(playlist!!.epgUrl!!)
             else -> M3u.deriveEpgUrls(source.url)
@@ -519,7 +532,7 @@ class IptvStore(private val context: Context, private val scope: CoroutineScope)
         val extraGuideUrls = _sources.value
             .filter { it.kind == PlaylistKind.Epg }
             .mapNotNull { it.epgUrl?.takeIf { u -> u.isNotBlank() } }
-        val urls = (ownUrls + extraGuideUrls).filter { it.isNotBlank() }.distinct()
+        val urls = (extraGuideUrls + ownUrls).filter { it.isNotBlank() }.distinct()
         if (urls.isEmpty()) return null
 
         val signature = urls.joinToString("|")
@@ -549,7 +562,10 @@ class IptvStore(private val context: Context, private val scope: CoroutineScope)
             }
             scope.async(Dispatchers.IO) {
                 try {
-                    val idx = fetchAndMergeEpg(urls)
+                    val idx = fetchAndMergeEpg(
+                        urls, if (listed != null) guideLimit + extraGuideUrls.size else urls.size,
+                        listed?.let { EpgResolver.wanted(playlist!!.channels, _epgOverrides.value.values) }, onPart,
+                    )
                     epgMem[source.id] = idx
                     epgMemFrom[source.id] = signature
                     val envelope = DiskCacheEnvelope(
@@ -578,47 +594,51 @@ class IptvStore(private val context: Context, private val scope: CoroutineScope)
         }
     }
 
-    private suspend fun fetchAndMergeEpg(urls: List<String>): EpgIndex {
-        val mergedPrograms = LinkedHashMap<String, MutableList<EpgProgram>>()
-        val mergedMeta = LinkedHashMap<String, EpgChannelMeta>()
+    /**
+     * Reads [limit] of [urls] into one guide; the rest stand in for any that don't load. [onPart] gets what there
+     * is after each, since a TV takes a while over a big one.
+     */
+    private suspend fun fetchAndMergeEpg(
+        urls: List<String>, limit: Int, wanted: ((id: String, name: String?) -> Boolean)?, onPart: (EpgIndex) -> Unit,
+    ): EpgIndex = coroutineScope {
+        val programs = LinkedHashMap<String, List<EpgProgram>>()
+        val meta = LinkedHashMap<String, EpgChannelMeta>()
         var lastErr: Throwable? = null
-        var anyLoaded = false
+        var loaded = 0
+        val merging = Mutex()
+        val left = ArrayDeque(urls)
 
-        for (url in urls) {
-            try {
-                val res = Xmltv.fetchAndParse(url)
-                if (res.channelMeta.isNotEmpty()) {
-                    for ((k, v) in res.channelMeta) {
-                        mergedMeta.putIfAbsent(k, v)
+        suspend fun reader() {
+            while (true) {
+                val url = merging.withLock { if (loaded >= limit) null else left.removeFirstOrNull() } ?: return
+                try {
+                    val res = Xmltv.fetchAndParse(url, wanted = wanted)
+                    val part = merging.withLock {
+                        for ((k, v) in res.channelMeta) meta.putIfAbsent(k, v)
+                        if (res.programs.isEmpty()) {
+                            lastErr = IOException("EPG endpoint returned no programs")
+                            return@withLock null
+                        }
+                        loaded++
+                        // New lists and maps each time: the pages may be reading the last ones.
+                        for ((id, list) in res.programs.groupBy { it.channelTvgId }) programs[id] = (programs[id].orEmpty() + list).sortedBy { it.startMs }
+                        if (left.isEmpty() || loaded >= limit) null else EpgIndex(LinkedHashMap(programs), LinkedHashMap(meta), System.currentTimeMillis())
                     }
+                    part?.let(onPart)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (t: Throwable) {
+                    merging.withLock { lastErr = t }
                 }
-                if (res.programs.isNotEmpty()) {
-                    anyLoaded = true
-                    for (p in res.programs) {
-                        mergedPrograms.getOrPut(p.channelTvgId) { mutableListOf() }.add(p)
-                    }
-                } else {
-                    lastErr = IOException("EPG endpoint returned no programs")
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (t: Throwable) {
-                lastErr = t
             }
         }
+        List(if (lowMemory) 1 else 3) { async { reader() } }.awaitAll()
 
-        if (!anyLoaded && mergedMeta.isEmpty()) {
+        if (loaded == 0 && meta.isEmpty()) {
             val err = lastErr ?: IOException("No EPG URL available for this playlist")
             throw IOException(IptvLogic.redact(err.message ?: err.toString()), err)
         }
-        for (list in mergedPrograms.values) {
-            list.sortBy { it.startMs }
-        }
-        return EpgIndex(
-            byChannel = mergedPrograms,
-            channelMeta = mergedMeta,
-            fetchedAt = System.currentTimeMillis(),
-        )
+        EpgIndex(byChannel = programs, channelMeta = meta, fetchedAt = System.currentTimeMillis())
     }
 
     /** Xtream's own short guide for these channels (xtream-short-epg.ts), merged into [base]. */
@@ -629,6 +649,9 @@ class IptvStore(private val context: Context, private val scope: CoroutineScope)
 
     companion object {
         internal const val CACHE_TTL_MS: Long = 6L * 60 * 60 * 1000
+        /** A low-memory TV reads fewer guides, one at a time (LiveTv.init). */
+        @Volatile internal var lowMemory = false
+        private val guideLimit get() = if (lowMemory) 3 else 8
         private const val EPG_MEM_TTL_MS: Long = 60L * 60 * 1000
         private const val MAX_STAT_ENTRIES = 600
 

@@ -432,6 +432,14 @@ internal fun TvKeyboard(modifier: Modifier, onKey: (String) -> Unit, onBackspace
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
 }
 
+/** Edits [value] a key at a time. Two presses can land before the screen is drawn again, and neither may be lost. */
+@Composable
+internal fun rememberTyped(value: String, onChange: (String) -> Unit): ((String) -> String) -> Unit {
+    val typed = remember { arrayOf(value) }
+    androidx.compose.runtime.SideEffect { typed[0] = value }
+    return { edit -> typed[0] = edit(typed[0]); onChange(typed[0]) }
+}
+
 @Composable
 private fun Key(text: String, modifier: Modifier, focus: FocusRequester? = null, label: String? = null, icon: ImageVector? = null, accent: Boolean = false, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }

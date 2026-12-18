@@ -394,10 +394,13 @@ private val setupKinds = listOf(
     Triple(LiveKind.Epg, "Guide data only", "An XMLTV address to add listings to channels you already have"),
 )
 
+/** What's been typed so far, until it's added: an address takes minutes with a remote, and a look at the radio shouldn't lose it. Never saved. */
+private val setupDraft = mutableStateOf(PlaylistForm())
+
 /** bp-live-setup.tsx, typed on Big Picture's own keyboard. */
 @Composable
 private fun TvLiveSetup(top: Dp, onRadio: (() -> Unit)?, onDone: () -> Unit) {
-    var form by remember { mutableStateOf(PlaylistForm()) }
+    var form by setupDraft
     var typing by remember { mutableStateOf<Int?>(null) }
     var last by remember { mutableStateOf(-1) }
     val fields = setupFields(form.kind)
@@ -408,6 +411,7 @@ private fun TvLiveSetup(top: Dp, onRadio: (() -> Unit)?, onDone: () -> Unit) {
         return
     }
     val back = remember { FocusRequester() }
+    val add = remember { FocusRequester() }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = top, bottom = u(24f)).padding(horizontal = TvInsets.Gutter), verticalArrangement = Arrangement.spacedBy(u(9f))) {
         Text("Set up Live TV", color = HarborColors.Ink, fontSize = s(20f), lineHeight = s(24f), fontWeight = FontWeight.SemiBold, fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair))
         Text("Harbor plays IPTV from your own provider. Add a playlist and the guide fills in.", color = HarborColors.InkSubtle, fontSize = s(10.5f), lineHeight = s(14f))
@@ -431,10 +435,10 @@ private fun TvLiveSetup(top: Dp, onRadio: (() -> Unit)?, onDone: () -> Unit) {
         }
         fields.forEachIndexed { i, f ->
             val value = f.get(form)
-            TvFieldRow(f.label, if (f.secret) "•".repeat(value.length.coerceAtMost(24)) else value, f.example, if (last == i) Modifier.focusRequester(back) else Modifier) { last = i; typing = i }
+            TvFieldRow(f.label, if (f.secret) "•".repeat(value.length.coerceAtMost(24)) else value, f.example, (if (last == i) Modifier.focusRequester(back) else Modifier).focusProperties { if (i == fields.lastIndex) down = add }) { last = i; typing = i }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u(10f))) {
-            TvPill("Add playlist", form.complete()) { if (form.complete()) { saveSource(form, null); onDone() } }
+            TvPill("Add playlist", form.complete(), focus = add) { if (form.complete()) { saveSource(form, null); form = PlaylistForm(); onDone() } }
             onRadio?.let { TvPill("Listen to the radio", false, icon = Icons.Outlined.Radio, onClick = it) }
             Text("Press OK on a field to type.", color = HarborColors.InkSubtle, fontSize = s(8.5f))
         }
@@ -457,9 +461,10 @@ internal fun TvTyping(label: String, value: String, example: String, top: Dp, ad
                 )
             }
         }
+        val type = rememberTyped(value, onChange)
         TvKeyboard(
             Modifier.align(Alignment.BottomCenter).padding(start = TvInsets.Gutter, end = TvInsets.Gutter, bottom = u(28f)),
-            onKey = { onChange(value + it) }, onBackspace = { onChange(value.dropLast(1)) }, onClear = { onChange("") }, onDone = onDone, done = done, address = address,
+            onKey = { key -> type { it + key } }, onBackspace = { type { it.dropLast(1) } }, onClear = { type { "" } }, onDone = onDone, done = done, address = address,
         )
     }
 }

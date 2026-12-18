@@ -311,9 +311,10 @@ private fun PluginTyping(query: String, onQuery: (String) -> Unit, onDone: () ->
             SearchField(query, true, field, "Search the plugins for a title") {}
             Text("Type a title, then press Search.", color = HarborColors.InkSubtle, fontSize = s(9f), modifier = Modifier.padding(top = u(8f)))
         }
+        val type = rememberTyped(query, onQuery)
         TvKeyboard(
             Modifier.align(Alignment.BottomCenter).padding(start = TvInsets.Gutter, end = TvInsets.Gutter, bottom = u(34f)),
-            onKey = { onQuery(query + it) }, onBackspace = { onQuery(query.dropLast(1)) }, onClear = { onQuery("") }, onDone = onDone,
+            onKey = { key -> type { it + key } }, onBackspace = { type { it.dropLast(1) } }, onClear = { type { "" } }, onDone = onDone,
         )
         HintBar(Modifier.align(Alignment.BottomEnd), listOf("OK" to "Type", "Back" to "Back"))
     }

@@ -170,7 +170,8 @@ internal fun TvNavBar(
                     true
                 },
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            // Tight enough that the last tab's name still fits with every section on.
+            horizontalArrangement = Arrangement.spacedBy(1.5.dp),
         ) {
             items.forEach { TvTab(it, rowFocused, state.requester(it.key)) }
             Spacer(Modifier.weight(1f))

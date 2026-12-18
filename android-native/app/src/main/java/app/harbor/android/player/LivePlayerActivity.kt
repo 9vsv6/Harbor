@@ -35,6 +35,7 @@ import app.harbor.android.data.iptv.EpgProgram
 import app.harbor.android.data.iptv.IptvChannel
 import app.harbor.android.data.iptv.IptvLogic
 import app.harbor.android.data.iptv.LiveTv
+import app.harbor.android.data.iptv.WebChannels
 import app.harbor.android.i18n.I18n
 import app.harbor.android.perf.Perf
 import app.harbor.android.ui.HarborTheme
@@ -52,6 +53,8 @@ class LivePlayerState {
     var playing by mutableStateOf(false)
     var buffering by mutableStateOf(true)
     var failed by mutableStateOf(false)
+    /** Why it failed, when that's known. */
+    var reason by mutableStateOf<String?>(null)
     var controls by mutableStateOf(true)
     /** When something was last touched or pressed: the controls leave four seconds after. */
     var touchedAt by mutableLongStateOf(0L)
@@ -87,6 +90,7 @@ class LivePlayerActivity : ComponentActivity(), EngineListener {
     private var tries = 0
     private var retry: Job? = null
     private var steady: Job? = null
+    private var finding: Job? = null
     private var switching: Job? = null
     private var stopped = false
 
@@ -197,18 +201,27 @@ class LivePlayerActivity : ComponentActivity(), EngineListener {
     private fun load() {
         val channel = state.channel ?: return
         retry?.cancel()
+        finding?.cancel()
         state.failed = false
+        state.reason = null
         state.buffering = true
         val replay = state.replay
         val url = if (replay != null) IptvLogic.catchupUrl(channel, replay.startMs, replay.endMs) ?: return fail() else channel.url
         if (url.isBlank()) return fail()
-        engine?.load(url, IptvLogic.headers(channel), if (replay != null) 0 else -1)
+        if (!WebChannels.isPage(url)) return engine?.load(url, IptvLogic.headers(channel), if (replay != null) 0 else -1) ?: Unit
+        engine?.pause()
+        finding = lifecycleScope.launch {
+            when (val found = WebChannels.find(url, again = tries > 0)) {
+                is WebChannels.Found.Stream -> engine?.load(found.url, emptyMap(), -1)
+                is WebChannels.Found.Nothing -> { state.reason = found.message; fail() }
+            }
+        }
     }
 
     /** Twice more on this engine, then the other one, then the error page. */
     private fun again() {
         steady?.cancel()
-        if (retry?.isActive == true || switching?.isActive == true) return
+        if (retry?.isActive == true || switching?.isActive == true || finding?.isActive == true) return
         val exo = engine as? ExoEngine
         if (exo?.refused == true && tries >= 1) return fail()
         if (exo?.cantPlay == true || tries >= 2 && exo != null) return switchToMpv()

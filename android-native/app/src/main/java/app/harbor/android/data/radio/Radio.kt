@@ -46,7 +46,7 @@ data class RadioStation(
 
 /** The stations you keep in Live TV's Radio, and reading the addresses you add. */
 object Radio {
-    private const val MAX_IMPORT = 300
+    private const val MAX_IMPORT = 1_000
     private const val MAX_TEXT = 2_000_000L
     private val AUDIO_FILE = Regex("""\.(mp3|aac|ogg|oga|opus|flac|m4a)(\?|$)""", RegexOption.IGNORE_CASE)
     private val RADIO_GROUP = Regex("""\bradios?\b|راديو|إذاع""", RegexOption.IGNORE_CASE)
@@ -58,7 +58,7 @@ object Radio {
     private val listSer = ListSerializer(RadioStation.serializer())
 
     private val _mine = MutableStateFlow<List<RadioStation>>(emptyList())
-    /** Your stations, in the order you added them. */
+    /** Your stations, the last added first. */
     val mine: StateFlow<List<RadioStation>> = _mine.asStateFlow()
 
     private val client by lazy { Net.client.newBuilder().readTimeout(15, TimeUnit.SECONDS).callTimeout(25, TimeUnit.SECONDS).build() }
@@ -86,15 +86,18 @@ object Radio {
         }
     }
 
-    fun toggle(station: RadioStation) = change { all -> if (all.any { it.id == station.id }) all.filterNot { it.id == station.id } else all + station }
+    fun toggle(station: RadioStation) = change { all -> if (all.any { it.id == station.id }) all.filterNot { it.id == station.id } else listOf(station) + all }
     fun remove(id: String) = change { all -> all.filterNot { it.id == id } }
-    fun addAll(stations: List<RadioStation>) = change { (it + stations).distinctBy { s -> s.id } }
+    fun removeAll(ids: Set<String>) = change { all -> all.filterNot { it.id in ids } }
+    fun addAll(stations: List<RadioStation>) = change { (stations + it).distinctBy { s -> s.id } }
     fun replace(id: String, station: RadioStation) = change { all -> all.map { if (it.id == id) station else it }.distinctBy { it.id } }
 
     fun validAddress(url: String) = HTTP.matches(url.trim())
 
     /** A playlist's entry that has only sound, by the playlist's own word or its file. */
-    fun isRadio(ch: IptvChannel): Boolean = ch.attrs["radio"].equals("true", ignoreCase = true) || AUDIO_FILE.containsMatchIn(ch.url.substringBefore('#'))
+    fun isRadio(ch: IptvChannel): Boolean = marked(ch) || AUDIO_FILE.containsMatchIn(ch.url.substringBefore('#'))
+
+    private fun marked(ch: IptvChannel) = ch.attrs["radio"].equals("true", ignoreCase = true)
 
     /** The stations of an IPTV playlist: marked as radio, or in a category named for it. */
     fun inPlaylist(channels: List<IptvChannel>): List<RadioStation> {
@@ -156,15 +159,17 @@ object Radio {
             val values = text.lineSequence().mapNotNull { line -> line.indexOf('=').takeIf { it > 0 }?.let { line.substring(0, it).trim().lowercase(Locale.ROOT) to line.substring(it + 1).trim() } }.toMap()
             val all = values.keys.filter { it.startsWith("file") }.mapNotNull { it.removePrefix("file").toIntOrNull() }.sorted()
                 .mapNotNull { n -> values["file$n"]?.takeIf(HTTP::matches)?.let { own(values["title$n"].orEmpty(), it, null) } }
-            // "(#1 - 35/2000) Name": the same station's servers again.
-            val names = all.map { it.name.replace(Regex("""^\(#\d+[^)]*\)\s*"""), "") }
+            // "(#1 - 35/2000) Name" or "Name (#1): …": the same station's servers again.
+            val names = all.map { it.name.replace(Regex("""\s*\(#\d+[^)]*\)"""), "").trim() }
             return all.mapIndexed { i, s -> s.copy(name = names[i]) }.distinctBy { it.name.ifEmpty { "" } }.take(MAX_IMPORT)
         }
         val named = "#EXTINF" in text
         val channels = M3u.parseM3u(text, "radio").filter { HTTP.matches(it.url) }
-        val marked = channels.filter(::isRadio)
+        val marked = channels.filter(::marked)
         val picked = if (marked.isNotEmpty() && marked.size < channels.size) marked else channels
-        return (if (named) picked else picked.take(1)).take(MAX_IMPORT)
+        // One name throughout is one station's servers too.
+        val several = named && picked.distinctBy { it.name }.size > 1
+        return (if (several) picked else picked.take(1)).take(MAX_IMPORT)
             .map { own(if (named && it.name != it.url) it.name else "", it.url, it.logo, it.group, IptvLogic.headers(it)) }.distinctBy { it.id }
     }
 }

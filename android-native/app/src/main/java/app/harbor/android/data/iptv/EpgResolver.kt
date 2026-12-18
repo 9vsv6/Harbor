@@ -56,6 +56,8 @@ internal object EpgResolver {
     private val CAMEL_2 = Regex("([A-Z]+)([A-Z][a-z])")
     private val WS = Regex("\\s+")
 
+    private val QUALITY = Regex("(?<=[A-Za-z0-9._ -])[FU]?HD(?=[._ -]|$)")
+    private val idIndexCache = WeakHashMap<EpgIndex, Map<String, String>>()
     private val nameIndexCache = WeakHashMap<EpgIndex, Map<String, String>>()
 
     private fun tokenize(name: String): List<String> =
@@ -71,6 +73,30 @@ internal object EpgResolver {
             .replace(CAMEL_2, "$1 $2")
 
     private fun alnum(s: String): String = s.lowercase(Locale.ROOT).replace(NON_ALNUM, "")
+
+    /** An id without its punctuation and quality, since playlists and guides write one channel both "SkyNews.uk" and "Sky.News.HD.uk". Null for one that isn't plain letters. */
+    fun idKey(id: String): String? =
+        if (id.any { it.code > 127 }) null else alnum(id.replace(QUALITY, "")).takeIf { it.length >= 4 && !DIGITS_ONLY.matches(it) }
+
+    private fun idIndexFor(epg: EpgIndex): Map<String, String> {
+        synchronized(idIndexCache) { idIndexCache[epg]?.let { return it } }
+        val map = HashMap<String, String>()
+        for (id in epg.byChannel.keys) idKey(id)?.let { map.putIfAbsent(it, id) }
+        synchronized(idIndexCache) { idIndexCache[epg] = map }
+        return map
+    }
+
+    /** Which of a guide's channels could be one of [channels] or was matched by hand, for guides too big to keep whole. */
+    fun wanted(channels: List<IptvChannel>, matched: Collection<String>): (id: String, name: String?) -> Boolean {
+        val exact = HashSet<String>(matched)
+        val ids = HashSet<String>()
+        val names = HashSet<String>()
+        for (c in channels) {
+            c.tvgId?.takeIf { it.isNotEmpty() }?.let { exact.add(it); idKey(it)?.let(ids::add) }
+            nameKey(c.name).takeIf { it.length >= 3 }?.let(names::add)
+        }
+        return { id, name -> id in exact || idKey(id) in ids || nameKey(id) in names || name != null && nameKey(name) in names }
+    }
 
     private fun nameKey(s: String): String =
         if (Rtl.hasArabic(s)) Rtl.normalizeArabic(s).replace(WS, "")
@@ -150,7 +176,7 @@ internal object EpgResolver {
         }
         val tvgId = channel.tvgId
         if (tvgId.isNullOrEmpty()) return nameFallback(channel, epg, shift)
-        val programs = epg.byChannel[tvgId]
+        val programs = epg.byChannel[tvgId]?.takeIf { it.isNotEmpty() } ?: idKey(tvgId)?.let { idIndexFor(epg)[it] }?.let { epg.byChannel[it] }
         if (programs.isNullOrEmpty()) return nameFallback(channel, epg, shift)
         val count = counts[tvgId] ?: 0
         if (count <= 1) return applyShift(programs, shift)

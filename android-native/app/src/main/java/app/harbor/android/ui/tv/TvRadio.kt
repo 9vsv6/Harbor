@@ -51,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -86,6 +87,7 @@ private const val COLUMNS = 5
 @Composable
 internal fun TvRadioPage(top: Dp, onTv: () -> Unit) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     OpenActiveSource()
     val mine by Radio.mine.collectAsState()
     val now by RadioPlayer.now.collectAsState()
@@ -99,6 +101,7 @@ internal fun TvRadioPage(top: Dp, onTv: () -> Unit) {
     var attempt by remember { mutableIntStateOf(0) }
     val chip = remember { FocusRequester() }
     val first = remember { FocusRequester() }
+    val bar = remember { FocusRequester() }
 
     if (searching) {
         BackHandler { searching = false }
@@ -153,13 +156,22 @@ internal fun TvRadioPage(top: Dp, onTv: () -> Unit) {
                         horizontalArrangement = Arrangement.spacedBy(u(9f)), verticalArrangement = Arrangement.spacedBy(u(9f)),
                     ) {
                         itemsIndexed(list, key = { _, s -> s.id }) { i, s ->
-                            StationTile(s, now?.takeIf { it.station.id == s.id }, if (i == 0) Modifier.focusRequester(first) else Modifier, mine.any { it.id == s.id }) { RadioPlayer.play(context, s, list) }
+                            StationTile(s, now?.takeIf { it.station.id == s.id },
+                                // The end of a row leads to the buttons of what's on: they're a hundred stations down otherwise.
+                                (if (i == 0) Modifier.focusRequester(first) else Modifier).focusProperties { if (now != null && (i % COLUMNS == COLUMNS - 1 || i == list.lastIndex)) end = bar },
+                                mine.any { it.id == s.id }) { RadioPlayer.play(context, s, list) }
                         }
                     }
                 }
             }
         }
-        now?.let { NowBar(it, mine) }
+        now?.let { NowBar(it, mine, bar) { RadioPlayer.stop(context); scope.launch { withFrame(); runCatching { chip.requestFocus() } } } }
+    }
+    // Clearing a search takes away what was highlighted.
+    var searched by remember { mutableStateOf(looking) }
+    LaunchedEffect(looking) {
+        if (searched && !looking) { withFrame(); runCatching { chip.requestFocus() } }
+        searched = looking
     }
     // The page opens on its stations once they're there, or on its chips.
     LaunchedEffect(Unit) {
@@ -215,7 +227,7 @@ private fun Glyph(on: RadioNow, tint: Color, size: Float) {
 
 /** The station that's on, with its star: OK on a station only plays it. */
 @Composable
-private fun NowBar(now: RadioNow, mine: List<RadioStation>) {
+private fun NowBar(now: RadioNow, mine: List<RadioStation>, focus: FocusRequester, onStop: () -> Unit) {
     val context = LocalContext.current
     val st = now.station
     val kept = mine.any { it.id == st.id }
@@ -233,9 +245,9 @@ private fun NowBar(now: RadioNow, mine: List<RadioStation>) {
             )
         }
         if (now.loading) Glyph(now, HarborColors.InkMuted, 13f)
-        TvPill(if (now.failed) "Try again" else if (now.playing || now.loading) "Pause" else "Play", false, icon = if (now.playing || now.loading) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, onClick = RadioPlayer::toggle)
+        TvPill(if (now.failed) "Try again" else if (now.playing || now.loading) "Pause" else "Play", false, icon = if (now.playing || now.loading) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, focus = focus, onClick = RadioPlayer::toggle)
         TvPill(if (kept) "In your stations" else "Add to your stations", kept, icon = if (kept) Icons.Rounded.Star else Icons.Rounded.StarBorder) { Radio.toggle(st) }
-        TvPill("Stop", false, icon = Icons.Rounded.Close) { RadioPlayer.stop(context) }
+        TvPill("Stop", false, icon = Icons.Rounded.Close, onClick = onStop)
     }
 }
 

@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -123,6 +124,9 @@ internal fun RadioPage(lineup: LiveLineup, query: String, wide: Boolean) {
     var attempt by remember { mutableIntStateOf(0) }
     val found by rememberRadioFound(topic, query, attempt)
     var editing by remember { mutableStateOf<RadioStation?>(null) }
+    var allMine by rememberSaveable { mutableStateOf(false) }
+    var allTheirs by rememberSaveable { mutableStateOf(false) }
+    var clearing by remember { mutableStateOf(false) }
     val text = query.trim()
     fun List<RadioStation>.matching() = if (text.isEmpty()) this else filter { it.name.contains(text, ignoreCase = true) }
     val kept = remember(mine, text) { mine.matching() }
@@ -138,6 +142,19 @@ internal fun RadioPage(lineup: LiveLineup, query: String, wide: Boolean) {
         Text(title, color = HarborColors.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
     }
 
+    // A list can hold hundreds: the directory below stays in reach.
+    val few = if (wide) 10 else 6
+    fun LazyGridScope.section(key: String, title: String, count: Int, all: Boolean, onAll: () -> Unit, onClear: (() -> Unit)? = null) = item(key = key, span = { GridItemSpan(maxLineSpan) }) {
+        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, color = HarborColors.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            if (onClear != null) Text("Remove all", color = LiveRed, fontSize = 13.5.sp, modifier = Modifier.clip(CircleShape).clickable(onClick = onClear).padding(horizontal = 12.dp, vertical = 6.dp))
+            if (count > few && text.isEmpty()) Text(
+                if (all) I18n.tr("Show less") else I18n.tr("Show all") + " ($count)", color = HarborColors.InkMuted, fontSize = 13.5.sp,
+                modifier = Modifier.clip(CircleShape).clickable(onClick = onAll).padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+        }
+    }
+
     val side = if (wide) 24.dp else 16.dp
     LazyVerticalGrid(
         GridCells.Adaptive(if (wide) 200.dp else 150.dp), Modifier.fillMaxSize(), state,
@@ -145,8 +162,8 @@ internal fun RadioPage(lineup: LiveLineup, query: String, wide: Boolean) {
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (kept.isNotEmpty()) {
-            heading("h:mine", "Your stations")
-            stations("mine", kept)
+            section("h:mine", "Your stations", kept.size, allMine, { allMine = !allMine }, if (allMine && text.isEmpty()) ({ clearing = true }) else null)
+            stations("mine", if (allMine || text.isNotEmpty()) kept else kept.take(few))
         } else if (text.isEmpty()) item(key = "hint", span = { GridItemSpan(maxLineSpan) }) {
             Text(
                 "Press the star on a station to keep it here, or add one by its address.", color = HarborColors.InkMuted, fontSize = 14.sp, lineHeight = 20.sp,
@@ -154,8 +171,8 @@ internal fun RadioPage(lineup: LiveLineup, query: String, wide: Boolean) {
             )
         }
         if (theirs.isNotEmpty()) {
-            heading("h:list", "From your playlist")
-            stations("list", theirs)
+            section("h:list", "From your playlist", theirs.size, allTheirs, { allTheirs = !allTheirs })
+            stations("list", if (allTheirs || text.isNotEmpty()) theirs else theirs.take(few))
         }
         heading("h:find", if (text.isEmpty()) "Find stations" else "More stations")
         if (text.isEmpty()) item(key = "topics", span = { GridItemSpan(maxLineSpan) }) {
@@ -176,6 +193,13 @@ internal fun RadioPage(lineup: LiveLineup, query: String, wide: Boolean) {
         }
     }
     editing?.let { s -> StationSheet(s) { editing = null } }
+    if (clearing) AlertDialog(
+        onDismissRequest = { clearing = false }, containerColor = HarborColors.Elevated,
+        title = { Text("Remove all your stations?", color = HarborColors.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold) },
+        text = { Text("The ones in your playlist and the directory stay.", color = HarborColors.InkMuted, fontSize = 14.sp) },
+        confirmButton = { FormButton("Remove all", true, true) { Radio.removeAll(saved); allMine = false; clearing = false } },
+        dismissButton = { FormButton("Cancel", false, true) { clearing = false } },
+    )
 }
 
 @Composable

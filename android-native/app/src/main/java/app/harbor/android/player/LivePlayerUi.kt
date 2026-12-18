@@ -263,10 +263,10 @@ private fun Failed(state: LivePlayerState, actions: LivePlayerActions) {
         Modifier.fillMaxSize().background(Color(0xD9000000)).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
     ) {
-        Text("This channel isn't responding", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        Text(if (state.reason != null) "Can't play this channel" else "This channel isn't responding", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         Text(state.channel?.name.orEmpty(), color = Color.White.copy(alpha = 0.8f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(
-            "It looks offline right now. Free playlists often include channels that have gone dark, so another one is usually a click away.",
+            state.reason ?: "It looks offline right now. Free playlists often include channels that have gone dark, so another one is usually a click away.",
             color = Color.White.copy(alpha = 0.6f), fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 460.dp),
         )
         Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

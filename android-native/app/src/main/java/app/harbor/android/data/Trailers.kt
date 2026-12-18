@@ -100,6 +100,18 @@ object Trailers {
         found
     }
 
+    /** The live stream behind a channel's page or a video's, or null when it isn't live. Throws when YouTube can't be read. */
+    suspend fun liveStream(page: String, videoId: String?): String? = withContext(Dispatchers.IO) {
+        init()
+        val id = videoId ?: LIVE_VIDEO.find(NewPipe.getDownloader().get(page).responseBody())?.groupValues?.get(1) ?: return@withContext null
+        val info = StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$id")
+        if (info.streamType != org.schabi.newpipe.extractor.stream.StreamType.LIVE_STREAM) return@withContext null
+        info.hlsUrl?.takeIf { it.isNotBlank() } ?: throw java.io.IOException("No live stream")
+    }
+
+    /** A channel's /live page names the video that's on as its own address. */
+    private val LIVE_VIDEO = Regex("rel=\"canonical\" href=\"https://www\\.youtube\\.com/watch\\?v=([A-Za-z0-9_-]{11})\"")
+
     suspend fun stream(youtubeId: String, height: Int = 720): String? = withContext(Dispatchers.IO) {
         // Existing single-URL consumers need a muxed stream, not silent video-only content.
         runCatching {

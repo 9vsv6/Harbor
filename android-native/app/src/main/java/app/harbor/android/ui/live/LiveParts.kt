@@ -67,6 +67,7 @@ import app.harbor.android.data.iptv.IptvChannel
 import app.harbor.android.data.iptv.IptvLogic
 import app.harbor.android.data.iptv.LiveArt
 import app.harbor.android.data.iptv.LiveArtwork
+import app.harbor.android.data.iptv.WebChannels
 import app.harbor.android.i18n.I18n
 import app.harbor.android.i18n.Text
 import app.harbor.android.ui.HarborColors
@@ -212,6 +213,8 @@ internal fun LivePreview(channel: IptvChannel, modifier: Modifier = Modifier, af
         owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             if (context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered != false) return@repeatOnLifecycle
             delay(afterMs)
+            val url = if (!WebChannels.isPage(channel.url)) channel.url else (WebChannels.find(channel.url) as? WebChannels.Found.Stream)?.url
+            if (url == null) { previewFailed += channel.id; return@repeatOnLifecycle }
             val headers = IptvLogic.headers(channel)
             val http = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true).setUserAgent(headers["User-Agent"] ?: Net.USER_AGENT)
                 .setDefaultRequestProperties(headers - "User-Agent")
@@ -225,7 +228,7 @@ internal fun LivePreview(channel: IptvChannel, modifier: Modifier = Modifier, af
                     override fun onPlayerError(error: PlaybackException) { previewFailed += channel.id; playing = false; made.stop() }
                 })
                 player = made
-                made.setMediaItem(MediaItem.fromUri(channel.url))
+                made.setMediaItem(MediaItem.fromUri(url))
                 made.prepare()
                 made.play()
                 kotlinx.coroutines.awaitCancellation()

@@ -122,6 +122,27 @@ val fetchFontshareFonts by tasks.registering {
 }
 tasks.named("preBuild") { dependsOn(fetchFontshareFonts) }
 
+// NewPipeExtractor calls Java methods that Android only has from version 13, so on anything older every
+// YouTube lookup failed. Its calls go to ones that exist everywhere; nothing else is touched.
+abstract class NewPipeOnOldAndroid : com.android.build.api.instrumentation.AsmClassVisitorFactory<com.android.build.api.instrumentation.InstrumentationParameters.None> {
+    override fun isInstrumentable(classData: com.android.build.api.instrumentation.ClassData) = classData.className.startsWith("org.schabi.newpipe.extractor.")
+    override fun createClassVisitor(classContext: com.android.build.api.instrumentation.ClassContext, nextClassVisitor: org.objectweb.asm.ClassVisitor): org.objectweb.asm.ClassVisitor =
+        object : org.objectweb.asm.ClassVisitor(org.objectweb.asm.Opcodes.ASM9, nextClassVisitor) {
+            override fun visitMethod(access: Int, name: String?, descriptor: String?, signature: String?, exceptions: Array<out String>?): org.objectweb.asm.MethodVisitor =
+                object : org.objectweb.asm.MethodVisitor(org.objectweb.asm.Opcodes.ASM9, super.visitMethod(access, name, descriptor, signature, exceptions)) {
+                    override fun visitMethodInsn(opcode: Int, owner: String, name: String, descriptor: String, isInterface: Boolean) = when {
+                        (owner == "java/net/URLDecoder" || owner == "java/net/URLEncoder") && descriptor.startsWith("(Ljava/lang/String;Ljava/nio/charset/Charset;)") ->
+                            super.visitMethodInsn(opcode, "app/harbor/android/data/OldAndroid", name, descriptor, false)
+                        owner == "java/util/stream/Collectors" && name == "toUnmodifiableList" -> super.visitMethodInsn(opcode, owner, "toList", descriptor, isInterface)
+                        else -> super.visitMethodInsn(opcode, owner, name, descriptor, isInterface)
+                    }
+                }
+        }
+}
+androidComponents {
+    onVariants { it.instrumentation.transformClassesWith(NewPipeOnOldAndroid::class.java, com.android.build.api.instrumentation.InstrumentationScope.ALL) {} }
+}
+
 android {
     namespace = "app.harbor.android"
     compileSdk = 36

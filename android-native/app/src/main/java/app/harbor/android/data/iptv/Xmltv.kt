@@ -6,8 +6,6 @@ import org.xml.sax.InputSource
 import org.xml.sax.helpers.DefaultHandler
 import java.io.InputStream
 import java.io.StringReader
-import java.util.Calendar
-import java.util.TimeZone
 import javax.xml.XMLConstants
 import javax.xml.parsers.SAXParserFactory
 
@@ -26,29 +24,34 @@ internal object Xmltv {
     private const val MAX_DESCRIPTION = 500
     private const val STALL_TIMEOUT_MS = 25_000L
 
-    private val XMLTV_TIME_RE = Regex("^(\\d{4})(\\d{2})(\\d{2})(\\d{2})(\\d{2})(\\d{2})?\\s*([+-]\\d{4})?")
-
+    /** "20260101183000 +0100". By hand: a guide holds a hundred thousand of these, and a TV's processor is slow. */
     fun parseXmltvTime(s: String): Long? {
-        val m = XMLTV_TIME_RE.find(s.trim()) ?: return null
-        val y = m.groupValues[1].toIntOrNull() ?: return null
-        val mo = m.groupValues[2].toIntOrNull() ?: return null
-        val d = m.groupValues[3].toIntOrNull() ?: return null
-        val h = m.groupValues[4].toIntOrNull() ?: return null
-        val mi = m.groupValues[5].toIntOrNull() ?: return null
-        val sec = m.groupValues[6].ifEmpty { "0" }.toIntOrNull() ?: return null
-        val tz = m.groupValues[7]
+        var i = 0
+        while (i < s.length && s[i].isWhitespace()) i++
+        fun number(at: Int, digits: Int): Int {
+            if (at + digits > s.length) return -1
+            var n = 0
+            for (k in at until at + digits) { val c = s[k]; if (c !in '0'..'9') return -1; n = n * 10 + (c - '0') }
+            return n
+        }
+        val y = number(i, 4); val mo = number(i + 4, 2); val d = number(i + 6, 2); val h = number(i + 8, 2); val mi = number(i + 10, 2)
+        if (y < 0 || mo < 0 || d < 0 || h < 0 || mi < 0) return null
+        i += 12
+        var sec = number(i, 2)
+        if (sec >= 0) i += 2 else sec = 0
+        while (i < s.length && s[i].isWhitespace()) i++
         var offsetMin = 0
-        if (tz.isNotEmpty()) {
-            val sign = if (tz[0] == '-') -1 else 1
-            val hh = tz.substring(1, 3).toIntOrNull() ?: 0
-            val mm = tz.substring(3, 5).toIntOrNull() ?: 0
-            offsetMin = sign * (hh * 60 + mm)
+        if (i < s.length && (s[i] == '+' || s[i] == '-')) {
+            val hh = number(i + 1, 2); val mm = number(i + 3, 2)
+            if (hh >= 0 && mm >= 0) offsetMin = (if (s[i] == '-') -1 else 1) * (hh * 60 + mm)
         }
-        val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
-            clear()
-            set(y, mo - 1, d, h, mi, sec)
-        }
-        return cal.timeInMillis - offsetMin * 60_000L
+        // Days since 1970 for a date (Howard Hinnant's civil calendar formula).
+        val yy = if (mo <= 2) y - 1 else y
+        val era = yy / 400
+        val yoe = yy - era * 400
+        val doy = (153 * (if (mo > 2) mo - 3 else mo + 9) + 2) / 5 + d - 1
+        val days = era * 146_097L + (yoe * 365 + yoe / 4 - yoe / 100 + doy) - 719_468L
+        return (days * 86_400L + h * 3_600L + mi * 60L + sec - offsetMin * 60L) * 1_000L
     }
 
     private fun newSecureSaxFactory(): SAXParserFactory {
@@ -69,6 +72,7 @@ internal object Xmltv {
         windowNowMs: Long? = System.currentTimeMillis(),
         maxBytes: Long = BoundedResponse.EPG_MAX_BYTES,
         checkCancelled: () -> Unit = {},
+        wanted: ((id: String, name: String?) -> Boolean)? = null,
     ): XmltvParseResult {
         val wrapped = BoundedResponse.wrapStream(
             input = input,
@@ -79,6 +83,7 @@ internal object Xmltv {
         val channelMeta = LinkedHashMap<String, EpgChannelMeta>()
         val windowStart = windowNowMs?.let { it - pastMs }
         val windowEnd = windowNowMs?.let { it + futureMs }
+        val keep = HashMap<String, Boolean>()
 
         val parser = newSecureSaxFactory().newSAXParser()
         val reader = parser.xmlReader
@@ -90,6 +95,7 @@ internal object Xmltv {
             private var channelDisplayName: String? = null
             private var channelIcon: String? = null
 
+            /** Only a programme that will be kept has its text read. */
             private var inProgramme = false
             private var progChannel: String? = null
             private var progStartMs: Long? = null
@@ -114,10 +120,14 @@ internal object Xmltv {
                         channelIcon = null
                     }
                     "programme" -> {
-                        inProgramme = true
-                        progChannel = attrs.getValue("channel")?.takeIf { it.isNotEmpty() }
-                        progStartMs = attrs.getValue("start")?.let(::parseXmltvTime)
-                        progEndMs = attrs.getValue("stop")?.let(::parseXmltvTime)
+                        val ch = attrs.getValue("channel")?.takeIf { it.isNotEmpty() }
+                        val kept = ch != null && (wanted == null || keep.getOrPut(ch) { wanted(ch, channelMeta[ch]?.displayName) })
+                        val from = if (kept) attrs.getValue("start")?.let(::parseXmltvTime) else null
+                        val to = if (from != null) attrs.getValue("stop")?.let(::parseXmltvTime) else null
+                        inProgramme = from != null && to != null && to > from && (windowStart == null || to > windowStart) && (windowEnd == null || from < windowEnd)
+                        progChannel = ch
+                        progStartMs = from
+                        progEndMs = to
                         progTitle = null
                         progDesc = null
                         progCategory = null
@@ -178,22 +188,18 @@ internal object Xmltv {
                         val ch = progChannel
                         val s = progStartMs
                         val e = progEndMs
-                        if (ch != null && s != null && e != null && e > s) {
-                            val inWindow = (windowStart == null || e > windowStart) &&
-                                (windowEnd == null || s < windowEnd)
-                            if (inWindow) {
-                                programs.add(
-                                    EpgProgram(
-                                        channelTvgId = ch,
-                                        title = progTitle ?: "Untitled",
-                                        description = progDesc,
-                                        startMs = s,
-                                        endMs = e,
-                                        category = progCategory,
-                                        iconUrl = progIcon,
-                                    ),
-                                )
-                            }
+                        if (inProgramme && ch != null && s != null && e != null) {
+                            programs.add(
+                                EpgProgram(
+                                    channelTvgId = ch,
+                                    title = progTitle ?: "Untitled",
+                                    description = progDesc,
+                                    startMs = s,
+                                    endMs = e,
+                                    category = progCategory,
+                                    iconUrl = progIcon,
+                                ),
+                            )
                         }
                         inProgramme = false
                         progChannel = null
@@ -222,7 +228,10 @@ internal object Xmltv {
         return map
     }
 
-    suspend fun fetchAndParse(url: String, nowMs: Long = System.currentTimeMillis()): XmltvParseResult {
+    /** [wanted] says which of the guide's channels to keep programmes for; every channel's name is kept. */
+    suspend fun fetchAndParse(
+        url: String, nowMs: Long = System.currentTimeMillis(), wanted: ((id: String, name: String?) -> Boolean)? = null,
+    ): XmltvParseResult {
         return BoundedResponse.fetchStream(
             url = url,
             userAgent = USER_AGENT,
@@ -232,7 +241,7 @@ internal object Xmltv {
             httpError = { code, msg -> "EPG fetch failed: $code $msg" },
             sizeError = { "EPG exceeds 200MB limit" },
         ) { stream, checkCancelled ->
-            parseStream(stream, windowNowMs = nowMs, maxBytes = BoundedResponse.EPG_MAX_BYTES, checkCancelled = checkCancelled)
+            parseStream(stream, windowNowMs = nowMs, maxBytes = BoundedResponse.EPG_MAX_BYTES, checkCancelled = checkCancelled, wanted = wanted)
         }
     }
 }

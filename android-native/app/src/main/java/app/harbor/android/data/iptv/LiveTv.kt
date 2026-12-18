@@ -9,11 +9,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -86,6 +88,7 @@ object LiveTv {
 
     private var job: Job? = null
     private var opened: String? = null
+    private val guidesFor = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
 
     val region: String get() = settings.value.region.ifEmpty { Locale.getDefault().country }.ifEmpty { "US" }.uppercase(Locale.ROOT)
 
@@ -93,6 +96,7 @@ object LiveTv {
         this.scope = scope
         this.settings = settings
         if (Perf.tier == DeviceTier.LOW) {
+            IptvStore.lowMemory = true
             Xmltv.pastMs = 3 * 60 * 60_000L
             Xmltv.futureMs = 18 * 60 * 60_000L
         }
@@ -104,6 +108,7 @@ object LiveTv {
         lineup = order.mapLatest { o -> build(o) }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, LiveLineup.Empty)
         guide = combine(rawGuide, lineup, store.epgOverrides) { g, l, overrides -> LiveGuide(g.epg, g.loading, g.error, g.configured, l.tvgCounts, overrides) }
             .flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, LiveGuide.Empty)
+        scope.launch(Dispatchers.IO) { followCountries() }
     }
 
     private fun languages(s: AppSettings): List<String> =
@@ -169,11 +174,12 @@ object LiveTv {
     private suspend fun loadGuide(source: PlaylistSource, playlist: IptvPlaylist, force: Boolean) {
         val configured = !source.epgUrl.isNullOrBlank() || !playlist.epgUrl.isNullOrBlank() || M3u.deriveEpgUrls(source.url).isNotEmpty() ||
             store.sources.value.any { it.kind == PlaylistKind.Epg }
+        store.listedGuides(source, playlist, region)?.let { guidesFor[source.id] = it }
         val before = rawGuide.value.epg
         rawGuide.value = RawGuide(before, loading = configured, configured = configured)
         var error: String? = null
         val epg = try {
-            store.loadEpg(source, playlist, force)
+            store.loadEpg(source, playlist, force, region) { part -> if (before == null && opened == source.id) rawGuide.value = RawGuide(part, loading = true, configured = true) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -187,6 +193,25 @@ object LiveTv {
             val filled = store.fillShortEpg(source, first, epg)
             if (filled != null && filled.byChannel.isNotEmpty()) rawGuide.value = RawGuide(filled, configured = true)
         }
+    }
+
+    /** Reads the guide again when the countries picked call for other ones than it holds. */
+    private suspend fun followCountries(): Unit = store.countryPrefs.collectLatest {
+        val source = opened?.let { id -> store.sources.value.firstOrNull { it.id == id } } ?: return@collectLatest
+        val playlist = store.cached(source.id) ?: return@collectLatest
+        val wanted = store.listedGuides(source, playlist, region) ?: return@collectLatest
+        if (job?.isActive == true || wanted == guidesFor[source.id]) return@collectLatest
+        delay(1_500)
+        loadGuide(source, playlist, force = false)
+    }
+
+    /** Takes [tvgId]'s programmes for this channel. A guide read in part may not hold them yet, so it's read again. */
+    fun match(channel: IptvChannel, tvgId: String?) {
+        store.setEpgOverride(channel.id, tvgId)
+        if (tvgId == null || rawGuide.value.epg?.byChannel?.containsKey(tvgId) != false) return
+        val source = opened?.let { id -> store.sources.value.firstOrNull { it.id == id } } ?: return
+        val playlist = store.cached(source.id) ?: return
+        scope.launch(Dispatchers.IO) { loadGuide(source, playlist, force = true) }
     }
 
     /** The active playlist again, after its details changed or a guide was added or removed. */

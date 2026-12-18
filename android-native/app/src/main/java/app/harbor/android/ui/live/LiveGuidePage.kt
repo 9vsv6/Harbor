@@ -320,7 +320,7 @@ internal fun MatchEpgDialog(ch: IptvChannel, guide: LiveGuide, onClose: () -> Un
     val found by produceState(emptyList<Pair<String, String>>(), epg, query) {
         value = withContext(Dispatchers.Default) {
             val q = query.trim().lowercase()
-            epg.byChannel.keys.asSequence().map { it to (epg.channelMeta[it]?.displayName ?: it) }
+            (epg.byChannel.keys.asSequence() + epg.channelMeta.keys.asSequence()).distinct().map { it to (epg.channelMeta[it]?.displayName ?: it) }
                 .filter { (id, name) -> q.isEmpty() || q in name.lowercase() || q in id.lowercase() }.take(120).toList()
         }
     }
@@ -333,7 +333,7 @@ internal fun MatchEpgDialog(ch: IptvChannel, guide: LiveGuide, onClose: () -> Un
                 }
                 if (ch.id in overrides) Text(
                     "Clear match", color = HarborColors.InkMuted, fontSize = 13.sp, fontWeight = FontWeight.Medium,
-                    modifier = Modifier.clip(CircleShape).clickable { LiveTv.store.setEpgOverride(ch.id, null); onClose() }.padding(10.dp),
+                    modifier = Modifier.clip(CircleShape).clickable { LiveTv.match(ch, null); onClose() }.padding(10.dp),
                 )
             }
             SearchBox(query, trf("Search {n} EPG channels", "n" to count(epg.byChannel.size)), Modifier.fillMaxWidth()) { query = it }
@@ -343,7 +343,7 @@ internal fun MatchEpgDialog(ch: IptvChannel, guide: LiveGuide, onClose: () -> Un
                 }
                 items(found, key = { it.first }) { (id, name) ->
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { LiveTv.store.setEpgOverride(ch.id, id); onClose() }.padding(horizontal = 12.dp, vertical = 12.dp),
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { LiveTv.match(ch, id); onClose() }.padding(horizontal = 12.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {

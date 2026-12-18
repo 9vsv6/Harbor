@@ -655,7 +655,7 @@ internal object Xtream {
                     val adopted = if (src.epgUrl.isNullOrBlank() && primary.headerEpgUrls.isNotEmpty()) {
                         src.copy(epgUrl = primary.headerEpgUrls.first())
                     } else src
-                    return shapePlaylist(adopted, primary.channels)
+                    return shapePlaylist(adopted, primary.channels).copy(guides = primary.headerEpgUrls)
                 }
                 if (shape.middleware) {
                     val origin = try {
@@ -683,7 +683,7 @@ internal object Xtream {
                                     url = candidate,
                                     epgUrl = src.epgUrl?.takeIf { it.isNotBlank() } ?: probed.headerEpgUrls.firstOrNull(),
                                 )
-                                return shapePlaylist(adopted, probed.channels)
+                                return shapePlaylist(adopted, probed.channels).copy(guides = probed.headerEpgUrls)
                             }
                         }
                     }

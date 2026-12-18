@@ -306,6 +306,9 @@ internal object CountryDetect {
         return ALIAS[k]
     }
 
+    /** The code Harbor uses for a country written as [raw]: "UK" is GB. */
+    fun codeOf(raw: String): String? = lookup(raw)
+
     private fun flagToCode(s: String): String? {
         val letters = StringBuilder(2)
         var i = 0

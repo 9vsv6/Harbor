@@ -51,4 +51,16 @@ class RadioTest {
         assertFalse(Radio.validAddress("a.example/stream"))
         assertFalse(Radio.validAddress("https://a b"))
     }
+
+    @Test fun mp3AddressesDontHideTheRest() {
+        val found = Radio.parseList("#EXTM3U\n#EXTINF:-1,One\nhttp://a.example/1.mp3\n#EXTINF:-1,Two\nhttp://a.example/stream/2\n")
+        assertEquals(listOf("One", "Two"), found.map { it.name })
+    }
+
+    @Test fun oneStationsServersAreOneStation() {
+        val pls = Radio.parseList("[playlist]\nFile1=http://a.example/1\nTitle1=Pier (#1): Calm\nFile2=http://b.example/2\nTitle2=Pier (#2): Calm\n")
+        assertEquals(listOf("Pier: Calm"), pls.map { it.name })
+        val m3u = Radio.parseList("#EXTM3U\n#EXTINF:-1,Pier\nhttp://a.example/1\n#EXTINF:-1,Pier\nhttp://b.example/2\n")
+        assertEquals(listOf("http://a.example/1"), m3u.map { it.url })
+    }
 }

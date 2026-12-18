@@ -55,6 +55,8 @@ data class IptvPlaylist(
     val channels: List<IptvChannel> = emptyList(),
     val fetchedAt: Long = 0,
     val groups: List<String> = emptyList(),
+    /** Every guide the playlist's header lists; [epgUrl] is the first. */
+    val guides: List<String> = emptyList(),
 )
 
 @Serializable
