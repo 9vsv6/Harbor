@@ -230,18 +230,23 @@ private val searchSeparators = Regex("""[^\p{L}\p{N}]+""")
 private fun normalizeSearchTitle(title: String) = java.text.Normalizer.normalize(title, java.text.Normalizer.Form.NFD)
     .replace(searchMarks, "").lowercase().replace(searchSeparators, " ").trim()
 
+/** "matrix" is how people look for The Matrix. */
+private val leadingArticle = Regex("^(the|a|an) (?=.)")
+
 internal fun rankSearchResults(results: List<Meta>, query: String, topMatch: Meta? = null): List<Meta> {
     val q = normalizeSearchTitle(query)
     val top = topMatch?.let { match -> results.firstOrNull { it.id == match.id } ?: match }
     val candidates = if (top == null) results else listOf(top) + results.filterNot { it.id == top.id }
     if (q.isEmpty()) return candidates
+    val bare = q.replace(leadingArticle, "")
     return candidates.map { meta ->
-        val name = normalizeSearchTitle(meta.name)
+        val full = normalizeSearchTitle(meta.name)
+        val name = full.replace(leadingArticle, "")
         val rank = when {
-            name == q -> 0
-            name.startsWith(q) -> 1
+            full == q || name == bare -> 0
+            full.startsWith(q) || name.startsWith(bare) -> 1
             // Keep TMDB first within its tier, including when it matches by an alias.
-            meta === top || name.contains(q) -> 2
+            meta === top || full.contains(q) -> 2
             else -> 3
         }
         meta to rank

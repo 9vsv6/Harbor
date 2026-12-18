@@ -55,6 +55,9 @@ private fun scheme(accent: Color) = darkColorScheme(
     primary = accent,
     onPrimary = Color(0xFF1A1206),
     secondary = accent,
+    // Unset, these are Material's own purples: a slider's empty track, a selected chip.
+    secondaryContainer = HarborColors.Raised,
+    onSecondaryContainer = HarborColors.Ink,
     background = HarborColors.Canvas,
     onBackground = HarborColors.Ink,
     surface = HarborColors.Surface,
@@ -64,7 +67,9 @@ private fun scheme(accent: Color) = darkColorScheme(
     surfaceContainer = HarborColors.Surface,
     surfaceContainerHigh = HarborColors.Elevated,
     surfaceContainerHighest = HarborColors.Raised,
+    surfaceContainerLow = HarborColors.Surface,
     outline = HarborColors.InkSubtle,
+    outlineVariant = HarborColors.Raised,
 )
 
 @Composable

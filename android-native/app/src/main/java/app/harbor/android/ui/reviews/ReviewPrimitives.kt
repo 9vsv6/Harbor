@@ -52,6 +52,19 @@ internal fun ReviewWindow(onClose: () -> Unit, content: @Composable ColumnScope.
     }
 }
 
+/**
+ * Keeps the list row this is called in alive while it's scrolled off screen. A lazy list otherwise
+ * drops the row, and what was picked, typed, opened or still being sent in it goes with it.
+ */
+@Composable
+internal fun KeepRow(active: Boolean = true) {
+    val row = androidx.compose.ui.layout.LocalPinnableContainer.current
+    if (active && row != null) androidx.compose.runtime.DisposableEffect(row) {
+        val pin = row.pin()
+        onDispose { pin.release() }
+    }
+}
+
 @Composable
 internal fun ReviewAvatar(author: HarborSocial.Author, size: Dp = 38.dp, onOpenProfile: (String) -> Unit) {
     Box(Modifier.size(size).clip(CircleShape).background(HarborColors.Raised)

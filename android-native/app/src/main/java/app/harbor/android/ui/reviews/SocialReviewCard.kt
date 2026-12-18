@@ -41,6 +41,7 @@ internal fun SocialReviewCard(
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    KeepRow(thread || expanded || revealed || busy)
     val shape = RoundedCornerShape(16.dp)
     Column(Modifier.fillMaxWidth().clip(shape).background(HarborColors.Elevated.copy(alpha = 0.4f)).border(1.dp, HarborColors.EdgeSoft, shape)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

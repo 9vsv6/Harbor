@@ -110,14 +110,16 @@ fun TvDiscover(
 private fun awardsBand(summaries: Map<String, AwardHistory.Summary>, onAward: (String) -> Unit): TvBand {
     val tints = AWARD_TILES.map { Color(AwardHistory.tint(it.first)) }
     val blurb = if (summaries.isEmpty()) "Every winner Harbor ships, browsable offline by year and category."
-    else "%d awards, %,d winners, %d - %d, all offline".format(
-        summaries.size, summaries.values.sumOf { it.wins }, summaries.values.minOf { it.first }, summaries.values.maxOf { it.last },
-    )
+    else listOf(
+        app.harbor.android.i18n.I18n.tr("${summaries.size} awards"),
+        app.harbor.android.i18n.I18n.tr("%,d winners".format(summaries.values.sumOf { it.wins })),
+        "${summaries.values.minOf { it.first }} - ${summaries.values.maxOf { it.last }}",
+    ).joinToString("  •  ")
     return TvBand("awards", "Discover", "Awards", blurb, AWARD_TILES.map { it.first } + "lead", tint = { tints.getOrElse(it) { tints.first() } }) { i, focus, onFocused ->
         val award = AWARD_TILES.getOrNull(i)
         if (award == null) TvLeadTile("Open the Oscars", "Awards", u(144f), 5f / 4f, focus, tints.first(), onFocused) { onAward("oscar") }
         else {
-            val line = summaries[award.first]?.let { "${it.wins} winners  •  ${it.first} - ${it.last}" } ?: award.second.second
+            val line = summaries[award.first]?.let { app.harbor.android.i18n.I18n.tr("${it.wins} winners") + "  •  ${it.first} - ${it.last}" } ?: award.second.second
             AwardCell(award.first, award.second.first, line, tints[i], focus, onFocused) { onAward(award.first) }
         }
     }

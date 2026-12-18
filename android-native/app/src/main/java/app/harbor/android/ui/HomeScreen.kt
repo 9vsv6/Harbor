@@ -136,6 +136,8 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
     val context = androidx.compose.ui.platform.LocalContext.current
     val trackers by repository.trackers.collectAsState()
     val settings = HarborDisplay.settings
+    // A kids profile's Home is its own rows and nothing else (PC: views/kids.tsx).
+    val kids = app.harbor.android.data.KidsFilter.activeKid != null
     val kidCacheScope = app.harbor.android.data.KidsFilter.activeKid?.let { "-kid-${it.age}" }.orEmpty()
     val cacheKey = HomeCache.key(view, tmdbKey != null, settings) + kidCacheScope
     val trackerKey = TrackerRows.key(view, settings, trackers)
@@ -162,8 +164,10 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
         fun show(list: List<CatalogRow>) { fresh = list; if (!cached) rows[view] = list }
         val key = tmdbKey
         // Harbor's rows: TMDB lists with a key (Cinemeta's on Home without one), MyAnimeList for anime.
+        val kid = app.harbor.android.data.KidsFilter.activeKid
         val built = when {
             view == BrowseView.Anime -> emptyList()
+            kid != null -> kidsRows(view, key, kid.age, repository.metaAddons())
             key != null -> tmdbRows(view, key).ifEmpty { buildRows(view, addons, repository.metaAddons()) }
             view == BrowseView.Home -> cinemetaRows(repository.metaAddons()).ifEmpty { buildRows(view, addons, repository.metaAddons()) }
             else -> buildRows(view, addons, repository.metaAddons())
@@ -175,7 +179,7 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
         // Anime rows arrive one at a time (the anime catalogs allow a few calls a second).
         val anime = when {
             view == BrowseView.Anime -> Jikan.animeRows()
-            view == BrowseView.Home && !HarborDisplay.settings.hideAnime && !HarborDisplay.settings.animeRoomOnly -> Jikan.homeRows()
+            view == BrowseView.Home && kid == null && !HarborDisplay.settings.hideAnime && !HarborDisplay.settings.animeRoomOnly -> Jikan.homeRows()
             else -> emptyList()
         }
         // The Anime page's AniList rows come in alongside MyAnimeList's (anime.tsx).
@@ -323,7 +327,7 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
         }
         // Midwinter December picks (PC christmas-home.tsx): loaded once from assets when in season and enabled.
         val midwinterContext = androidx.compose.ui.platform.LocalContext.current
-        val midwinterPlacement = if (view == BrowseView.Home) MidwinterHome.placement() else null
+        val midwinterPlacement = if (view == BrowseView.Home && !kids) MidwinterHome.placement() else null
         val midwinterPicks by androidx.compose.runtime.produceState<List<Meta>>(emptyList(), midwinterPlacement) {
             value = if (midwinterPlacement != null) {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -369,7 +373,7 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
                         if (view == BrowseView.Shows) item(key = "mast") { ShowsMast() }
                         val heroSlides = heroSlides.orEmpty()
                         // Harbor's seasonal invitation (Spooktober in October, Midwinter in December): hero corner or below hero.
-                        val spooktober = if (view == BrowseView.Home) SpooktoberHome.placement() else null
+                        val spooktober = if (view == BrowseView.Home && !kids) SpooktoberHome.placement() else null
                         val dismissSpooktober = { repository.updateSettings { it.copy(spooktoberDismissed = true, spooktoberBanner = "small") } }
                         val dismissMidwinter = {
                             repository.updateSettings {
@@ -442,7 +446,7 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
                         if (showsCw.isNotEmpty()) item(key = "cw") { ContinueWatchingRow(showsCw, nav::resume, repository::dismissContinueWatching, "Pick up where you left off", onCopyDiagnostics = copyCwDiagnostics(repository)) }
                         // PC's "Your Streaming" (streaming-rail.tsx), after Continue watching: each tile opens that
                         // service's "Popular on" page. The TV has Big Picture's own tiles.
-                        if (!Perf.isTv && view == BrowseView.Home && tmdbKey != null) {
+                        if (!Perf.isTv && !kids && view == BrowseView.Home && tmdbKey != null) {
                             val services = app.harbor.android.data.StreamingServices.enabled(display)
                             if (services.isNotEmpty()) item(key = "services") {
                                 val openPage = LocalOpenPage.current
@@ -457,7 +461,7 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
                         }
                         // Harbor's My Groups row: the library groups pinned to Home.
                         val pinnedGroups = display.libraryGroups.filter { it.pinnedToHome }
-                        if (view == BrowseView.Home && pinnedGroups.isNotEmpty()) {
+                        if (view == BrowseView.Home && !kids && pinnedGroups.isNotEmpty()) {
                             item(key = "library-groups") {
                                 val openPage = LocalOpenPage.current
                                 HomeGroupsRow(pinnedGroups) { group ->
@@ -467,7 +471,7 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
                             }
                         }
                         // Shows and Movies always lead with Top 10 from Trending (Harbor's rank row); Home when asked.
-                        val rankFirst = display.showTop10 || ((view == BrowseView.Shows || view == BrowseView.Movies) && (current.firstOrNull()?.metas?.size ?: 0) >= 10)
+                        val rankFirst = if (kids) false else display.showTop10 || ((view == BrowseView.Shows || view == BrowseView.Movies) && (current.firstOrNull()?.metas?.size ?: 0) >= 10)
                         current.firstOrNull()?.takeIf { rankFirst }?.let { first ->
                             item(key = "top10") {
                                 RankRail(
@@ -488,18 +492,18 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
                         items(lead, key = { it.key }, contentType = { "rail" }) { row ->
                             Rail(row.title, remember(row.metas) { row.metas.distinctBy { it.id }.take(18) }, browse::openMeta) { nav.openCatalog(row) }
                         }
-                        items(if (app.harbor.android.data.KidsFilter.activeKid == null) trackerRows else tidyRows(trackerRows, display), key = { it.key }, contentType = { "rail" }) { row ->
+                        items(if (kids) emptyList() else trackerRows, key = { it.key }, contentType = { "rail" }) { row ->
                             Rail(row.title, remember(row.metas) { row.metas.distinctBy { it.id }.take(18) }, browse::openMeta) { nav.openCatalog(row) }
                         }
                         // Harbor's curated lists: the NYT's TV 100 for shows, the Registry's newest for films, and the shelf.
-                        val curated = when (view) {
+                        val curated = if (kids) emptyList() else when (view) {
                             BrowseView.Home -> listOf("nyt-tv-100", "national-film-registry-latest")
                             BrowseView.Shows -> listOf("nyt-tv-100")
                             BrowseView.Movies -> listOf("national-film-registry-latest")
                             else -> emptyList()
                         }.mapNotNull { app.harbor.android.data.Curated.list(it) }
                         items(curated, key = { "curated-${it.id}" }, contentType = { "curated" }) { list -> CuratedRow(list, browse::openMeta) }
-                        if (view == BrowseView.Home || view == BrowseView.Movies) {
+                        if (!kids && (view == BrowseView.Home || view == BrowseView.Movies)) {
                             item(key = "lists") { CuratedShelf(app.harbor.android.data.Curated.shelf()) }
                         }
                         items(rest.drop(lead.size), key = { it.key }, contentType = { "rail" }) { row ->
@@ -676,6 +680,37 @@ private suspend fun buildRows(view: BrowseView, addons: List<Addon>, metaAddons:
     }.awaitAll().filter { it.metas.isNotEmpty() }
 }
 
+/** A kids profile's rows: PC's kids page with a TMDB key, else Cinemeta's children's titles (views/kids.tsx). */
+private suspend fun kidsRows(view: BrowseView, key: String?, age: Int, metaAddons: List<Addon>): List<CatalogRow> = coroutineScope {
+    val type = when (view) { BrowseView.Movies -> "movie"; BrowseView.Shows -> "series"; else -> null }
+    if (key != null) {
+        val rows = app.harbor.android.data.KidsFilter.rows(age).filter { type == null || it.type == type }.mapIndexed { index, spec ->
+            async {
+                val metas = runCatching { Tmdb.row(key, spec) }.getOrDefault(emptyList())
+                val logos = if (index == 0) Tmdb.withLogos(key, metas.filter { it.background != null }.take(8)).associateBy { it.id } else emptyMap()
+                CatalogRow("kids:${spec.title}", spec.title, metas.map { logos[it.id] ?: it }, spec.type ?: "movie", tmdb = spec)
+            }
+        }.awaitAll().filter { it.metas.size >= 4 }
+        if (rows.isNotEmpty()) return@coroutineScope rows
+    }
+    val cinemeta = metaAddons.firstOrNull { it.manifest.id == AddonClient.CINEMETA_ID } ?: return@coroutineScope emptyList()
+    listOf(
+        Triple("Animated Movies", "movie", "Animation"), Triple("Family Movies", "movie", "Family"),
+        Triple("Animated Shows", "series", "Animation"),
+    ).filter { type == null || it.second == type }.map { (title, kind, genre) ->
+        async {
+            val catalog = cinemeta.manifest.catalogs.firstOrNull { it.type == kind && it.id == "top" } ?: return@async null
+            // Most of a page isn't for children: three pages fill a row.
+            val first = runCatching { AddonClient.catalog(cinemeta, catalog, mapOf("genre" to genre), filterKids = false) }.getOrDefault(emptyList())
+            val more = if (first.isEmpty()) emptyList() else (1..2).map { page ->
+                async { runCatching { AddonClient.catalog(cinemeta, catalog, mapOf("genre" to genre, "skip" to "${first.size * page}"), filterKids = false) }.getOrDefault(emptyList()) }
+            }.awaitAll().flatten()
+            val metas = app.harbor.android.data.KidsFilter.filterMetas(first + more).distinctBy { it.id }
+            CatalogRow("kids:$title", title, metas, kind, cinemeta, catalog, genre)
+        }
+    }.awaitAll().filterNotNull().filter { it.metas.size >= 4 }
+}
+
 /** Harbor's TMDB rows; the first row's hero titles get their logos. */
 private suspend fun tmdbRows(view: BrowseView, key: String): List<CatalogRow> = coroutineScope {
     val base = when (view) {
@@ -715,7 +750,7 @@ private fun tidyRows(rows: List<CatalogRow>, settings: app.harbor.android.data.A
                 val anime = (settings.hideAnime || (settings.animeRoomOnly && !animeRow)) && looksAnime
                 // Harbor hides finished films; a show you have seen once may still have new seasons.
                 val watched = settings.hideWatched && meta.type == "movie" && meta.id in HarborDisplay.watchedIds
-                !unreleased && !anime && !watched && app.harbor.android.data.KidsFilter.isAllowed(meta)
+                !unreleased && !anime && !watched && (app.harbor.android.data.KidsFilter.isKidsRow(row.tmdb) || app.harbor.android.data.KidsFilter.isAllowed(meta))
             },
         )
     }.filter { it.metas.isNotEmpty() }

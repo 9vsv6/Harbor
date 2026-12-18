@@ -282,7 +282,11 @@ fun TvSearch(repository: Repository, onOpen: (Meta) -> Unit) = withUnit {
                     if (suggested.isNotEmpty()) {
                         item { Text("SUGGESTED", color = HarborColors.InkSubtle, fontSize = s(6.5f), fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp) }
                         items(suggested.chunked(4)) { row ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(u(10f))) { row.forEach { m -> TvWideCard(m, u(206f)) { open(m) } } }
+                            // Four across whatever the menu leaves: set widths cut the fourth one short beside the side menu.
+                            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+                                val card = (maxWidth - u(10f) * 3) / 4
+                                Row(horizontalArrangement = Arrangement.spacedBy(u(10f))) { row.forEach { m -> TvWideCard(m, card) { open(m) } } }
+                            }
                         }
                     }
                 }
@@ -696,7 +700,7 @@ fun TvCollections(repository: Repository) = withUnit {
     val shown = app.harbor.android.data.Discover.collections.filter { it.id > 0 && (category == null || category in it.cats) }
     Column(Modifier.fillMaxSize().padding(top = u(6f))) {
         if (tmdbKey == null) {
-            Text("Collections need a TMDB key. Add it in Settings → Setup.", color = HarborColors.InkMuted, fontSize = s(10f))
+            app.harbor.android.ui.EmptyState("Collections need a TMDB key", "Add your free TMDB key in Settings > Metadata providers to browse franchises.")
             return@Column
         }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(u(5f)), modifier = Modifier.padding(bottom = u(10f))) {

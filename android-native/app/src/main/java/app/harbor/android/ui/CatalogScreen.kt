@@ -143,7 +143,8 @@ private fun TmdbCatalog(repository: Repository, spec: Tmdb.RowSpec, title: Strin
             catch (e: kotlinx.coroutines.CancellationException) { loading = false; throw e }
             catch (_: Exception) { emptyList() }
         val known = metas.map { it.id }.toSet()
-        val fresh = app.harbor.android.data.KidsFilter.filterMetas(next).filter { it.id !in known }.distinctBy { it.id }
+        val safe = if (app.harbor.android.data.KidsFilter.isKidsRow(spec)) next else app.harbor.android.data.KidsFilter.filterMetas(next)
+        val fresh = safe.filter { it.id !in known }.distinctBy { it.id }
         if (next.isEmpty()) done = true
         metas = metas + fresh
         page++

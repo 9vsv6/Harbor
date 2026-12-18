@@ -109,6 +109,6 @@ fun EmptyState(title: String, body: String, modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = HarborColors.Ink)
-        Text(body, fontSize = 13.5.sp, color = HarborColors.InkMuted)
+        Text(body, fontSize = 13.5.sp, color = HarborColors.InkMuted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }

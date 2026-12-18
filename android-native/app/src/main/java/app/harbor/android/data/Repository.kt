@@ -105,6 +105,9 @@ data class Profile(
 
 const val MAIN_PROFILE = "main"
 
+/** Where a Harbor account's own picture is served from. */
+private const val ACCOUNT_AVATARS = "https://harborcommunity.site"
+
 /** Harbor's profile colours. */
 val PROFILE_COLORS = listOf(0xFFF0A35E, 0xFF5E9CF0, 0xFF6CCB8A, 0xFFE0607E, 0xFFB38BF0, 0xFF4CC3C9, 0xFFE8C547, 0xFF9AA0A6)
 
@@ -656,7 +659,7 @@ class Repository(private val context: Context) {
         val current = profile.avatar
         val missingFile = current?.startsWith("file:///data/") == true &&
             !java.io.File(android.net.Uri.parse(current).path.orEmpty()).exists()
-        val fromAccount = current?.startsWith("https://harborcommunity.site") == true
+        val fromAccount = current?.startsWith(ACCOUNT_AVATARS) == true
         if ((current == null || missingFile || fromAccount) && current != url) saveProfile(profile.copy(avatar = url))
     }
 
@@ -720,14 +723,17 @@ class Repository(private val context: Context) {
             object : app.harbor.android.data.profilesync.RosterStore {
                 override fun read(): List<app.harbor.android.data.profilesync.LocalProfileLike> {
                     val list = _profiles.value
+                    val primary = primaryAmong(accounts.shared.value.primaryProfileId, list)
                     return list.map { p ->
                         app.harbor.android.data.profilesync.LocalProfileLike(
                             id = p.id,
                             name = p.name,
                             avatar = p.avatar,
                             color = app.harbor.android.data.profilesync.ProfileSyncRoster.colorLongToHex(p.color),
-                            isPrimary = p.id == MAIN_PROFILE,
-                            bootstrap = list.size == 1 && p.id == MAIN_PROFILE && p.name == "Me" && p.avatar == null,
+                            isPrimary = p.id == primary,
+                            kid = p.kid?.let { app.harbor.android.data.profilesync.LocalKid(age = it.age, curfewMinutes = it.curfewMinutes) },
+                            // Signing in gives an untouched profile the account's picture, which doesn't make it someone's own.
+                            bootstrap = list.size == 1 && p.id == MAIN_PROFILE && p.name == "Me" && (p.avatar == null || p.avatar.startsWith(ACCOUNT_AVATARS)),
                         )
                     }
                 }
@@ -742,21 +748,18 @@ class Repository(private val context: Context) {
                             ?: PROFILE_COLORS.first()
                         val color = app.harbor.android.data.profilesync.ProfileSyncRoster.hexToColorLong(next.color, fallbackColor)
                         usedColors += color
-                        Profile(
-                            id = next.id,
-                            name = next.name.ifBlank { prev?.name ?: "Profile" },
-                            color = color,
-                            avatar = next.avatar ?: prev?.avatar,
-                        )
+                        // Its PIN, locked tabs and Stremio sharing are this device's own and stay.
+                        (prev ?: Profile(id = next.id, name = "Profile", color = color)).let { own ->
+                            own.copy(
+                                name = next.name.ifBlank { own.name }, color = color, avatar = next.avatar ?: own.avatar,
+                                kid = next.kid?.let { KidConfig(age = it.age, curfewMinutes = it.curfewMinutes) } ?: own.kid,
+                            )
+                        }
                     }
                     if (adopted.isEmpty()) return
                     _profiles.value = adopted
-                    val active = adopted.firstOrNull { it.id == profileId } ?: adopted.first()
-                    if (active.id != profileId) {
-                        scope.launch { switchProfile(active.id) }
-                    } else {
-                        _activeProfile.value = active
-                    }
+                    val staying = adopted.firstOrNull { it.id == profileId }
+                    if (staying != null) _activeProfile.value = staying
                     val drop = plan.dropLocalIds.filterNot { it == MAIN_PROFILE }
                     drop.forEach { droppedId ->
                         pendingProfileWrites.keys.filter { it.endsWith("@$droppedId") }.forEach { pendingProfileWrites.remove(it) }
@@ -768,9 +771,24 @@ class Repository(private val context: Context) {
                     scope.launch {
                         context.store.edit { prefs ->
                             prefs[KEY_PROFILES] = Net.json.encodeToString(profileList, adopted)
+                            accounts.repairPrimary(prefs, adopted)
                             for (droppedId in drop) {
                                 prefs.asMap().keys.filter { it.name.endsWith("@$droppedId") }.forEach { prefs.remove(it) }
                             }
+                        }
+                        // The profile in use is gone: open another, from a store that already names its primary.
+                        if (staying == null) {
+                            val next = adopted.firstOrNull { it.passwordHash == null } ?: adopted.first()
+                            if (isProfileUnlocked(next)) switchProfile(next.id)
+                            else {
+                                unlockedProfiles.add(next.id)
+                                switchProfile(next.id)
+                                unlockedProfiles.remove(next.id)
+                                _profileChosen.value = false
+                            }
+                        } else {
+                            val primary = primaryAmong(accounts.shared.value.primaryProfileId, adopted)
+                            if (primary != accounts.shared.value.primaryProfileId) accounts.updateShared { it.copy(primaryProfileId = primary) }
                         }
                     }
                 }
@@ -1159,6 +1177,7 @@ class Repository(private val context: Context) {
     }
 
     internal fun syncKidsFilter() {
+        KidsFilter.loadAges(context)
         KidsFilter.activeKid = activeKidConfig()
         KidsFilter.activeKidKey = activeKidProfileKey()
     }
@@ -1217,7 +1236,7 @@ class Repository(private val context: Context) {
             id = java.util.UUID.randomUUID().toString().take(8),
             name = name.trim().ifEmpty { "Profile ${_profiles.value.size + 1}" },
             color = PROFILE_COLORS.firstOrNull { it !in used } ?: PROFILE_COLORS.random(),
-            shareStremioWith = if (app.harbor.android.perf.Perf.isTv) MAIN_PROFILE else _profiles.value.firstOrNull { it.id == accounts.shared.value.primaryProfileId }?.let { it.shareStremioWith ?: it.id } ?: MAIN_PROFILE,
+            shareStremioWith = _profiles.value.firstOrNull { it.id == accounts.shared.value.primaryProfileId }?.let { it.shareStremioWith ?: it.id } ?: MAIN_PROFILE,
         )
         profileSync.noteProfileCreated(profile.id)
         saveProfile(profile)
@@ -1226,12 +1245,12 @@ class Repository(private val context: Context) {
 
     /** Deletes a profile and everything it kept. The first profile can't be deleted. */
     suspend fun deleteProfile(id: String) {
-        val primary = if (app.harbor.android.perf.Perf.isTv) MAIN_PROFILE else accounts.shared.value.primaryProfileId
+        val primary = accounts.shared.value.primaryProfileId
         if (id == primary) return
         // Record tombstone before purging local storage, while the sync id map still resolves (PC profiles.tsx).
         profileSync.noteProfileDeleted(id)
         val deletingActive = profileId == id
-        if (deletingActive && app.harbor.android.perf.Perf.isTv) switchProfile(MAIN_PROFILE)
+        if (deletingActive && app.harbor.android.perf.Perf.isTv) switchProfile(primary)
         val next = _profiles.value.filterNot { it.id == id }
         _profiles.value = next
         pendingProfileWrites.keys.filter { it.endsWith("@$id") }.forEach { pendingProfileWrites.remove(it) }
@@ -2226,7 +2245,7 @@ class Repository(private val context: Context) {
             _profiles.value = profiles
             profileId = prefs[KEY_ACTIVE_PROFILE]?.takeIf { id -> profiles.any { it.id == id } } ?: profiles.first().id
             _activeProfile.value = profiles.first { it.id == profileId }
-            loadProfile(prefs)
+            loadProfile(context.store.edit { accounts.repairPrimary(it, profiles) })
             // Harbor asks "Who's watching?" on launch when there's more than one profile, unless turned off;
             // with one profile it goes straight in (Switch profile still opens the picker to add one).
             if (app.harbor.android.perf.Perf.isTv) {

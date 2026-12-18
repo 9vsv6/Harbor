@@ -212,6 +212,8 @@ private fun RateHeader(
     stats: String,
     onSaved: () -> Unit,
 ) {
+    // Scrolling down to the reviews and back mustn't load your rating again or drop unsaved stars.
+    KeepRow()
     val scope = rememberCoroutineScope()
     var existing by remember { mutableStateOf<HarborReviews.OwnRating?>(null) }
     var loaded by remember { mutableStateOf(!signedIn) }

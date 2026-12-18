@@ -27,6 +27,15 @@ data class SecondaryPrivileges(
     val canSignOutRoot: Boolean = false,
 )
 
+/**
+ * The primary profile's id: [stored] while that profile is still here, else the first adult one. Profile
+ * sync can replace a deleted profile with one under a new id, and someone always has to be primary.
+ */
+internal fun primaryAmong(stored: String, profiles: List<Profile>): String = when {
+    profiles.isEmpty() || profiles.any { it.id == stored } -> stored
+    else -> (profiles.firstOrNull { it.kid == null } ?: profiles.first()).id
+}
+
 /** Device-wide account choices: the account provider and what secondary profiles may change. */
 @Serializable
 data class AccountsShared(
@@ -103,6 +112,23 @@ class Accounts(private val repository: Repository) {
 
     private fun <T> decode(prefs: Preferences, key: Preferences.Key<String>, serializer: KSerializer<T>): T? =
         prefs[key]?.let { runCatching { Net.json.decodeFromString(serializer, it) }.getOrNull() }
+
+    /**
+     * Names a primary among [profiles] when the stored one is gone, and hands it that one's Harbor
+     * sign-in, which would otherwise be left behind under an id nothing opens. Runs before a profile loads.
+     */
+    internal fun repairPrimary(prefs: androidx.datastore.preferences.core.MutablePreferences, profiles: List<Profile>) {
+        val shared = decode(prefs, keyShared, AccountsShared.serializer()) ?: AccountsShared()
+        val primary = primaryAmong(shared.primaryProfileId, profiles)
+        if (primary == shared.primaryProfileId) return
+        prefs[keyShared] = Net.json.encodeToString(AccountsShared.serializer(), shared.copy(primaryProfileId = primary))
+        val from = stringPreferencesKey(repository.profileKeyFor(shared.primaryProfileId, "harborAccount"))
+        val to = stringPreferencesKey(repository.profileKeyFor(primary, "harborAccount"))
+        prefs[from]?.let { session ->
+            if (prefs[to] == null) prefs[to] = session
+            prefs.remove(from)
+        }
+    }
 
     /** Called with the store whenever a profile loads. */
     fun load(prefs: Preferences) {

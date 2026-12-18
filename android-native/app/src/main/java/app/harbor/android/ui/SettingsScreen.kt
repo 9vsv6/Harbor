@@ -794,7 +794,7 @@ private fun AccountSection(repository: Repository, settings: AppSettings, set: (
     val profile by repository.activeProfile.collectAsState()
     val shared by repository.accounts.shared.collectAsState()
     val nuvio by repository.accounts.nuvio.collectAsState()
-    val primary = profile?.id == app.harbor.android.data.MAIN_PROFILE
+    val primary = profile?.id == shared.primaryProfileId
     val privileges = if (shared.provider == "nuvio") shared.nuvioPrivileges else shared.privileges
     Part("Stremio") { StremioCard(repository, onOpenAddons) }
     // Nuvio mode: the account's cloud profiles, and which one this profile watches as.

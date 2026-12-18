@@ -65,7 +65,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.harbor.android.data.MAIN_PROFILE
 import app.harbor.android.data.PROFILE_COLORS
 import app.harbor.android.data.Profile
 import app.harbor.android.data.Repository
@@ -232,7 +231,7 @@ fun ProfilesCard(repository: Repository, canAdd: Boolean = true) {
                 editing = null
                 scope.launch { repository.saveProfile(updated) }
             },
-            onDelete = if (profile.id == MAIN_PROFILE) null else {
+            onDelete = if (profile.id == repository.accounts.shared.value.primaryProfileId) null else {
                 {
                     editing = null
                     scope.launch { repository.deleteProfile(profile.id) }
@@ -679,6 +678,9 @@ internal fun LocalProfileEditor(repository: Repository, profile: Profile?, onDis
     val hasParentPin = shared.kidParentPinHash != null
     var catalog by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
+    val formScroll = rememberScrollState()
+    // The question is added under the form: bring it and its buttons into view.
+    LaunchedEffect(deleting) { if (deleting) { androidx.compose.runtime.withFrameNanos { }; androidx.compose.runtime.withFrameNanos { }; formScroll.animateScrollTo(formScroll.maxValue) } }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var createdId by remember { mutableStateOf<String?>(null) }
@@ -694,7 +696,7 @@ internal fun LocalProfileEditor(repository: Repository, profile: Profile?, onDis
         }
     }
     Dialog(onDismissRequest = { if (!busy) onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.safeDrawingPadding().imePadding().padding(16.dp).widthIn(max = 680.dp).fillMaxWidth().heightIn(max = 800.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Canvas).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp)).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        Column(Modifier.safeDrawingPadding().imePadding().padding(16.dp).widthIn(max = 680.dp).fillMaxWidth().heightIn(max = 800.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Canvas).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp)).verticalScroll(formScroll).padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Text(if (profile == null) "New profile" else "Edit ${profile.name}", color = HarborColors.Ink, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.CenterHorizontally))
             if (!allowed) {
                 Text("Only the primary profile can edit other profiles.", color = HarborColors.InkMuted, fontSize = 14.sp)
@@ -740,8 +742,8 @@ internal fun LocalProfileEditor(repository: Repository, profile: Profile?, onDis
                     Text("Its My List, Continue watching, settings and tracker sign-ins are removed from this device.", color = HarborColors.InkMuted, fontSize = 14.sp)
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (profile != null && profile.id != shared.primaryProfileId && primary) HGhostButton(onClick = { deleting = !deleting }, enabled = !busy) { Text(if (deleting) "Keep profile" else "Delete profile", color = Color(0xFFE5484D)) }
-                    HGhostButton(onClick = onDismiss, enabled = !busy) { Text("Cancel") }
+                    if (profile != null && profile.id != shared.primaryProfileId && primary) HGhostButton(onClick = { deleting = !deleting }, enabled = !busy) { Text(if (deleting) "Keep profile" else "Delete profile", color = if (deleting) HarborColors.Ink else Color(0xFFE5484D)) }
+                    if (!deleting) HGhostButton(onClick = onDismiss, enabled = !busy) { Text("Cancel") }
                     HButton(onClick = {
                         scope.launch {
                             busy = true; error = null
@@ -768,7 +770,7 @@ internal fun LocalProfileEditor(repository: Repository, profile: Profile?, onDis
                             catch (_: Exception) { error = "Could not save profile. Try again." }
                             finally { busy = false }
                         }
-                    }, enabled = !busy && (deleting || name.isNotBlank())) { Text(if (busy) "Saving…" else if (deleting) "Delete profile" else if (profile == null) "Create profile" else "Save changes") }
+                    }, enabled = !busy && (deleting || name.isNotBlank())) { Text(if (busy) "Saving…" else if (deleting) "Delete profile" else if (profile == null) "Create profile" else "Save changes", color = if (deleting) Color(0xFFC62A2F) else Color.Unspecified) }
                 }
             }
         }

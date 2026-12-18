@@ -94,7 +94,8 @@ fun PhoneTopBar(solid: Boolean, modifier: Modifier = Modifier) {
             val tabs = LocalPhoneTabs.current
             if (tabs != null) Box(Modifier.weight(1f).padding(start = 88.dp, end = 12.dp), contentAlignment = Alignment.Center) { tabs() }
             else Spacer(Modifier.weight(1f))
-            Box(
+            // PC gives a kids profile no search.
+            if (app.harbor.android.data.KidsFilter.activeKid == null) Box(
                 Modifier.size(44.dp).clip(RoundedCornerShape(50)).clickable { actions?.onSearch?.invoke() },
                 contentAlignment = Alignment.Center,
             ) { Icon(painterResource(R.drawable.nav_search), "Search", tint = HarborColors.Ink, modifier = Modifier.size(23.dp)) }

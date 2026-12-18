@@ -56,7 +56,8 @@ object LogoTone {
                 val chroma = (maxOf(r, g, b) - minOf(r, g, b)) / 255f
                 if (maxOf(lum, chroma * 0.9f) < 0.42f) faint++
             }
-            opaque > 0 && faint.toFloat() / opaque > 0.5f
+            // A logo on its own solid plate (channel logos) can be read as it is.
+            opaque > 0 && opaque < px.size * 0.92f && faint.toFloat() / opaque > 0.5f
         }.getOrDefault(false)
     }
 }

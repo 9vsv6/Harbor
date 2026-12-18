@@ -148,7 +148,11 @@ internal fun ChannelLogo(url: String?, modifier: Modifier, icon: Dp = 22.dp, alp
     var failed by remember(url) { mutableStateOf(false) }
     if (url.isNullOrBlank() || failed) Box(modifier, contentAlignment = Alignment.Center) {
         Icon(fallback, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(icon))
-    } else AsyncImage(url, null, contentScale = ContentScale.Fit, alpha = alpha, onError = { failed = true }, modifier = modifier)
+    } else {
+        // Black lettering (ABC News, CBS) would vanish on the dark cards.
+        val logo = app.harbor.android.ui.rememberToneLogo(url)
+        AsyncImage(logo.request, null, contentScale = ContentScale.Fit, alpha = alpha, colorFilter = logo.filter, onSuccess = logo.onSuccess, onError = { failed = true }, modifier = modifier)
+    }
 }
 
 /** "LIVE" with its red dot, on a dark pill. */

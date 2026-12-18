@@ -142,10 +142,10 @@ private fun ChannelCard(
     var menu by remember { mutableStateOf(false) }
     Box {
         Column(
-            Modifier.fillMaxWidth().height(if (poster != null) 246.dp else 176.dp).clip(RoundedCornerShape(14.dp)).background(HarborColors.Elevated)
+            Modifier.fillMaxWidth().height(176.dp).clip(RoundedCornerShape(14.dp)).background(HarborColors.Elevated)
                 .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(14.dp)).combinedClickable(onLongClick = { menu = true }, onClick = onPlay),
         ) {
-            Box(Modifier.fillMaxWidth().height(if (poster != null) 160.dp else 90.dp).background(if (poster != null) HarborColors.Canvas else HarborColors.Surface.copy(alpha = 0.7f)), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().height(90.dp).background(if (poster != null) HarborColors.Canvas else HarborColors.Surface.copy(alpha = 0.7f)), contentAlignment = Alignment.Center) {
                 if (poster != null) {
                     AsyncImage(poster, null, contentScale = ContentScale.Crop, onError = { broken = true }, modifier = Modifier.fillMaxSize())
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, HarborColors.Canvas.copy(alpha = 0.85f)))))

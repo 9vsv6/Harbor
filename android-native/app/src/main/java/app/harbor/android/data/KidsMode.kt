@@ -72,12 +72,17 @@ object KidsFilter {
     @Volatile
     var activeKidKey: String = ""
 
-    private val BLOCKED_GENRES = setOf(
-        "horror", "thriller", "crime", "adult", "erotica", "erotic", "hentai", "ecchi",
-        "slasher", "gore", "film-noir", "noir", "war",
+    /** Never for a child, whatever the rating says. */
+    private val BLOCKED_GENRES = setOf("horror", "adult", "erotica", "erotic", "hentai", "ecchi", "slasher", "gore")
+
+    /** Not for a child when nothing says who the title is for. */
+    private val UNRATED_BLOCKED_GENRES = setOf(
+        "action", "biography", "crime", "history", "romance", "thriller", "war", "film-noir", "noir",
     )
 
-    private val YOUNG_BLOCKED_GENRES = setOf("mystery", "action", "drama", "sci-fi", "science fiction")
+    private val YOUNG_BLOCKED_GENRES = setOf("mystery", "drama", "sci-fi", "science fiction")
+
+    private val CHILDRENS_GENRES = setOf("family", "kids", "children")
 
     private val ADULT_KEYWORDS = listOf(
         "xxx", "18+", "nc-17", "nsfw", "hentai", "porn", "erotic", "unrated",
@@ -99,17 +104,72 @@ object KidsFilter {
         }
     }
 
+    /** Minimum ages by title id, from pages already opened, so lists know them too (Continue watching has no genres). */
+    private val knownAges = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+    private var ageStore: android.content.SharedPreferences? = null
+
+    @Synchronized
+    fun loadAges(context: Context) {
+        if (ageStore != null) return
+        val store = context.getSharedPreferences("harbor-kids-ages", Context.MODE_PRIVATE)
+        ageStore = store
+        store.all.forEach { (id, age) -> (age as? Int)?.let { knownAges[id] = it } }
+    }
+
+    fun rememberAge(id: String, certification: String?) {
+        val age = minAgeForRating(certification) ?: return
+        if (knownAges.put(id, age) != age) ageStore?.edit()?.putInt(id, age)?.apply()
+    }
+
+    /**
+     * A rated title is judged by its rating. Anything else has to be known as a children's title
+     * (PC: kids-filter.ts dropUnsafeCinemetaKids); a title nobody described stays hidden.
+     */
     fun isAllowed(meta: Meta, kid: KidConfig? = activeKid, certification: String? = null): Boolean {
         if (kid == null || app.harbor.android.perf.Perf.isTv) return true
         val genres = meta.genres.orEmpty().map { it.trim().lowercase() }
         if (genres.any { it in BLOCKED_GENRES }) return false
-        if (kid.age <= 5 && genres.any { it in YOUNG_BLOCKED_GENRES }) return false
-        val certAge = minAgeForRating(certification)
-        if (certAge != null && certAge > kid.age) return false
         val text = "${meta.name} ${meta.description.orEmpty()}".lowercase()
         if (ADULT_KEYWORDS.any { kw -> Regex("""(?<!\w)${Regex.escape(kw)}(?!\w)""").containsMatchIn(text) }) return false
-        return true
+        (minAgeForRating(certification) ?: knownAges[meta.id])?.let { return it <= kid.age }
+        if (genres.any { it in UNRATED_BLOCKED_GENRES }) return false
+        if (kid.age <= 5 && genres.any { it in YOUNG_BLOCKED_GENRES }) return false
+        // Sitcoms are "Family" and adult cartoons are animated comedies, so a series has to be a family cartoon.
+        if (meta.type == "series") return "kids" in genres || "children" in genres || ("family" in genres && "animation" in genres)
+        return genres.any { it in CHILDRENS_GENRES } || ("animation" in genres && "comedy" in genres)
     }
+
+    /** Pages a child can be on (PC: App.tsx keeps a kids profile to its own page, titles and lists). */
+    fun isOpenRoute(route: String): Boolean =
+        route.substringBefore('/').substringBefore('?') in setOf("home", "detail", "streams", "catalog", "tmdbrow", "rowgrid", "profile")
+
+    /** PC: kids-specs.ts. TMDB leaves out what's rated above [age]; PC always asks for PG. */
+    fun rows(age: Int): List<Tmdb.RowSpec> {
+        fun movies(title: String, genres: String, votes: Int, without: String = "27,53") = Tmdb.RowSpec(
+            title, "/discover/movie",
+            mapOf(
+                "with_genres" to genres, "without_genres" to without, "vote_count.gte" to "$votes", "sort_by" to "popularity.desc",
+                "certification_country" to "US", "certification.lte" to if (age < 7) "G" else "PG", "include_adult" to "false",
+            ), "movie",
+        )
+        fun shows(title: String, genre: String) = Tmdb.RowSpec(
+            title, "/discover/tv",
+            mapOf("with_genres" to genre, "without_genres" to "27,53", "sort_by" to "popularity.desc", "include_adult" to "false"), "series",
+        )
+        return listOf(
+            movies("Trending for Kids", "10751,16", 200),
+            movies("Animated Movies", "16", 150),
+            movies("G and PG Picks", "10751", 100, "16,27,53"),
+            shows("Kids TV", "10762"),
+            shows("Family TV Nights", "10751"),
+            movies("Adventures", "12,10751", 120),
+            movies("Sing-Along and Musicals", "10402,10751", 50),
+        )
+    }
+
+    /** One of [rows]: TMDB already chose its titles for children, and lists them without saying why. */
+    fun isKidsRow(spec: Tmdb.RowSpec?): Boolean = spec != null && activeKid?.let { spec in rows(it.age) } == true
 
     fun filterMetas(metas: List<Meta>): List<Meta> {
         val kid = activeKid ?: return metas

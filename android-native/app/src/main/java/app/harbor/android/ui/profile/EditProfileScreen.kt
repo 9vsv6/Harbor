@@ -123,7 +123,7 @@ fun EditProfileScreen(repository: Repository, summary: HarborProfile.Summary, in
                 repository.profilePresence.recordOwnSharing(next.flag("shareActivity"), next.flag("private"))
                 check(next.flag("showJoinDate", true) == form.flag("showJoinDate", true)) { "Join-date privacy requires the latest backend deployment." }
                 actor.assertCurrent()
-                repository.activeProfile.value?.takeIf { it.id == MAIN_PROFILE && repository.accounts.shared.value.provider != "nuvio" }?.let {
+                repository.activeProfile.value?.takeIf { it.id == repository.accounts.shared.value.primaryProfileId && repository.accounts.shared.value.provider != "nuvio" }?.let {
                     repository.saveProfile(it.copy(name = body.text("alias")))
                 }
                 after()

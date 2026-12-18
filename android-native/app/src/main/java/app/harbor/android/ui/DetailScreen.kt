@@ -316,13 +316,14 @@ fun DetailScreen(
         val m = meta ?: return@LaunchedEffect
         if (activeKid != null) {
             kidRating = runCatching { app.harbor.android.data.ContentAdvisory.find(m.id, m.name, m.releaseInfo, m.type == "movie").rating }.getOrNull()
+            app.harbor.android.data.KidsFilter.rememberAge(m.id, kidRating)
             kidRatingLoaded = true
         }
     }
     Box(Modifier.fillMaxSize().then(if (app.harbor.android.perf.Perf.isTv) Modifier else Modifier.background(HarborColors.Canvas))) {
         val current = meta
         if (activeKid != null && current != null && !kidRatingLoaded) {
-            Box(Modifier.fillMaxSize().background(HarborColors.Canvas))
+            Box(Modifier.fillMaxSize().background(HarborColors.Canvas), contentAlignment = Alignment.Center) { Loading() }
             return@Box
         }
         if (activeKid != null && current != null && !app.harbor.android.data.KidsFilter.isAllowed(current, activeKid, kidRating)) {

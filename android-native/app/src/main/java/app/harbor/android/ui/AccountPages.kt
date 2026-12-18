@@ -61,7 +61,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.harbor.android.R
 import app.harbor.android.data.HarborAccount
-import app.harbor.android.data.MAIN_PROFILE
 import app.harbor.android.data.Nuvio
 import app.harbor.android.data.NuvioAddon
 import app.harbor.android.data.NuvioLink
@@ -99,7 +98,7 @@ fun AccountGate(repository: Repository, tab: AccountTab, content: @Composable ()
     val shared by repository.accounts.shared.collectAsState()
     val privileges = if (shared.provider == "nuvio") shared.nuvioPrivileges else shared.privileges
     val slot by repository.accounts.nuvioSlot.collectAsState()
-    val primary = if (app.harbor.android.perf.Perf.isTv) profile?.id == MAIN_PROFILE else if (shared.provider == "nuvio") slot == 1 else profile?.id == shared.primaryProfileId
+    val primary = if (shared.provider == "nuvio") slot == 1 else profile?.id == shared.primaryProfileId
     val allowed = primary || when (tab) {
         AccountTab.Provider -> privileges.canViewAccountProvider
         AccountTab.Harbor -> privileges.canViewHarborAccount
@@ -264,7 +263,7 @@ fun YourProfilePage(repository: Repository) {
                         color = HarborColors.InkMuted, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Text(if (current.id == MAIN_PROFILE) "Primary profile" else "Secondary profile", color = HarborColors.InkSubtle, fontSize = 14.sp)
+                Text(if (current.id == shared.primaryProfileId) "Primary profile" else "Secondary profile", color = HarborColors.InkSubtle, fontSize = 14.sp)
             }
         }
         RowRule()

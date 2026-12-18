@@ -42,4 +42,13 @@ class SearchRankingTest {
 
         assertEquals(results, rankSearchResults(results, "?!"))
     }
+
+    @Test fun aLeadingArticleDoesNotCountAgainstATitle() {
+        val junk = Meta("junk", "movie", "Matrix Dreads")
+        val film = Meta("film", "movie", "The Matrix")
+        val sequel = Meta("sequel", "movie", "The Matrix Resurrections")
+        val inside = Meta("inside", "movie", "Inside the Matrix")
+
+        assertEquals(listOf(film, junk, sequel, inside), rankSearchResults(listOf(inside, junk, film, sequel), "matrix"))
+    }
 }

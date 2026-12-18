@@ -79,6 +79,14 @@ object I18n {
     fun joinsLetters(text: String) = text.any { c ->
         c in '\u0600'..'\u06FF' || c in '\u0750'..'\u077F' || c in '\uFB50'..'\uFDFF' || c in '\uFE70'..'\uFEFF'
     }
+    private val count = Regex("""^\d[\d.,]*(?= \D)""")
+
+    /** "12 titles" is kept as "{n} titles" (PC's key), with its number put back. */
+    private fun counted(key: String): String? {
+        if (key.firstOrNull()?.isDigit() != true) return null
+        val number = count.find(key)?.value ?: return null
+        return table["{n}" + key.substring(number.length)]?.replace("{n}", number)
+    }
     private val spaces = Regex("""\s+""")
 
     /** A language's table read ahead by [preload], for [load] to take instead of reading it again. */
@@ -114,7 +122,7 @@ object I18n {
     fun tr(text: String): String {
         if (table.isEmpty() || text.length < 2 || text in ownNames) return text
         val key = text.replace("...", "…").replace(spaces, " ").trim().lowercase()
-        val found = table[key] ?: return text
+        val found = table[key] ?: counted(key) ?: return text
         val caps = text.any { it.isLetter() } && text.none { it.isLowerCase() } && text.count { it.isLetter() } > 1
         return if (caps) found.uppercase(java.util.Locale.forLanguageTag(code)) else found
     }

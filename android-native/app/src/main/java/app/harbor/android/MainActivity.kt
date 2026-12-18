@@ -186,7 +186,8 @@ class MainActivity : ComponentActivity() {
                         val saved = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
                         // Existing installs: ask once which of the optional sections to show (new users pick on setup's Done page).
                         val sectionsSeen = repository.settings.collectAsState().value.sectionsPromptSeen
-                        if (chosen && !app.harbor.android.perf.Perf.isTv && !sectionsSeen) app.harbor.android.ui.SectionsPrompt(repository)
+                        val kidActive = repository.activeProfile.collectAsState().value.let { repository.activeKidConfig() != null }
+                        if (chosen && !app.harbor.android.perf.Perf.isTv && !sectionsSeen && !kidActive) app.harbor.android.ui.SectionsPrompt(repository)
                         // Cloudflare checks from manga sources open here, over whatever page asked for them.
                         if (!app.harbor.android.perf.Perf.isTv) app.harbor.android.ui.manga.cloudflare.MangaCloudflareHost()
                         if (!app.harbor.android.perf.Perf.isTv) app.harbor.android.ui.manga.MangaRepoLinkPrompt()
@@ -403,6 +404,14 @@ private fun HarborRoot(repository: Repository) {
     // started with, so after Display size changed in Android's settings a tablet kept the phone layout.
     val wide = tv || (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp >= 720.dp && app.harbor.android.ui.tabletLayout())
     // Phones: Discover and Manga are top-level sections, so the tab bar stays with them.
+    // PC: App.tsx sends a kids profile back to its own page from anywhere else.
+    val kids = !tv && app.harbor.android.data.KidsFilter.activeKid != null
+    LaunchedEffect(kids, route, searchOpen, myProfile) {
+        if (!kids) return@LaunchedEffect
+        searchOpen = false
+        myProfile = null
+        if (route != null && !app.harbor.android.data.KidsFilter.isOpenRoute(route)) nav.popBackStack(Tab.Home.route, inclusive = false)
+    }
     val phoneBar = showBar || (!wide && (route == "discover" || route == "manga" || route == "ebooks" || route == "plugins" || route == "live"))
     // A phone held sideways: the sections go into the top bar, nothing floats over the bottom.
     val sideways = !tv && app.harbor.android.ui.phoneSideways()
@@ -785,7 +794,7 @@ private fun HarborRoot(repository: Repository) {
             val gridPage = listOf("catalog/", "tmdbrow", "rowgrid/", "sharedlist/", "user-discovery").any { route?.startsWith(it) == true }
             // Nor over a page with its own buttons in that corner: Manga's Extensions page (its search and store sat
             // under it) and Plugins (its refresh did; it has its own search).
-            if (!tv && wide && !readerFullscreen && route != Tab.Profile.route && route != Tab.Search.route && route?.startsWith("streams") != true && route?.startsWith("pluginstreams") != true && !gridPage && route != "plugins" && route != "live" && app.harbor.android.ui.manga.MangaChrome.ownHeader == 0) {
+            if (!tv && wide && !kids && !readerFullscreen && route != Tab.Profile.route && route != Tab.Search.route && route?.startsWith("streams") != true && route?.startsWith("pluginstreams") != true && !gridPage && route != "plugins" && route != "live" && app.harbor.android.ui.manga.MangaChrome.ownHeader == 0) {
                 // Portrait: page titles reach the middle of the narrower screen, so the bar moves to the right
                 // and narrows instead of covering them.
                 val portrait = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenHeightDp > it.screenWidthDp }
@@ -818,7 +827,8 @@ private fun HarborRoot(repository: Repository) {
                 val handle = harbor?.user?.handle ?: harbor?.user?.username
                 app.harbor.android.ui.AccountMenu(
                     profile,
-                    listOfNotNull(
+                    // PC's kids menu: switching profiles, and Settings behind the parent PIN.
+                    if (kids) listOf(app.harbor.android.ui.AccountItem("Settings", R.drawable.nav_settings) { nav.selectTab(Tab.Profile) }) else listOfNotNull(
                         // First, as PC's account menu: your Harbor profile, or the Harbor account page to sign in.
                         if (handle != null) app.harbor.android.ui.AccountItem("View my profile", R.drawable.set_user) { myProfile = handle }
                         else app.harbor.android.ui.AccountItem("Profile", R.drawable.set_user) { app.harbor.android.ui.SettingsJump.value = "HarborAccount"; nav.selectTab(Tab.Profile) },
@@ -923,7 +933,8 @@ private fun TabBar(route: String?, view: BrowseView, inTopBar: Boolean = false, 
     val phoneOnly = !app.harbor.android.perf.Perf.isTv
     // Home, Discover, Movies and Shows always sit in the bar; Anime, Manga, eBooks and Plugins (whichever
     // are on; Plugins always) go behind "More" (the user's pick), unless only one is on: then it sits in the bar itself.
-    val extras = buildList {
+    val kids = phoneOnly && app.harbor.android.data.KidsFilter.activeKid != null
+    val extras = if (kids) emptyList() else buildList {
         if (!settings.hideAnime) add(PhoneSection.Anime)
         if (phoneOnly && settings.mangaEnabled) add(PhoneSection.Manga)
         if (phoneOnly && settings.ebooksEnabled) add(PhoneSection.Ebooks)
@@ -931,7 +942,7 @@ private fun TabBar(route: String?, view: BrowseView, inTopBar: Boolean = false, 
         if (settings.navShown("live")) add(PhoneSection.Live)
     }
     val folded = extras.size > 1
-    val sections = listOf(PhoneSection.Home, PhoneSection.Discover, PhoneSection.Movies, PhoneSection.Shows) + (if (folded) emptyList() else extras)
+    val sections = listOfNotNull(PhoneSection.Home, PhoneSection.Discover.takeIf { !kids }, PhoneSection.Movies, PhoneSection.Shows) + (if (folded) emptyList() else extras)
     val current = when {
         route == "discover" -> PhoneSection.Discover
         route == "manga" -> PhoneSection.Manga
@@ -1123,6 +1134,9 @@ private fun SideRail(route: String?, view: BrowseView, onSelect: (Tab) -> Unit, 
         val pages = app.harbor.android.ui.ExtraPage.entries
         @Composable fun page(p: app.harbor.android.ui.ExtraPage, on: Boolean = route == p.route) = RailIcon(p.glyph, p.label, on) { onPage(p.route) }
         RailIcon(BrowseView.Home.glyph, "Home", homeView && view == BrowseView.Home) { onView(BrowseView.Home) }
+        val kids = !app.harbor.android.perf.Perf.isTv && app.harbor.android.data.KidsFilter.activeKid != null
+        if (kids) listOf(BrowseView.Movies, BrowseView.Shows).forEach { v -> RailIcon(v.glyph, v.label, homeView && view == v) { onView(v) } }
+        else {
         page(app.harbor.android.ui.ExtraPage.DiscoverPage)
         // Plugins sits under Discover, as on PC, once a plugin is installed.
         if (app.harbor.android.data.plugins.Plugins.state.collectAsState().value.installed.isNotEmpty() && app.harbor.android.ui.HarborDisplay.settings.navShown("plugins")) {
@@ -1142,6 +1156,7 @@ private fun SideRail(route: String?, view: BrowseView, onSelect: (Tab) -> Unit, 
         RailIcon(Tab.MyStuff.glyph, "Library", route == Tab.MyStuff.route) { onSelect(Tab.MyStuff) }
         if (shown.navShown("collections")) page(app.harbor.android.ui.ExtraPage.CollectionsPage)
         if (shown.navShown("downloads")) page(app.harbor.android.ui.ExtraPage.DownloadsPage)
+        }
         // Settings closes the list, where Community was (Community moved into the picture's menu).
         RailIcon(R.drawable.nav_settings, "Settings", route == Tab.Profile.route) { onSelect(Tab.Profile) }
         }
@@ -1198,6 +1213,10 @@ private fun RailAccountMenu(
                 leadingIcon = { androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(glyph), null, tint = HarborColors.InkMuted, modifier = Modifier.size(18.dp)) },
                 onClick = { onDismiss(); onClick() },
             )
+            if (!app.harbor.android.perf.Perf.isTv && app.harbor.android.data.KidsFilter.activeKid != null) {
+                item(R.drawable.set_users, "Manage profiles") { repository.showProfilePicker() }
+                return@DropdownMenu
+            }
             if (handle != null) item(R.drawable.set_user, "View my profile") { onOpenProfile(handle) }
             // Straight to Settings → Harbor account (sign in), not whichever settings page was open last.
             else item(R.drawable.set_user, "Harbor account") { app.harbor.android.ui.SettingsJump.value = "HarborAccount"; onSettings() }

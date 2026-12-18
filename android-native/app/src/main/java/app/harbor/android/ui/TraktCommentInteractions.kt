@@ -214,6 +214,7 @@ internal fun TraktInteractiveReview(
     var threadBusy by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    app.harbor.android.ui.reviews.KeepRow(open || busy)
     val replyCount = (comment.replies + replyDelta).coerceAtLeast(0)
     val own = interactions.username?.let { it.equals(comment.username, ignoreCase = true) } == true
     fun write(fallback: String, action: suspend () -> Unit) {
