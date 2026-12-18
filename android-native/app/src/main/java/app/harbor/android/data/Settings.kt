@@ -574,7 +574,7 @@ data class TorrentEngineSettings(
     /** Hours to keep cached stream files on disk; 0 deletes files when playback ends. */
     val streamCacheRetentionHours: Int = 12,
     /** Maximum stream cache size in GB; 0 is unlimited. */
-    val streamCacheMaxGb: Int = 20,
+    val streamCacheMaxGb: Int = 2,
     /** Upload cap in KiB/s (PC p2p_android.rs defaults to 512 KiB/s to protect Wi-Fi airtime); 0 disables upload. */
     val torrentUploadLimitKbps: Int = 512,
     /** Leech-only mode: disables uploading to peers completely. */

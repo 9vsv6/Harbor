@@ -298,6 +298,7 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:1.9.0")
     implementation("androidx.media3:media3-exoplayer-hls:1.9.0")
     implementation("androidx.media3:media3-exoplayer-dash:1.9.0")
+    implementation("androidx.media3:media3-datasource-okhttp:1.9.0")
     implementation("androidx.media3:media3-ui:1.9.0")
     // Radio goes on in the background, with Android's media controls.
     implementation("androidx.media3:media3-session:1.9.0")

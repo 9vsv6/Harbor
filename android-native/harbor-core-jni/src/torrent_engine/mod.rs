@@ -90,7 +90,7 @@ impl Default for EngineConfig {
     fn default() -> Self {
         Self {
             retention_hours: 12,
-            max_gb: 20,
+            max_gb: 2,
             upload_limit_bps: DEFAULT_MAX_UPLOAD_BPS,
             disable_upload: false,
         }

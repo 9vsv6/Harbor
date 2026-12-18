@@ -156,9 +156,21 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
                     opt("deband", "yes")
                 }
             }
-            // TV boxes and low-end phones: mpv's GPU defaults (non-bilinear scalers, correct
-            // downscaling, dithering, HDR peak detection) render on the same weak GPU that draws
-            // Harbor's overlay and drop frames at 1080p. Unless you chose "quality", the cheap path.
+            // mpv's "fast" profile on every video unless you chose "quality", as mpv-android and
+            // Nuvio do: mpv's GPU defaults (non-bilinear scalers, correct and linear downscaling,
+            // sigmoid upscaling, dithering, HDR peak detection) cost more than most phone GPUs have
+            // at 4K, and drop frames on weak ones even at 1080p.
+            if (s.mpvQuality != "quality") {
+                opt("scale", "bilinear")
+                opt("dscale", "bilinear")
+                opt("correct-downscaling", "no")
+                opt("linear-downscaling", "no")
+                opt("sigmoid-upscaling", "no")
+                opt("dither-depth", "no")
+                opt("hdr-compute-peak", "no")
+            }
+            // TV boxes and low-end phones: also bilinear chroma and no debanding, since the same weak
+            // GPU draws Harbor's overlay.
             val lowEnd = Perf.playerLowEnd
             val cheapScaling = lowEnd && s.mpvQuality != "quality"
             if (cheapScaling) {
@@ -211,6 +223,9 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
             val aheadMb = if (tight) minOf(bufferMb, 32) else bufferMb
             opt("demuxer-max-bytes", "${aheadMb * 1024 * 1024}")
             opt("demuxer-max-back-bytes", "${(if (tight) 8 else bufferMb / 2) * 1024 * 1024}")
+            // mpv resumes after only 1 s of buffer by default, so a stream that arrives a little slower
+            // than it plays (a 4K remux) stops and starts every second. Wait for 5 s, as Media3 does.
+            opt("cache-pause-wait", "5")
             opt("keep-open", "yes")
             opt("idle", "yes")
             opt("input-default-bindings", "no")
@@ -362,6 +377,7 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
             "frame-drop-count" -> outputDrops = value
             "decoder-frame-drop-count" -> decoderDrops = value
         }
+        if (property == "width" && value >= 3000) applyFourK()
         if (property == "width" || property == "height") main.post { listener?.onVideoSizeChanged() }
     }
 
@@ -598,6 +614,45 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
         }
     }
 
+    // ---- 4K ----
+
+    /**
+     * A 4K remux runs 40 to 100 Mbit/s, so the RAM buffer sized for 1080p holds only a few seconds of it.
+     * For a 4K video, a bigger buffer, put back when the next video loads.
+     */
+    private val fourKBufferBytes: Long = run {
+        val memory = android.app.ActivityManager.MemoryInfo().also { context.getSystemService(android.app.ActivityManager::class.java)?.getMemoryInfo(it) }
+        when {
+            app.harbor.android.data.StreamFit.constrainedTv || memory.totalMem in 1 until 2_500L * 1024 * 1024 -> 0L
+            memory.totalMem >= 6_000L * 1024 * 1024 -> 320L * 1024 * 1024
+            else -> 160L * 1024 * 1024
+        }
+    }
+    @Volatile private var fourKSaved: Map<String, String>? = null
+
+    private fun applyFourK() {
+        if (fourKSaved != null) return
+        fourKSaved = emptyMap()
+        later {
+            // Options you typed in Settings still win.
+            val yours = settings.mpvExtraOptions.lines().map { it.trim().substringBefore('=').trim().removePrefix("--") }.toSet()
+            val changes = buildMap {
+                val ahead = mpv.getPropertyString("demuxer-max-bytes")?.toLongOrNull() ?: 0L
+                if (fourKBufferBytes > ahead) put("demuxer-max-bytes", "$fourKBufferBytes")
+            }.filterKeys { it !in yours }
+            fourKSaved = changes.keys.associateWith { mpv.getPropertyString(it).orEmpty() }
+            for ((name, value) in changes) runCatching { mpv.setPropertyString(name, value) }
+            Log.i(TAG, "4K video: ${changes.keys.joinToString()}")
+        }
+    }
+
+    // On mpv's call thread, after any 4K change still queued there.
+    private fun restoreAfterFourK() = later {
+        val saved = fourKSaved ?: return@later
+        fourKSaved = null
+        for ((name, value) in saved) if (value.isNotEmpty()) runCatching { mpv.setPropertyString(name, value) }
+    }
+
     // ---- Playback ----
 
     @Volatile private var pendingInitialSubs: List<ExternalSubtitleTrack> = emptyList()
@@ -610,6 +665,7 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
         externalSubtitles: List<ExternalSubtitleTrack>,
     ) {
         pendingInitialSubs = externalSubtitles
+        restoreAfterFourK()
         cover.visibility = View.VISIBLE
         seenLines.clear()
         awaitingStart = true
