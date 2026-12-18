@@ -1275,9 +1275,11 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     override fun onTracksChanged() {
         val audio = engine.audioTracks()
         val text = engine.textTracks()
-        // Automatic: a file with styled (ASS/SSA) subtitles goes to mpv in place, which draws them as made.
+        // Automatic: styled (ASS/SSA) subtitles you're watching go to mpv in place, which draws them as made.
+        // Only a selected track counts: a film remux that merely carries an ASS track among twenty others
+        // stayed on Media3's hardware path before mpv took it (and its 4K picture) over.
         if (state.settings.engine == "auto" && engine is ExoEngine && !triedMpv && !fallbackPending &&
-            PlayerEngineChoice.styledSubtitles(text.map { it.codec })
+            PlayerEngineChoice.styledSubtitles(text.filter { it.selected }.map { it.codec })
         ) {
             triedMpv = true
             triedMedia3 = true
