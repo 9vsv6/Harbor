@@ -3,6 +3,7 @@
 // custom-source.tsx, and local-tutorial.tsx.
 package app.harbor.android.ui.manga
 
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -32,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Close
@@ -279,7 +281,7 @@ private fun TachiyomiTab(
                 val inst = installedByPkg[avail.ext.pkg]
                 ExtensionRow(
                     name = avail.ext.name, pkg = avail.ext.pkg, iconUrl = avail.iconUrl,
-                    detail = "${inst?.versionName ?: ""} → ${avail.ext.version} — ${languageName(avail.ext.lang)}",
+                    detail = "${versionChange(inst?.versionName ?: "", avail.ext.version)} — ${languageName(avail.ext.lang)}",
                     nsfw = avail.ext.nsfw == 1, error = inst?.error,
                     busy = busyPkg == avail.ext.pkg, button = "Update", onButton = { install(avail) },
                     menu = inst?.let { i -> extensionMenu(i, onBrowseSource) { TachiyomiInstaller.uninstall(context, i.pkgName) } },
@@ -314,17 +316,40 @@ private fun TachiyomiTab(
     }
 }
 
+/**
+ * Clickable, with a remote's ring in the control's own [shape]. The app's usual ring is a rectangle: cut
+ * to a circle only slivers of it were left, and it lost its corners on rounded rows. Touch is unchanged.
+ */
 @Composable
-private fun HeaderIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+internal fun Modifier.ringClickable(shape: androidx.compose.ui.graphics.Shape, onClick: () -> Unit): Modifier {
+    if (!app.harbor.android.perf.Perf.isTv) return clickable(onClick = onClick)
+    var focused by remember { mutableStateOf(false) }
+    return onFocusChanged { focused = it.isFocused }
+        .then(if (focused) Modifier.background(Color.White.copy(alpha = 0.16f), shape).border(2.dp, HarborColors.Ink, shape) else Modifier)
+        .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClick = onClick)
+}
+
+/** A round icon button; on TV it turns white with a dark icon while the remote is on it. */
+@Composable
+internal fun HeaderIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) =
+    RoundIcon(icon, label, 38.dp, 19.dp, plain = false, onClick)
+
+@Composable
+private fun RoundIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, size: androidx.compose.ui.unit.Dp, iconSize: androidx.compose.ui.unit.Dp, plain: Boolean, onClick: () -> Unit) {
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val tv = app.harbor.android.perf.Perf.isTv
+    val focused = source.collectIsFocusedAsState().value && tv
     Box(
-        Modifier.size(38.dp).clip(CircleShape).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, CircleShape).clickable(onClick = onClick),
+        Modifier.size(size).clip(CircleShape)
+            .then(if (focused) Modifier.background(HarborColors.Ink) else if (plain) Modifier else Modifier.background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, CircleShape))
+            .clickable(source, if (tv) null else androidx.compose.foundation.LocalIndication.current, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, label, tint = HarborColors.Ink, modifier = Modifier.size(19.dp)) }
+    ) { Icon(icon, label, tint = if (focused) HarborColors.Canvas else HarborColors.Ink, modifier = Modifier.size(iconSize)) }
 }
 
 /** The search across the top, as Harbor's own search bar looks: filters the list as you type. */
 @Composable
-private fun ExtensionSearchBar(query: String, onQuery: (String) -> Unit, onClose: () -> Unit) {
+internal fun ExtensionSearchBar(query: String, onQuery: (String) -> Unit, hint: String = "Search extensions...", onClose: () -> Unit) {
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     Row(
@@ -336,23 +361,25 @@ private fun ExtensionSearchBar(query: String, onQuery: (String) -> Unit, onClose
     ) {
         Icon(Icons.Rounded.Search, null, tint = HarborColors.InkMuted, modifier = Modifier.size(22.dp))
         Box(Modifier.weight(1f)) {
-            if (query.isEmpty()) Text("Search extensions...", color = HarborColors.InkSubtle, fontSize = 17.sp, maxLines = 1)
+            if (query.isEmpty()) Text(hint, color = HarborColors.InkSubtle, fontSize = 17.sp, maxLines = 1)
+            val typing = app.harbor.android.ui.rememberTvTyping(atOnce = true)
             androidx.compose.foundation.text.BasicTextField(
-                query, onQuery, singleLine = true,
+                query, onQuery, singleLine = true, readOnly = !typing.active,
                 textStyle = androidx.compose.ui.text.TextStyle(color = HarborColors.Ink, fontSize = 17.sp),
                 cursorBrush = androidx.compose.ui.graphics.SolidColor(HarborColors.Accent),
-                modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { typing.done() }),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                modifier = Modifier.fillMaxWidth().focusRequester(focus).then(typing.modifier),
             )
         }
         Icon(Icons.Rounded.Close, "Close", tint = HarborColors.InkMuted,
-            modifier = Modifier.size(32.dp).clip(CircleShape).background(HarborColors.Elevated).clickable(onClick = onClose).padding(7.dp))
+            modifier = Modifier.size(32.dp).clip(CircleShape).background(HarborColors.Elevated).ringClickable(CircleShape, onClose).padding(7.dp))
     }
 }
 
 @Composable
-private fun StoreAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
-    Icon(icon, label, tint = HarborColors.Ink, modifier = Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onClick).padding(10.dp))
-}
+private fun StoreAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) =
+    RoundIcon(icon, label, 40.dp, 20.dp, plain = true, onClick)
 
 /** A store's web page: its GitHub project for a raw.githubusercontent address, else the address itself. */
 private fun storeWebsite(base: String): String {
@@ -409,7 +436,7 @@ private fun ExtensionHeader(title: String, action: String? = null, onAction: () 
         Text(title, color = HarborColors.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
         action?.let {
             Text(it, color = Color(0xFF1A1206), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clip(RoundedCornerShape(50)).background(HarborColors.Accent).clickable(onClick = onAction).padding(horizontal = 14.dp, vertical = 7.dp))
+                modifier = Modifier.clip(RoundedCornerShape(50)).background(HarborColors.Accent).ringClickable(RoundedCornerShape(50), onAction).padding(horizontal = 14.dp, vertical = 7.dp))
         }
     }
 }
@@ -433,14 +460,21 @@ private fun ExtensionRow(
     // An installed extension's own icon; else the repository's.
     val appIcon = remember(pkg) { runCatching { context.packageManager.getApplicationIcon(pkg) }.getOrNull() }
     var menuOpen by remember { mutableStateOf(false) }
+    // With a remote the row is one stop: OK installs it, or opens its menu with Update at the top.
+    val tv = app.harbor.android.perf.Perf.isTv
+    val act = button?.takeIf { !busy }
+    val press: (() -> Unit)? = if (!tv) onClick else if (menu != null) ({ menuOpen = true }) else if (act != null) onButton else null
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(HarborColors.Surface)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(if (press != null) Modifier.ringClickable(RoundedCornerShape(12.dp), press) else Modifier)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        AsyncImage(
+        if (appIcon == null && iconUrl == null) Icon(
+            androidx.compose.ui.res.painterResource(app.harbor.android.R.drawable.set_puzzle), null, tint = HarborColors.InkMuted,
+            modifier = Modifier.size(42.dp).clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated).padding(11.dp),
+        ) else AsyncImage(
             model = appIcon ?: iconUrl, contentDescription = null,
             modifier = Modifier.size(42.dp).clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated),
         )
@@ -455,9 +489,9 @@ private fun ExtensionRow(
         }
         if (menu != null) Box {
             Icon(Icons.Rounded.Settings, "Extension settings", tint = HarborColors.InkMuted,
-                modifier = Modifier.size(36.dp).clip(CircleShape).clickable { menuOpen = true }.padding(8.dp))
+                modifier = Modifier.size(36.dp).clip(CircleShape).then(if (tv) Modifier else Modifier.clickable { menuOpen = true }).padding(8.dp))
             androidx.compose.material3.DropdownMenu(menuOpen, { menuOpen = false }, containerColor = HarborColors.Elevated) {
-                menu.forEach { (label, action) ->
+                (if (tv && act != null) listOf(act to onButton) + menu else menu).forEach { (label, action) ->
                     androidx.compose.material3.DropdownMenuItem(
                         text = { Text(label, color = if (label == "Uninstall") Color(0xFFEF4444) else HarborColors.Ink) },
                         onClick = { menuOpen = false; action() },
@@ -469,7 +503,7 @@ private fun ExtensionRow(
             busy -> CircularProgressIndicator(color = HarborColors.Accent, strokeWidth = 2.dp, modifier = Modifier.size(24.dp))
             button != null -> Text(button, color = HarborColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.clip(RoundedCornerShape(8.dp)).border(1.dp, HarborColors.Accent.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
-                    .clickable(onClick = onButton).padding(horizontal = 14.dp, vertical = 7.dp))
+                    .then(if (tv) Modifier else Modifier.clickable(onClick = onButton)).padding(horizontal = 14.dp, vertical = 7.dp))
         }
     }
 }
@@ -480,7 +514,7 @@ object MangaChrome {
 }
 
 /** One store on the Stores page. */
-private class StoreInfo(val url: String, val name: String, val total: Int, val nsfw: Boolean, val installed: Int)
+internal class StoreInfo(val url: String, val name: String, val total: Int, val nsfw: Boolean, val installed: Int, val note: String? = null)
 
 /** The Stores page for whichever kind of extension the tab is on. */
 @Composable
@@ -559,18 +593,27 @@ private object PluginCatalogs {
 
 /** Mihon's "Extension stores": each store with its counts, website, copy and remove; Add at the bottom. */
 @Composable
-private fun ExtensionStoresScreen(
+internal fun ExtensionStoresScreen(
     barInset: androidx.compose.ui.unit.Dp,
     stores: List<StoreInfo>,
     removeNote: String,
     onAdd: suspend (String) -> Result<String>,
     onRemove: suspend (String) -> Unit,
+    /** More a store's own menu offers, beside its website, link and remove. */
+    more: ((StoreInfo) -> List<Pair<String, () -> Unit>>)? = null,
+    title: String = "Extension stores",
+    /** What its stores hold, as counted under each. */
+    items: String = "extensions",
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var adding by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<StoreInfo?>(null) }
+    val tv = app.harbor.android.perf.Perf.isTv
+    val addFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    // A remote starts on Add, and lands there again when the store it was on is gone.
+    LaunchedEffect(stores.size) { if (tv) { androidx.compose.runtime.withFrameNanos { }; androidx.compose.runtime.withFrameNanos { }; runCatching { addFocus.requestFocus() } } }
     Box(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
         Column(Modifier.fillMaxSize()) {
             Row(
@@ -579,7 +622,7 @@ private fun ExtensionStoresScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 HeaderIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
-                Text("Extension stores", color = HarborColors.Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(title, color = HarborColors.Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             }
             LazyColumn(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = barInset + 96.dp),
@@ -597,26 +640,39 @@ private fun ExtensionStoresScreen(
                             Text(store.name, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (store.total > 0) Row {
                                 if (store.nsfw) Text("18+ \u2014 ", color = Color(0xFFEF4444), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                Text("${"%,d".format(store.total)} extensions \u2014 ${store.installed} installed", color = HarborColors.InkMuted, fontSize = 12.sp)
+                                Text("\u2068${"%,d".format(store.total)} $items \u2014 ${store.installed} installed\u2069", color = HarborColors.InkMuted, fontSize = 12.sp)
                             }
+                            store.note?.let { Text(it, color = HarborColors.InkSubtle, fontSize = 12.sp, lineHeight = 16.sp) }
                         }
                         val site = storeWebsite(store.url.substringBeforeLast('/'))
-                        StoreAction(Icons.AutoMirrored.Rounded.OpenInNew, "Open website") {
+                        // A TV has no browser to open it in, and nowhere to paste a link.
+                        if (!tv) StoreAction(Icons.AutoMirrored.Rounded.OpenInNew, "Open website") {
                             runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(site))) }
                         }
-                        StoreAction(Icons.Rounded.ContentCopy, "Copy link") {
+                        if (!tv) StoreAction(Icons.Rounded.ContentCopy, "Copy link") {
                             val cm = context.getSystemService(android.content.ClipboardManager::class.java)
                             cm?.setPrimaryClip(android.content.ClipData.newPlainText(store.name, store.url))
                             Toast.makeText(context, "Link copied", Toast.LENGTH_SHORT).show()
                         }
                         StoreAction(Icons.Rounded.Delete, "Remove store") { removing = store }
+                        more?.invoke(store)?.takeIf { it.isNotEmpty() }?.let { actions ->
+                            var open by remember { mutableStateOf(false) }
+                            Box {
+                                StoreAction(Icons.Rounded.MoreVert, "More") { open = true }
+                                androidx.compose.material3.DropdownMenu(open, { open = false }, containerColor = HarborColors.Elevated) {
+                                    actions.forEach { (label, action) ->
+                                        androidx.compose.material3.DropdownMenuItem(text = { Text(label, color = HarborColors.Ink) }, onClick = { open = false; action() })
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
         Row(
             Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = barInset + 20.dp)
-                .clip(RoundedCornerShape(50)).background(HarborColors.Accent).clickable { adding = true }
+                .focusRequester(addFocus).clip(RoundedCornerShape(50)).background(HarborColors.Accent).ringClickable(RoundedCornerShape(50)) { adding = true }
                 .padding(horizontal = 20.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -633,10 +689,14 @@ private fun ExtensionStoresScreen(
             containerColor = HarborColors.Elevated,
             title = { Text("Add store", color = HarborColors.Ink) },
             text = {
-                OutlinedTextField(link, { link = it }, singleLine = true, placeholder = { Text("Store link", fontSize = 13.sp) }, modifier = Modifier.fillMaxWidth())
+                val typing = app.harbor.android.ui.rememberTvTyping()
+                OutlinedTextField(link, { link = it }, singleLine = true, readOnly = !typing.active, placeholder = { Text("Store link", fontSize = 13.sp) },
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { typing.done() }),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                    modifier = Modifier.fillMaxWidth().then(typing.modifier))
             },
             confirmButton = {
-                androidx.compose.material3.TextButton(enabled = !busy && link.isNotBlank(), onClick = {
+                StoreDialogButton(enabled = !busy && link.isNotBlank(), onClick = {
                     busy = true
                     scope.launch {
                         onAdd(link)
@@ -646,7 +706,7 @@ private fun ExtensionStoresScreen(
                     }
                 }) { if (busy) CircularProgressIndicator(color = HarborColors.Accent, strokeWidth = 2.dp, modifier = Modifier.size(18.dp)) else Text("Add", color = HarborColors.Accent) }
             },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = { adding = false }, enabled = !busy) { Text("Cancel", color = HarborColors.InkMuted) } },
+            dismissButton = { StoreDialogButton(onClick = { adding = false }, enabled = !busy) { Text("Cancel", color = HarborColors.InkMuted) } },
         )
     }
     removing?.let { store ->
@@ -656,17 +716,30 @@ private fun ExtensionStoresScreen(
             title = { Text("Remove ${store.name}?", color = HarborColors.Ink) },
             text = { Text(removeNote, color = HarborColors.InkMuted) },
             confirmButton = {
-                androidx.compose.material3.TextButton(onClick = { scope.launch { onRemove(store.url) }; removing = null }) { Text("Remove", color = Color(0xFFEF4444)) }
+                StoreDialogButton(onClick = { scope.launch { onRemove(store.url) }; removing = null }) { Text("Remove", color = Color(0xFFEF4444)) }
             },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = { removing = null }) { Text("Cancel", color = HarborColors.InkMuted) } },
+            dismissButton = { StoreDialogButton(onClick = { removing = null }) { Text("Cancel", color = HarborColors.InkMuted) } },
         )
     }
 }
 
+/** A dialog's button, ringed while a remote is on it: Material's own tint is too faint across a room. */
+@Composable
+private fun StoreDialogButton(onClick: () -> Unit, enabled: Boolean = true, content: @Composable () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    androidx.compose.material3.TextButton(
+        onClick, enabled = enabled,
+        border = if (focused && app.harbor.android.perf.Perf.isTv) androidx.compose.foundation.BorderStroke(2.dp, HarborColors.Ink) else null,
+        modifier = Modifier.onFocusChanged { focused = it.isFocused },
+    ) { content() }
+}
+
 /** An extension in the Harbor-plugin and Mangayomi lists. [newVersion] is set when its store has a newer one. */
-private class GItem(
+internal class GItem(
     val key: String, val name: String, val lang: String, val version: String, val nsfw: Boolean, val iconUrl: String?,
-    val newVersion: String? = null, val enabled: Boolean = true,
+    val newVersion: String? = null, val enabled: Boolean = true, val error: String? = null,
+    /** False for one its store has turned off: listed, but without Install. */
+    val installable: Boolean = true,
 )
 
 /** Is version [a] newer than [b] ("1.4.10" > "1.4.9")? */
@@ -686,8 +759,11 @@ private fun isNewer(a: String, b: String): Boolean {
     return xPre == null && yPre != null
 }
 
+/** "3 → 4", kept left to right: in Arabic the line turned it into "4 → 3". */
+private fun versionChange(from: String, to: String) = "\u2066$from \u2192 $to\u2069"
+
 /** One code per language: "EN" is "en", and "multi" or none is Multi ("all"). */
-private fun normLang(code: String?): String = code.orEmpty().trim().lowercase().let { if (it.isEmpty() || it == "multi") "all" else it }
+internal fun normLang(code: String?): String = code.orEmpty().trim().lowercase().let { if (it.isEmpty() || it == "multi") "all" else it }
 
 /** One entry per extension across stores, the newest version kept (two stores listing it crashed the list). */
 private fun <T> newestById(items: List<T>, id: (T) -> String, version: (T) -> String): List<T> =
@@ -710,7 +786,7 @@ private fun ExtensionFilters(
 
 /** The Mihon-style list for Harbor plugins and Mangayomi sources: Installed (updates first), then the rest by language. */
 @Composable
-private fun GenericExtensionsList(
+internal fun GenericExtensionsList(
     barInset: androidx.compose.ui.unit.Dp,
     search: String,
     hasStores: Boolean,
@@ -723,8 +799,14 @@ private fun GenericExtensionsList(
     onOpen: (GItem) -> Unit,
     onToggle: (GItem) -> Unit,
     onUninstall: (GItem) -> Unit,
+    /** Without its filters, the list shows everything in every language. */
+    filters: Boolean = true,
+    /** More rows in an installed one's menu. */
+    moreMenu: (GItem) -> List<Pair<String, () -> Unit>> = { emptyList() },
+    /** Above the filters: notices about the whole list. */
+    top: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {},
 ) {
-    var langFilter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("all") }
+    var langFilter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(if (filters) "all" else "any") }
     var hideNsfw by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var show by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("all") }
     val myLangs = remember { setOf(java.util.Locale.getDefault().language, "en", "all", "multi") }
@@ -748,10 +830,11 @@ private fun GenericExtensionsList(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = barInset + 28.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        top()
         if (!hasStores) item(key = "nostore") {
-            Text("No store yet: add one with the store button at the top.", color = HarborColors.InkMuted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp))
+            Text("No store yet: add one with the store button at the top.", color = HarborColors.InkMuted, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
         }
-        if (available.isNotEmpty() || installed.isNotEmpty()) item(key = "filters") {
+        if (filters && (available.isNotEmpty() || installed.isNotEmpty())) item(key = "filters") {
             ExtensionFilters(langs, langFilter, { langFilter = it }, hideNsfw, { hideNsfw = it }, show, { show = it })
         }
         if (inst.isNotEmpty()) {
@@ -759,11 +842,11 @@ private fun GenericExtensionsList(
                 ExtensionHeader("Installed", action = if (updates.size > 1) "Update all" else null) { onUpdateAll(updates) }
             }
             items(inst, key = { "gi_${it.key}" }) { e ->
-                val detail = (if (e.newVersion != null) "${e.version} \u2192 ${e.newVersion}" else e.version) + " \u2014 ${languageName(e.lang)}" + if (e.enabled) "" else " \u00b7 Off"
+                val detail = (if (e.newVersion != null) versionChange(e.version, e.newVersion) else e.version) + " \u2014 ${languageName(e.lang)}" + if (e.enabled) "" else " \u00b7 Off"
                 ExtensionRow(
-                    name = e.name, pkg = "", iconUrl = e.iconUrl, detail = detail, nsfw = e.nsfw, error = null,
+                    name = e.name, pkg = "", iconUrl = e.iconUrl, detail = detail, nsfw = e.nsfw, error = e.error,
                     busy = e.key in busyKeys, button = if (e.newVersion != null) "Update" else null, onButton = { onInstall(e) },
-                    menu = listOf("Open" to { onOpen(e) }, (if (e.enabled) "Turn off" else "Turn on") to { onToggle(e) }, "Uninstall" to { onUninstall(e) }),
+                    menu = listOf("Open" to { onOpen(e) }, (if (e.enabled) "Turn off" else "Turn on") to { onToggle(e) }) + moreMenu(e) + listOf("Uninstall" to { onUninstall(e) }),
                     onClick = { onOpen(e) },
                 )
             }
@@ -772,8 +855,8 @@ private fun GenericExtensionsList(
             item(key = "gh_$lang") { ExtensionHeader("${languageFlag(lang)}  ${languageName(lang)}") }
             items(list, key = { "ga_${it.key}" }) { e ->
                 ExtensionRow(
-                    name = e.name, pkg = "", iconUrl = e.iconUrl, detail = e.version, nsfw = e.nsfw, error = null,
-                    busy = e.key in busyKeys, button = "Install", onButton = { onInstall(e) }, menu = null,
+                    name = e.name, pkg = "", iconUrl = e.iconUrl, detail = e.version + if (e.installable) "" else " \u00b7 Turned off by its store", nsfw = e.nsfw, error = e.error,
+                    busy = e.key in busyKeys, button = if (e.installable) "Install" else null, onButton = { onInstall(e) }, menu = null,
                 )
             }
         }

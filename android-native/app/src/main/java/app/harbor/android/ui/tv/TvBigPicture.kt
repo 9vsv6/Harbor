@@ -75,6 +75,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.KeyEventType
@@ -251,6 +252,16 @@ fun TvBigPictureHome(
     val onFocusMeta: (Meta) -> Unit = remember(subject, band) { { subject.value = it; band.value = null } }
     val onFocusService: (TvService) -> Unit = remember(band) { { band.value = it } }
     val firstFocus = remember { FocusRequester() }
+    // Set once Home has put the ring on its first card, until the remote is used.
+    var untouched by remember(viewKey) { mutableStateOf(false) }
+    val firstKey = shown.first().key
+    // Jump back in can arrive after that card took the ring: until you move, the ring goes up to it.
+    LaunchedEffect(firstKey) {
+        if (untouched && activeKey != null && activeKey != firstKey) {
+            activeKey = firstKey
+            focusRowAbove = firstKey
+        }
+    }
 
     // No page colour here: the backdrop below paints it inside its own layer.
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -267,7 +278,7 @@ fun TvBigPictureHome(
                     userScrollEnabled = false,
                     verticalArrangement = Arrangement.spacedBy(u(22f)),
                     contentPadding = PaddingValues(bottom = maxHeight),
-                    modifier = Modifier.fillMaxSize().padding(top = railTop),
+                    modifier = Modifier.fillMaxSize().padding(top = railTop).onPreviewKeyEvent { untouched = false; false },
                 ) {
                     itemsIndexed(shown, key = { _, row -> row.key }) { index, row ->
                         val position by remember(index, activeRow) {
@@ -328,7 +339,7 @@ fun TvBigPictureHome(
             if (TvReturnFocus.target != pending) return@LaunchedEffect
             TvReturnFocus.clearIf(pending)
         }
-        runCatching { firstFocus.requestFocus() }
+        if (runCatching { firstFocus.requestFocus() }.isSuccess) untouched = true
     }
 }
 
@@ -391,7 +402,7 @@ private fun rememberEnriched(meta: Meta?, tmdbKey: String?, metaAddons: suspend 
 // ---- Ambient backdrop (bp-ambient-layers) ----
 
 @Composable
-internal fun TvAmbient(meta: Meta?, barFade: Dp? = null) {
+internal fun TvAmbient(meta: Meta?, barFade: Dp? = null, headers: Map<String, String> = emptyMap()) {
     val context = LocalContext.current
     // The backdrop settles: scrubbing a row doesn't decode one image per card.
     var art by remember { mutableStateOf(meta?.background) }
@@ -409,7 +420,7 @@ internal fun TvAmbient(meta: Meta?, barFade: Dp? = null) {
         Box(Modifier.fillMaxHeight().fillMaxWidth(0.76f).align(Alignment.TopEnd)) {
             val layer: @Composable (String?) -> Unit = { url ->
                 if (url != null) {
-                    val request = remember(url) { ImageRequest.Builder(context).data(url).size(1280, 720).precision(Precision.INEXACT).build() }
+                    val request = remember(url) { ImageRequest.Builder(context).data(url).size(1280, 720).precision(Precision.INEXACT).apply { headers.forEach { (k, v) -> addHeader(k, v) } }.build() }
                     AsyncImage(request, null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize())
                 }
             }
@@ -438,12 +449,16 @@ internal fun TvAmbient(meta: Meta?, barFade: Dp? = null) {
                     center = Offset(size.width * 0.08f, size.height * 0.38f), radius = size.width * 0.75f,
                 )
                 val bar = barFade?.toPx()?.let { h -> h to Brush.verticalGradient(0f to Color(0xCC0E0F11), 1f to Color.Transparent, endY = h) }
-                onDrawBehind {
-                    drawRect(envelope, topLeft = Offset(artLeft, 0f), size = Size(size.width - artLeft, size.height))
-                    drawRect(side)
+                val rtl = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
+                shading {
+                    // The art and the words swap sides in Arabic, so the shading between them does too.
+                    scale(if (rtl) -1f else 1f, 1f) {
+                        drawRect(envelope, topLeft = Offset(artLeft, 0f), size = Size(size.width - artLeft, size.height))
+                        drawRect(side)
+                        drawRect(left)
+                    }
                     drawRect(floor)
                     drawRect(top)
-                    drawRect(left)
                     bar?.let { (h, brush) -> drawRect(brush, size = Size(size.width, h)) }
                 }
             },
@@ -878,7 +893,7 @@ internal fun HintBar(modifier: Modifier, hints: List<Pair<String, String>> = lis
 
 /** The rail moves only when the focused row changes; focus alone never scrolls it. */
 @OptIn(ExperimentalFoundationApi::class)
-private val NoScroll = object : BringIntoViewSpec {
+internal val NoScroll = object : BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = 0f
 }
 
@@ -967,9 +982,33 @@ private fun ServiceSpotlight(service: TvService, modifier: Modifier) {
  * An offscreen layer for the page's gradients, except on a weak TV: no blend modes here, so it only
  * cost a full-screen 1080p buffer (about 8 MB) there.
  */
-private val LowTierLayer: Modifier
+internal val LowTierLayer: Modifier
     get() = if (app.harbor.android.perf.Perf.tier == app.harbor.android.perf.DeviceTier.LOW) Modifier
     else Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+
+/**
+ * Draws a page's gradients. On a weak TV they're painted once into a quarter-size picture that
+ * each frame stretches over the screen: one textured pass instead of a full-screen pass per
+ * gradient, which its GPU couldn't keep up with (40 ms frames on a Realtek box while scrolling).
+ * Smooth gradients lose nothing at that size.
+ */
+internal fun androidx.compose.ui.draw.CacheDrawScope.shading(draw: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit): androidx.compose.ui.draw.DrawResult {
+    if (app.harbor.android.perf.Perf.tier != app.harbor.android.perf.DeviceTier.LOW || size.width < 4f || size.height < 4f) return onDrawBehind(draw)
+    val w = (size.width / 4f).toInt()
+    val h = (size.height / 4f).toInt()
+    val picture = androidx.compose.ui.graphics.ImageBitmap(w, h)
+    val full = size
+    androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(this, layoutDirection, androidx.compose.ui.graphics.Canvas(picture), Size(w.toFloat(), h.toFloat())) {
+        scale(w / full.width, h / full.height, pivot = Offset.Zero) {
+            // Inside, size is the picture's: the gradients were built for the page's size.
+            drawContext.size = full
+            draw()
+        }
+    }
+    return onDrawBehind {
+        drawImage(picture, dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()), filterQuality = androidx.compose.ui.graphics.FilterQuality.Low)
+    }
+}
 
 /** The page behind the streaming band: the service's colour washing in from the right, over the void. */
 @Composable
@@ -982,7 +1021,7 @@ private fun ServiceAmbient(service: TvService, barFade: Dp?) {
             )
             val floor = Brush.verticalGradient(0.5f to Color.Transparent, 1f to HarborColors.Canvas, endY = size.height)
             val bar = barFade?.toPx()?.let { h -> h to Brush.verticalGradient(0f to Color(0xCC0E0F11), 1f to Color.Transparent, endY = h) }
-            onDrawBehind {
+            shading {
                 drawRect(wash)
                 drawRect(floor)
                 bar?.let { (h, brush) -> drawRect(brush, size = Size(size.width, h)) }

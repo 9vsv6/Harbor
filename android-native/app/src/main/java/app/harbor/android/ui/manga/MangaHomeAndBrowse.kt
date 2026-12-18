@@ -4,6 +4,9 @@
 // manga.tsx (Collections/Library CTAs), collection-badge.tsx, and private-reading-toggle.tsx.
 package app.harbor.android.ui.manga
 
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -1386,35 +1389,49 @@ private fun BrowseDropdownTrigger(
 /**
  * One bar of equal tabs with the chosen one filled in, for the Sources & Extensions pages (the user's
  * pick): each tab has its name and, if given, a short line under it as PC's contents rail does.
+ * On TV the tab the remote is on turns white, as Big Picture's rows do, so it can't be taken for the
+ * open one, and coming to the bar lands on the open one.
  */
 @Composable
 fun SegmentedTabs(tabs: List<Pair<String, String?>>, selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
     val outer = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
     val inner = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)
+    val tv = app.harbor.android.perf.Perf.isTv
+    val open = remember { androidx.compose.ui.focus.FocusRequester() }
+    var inside by remember { mutableStateOf(false) }
+    // After the move, not during it: focus asked for mid-change left the last tab looking focused.
+    androidx.compose.runtime.LaunchedEffect(inside) { if (inside) runCatching { open.requestFocus() } }
     Row(
-        modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).clip(outer)
+        modifier.then(if (tv) Modifier.onFocusChanged { inside = it.hasFocus } else Modifier)
+            .fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).clip(outer)
             .background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, outer).padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         tabs.forEachIndexed { i, (label, sub) ->
             val on = i == selected
+            val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+            val focused = source.collectIsFocusedAsState().value && tv
             Column(
-                Modifier.weight(1f).fillMaxHeight().defaultMinSize(minHeight = 44.dp).clip(inner)
-                    .background(if (on) HarborColors.Elevated else androidx.compose.ui.graphics.Color.Transparent)
-                    .then(if (on) Modifier.border(1.dp, HarborColors.EdgeSoft, inner) else Modifier)
-                    .tabSelectable(on) { onSelect(i) }
+                Modifier.weight(1f).fillMaxHeight().defaultMinSize(minHeight = 44.dp)
+                    .then(if (tv && on) Modifier.focusRequester(open) else Modifier).clip(inner)
+                    .background(if (focused) HarborColors.Ink else if (on) HarborColors.Elevated else androidx.compose.ui.graphics.Color.Transparent)
+                    .then(if (on && !focused) Modifier.border(1.dp, HarborColors.EdgeSoft, inner) else Modifier)
+                    .then(
+                        if (tv) Modifier.selectable(on, source, null, role = androidx.compose.ui.semantics.Role.Tab, onClick = { onSelect(i) })
+                        else Modifier.tabSelectable(on) { onSelect(i) },
+                    )
                     .padding(horizontal = 6.dp, vertical = 7.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
                 Text(
-                    label, color = if (on) HarborColors.Ink else HarborColors.InkMuted, fontSize = 13.5.sp, lineHeight = 16.sp,
+                    label, color = if (focused) HarborColors.Canvas else if (on) HarborColors.Ink else HarborColors.InkMuted, fontSize = 13.5.sp, lineHeight = 16.sp,
                     fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 2,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
                 sub?.let {
                     Text(
-                        it, color = HarborColors.InkMuted, fontSize = 11.5.sp, maxLines = 1,
+                        it, color = if (focused) HarborColors.Canvas else HarborColors.InkMuted, fontSize = 11.5.sp, maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp),
                     )
                 }

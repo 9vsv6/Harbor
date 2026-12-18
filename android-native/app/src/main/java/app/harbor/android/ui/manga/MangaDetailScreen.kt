@@ -1,7 +1,12 @@
 // Mirrors PC src/views/manga/manga-detail.tsx, manga-detail/chapter-list.tsx,
 // manga-detail/add-to-list-button.tsx, mangaupdates-info.tsx, anime-coverage.tsx, and collection-badge.tsx.
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package app.harbor.android.ui.manga
 
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.rounded.DoneAll
+import app.harbor.android.data.manga.readThroughPlan
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -692,16 +697,30 @@ fun MangaDetailScreen(
                 val isRead = ch.id in readSet
                 val isDownloaded = downloads.any { it.chapterId == ch.id }
                 val activeDl = activeDownloads[ch.id]
+                var chapterMenu by remember { mutableStateOf(false) }
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clickable {
-                            openReader(filteredChapters, idx, 0)
-                        }
+                        // Long-press: PC's chapter menu (use-manga-chapter-context.tsx).
+                        .combinedClickable(
+                            onClick = { openReader(filteredChapters, idx, 0) },
+                            onLongClick = { chapterMenu = true },
+                        )
                         .padding(horizontal = 16.dp, vertical = 11.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    ChapterMenu(
+                        expanded = chapterMenu,
+                        isRead = isRead,
+                        // The source's own chapter order, not the sorted view, so "up to here" means earlier chapters.
+                        readThrough = detail?.takeIf { (readThroughPlan(chapters, ch)?.ids?.size ?: 0) > 1 },
+                        onDismiss = { chapterMenu = false },
+                        onToggleRead = {
+                            if (isRead) MangaState.markChapterUnread(effectiveId, ch.id) else MangaState.markChapterRead(effectiveId, ch.id)
+                        },
+                        onReadThrough = { manga -> MangaState.markReadThrough(manga.copy(id = effectiveId), chapters, ch) },
+                    )
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             chapterLabel(ch),
@@ -902,5 +921,37 @@ fun MangaDetailScreen(
             },
             confirmButton = { TextButton(onClick = { showListDialog = false }) { Text("Done", color = HarborColors.Accent) } },
         )
+    }
+}
+
+/** A chapter's long-press menu: read / unread, and "Mark read up to here" (PC b4905f026). */
+@Composable
+private fun ChapterMenu(
+    expanded: Boolean,
+    isRead: Boolean,
+    readThrough: MangaSummary?,
+    onDismiss: () -> Unit,
+    onToggleRead: () -> Unit,
+    onReadThrough: (MangaSummary) -> Boolean,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.material3.DropdownMenu(expanded, onDismiss, containerColor = HarborColors.Elevated) {
+        androidx.compose.material3.DropdownMenuItem(
+            text = { Text(if (isRead) "Mark as unread" else "Mark as read", color = HarborColors.Ink) },
+            leadingIcon = { Icon(Icons.Rounded.CheckCircle, null, tint = HarborColors.InkMuted) },
+            onClick = { onDismiss(); onToggleRead() },
+        )
+        readThrough?.let { manga ->
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text("Mark read up to here", color = HarborColors.Ink) },
+                leadingIcon = { Icon(Icons.Rounded.DoneAll, null, tint = HarborColors.InkMuted) },
+                onClick = {
+                    onDismiss()
+                    if (!onReadThrough(manga)) {
+                        android.widget.Toast.makeText(context, "Could not save the change. Private reading may be on.", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                },
+            )
+        }
     }
 }

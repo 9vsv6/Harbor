@@ -39,7 +39,10 @@ object SubtitleSources {
         listOfNotNull<kotlinx.coroutines.Deferred<List<Subtitle>>>(
             keys[ProviderKey.SUBDL]?.takeIf { settings.subdlEnabled }?.let { key -> async { runCatching { subdl(dir, q, langs, key) }.getOrDefault(emptyList()) } },
             keys[ProviderKey.SUBSOURCE]?.takeIf { settings.subsourceEnabled }?.let { key -> async { runCatching { subsource(dir, q, langs, key) }.getOrDefault(emptyList()) } },
-            if (settings.wyzieEnabled) async { runCatching { wyzie(q, langs, keys[ProviderKey.WYZIE]) }.getOrDefault(emptyList()) } else null,
+            // PC b847871b8: Wyzie answers only with a key, so without one it isn't asked at all.
+            keys[ProviderKey.WYZIE]?.trim()?.takeIf { settings.wyzieEnabled && it.isNotEmpty() }?.let { key ->
+                async { runCatching { wyzie(q, langs, key) }.getOrDefault(emptyList()) }
+            },
             keys[ProviderKey.OPENSUBTITLES]?.takeIf { settings.openSubtitlesEnabled }?.let { key -> async { runCatching { openSubtitles(dir, q, langs, key) }.getOrDefault(emptyList()) } },
         ).awaitAll().flatten()
     }
@@ -99,17 +102,21 @@ object SubtitleSources {
 
     // ---- Wyzie (sub.wyzie.io): plain subtitle URLs ----
 
-    private suspend fun wyzie(q: Query, langs: List<String>, key: String?): List<Subtitle> {
+    private suspend fun wyzie(q: Query, langs: List<String>, key: String): List<Subtitle> {
         val url = buildString {
             append("https://sub.wyzie.io/search?source=all&id=").append(q.imdb).append("&language=").append(langs.joinToString(","))
             q.season?.let { append("&season=").append(it) }
             q.episode?.let { append("&episode=").append(it) }
-            key?.let { append("&key=").append(it) }
+            append("&key=").append(java.net.URLEncoder.encode(key, "UTF-8"))
         }
         val rows = (Net.json.parseToJsonElement(Net.get(url)) as? JsonArray).orEmptyObjects()
+        // PC wyzie.ts: the language code when it's a known one, else the display name; rows without a
+        // release name are numbered per language.
+        fun langOf(row: JsonObject) = code(row.string("language"))?.takeIf { it.length == 2 } ?: code(row.string("display"))
         return langs.flatMap { lang ->
-            rows.filter { code(it.string("language")) == lang }.take(PER_LANGUAGE).mapNotNull { row ->
-                Subtitle("Wyzie · " + (row.string("release") ?: row.string("display") ?: lang), release = row.string("release") ?: row.string("display"), from = "Wyzie", url = row.string("url") ?: return@mapNotNull null, lang = lang)
+            rows.filter { langOf(it) == lang }.take(PER_LANGUAGE).mapIndexedNotNull { i, row ->
+                val release = row.string("release") ?: row.string("fileName")
+                Subtitle("Wyzie · " + (release ?: "Wyzie #${i + 1}"), release = release, from = "Wyzie", url = row.string("url") ?: return@mapIndexedNotNull null, lang = lang)
             }
         }
     }

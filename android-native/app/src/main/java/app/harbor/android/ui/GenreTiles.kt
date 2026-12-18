@@ -95,18 +95,22 @@ object GenreArt {
  */
 @Composable
 fun GenreTile(genre: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    Box(modifier.aspectRatio(5f / 4f).clip(shape).border(1.dp, HarborColors.EdgeSoft, shape).clickable(onClick = onClick)) {
+        GenreTileFace(genre, 22.sp, 16.dp)
+    }
+}
+
+/** What a genre's tile shows; the tile around it (a touch target, or a TV's focus ring) is the caller's. */
+@Composable
+internal fun GenreTileFace(genre: String, fontSize: androidx.compose.ui.unit.TextUnit, padding: androidx.compose.ui.unit.Dp) {
     val palette = GENRE_PALETTE[genre] ?: GENRE_PALETTE.getValue("Drama")
     val from = Color(palette.from)
     val to = Color(palette.to)
     val ink = Color(palette.ink)
     var art by remember(genre) { mutableStateOf<List<String>>(emptyList()) }
     LaunchedEffect(genre) { art = GenreArt.sample(genre) }
-    val shape = RoundedCornerShape(16.dp)
-    Box(
-        modifier.aspectRatio(5f / 4f).clip(shape).border(1.dp, HarborColors.EdgeSoft, shape)
-            .background(Brush.linearGradient(listOf(from, to)))
-            .clickable(onClick = onClick),
-    ) {
+    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(from, to)))) {
         if (art.isNotEmpty()) {
             Row(Modifier.fillMaxSize()) {
                 art.forEachIndexed { i, url ->
@@ -131,17 +135,17 @@ fun GenreTile(genre: String, modifier: Modifier = Modifier, onClick: () -> Unit)
             },
         )
         Box(Modifier.fillMaxWidth().fillMaxHeight(0.4f).align(Alignment.BottomCenter).background(Brush.verticalGradient(listOf(Color.Transparent, to))))
-        Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.Bottom) {
+        Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(padding), verticalAlignment = Alignment.Bottom) {
             Text(
                 genre,
                 color = ink,
-                fontSize = 22.sp,
+                fontSize = fontSize,
                 fontWeight = FontWeight.Medium,
                 fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
                 style = TextStyle(shadow = Shadow(Color(0x66000000), blurRadius = 18f)),
                 modifier = Modifier.weight(1f),
             )
-            Text("›", color = ink, fontSize = 18.sp)
+            Text("›", color = ink, fontSize = fontSize * 0.82f)
         }
     }
 }

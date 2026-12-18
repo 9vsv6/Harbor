@@ -481,10 +481,8 @@ private fun LibraryStep(repository: Repository, onSignIn: () -> Unit) {
     StepBody("Sign in to mirror your Continue Watching, watchlist, and any addons you've already curated. Optional; Harbor works fully signed-out.")
     Column(Modifier.padding(top = 22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SignInTile(onSignIn) {
-            Image(
-                painterResource(R.drawable.logo_stremio_wordmark), "Stremio", colorFilter = ColorFilter.tint(HarborColors.Ink),
-                contentScale = ContentScale.Fit, modifier = Modifier.height(26.dp).width(92.dp).alpha(0.9f),
-            )
+            Image(painterResource(R.drawable.logo_stremio), null, Modifier.size(24.dp))
+            Text("Stremio", color = HarborColors.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 7.dp))
         }
         SignInTile(onSignIn) {
             Image(painterResource(R.drawable.logo_nuvio), null, Modifier.size(22.dp).clip(RoundedCornerShape(5.dp)))

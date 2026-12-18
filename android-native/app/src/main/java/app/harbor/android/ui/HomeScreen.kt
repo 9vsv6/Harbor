@@ -254,6 +254,9 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
         val viewRows = rows[view]
         val current = remember(viewRows, display, HarborDisplay.watchedIds) { viewRows?.let { tidyRows(it, display) } }
         val heroSlides = remember(view, current) { current?.let { heroFor(view, it) } }
+        if (Perf.isTv) LaunchedEffect(heroSlides, current) {
+            app.harbor.android.ui.tv.TvScreensaver.offer(heroSlides.orEmpty() + current.orEmpty().take(4).flatMap { r -> r.metas.filter { !it.logo.isNullOrBlank() } })
+        }
         val listState = rememberLazyListState()
         // Switching views keeps each one's place: leaving Movies for Anime and coming back puts
         // Movies where it was (Home coming back from Detail keeps its place through listState).

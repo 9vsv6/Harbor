@@ -646,6 +646,9 @@ class ProfileSyncAdapters(
 
     // ---- 8. nav (PC Settings.navCustomization) ----
 
+    /** The PC tab ids Android's Settings > Sections can hide, besides Anime, Manga and eBooks. */
+    private val NAV_SWITCHES = listOf("plugins", "live", "calendar", "collections", "downloads")
+
     private fun navAdapter(): SectionAdapter = SectionAdapter(
         read = { profileId ->
             val s = hostProvider()?.readSettings(profileId) ?: return@SectionAdapter null
@@ -653,6 +656,9 @@ class ProfileSyncAdapters(
             val hidden = (base["hidden"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }?.toMutableSet()
                 ?: mutableSetOf()
             if (s.hideAnime) hidden.add("anime") else hidden.remove("anime")
+            if (!s.mangaEnabled) hidden.add("manga") else hidden.remove("manga")
+            if (!s.ebooksEnabled) hidden.add("ebook") else hidden.remove("ebook")
+            NAV_SWITCHES.forEach { id -> if (id in s.navHidden) hidden.add(id) else hidden.remove(id) }
             base.putIfAbsent("order", JsonArray(emptyList()))
             base["hidden"] = buildJsonArray { hidden.forEach { add(JsonPrimitive(it)) } }
             base.putIfAbsent("renamed", JsonObject(emptyMap()))
@@ -670,6 +676,11 @@ class ProfileSyncAdapters(
             host.writeSettings(profileId) { prev ->
                 prev.copy(
                     hideAnime = if (hidden != null) "anime" in hidden else prev.hideAnime,
+                    mangaGroup = if (hidden == null) prev.mangaGroup else prev.mangaGroup.copy(
+                        mangaEnabled = "manga" !in hidden,
+                        ebooksEnabled = "ebook" !in hidden,
+                        navHidden = NAV_SWITCHES.filter { it in hidden },
+                    ),
                     libraryHiddenTabs = libHidden ?: prev.libraryHiddenTabs,
                 )
             }

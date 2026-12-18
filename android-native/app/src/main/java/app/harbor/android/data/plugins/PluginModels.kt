@@ -85,8 +85,11 @@ data class PluginState(
 data class PluginPrefs(
     /** Use plugins: pause or resume every plugin at once. */
     val enabled: Boolean = true,
-    /** Ask plugins from a title's sources too, not only on the Plugins page. */
-    val outsideTab: Boolean = true,
+    /**
+     * Ask plugins from a title's sources too, not only on the Plugins page. Off, as on PC: plugin
+     * streams stay on the Plugins page unless this is turned on.
+     */
+    val outsideTab: Boolean = false,
     /** One source per repository in the picker instead of one per plugin. */
     val groupByRepo: Boolean = false,
     val posterLanguages: Boolean = true,

@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.sp
 import app.harbor.android.data.AddonClient
 import app.harbor.android.data.Meta
@@ -90,6 +91,16 @@ fun CatalogScreen(
         loading = false
     }
 
+    if (app.harbor.android.perf.Perf.isTv) {
+        TvCatalog(if (genre != null) "Genre" else "Catalog", title, metas, grid, loading, genre?.let { GENRE_PALETTE[it] }?.let { Color(it.from) }, onOpen) {
+            when {
+                addon == null || catalog == null -> if (builtins.isEmpty()) Loading() else EmptyState("Catalog not found", "The addon for this row isn't installed any more.")
+                loading || !done -> Loading()
+                else -> EmptyState("Nothing here", "This catalog came back empty.")
+            }
+        }
+        return
+    }
     Column(Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(8.dp)) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
@@ -139,6 +150,12 @@ private fun TmdbCatalog(repository: Repository, spec: Tmdb.RowSpec, title: Strin
         loading = false
     }
 
+    if (app.harbor.android.perf.Perf.isTv) {
+        TvCatalog("Discover", title, metas, grid, loading, null, onOpen) {
+            if (loading || key != null && !done) Loading() else EmptyState("Nothing here", "TMDB returned nothing for this row.")
+        }
+        return
+    }
     Column(Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(8.dp)) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
@@ -158,5 +175,19 @@ private fun TmdbCatalog(repository: Repository, spec: Tmdb.RowSpec, title: Strin
                 if (loading) item(span = { GridItemSpan(maxLineSpan) }) { Loading() }
             }
         }
+    }
+}
+
+/** The same grid as Big Picture draws it, for a television. */
+@Composable
+private fun TvCatalog(
+    eyebrow: String, title: String, metas: List<Meta>, grid: androidx.compose.foundation.lazy.grid.LazyGridState, loading: Boolean, tint: Color?,
+    onOpen: (Meta) -> Unit, empty: @Composable () -> Unit,
+) {
+    app.harbor.android.ui.tv.TvGridPage(
+        eyebrow, title, if (metas.isEmpty()) null else if (loading) "Loading more..." else "${metas.size} titles",
+        metas.map { it.type + it.id }, grid, tint, empty = empty,
+    ) { i, width, focus, onFocused ->
+        app.harbor.android.ui.tv.PosterTile(metas[i], focus, onFocused, width) { onOpen(metas[i]) }
     }
 }

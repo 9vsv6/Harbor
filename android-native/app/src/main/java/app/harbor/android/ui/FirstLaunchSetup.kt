@@ -77,6 +77,12 @@ internal fun FirstLaunchSetup(repository: Repository, step: Int) {
             } finally { busy = false }
         }
     }
+    fun pickLanguage(kind: String, code: String) {
+        if (kind == "sub") {
+            repository.updatePlayerPrefs { it.copy(subLanguage = code) }
+            repository.updateSettings { it.copy(subtitlesOffByDefault = code.isEmpty()) }
+        } else repository.updateSettings { it.copy(audioLanguages = listOf(code).filter(String::isNotEmpty)) }
+    }
     fun back() { if (step > 0) advance(step - 1) else advance(SetupProgress.COMPLETE) }
     LaunchedEffect(Unit) { LaunchGate.open() }
     Box(Modifier.fillMaxSize()) {
@@ -117,14 +123,14 @@ internal fun FirstLaunchSetup(repository: Repository, step: Int) {
                                 }
                                 1 -> {
                                     SetupBody("Choose the language for menus and buttons.")
-                                    HGhostButton(onClick = { picker = "app" }) { Text(UiLanguages.of(settings.appLanguage).native) }
+                                    AppLanguageGrid(settings.appLanguage, columns = if (compact) 2 else 4) { code -> repository.updateSettings { it.copy(appLanguage = code) } }
                                 }
                                 2 -> {
                                     SetupBody("Sign in with Stremio or Nuvio to bring your library, addons and watch progress. A Harbor account is optional.")
                                     if (account != null || nuvio.session != null) ConnectedRow("Account connected")
                                     else SetupBody("You can also use Harbor without signing in.")
-                                    SignInButton(painterResource(R.drawable.logo_stremio_wordmark), "Stremio", wordmark = true) { pane = "account" }
-                                    SignInButton(painterResource(R.drawable.logo_nuvio), "Nuvio", wordmark = false) { pane = "account" }
+                                    SignInButton(painterResource(R.drawable.logo_stremio), "Stremio") { pane = "account" }
+                                    SignInButton(painterResource(R.drawable.logo_nuvio), "Nuvio") { pane = "account" }
                                     if (Perf.isTv) HGhostButton(onClick = { pane = "phone" }) { Text("Set up from a phone") }
                                 }
                                 3 -> {
@@ -145,9 +151,12 @@ internal fun FirstLaunchSetup(repository: Repository, step: Int) {
                                 5 -> {
                                     SetupBody("Harbor uses these preferences when playback starts.")
                                     SetupBody("Preferred audio")
-                                    HGhostButton(onClick = { picker = "audio" }) { Text(languageLabel(settings.audioLanguages.firstOrNull().orEmpty(), "Device language")) }
+                                    LanguageRail(
+                                        listOf("" to "Device language", "original" to "Original audio"), settings.audioLanguages.firstOrNull().orEmpty(), settings.appLanguage,
+                                        onAll = { picker = "audio" },
+                                    ) { pickLanguage("audio", it) }
                                     SetupBody("Subtitle language")
-                                    HGhostButton(onClick = { picker = "sub" }) { Text(languageLabel(prefs.subLanguage, "Off")) }
+                                    LanguageRail(listOf("" to "Off"), prefs.subLanguage, settings.appLanguage, onAll = { picker = "sub" }) { pickLanguage("sub", it) }
                                     ToggleRow("Remember audio-track choices", "Use your last audio choice when you play this title again.", settings.rememberAudioTracks) { value -> repository.updateSettings { it.copy(rememberAudioTracks = value) } }
                                 }
                                 6 -> {
@@ -174,16 +183,11 @@ internal fun FirstLaunchSetup(repository: Repository, step: Int) {
         }
         LaunchedEffect(step, pane, picker) { if (pane == null && picker == null) runCatching { primary.requestFocus() } }
         picker?.let { kind ->
-            val options = if (kind == "app") UiLanguages.all.map { it.code to it.native }
-                else listOf("" to if (kind == "sub") "Off" else "Device language") +
+            val options = listOf("" to if (kind == "sub") "Off" else "Device language") +
                     (if (kind == "audio") listOf("original" to "Original audio") else emptyList()) + Languages.all.map { it.code to it.name }
-            val selected = when (kind) { "app" -> settings.appLanguage; "sub" -> prefs.subLanguage; else -> settings.audioLanguages.firstOrNull().orEmpty() }
+            val selected = if (kind == "sub") prefs.subLanguage else settings.audioLanguages.firstOrNull().orEmpty()
             SetupLanguagePicker(options, selected, onDismiss = { picker = null }) { code ->
-                when (kind) {
-                    "app" -> repository.updateSettings { it.copy(appLanguage = code) }
-                    "sub" -> { repository.updatePlayerPrefs { it.copy(subLanguage = code) }; repository.updateSettings { it.copy(subtitlesOffByDefault = code.isEmpty()) } }
-                    else -> repository.updateSettings { it.copy(audioLanguages = listOf(code).filter(String::isNotEmpty)) }
-                }
+                pickLanguage(kind, code)
                 picker = null
             }
         }
@@ -269,20 +273,12 @@ private fun ConnectedRow(text: String) {
 
 /** "Sign in with" and the service's logo, as Harbor PC's Stremio step. */
 @Composable
-private fun SignInButton(logo: androidx.compose.ui.graphics.painter.Painter, name: String, wordmark: Boolean, onClick: () -> Unit) {
+private fun SignInButton(logo: androidx.compose.ui.graphics.painter.Painter, name: String, onClick: () -> Unit) {
     HGhostButton(onClick = onClick, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
         Text("Sign in with", color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium)
         Spacer(Modifier.width(10.dp))
-        if (wordmark) {
-            // The wordmark in the text colour, as PC shows it (grayscale, inverted).
-            androidx.compose.foundation.Image(
-                logo, name, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(HarborColors.Ink),
-                contentScale = androidx.compose.ui.layout.ContentScale.Fit, modifier = Modifier.height(22.dp).width(80.dp),
-            )
-        } else {
-            androidx.compose.foundation.Image(logo, null, Modifier.size(22.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(5.dp)))
-            Text(name, color = HarborColors.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 7.dp))
-        }
+        androidx.compose.foundation.Image(logo, null, Modifier.size(24.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(5.dp)))
+        Text(name, color = HarborColors.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 7.dp))
     }
 }
 
@@ -329,10 +325,57 @@ private fun ServiceTile(svc: app.harbor.android.data.StreamingServices.Service, 
     }
 }
 
-private fun languageLabel(code: String, empty: String): String = when (code) {
-    "" -> empty
-    "original" -> "Original audio"
-    else -> Languages.all.firstOrNull { it.code == code }?.name ?: code
+/** Every language Harbor's menus come in, each by its own name. */
+@Composable
+private fun AppLanguageGrid(current: String, columns: Int, onPick: (String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        UiLanguages.all.chunked(columns).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { lang -> ChoiceTile(lang.native, lang.name, lang.code == current, Modifier.weight(1f).height(54.dp)) { onPick(lang.code) } }
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+/** A row of languages to pick from with Left and Right: the likely ones first, then a way to every one. */
+@Composable
+private fun LanguageRail(first: List<Pair<String, String>>, current: String, appLanguage: String, onAll: () -> Unit, onPick: (String) -> Unit) {
+    val likely = remember(appLanguage) {
+        (listOf(appLanguage, java.util.Locale.getDefault().language) + Languages.home).distinct()
+            .mapNotNull { code -> Languages.all.firstOrNull { it.code == code } }.map { it.code to it.name }
+    }
+    val known = first + likely
+    // One chosen from the full list joins the row, so what's picked is always in sight.
+    val extra = if (known.any { it.first == current }) emptyList() else listOf(current to Languages.of(current).name)
+    val options = first + extra + likely
+    val state = androidx.compose.foundation.lazy.rememberLazyListState((options.indexOfFirst { it.first == current } - 1).coerceAtLeast(0))
+    androidx.compose.foundation.lazy.LazyRow(state = state, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        items(options, key = { it.first }) { (code, name) -> ChoiceTile(name, null, code == current, Modifier.height(44.dp)) { onPick(code) } }
+        item(key = "all") { ChoiceTile("All languages", null, false, Modifier.height(44.dp), onAll) }
+    }
+}
+
+@Composable
+private fun ChoiceTile(title: String, line: String?, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+    Row(
+        modifier.clip(shape).background(if (on) HarborColors.Elevated else HarborColors.Surface)
+            .border(if (focused) 2.dp else 1.dp, when { focused -> HarborColors.Ink; on -> HarborColors.Accent; else -> HarborColors.EdgeSoft }, shape)
+            .semantics { selected = on }
+            .clickable(interactionSource = source, indication = androidx.compose.foundation.LocalIndication.current, onClick = onClick)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Column(if (line != null) Modifier.weight(1f) else Modifier) {
+            Text(title, color = HarborColors.Ink, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            if (line != null) Text(line, color = HarborColors.InkSubtle, fontSize = 11.5.sp, lineHeight = 15.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
+        if (on) Icon(Icons.Rounded.Check, null, tint = HarborColors.Accent, modifier = Modifier.size(16.dp))
+    }
 }
 
 @Composable
@@ -346,7 +389,7 @@ private fun SetupLanguagePicker(options: List<Pair<String, String>>, selected: S
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 300.dp), state = state) {
             items(options, key = { it.first }) { (code, name) ->
                 TextButton(onClick = { onPick(code) }, modifier = Modifier.fillMaxWidth().semantics { this.selected = code == selected }.then(if (code == selected) Modifier.focusRequester(focus) else Modifier)) {
-                    Text(if (code == selected) "✓ $name" else name)
+                    Text(if (code == selected) "✓ ${app.harbor.android.i18n.I18n.tr(name)}" else name)
                 }
             }
         }

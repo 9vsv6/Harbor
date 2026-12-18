@@ -91,6 +91,7 @@ enum class ExtraPage(val route: String, val label: String, val icon: androidx.co
     DownloadsPage("downloads", "Downloads", Icons.Outlined.CollectionsBookmark, app.harbor.android.R.drawable.nav_download),
     /** Harbor's Plugins page: each installed plugin's own rows. */
     PluginsPage("plugins", "Plugins", Icons.Outlined.CollectionsBookmark, app.harbor.android.R.drawable.set_puzzle),
+    LivePage("live", "Live TV", Icons.Outlined.CollectionsBookmark, app.harbor.android.R.drawable.nav_live),
     /** Harbor's community: people, friends, messages and invites (last, so the pages above keep their places). */
     CommunityPage("community", "Community", Icons.Outlined.CollectionsBookmark, app.harbor.android.R.drawable.set_users),
 }
@@ -129,24 +130,11 @@ private val discoverRows = app.harbor.android.data.SharedRequests<List<Any?>, Li
     max = 24, ttlMs = 15 * 60_000L,
 )
 
-/**
- * Harbor's Discover (views/discover.tsx): the day's shelves with Harbor's special rows woven in
- * after them, as its SPECIAL_ROWS order: genres, the NYT's TV 100, languages, collections,
- * the canon and the Film Registry's newest.
- */
+/** The day's shelves and what has loaded of them: an empty list is a shelf with nothing to show, none at all is one still loading. */
 @Composable
-fun DiscoverScreen(
-    repository: Repository,
-    onBack: (() -> Unit)?,
-    onOpen: (Meta) -> Unit,
-    onTmdbRow: (Tmdb.RowSpec, String) -> Unit,
-    onGenre: (type: String, genre: String) -> Unit,
-    /** A phone: the page runs under the floating Search and picture, starting this far down. */
-    topInset: androidx.compose.ui.unit.Dp? = null,
-) {
+internal fun rememberDiscoverShelves(repository: Repository): Pair<List<Shelf>, Map<String, List<Meta>>> {
     val tmdbKey by repository.tmdbKey.collectAsState()
     val addons by repository.addons.collectAsState()
-    val open = LocalOpenPage.current
     val builtins by repository.builtins.collectAsState()
     val metaAddons = remember(addons, builtins) { repository.metaAddons() }
     val day = LocalDate.now()
@@ -174,6 +162,27 @@ fun DiscoverScreen(
             } }.awaitAll()
         }
     }
+    return shelves to loaded
+}
+
+/**
+ * Harbor's Discover (views/discover.tsx): the day's shelves with Harbor's special rows woven in
+ * after them, as its SPECIAL_ROWS order: genres, the NYT's TV 100, languages, collections,
+ * the canon and the Film Registry's newest.
+ */
+@Composable
+fun DiscoverScreen(
+    repository: Repository,
+    onBack: (() -> Unit)?,
+    onOpen: (Meta) -> Unit,
+    onTmdbRow: (Tmdb.RowSpec, String) -> Unit,
+    onGenre: (type: String, genre: String) -> Unit,
+    /** A phone: the page runs under the floating Search and picture, starting this far down. */
+    topInset: androidx.compose.ui.unit.Dp? = null,
+) {
+    val tmdbKey by repository.tmdbKey.collectAsState()
+    val open = LocalOpenPage.current
+    val (shelves, loaded) = rememberDiscoverShelves(repository)
     val nyt = remember { Curated.list("nyt-tv-100") }
     val registry = remember { Curated.list("national-film-registry-latest") }
 
@@ -237,7 +246,7 @@ private fun GenreTiles(onGenre: (String, String) -> Unit) {
 }
 
 /** PC's award tiles (components/award-tiles.tsx): each award, its name and what it honours. */
-private val AWARD_TILES = listOf(
+internal val AWARD_TILES = listOf(
     "oscar" to ("Academy Awards" to "Best Picture and beyond"), "golden_globe" to ("Golden Globes" to "Film and television"),
     "bafta" to ("BAFTA" to "The British Academy"), "emmy" to ("Emmys" to "Television's finest"),
     "sag" to ("SAG Awards" to "Chosen by actors"), "critics_choice" to ("Critics' Choice" to "The critics' cut"),

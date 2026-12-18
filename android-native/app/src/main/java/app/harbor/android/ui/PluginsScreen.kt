@@ -77,7 +77,7 @@ import kotlinx.coroutines.awaitAll
  */
 
 /** What you arranged on the Plugins page (PC's section-order.ts): plugin order, row order, hidden rows. */
-private class PluginArrangement(private val prefs: android.content.SharedPreferences) {
+internal class PluginArrangement(private val prefs: android.content.SharedPreferences) {
     var plugins by mutableStateOf(list("plugins"))
     var hidden by mutableStateOf(list("hidden").toSet())
     private val rowOrders = androidx.compose.runtime.mutableStateMapOf<String, List<String>>()
@@ -120,7 +120,7 @@ private class PluginArrangement(private val prefs: android.content.SharedPrefere
 }
 
 /** Where View all reads its pages from: a row's later pages, or one provider's search answers. */
-private class GridSource(val title: String, val first: List<PluginBrowse.Item>, val fetch: suspend (Int) -> List<PluginBrowse.Item>)
+internal class GridSource(val title: String, val first: List<PluginBrowse.Item>, val fetch: suspend (Int) -> List<PluginBrowse.Item>)
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -162,12 +162,13 @@ fun PluginsScreen(onBack: (() -> Unit)?, onOpen: (PluginBrowse.Item) -> Unit, on
                 if (installed.isNotEmpty()) PillButton("Arrange", Icons.AutoMirrored.Rounded.Sort) { arranging = true }
                 if (loading) CircularProgressIndicator(Modifier.padding(horizontal = 14.dp).size(20.dp), color = HarborColors.InkMuted, strokeWidth = 2.dp)
                 else IconButton(onClick = { current?.let { c -> scope.launch { PluginBrowse.loadPlugin(context, c.id, force = true) } } }) { Icon(Icons.Rounded.Refresh, "Refresh", tint = HarborColors.InkMuted) }
+                IconButton(onClick = onSettings) { Icon(painterResource(app.harbor.android.R.drawable.nav_settings), "Plugin settings", tint = HarborColors.InkMuted, modifier = Modifier.size(22.dp)) }
             }
         }
         if (installed.isEmpty()) {
             item(key = "empty") {
                 Column(Modifier.fillMaxWidth().padding(top = 60.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    EmptyState("No plugins yet", "Add a repository in Settings → Plugins, then install the providers you want.")
+                    EmptyState("No plugins yet", "Add a store, then install the providers you want.")
                     Text(
                         "Manage plugins", color = HarborColors.Canvas, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(top = 16.dp).clip(RoundedCornerShape(50)).background(HarborColors.Ink).clickable(onClick = onSettings).padding(horizontal = 20.dp, vertical = 10.dp),
@@ -456,7 +457,7 @@ private fun PluginGrid(source: GridSource, onOpen: (PluginBrowse.Item) -> Unit, 
 /** PC's Arrange (plugin-arrange.tsx): the order of your plugins, and this plugin's rows to move or hide. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-private fun PluginArrangeSheet(
+internal fun PluginArrangeSheet(
     arrangement: PluginArrangement,
     plugins: List<Pair<String, String>>,
     pluginId: String,
@@ -533,7 +534,7 @@ private fun PluginPoster(item: PluginBrowse.Item, modifier: Modifier, onClick: (
 
 /** Plugin artwork often needs the site's own headers (a Referer) to load. */
 @Composable
-private fun PluginImage(url: String?, headers: Map<String, String>, modifier: Modifier) {
+internal fun PluginImage(url: String?, headers: Map<String, String>, modifier: Modifier) {
     if (url.isNullOrBlank()) return
     val context = LocalContext.current
     val request = remember(url, headers) {

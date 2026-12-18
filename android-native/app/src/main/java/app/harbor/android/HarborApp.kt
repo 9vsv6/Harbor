@@ -48,6 +48,7 @@ class HarborApp : Application(), coil.ImageLoaderFactory {
         super.onTrimMemory(level)
         // Coil trims its own memory cache through its registered component callbacks.
         if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) TvEnrich.clearCache()
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) app.harbor.android.data.iptv.LiveTv.trimMemory()
     }
 
     lateinit var repository: Repository
@@ -83,6 +84,8 @@ class HarborApp : Application(), coil.ImageLoaderFactory {
         // AnimeIdentity (a SQLite database, when installed) opens in Repository's background load.
         // Installed plugins (Cloudstream extensions) and their repositories.
         app.harbor.android.data.plugins.Plugins.init(this)
+        app.harbor.android.data.iptv.LiveTv.init(this, repository.appScope, repository.settings)
+        app.harbor.android.data.radio.Radio.init(this, repository.appScope)
         // Manga section (phones and tablets only — hidden on Android TV).
         if (!app.harbor.android.perf.Perf.isTv) {
             app.harbor.android.data.manga.MangaState.init(this)

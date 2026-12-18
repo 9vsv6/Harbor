@@ -278,6 +278,8 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-hls:1.9.0")
     implementation("androidx.media3:media3-exoplayer-dash:1.9.0")
     implementation("androidx.media3:media3-ui:1.9.0")
+    // Radio goes on in the background, with Android's media controls.
+    implementation("androidx.media3:media3-session:1.9.0")
     // AC3, E-AC3, DTS, TrueHD and 7.1 audio the device cannot decode (GPL-3.0).
     implementation("org.jellyfin.media3:media3-ffmpeg-decoder:1.9.0+1")
     // mpv, the main player engine (libmpv-android, MIT; mpv and FFmpeg inside are LGPL/GPL).

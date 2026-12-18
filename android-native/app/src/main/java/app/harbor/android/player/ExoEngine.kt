@@ -104,6 +104,7 @@ class ExoEngine internal constructor(
 
             override fun onPlayerError(error: PlaybackException) {
                 cantPlay = error.errorCode in UNPLAYABLE
+                refused = error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS
                 listener?.onError(
                     when (error.errorCode) {
                         PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> "The server refused the video (${error.cause?.message?.take(60) ?: "HTTP error"})."
@@ -155,6 +156,9 @@ class ExoEngine internal constructor(
 
     /** Media3 itself can't read or decode this video (not a network or server failure): another engine might. */
     var cantPlay = false
+        private set
+    /** The server answered, and said no (404, 403…): asking again with another player won't change it. */
+    var refused = false
         private set
 
     private val main = Handler(Looper.getMainLooper())
@@ -276,7 +280,8 @@ class ExoEngine internal constructor(
     private fun start(item: MediaItem, startMs: Long) {
         renderedFirstFrame = false
         try {
-            player.setMediaItem(item, startMs)
+            // Below zero: a live channel, which starts where the broadcast is rather than at the oldest part kept.
+            if (startMs < 0) player.setMediaItem(item) else player.setMediaItem(item, startMs)
             player.prepare()
             player.play()
         } catch (error: IllegalStateException) {

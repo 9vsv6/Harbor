@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -166,7 +167,7 @@ fun CuratedRow(list: CuratedList, onOpen: (Meta) -> Unit) {
 }
 
 @Composable
-private fun RankChip(text: String, modifier: Modifier) {
+internal fun RankChip(text: String, modifier: Modifier) {
     Text(
         text,
         color = Color.Black,
@@ -206,41 +207,45 @@ private fun CuratedListTile(list: CuratedList, onClick: () -> Unit) {
     Box(
         Modifier.width(240.dp).aspectRatio(5f / 4f).clip(shape).background(HarborColors.Elevated)
             .border(1.dp, HarborColors.EdgeSoft, shape).clickable(onClick = onClick),
+    ) { CuratedListFace(list) }
+}
+
+/** What a list's tile shows; the tile around it (a touch target, or a TV's focus ring) is the caller's. */
+@Composable
+internal fun BoxScope.CuratedListFace(list: CuratedList, scale: Float = 1f) {
+    // Its first three titles' backdrops, side by side and faded.
+    Row(Modifier.fillMaxSize()) {
+        list.head.take(3).forEach { item ->
+            coil.compose.AsyncImage(
+                "https://images.metahub.space/background/medium/${item.imdb}/img", null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                alpha = 0.4f,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+            )
+        }
+    }
+    Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color(0x4D080A0E), 0.55f to Color(0x80080A0E), 1f to Color(0xEB080A0E))))
+    // The publisher's mark in white, else the curator's initials.
+    Box(Modifier.fillMaxWidth().padding(start = (20 * scale).dp, end = (20 * scale).dp, top = (16 * scale).dp, bottom = (58 * scale).dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
+        val logo = curatedLogo(list.id)
+        if (logo != null) {
+            coil.compose.AsyncImage(
+                logo, null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color.White),
+                modifier = Modifier.height((56 * scale).dp).widthIn(max = (170 * scale).dp).fillMaxWidth(),
+            )
+        } else ListMark(list, (48 * scale).dp)
+    }
+    Row(
+        Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = (18 * scale).dp, end = (18 * scale).dp, bottom = (14 * scale).dp),
+        verticalAlignment = Alignment.Bottom,
     ) {
-        // Its first three titles' backdrops, side by side and faded.
-        Row(Modifier.fillMaxSize()) {
-            list.head.take(3).forEach { item ->
-                coil.compose.AsyncImage(
-                    "https://images.metahub.space/background/medium/${item.imdb}/img", null,
-                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                    alpha = 0.4f,
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                )
-            }
+        Column(Modifier.weight(1f)) {
+            Text(list.curator, color = Color.White.copy(alpha = 0.95f), fontSize = (14 * scale).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("%,d titles".format(list.count), color = Color.White.copy(alpha = 0.65f), fontSize = (12 * scale).sp)
         }
-        Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color(0x4D080A0E), 0.55f to Color(0x80080A0E), 1f to Color(0xEB080A0E))))
-        // The publisher's mark in white, else the curator's initials.
-        Box(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 58.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
-            val logo = curatedLogo(list.id)
-            if (logo != null) {
-                coil.compose.AsyncImage(
-                    logo, null,
-                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                    colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color.White),
-                    modifier = Modifier.height(56.dp).widthIn(max = 170.dp).fillMaxWidth(),
-                )
-            } else ListMark(list, 48.dp)
-        }
-        Row(
-            Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 14.dp),
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(list.curator, color = Color.White.copy(alpha = 0.95f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("%,d titles".format(list.count), color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp)
-            }
-            Text("›", color = Color.White.copy(alpha = 0.8f), fontSize = 18.sp)
-        }
+        Text("›", color = Color.White.copy(alpha = 0.8f), fontSize = (18 * scale).sp)
     }
 }
 

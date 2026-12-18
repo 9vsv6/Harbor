@@ -49,6 +49,31 @@ object AwardHistory {
         return lock.withLock { loaded ?: withContext(Dispatchers.IO) { read() }.also { loaded = it } }
     }
 
+    /** An award's number of winners and the years they cover. */
+    data class Summary(val wins: Int, val first: Int, val last: Int)
+
+    /**
+     * Every award's [Summary]. Counted once per version of the app and kept: reading the whole
+     * history (1.7 MB) for a row of tiles is too much for a TV each time Discover opens.
+     */
+    suspend fun summaries(): Map<String, Summary> = withContext(Dispatchers.IO) {
+        val prefs = app.getSharedPreferences("award_summaries", Context.MODE_PRIVATE)
+        val version = app.packageManager.getPackageInfo(app.packageName, 0).lastUpdateTime
+        if (prefs.getLong("version", -1) == version) {
+            val kept = prefs.getString("all", null).orEmpty().lines().mapNotNull { line ->
+                val p = line.split(' ')
+                if (p.size == 4) p[0] to Summary(p[1].toInt(), p[2].toInt(), p[3].toInt()) else null
+            }.toMap()
+            if (kept.isNotEmpty()) return@withContext kept
+        }
+        val counted = (loaded ?: read()).mapNotNull { award ->
+            val years = award.categories.flatMap { c -> c.entries.filter { it.won }.map { it.year } }
+            if (years.isEmpty()) null else award.key to Summary(years.size, years.min(), years.max())
+        }.toMap()
+        prefs.edit().putLong("version", version).putString("all", counted.entries.joinToString("\n") { (k, v) -> "$k ${v.wins} ${v.first} ${v.last}" }).apply()
+        counted
+    }
+
     suspend fun award(key: String): Award? = all().firstOrNull { it.key == key }
 
     private fun read(): List<Award> {

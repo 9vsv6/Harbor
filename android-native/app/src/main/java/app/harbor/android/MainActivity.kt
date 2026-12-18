@@ -124,6 +124,8 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         // PC scheduler.ts visibilitychange (hidden) / pagehide: flush pending sync writes.
         runCatching { (application as HarborApp).repository.profileSync.onBackground() }
+        // A TV has no notification to stop the radio from, so it goes quiet when Harbor leaves the screen.
+        if (app.harbor.android.perf.Perf.isTv && !isChangingConfigurations) app.harbor.android.player.RadioPlayer.pause()
         super.onStop()
     }
 
@@ -147,6 +149,7 @@ class MainActivity : ComponentActivity() {
         val code = event.keyCode
         val ok = code == android.view.KeyEvent.KEYCODE_DPAD_CENTER || code == android.view.KeyEvent.KEYCODE_ENTER || code == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
         if (ok && event.action == android.view.KeyEvent.ACTION_UP && event.downTime < focusedAt) return true
+        if (app.harbor.android.perf.Perf.isTv && app.harbor.android.ui.tv.TvScreensaver.onKey(event)) return true
         return super.dispatchKeyEvent(event)
     }
 
@@ -193,6 +196,11 @@ class MainActivity : ComponentActivity() {
                     }
                     // A newer Harbor on GitHub, offered once per launch.
                     if (loaded && setupStep == app.harbor.android.data.SetupProgress.COMPLETE) app.harbor.android.ui.UpdatePrompt()
+                    if (app.harbor.android.perf.Perf.isTv && loaded && chosen && setupStep == app.harbor.android.data.SetupProgress.COMPLETE) {
+                        val saverProfile = repository.activeProfile.collectAsState().value?.id
+                        androidx.compose.runtime.DisposableEffect(saverProfile) { onDispose { app.harbor.android.ui.tv.TvScreensaver.clear() } }
+                        app.harbor.android.ui.tv.TvScreensaverHost(blocked = app.harbor.android.ui.tv.TvScreensaver.live)
+                    }
                     // The last crash's report, to copy or share.
                     app.harbor.android.ui.CrashPrompt()
                     // Harbor's mark until the first page has loaded.
@@ -395,7 +403,7 @@ private fun HarborRoot(repository: Repository) {
     // started with, so after Display size changed in Android's settings a tablet kept the phone layout.
     val wide = tv || (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp >= 720.dp && app.harbor.android.ui.tabletLayout())
     // Phones: Discover and Manga are top-level sections, so the tab bar stays with them.
-    val phoneBar = showBar || (!wide && (route == "discover" || route == "manga" || route == "ebooks" || route == "plugins"))
+    val phoneBar = showBar || (!wide && (route == "discover" || route == "manga" || route == "ebooks" || route == "plugins" || route == "live"))
     // A phone held sideways: the sections go into the top bar, nothing floats over the bottom.
     val sideways = !tv && app.harbor.android.ui.phoneSideways()
     val onSection: (app.harbor.android.ui.PhoneSection) -> Unit = { section ->
@@ -406,13 +414,15 @@ private fun HarborRoot(repository: Repository) {
             app.harbor.android.ui.PhoneSection.Shows -> BrowseView.Shows
             app.harbor.android.ui.PhoneSection.Anime -> BrowseView.Anime
             app.harbor.android.ui.PhoneSection.Discover -> null
-            app.harbor.android.ui.PhoneSection.Manga, app.harbor.android.ui.PhoneSection.Ebooks, app.harbor.android.ui.PhoneSection.Plugins -> null
+            app.harbor.android.ui.PhoneSection.Manga, app.harbor.android.ui.PhoneSection.Ebooks, app.harbor.android.ui.PhoneSection.Plugins, app.harbor.android.ui.PhoneSection.Live -> null
         }
         when {
             section == app.harbor.android.ui.PhoneSection.Manga && !tv ->
                 nav.navigate("manga") { popUpTo(Tab.Home.route); launchSingleTop = true }
             section == app.harbor.android.ui.PhoneSection.Ebooks && !tv ->
                 nav.navigate("ebooks") { popUpTo(Tab.Home.route); launchSingleTop = true }
+            section == app.harbor.android.ui.PhoneSection.Live ->
+                nav.navigate("live") { popUpTo(Tab.Home.route); launchSingleTop = true }
             section == app.harbor.android.ui.PhoneSection.Plugins ->
                 nav.navigate("plugins") { popUpTo(Tab.Home.route); launchSingleTop = true }
             view == null -> nav.navigate("discover") { popUpTo(Tab.Home.route); launchSingleTop = true }
@@ -472,7 +482,12 @@ private fun HarborRoot(repository: Repository) {
                 tvPage("discover") {
                     // Phones: the top bar, as on Home (the page's own Back steps aside).
                     // The page runs under the floating Search and picture, as on Home (no bar behind them).
-                    if (!wide) Box(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
+                    if (tv) app.harbor.android.ui.tv.TvDiscover(
+                        repository,
+                        onOpen = { open(it) },
+                        onTmdbRow = { spec, title -> nav.navigate("tmdbrow?spec=${enc(Net.json.encodeToString(Tmdb.RowSpec.serializer(), spec))}&title=${enc(title)}") },
+                        onGenre = { type, genre -> nav.openCatalog(AddonClient.CINEMETA_ID, type, "top", genre, "${genre ?: "Top"} ${if (type == "movie") "Movies" else "Shows"}") },
+                    ) else if (!wide) Box(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
                         val statusTop = androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
                         app.harbor.android.ui.DiscoverScreen(
                             repository,
@@ -558,14 +573,26 @@ private fun HarborRoot(repository: Repository) {
                 tvPage("rowgrid/{key}", arguments = listOf(navArgument("key") { type = NavType.StringType })) { back ->
                     app.harbor.android.ui.RowGridScreen(back.arguments?.getString("key").orEmpty(), onBack = { nav.popBackStack() }, onOpen = { open(it) })
                 }
+                tvPage("pluginsettings") {
+                    app.harbor.android.ui.PluginExtensionsScreen(
+                        onBack = { nav.popBackStack() },
+                        onOpenPlugins = { nav.navigate("plugins") { popUpTo(Tab.Home.route); launchSingleTop = true } },
+                    )
+                }
+                tvPage("live") {
+                    if (tv) app.harbor.android.ui.tv.TvLive() else app.harbor.android.ui.live.LiveScreen(wide)
+                }
                 tvPage("plugins") {
+                    val openPlugin = { it: app.harbor.android.data.plugins.PluginBrowse.Item -> nav.navigate("plugintitle/${enc(it.key)}") }
                     // Plugins is a section of the bar now (under More): no Back, and on phones Search and
                     // your picture float at the top as on the other sections, with the page starting below them.
-                    Box(Modifier.fillMaxSize()) {
+                    if (tv) app.harbor.android.ui.tv.TvPlugins(onOpen = openPlugin, onSettings = {
+                        nav.navigate("pluginsettings") { launchSingleTop = true }
+                    }) else Box(Modifier.fillMaxSize()) {
                         app.harbor.android.ui.PluginsScreen(
                             onBack = null,
-                            onOpen = { nav.navigate("plugintitle/${enc(it.key)}") },
-                            onSettings = { nav.navigate(Tab.Profile.route) },
+                            onOpen = openPlugin,
+                            onSettings = { nav.navigate("pluginsettings") { launchSingleTop = true } },
                             topInset = if (wide) 0.dp else app.harbor.android.ui.PhoneSectionBarHeight,
                         )
                         if (!wide) app.harbor.android.ui.PhoneTopBar(solid = false)
@@ -573,9 +600,9 @@ private fun HarborRoot(repository: Repository) {
                 }
                 tvPage("plugintitle/{key}", arguments = listOf(navArgument("key") { type = NavType.StringType })) { back ->
                     val key = back.arguments?.getString("key").orEmpty()
-                    app.harbor.android.ui.PluginTitleScreen(key, onBack = { nav.popBackStack() }) { title, data ->
-                        nav.navigate("pluginstreams/${enc(key)}?data=${enc(data)}&title=${enc(title)}")
-                    }
+                    val links = { title: String, data: String -> nav.navigate("pluginstreams/${enc(key)}?data=${enc(data)}&title=${enc(title)}") }
+                    if (tv) app.harbor.android.ui.tv.TvPluginTitle(key, links)
+                    else app.harbor.android.ui.PluginTitleScreen(key, onBack = { nav.popBackStack() }, onLinks = links)
                 }
                 // A plugin's film or episode: Harbor's sources page, filled by the plugin (PC parity).
                 tvPage(
@@ -758,7 +785,7 @@ private fun HarborRoot(repository: Repository) {
             val gridPage = listOf("catalog/", "tmdbrow", "rowgrid/", "sharedlist/", "user-discovery").any { route?.startsWith(it) == true }
             // Nor over a page with its own buttons in that corner: Manga's Extensions page (its search and store sat
             // under it) and Plugins (its refresh did; it has its own search).
-            if (!tv && wide && !readerFullscreen && route != Tab.Profile.route && route != Tab.Search.route && route?.startsWith("streams") != true && route?.startsWith("pluginstreams") != true && !gridPage && route != "plugins" && app.harbor.android.ui.manga.MangaChrome.ownHeader == 0) {
+            if (!tv && wide && !readerFullscreen && route != Tab.Profile.route && route != Tab.Search.route && route?.startsWith("streams") != true && route?.startsWith("pluginstreams") != true && !gridPage && route != "plugins" && route != "live" && app.harbor.android.ui.manga.MangaChrome.ownHeader == 0) {
                 // Portrait: page titles reach the middle of the narrower screen, so the bar moves to the right
                 // and narrows instead of covering them.
                 val portrait = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenHeightDp > it.screenWidthDp }
@@ -781,7 +808,6 @@ private fun HarborRoot(repository: Repository) {
             )
             if (accountOpen && !wide) {
                 val profile = repository.activeProfile.collectAsState().value
-                val plugins = app.harbor.android.data.plugins.Plugins.state.collectAsState().value.installed.isNotEmpty()
                 fun page(route: String) = { nav.navigate(route) { popUpTo(Tab.Home.route); launchSingleTop = true } }
                 val harbor = repository.accounts.harbor.collectAsState().value
                 val accountShared = repository.accounts.shared.collectAsState().value
@@ -797,12 +823,11 @@ private fun HarborRoot(repository: Repository) {
                         if (handle != null) app.harbor.android.ui.AccountItem("View my profile", R.drawable.set_user) { myProfile = handle }
                         else app.harbor.android.ui.AccountItem("Profile", R.drawable.set_user) { app.harbor.android.ui.SettingsJump.value = "HarborAccount"; nav.selectTab(Tab.Profile) },
                         app.harbor.android.ui.AccountItem("Library", R.drawable.nav_library) { nav.selectTab(Tab.MyStuff) },
-                        // eBooks isn't here: a phone has it under More in the bottom bar, a tablet in the rail.
-                        app.harbor.android.ui.AccountItem("Downloads", R.drawable.nav_download, page("downloads")),
-                        app.harbor.android.ui.AccountItem("Calendar", R.drawable.nav_calendar, page("calendar")),
-                        app.harbor.android.ui.AccountItem("Collections", R.drawable.nav_collections, page("collections")),
+                        // eBooks and Plugins aren't here: a phone has them in the bottom bar (or its More), a tablet in the rail.
+                        app.harbor.android.ui.AccountItem("Downloads", R.drawable.nav_download, page("downloads")).takeIf { app.harbor.android.ui.HarborDisplay.settings.navShown("downloads") },
+                        app.harbor.android.ui.AccountItem("Calendar", R.drawable.nav_calendar, page("calendar")).takeIf { app.harbor.android.ui.HarborDisplay.settings.navShown("calendar") },
+                        app.harbor.android.ui.AccountItem("Collections", R.drawable.nav_collections, page("collections")).takeIf { app.harbor.android.ui.HarborDisplay.settings.navShown("collections") },
                         app.harbor.android.ui.AccountItem("Community", R.drawable.set_users, page("community")),
-                        app.harbor.android.ui.AccountItem("Plugins", R.drawable.set_puzzle, page("plugins")).takeIf { plugins },
                         app.harbor.android.ui.AccountItem("Settings", R.drawable.nav_settings) { nav.selectTab(Tab.Profile) },
                         if (accountShared.provider == "nuvio" && signOutAllowed && repository.accounts.nuvio.collectAsState().value.session != null) app.harbor.android.ui.AccountItem("Sign out of Nuvio", R.drawable.set_account_setup) { nuvioSignOut = true }
                         else if (accountShared.provider == "nuvio" && signOutAllowed) app.harbor.android.ui.AccountItem("Sign in to Nuvio", R.drawable.set_account_setup) { app.harbor.android.ui.SettingsJump.value = "NuvioAccount"; nav.selectTab(Tab.Profile) }
@@ -841,6 +866,7 @@ private fun HarborRoot(repository: Repository) {
                         app.harbor.android.ui.JumpTo("Anime", G.anime, view(BrowseView.Anime)).takeIf { !app.harbor.android.ui.HarborDisplay.settings.hideAnime },
                         app.harbor.android.ui.JumpTo("Manga", R.drawable.nav_manga, page("manga")).takeIf { !tv && app.harbor.android.ui.HarborDisplay.settings.mangaEnabled },
                         app.harbor.android.ui.JumpTo("eBooks", R.drawable.nav_ebook, page("ebooks")).takeIf { !tv && app.harbor.android.ui.HarborDisplay.settings.ebooksEnabled },
+                        app.harbor.android.ui.JumpTo("Live TV", R.drawable.nav_live, page("live")).takeIf { app.harbor.android.ui.HarborDisplay.settings.navShown("live") },
                         app.harbor.android.ui.JumpTo("Calendar", G.calendar, page("calendar")),
                         app.harbor.android.ui.JumpTo("My Library", G.library) { nav.selectTab(Tab.MyStuff) },
                         app.harbor.android.ui.JumpTo("Collections", G.collections, page("collections")),
@@ -901,7 +927,8 @@ private fun TabBar(route: String?, view: BrowseView, inTopBar: Boolean = false, 
         if (!settings.hideAnime) add(PhoneSection.Anime)
         if (phoneOnly && settings.mangaEnabled) add(PhoneSection.Manga)
         if (phoneOnly && settings.ebooksEnabled) add(PhoneSection.Ebooks)
-        add(PhoneSection.Plugins)
+        if (settings.navShown("plugins")) add(PhoneSection.Plugins)
+        if (settings.navShown("live")) add(PhoneSection.Live)
     }
     val folded = extras.size > 1
     val sections = listOf(PhoneSection.Home, PhoneSection.Discover, PhoneSection.Movies, PhoneSection.Shows) + (if (folded) emptyList() else extras)
@@ -909,6 +936,7 @@ private fun TabBar(route: String?, view: BrowseView, inTopBar: Boolean = false, 
         route == "discover" -> PhoneSection.Discover
         route == "manga" -> PhoneSection.Manga
         route == "ebooks" -> PhoneSection.Ebooks
+        route == "live" -> PhoneSection.Live
         route == "plugins" || route?.startsWith("plugintitle") == true -> PhoneSection.Plugins
         route != Tab.Home.route -> null
         view == BrowseView.Movies -> PhoneSection.Movies
@@ -1097,7 +1125,7 @@ private fun SideRail(route: String?, view: BrowseView, onSelect: (Tab) -> Unit, 
         RailIcon(BrowseView.Home.glyph, "Home", homeView && view == BrowseView.Home) { onView(BrowseView.Home) }
         page(app.harbor.android.ui.ExtraPage.DiscoverPage)
         // Plugins sits under Discover, as on PC, once a plugin is installed.
-        if (app.harbor.android.data.plugins.Plugins.state.collectAsState().value.installed.isNotEmpty()) {
+        if (app.harbor.android.data.plugins.Plugins.state.collectAsState().value.installed.isNotEmpty() && app.harbor.android.ui.HarborDisplay.settings.navShown("plugins")) {
             page(app.harbor.android.ui.ExtraPage.PluginsPage, route == "plugins" || route?.startsWith("plugintitle") == true)
         }
         BrowseView.entries.drop(1).filter { it != BrowseView.Anime || !app.harbor.android.ui.HarborDisplay.settings.hideAnime }.forEach { v ->
@@ -1108,10 +1136,12 @@ private fun SideRail(route: String?, view: BrowseView, onSelect: (Tab) -> Unit, 
             RailIcon(R.drawable.nav_manga, "Manga", route == "manga") { onPage("manga") }
         }
         if (!app.harbor.android.perf.Perf.isTv && app.harbor.android.ui.HarborDisplay.settings.ebooksEnabled) RailIcon(R.drawable.nav_ebook, "eBooks", route == "ebooks") { onPage("ebooks") }
-        page(app.harbor.android.ui.ExtraPage.CalendarPage)
+        val shown = app.harbor.android.ui.HarborDisplay.settings
+        if (shown.navShown("live")) page(app.harbor.android.ui.ExtraPage.LivePage)
+        if (shown.navShown("calendar")) page(app.harbor.android.ui.ExtraPage.CalendarPage)
         RailIcon(Tab.MyStuff.glyph, "Library", route == Tab.MyStuff.route) { onSelect(Tab.MyStuff) }
-        page(app.harbor.android.ui.ExtraPage.CollectionsPage)
-        page(app.harbor.android.ui.ExtraPage.DownloadsPage)
+        if (shown.navShown("collections")) page(app.harbor.android.ui.ExtraPage.CollectionsPage)
+        if (shown.navShown("downloads")) page(app.harbor.android.ui.ExtraPage.DownloadsPage)
         // Settings closes the list, where Community was (Community moved into the picture's menu).
         RailIcon(R.drawable.nav_settings, "Settings", route == Tab.Profile.route) { onSelect(Tab.Profile) }
         }

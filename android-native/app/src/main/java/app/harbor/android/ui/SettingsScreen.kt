@@ -215,6 +215,7 @@ private enum class Section(
     AiSearchPage("Search", "AI search: describe what you want to watch.", R.drawable.set_discovery_search, "ai search openrouter groq model jina natural language", setOf("Search")),
     LibraryContent("Library", "Content filters and downloads.", R.drawable.set_saved_library, "library content filters hide anime downloads delete", setOf("Library")),
     Manga("Manga", "Manga tab, reader upscaling, private reading and browse cache.", R.drawable.nav_manga, "manga reader tachiyomi mihon mangayomi plugins cbz upscale cache private"),
+    NavSections("Sections", "Which sections show in the bar, the side rail and your picture's menu.", R.drawable.set_layout_grid, "sections tabs navigation sidebar rail menu hide show anime manga ebooks plugins calendar collections downloads"),
     Theme("Theme & appearance", "Accent colour, poster size and corners.", R.drawable.set_theme_swatches, "accent colour color theme poster size corner radius card title size font size text under posters spooktober christmas midwinter banner seasonal", null),
     StreamBadges("Stream badges", "The format chips on stream rows, and which badges show.", R.drawable.set_badge_check, "badges format chips 4k hdr dolby vision codec audio atmos hide badge art"),
     BadgeRules("Badge rules", "Your own badges, matched against each stream.", R.drawable.set_badge_rules, "custom rules badge pattern regex release group remaps"),
@@ -250,7 +251,9 @@ private enum class Group(val label: String, val section: String, @androidx.annot
             .filterNot { app.harbor.android.perf.Perf.isTv && it == Section.Manga },
     ),
     Plugins("Plugins", "Plugins", R.drawable.set_puzzle, listOf(Section.InstalledPlugins, Section.PluginRepos)),
-    Appearance("Appearance", "Look & feel", R.drawable.set_palette, listOf(Section.Theme, Section.StreamBadges, Section.BadgeRules, Section.BadgePacks)),
+    Appearance("Appearance", "Look & feel", R.drawable.set_palette, listOf(Section.Theme, Section.NavSections, Section.StreamBadges, Section.BadgeRules, Section.BadgePacks)
+        // TV's navigation is Big Picture's own.
+        .filterNot { app.harbor.android.perf.Perf.isTv && it == Section.NavSections }),
     System("System", "System", R.drawable.set_sliders_horizontal, listOf(Section.Storage)),
     Help("Help & about", "Help", R.drawable.set_help_about, listOf(Section.About, Section.Support, Section.Licences)),
     Updates("Updates & backup", "Updates", R.drawable.set_arrow_up_circle, listOf(Section.Backup)),
@@ -291,7 +294,10 @@ fun SettingsScreen(repository: Repository, onOpenAddons: () -> Unit, onExit: () 
         val wide = maxWidth >= 720.dp && tabletLayout()
         val section = Section.valueOf(sectionName)
         val group = if (wide) groupOf(section) else groupName.takeIf { it.isNotEmpty() }?.let { Group.valueOf(it) }
+        val openPage = LocalOpenPage.current
         fun open(g: Group, s: Section? = null) {
+            // Plugins have a page of their own, as Manga's extensions do.
+            if (g == Group.Plugins) { query = ""; openPage("pluginsettings"); return }
             query = ""
             groupName = g.name
             phoneSection = s?.name ?: g.shown.singleOrNull()?.name.orEmpty()
@@ -411,6 +417,10 @@ private fun TabletRail(repository: Repository, onOpenAddons: () -> Unit, current
             if (single != null) {
                 // A band of one page: the page itself.
                 BandHeader(g, on = current == single, caret = null) { onOpen(single) }
+                return@forEach
+            }
+            if (g == Group.Plugins) {
+                BandHeader(g, on = false, caret = null) { onOpen(g.children.first()) }
                 return@forEach
             }
             val isOpen = g in open
@@ -699,11 +709,11 @@ private fun SectionBody(
             Section.Motion -> MotionPage(settings, set)
             Section.Support -> SupportPage()
             Section.Licences -> LicencesPage()
-            Section.InstalledPlugins -> InstalledPluginsPage()
-            Section.PluginRepos -> PluginRepositoriesPage()
+            Section.InstalledPlugins, Section.PluginRepos -> Unit // PluginExtensionsScreen, a page of its own
             Section.Metadata -> ProvidersSection(repository)
             Section.Storage -> StorageSection(repository, set)
             Section.Manga -> MangaSettingsPage(settings, set)
+            Section.NavSections -> NavSectionsPage(settings, set)
             Section.Backup -> BackupSection(repository)
             Section.About -> {
                 AboutSection()
@@ -2486,6 +2496,33 @@ private fun LeadingToggle(leading: @Composable () -> Unit, title: String, body: 
                 uncheckedTrackColor = HarborColors.Raised, uncheckedThumbColor = HarborColors.InkSubtle, uncheckedBorderColor = Color.Transparent,
             ),
         )
+    }
+}
+
+/**
+ * Harbor PC hides sidebar tabs from its sidebar's edit mode (chrome/nav-edit.tsx); on phones and
+ * tablets they're switches here. Saved as PC's ids, so profile sync carries them both ways.
+ */
+@Composable
+private fun NavSectionsPage(settings: AppSettings, set: ((AppSettings) -> AppSettings) -> Unit) {
+    HarborHeading("Sections", "Turn sections on or off. Hidden ones leave the bottom bar, the side rail and your picture's menu; nothing in them is deleted.")
+    ToggleRow("Anime", "The Anime view, seasonal rows and anime tracking.", !settings.hideAnime) { v -> set { it.copy(hideAnime = !v) } }
+    ToggleRow("Manga", "Read manga from your sources and Mihon extensions.", settings.mangaEnabled) { v ->
+        set { it.copy(mangaGroup = it.mangaGroup.copy(mangaEnabled = v)) }
+    }
+    ToggleRow("eBooks", "Read eBooks, PDFs and light novels.", settings.ebooksEnabled) { v ->
+        set { it.copy(mangaGroup = it.mangaGroup.copy(ebooksEnabled = v)) }
+    }
+    listOf(
+        Triple("plugins", "Plugins", "Your installed plugins' pages. Shows once a plugin is installed."),
+        Triple("live", "Live TV", "Your own IPTV playlists, with a TV guide."),
+        Triple("calendar", "Calendar", "Upcoming episodes and releases."),
+        Triple("collections", "Collections", "Film series and themed collections."),
+        Triple("downloads", "Downloads", "What you saved to watch offline."),
+    ).forEach { (id, label, sub) ->
+        ToggleRow(label, sub, settings.navShown(id)) { v ->
+            set { s -> s.copy(mangaGroup = s.mangaGroup.copy(navHidden = if (v) s.navHidden - id else (s.navHidden + id).distinct())) }
+        }
     }
 }
 

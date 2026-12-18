@@ -124,34 +124,17 @@ fun SettingsSearchField(query: String, onQuery: (String) -> Unit) {
         Spacer(Modifier.width(10.dp))
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             if (query.isEmpty()) Text("Search settings", color = HarborColors.InkSubtle, fontSize = 16.5.sp)
-            // TV: reaching the field with the remote doesn't open the keyboard (it took every D-pad press
-            // after that); Center starts typing, and Up/Down move on to the rows around it.
-            val tv = app.harbor.android.perf.Perf.isTv
-            var typing by remember { mutableStateOf(!tv) }
-            val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
-            val focus = androidx.compose.ui.platform.LocalFocusManager.current
+            val typing = rememberTvTyping()
             BasicTextField(
                 value = query,
                 onValueChange = onQuery,
                 singleLine = true,
-                readOnly = !typing,
+                readOnly = !typing.active,
                 textStyle = TextStyle(color = HarborColors.Ink, fontSize = 16.5.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Start, textDirection = androidx.compose.ui.text.style.TextDirection.Content),
                 cursorBrush = SolidColor(HarborColors.Accent),
-                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { if (tv) { typing = false; keyboard?.hide() } }),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { typing.done() }),
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
-                modifier = Modifier.fillMaxWidth()
-                    .then(if (!tv) Modifier else Modifier
-                        .onFocusChanged { if (!it.isFocused) typing = false }
-                        .onPreviewKeyEvent { e ->
-                            if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                            when (e.key) {
-                                androidx.compose.ui.input.key.Key.DirectionCenter, androidx.compose.ui.input.key.Key.Enter, androidx.compose.ui.input.key.Key.NumPadEnter ->
-                                    if (!typing) { typing = true; keyboard?.show(); true } else false
-                                androidx.compose.ui.input.key.Key.DirectionDown -> { typing = false; keyboard?.hide(); focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) }
-                                androidx.compose.ui.input.key.Key.DirectionUp -> { typing = false; keyboard?.hide(); focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Up) }
-                                else -> false
-                            }
-                        }),
+                modifier = Modifier.fillMaxWidth().then(typing.modifier),
             )
         }
         if (query.isNotEmpty()) {
@@ -414,3 +397,34 @@ fun StatusDot(text: String) {
 }
 
 val Success = Color(0xFF3FB950)
+
+
+/**
+ * A text field on TV: reaching it with the remote doesn't open the keyboard (it took every D-pad press
+ * after that); Center starts typing, and Up/Down move on to the rows around it. Phones type at once,
+ * and so does a field the viewer just asked for ([atOnce]).
+ */
+class TvTyping(val active: Boolean, val modifier: Modifier, val done: () -> Unit)
+
+@Composable
+fun rememberTvTyping(atOnce: Boolean = false): TvTyping {
+    val tv = app.harbor.android.perf.Perf.isTv
+    var typing by remember { mutableStateOf(!tv || atOnce) }
+    var reached by remember { mutableStateOf(false) }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    if (!tv) return TvTyping(true, Modifier) {}
+    val modifier = Modifier
+        .onFocusChanged { if (it.isFocused) reached = true else if (reached) typing = false }
+        .onPreviewKeyEvent { e ->
+            if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            when (e.key) {
+                androidx.compose.ui.input.key.Key.DirectionCenter, androidx.compose.ui.input.key.Key.Enter, androidx.compose.ui.input.key.Key.NumPadEnter ->
+                    if (!typing) { typing = true; keyboard?.show(); true } else false
+                androidx.compose.ui.input.key.Key.DirectionDown -> { typing = false; keyboard?.hide(); focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) }
+                androidx.compose.ui.input.key.Key.DirectionUp -> { typing = false; keyboard?.hide(); focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Up) }
+                else -> false
+            }
+        }
+    return TvTyping(typing, modifier) { typing = false; keyboard?.hide() }
+}

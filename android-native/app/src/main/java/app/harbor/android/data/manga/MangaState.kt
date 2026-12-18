@@ -317,6 +317,42 @@ object MangaState {
         save("read_chapters.json", MapSerializer(String.serializer(), SetSerializer(String.serializer())), cur)
     }
 
+    /**
+     * PC markMangaReadThrough: marks every chapter up to [target] read in one save. Progress moves to
+     * the next chapter, unless it already points past the marked ones.
+     */
+    fun markReadThrough(manga: MangaSummary, chapters: List<MangaChapter>, target: MangaChapter): Boolean {
+        if (_prefs.value.privateReading) return false
+        val plan = readThroughPlan(chapters, target) ?: return false
+        val cur = _readChapters.value.toMutableMap()
+        cur[manga.id] = cur[manga.id].orEmpty() + plan.ids
+        _readChapters.value = cur
+        save("read_chapters.json", MapSerializer(String.serializer(), SetSerializer(String.serializer())), cur)
+        val previous = progressFor(manga.id)
+        if (previous != null && (previous.titleStatus == MangaTitleStatus.COMPLETED || previous.chapterId !in plan.ids)) return true
+        val next = plan.next
+        val at = next ?: target
+        // As the reader does: the next unread chapter becomes Up Next. With none left, the details page
+        // decides Completed or Caught up.
+        updateTitleProgress(
+            MangaProgressEntry(
+                id = manga.id,
+                title = manga.title,
+                cover = manga.cover,
+                sourceId = manga.sourceId,
+                chapterId = at.id,
+                chapterNumber = at.chapter,
+                chapterLabel = chapterLabel(at),
+                page = if (next != null) 0 else at.pages,
+                totalPages = if (next != null) 0 else at.pages,
+                fraction = if (next != null) 0f else 1f,
+                completed = next == null,
+                upNext = next != null,
+            ),
+        )
+        return true
+    }
+
     fun markChapterUnread(mangaId: String, chapterId: String) {
         val cur = _readChapters.value.toMutableMap()
         val updated = cur[mangaId].orEmpty() - chapterId

@@ -283,6 +283,8 @@ fun PlayerUi(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions, cas
                     },
                     onDragCancel = { if (axis == 1) { state.gestureSeekMs = null; state.scrubbing = false }; axis = 0 },
                 ) { change, drag ->
+                    // Not while a source connects (or has failed): only once it plays, as the controls do.
+                    if (!state.hasPlayed || state.error != null) return@detectDragGestures
                     change.consume()
                     if (axis == 0) axis = if (abs(drag.x) > abs(drag.y)) 1 else 2
                     if (axis == 1) {
@@ -454,7 +456,7 @@ private fun ControlsAutoHide(state: PlayerState, touchedAt: androidx.compose.run
 
 /** Every subtitle, from the video or an addon, drawn by Harbor in the chosen style. */
 @Composable
-private fun SubtitleLayer(state: PlayerState, prefs: PlayerPrefs) {
+internal fun SubtitleLayer(state: PlayerState, prefs: PlayerPrefs) {
     val cues = state.cues
     if (cues.isEmpty()) return
     if (state.inPip && !state.settings.subsInPip) return

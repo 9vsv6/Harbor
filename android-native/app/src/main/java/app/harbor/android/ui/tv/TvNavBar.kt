@@ -78,8 +78,6 @@ import app.harbor.android.ui.HarborDisplay
 import app.harbor.android.ui.HarborIndication
 import app.harbor.android.ui.ProfileAvatar
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 
 /** Big Picture's ten-foot sizes on a 960x540 dp TV (bp-spec.md sections 1-2). */
 object TvInsets {
@@ -172,7 +170,7 @@ internal fun TvNavBar(
                     true
                 },
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             items.forEach { TvTab(it, rowFocused, state.requester(it.key)) }
             Spacer(Modifier.weight(1f))
@@ -198,28 +196,22 @@ private fun navItems(
 ): Pair<List<NavItem>, NavItem> {
     val homeView = route == Tab.Home.route
     val pages = ExtraPage.entries
-    val installedFlow = remember {
-        app.harbor.android.data.plugins.Plugins.state
-            .map { it.installed.isNotEmpty() }
-            .distinctUntilChanged()
-    }
-    val pluginsInstalled by installedFlow.collectAsState(
-        initial = app.harbor.android.data.plugins.Plugins.state.value.installed.isNotEmpty()
-    )
     val items = buildList {
         add(NavItem(TvNavState.KEY_HOME, "Home", BrowseView.Home.glyph, homeView && view == BrowseView.Home) { onView(BrowseView.Home) })
         add(NavItem(ExtraPage.DiscoverPage.route, "Discover", ExtraPage.DiscoverPage.glyph, route == ExtraPage.DiscoverPage.route) { onPage(ExtraPage.DiscoverPage.route) })
         if (!HarborDisplay.settings.hideAnime) add(NavItem("anime", "Anime", BrowseView.Anime.glyph, homeView && view == BrowseView.Anime) { onView(BrowseView.Anime) })
         add(NavItem("shows", "Shows", BrowseView.Shows.glyph, homeView && view == BrowseView.Shows) { onView(BrowseView.Shows) })
         add(NavItem("movies", "Movies", BrowseView.Movies.glyph, homeView && view == BrowseView.Movies) { onView(BrowseView.Movies) })
+        if (HarborDisplay.settings.navShown("live")) add(NavItem(ExtraPage.LivePage.route, "Live TV", ExtraPage.LivePage.glyph, route == ExtraPage.LivePage.route) { onPage(ExtraPage.LivePage.route) })
         add(NavItem(Tab.Search.route, "Search", Tab.Search.glyph, route == Tab.Search.route) { onSelect(Tab.Search) })
         add(NavItem(Tab.MyStuff.route, "Library", Tab.MyStuff.glyph, route == Tab.MyStuff.route) { onSelect(Tab.MyStuff) })
         add(NavItem(ExtraPage.CollectionsPage.route, "Collections", ExtraPage.CollectionsPage.glyph, route == ExtraPage.CollectionsPage.route) { onPage(ExtraPage.CollectionsPage.route) })
         // Android-only: with the tablet search panel gone on TV, the bar is Downloads' only way in.
         // (Calendar stays on Discover's header.)
         add(NavItem(ExtraPage.DownloadsPage.route, "Downloads", ExtraPage.DownloadsPage.glyph, route == ExtraPage.DownloadsPage.route) { onPage(ExtraPage.DownloadsPage.route) })
-        // As SideRail: Plugins only once a plugin is installed.
-        if (pluginsInstalled) {
+        // As the phone's bar: shown unless turned off (Settings → Home → Menu · Plugins), so a TV can
+        // reach the page, and its setup, before anything is installed.
+        if (HarborDisplay.settings.navShown("plugins")) {
             val p = pages[4]
             add(NavItem(p.route, p.label, p.glyph, route == p.route || route?.startsWith("plugintitle") == true) { onPage(p.route) })
         }

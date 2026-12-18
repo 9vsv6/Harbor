@@ -135,6 +135,8 @@ internal class PlaybackMediaSession(
     private val scope: CoroutineScope,
     private val isTv: Boolean,
     private val callbacks: Callbacks,
+    /** The player the notification goes back to. */
+    private val player: Class<*> = PlayerActivity::class.java,
 ) {
     interface Callbacks {
         fun isCasting(): Boolean
@@ -556,7 +558,7 @@ internal class PlaybackMediaSession(
     }
 
     private fun contentPendingIntent(): PendingIntent {
-        val intent = Intent(context, PlayerActivity::class.java)
+        val intent = Intent(context, player)
             .setAction(ACTION_SHOW_PLAYER)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         return PendingIntent.getActivity(

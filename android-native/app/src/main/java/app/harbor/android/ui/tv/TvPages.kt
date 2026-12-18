@@ -82,7 +82,7 @@ import kotlinx.coroutines.launch
 // Collections (bp-collections.tsx), for a television.
 
 @Composable
-private fun withUnit(content: @Composable () -> Unit) {
+internal fun withUnit(content: @Composable () -> Unit) {
     val unit = (LocalConfiguration.current.screenHeightDp / 540f).coerceIn(0.8f, 2.2f)
     CompositionLocalProvider(LocalUnit provides unit, content = content)
 }
@@ -367,7 +367,7 @@ private fun ResultRow(title: String, metas: List<Meta>, open: (Meta) -> Unit) {
 }
 
 @Composable
-private fun SearchField(query: String, typing: Boolean, focus: FocusRequester, onType: () -> Unit) {
+internal fun SearchField(query: String, typing: Boolean, focus: FocusRequester, hint: String = "Search Harbor", onType: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     val shape = RoundedCornerShape(u(7f))
@@ -381,7 +381,7 @@ private fun SearchField(query: String, typing: Boolean, focus: FocusRequester, o
     ) {
         Icon(Icons.Rounded.Search, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(u(11f)))
         Text(
-            query.ifEmpty { "Search Harbor" } + if (typing) "|" else "",
+            query.ifEmpty { app.harbor.android.i18n.I18n.tr(hint) } + if (typing) "|" else "",
             color = if (query.isEmpty()) HarborColors.InkSubtle else HarborColors.Ink, fontSize = s(10f), fontWeight = FontWeight.Medium,
             maxLines = 1, modifier = Modifier.weight(1f),
         )
@@ -397,12 +397,15 @@ private fun SearchField(query: String, typing: Boolean, focus: FocusRequester, o
 
 /** Big Picture's keyboard (bp-keyboard.tsx): numbers, letters, symbols, space, delete, clear and Done. */
 @Composable
-private fun TvKeyboard(modifier: Modifier, onKey: (String) -> Unit, onBackspace: () -> Unit, onClear: () -> Unit, onDone: () -> Unit) {
+internal fun TvKeyboard(modifier: Modifier, onKey: (String) -> Unit, onBackspace: () -> Unit, onClear: () -> Unit, onDone: () -> Unit, done: String = "Search", address: Boolean = false) {
     var symbols by remember { mutableStateOf(false) }
+    // Sign-ins and addresses: capitals, and the ends of an address whole.
+    var capitals by remember { mutableStateOf(false) }
     val first = remember { FocusRequester() }
     val rows = if (symbols) listOf("1234567890", "!?&@#:;()/", "+=*%\"_~<>'", "$€£,.-[]{}")
     else listOf("1234567890", "qwertyuiop", "asdfghjkl'", "zxcvbnm,.-")
-    Column(
+    // Latin keys keep their places in Arabic and Hebrew too.
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) { Column(
         // Across the screen, keys big enough to read from the sofa.
         modifier.fillMaxWidth().clip(RoundedCornerShape(u(12f))).background(Color(0xF2141517)).padding(u(12f)),
         verticalArrangement = Arrangement.spacedBy(u(6f)),
@@ -410,18 +413,22 @@ private fun TvKeyboard(modifier: Modifier, onKey: (String) -> Unit, onBackspace:
         rows.forEachIndexed { r, keys ->
             Row(horizontalArrangement = Arrangement.spacedBy(u(6f))) {
                 keys.forEachIndexed { i, c ->
-                    Key(c.toString(), Modifier.weight(1f), if (r == 0 && i == 0) first else null) { onKey(c.toString()) }
+                    val text = if (capitals) c.uppercase() else c.toString()
+                    Key(text, Modifier.weight(1f), if (r == 0 && i == 0) first else null) { onKey(text) }
                 }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(u(6f))) {
             Key(if (symbols) "abc" else "?#+", Modifier.weight(1.4f)) { symbols = !symbols }
-            Key("space", Modifier.weight(4f), label = "␣") { onKey(" ") }
+            if (address) {
+                Key("shift", Modifier.weight(1.4f), label = if (capitals) "ABC" else "Abc", accent = capitals) { capitals = !capitals }
+                listOf("http://", "https://", ".com", ".m3u", ":", "/").forEach { part -> Key(part, Modifier.weight(if (part.length > 1) 1.5f else 0.8f), label = part) { onKey(part) } }
+            } else Key("space", Modifier.weight(4f), label = "␣") { onKey(" ") }
             Key("delete", Modifier.weight(1.4f), icon = Icons.AutoMirrored.Rounded.Backspace) { onBackspace() }
             Key("clear", Modifier.weight(1.4f), icon = Icons.Rounded.Close) { onClear() }
         }
-        Key("Search", Modifier.fillMaxWidth(), label = "↵  Search", accent = true) { onDone() }
-    }
+        Key("Search", Modifier.fillMaxWidth(), label = "↵  " + app.harbor.android.i18n.I18n.tr(done), accent = true) { onDone() }
+    } }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
 }
 
@@ -700,10 +707,10 @@ fun TvCollections(repository: Repository) = withUnit {
 }
 
 @Composable
-private fun CollectionTile(c: app.harbor.android.data.CatalogCollection, tmdbKey: String?, onClick: () -> Unit) {
+internal fun CollectionTile(c: app.harbor.android.data.CatalogCollection, tmdbKey: String?, focus: FocusRequester? = null, onFocused: () -> Unit = {}, onClick: () -> Unit) {
     var data by remember(c.id) { mutableStateOf<app.harbor.android.data.Tmdb.Collection?>(null) }
     if (tmdbKey != null) LaunchedEffect(c.id, tmdbKey) { data = runCatching { app.harbor.android.data.Tmdb.collection(tmdbKey, c.id) }.getOrNull() }
-    TvTileBox(u(162f), 16f / 9f, u(6f), null, onFocused = {}, onClick = onClick) { _ ->
+    TvTileBox(u(162f), 16f / 9f, u(6f), focus, onFocused, onClick = onClick) { _ ->
         data?.backdrop?.let { AsyncImage(it, c.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Void.copy(alpha = 0.92f))))
         Column(Modifier.align(Alignment.BottomStart).padding(u(7f))) {

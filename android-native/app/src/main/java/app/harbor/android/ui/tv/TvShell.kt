@@ -27,13 +27,19 @@ import app.harbor.android.ui.BrowseView
 import app.harbor.android.ui.HarborColors
 
 /** The pages the TV bar sits over: its own destinations. Settings keeps its sidebar; sub-pages keep their headers. */
-private val barRoutes = setOf(Tab.Home.route, Tab.Search.route, Tab.MyStuff.route, "discover", "collections", "calendar", "downloads", "plugins", DETAIL_ROUTE, SERVICE_ROUTE, Tab.Profile.route)
+private val barRoutes = setOf(Tab.Home.route, Tab.Search.route, Tab.MyStuff.route, "discover", "collections", "calendar", "downloads", "plugins", "live", DETAIL_ROUTE, SERVICE_ROUTE, Tab.Profile.route)
 
 /** The title page: Big Picture keeps its bar over it, with the backdrop running full-bleed underneath. */
 private const val DETAIL_ROUTE = "detail/{type}/{id}"
 
 /** A streaming service's page (bp-service.tsx): Big Picture rows with the spotlight, like Home. */
 private const val SERVICE_ROUTE = "service/{key}"
+
+/** Pages of bands (TvBandPage): their wash and rows run to the screen's edges, with the bar over them. */
+private val bandRoutes = setOf("discover", "plugins", "live")
+
+/** Full-screen pages without the bar that keep their own margins. */
+private val gridRoutes = listOf("catalog/", "tmdbrow", "plugintitle/")
 
 // Bound held-key work before focus search; fresh presses and activation pass through.
 private class TvDpadRepeatGate {
@@ -71,7 +77,7 @@ internal fun TvPage(route: String?, content: @Composable () -> Unit) {
     val side = showBar && app.harbor.android.ui.HarborDisplay.settings.tvNavSide == "left"
     // Midwinter draws its own backdrop edge to edge and keeps its content in the gutter, as Home does.
     val fullBleed = route == Tab.Home.route || route == DETAIL_ROUTE || route == SERVICE_ROUTE || route?.startsWith("streams/") == true ||
-        route == "midwinter"
+        route == "midwinter" || route in bandRoutes || gridRoutes.any { route?.startsWith(it) == true }
     Box(
         Modifier.fillMaxSize().then(
             when {

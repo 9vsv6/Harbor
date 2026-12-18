@@ -16,8 +16,9 @@ internal fun savedSettings(value: String): AppSettings {
 private val settingsGroups = mapOf(
     "torrentGroup" to listOf("directTorrentStream", "playerP2pChip", "keepStreamDownloadsInBackground", "deferTorrentEngine", "streamCacheRetentionHours", "streamCacheMaxGb", "torrentUploadLimitKbps", "torrentDisableUpload"),
     "pictureGroup" to listOf("smartPicture", "smartPictureLook", "smartPictureStrength", "smartPictureSharpen", "smartPictureLineThinner"),
-    "mangaGroup" to listOf("mangaEnabled", "mangaUpscaleEnabled", "mangaUpscaleQuality", "mangaUpscaleAutoDownload", "mangaPreUpscaleDownloads", "mangaKeepUpscaledOnly", "ebooksEnabled", "sectionsPromptSeen"),
+    "mangaGroup" to listOf("mangaEnabled", "mangaUpscaleEnabled", "mangaUpscaleQuality", "mangaUpscaleAutoDownload", "mangaPreUpscaleDownloads", "mangaKeepUpscaledOnly", "ebooksEnabled", "sectionsPromptSeen", "navHidden"),
     "seasonalGroup" to listOf("christmasBanner", "christmasDismissed"),
+    "screenGroup" to listOf("screensaver", "screensaverDelayMin"),
 )
 
 /** Saved settings stay flat (same keys as before and as PC); grouped fields are nested only in memory. */
@@ -525,6 +526,7 @@ data class AppSettings(
     val pictureGroup: SmartPictureSettings = SmartPictureSettings(),
     val mangaGroup: MangaSettings = MangaSettings(),
     val seasonalGroup: SeasonalSettings = SeasonalSettings(),
+    val screenGroup: ScreenSettings = ScreenSettings(),
 ) {
     val directTorrentStream: Boolean get() = torrentGroup.directTorrentStream
     val playerP2pChip: Boolean get() = torrentGroup.playerP2pChip
@@ -547,8 +549,13 @@ data class AppSettings(
     val mangaKeepUpscaledOnly: Boolean get() = mangaGroup.mangaKeepUpscaledOnly
     val ebooksEnabled: Boolean get() = mangaGroup.ebooksEnabled
     val sectionsPromptSeen: Boolean get() = mangaGroup.sectionsPromptSeen
+    val navHidden: List<String> get() = mangaGroup.navHidden
+    /** A section in the bar, rail and your picture's menu (PC nav ids: plugins, calendar, collections, downloads). */
+    fun navShown(id: String): Boolean = id !in mangaGroup.navHidden
     val christmasBanner: String? get() = seasonalGroup.christmasBanner
     val christmasDismissed: Boolean get() = seasonalGroup.christmasDismissed
+    val screensaver: Boolean get() = screenGroup.screensaver
+    val screensaverDelayMin: Int get() = screenGroup.screensaverDelayMin
     val autoSyncExperimental: Boolean get() = subtitleAutoSync
 }
 
@@ -598,6 +605,19 @@ data class MangaSettings(
     val ebooksEnabled: Boolean = true,
     /** The one-time "Choose your sections" pop-up (and setup's Done page) has been answered. */
     val sectionsPromptSeen: Boolean = false,
+    /**
+     * Sections turned off in Settings > Sections, by PC's nav ids (PC navCustomization.hidden). Anime,
+     * Manga and eBooks keep their own switches above.
+     */
+    val navHidden: List<String> = emptyList(),
+)
+
+/** Big Picture's screensaver (TV). */
+@Serializable
+data class ScreenSettings(
+    val screensaver: Boolean = true,
+    /** Idle minutes before it starts. */
+    val screensaverDelayMin: Int = 5,
 )
 
 @Serializable

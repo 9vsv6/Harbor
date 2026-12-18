@@ -5,6 +5,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -147,6 +148,7 @@ fun TvSettings(repository: Repository, onOpenAddons: () -> Unit, onExit: () -> U
     val account by repository.account.collectAsState()
     val harbor by repository.accounts.harbor.collectAsState()
     val trackers by repository.trackers.collectAsState()
+    val openPage = app.harbor.android.ui.LocalOpenPage.current
     var depth by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(1) }
     var active by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(Cat.Picture) }
     var pane by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
@@ -182,7 +184,7 @@ fun TvSettings(repository: Repository, onOpenAddons: () -> Unit, onExit: () -> U
             BackHandler { pane = null }
             Column(Modifier.fillMaxSize().padding(u(24f)).verticalScroll(rememberScrollState())) {
                 androidx.compose.material3.TextButton(onClick = { pane = null }) { Text("Back") }
-                app.harbor.android.ui.PlaybackBehaviour(settings, repository::updateSettings)
+                FocusedOnOpen { app.harbor.android.ui.PlaybackBehaviour(settings, repository::updateSettings) }
             }
             return@CompositionLocalProvider
         }
@@ -264,6 +266,7 @@ fun TvSettings(repository: Repository, onOpenAddons: () -> Unit, onExit: () -> U
                                 when (control.id) {
                                     "behaviour" -> pane = "behaviour"
                                     "addons" -> onOpenAddons()
+                                    "plugins" -> openPage("pluginsettings")
                                     "updates" ->
                                         // Available: the update pop-up again (even after Later); else look now.
                                         if (update is app.harbor.android.data.AppUpdate.Status.Available) app.harbor.android.data.AppUpdate.dismissed = null
@@ -279,6 +282,7 @@ fun TvSettings(repository: Repository, onOpenAddons: () -> Unit, onExit: () -> U
                                 when (control.id) {
                                     "addons" -> onOpenAddons()
                                     "all" -> pane = "all"
+                                    "screensaverPreview" -> TvScreensaver.preview()
                                     "setupAgain" -> scope.launch { repository.setSetupStep(0) }
                                     "animeIdentityDelete" -> app.harbor.android.data.AnimeIdentity.remove(context)
                                     else -> commit(repository, control.id, "")
@@ -323,7 +327,11 @@ private fun nearest(values: List<String>, px: Float) = values.minBy { kotlin.mat
 private fun controlsFor(cat: Cat, s: AppSettings, p: app.harbor.android.data.PlayerPrefs, autoPlay: Boolean, connected: List<String>): List<Control> = when (cat) {
     Cat.Picture -> listOf(
         Control.Options("overscan", "Edge margin", Overscans.minBy { kotlin.math.abs(it - s.tvOverscan) }.toString(), Overscans.map { Opt(it.toString(), overscanLabel(it)) }),
-    )
+        Control.Options("screensaver", "Screensaver", onOff(s.screensaver), OnOff, detail = "Drifting artwork and the time when nothing is happening."),
+    ) + (if (s.screensaver) listOf(
+        Control.Options("screensaverDelay", "Start after", s.screensaverDelayMin.toString(), listOf(1, 3, 5, 10, 15).map { Opt(it.toString(), "$it min") }),
+        Control.Action("screensaverPreview", "Preview screensaver"),
+    ) else emptyList())
     Cat.Language -> listOf(
         Control.Options("appLanguage", "App language", s.appLanguage, app.harbor.android.i18n.UiLanguages.all.map { Opt(it.code, it.native) }),
         Control.Multi(
@@ -458,6 +466,8 @@ private fun otherControls(cat: Cat, s: AppSettings, p: app.harbor.android.data.P
         Control.Options("libraryTab:watchlist", "Show tabs · Watchlist", onOff("watchlist" !in s.libraryHiddenTabs), OnOff),
         Control.Options("libraryTab:history", "Show tabs · History", onOff("history" !in s.libraryHiddenTabs), OnOff),
         Control.Options("libraryTab:favorites", "Show tabs · Favorites", onOff("favorites" !in s.libraryHiddenTabs), OnOff),
+        Control.Options("navPlugins", "Menu · Plugins", onOff(s.navShown("plugins")), OnOff),
+        Control.Options("navLive", "Menu · Live TV", onOff(s.navShown("live")), OnOff),
         Control.Options("navSide", "Menu position", s.tvNavSide, listOf(Opt("top", "Top bar"), Opt("left", "Left side"))),
     )
     Cat.Services -> listOf(
@@ -466,6 +476,7 @@ private fun otherControls(cat: Cat, s: AppSettings, p: app.harbor.android.data.P
     Cat.Setup -> listOf(
         Control.Push("connect", "Accounts and TMDB", if (connected.isNotEmpty()) "Connected: ${connected.joinToString(", ")}" else "Nothing connected yet. Scan a code with your phone."),
         Control.Push("addons", "Addons", "Install, sort and remove your addons"),
+        Control.Push("plugins", "Plugins", "Add repositories, install plugins, turn them on or off"),
         Control.Action("all", "Every setting"),
         Control.Action("setupAgain", "Run setup again"),
     )
@@ -522,6 +533,8 @@ private fun commit(repository: Repository, id: String, value: String) {
         "switchEngine" -> repository.updateSettings { it.copy(switchEngineOnError = value == "on") }
         "audioPassthrough" -> repository.updateSettings { it.copy(audioPassthrough = value == "on") }
         "passthroughFormats" -> repository.updateSettings { it.copy(audioPassthroughFormats = if (value in it.audioPassthroughFormats) it.audioPassthroughFormats - value else it.audioPassthroughFormats + value) }
+        "screensaver" -> repository.updateSettings { it.copy(screenGroup = it.screenGroup.copy(screensaver = value == "on")) }
+        "screensaverDelay" -> repository.updateSettings { it.copy(screenGroup = it.screenGroup.copy(screensaverDelayMin = value.toIntOrNull() ?: 5)) }
         "overscan" -> repository.updateSettings { it.copy(tvOverscan = value.toFloat()) }
         "detailsLanguage" -> repository.updateSettings { it.copy(metadataLanguage = value, translateOverviews = true) }
         "titleLanguage" -> repository.updateSettings { it.copy(titleLanguage = value, translateTitles = true) }
@@ -610,6 +623,8 @@ private fun commit(repository: Repository, id: String, value: String) {
         "cwPlayUnreleased" -> repository.updateSettings { it.copy(cwPlayUnreleased = value == "on") }
         "top10" -> repository.updateSettings { it.copy(showTop10 = value == "on") }
         "navSide" -> repository.updateSettings { it.copy(tvNavSide = value) }
+        "navPlugins" -> repository.updateSettings { s -> s.copy(mangaGroup = s.mangaGroup.copy(navHidden = if (value == "on") s.navHidden - "plugins" else (s.navHidden + "plugins").distinct())) }
+        "navLive" -> repository.updateSettings { s -> s.copy(mangaGroup = s.mangaGroup.copy(navHidden = if (value == "on") s.navHidden - "live" else (s.navHidden + "live").distinct())) }
         "christmasBanner" -> repository.updateSettings { it.copy(seasonalGroup = it.seasonalGroup.copy(christmasBanner = value)) }
         "tvdbSeasonType" -> repository.updateSettings { it.copy(tvdbSeasonType = value) }
         "animeIdentity" -> repository.updateSettings { it.copy(animeIdentityEnabled = value == "on") }
@@ -623,6 +638,14 @@ private fun commit(repository: Repository, id: String, value: String) {
 }
 
 // ---- Rows (bp-settings-parts.tsx) ----
+
+/** A shared settings page inside a pane: the ring starts on its first control, not left up on the top bar. */
+@Composable
+private fun FocusedOnOpen(content: @Composable () -> Unit) {
+    val entry = remember { FocusRequester() }
+    Column(Modifier.focusRequester(entry).focusGroup()) { content() }
+    LaunchedEffect(Unit) { withFrameNanos { }; withFrameNanos { }; runCatching { entry.requestFocus() } }
+}
 
 @Composable
 private fun CategoryRow(label: String, summary: String, focus: FocusRequester?, onFocus: () -> Unit, onClick: () -> Unit) {

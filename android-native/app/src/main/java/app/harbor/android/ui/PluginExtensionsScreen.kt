@@ -1,0 +1,239 @@
+package app.harbor.android.ui
+
+import android.content.Context
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Storefront
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.harbor.android.data.plugins.FORMAT_ANDROID
+import app.harbor.android.data.plugins.InstalledPlugin
+import app.harbor.android.data.plugins.Plugins
+import app.harbor.android.i18n.Text
+import app.harbor.android.perf.Perf
+import app.harbor.android.ui.manga.ExtensionSearchBar
+import app.harbor.android.ui.manga.ExtensionStoresScreen
+import app.harbor.android.ui.manga.GItem
+import app.harbor.android.ui.manga.GenericExtensionsList
+import app.harbor.android.ui.manga.HeaderIcon
+import app.harbor.android.ui.manga.MangaChrome
+import app.harbor.android.ui.manga.SegmentedTabs
+import app.harbor.android.ui.manga.StoreInfo
+import app.harbor.android.ui.manga.normLang
+import app.harbor.android.ui.manga.ringClickable
+import kotlinx.coroutines.launch
+
+/** A plugin in several languages sits under Multi, as Manga's extensions do. */
+private fun oneLang(codes: List<String>) = normLang(codes.singleOrNull())
+
+/**
+ * Plugin settings, laid out as Manga's Extensions page: one list of installed
+ * and available plugins with search, the repositories on their own Stores page, and how
+ * plugins are used on a second tab.
+ */
+@Composable
+internal fun PluginExtensionsScreen(onBack: () -> Unit, onOpenPlugins: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val state by Plugins.state.collectAsState()
+    val progress by Plugins.progress.collectAsState()
+    val barInset = LocalBarInset.current
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var search by rememberSaveable { mutableStateOf("") }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var storesOpen by rememberSaveable { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(emptySet<String>()) }
+    var checked by remember { mutableStateOf<Pair<String, String>?>(null) }
+    // A tablet's floating search bar steps aside: this page has its own buttons in that corner.
+    DisposableEffect(Unit) {
+        MangaChrome.ownHeader++
+        onDispose { MangaChrome.ownHeader-- }
+    }
+
+    if (storesOpen) {
+        BackHandler { storesOpen = false }
+        ExtensionStoresScreen(
+            barInset,
+            state.repos.map { repo ->
+                StoreInfo(
+                    repo.url, repo.name, repo.entries.size, repo.entries.any { it.nsfw }, state.installed.count { it.repoUrl == repo.url },
+                    note = progress[repo.url] ?: when {
+                        repo.error != null -> "Could not reach this repository. Installed plugins keep working."
+                        repo.format != FORMAT_ANDROID -> "JavaScript plugins aren't supported on Android yet."
+                        else -> null
+                    },
+                )
+            },
+            title = "Plugin stores", items = "plugins",
+            removeNote = "Its plugins are removed too.",
+            onAdd = { link ->
+                val before = Plugins.state.value.repos.map { it.url }.toSet()
+                val errors = Plugins.addRepos(link)
+                val added = Plugins.state.value.repos.filter { it.url !in before }
+                if (errors.isNotEmpty()) Result.failure(IllegalStateException(errors.joinToString("\n")))
+                else Result.success(added.joinToString(", ") { it.name }.ifEmpty { "store" })
+            },
+            onRemove = { Plugins.removeRepo(it) },
+            more = { store ->
+                val repo = state.repos.firstOrNull { it.url == store.url }
+                if (repo == null || progress[repo.url] != null) emptyList()
+                else buildList {
+                    add("Refresh" to { scope.launch { Plugins.refresh(repo.url) }; Unit })
+                    if (repo.entries.any { e -> Plugins.supported(e) && e.enabled && state.installed.none { it.id == Plugins.idFor(repo.url, e.id) } }) add("Install all" to { Plugins.installAll(repo); Unit })
+                    if (store.installed > 0) add("Uninstall all" to { scope.launch { Plugins.removeAll(repo.url) }; Unit })
+                }
+            },
+        ) { storesOpen = false }
+        return
+    }
+    BackHandler(enabled = searching) { searching = false; search = "" }
+    // A remote starts on the list, or on the store button while there is nothing to list.
+    val listFocus = remember { FocusRequester() }
+    val storeFocus = remember { FocusRequester() }
+    LaunchedEffect(searching, state.installed.size) {
+        if (!Perf.isTv || searching || tab != 0) return@LaunchedEffect
+        withFrameNanos { }; withFrameNanos { }
+        runCatching { (if (state.repos.isEmpty() && state.installed.isEmpty()) storeFocus else listFocus).requestFocus() }
+    }
+
+    val entries = remember(state.repos) {
+        state.repos.flatMap { repo -> repo.entries.filter(Plugins::supported).map { Plugins.idFor(repo.url, it.id) to (repo to it) } }.toMap()
+    }
+    val installed = remember(state.installed, entries) {
+        state.installed.map { p ->
+            val newer = entries[p.id]?.second?.takeIf { it.enabled && it.version != p.version }?.version
+            GItem(p.id, p.name, oneLang(p.lang), p.version, p.nsfw, p.icon, newVersion = newer, enabled = p.enabled, error = p.error)
+        }
+    }
+    val available = remember(entries) {
+        entries.map { (id, found) -> found.second.let { GItem(id, it.name, oneLang(it.lang), it.version, it.nsfw, it.icon, installable = it.enabled) } }
+    }
+    fun plugin(id: String): InstalledPlugin? = Plugins.state.value.installed.firstOrNull { it.id == id }
+    suspend fun install(item: GItem) {
+        val (repo, entry) = entries[item.key] ?: return
+        busy = busy + item.key
+        Plugins.install(repo, entry).onFailure { Toast.makeText(context, "${item.name}: ${it.message ?: "Install failed"}", Toast.LENGTH_LONG).show() }
+        busy = busy - item.key
+    }
+
+    Column(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
+        if (searching) ExtensionSearchBar(search, { search = it }, hint = "Search plugins...") { searching = false; search = "" }
+        else Row(
+            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            HeaderIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
+            Column(Modifier.weight(1f)) {
+                Text("Plugin settings", color = HarborColors.Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text("${state.installed.size} installed · ${state.repos.size} ${if (state.repos.size == 1) "store" else "stores"}", color = HarborColors.InkSubtle, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (tab == 0) {
+                HeaderIcon(Icons.Rounded.Search, "Search plugins") { searching = true }
+                Box(Modifier.focusRequester(storeFocus).focusGroup()) { HeaderIcon(Icons.Rounded.Storefront, "Plugin stores") { storesOpen = true } }
+            }
+        }
+        if (!searching) SegmentedTabs(listOf("Plugins" to null, "Settings" to null), tab, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { tab = it }
+        if (tab == 0) Box(Modifier.focusRequester(listFocus).focusGroup()) { GenericExtensionsList(
+            barInset, search, hasStores = state.repos.isNotEmpty(), loading = false, installed = installed, available = available, busyKeys = busy,
+            onInstall = { scope.launch { install(it) } },
+            onUpdateAll = { list -> scope.launch { list.forEach { install(it) } } },
+            onOpen = { item ->
+                PluginArrangement(context.getSharedPreferences("plugins-page", Context.MODE_PRIVATE)).pick(item.key)
+                onOpenPlugins()
+            },
+            onToggle = { item -> scope.launch { Plugins.setEnabled(item.key, !item.enabled) } },
+            onUninstall = { item -> scope.launch { Plugins.uninstall(item.key) } },
+            filters = false,
+            moreMenu = { item ->
+                listOf("Check it works" to {
+                    plugin(item.key)?.let { p -> scope.launch { busy = busy + p.id; checked = p.name to Plugins.check(p); busy = busy - p.id } }
+                    Unit
+                })
+            },
+            top = {
+                if (!state.prefs.enabled) item(key = "paused") { Notice("Plugins are paused.", "Resume") { Plugins.setPrefs { it.copy(enabled = true) } } }
+                if (state.repos.isNotEmpty() && installed.isEmpty() && available.isEmpty()) item(key = "nothing") {
+                    Notice("Your stores have no plugins that run on Android.", null) {}
+                }
+                val failed = state.installed.count { it.error != null }
+                if (failed > 0 && state.prefs.enabled) item(key = "failed") {
+                    Notice("$failed couldn't load.", "Try again") {
+                        scope.launch {
+                            val ids = Plugins.state.value.installed.filter { it.error != null }.map { it.id }.toSet()
+                            busy = busy + ids
+                            val back = Plugins.retryFailed()
+                            busy = busy - ids
+                            Toast.makeText(context, if (back == 0) "None came back yet." else "$back came back.", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+                progress.forEach { (url, line) -> item(key = "progress_$url") { Notice(line, null) {} } }
+            },
+        ) }
+        else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = barInset + 28.dp)) {
+            PluginUseSettings(state.prefs)
+            PluginAutoCheck(state.prefs)
+        }
+    }
+    checked?.let { (name, result) ->
+        AlertDialog(
+            onDismissRequest = { checked = null }, containerColor = HarborColors.Elevated,
+            title = { Text(name, color = HarborColors.Ink) },
+            text = { Text(result, color = HarborColors.InkMuted, fontSize = 14.sp) },
+            confirmButton = { TextButton(onClick = { checked = null }) { Text("OK", color = HarborColors.Accent) } },
+        )
+    }
+}
+
+/** A line about the whole list, with what to do about it. */
+@Composable
+private fun Notice(text: String, action: String?, onAction: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(HarborColors.Surface).padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(text, color = HarborColors.InkMuted, fontSize = 13.sp, modifier = Modifier.weight(1f))
+        if (action != null) Text(
+            action, color = HarborColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.clip(RoundedCornerShape(8.dp)).ringClickable(RoundedCornerShape(8.dp), onAction).padding(horizontal = 10.dp, vertical = 6.dp),
+        )
+    }
+}

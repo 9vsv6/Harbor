@@ -53,6 +53,7 @@ enum class PhoneSection(val label: String, val glyph: Int) {
     Manga("Manga", R.drawable.nav_manga),
     Ebooks("eBooks", R.drawable.nav_ebook),
     Plugins("Plugins", R.drawable.set_puzzle),
+    Live("Live TV", R.drawable.nav_live),
 }
 
 /** The top bar's height under the status bar. */
