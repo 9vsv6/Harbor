@@ -169,6 +169,7 @@ object Trakt {
     suspend fun awaitToken(clientId: String, secret: String, code: DeviceCode): TrackerAuth {
         val deadline = System.currentTimeMillis() + code.expiresInS * 1000L
         var interval = code.intervalS * 1000L
+        var networkFailures = 0
         while (System.currentTimeMillis() < deadline) {
             delay(interval)
             val proxied = secret.isBlank()
@@ -182,6 +183,7 @@ object Trakt {
                 val auth = tokens(TrackerAuth(clientId, secret.ifBlank { null }), json)
                 return auth.copy(user = runCatching { username(auth) }.getOrNull())
             } catch (e: Net.HttpError) {
+                networkFailures = 0
                 when (e.code) {
                     400 -> continue // Waiting for the user.
                     429 -> interval += 1000 // Polling too fast.
@@ -191,10 +193,18 @@ object Trakt {
                     418 -> error("You denied the request on trakt.tv.")
                     else -> throw e
                 }
+            } catch (e: java.io.IOException) {
+                // A dropped connection or a failed lookup while the user is still typing the code
+                // shouldn't end the sign-in: keep polling, and only give up after a run of failures.
+                if (++networkFailures >= TRAKT_POLL_NETWORK_FAILURES) error(TrackerPolicy.traktPollNetworkMessage(e, proxied))
+                continue
             }
         }
         error("The code expired. Try again.")
     }
+
+    /** Polls in a row that may fail on the network before the sign-in gives up (about 20 s at Trakt's 5 s interval). */
+    private const val TRAKT_POLL_NETWORK_FAILURES = 4
 
     private fun tokens(base: TrackerAuth, json: JsonObject) = base.copy(
         accessToken = json.string("access_token"),
