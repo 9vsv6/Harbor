@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -33,9 +35,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Radio
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Star
@@ -63,6 +67,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -72,8 +77,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.harbor.android.data.iptv.LiveLineup
 import app.harbor.android.data.iptv.LiveTv
+import app.harbor.android.data.iptv.IptvLogic
 import app.harbor.android.data.radio.Radio
+import app.harbor.android.data.radio.RadioChoice
 import app.harbor.android.data.radio.RadioDirectory
+import app.harbor.android.data.radio.RadioFilter
+import app.harbor.android.data.radio.RadioPageOf
 import app.harbor.android.data.radio.RadioStation
 import app.harbor.android.data.radio.RadioTopic
 import app.harbor.android.i18n.I18n
@@ -82,6 +91,7 @@ import app.harbor.android.player.RadioNow
 import app.harbor.android.player.RadioPlayer
 import app.harbor.android.ui.HarborColors
 import app.harbor.android.ui.LocalBarInset
+import coil.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -89,21 +99,39 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** A shelf of the directory or a search in it: loading while both are null. */
-internal class RadioFound(val stations: List<RadioStation>? = null, val error: String? = null)
+internal class RadioFound(val stations: List<RadioStation>? = null, val error: String? = null, val more: Boolean = false, val pages: Int = 0) {
+    constructor(page: RadioPageOf?, pages: Int) : this(page?.stations, more = page?.more == true, pages = pages)
+}
 
 @Composable
-internal fun rememberRadioFound(topic: RadioTopic, query: String, attempt: Int): State<RadioFound> =
-    produceState(RadioFound(RadioDirectory.ready(topic, query)), topic, query.trim(), attempt) {
-        value = RadioFound(RadioDirectory.ready(topic, query))
-        if (value.stations != null) return@produceState
+internal fun rememberRadioFound(topic: RadioTopic, query: String, attempt: Int, pages: Int = 1): State<RadioFound> =
+    produceState(RadioFound(RadioDirectory.ready(topic, query, pages), pages), topic, query.trim(), attempt, pages) {
+        val ready = RadioDirectory.ready(topic, query, pages)
+        // Asking for more keeps the ones that are there.
+        value = if (ready != null || pages == 1) RadioFound(ready, pages) else RadioFound(RadioDirectory.ready(topic, query, pages - 1), pages - 1)
+        if (ready != null) return@produceState
         // A letter at a time: only the last one is asked for.
         if (query.isNotBlank()) delay(450)
         value = try {
-            RadioFound(RadioDirectory.find(topic, query))
+            RadioFound(RadioDirectory.find(topic, query, pages), pages)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             RadioFound(error = e.message)
+        }
+    }
+
+/** The entries of [filter]: loading while both are null. */
+@Composable
+internal fun rememberRadioChoices(filter: RadioFilter, attempt: Int): State<Pair<List<RadioChoice>?, String?>> =
+    produceState<Pair<List<RadioChoice>?, String?>>(null to null, filter, attempt) {
+        value = null to null
+        value = try {
+            RadioDirectory.choices(filter, LiveTv.region) to null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null to e.message
         }
     }
 
@@ -120,9 +148,16 @@ internal fun RadioPage(lineup: LiveLineup, query: String, wide: Boolean) {
     val playlist by rememberPlaylistStations(lineup)
     val topics = remember { RadioDirectory.topics(LiveTv.region) }
     var topicKey by rememberSaveable { mutableStateOf(topics.first().key) }
-    val topic = topics.firstOrNull { it.key == topicKey } ?: topics.first()
+    // What the filters are set to: the directory's own value, and how it reads.
+    var place by rememberSaveable { mutableStateOf<String?>(null) }
+    var placeName by rememberSaveable { mutableStateOf("") }
+    var language by rememberSaveable { mutableStateOf<String?>(null) }
+    var languageName by rememberSaveable { mutableStateOf("") }
+    var picking by remember { mutableStateOf<RadioFilter?>(null) }
+    val topic = RadioDirectory.topic(topicKey, topics).copy(place = place, language = language)
     var attempt by remember { mutableIntStateOf(0) }
-    val found by rememberRadioFound(topic, query, attempt)
+    var pages by remember(topic, query.trim()) { mutableIntStateOf(1) }
+    val found by rememberRadioFound(topic, query, attempt, pages)
     var editing by remember { mutableStateOf<RadioStation?>(null) }
     var allMine by rememberSaveable { mutableStateOf(false) }
     var allTheirs by rememberSaveable { mutableStateOf(false) }
@@ -175,8 +210,17 @@ internal fun RadioPage(lineup: LiveLineup, query: String, wide: Boolean) {
             stations("list", if (allTheirs || text.isNotEmpty()) theirs else theirs.take(few))
         }
         heading("h:find", if (text.isEmpty()) "Find stations" else "More stations")
+        item(key = "filters", span = { GridItemSpan(maxLineSpan) }) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item { FilterChip(if (place != null) placeName else "Country", place != null, place) { picking = RadioFilter.Country } }
+                item { FilterChip(if (language != null) languageName else "Language", language != null) { picking = RadioFilter.Language } }
+                if (text.isEmpty()) item { FilterChip(if (topic.tag != null) topic.label else "Genre", topic.tag != null) { picking = RadioFilter.Genre } }
+            }
+        }
         if (text.isEmpty()) item(key = "topics", span = { GridItemSpan(maxLineSpan) }) {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(topics, key = { it.key }) { t -> Chip(t.label, t.key == topic.key, null) { topicKey = t.key } } }
+            // Your country's shelf would say one country while the filter says another.
+            val shelves = topics.filter { place == null || it.country == null }
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(shelves, key = { it.key }) { t -> Chip(t.label, t.key == topic.key, null) { topicKey = t.key } } }
         }
         val list = found.stations
         when {
@@ -189,7 +233,23 @@ internal fun RadioPage(lineup: LiveLineup, query: String, wide: Boolean) {
             list.isEmpty() -> item(key = "none", span = { GridItemSpan(maxLineSpan) }) {
                 Text("No stations match", color = HarborColors.InkSubtle, fontSize = 14.sp, modifier = Modifier.padding(vertical = 24.dp))
             }
-            else -> stations("find", list)
+            else -> {
+                stations("find", list)
+                if (found.more) item(key = "more", span = { GridItemSpan(maxLineSpan) }) {
+                    Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) { FormButton("Show more", false, true) { if (found.pages == pages) pages++ } }
+                }
+            }
+        }
+    }
+    picking?.let { filter ->
+        val chosen = when (filter) { RadioFilter.Country -> place; RadioFilter.Language -> language; RadioFilter.Genre -> topic.tag }
+        FilterSheet(filter, chosen, { picking = null }) { pick ->
+            when (filter) {
+                RadioFilter.Country -> { place = pick?.value; placeName = pick?.label.orEmpty(); if (topicKey == "country") topicKey = topics.first().key }
+                RadioFilter.Language -> { language = pick?.value; languageName = pick?.label.orEmpty() }
+                RadioFilter.Genre -> topicKey = pick?.let { "tag:" + it.value } ?: topics.first().key
+            }
+            picking = null
         }
     }
     editing?.let { s -> StationSheet(s) { editing = null } }
@@ -200,6 +260,64 @@ internal fun RadioPage(lineup: LiveLineup, query: String, wide: Boolean) {
         confirmButton = { FormButton("Remove all", true, true) { Radio.removeAll(saved); allMine = false; clearing = false } },
         dismissButton = { FormButton("Cancel", false, true) { clearing = false } },
     )
+}
+
+/** Opens a filter, or shows what it's set to. */
+@Composable
+private fun FilterChip(label: String, on: Boolean, flag: String? = null, onClick: () -> Unit) {
+    val ink = if (on) HarborColors.Canvas else HarborColors.InkMuted
+    Row(
+        Modifier.height(36.dp).clip(CircleShape).background(if (on) HarborColors.Ink else HarborColors.Elevated).border(1.dp, if (on) Color.Transparent else HarborColors.EdgeSoft, CircleShape)
+            .clickable(onClick = onClick).padding(start = 14.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        flag?.let { CountryFlag(it, Modifier.padding(end = 5.dp).size(21.dp, 14.dp)) }
+        Text(label, color = ink, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        Icon(Icons.Rounded.KeyboardArrowDown, null, tint = ink, modifier = Modifier.size(18.dp))
+    }
+}
+
+/** Every country, language or genre with stations, to find one by typing. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FilterSheet(filter: RadioFilter, chosen: String?, onClose: () -> Unit, onPick: (RadioChoice?) -> Unit) {
+    var attempt by remember { mutableIntStateOf(0) }
+    var text by remember { mutableStateOf("") }
+    val loaded by rememberRadioChoices(filter, attempt)
+    val (all, error) = loaded
+    val shown = remember(all, text) { all.orEmpty().filter { it.label.contains(text.trim(), ignoreCase = true) || it.value.contains(text.trim(), ignoreCase = true) } }
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = HarborColors.Surface) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight(0.85f).imePadding().navigationBarsPadding().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Field(filter.label, null, text, "Search") { text = it }
+            when {
+                error != null -> EmptyNote(error, "Check your connection. The stations you keep are still here.", "Try again") { attempt++ }
+                all == null -> Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), color = HarborColors.InkMuted, strokeWidth = 2.5.dp) }
+                else -> LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = 20.dp)) {
+                    if (text.isBlank()) item(key = "any") { FilterRow("Any", null, chosen == null) { onPick(null) } }
+                    items(shown, key = { it.value }) { c -> FilterRow(c.label, c.count, c.value == chosen, c.value.takeIf { filter == RadioFilter.Country }) { onPick(c) } }
+                    if (shown.isEmpty()) item(key = "none") { Text("No matches", color = HarborColors.InkSubtle, fontSize = 14.sp, modifier = Modifier.padding(vertical = 24.dp)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FilterRow(label: String, count: Int?, on: Boolean, flag: String? = null, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        flag?.let { CountryFlag(it, Modifier.padding(end = 4.dp).size(30.dp, 20.dp)) }
+        Text(label, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        count?.let { Text("$it", color = HarborColors.InkSubtle, fontSize = 13.sp) }
+        if (on) Icon(Icons.Rounded.Check, null, tint = HarborColors.Accent, modifier = Modifier.size(20.dp))
+    }
+}
+
+/** The cover of the song that's on, or the station's logo. */
+@Composable
+internal fun NowArt(now: RadioNow, logoPadding: androidx.compose.ui.unit.Dp, icon: androidx.compose.ui.unit.Dp) {
+    var failed by remember(now.cover) { mutableStateOf(false) }
+    if (now.cover == null || failed) StationLogo(now.station, Modifier.fillMaxSize().padding(logoPadding), icon)
+    else AsyncImage(now.cover, null, contentScale = ContentScale.Crop, onError = { failed = true }, modifier = Modifier.fillMaxSize())
 }
 
 @Composable
@@ -245,18 +363,22 @@ private fun PlayGlyph(on: RadioNow, size: Int) {
     else Icon(if (on.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, I18n.tr(if (on.playing) "Pause" else "Play"), tint = HarborColors.Ink, modifier = Modifier.size(size.dp))
 }
 
-/** The station that's on, over the foot of Live TV. */
+/** Set to open Live TV at its radio. */
+internal val LiveRadioJump = kotlinx.coroutines.flow.MutableStateFlow(false)
+
+/** The station that's on, over the foot of every page. Pressing it opens the radio. */
 @Composable
-internal fun RadioBar(now: RadioNow, modifier: Modifier) {
+internal fun RadioBar(modifier: Modifier, onOpen: (() -> Unit)?) {
+    val now = RadioPlayer.now.collectAsState().value ?: return
     val context = LocalContext.current
     val mine by Radio.mine.collectAsState()
     val s = now.station
     val shape = RoundedCornerShape(16.dp)
     Row(
-        modifier.fillMaxWidth().height(RadioBarHeight).clip(shape).background(HarborColors.Raised).border(1.dp, HarborColors.EdgeSoft, shape).clickable(onClick = RadioPlayer::toggle).padding(start = 10.dp, end = 4.dp),
+        modifier.fillMaxWidth().height(RadioBarHeight).clip(shape).background(HarborColors.Raised).border(1.dp, HarborColors.EdgeSoft, shape).clickable(onClick = onOpen ?: RadioPlayer::toggle).padding(start = 10.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(42.dp).clip(RoundedCornerShape(10.dp)).background(HarborColors.Canvas.copy(alpha = 0.6f))) { StationLogo(s, Modifier.fillMaxSize().padding(4.dp), 20.dp) }
+        Box(Modifier.size(42.dp).clip(RoundedCornerShape(10.dp)).background(HarborColors.Canvas.copy(alpha = 0.6f))) { NowArt(now, 4.dp, 20.dp) }
         Column(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(s.name, color = HarborColors.Ink, fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
@@ -272,7 +394,17 @@ internal fun RadioBar(now: RadioNow, modifier: Modifier) {
     }
 }
 
-internal val RadioBarHeight = 60.dp
+private val RadioBarHeight = 60.dp
+
+/** The bar and the space around it. */
+internal val RadioBarRoom = RadioBarHeight + 12.dp
+
+/** A country's flag, by its two-letter code. */
+@Composable
+internal fun CountryFlag(code: String, modifier: Modifier) {
+    val shape = RoundedCornerShape(3.dp)
+    AsyncImage(remember(code) { IptvLogic.flagUrl(code)?.replace("/w40/", "/w80/") }, null, contentScale = ContentScale.Crop, modifier = modifier.clip(shape).background(HarborColors.Raised).border(1.dp, HarborColors.EdgeSoft, shape))
+}
 
 /** Takes the playlist button's place while the radio is open. */
 @Composable

@@ -550,7 +550,7 @@ private fun StreamsScreenBody(
         if (scrolled) {
             // Bottom centre: on the right it sat over the cards' Play buttons (a phone held sideways).
             Row(
-                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 22.dp)
+                Modifier.align(Alignment.BottomCenter).padding(bottom = LocalRadioRoom.current).navigationBarsPadding().padding(bottom = 22.dp)
                     .clip(RoundedCornerShape(50)).background(HarborColors.Accent)
                     .clickable { scope.launch { listState.animateScrollToItem(0) } }.padding(horizontal = 18.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,

@@ -34,15 +34,21 @@ import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionToken
 import app.harbor.android.R
 import app.harbor.android.data.Net
+import app.harbor.android.data.radio.RadioCovers
 import app.harbor.android.data.radio.RadioStation
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
-/** The station that's on. [song] is what the station says it's playing. */
-data class RadioNow(val station: RadioStation, val song: String? = null, val playing: Boolean = false, val loading: Boolean = true, val failed: Boolean = false)
+/** The station that's on. [song] is what the station says it's playing, with its [cover] when there's one. */
+data class RadioNow(val station: RadioStation, val song: String? = null, val cover: String? = null, val playing: Boolean = false, val loading: Boolean = true, val failed: Boolean = false)
 
 /** The radio, for the screens: one station at a time, going on in the background. Main thread only. */
 object RadioPlayer {
@@ -127,6 +133,9 @@ class RadioService : MediaSessionService() {
     private val main = Handler(Looper.getMainLooper())
     private var current: RadioStation? = null
     private var song: String? = null
+    private var cover: String? = null
+    private var looking: Job? = null
+    private val scope = MainScope()
     private var tries = 0
     private var waiting = false
     private var failed = false
@@ -167,9 +176,9 @@ class RadioService : MediaSessionService() {
             Futures.immediateFuture(mediaItems.mapNotNull { asked -> RadioPlayer.stations[asked.mediaId]?.let(::item) }.toMutableList())
     }
 
-    private fun item(s: RadioStation, playing: String? = null): MediaItem = MediaItem.Builder().setMediaId(s.id).setUri(s.url).setMediaMetadata(
+    private fun item(s: RadioStation, playing: String? = null, cover: String? = null): MediaItem = MediaItem.Builder().setMediaId(s.id).setUri(s.url).setMediaMetadata(
         MediaMetadata.Builder().setTitle(playing ?: s.name).setArtist(if (playing != null) s.name else s.about).setStation(s.name)
-            .setArtworkUri(s.logo?.let(Uri::parse)).setMediaType(MediaMetadata.MEDIA_TYPE_RADIO_STATION).setIsPlayable(true).setIsBrowsable(false).build(),
+            .setArtworkUri((cover ?: s.logo)?.let(Uri::parse)).setMediaType(MediaMetadata.MEDIA_TYPE_RADIO_STATION).setIsPlayable(true).setIsBrowsable(false).build(),
     ).build()
 
     private val listener = object : Player.Listener {
@@ -179,6 +188,8 @@ class RadioService : MediaSessionService() {
             current = next
             headers = next.headers
             song = null
+            cover = null
+            looking?.cancel()
             tries = 0
             failed = false
             waiting = false
@@ -187,14 +198,23 @@ class RadioService : MediaSessionService() {
         }
 
         override fun onMetadata(metadata: Metadata) {
-            val title = (0 until metadata.length()).firstNotNullOfOrNull { (metadata[it] as? IcyInfo)?.title }?.trim()?.trim('-', ' ') ?: return
+            val sent = (0 until metadata.length()).firstNotNullOfOrNull { i -> (metadata[i] as? IcyInfo)?.takeIf { it.title != null } } ?: return
+            val title = sent.title.orEmpty().trim().trim('-', ' ')
             val station = current ?: return
             val next = title.ifEmpty { null }?.takeIf { !it.equals(station.name, ignoreCase = true) }
             if (next == song) return
             song = next
-            // Only its words change, so the sound goes on.
-            player.replaceMediaItem(player.currentMediaItemIndex, item(station, next))
-            sync()
+            cover = next?.let { RadioCovers.sent(sent.url) }
+            describe(station)
+            looking?.cancel()
+            if (next != null && cover == null) looking = scope.launch {
+                // Stations that flick through messages don't ask for each one.
+                delay(1_500)
+                val found = RadioCovers.find(next) ?: return@launch
+                if (current?.id != station.id || song != next) return@launch
+                cover = found
+                describe(station)
+            }
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -230,15 +250,30 @@ class RadioService : MediaSessionService() {
         }
     }
 
+    /** Only its words and picture change, so the sound goes on. */
+    private fun describe(station: RadioStation) {
+        if (player.mediaItemCount > 0) player.replaceMediaItem(player.currentMediaItemIndex, item(station, song, cover))
+        sync()
+    }
+
     private fun sync() {
         val station = current ?: return
         if (player.mediaItemCount == 0) return
         val loading = !failed && (waiting || player.playWhenReady && player.playbackState == Player.STATE_BUFFERING)
-        RadioPlayer.show(RadioNow(station, song, player.isPlaying, loading, failed))
+        RadioPlayer.show(RadioNow(station, song, cover, player.isPlaying, loading, failed))
+    }
+
+    /** Harbor was swiped away from the recent apps: that closes the radio too. Leaving it for another app doesn't. */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        player.stop()
+        player.clearMediaItems()
+        RadioPlayer.stop(this)
+        stopSelf()
     }
 
     override fun onDestroy() {
         main.removeCallbacksAndMessages(null)
+        scope.cancel()
         session?.release()
         session = null
         player.removeListener(listener)

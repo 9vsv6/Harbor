@@ -801,7 +801,7 @@ private fun ChatView(repository: Repository, conversationId: String, name: Strin
             }
         }
         // PC's composer: a pill text box and the round accent send button.
-        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().padding(bottom = LocalRadioRoom.current).padding(12.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(
                 Modifier.weight(1f).heightIn(min = 40.dp, max = 140.dp).clip(RoundedCornerShape(20.dp)).background(HarborColors.Elevated)
                     .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(20.dp)).padding(horizontal = 14.dp, vertical = 10.dp),

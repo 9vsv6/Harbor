@@ -112,27 +112,24 @@ fun LiveScreen(wide: Boolean) {
     val sources by store.sources.collectAsState()
     val activeId by store.activeId.collectAsState()
     val top = if (wide) 0.dp else PhoneSectionBarHeight
-    val radio by RadioPlayer.now.collectAsState()
     val prefs = remember { context.getSharedPreferences("live-page", android.content.Context.MODE_PRIVATE) }
     var mode by rememberSaveable { mutableStateOf(LiveMode.entries.firstOrNull { it.name == prefs.getString("mode", null) } ?: LiveMode.Home) }
     val setMode = { m: LiveMode -> mode = m; prefs.edit().putString("mode", m.name).apply() }
-    val inset = LocalBarInset.current
+    // The radio's bar was pressed, here or on another page.
+    val jump by LiveRadioJump.collectAsState()
+    LaunchedEffect(jump) { if (jump) { setMode(LiveMode.Radio); LiveRadioJump.value = false } }
 
     Box(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
-        // The pages end above the radio's bar while a station is on.
-        CompositionLocalProvider(LocalBarInset provides if (radio != null) inset + RadioBarHeight + 12.dp else inset) {
-            when {
-                !ready -> {}
-                sources.isEmpty() && mode != LiveMode.Radio -> LiveStart(top) { setMode(LiveMode.Radio) }
-                else -> {
-                    OpenActiveSource()
-                    Content(wide, mode, setMode) { ch ->
-                        if (Radio.isRadio(ch)) RadioPlayer.play(context, Radio.station(ch), listOf(Radio.station(ch))) else LivePlayerActivity.play(context, activeId ?: "", ch)
-                    }
+        when {
+            !ready -> {}
+            sources.isEmpty() && mode != LiveMode.Radio -> LiveStart(top) { setMode(LiveMode.Radio) }
+            else -> {
+                OpenActiveSource()
+                Content(wide, mode, setMode) { ch ->
+                    if (Radio.isRadio(ch)) RadioPlayer.play(context, Radio.station(ch), listOf(Radio.station(ch))) else LivePlayerActivity.play(context, activeId ?: "", ch)
                 }
             }
         }
-        radio?.let { RadioBar(it, Modifier.align(Alignment.BottomCenter).widthIn(max = 640.dp).padding(horizontal = 16.dp).padding(bottom = inset + 8.dp)) }
         if (!wide) PhoneTopBar(solid = false)
     }
 }

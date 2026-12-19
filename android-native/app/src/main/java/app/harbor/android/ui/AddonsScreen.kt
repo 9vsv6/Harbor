@@ -219,7 +219,7 @@ fun AddonsScreen(repository: Repository, onBack: () -> Unit) {
         // Toast, with Undo after a change, like Harbor's addon toaster.
         toast?.let { message ->
             Row(
-                Modifier.align(Alignment.BottomCenter).padding(16.dp).fillMaxWidth()
+                Modifier.align(Alignment.BottomCenter).padding(bottom = LocalRadioRoom.current).padding(16.dp).fillMaxWidth()
                     .background(HarborColors.Raised, RoundedCornerShape(14.dp)).padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -306,7 +306,7 @@ private fun DiscoverPane(
         EmptyState("Couldn't reach the addon directory", "stremio-addons.net didn't answer. You can still add an addon by its URL (the link icon above).")
         return
     }
-    LazyColumn(contentPadding = PaddingValues(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+    LazyColumn(contentPadding = PaddingValues(bottom = 32.dp + LocalRadioRoom.current), verticalArrangement = Arrangement.spacedBy(24.dp)) {
         list.firstOrNull()?.let { hero ->
             item(key = "hero") { HeroAddon(hero, isInstalled(hero), { onOpen(hero) }, { onInstall(hero) }) }
         }
@@ -420,7 +420,7 @@ private fun BrowsePane(
         more = first.size >= 30
         loading = false
     }
-    LazyColumn(contentPadding = PaddingValues(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(contentPadding = PaddingValues(bottom = 32.dp + LocalRadioRoom.current), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item(key = "sorts") {
             androidx.compose.foundation.layout.FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 AddonCatalog.Sort.entries.forEach { s -> ChoiceChip(s.label, s == sort) { onSort(s) } }
@@ -505,7 +505,7 @@ private fun InstalledPane(
     var reorder by rememberSaveable { mutableStateOf(false) }
     androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
         columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(minSize = 420.dp),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp + LocalRadioRoom.current),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {

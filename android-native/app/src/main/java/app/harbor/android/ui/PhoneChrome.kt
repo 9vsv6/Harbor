@@ -200,3 +200,6 @@ fun AccountMenu(profile: Profile?, items: List<AccountItem>, onSwitch: () -> Uni
 
 /** How tall the phone's floating tab bar is (0 where it isn't shown): lists leave this much room at their end. */
 val LocalBarInset = androidx.compose.runtime.compositionLocalOf { 0.dp }
+
+/** What the radio's bar takes from the screen's foot, for pages the tab bar doesn't float over: 0 while it's off. */
+val LocalRadioRoom = androidx.compose.runtime.compositionLocalOf { 0.dp }

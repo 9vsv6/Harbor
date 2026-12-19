@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -30,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
@@ -62,7 +64,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.harbor.android.data.iptv.LiveTv
 import app.harbor.android.data.radio.Radio
+import app.harbor.android.data.radio.RadioChoice
 import app.harbor.android.data.radio.RadioDirectory
+import app.harbor.android.data.radio.RadioFilter
 import app.harbor.android.data.radio.RadioStation
 import app.harbor.android.data.radio.RadioTopic
 import app.harbor.android.i18n.I18n
@@ -71,9 +75,11 @@ import app.harbor.android.player.RadioNow
 import app.harbor.android.player.RadioPlayer
 import app.harbor.android.ui.HarborColors
 import app.harbor.android.ui.live.LiveRed
+import app.harbor.android.ui.live.NowArt
 import app.harbor.android.ui.live.OpenActiveSource
 import app.harbor.android.ui.live.StationLogo
 import app.harbor.android.ui.live.rememberPlaylistStations
+import app.harbor.android.ui.live.rememberRadioChoices
 import app.harbor.android.ui.live.rememberRadioFound
 import app.harbor.android.ui.live.saveStation
 import kotlinx.coroutines.delay
@@ -99,6 +105,11 @@ internal fun TvRadioPage(top: Dp, onTv: () -> Unit) {
     var searching by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
+    var place by rememberSaveable { mutableStateOf<String?>(null) }
+    var placeName by rememberSaveable { mutableStateOf("") }
+    var language by rememberSaveable { mutableStateOf<String?>(null) }
+    var languageName by rememberSaveable { mutableStateOf("") }
+    var picking by remember { mutableStateOf<RadioFilter?>(null) }
     val chip = remember { FocusRequester() }
     val first = remember { FocusRequester() }
     val bar = remember { FocusRequester() }
@@ -112,11 +123,28 @@ internal fun TvRadioPage(top: Dp, onTv: () -> Unit) {
         TvAddStation(top) { added -> adding = false; if (added) { query = ""; shelf = MINE } }
         return
     }
+    val topic: RadioTopic = RadioDirectory.topic(shelf, topics).copy(place = place, language = language)
+    picking?.let { filter ->
+        TvRadioFilter(filter, when (filter) { RadioFilter.Country -> place; RadioFilter.Language -> language; RadioFilter.Genre -> topic.tag }, top, { picking = null }) { pick ->
+            when (filter) {
+                RadioFilter.Country -> { place = pick?.value; placeName = pick?.label.orEmpty(); if (shelf == "country") shelf = topics.first().key }
+                RadioFilter.Language -> { language = pick?.value; languageName = pick?.label.orEmpty() }
+                RadioFilter.Genre -> shelf = pick?.let { "tag:" + it.value } ?: topics.first().key
+            }
+            // The stations you keep aren't filtered: what was picked shows the directory.
+            if (shelf == MINE || shelf == LIST) shelf = topics.first().key
+            picking = null
+        }
+        return
+    }
     BackHandler { if (query.isNotEmpty()) query = "" else onTv() }
 
-    val topic: RadioTopic = topics.firstOrNull { it.key == shelf } ?: topics.first()
     val looking = query.isNotBlank()
-    val found by rememberRadioFound(topic, query, attempt)
+    var pages by remember(topic, query) { mutableIntStateOf(1) }
+    val found by rememberRadioFound(topic, query, attempt, pages)
+    // Where "Show more" was: the first of the new stations is next.
+    var grownAt by remember(topic, query) { mutableIntStateOf(-1) }
+    val grown = remember { FocusRequester() }
     val list: List<RadioStation>? = when {
         looking || shelf != MINE && shelf != LIST -> found.stations
         shelf == LIST -> playlist
@@ -131,13 +159,14 @@ internal fun TvRadioPage(top: Dp, onTv: () -> Unit) {
             TvPill("Search", false, icon = Icons.Rounded.Search) { searching = true }
             Box(Modifier.padding(horizontal = u(3f)).width(1.dp).height(u(14f)).background(Edge2))
             LazyRow(Modifier.weight(1f), contentPadding = PaddingValues(end = TvInsets.Gutter), horizontalArrangement = Arrangement.spacedBy(u(5f)), verticalAlignment = Alignment.CenterVertically) {
-                if (looking) {
-                    item(key = "query") { TvPill("“$query”", true, icon = Icons.Rounded.Close, focus = chip) { query = "" } }
-                    return@LazyRow
-                }
+                if (looking) item(key = "query") { TvPill("“$query”", true, icon = Icons.Rounded.Close, focus = chip) { query = "" } }
+                item(key = "f:country") { TvPill(if (place != null) placeName else "Country", place != null, icon = Icons.Rounded.KeyboardArrowDown) { picking = RadioFilter.Country } }
+                item(key = "f:language") { TvPill(if (language != null) languageName else "Language", language != null, icon = Icons.Rounded.KeyboardArrowDown) { picking = RadioFilter.Language } }
+                if (looking) return@LazyRow
+                item(key = "f:genre") { TvPill(if (topic.tag != null) topic.label else "Genre", topic.tag != null, icon = Icons.Rounded.KeyboardArrowDown) { picking = RadioFilter.Genre } }
                 item(key = MINE) { TvPill("Your stations", shelf == MINE, mine.size.takeIf { it > 0 }, Icons.Rounded.Star, chip.takeIf { shelf == MINE }) { shelf = MINE } }
                 if (playlist.isNotEmpty()) item(key = LIST) { TvPill("From your playlist", shelf == LIST, playlist.size, focus = chip.takeIf { shelf == LIST }) { shelf = LIST } }
-                items(topics, key = { it.key }) { t -> TvPill(t.label, shelf == t.key, focus = chip.takeIf { shelf == t.key }) { shelf = t.key } }
+                items(topics.filter { place == null || it.country == null }, key = { it.key }) { t -> TvPill(t.label, shelf == t.key, focus = chip.takeIf { shelf == t.key }) { shelf = t.key } }
             }
         }
         Spacer(Modifier.height(u(6f)))
@@ -151,6 +180,11 @@ internal fun TvRadioPage(top: Dp, onTv: () -> Unit) {
                     val state = rememberLazyGridState()
                     var shown by remember { mutableStateOf("$shelf|$query") }
                     LaunchedEffect(shelf, query) { if (shown != "$shelf|$query") { shown = "$shelf|$query"; state.scrollToItem(0) } }
+                    LaunchedEffect(list.size) {
+                        if (grownAt !in 1 until list.size) return@LaunchedEffect
+                        state.scrollToItem((grownAt / COLUMNS - 1).coerceAtLeast(0) * COLUMNS)
+                        repeat(10) { withFrame(); if (runCatching { grown.requestFocus() }.isSuccess) { grownAt = -1; return@LaunchedEffect } }
+                    }
                     LazyVerticalGrid(
                         GridCells.Fixed(COLUMNS), Modifier.fillMaxSize(), state, contentPadding = PaddingValues(start = TvInsets.Gutter, end = TvInsets.Gutter, top = u(4f), bottom = u(24f)),
                         horizontalArrangement = Arrangement.spacedBy(u(9f)), verticalArrangement = Arrangement.spacedBy(u(9f)),
@@ -158,8 +192,11 @@ internal fun TvRadioPage(top: Dp, onTv: () -> Unit) {
                         itemsIndexed(list, key = { _, s -> s.id }) { i, s ->
                             StationTile(s, now?.takeIf { it.station.id == s.id },
                                 // The end of a row leads to the buttons of what's on: they're a hundred stations down otherwise.
-                                (if (i == 0) Modifier.focusRequester(first) else Modifier).focusProperties { if (now != null && (i % COLUMNS == COLUMNS - 1 || i == list.lastIndex)) end = bar },
+                                (if (i == 0) Modifier.focusRequester(first) else if (i == grownAt) Modifier.focusRequester(grown) else Modifier).focusProperties { if (now != null && (i % COLUMNS == COLUMNS - 1 || i == list.lastIndex)) end = bar },
                                 mine.any { it.id == s.id }) { RadioPlayer.play(context, s, list) }
+                        }
+                        if (found.more && (looking || shelf != MINE && shelf != LIST)) item(key = "more", span = { GridItemSpan(maxLineSpan) }) {
+                            Box(Modifier.fillMaxWidth().padding(top = u(4f)), contentAlignment = Alignment.Center) { TvPill("Show more", false, icon = Icons.Rounded.KeyboardArrowDown) { if (found.pages == pages) { grownAt = list.size; pages++ } } }
                         }
                     }
                 }
@@ -236,7 +273,7 @@ private fun NowBar(now: RadioNow, mine: List<RadioStation>, focus: FocusRequeste
             .border(1.dp, Edge2, RoundedCornerShape(u(8f))).padding(horizontal = u(8f)),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u(7f)),
     ) {
-        Box(Modifier.size(u(27f)).clip(RoundedCornerShape(u(5f))).background(Color(0x14FFFFFF))) { StationLogo(st, Modifier.fillMaxSize().padding(u(3f)), u(13f)) }
+        Box(Modifier.size(u(27f)).clip(RoundedCornerShape(u(5f))).background(Color(0x14FFFFFF))) { NowArt(now, u(3f), u(13f)) }
         Column(Modifier.weight(1f)) {
             Text(st.name, color = HarborColors.Ink, fontSize = s(10f), lineHeight = s(12f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
@@ -248,6 +285,51 @@ private fun NowBar(now: RadioNow, mine: List<RadioStation>, focus: FocusRequeste
         TvPill(if (now.failed) "Try again" else if (now.playing || now.loading) "Pause" else "Play", false, icon = if (now.playing || now.loading) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, focus = focus, onClick = RadioPlayer::toggle)
         TvPill(if (kept) "In your stations" else "Add to your stations", kept, icon = if (kept) Icons.Rounded.Star else Icons.Rounded.StarBorder) { Radio.toggle(st) }
         TvPill("Stop", false, icon = Icons.Rounded.Close, onClick = onStop)
+    }
+}
+
+/** Every country, language or genre with stations, the biggest first. */
+@Composable
+private fun TvRadioFilter(filter: RadioFilter, chosen: String?, top: Dp, onClose: () -> Unit, onPick: (RadioChoice?) -> Unit) {
+    BackHandler(onBack = onClose)
+    var attempt by remember { mutableIntStateOf(0) }
+    val loaded by rememberRadioChoices(filter, attempt)
+    val (all, error) = loaded
+    val focus = remember { FocusRequester() }
+    Column(Modifier.fillMaxSize().padding(top = top)) {
+        Text(filter.label, color = HarborColors.Ink, fontSize = s(20f), lineHeight = s(24f), fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = TvInsets.Gutter, bottom = u(8f)))
+        when {
+            error != null -> Note(error, "Check your connection. The stations you keep are still here.", "Try again", true) { attempt++ }
+            all == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(u(22f)), color = HarborColors.Ink, strokeWidth = u(2f)) }
+            else -> {
+                val at = all.indexOfFirst { it.value == chosen } + 1
+                LazyVerticalGrid(
+                    GridCells.Fixed(4), Modifier.fillMaxSize(), rememberLazyGridState(initialFirstVisibleItemIndex = at / 4 * 4),
+                    contentPadding = PaddingValues(start = TvInsets.Gutter, end = TvInsets.Gutter, top = u(4f), bottom = u(24f)),
+                    horizontalArrangement = Arrangement.spacedBy(u(7f)), verticalArrangement = Arrangement.spacedBy(u(7f)),
+                ) {
+                    item(key = "any") { ChoiceTile("Any", null, at == 0, if (at == 0) Modifier.focusRequester(focus) else Modifier) { onPick(null) } }
+                    itemsIndexed(all, key = { _, c -> c.value }) { i, c -> ChoiceTile(c.label, c.count, i + 1 == at, if (i + 1 == at) Modifier.focusRequester(focus) else Modifier, c.value.takeIf { filter == RadioFilter.Country }) { onPick(c) } }
+                }
+                LaunchedEffect(all) { repeat(20) { withFrame(); if (runCatching { focus.requestFocus() }.isSuccess) return@LaunchedEffect } }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChoiceTile(label: String, count: Int?, on: Boolean, modifier: Modifier, flag: String? = null, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(u(7f))
+    Row(
+        modifier.fillMaxWidth().height(u(30f)).clip(shape).background(if (on) Color(0xFF414244) else Panel).border(if (focused) u(1.5f) else 1.dp, if (focused) FocusStroke else Edge2, shape)
+            .clickable(source, null, onClick = onClick).padding(horizontal = u(9f)),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u(5f)),
+    ) {
+        flag?.let { app.harbor.android.ui.live.CountryFlag(it, Modifier.size(u(16f), u(11f))) }
+        Text(label, color = HarborColors.Ink, fontSize = s(9f), lineHeight = s(11f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        count?.let { Text("$it", color = HarborColors.InkSubtle, fontSize = s(7.5f)) }
     }
 }
 

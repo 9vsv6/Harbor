@@ -562,7 +562,7 @@ fun PluginTitleScreen(key: String, onBack: () -> Unit, onLinks: (label: String, 
         if (item == null) return
         onLinks(label, data)
     }
-    LazyColumn(Modifier.fillMaxSize().background(HarborColors.Canvas), contentPadding = PaddingValues(bottom = 40.dp)) {
+    LazyColumn(Modifier.fillMaxSize().background(HarborColors.Canvas), contentPadding = PaddingValues(bottom = 40.dp + LocalRadioRoom.current)) {
         item(key = "hero") {
             Box(Modifier.fillMaxWidth().height(300.dp)) {
                 PluginImage(title?.background ?: title?.poster ?: item?.poster, item?.posterHeaders.orEmpty(), Modifier.fillMaxSize())

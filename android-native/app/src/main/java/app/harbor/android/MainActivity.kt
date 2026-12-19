@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -44,6 +45,8 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -273,6 +276,7 @@ internal enum class Tab(val route: String, val label: String, val icon: ImageVec
     Profile("profile", "Profile", Icons.Rounded.Person, R.drawable.nav_settings),
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun HarborRoot(repository: Repository) {
     val nav = rememberNavController()
@@ -429,6 +433,9 @@ private fun HarborRoot(repository: Repository) {
         if (route != null && !app.harbor.android.data.KidsFilter.isOpenRoute(route)) nav.popBackStack(Tab.Home.route, inclusive = false)
     }
     val phoneBar = showBar || (!wide && (route == "discover" || route == "manga" || route == "ebooks" || route == "plugins" || route == "live"))
+    // The radio goes on while you look around: its bar stays at the foot of every page, except over a book or the keyboard.
+    val radioOn by remember { app.harbor.android.player.RadioPlayer.now.map { it != null }.distinctUntilChanged() }.collectAsState(app.harbor.android.player.RadioPlayer.now.value != null)
+    val radioBar = !tv && radioOn && !readerFullscreen && !accountOpen && !androidx.compose.foundation.layout.WindowInsets.isImeVisible
     // A phone held sideways: the sections go into the top bar, nothing floats over the bottom.
     val sideways = !tv && app.harbor.android.ui.phoneSideways()
     val onSection: (app.harbor.android.ui.PhoneSection) -> Unit = { section ->
@@ -474,7 +481,8 @@ private fun HarborRoot(repository: Repository) {
         // room at the end of their lists (LocalBarInset), so nothing stays hidden behind it.
         Box(Modifier.fillMaxSize()) {
             androidx.compose.runtime.CompositionLocalProvider(
-                app.harbor.android.ui.LocalBarInset provides padding.calculateBottomPadding(),
+                app.harbor.android.ui.LocalBarInset provides padding.calculateBottomPadding() + if (radioBar) app.harbor.android.ui.live.RadioBarRoom else 0.dp,
+                app.harbor.android.ui.LocalRadioRoom provides if (radioBar) padding.calculateBottomPadding() + app.harbor.android.ui.live.RadioBarRoom else 0.dp,
                 app.harbor.android.ui.LocalOpenList provides { id: String -> nav.navigate("list/${enc(id)}") },
                 app.harbor.android.ui.LocalPhoneTabs provides if (sideways && phoneBar && !wide) ({ TabBar(route, browseView, inTopBar = true, onSelect = onSection) }) else null,
                 app.harbor.android.ui.LocalOpenPage provides { route: String -> nav.navigate(route) { launchSingleTop = true } },
@@ -798,6 +806,14 @@ private fun HarborRoot(repository: Repository) {
             }
             }
             }
+            if (radioBar) app.harbor.android.ui.live.RadioBar(
+                Modifier.align(Alignment.BottomCenter).widthIn(max = 640.dp).padding(horizontal = 16.dp).padding(bottom = padding.calculateBottomPadding() + 8.dp),
+                // Live TV isn't one of a kids profile's pages.
+                onOpen = if (kids) null else ({
+                    app.harbor.android.ui.live.LiveRadioJump.value = true
+                    if (route != "live") nav.navigate("live") { popUpTo(Tab.Home.route); launchSingleTop = true }
+                }),
+            )
             // Tablets draw pages edge to edge, so scrolled headings slid under the status-bar clock
             // (e.g. "Manga" over the time). A short canvas fade keeps the system icons readable.
             if (!tv && wide && !readerFullscreen) Box(
@@ -825,7 +841,7 @@ private fun HarborRoot(repository: Repository) {
             if (queuePage) app.harbor.android.ui.QueueButton(
                 Modifier.align(Alignment.BottomEnd).padding(
                     end = if (tv) app.harbor.android.ui.tv.TvInsets.Gutter else 18.dp,
-                    bottom = if (tv) app.harbor.android.ui.tv.TvInsets.SafeY else if (showBar && !wide) 92.dp else 22.dp,
+                    bottom = if (tv) app.harbor.android.ui.tv.TvInsets.SafeY else maxOf(if (showBar && !wide) 92.dp else 22.dp, if (radioBar) padding.calculateBottomPadding() + app.harbor.android.ui.live.RadioBarRoom + 8.dp else 0.dp),
                 ),
                 onPlay = { resume -> app.harbor.android.data.PlayQueue.startItem(resume)?.let(::startQueueItem) },
                 onPlayItem = ::startQueueItem,

@@ -138,7 +138,7 @@ fun PersonScreen(repository: Repository, id: Int?, name: String, onBack: () -> U
                 val p = person!!
                 val sections = remember(p, sort) { personSections(p, sort) }
                 val knownFor = remember(p) { knownFor(p) }
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 48.dp), verticalArrangement = Arrangement.spacedBy(26.dp)) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 48.dp + LocalRadioRoom.current), verticalArrangement = Arrangement.spacedBy(26.dp)) {
                     item(key = "head") { PersonHead(p, awards, side, wide, onRoute) }
                     if (knownFor.isNotEmpty()) item(key = "known") { CreditRail("Known For", knownFor, side, showRole = false, onOpen) }
                     if (sections.isNotEmpty()) item(key = "sort") {

@@ -46,7 +46,7 @@ fun RowGridScreen(key: String, onBack: () -> Unit, onOpen: (Meta) -> Unit) {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 112.dp * HarborDisplay.settings.posterScale),
         modifier = Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp + LocalRadioRoom.current),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {

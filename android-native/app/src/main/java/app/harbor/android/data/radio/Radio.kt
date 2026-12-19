@@ -174,56 +174,129 @@ object Radio {
     }
 }
 
-/** A shelf of the station directory: the most played, your country's, or one kind. */
-data class RadioTopic(val key: String, val label: String, val tag: String? = null, val country: String? = null)
+/**
+ * A shelf of the station directory: the most played, your country's, or one kind. [place] and [language]
+ * are what the filters were set to; unlike the shelf, they go for a search by name too.
+ */
+data class RadioTopic(
+    val key: String, val label: String, val tag: String? = null, val country: String? = null,
+    val place: String? = null, val language: String? = null,
+)
+
+/** One entry of a filter: what the directory is asked for, and how it reads. */
+data class RadioChoice(val value: String, val label: String, val count: Int)
+
+enum class RadioFilter(val label: String) { Country("Country"), Language("Language"), Genre("Genre") }
+
+/** Stations, and whether the directory has [more]. */
+class RadioPageOf(val stations: List<RadioStation>, val more: Boolean)
 
 /** Radio Browser (radio-browser.info), the free community list of stations. It needs no account. */
 object RadioDirectory {
     private val HOSTS = listOf("all", "de1", "de2", "fi1")
     private const val KEEP_MS = 15 * 60_000L
     const val LIMIT = 100
+    const val MAX_PAGES = 5
 
-    private class Kept(val at: Long, val stations: List<RadioStation>)
+    private class Kept(val at: Long, val page: RadioPageOf)
     private val kept = ConcurrentHashMap<String, Kept>()
+    private val choices = ConcurrentHashMap<String, List<RadioChoice>>()
     @Volatile private var host = 0
 
     /** Tags that say how a station is sent, not what it plays. */
     private val NOT_KINDS = setOf("aac", "aac+", "mp3", "ogg", "flac", "hls", "radio", "fm", "am", "dab", "dab+", "stream", "online", "internet radio", "webradio", "live")
+    /** Tags that say where a station is: the country filter does that better. */
+    private val PLACES = Regex("""america|américa|norteamérica|latinoamérica|europe|asia|africa|\busa\b|united states|^méxico$|^music$|^música$|estación|\blocal\b""")
     private val KINDS = listOf(
         "News" to "news", "Pop" to "pop", "Rock" to "rock", "Hip-hop" to "hiphop", "Dance" to "dance", "Jazz" to "jazz", "Classical" to "classical",
         "Talk" to "talk", "Sports" to "sports", "Quran" to "quran", "Oldies" to "oldies", "Chill" to "chillout", "Country music" to "country", "Kids" to "children",
     )
 
+    private val locale get() = app.harbor.android.i18n.I18n.locale
+    private fun countryName(code: String, to: Locale = locale): String? = Locale("", code).getDisplayCountry(to).takeIf { it.isNotBlank() && !it.equals(code, ignoreCase = true) }
+
     fun topics(region: String): List<RadioTopic> = buildList {
         add(RadioTopic("popular", "Popular"))
-        Locale("", region).getDisplayCountry(app.harbor.android.i18n.I18n.locale).takeIf { it.isNotBlank() && it != region }?.let { add(RadioTopic("country", it, country = region)) }
+        countryName(region)?.let { add(RadioTopic("country", it, country = region)) }
         KINDS.forEach { (label, tag) -> add(RadioTopic("tag:$tag", label, tag = tag)) }
     }
 
-    /** What's kept for [topic] or [query], so going back to it shows at once. */
-    fun ready(topic: RadioTopic, query: String): List<RadioStation>? = kept[key(topic, query)]?.takeIf { System.currentTimeMillis() - it.at < KEEP_MS }?.stations
-    private fun key(topic: RadioTopic, query: String) = query.trim().lowercase(Locale.ROOT).ifEmpty { "\u0000" + topic.key + topic.country.orEmpty() }
+    /** The shelf saved as [key], a genre from the filter's long list included. */
+    fun topic(key: String, topics: List<RadioTopic>): RadioTopic = topics.firstOrNull { it.key == key }
+        ?: key.removePrefix("tag:").takeIf { it != key && it.isNotBlank() }?.let { RadioTopic(key, titled(it), tag = it) } ?: topics.first()
 
-    suspend fun find(topic: RadioTopic, query: String): List<RadioStation> {
-        ready(topic, query)?.let { return it }
+    private fun titled(tag: String) = tag.replaceFirstChar { it.uppercase() }
+
+    /** What's kept for [topic] or [query], so going back to it shows at once. */
+    fun ready(topic: RadioTopic, query: String, pages: Int = 1): RadioPageOf? = kept[key(topic, query, pages)]?.takeIf { System.currentTimeMillis() - it.at < KEEP_MS }?.page
+    private fun key(topic: RadioTopic, query: String, pages: Int) =
+        listOf(query.trim().lowercase(Locale.ROOT).ifEmpty { "\u0000" + topic.key + topic.country.orEmpty() }, topic.place, topic.language, pages).joinToString("\u0001")
+
+    suspend fun find(topic: RadioTopic, query: String, pages: Int = 1): RadioPageOf {
+        ready(topic, query, pages)?.let { return it }
+        val limit = LIMIT * pages.coerceIn(1, MAX_PAGES)
+        var more = false
+        val found = searches(topic, query).flatMap { search ->
+            val rows = ask("stations/search", search + mapOf("limit" to "$limit", "hidebroken" to "true", "order" to "clickcount", "reverse" to "true"))
+            if ((rows as? JsonArray).orEmpty().size >= limit) more = true
+            parse(rows)
+        }.distinctBy { it.url }
+        if (kept.size > 40) kept.clear()
+        return RadioPageOf(found, more && pages < MAX_PAGES).also { kept[key(topic, query, pages)] = Kept(System.currentTimeMillis(), it) }
+    }
+
+    /** What to ask for. Typed words are a station's name first, then a country or a genre: "Japan" and "jazz" find both. */
+    internal fun searches(topic: RadioTopic, query: String): List<Map<String, String>> {
         val text = query.trim()
+        val filters = listOfNotNull(topic.place?.let { "countrycode" to it }, topic.language?.let { "language" to it }).toMap()
+        if (text.isEmpty()) return listOf(listOfNotNull(topic.country?.let { "countrycode" to it }, topic.tag?.let { "tag" to it }).toMap() + filters)
+        val country = if (topic.place == null) countryCode(text) else null
+        val other = if (country != null) mapOf("countrycode" to country) else mapOf("tag" to text.lowercase(Locale.ROOT)).takeIf { text.length >= 3 }
+        return listOfNotNull(mapOf("name" to text) + filters, other?.plus(filters))
+    }
+
+    private fun countryCode(name: String): String? =
+        Locale.getISOCountries().firstOrNull { code -> countryName(code)?.equals(name, true) == true || countryName(code, Locale.ENGLISH)?.equals(name, true) == true }
+
+    /** Every country, language or genre with stations, the biggest first; your own country leads. */
+    suspend fun choices(filter: RadioFilter, region: String): List<RadioChoice> {
+        val key = filter.name + locale.toLanguageTag() + region
+        choices[key]?.let { return it }
+        val shared = mapOf("hidebroken" to "true", "order" to "stationcount", "reverse" to "true")
+        return when (filter) {
+            RadioFilter.Country -> countries(ask("countries", shared), region)
+            RadioFilter.Language -> languages(ask("languages", shared))
+            RadioFilter.Genre -> genres(ask("tags", shared + ("limit" to "700")))
+        }.also { if (it.isNotEmpty()) choices[key] = it }
+    }
+
+    private inline fun rows(json: JsonElement, read: (name: String, code: String?, count: Int) -> RadioChoice?): List<RadioChoice> = (json as? JsonArray).orEmpty().mapNotNull { row ->
+        val o = row as? JsonObject ?: return@mapNotNull null
+        fun text(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull?.trim()?.ifEmpty { null }
+        read(text("name") ?: return@mapNotNull null, text("iso_3166_1") ?: text("iso_639"), text("stationcount")?.toIntOrNull() ?: 0)
+    }.sortedByDescending { it.count }
+
+    internal fun countries(json: JsonElement, region: String) =
+        rows(json) { _, code, n -> code?.uppercase(Locale.ROOT)?.let { c -> countryName(c)?.let { RadioChoice(c, it, n) } } }.distinctBy { it.value }.sortedByDescending { it.value == region }
+
+    internal fun languages(json: JsonElement) =
+        rows(json) { name, code, n -> code?.let { Locale(it).getDisplayLanguage(locale) }?.takeIf { it.isNotBlank() && !it.equals(code, true) }?.let { RadioChoice(name, titled(it), n) } }.distinctBy { it.label }
+
+    internal fun genres(json: JsonElement): List<RadioChoice> {
+        val countries = Locale.getISOCountries().mapNotNullTo(HashSet()) { countryName(it, Locale.ENGLISH)?.lowercase(Locale.ROOT) }
+        return rows(json) { name, _, n ->
+            val tag = name.lowercase(Locale.ROOT)
+            RadioChoice(name, KINDS.firstOrNull { it.second == tag }?.first ?: titled(name), n).takeIf { tag.length > 2 && tag !in NOT_KINDS && tag !in countries && !PLACES.containsMatchIn(tag) }
+        }
+    }
+
+    private suspend fun ask(path: String, query: Map<String, String>): JsonElement {
         var last: Throwable? = null
         for (i in HOSTS.indices) {
             val at = (host + i) % HOSTS.size
-            val url = "https://${HOSTS[at]}.api.radio-browser.info/json/stations/search".toHttpUrlOrNull()!!.newBuilder()
-                .addQueryParameter("limit", LIMIT.toString()).addQueryParameter("hidebroken", "true").addQueryParameter("order", "clickcount").addQueryParameter("reverse", "true")
-                .apply {
-                    if (text.isNotEmpty()) addQueryParameter("name", text) else {
-                        topic.tag?.let { addQueryParameter("tag", it) }
-                        topic.country?.let { addQueryParameter("countrycode", it) }
-                    }
-                }.build()
+            val url = "https://${HOSTS[at]}.api.radio-browser.info/json/$path".toHttpUrlOrNull()!!.newBuilder().apply { query.forEach { (k, v) -> addQueryParameter(k, v) } }.build()
             try {
-                val found = parse(Net.parseElement(Net.get(url.toString(), maxBytes = 4_000_000)))
-                host = at
-                if (kept.size > 40) kept.clear()
-                kept[key(topic, query)] = Kept(System.currentTimeMillis(), found)
-                return found
+                return Net.parseElement(Net.get(url.toString(), maxBytes = 4_000_000)).also { host = at }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
