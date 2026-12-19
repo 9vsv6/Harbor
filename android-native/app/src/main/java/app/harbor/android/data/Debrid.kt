@@ -41,7 +41,7 @@ object Debrid {
     private val libraryDetails = DebridLibraryCache(libraryScope, { key: Pair<DebridAccount, LibraryEntry> -> fetchLibraryFiles(key.first, key.second) })
 
     internal suspend fun listLibrary(account: DebridAccount): List<LibraryEntry> =
-        if (account.service == DebridService.TorBox) fetchLibrary(account) else listings.get(account)
+        listings.get(account)
 
     internal suspend fun libraryFiles(account: DebridAccount, entry: LibraryEntry): LibraryEntry = libraryDetails.get(account to entry)
 
@@ -372,26 +372,45 @@ object Debrid {
     private suspend fun tbGet(account: DebridAccount, path: String): JsonObject =
         tbResponse(Net.call(tbRequest(account, path).build()))
 
+    /** TorBox torrent ids Harbor already added or found, per key and hash, so a replay doesn't add it again. */
+    private val tbKnownIds = java.util.concurrent.ConcurrentHashMap<String, String>()
+
     private suspend fun torBox(account: DebridAccount, hash: String, stream: Stream, selection: StreamSelection): ResolvedFile {
-        val cached = tbGet(account, "/torrents/checkcached?hash=$hash&format=list")["data"]
-        if (cached !is JsonArray || cached.isEmpty()) throw NotCached(DebridService.TorBox)
-
-        val form = MultipartBody.Builder().setType(MultipartBody.FORM).addFormDataPart("magnet", magnet(hash, stream)).build()
-        val created = tbResponse(Net.call(tbRequest(account, "/torrents/createtorrent").post(form).build()))
-        val torrentId = created["data"].objectOrNull?.get("torrent_id")?.jsonPrimitive?.contentOrNull
-            ?: error(created.string("detail") ?: "TorBox didn't accept the torrent")
-
+        // PC torbox.ts playableUrl: reuse the torrent already in the account (known from an earlier play, or
+        // finished in the library) instead of creating a new one on every play.
+        val knownKey = account.apiKey + "|" + hash
+        var torrentId: String? = null
         var torrent: JsonObject? = null
-        for (attempt in 0 until 10) {
-            val current = tbGet(account, "/torrents/mylist?id=$torrentId&bypass_cache=true")["data"] as? JsonObject
-            torrent = current
-            val finished = current?.get("download_finished")?.jsonPrimitive?.booleanOrNull == true ||
-                current?.get("download_present")?.jsonPrimitive?.booleanOrNull == true
-            if (finished) break
-            delay(1_000)
+        val reusable = tbKnownIds[knownKey] ?: try {
+            TorboxCloud.list(account.apiKey).firstOrNull { it.kind == TorboxCloud.Kind.Torrents && it.hash.equals(hash, ignoreCase = true) }?.id?.toString()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null // The library is only a shortcut; adding still works without it.
         }
-        verifyTorrentHash(hash, torrent?.string("hash"))
-        val files = torrent?.get("files").arrayOrNull.orEmpty().map { it.jsonObject }.map {
+        if (reusable != null) {
+            torrent = tbFinished(account, reusable, bailOnMissing = true)
+            if (torrent != null) torrentId = reusable else tbKnownIds.remove(knownKey)
+        }
+        if (torrentId == null) {
+            val cached = tbGet(account, "/torrents/checkcached?hash=$hash&format=list")["data"]
+            if (cached !is JsonArray || cached.isEmpty()) throw NotCached(DebridService.TorBox)
+
+            val form = MultipartBody.Builder().setType(MultipartBody.FORM).addFormDataPart("magnet", magnet(hash, stream)).build()
+            val created = tbResponse(Net.call(tbRequest(account, "/torrents/createtorrent").post(form).build()))
+            val createdId = created["data"].objectOrNull?.let { it["torrent_id"] ?: it["queued_id"] }?.jsonPrimitive?.contentOrNull
+                ?: error(created.string("detail") ?: "TorBox didn't accept the torrent")
+            tbKnownIds[knownKey] = createdId
+            torrentId = createdId
+            torrent = tbFinished(account, createdId, bailOnMissing = false)
+        } else {
+            tbKnownIds[knownKey] = torrentId
+        }
+        // Cached torrents finish in seconds; one still downloading after the wait isn't ready to stream.
+        if (torrent == null) throw NotCached(DebridService.TorBox)
+        val readyId = torrentId ?: throw NotCached(DebridService.TorBox)
+        verifyTorrentHash(hash, torrent.string("hash"))
+        val files = torrent["files"].arrayOrNull.orEmpty().map { it.jsonObject }.map {
             TorrentFile(
                 id = it["id"]?.jsonPrimitive?.intOrNull ?: throw ResolveFailure("exact-file-unavailable", AttemptStage.Select),
                 path = it.string("name") ?: it.string("short_name").orEmpty(),
@@ -403,10 +422,30 @@ object Debrid {
         return linkRequest {
             val link = tbGet(
                 account,
-                "/torrents/requestdl?token=${Uri.encode(account.apiKey)}&torrent_id=$torrentId&file_id=${file.id}",
+                "/torrents/requestdl?token=${Uri.encode(account.apiKey)}&torrent_id=$readyId&file_id=${file.id}",
             )
             selectedLink(link["data"]?.jsonPrimitive?.contentOrNull, account, hash, file)
         }
+    }
+
+    /**
+     * Mirrors PC torbox.ts finishResolve: waits up to 30 seconds for the torrent to be ready. Null when it
+     * isn't ready by then, or (for a reused id) when TorBox no longer has it.
+     */
+    private suspend fun tbFinished(account: DebridAccount, torrentId: String, bailOnMissing: Boolean): JsonObject? {
+        for (attempt in 0 until 30) {
+            val current = tbGet(account, "/torrents/mylist?id=${Uri.encode(torrentId)}&bypass_cache=true")["data"] as? JsonObject
+            if (current == null) {
+                if (bailOnMissing && attempt >= 1) return null
+            } else {
+                if (current["download_finished"]?.jsonPrimitive?.booleanOrNull == true ||
+                    current["download_present"]?.jsonPrimitive?.booleanOrNull == true) return current
+                val state = current.string("download_state")
+                if (state == "error" || state == "stalled") return null
+            }
+            delay(1_000)
+        }
+        return null
     }
 
     // ---- AllDebrid: https://docs.alldebrid.com/ ----
@@ -511,14 +550,42 @@ object Debrid {
         return body["value"].objectOrNull ?: JsonObject(emptyMap())
     }
 
+    /**
+     * Done when the files are listed and the seedbox says it's finished, or every file is at 100 %
+     * (Debrid-Link sends percentages as decimals, which an integer read turned into "not done").
+     */
+    internal fun dlComplete(item: JsonObject): Boolean {
+        val files = item["files"].arrayOrNull.orEmpty().map { it.jsonObject }
+        if (files.isEmpty()) return false
+        return item["status"]?.jsonPrimitive?.intOrNull == 6 || item["downloadPercent"]?.jsonPrimitive?.doubleOrNull == 100.0 ||
+            files.all { (it["downloadPercent"]?.jsonPrimitive?.doubleOrNull ?: 0.0) >= 100.0 }
+    }
+
     private suspend fun debridLink(account: DebridAccount, hash: String, stream: Stream, selection: StreamSelection): ResolvedFile {
         val form = FormBody.Builder().add("url", magnet(hash, stream)).add("async", "true").build()
         val added = dlCall(dlRequest(account, "/seedbox/add").post(form).build())
         val id = added.string("id") ?: error("Debrid-Link didn't accept the torrent")
         verifyTorrentHash(hash, added.string("hashString"))
-        val raw = added["files"].arrayOrNull.orEmpty().map { it.jsonObject }
-        // Cached torrents arrive complete; anything still downloading is removed again.
-        if (raw.isEmpty() || raw.any { (it["downloadPercent"]?.jsonPrimitive?.intOrNull ?: 0) < 100 }) {
+        // PC debridlink.ts: an async add answers before the files are listed, so ask for it again
+        // (24 times, 0.8 seconds apart) until it's complete. Anything still downloading is removed again.
+        var info: JsonObject? = added
+        var ready = dlComplete(added)
+        try {
+            for (attempt in 0 until 24) {
+                if (ready) break
+                delay(800)
+                val listed = Net.json.parseToJsonElement(Net.call(dlRequest(account, "/seedbox/list?ids=${Uri.encode(id)}").build())).jsonObject
+                if (listed["success"]?.jsonPrimitive?.booleanOrNull != true) providerApiFailure(listed.string("error"))
+                info = listed["value"].arrayOrNull?.firstOrNull().objectOrNull ?: listed["value"].objectOrNull ?: continue
+                if (info["status"]?.jsonPrimitive?.intOrNull == 100) break
+                ready = dlComplete(info)
+            }
+        } catch (e: Exception) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { runCatching { Net.call(dlRequest(account, "/seedbox/$id/remove").delete().build()) } }
+            throw e
+        }
+        val raw = info?.get("files").arrayOrNull.orEmpty().map { it.jsonObject }
+        if (!ready || raw.isEmpty()) {
             runCatching { Net.call(dlRequest(account, "/seedbox/$id/remove").delete().build()) }
             throw NotCached(DebridService.DebridLink)
         }

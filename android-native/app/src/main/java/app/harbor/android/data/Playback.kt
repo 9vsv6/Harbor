@@ -281,7 +281,7 @@ object Playback {
         return true
     }
 
-    suspend fun resolve(stream: Stream, debrid: DebridAccount?, addonId: String? = null, accounts: List<DebridAccount> = listOfNotNull(debrid), selection: StreamSelection = StreamSelection(), settings: AppSettings = AppSettings()): Ready {
+    suspend fun resolve(stream: Stream, debrid: DebridAccount?, addonId: String? = null, accounts: List<DebridAccount> = listOfNotNull(debrid), selection: StreamSelection = StreamSelection(), settings: AppSettings = AppSettings(), userPicked: Boolean = false): Ready {
         if (selection.scope == SelectionScope.File && stream.library == null && stream.infoHash == null) throw ResolveFailure("exact-file-unavailable", AttemptStage.Select)
         if (stream.library != null) {
             val service = stream.library.service
@@ -305,7 +305,7 @@ object Playback {
             val services = (listOfNotNull(debrid) + accounts).distinctBy { it.service }
             if (services.isEmpty()) {
                 // No debrid service: Harbor's built-in torrent engine streams it locally (PC local P2P).
-                if (TorrentEngine.localAllowed(settings)) return Ready(stream.copy(fileIdentity = null), TorrentEngine.resolve(stream, settings), addonId)
+                if (TorrentEngine.localAllowed(settings)) return Ready(stream.copy(fileIdentity = null), TorrentEngine.resolve(stream, settings, selection), addonId)
                 throw ResolveFailure("unauthorized", AttemptStage.Provider, message = "Enable Local P2P streaming or add a debrid account in Settings.")
             }
             val failures = mutableListOf<ResolveFailure>()
@@ -317,6 +317,20 @@ object Playback {
                     throw e
                 } catch (e: Exception) {
                     failures += providerFailure(e)
+                }
+            }
+            // PC resolve.ts allowP2pFallback: when you picked the source yourself and no debrid had it ready,
+            // Harbor's own engine streams it, as long as Local P2P is on. Automatic play moves on to the next
+            // source instead (PC "uncached-not-committed"), and a source listed as cached isn't retried over P2P.
+            if (userPicked && TorrentEngine.localAllowed(settings) && !Ranking.traits(stream).cached) {
+                try {
+                    return Ready(stream.copy(fileIdentity = null), TorrentEngine.resolve(stream, settings, selection), addonId)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: ResolveFailure) {
+                    failures += e
+                } catch (e: Exception) {
+                    // The debrid answers say more than an engine error does; keep them.
                 }
             }
             throw chooseResolveFailure(failures, selection)
@@ -355,14 +369,19 @@ object Playback {
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
             runCatching { resolve(candidate.stream, debrid, candidate.addon.manifest.id, accounts, candidate.selection, settings) }
                 .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it else failures += providerFailure(it as Exception) }
-                .getOrNull()?.let { ready ->
-                    val url = PlaybackRedirect.resolve(ready.url, ready.stream.behaviorHints?.proxyHeaders?.request.orEmpty(), addons)
-                    return ready.copy(url = url)
-                }
+                .getOrNull()?.let { ready -> return redirected(ready, addons) }
         }
         if (failures.isNotEmpty()) throw chooseResolveFailure(failures, candidates.firstOrNull()?.selection ?: StreamSelection.forVideo(null, videoId))
         return null
     }
+
+    /**
+     * PC's playback redirect step (playback-redirect.ts), for every source that opens: picked by hand,
+     * from the player's source list or by a stall switch, not only automatic play. An addon link that
+     * redirects to the file is swapped for the file's own link, which seeks faster.
+     */
+    suspend fun redirected(ready: Ready, addons: List<Addon>): Ready =
+        ready.copy(url = PlaybackRedirect.resolve(ready.url, ready.stream.behaviorHints?.proxyHeaders?.request.orEmpty(), addons))
 
     internal fun autoCandidates(ranked: List<RankedStream>, preferred: SourceRef?, debrid: Boolean, videoId: String? = preferred?.videoId, localTorrent: Boolean = false): List<RankedStream> =
         if (preferred == null) ranked else preferRemembered(ranked, preferred, debrid, videoId, localTorrent)

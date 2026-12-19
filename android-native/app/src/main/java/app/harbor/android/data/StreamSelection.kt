@@ -77,7 +77,7 @@ object FileSelection {
 
     fun video(path: String): Boolean = Regex("""\.(mkv|mp4|avi|mov|m4v|webm|ts|flv|wmv|m2ts|mpg|mpeg|ogv|3gp)(?:[?#]|$)""", RegexOption.IGNORE_CASE).containsMatchIn(path)
 
-    fun pick(files: List<SelectionFile>, index: Int?, declaredName: String?, selection: StreamSelection, provider: DebridService, hash: String?): SelectionFile {
+    fun pick(files: List<SelectionFile>, index: Int?, declaredName: String?, selection: StreamSelection, provider: DebridService?, hash: String?): SelectionFile {
         val videos = files.filter { video(it.path) }
         if (selection.scope == SelectionScope.File) {
             val wanted = selection.file ?: throw ResolveFailure("exact-file-unavailable", AttemptStage.Select)
