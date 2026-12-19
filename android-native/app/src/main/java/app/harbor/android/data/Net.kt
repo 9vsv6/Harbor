@@ -50,6 +50,8 @@ object Net {
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .followRedirects(true)
+        // Harbor's own servers get a DNS-over-HTTPS fallback when the phone's DNS can't find them.
+        .dns(HarborDns)
         // Several addons often share a host (one addon configured twice, a proxy); OkHttp's
         // default of 5 per host would queue the rest behind them.
         .dispatcher(Dispatcher().apply { maxRequests = 64; maxRequestsPerHost = 16 })

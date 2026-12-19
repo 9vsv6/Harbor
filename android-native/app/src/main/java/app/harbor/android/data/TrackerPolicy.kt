@@ -79,6 +79,21 @@ object TrackerPolicy {
         return (at - now).coerceIn(1_000, 30_000)
     }
 
+    /**
+     * What the Trakt sign-in says when its token polls keep failing on the network. With Harbor's
+     * own Trakt app the polls go to Harbor's token server, not trakt.tv, so the message names it:
+     * the code page on trakt.tv still opening is not proof the connection is fine (issue #8).
+     */
+    fun traktPollNetworkMessage(error: Throwable, viaHarbor: Boolean): String {
+        val server = if (viaHarbor) "Harbor's Trakt sign-in server (harborcommunity.site)" else "Trakt"
+        return if (error is java.net.UnknownHostException) {
+            "This network couldn't find $server. If you use Private DNS, a VPN or an ad blocker, " +
+                "try turning it off or switching networks, then try again."
+        } else {
+            "Harbor couldn't reach $server. Check your connection and try again."
+        }
+    }
+
     /** What Simkl's retry policy says to do with a 429 or 5xx (simkl/retry-policy.ts). */
     data class SimklRetry(val delayMs: Long, val cooldown: String?)
 
