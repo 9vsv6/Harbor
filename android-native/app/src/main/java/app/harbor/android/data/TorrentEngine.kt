@@ -2,7 +2,13 @@ package app.harbor.android.data
 
 import android.content.Context
 import android.util.Log
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -11,6 +17,7 @@ import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -26,8 +33,11 @@ import java.util.concurrent.atomic.AtomicBoolean
 object TorrentEngine {
     private const val TAG = "TorrentEngine"
     private val configured = AtomicBoolean(false)
+    /** Adds and late removals outlive the screen that asked for them. */
+    private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    /** Resolves under way per torrent, so a cancelled one doesn't remove a torrent another is opening. */
+    private val inFlight = ConcurrentHashMap<String, Int>()
 
-    private val VIDEO_EXT = Regex("""\.(mkv|mp4|m4v|avi|mov|webm|ts|wmv|flv|mpg|mpeg|m2ts)$""", RegexOption.IGNORE_CASE)
     private val LOCAL_STREAM_URL = Regex("""^http://(?:127\.0\.0\.1|localhost):(\d+)/stream/([a-fA-F0-9]{40})/(\d+)""")
     private val HEX40 = Regex("""^[a-fA-F0-9]{40}$""")
 
@@ -242,9 +252,11 @@ object TorrentEngine {
      * Resolves a Stremio torrent stream into a playable local HTTP stream URL
      * (`http://127.0.0.1:<port>/stream/<infoHash>/<fileIdx>`).
      *
-     * Mirrors PC's `local-engine.ts` add -> file selection -> unpause + head/tail prefetch flow.
+     * Mirrors PC's `resolve.ts:tryLocalEngine`: add, pick the file with the same episode rules debrid
+     * uses (so a season pack plays the asked-for episode, not its biggest file), select it, and drop a
+     * torrent this call added if the pick fails or the caller cancels.
      */
-    suspend fun resolve(stream: Stream, settings: AppSettings): String = withContext(Dispatchers.IO) {
+    suspend fun resolve(stream: Stream, settings: AppSettings, selection: StreamSelection = StreamSelection()): String = withContext(Dispatchers.IO) {
         if (!available) error("Local torrent engine is unavailable on this device.")
         if (settings.torrentsDisabled) error("P2P streaming is disabled in Settings.")
         if (!settings.directTorrentStream) error("Local P2P streaming is turned off in Settings.")
@@ -260,21 +272,66 @@ object TorrentEngine {
         val trackersJson = Net.json.encodeToString(ListSerializer(String.serializer()), trackers)
         val requestedIdx = stream.fileIdx?.takeIf { it >= 0 } ?: -1
 
-        val addRaw = nativeAdd(magnet, trackersJson, requestedIdx)
-        val addObj = Net.json.parseToJsonElement(addRaw).jsonObject
+        inFlight.merge(rawHash, 1) { a, b -> a + b }
+        var abandoned: String? = null
+        try {
+            val added = add(magnet, trackersJson, requestedIdx)
+            var handedOff = false
+            try {
+                ensureActive()
+                if (added.files.isEmpty()) error("Torrent engine: the torrent lists no files.")
+                val chosenIdx = pickFileIdx(added, stream, selection)
+                val selectRaw = nativeSelect(added.infoHash, chosenIdx)
+                val selectObj = Net.json.parseToJsonElement(selectRaw).jsonObject
+                selectObj["error"]?.jsonPrimitive?.contentOrNull?.let { err ->
+                    error("Torrent file selection failed: $err")
+                }
+                ensureActive()
+                handedOff = true
+                "${added.streamBase}/${added.infoHash}/$chosenIdx"
+            } finally {
+                if (!handedOff && !added.alreadyManaged) abandoned = added.infoHash
+            }
+        } finally {
+            inFlight.computeIfPresent(rawHash) { _, n -> (n - 1).takeIf { it > 0 } }
+            abandoned?.let(::scheduleAbandonedRemoval)
+        }
+    }
+
+    /**
+     * `nativeAdd` blocks (up to a minute while metadata arrives) and can't be interrupted, so it runs
+     * outside the caller. A caller that gives up returns at once; the torrent it started is removed
+     * as soon as the add lands, unless the engine already had it.
+     */
+    private suspend fun add(magnet: String, trackersJson: String, requestedIdx: Int): AddResult {
+        val pending = cleanupScope.async { decodeAdd(nativeAdd(magnet, trackersJson, requestedIdx)) }
+        return try {
+            pending.await()
+        } catch (e: CancellationException) {
+            cleanupScope.launch {
+                val late = runCatching { pending.await() }.getOrNull() ?: return@launch
+                if (!late.alreadyManaged) scheduleAbandonedRemoval(late.infoHash)
+            }
+            throw e
+        }
+    }
+
+    private fun decodeAdd(raw: String): AddResult {
+        val addObj = Net.json.parseToJsonElement(raw).jsonObject
         addObj["error"]?.jsonPrimitive?.contentOrNull?.let { err ->
             error("Torrent engine: $err")
         }
-        val added = Net.json.decodeFromJsonElement(AddResult.serializer(), addObj)
+        return Net.json.decodeFromJsonElement(AddResult.serializer(), addObj)
+    }
 
-        val chosenIdx = pickFileIdx(added.files, stream.fileIdx, stream.behaviorHints?.filename)
-        val selectRaw = nativeSelect(added.infoHash, chosenIdx)
-        val selectObj = Net.json.parseToJsonElement(selectRaw).jsonObject
-        selectObj["error"]?.jsonPrimitive?.contentOrNull?.let { err ->
-            error("Torrent file selection failed: $err")
+    /** Mirrors PC `scheduleAbandonedTorrentRemoval`: no one is using it, so it shouldn't keep downloading. */
+    private fun scheduleAbandonedRemoval(infoHash: String) {
+        val hash = infoHash.lowercase()
+        cleanupScope.launch {
+            // Another resolve of the same torrent (you picked it again) keeps it.
+            if ((inFlight[hash] ?: 0) > 0) return@launch
+            remove(hash, deleteFiles = true)
         }
-
-        "${added.streamBase}/${added.infoHash}/$chosenIdx"
     }
 
     /**
@@ -292,14 +349,15 @@ object TorrentEngine {
         }
     }
 
-    private fun pickFileIdx(files: List<EngineFile>, requestedIdx: Int?, filename: String?): Int {
-        if (requestedIdx != null && requestedIdx in files.indices) return requestedIdx
-        if (!filename.isNullOrBlank()) {
-            val target = filename.substringAfterLast('/').substringAfterLast('\\')
-            files.firstOrNull { it.name.equals(target, ignoreCase = true) }?.let { return it.idx }
-        }
-        val videos = files.filter { VIDEO_EXT.containsMatchIn(it.name) }
-        return (videos.maxByOrNull { it.length } ?: files.maxByOrNull { it.length })?.idx ?: 0
+    /**
+     * Mirrors PC `selectEngineFileIdx`: the same rules debrid uses (`FileSelection.pick`), so an episode
+     * from a season pack has to be confirmed by its name, and an exact-file retry plays only that file.
+     */
+    private fun pickFileIdx(added: AddResult, stream: Stream, selection: StreamSelection): Int {
+        val files = added.files.map { SelectionFile(it.idx.toString(), it.path.ifBlank { it.name }, it.length) }
+        val position = stream.fileIdx?.takeIf { it >= 0 }?.let { idx -> added.files.indexOfFirst { it.idx == idx } }?.takeIf { it >= 0 }
+        val picked = FileSelection.pick(files, position, stream.behaviorHints?.filename, selection, provider = null, hash = added.infoHash)
+        return picked.id?.toIntOrNull() ?: error("Torrent engine: no file to play.")
     }
 
     private fun decodeStatus(raw: String): EngineStatus? {

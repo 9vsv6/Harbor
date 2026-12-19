@@ -3142,7 +3142,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         state.hint = "Switching source…"
         state.hintIcon = 0
         lifecycleScope.launch {
-            runCatching { Playback.resolve(source.stream, repository.debrid.value, source.addon.manifest.id, repository.debridAccounts(), source.selection, state.settings) }
+            runCatching { Playback.redirected(Playback.resolve(source.stream, repository.debrid.value, source.addon.manifest.id, repository.debridAccounts(), source.selection, state.settings, userPicked = true), sourceAddons(source)) }
                 .onSuccess { ready ->
                     exactRecoveryAttempts = 0
                     val sources = state.sources
@@ -3153,6 +3153,10 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
                 .onFailure { state.hint = it.message ?: "That source didn't open" }
         }
     }
+
+    /** The addons behind this episode's sources, whose hosts the redirect step may follow. */
+    private fun sourceAddons(source: RankedStream): List<app.harbor.android.data.Addon> =
+        (state.sources.orEmpty().map { it.addon } + source.addon).distinct()
 
     /** The stream has buffered for too long: move to the next source that opens, from the same spot. */
     private fun switchOnStall() {
@@ -3167,7 +3171,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
                 .filter { "${it.addon.manifest.id}|${Playback.streamKey(it.stream)}" !in stalledKeys }
             val debrid = repository.debrid.value
             for (candidate in candidates.take(3)) {
-                val ready = runCatching { Playback.resolve(candidate.stream, debrid, candidate.addon.manifest.id, repository.debridAccounts(), candidate.selection, state.settings) }.getOrNull() ?: continue
+                val ready = runCatching { Playback.redirected(Playback.resolve(candidate.stream, debrid, candidate.addon.manifest.id, repository.debridAccounts(), candidate.selection, state.settings), sourceAddons(candidate)) }.getOrNull() ?: continue
                 if (state.videoId != videoId || !state.buffering) return@launch
                 val sources = state.sources
                 switchTo(videoId, ready, startAt = position)
@@ -3827,7 +3831,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
                     .sortedByDescending { app.harbor.android.data.Ranking.traits(it.stream).cached }
                 val debrid = repository.debrid.value
                 for (candidate in candidates.take(3)) {
-                    val ready = runCatching { Playback.resolve(candidate.stream, debrid, candidate.addon.manifest.id, repository.debridAccounts(), candidate.selection, state.settings) }.getOrNull() ?: continue
+                    val ready = runCatching { Playback.redirected(Playback.resolve(candidate.stream, debrid, candidate.addon.manifest.id, repository.debridAccounts(), candidate.selection, state.settings), sourceAddons(candidate)) }.getOrNull() ?: continue
                     if (state.videoId != videoId) return@launch
                     val sources = state.sources
                     // From your saved place in the episode, not the stand-in clip's.

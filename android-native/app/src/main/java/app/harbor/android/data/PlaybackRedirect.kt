@@ -58,11 +58,13 @@ internal object PlaybackRedirect {
         if (!candidate(url, hosts)) return url
         val original = url.toHttpUrlOrNull() ?: return url
         val requestClient = client
-        val target = try {
+        // PC playback-redirect.ts: only a host that answered, and answered with no media redirect, is
+        // skipped from now on. A timeout or a network error says nothing about the host, so it's tried again.
+        val probe: Probe? = try {
             withTimeoutOrNull(2_500) {
                 var current = original
                 repeat(8) {
-                    if (!safe(current)) return@withTimeoutOrNull null
+                    if (!safe(current)) return@withTimeoutOrNull Probe(null)
                     val request = Request.Builder().url(current).header("User-Agent", "VLC/3.0.20 LibVLC/3.0.20")
                         .header("Range", "bytes=0-0").header("Accept-Encoding", "identity").build()
                     val result = with(Net) { requestClient.newCall(request).await { response ->
@@ -70,17 +72,19 @@ internal object PlaybackRedirect {
                         else if (response.code in setOf(301, 302, 303, 307, 308)) response.header("Location")?.let(current::resolve) to false
                         else null to mediaResponse(response.code, response.header("Content-Range"), response.header("Content-Type"), false)
                     } }
-                    if (result.second && current != original) return@withTimeoutOrNull current.toString()
-                    current = result.first ?: return@withTimeoutOrNull null
+                    if (result.second && current != original) return@withTimeoutOrNull Probe(current.toString())
+                    current = result.first ?: return@withTimeoutOrNull Probe(null)
                 }
-                null
+                Probe(null)
             }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             null
         }
-        if (target == null) unresolved += original.host
-        return target ?: url
+        if (probe != null && probe.target == null) unresolved += original.host
+        return probe?.target ?: url
     }
+
+    private class Probe(val target: String?)
 }
