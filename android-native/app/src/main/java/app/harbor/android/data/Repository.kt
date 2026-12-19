@@ -464,6 +464,8 @@ class Repository(private val context: Context) {
         _trackers.value = prefs[keyTrackers]?.let { runCatching { Net.json.decodeFromString(TrackerSettings.serializer(), it) }.getOrNull() } ?: TrackerSettings()
         _traktCw.value = emptyList()
         _traktWatchlist.value = emptyList()
+        // Trakt/Simkl watched history belongs to the profile's tracker accounts (PC keys it by owner).
+        trackerWatchedCache = null
         val profileSettings = prefs[keySettings]?.let { runCatching { savedSettings(it) }.getOrNull() }
             // Backups restored before names were turned into codes still hold "arabic" and the like.
             ?.let { it.copy(subtitleFallbacks = LanguageCodes.codes(it.subtitleFallbacks), audioLanguages = LanguageCodes.codes(it.audioLanguages), secondarySubLanguage = LanguageCodes.code(it.secondarySubLanguage)) }
@@ -1112,6 +1114,7 @@ class Repository(private val context: Context) {
         val profile = _profiles.value.firstOrNull { it.id == id } ?: return@withLock
         check(app.harbor.android.perf.Perf.isTv || profile.passwordHash == null || id in unlockedProfiles) { "Enter this profile's PIN first." }
         val prefs = context.store.edit { it[KEY_ACTIVE_PROFILE] = id }
+        val previous = profileId
         // Publish the identity only once its local preferences are loaded.
         profileId = id
         loadProfile(prefs)
@@ -1121,6 +1124,13 @@ class Repository(private val context: Context) {
         _profileChosen.value = true
         markProfileSelected()
         profileSync.onProfileChanged()
+        if (id != previous) {
+            // PC rebuilds Home on harbor:active-profile-changed. Without this the last profile's Stremio
+            // library (and its Continue watching) and addons stayed until a restart, kids profiles included.
+            if (libraryAuth != _account.value?.authKey) _library.value = emptyList()
+            libraryLoadedAt = 0L
+            scope.launch { runCatching { refresh() } }
+        }
     }
 
     /** Shows "Who's watching?" again, as Harbor's Switch profile does. */
@@ -2063,6 +2073,34 @@ class Repository(private val context: Context) {
                 queueProfileWrite(dismissedKey.name) { it[dismissedKey] = Net.json.encodeToString(stringSet, dismissed) }
             }
         }
+        val key = keyResume
+        queueProfileWrite(key.name) { it[key] = Net.json.encodeToString(resumeSerializer, next) }
+    }
+
+    /**
+     * Your place while the player runs, written to disk only (PC use-resume-autosave.ts saves every few
+     * seconds). Without it a crash, force-stop or killed process lost the whole session, because
+     * [saveResume] runs only when the player stops. It changes nothing on screen and syncs nothing:
+     * marking watched, Up next and account sync still wait for [saveResume]. The in-memory map is left
+     * alone so Continue watching isn't rebuilt every few seconds; the next [saveResume] writes over it.
+     */
+    fun checkpointResume(videoId: String, positionMs: Long, durationMs: Long, meta: Meta? = null, video: Video? = null) {
+        if (videoId.isEmpty() || durationMs <= 0 || positionMs < 10_000 || positionMs >= durationMs * 0.95) return
+        val current = _resume.value
+        val previous = current[videoId]
+        val next = current + (
+            videoId to Resume(
+                positionMs, durationMs, System.currentTimeMillis(),
+                metaId = meta?.id ?: previous?.metaId,
+                type = meta?.type ?: previous?.type,
+                name = meta?.name ?: previous?.name,
+                poster = meta?.poster ?: previous?.poster,
+                background = meta?.background ?: previous?.background,
+                season = video?.season ?: previous?.season,
+                episode = video?.episode ?: previous?.episode,
+                releaseInfo = meta?.releaseInfo ?: previous?.releaseInfo,
+            )
+        )
         val key = keyResume
         queueProfileWrite(key.name) { it[key] = Net.json.encodeToString(resumeSerializer, next) }
     }

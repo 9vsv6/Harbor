@@ -174,6 +174,7 @@ object Downloads {
             store(context, id, TransferRecord(item, failure = "Couldn't schedule the download"))
             error("Couldn't schedule the download")
         }
+        DownloadNotifications.askPermission(context)
         return id
     }
 
@@ -506,6 +507,8 @@ object Downloads {
         val cleaned = removeFile(part(context, record.item))
         store(context, record.item.downloadId, TransferRecord(record.item,
             failure = if (cleaned) reason else "Couldn't clean up the incomplete file"))
+        // Before, a failure only took the progress notification away, so it ended silently.
+        DownloadNotifications.failed(context, record.item)
     }
 
     private fun current(context: Context, id: Long, run: DownloadTransfer): TransferRecord =
