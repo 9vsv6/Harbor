@@ -22,6 +22,21 @@ internal object DownloadNotifications {
     fun completed(context: Context, item: SavedDownload) =
         notify(context, item, "Download complete", "saved") { setAutoCancel(true) }
 
+    /** A download that gave up (PC tells you through its download list and desktop notice). */
+    fun failed(context: Context, item: SavedDownload) =
+        notify(context, item, "Download failed", "saved") {
+            setAutoCancel(true)
+            setSmallIcon(android.R.drawable.stat_notify_error)
+        }
+
+    /** Asks for notification permission once, from the screen that started a download (Android 13+). */
+    fun askPermission(context: Context) {
+        var current: Context? = context
+        while (current is android.content.ContextWrapper && current !is MainActivity) current = current.baseContext
+        val activity = current as? MainActivity ?: return
+        activity.runOnUiThread { activity.askForNotificationsOnce() }
+    }
+
     fun dismiss(context: Context, id: Long, both: Boolean = false) {
         runCatching {
             val manager = context.getSystemService(NotificationManager::class.java)

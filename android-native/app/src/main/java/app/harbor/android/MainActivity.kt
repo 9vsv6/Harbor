@@ -217,6 +217,22 @@ class MainActivity : ComponentActivity() {
         handleLink(intent)
     }
 
+    private val notificationPermission = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
+
+    /**
+     * Android 13 and later show no notifications until the app asks. Harbor declared the permission
+     * but never asked, so download progress, "Download complete" and failures never showed. Asked once,
+     * when the first download starts; a no is kept (the system settings can change it later).
+     */
+    internal fun askForNotificationsOnce() {
+        if (android.os.Build.VERSION.SDK_INT < 33 || app.harbor.android.perf.Perf.isTv) return
+        if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED) return
+        val prefs = getSharedPreferences("notification-permission", android.content.Context.MODE_PRIVATE)
+        if (prefs.getBoolean("asked", false)) return
+        prefs.edit().putBoolean("asked", true).apply()
+        runCatching { notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
+    }
+
     /** stremio://…/manifest.json from an addon's configure page: open the Addons page to install it. */
     private fun handleLink(intent: Intent?) {
         val link = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.data ?: return

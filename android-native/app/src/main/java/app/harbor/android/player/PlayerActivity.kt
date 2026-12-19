@@ -893,6 +893,8 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             refreshLiveSyncLines()
             // Stremio gets your progress every 30 seconds while you watch (PC TICK_MS).
             if (state.playing && System.currentTimeMillis() - stremioSyncedAt > 30_000) syncStremio()
+            // Your place is kept on this device every 10 seconds too, so a crash doesn't lose the session.
+            if (state.playing && System.currentTimeMillis() - resumeCheckpointAt > 10_000) checkpointResume()
             // With Media3, Harbor draws the subtitles; mpv draws its own.
             if (!engine.drawsSubtitles) {
                 val subtitleTime = ((position - state.subDelayMs) * state.subTimeScale).toLong()
@@ -932,7 +934,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             }
             if (active != null && autoSkip && active !in autoSkipped) {
                 autoSkipped += active
-                if (active.kind == SkipSegment.Kind.Outro && state.next != null && settings.autoPlayNextEpisode) playNext()
+                if (settings.autoPlayNextEpisode && SkipPillProgress.outroLeadsToNext(active, duration, state.next != null)) playNext()
                 else seekNow(active.endMs)
                 state.hint = when (active.kind) {
                     SkipSegment.Kind.Outro -> "Skipped the credits"
@@ -2864,7 +2866,8 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
 
     override fun skipSegment() {
         val segment = state.skip ?: return
-        if (segment.kind == SkipSegment.Kind.Outro && state.next != null) playNext() else seekNow(segment.endMs)
+        // Credits that end before the file does only seek to their end, so what follows them still plays (PC).
+        if (SkipPillProgress.outroLeadsToNext(segment, engine.durationMs, state.next != null)) playNext() else seekNow(segment.endMs)
     }
 
     private fun prepareNextDownload() {
@@ -3554,7 +3557,10 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     private val focusChange = AudioManager.OnAudioFocusChangeListener { change ->
         if (engine.name != "mpv") return@OnAudioFocusChangeListener
         when (change) {
-            AudioManager.AUDIOFOCUS_LOSS -> { resumeOnFocusGain = false; engine.pause() }
+            // Lost for good (another media app took over): give the request up too, so pressing play
+            // asks for the audio again. Keeping it made holdAudioFocus() return early from then on, so
+            // Harbor played on top of the other app and calls no longer paused it.
+            AudioManager.AUDIOFOCUS_LOSS -> { engine.pause(); dropAudioFocus() }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> if (engine.isPlaying || engine.wantsPlay) { resumeOnFocusGain = true; engine.pause() }
             AudioManager.AUDIOFOCUS_GAIN -> if (resumeOnFocusGain) { resumeOnFocusGain = false; engine.play() }
         }
@@ -3870,6 +3876,16 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     }
 
     private var stremioSyncedAt = 0L
+    private var resumeCheckpointAt = 0L
+
+    /** A disk-only save of your place while playing (PC use-resume-autosave.ts). */
+    private fun checkpointResume() {
+        resumeCheckpointAt = System.currentTimeMillis()
+        if (playingStub()) return
+        if (!ResumeGuard.canSave(preparingPlayback, waitingForTitle, loadedVideoId, state.videoId)) return
+        val duration = engine.durationMs.takeIf { it > 0 } ?: return
+        repository.checkpointResume(state.videoId, nowMs(), duration, meta, meta?.videos?.firstOrNull { it.id == state.videoId })
+    }
 
     /** Your place in this title, written to your Stremio library too (StremioSync), as Harbor PC does. */
     private fun syncStremio() {
