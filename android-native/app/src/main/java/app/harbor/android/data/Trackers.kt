@@ -72,6 +72,9 @@ data class Scrobble(
     val anidb: Int? = null,
     val title: String? = null,
     val year: Int? = null,
+    /** An anime episode's place in its IMDb show (Kitsu addon imdbSeason/imdbEpisode), which Trakt numbers by. */
+    val imdbSeason: Int? = null,
+    val imdbEpisode: Int? = null,
 ) {
     val isEpisode: Boolean get() = type != "movie" && season != null && episode != null
 
@@ -84,7 +87,10 @@ data class Scrobble(
          * episode comes from the video's own numbers, else from the id's trailing `:season:episode`
          * (`:episode` for anime). Null when the title has no id a tracker knows.
          */
-        fun of(metaId: String, type: String, videoId: String, season: Int?, episode: Int?, title: String? = null, year: Int? = null): Scrobble? {
+        fun of(
+            metaId: String, type: String, videoId: String, season: Int?, episode: Int?, title: String? = null, year: Int? = null,
+            videoImdb: String? = null, imdbSeason: Int? = null, imdbEpisode: Int? = null,
+        ): Scrobble? {
             val parts = metaId.split(':')
             val movie = type == "movie"
             val v = videoId.split(':')
@@ -109,7 +115,14 @@ data class Scrobble(
                     val id = parts.getOrNull(1)?.toIntOrNull()?.takeIf { it > 0 } ?: return null
                     // An anime video id is `kitsu:{entry}:{episode}`: its last part is the episode.
                     val e = episode ?: v.takeIf { it.size >= 3 && it[0] == parts[0] }?.last()?.toIntOrNull()
-                    val withEpisode = base.copy(season = season, episode = e)
+                    // trakt/ids.ts: an anime episode reaches Trakt through the IMDb show and numbering
+                    // the Kitsu addon maps it to; Simkl, AniList and MAL keep using the entry's own ids.
+                    val mappedImdb = videoImdb?.trim()?.lowercase(java.util.Locale.ROOT)?.takeIf { imdbId.matches(it) }
+                    val withEpisode = base.copy(
+                        season = season, episode = e, imdb = mappedImdb,
+                        imdbSeason = imdbSeason?.takeIf { mappedImdb != null && it >= 0 },
+                        imdbEpisode = imdbEpisode?.takeIf { mappedImdb != null && it > 0 },
+                    )
                     when (parts[0]) {
                         "kitsu" -> withEpisode.copy(kitsu = id.toString())
                         "mal" -> withEpisode.copy(mal = id)
@@ -119,7 +132,7 @@ data class Scrobble(
                 }
                 else -> return null
             }
-            return if (movie) target.copy(season = null, episode = null) else target
+            return if (movie) target.copy(season = null, episode = null, imdbSeason = null, imdbEpisode = null) else target
         }
     }
 }
@@ -245,7 +258,11 @@ object Trakt {
         val body = TrackerPolicy.traktScrobbleBody(what, progress)?.toString() ?: return ScrobbleOutcome.Failed
         for (attempt in 0..1) {
             try {
-                traktCall(request(auth, "/scrobble/$action").post(body.toRequestBody(jsonType)).build())
+                val text = traktCall(request(auth, "/scrobble/$action").post(body.toRequestBody(jsonType)).build())
+                // A "stop" Trakt saved as a pause (under 80%) wrote no history: let the history fallback run.
+                if (action == "stop" && !TrackerPolicy.traktStopRecorded(runCatching { Net.json.parseToJsonElement(text) as? JsonObject }.getOrNull())) {
+                    return ScrobbleOutcome.Failed
+                }
                 return ScrobbleOutcome.Recorded
             } catch (c: kotlinx.coroutines.CancellationException) {
                 throw c
@@ -672,17 +689,80 @@ object AniList {
         return auth.copy(user = name)
     }
 
-    private val kitsuToAniList = mutableMapOf<String, Int?>()
+    private val kitsuToAniList = java.util.concurrent.ConcurrentHashMap<String, Int>()
 
-    /** Kitsu id to AniList id, through Kitsu's own mappings. */
-    private suspend fun anilistId(kitsuId: String): Int? = kitsuToAniList.getOrPut(kitsuId) {
-        runCatching {
-            Net.json.parseToJsonElement(Net.get("https://kitsu.io/api/edge/anime/$kitsuId/mappings")).jsonObject["data"]
-                .let { it as? JsonArray }.orEmpty()
-                .map { it.jsonObject["attributes"].objectOrNull }
-                .firstOrNull { it?.string("externalSite") == "anilist/anime" }
-                ?.string("externalId")?.toIntOrNull()
-        }.getOrNull()
+    /**
+     * Kitsu id to AniList id (anime-mapping.ts kitsuToAnilist): the offline anime database, then the
+     * id service MyAnimeList uses, then Kitsu's own mappings. Only a found id is remembered, so a
+     * lookup that failed on the network is tried again next time instead of never syncing the show.
+     */
+    private suspend fun anilistId(kitsuId: String): Int? {
+        kitsuToAniList[kitsuId]?.let { return it }
+        val id = withContext(Dispatchers.IO) { runCatching { AnimeIdentity.idOn("kitsu:$kitsuId", "anilist")?.toIntOrNull() }.getOrNull() }
+            ?: runCatching { AnimeInfo.ids("kitsu:$kitsuId")?.anilist }.getOrNull()
+            ?: runCatching {
+                Net.json.parseToJsonElement(Net.get("https://kitsu.io/api/edge/anime/$kitsuId/mappings")).jsonObject["data"]
+                    .let { it as? JsonArray }.orEmpty()
+                    .map { it.jsonObject["attributes"].objectOrNull }
+                    .firstOrNull { it?.string("externalSite") == "anilist/anime" }
+                    ?.string("externalId")?.toIntOrNull()
+            }.getOrNull()
+        if (id != null && id > 0) kitsuToAniList[kitsuId] = id
+        return id?.takeIf { it > 0 }
+    }
+
+    /** One AniList entry with the parts sync needs, and its sequel when [withSequel]. */
+    internal data class Entry(val id: Int, val episodes: Int, val status: String?, val listStatus: String?, val progress: Int, val repeat: Int, val sequel: Entry?)
+
+    private const val ENTRY_FIELDS = "id episodes status mediaListEntry { progress status repeat }"
+
+    private suspend fun entry(auth: TrackerAuth, mediaId: Int): Entry? {
+        val media = query(
+            auth,
+            "query(\$id: Int) { Media(id: \$id, type: ANIME) { $ENTRY_FIELDS relations { edges { relationType node { $ENTRY_FIELDS } } } } }",
+            buildJsonObject { put("id", mediaId) },
+        )["Media"].objectOrNull ?: return null
+        val sequel = (media["relations"].objectOrNull?.get("edges") as? JsonArray).orEmpty()
+            .map { it.jsonObject }
+            .firstOrNull { it.string("relationType") == "SEQUEL" && it["node"].objectOrNull?.get("id")?.jsonPrimitive?.intOrNull != null }
+            ?.get("node").objectOrNull
+        return readEntry(media, sequel?.let { readEntry(it, null) })
+    }
+
+    private fun readEntry(node: JsonObject, sequel: Entry?): Entry? {
+        val list = node["mediaListEntry"] as? JsonObject
+        return Entry(
+            id = node["id"]?.jsonPrimitive?.intOrNull ?: return null,
+            episodes = node["episodes"]?.jsonPrimitive?.intOrNull ?: 0,
+            status = node.string("status"),
+            listStatus = list?.string("status"),
+            progress = list?.get("progress")?.jsonPrimitive?.intOrNull ?: 0,
+            repeat = list?.get("repeat")?.jsonPrimitive?.intOrNull ?: 0,
+            sequel = sequel,
+        )
+    }
+
+    /**
+     * anilist/sync.ts resolveSplitEntry: AniList splits some franchises into one entry per cour
+     * (JoJo, Bleach TYBW) where Kitsu keeps one. When the mapped entry is finished and can't hold
+     * the episode, walk its sequels, taking off each entry's episodes, to the cour that aired it.
+     * Returns that entry and the episode within it, or null.
+     */
+    internal suspend fun splitEntry(start: Entry, episode: Int, fetch: suspend (Int) -> Entry?): Pair<Entry, Int>? {
+        val seen = mutableSetOf(start.id)
+        var current = start
+        var remaining = episode
+        repeat(4) {
+            val total = current.episodes
+            // Only a finished entry is a safe hop: an airing one may not list all its episodes yet.
+            if (current.status != "FINISHED" || total <= 0 || remaining <= total) return null
+            remaining -= total
+            val sequel = current.sequel ?: return null
+            if (!seen.add(sequel.id)) return null
+            if (sequel.episodes > 0 && remaining <= sequel.episodes) return sequel to remaining
+            current = fetch(sequel.id) ?: return null
+        }
+        return null
     }
 
     /**
@@ -709,13 +789,25 @@ object AniList {
     suspend fun markWatched(auth: TrackerAuth, kitsuId: String, episode: Int, countRewatches: Boolean, guard: RewatchGuard, onSyncing: (Boolean) -> Unit = {}): TrackerSync? {
         val mediaId = anilistId(kitsuId) ?: return null
         val key = "kitsu:$kitsuId"
-        val vars = buildJsonObject { put("id", mediaId) }
-        val media = query(auth, "query(\$id: Int) { Media(id: \$id) { episodes mediaListEntry { progress status repeat } } }", vars)["Media"].objectOrNull
-        val entry = media?.get("mediaListEntry") as? JsonObject
-        val entryStatus = entry?.string("status")
-        val current = entry?.get("progress")?.jsonPrimitive?.intOrNull ?: 0
-        val total = media?.get("episodes")?.jsonPrimitive?.intOrNull ?: 0
-        if (total > 0 && episode > total) return null
+        val media = entry(auth, mediaId) ?: return null
+        val entryStatus = media.listStatus
+        val current = media.progress
+        val total = media.episodes
+        if (total > 0 && episode > total) {
+            // A split franchise: the episode aired in a later cour, which gets the progress instead.
+            val (cour, inCour) = splitEntry(media, episode) { entry(auth, it) } ?: return null
+            if (cour.listStatus == "COMPLETED" || cour.listStatus == "REPEATING") return null
+            if (inCour <= cour.progress) return null
+            onSyncing(false)
+            val status = if (cour.episodes > 0 && inCour >= cour.episodes) "COMPLETED" else "CURRENT"
+            val saved = query(
+                auth,
+                "mutation(\$id: Int, \$progress: Int, \$status: MediaListStatus) { SaveMediaListEntry(mediaId: \$id, progress: \$progress, status: \$status) { progress } }",
+                buildJsonObject { put("id", cour.id); put("progress", inCour); put("status", status) },
+            )
+            if (saved["SaveMediaListEntry"].objectOrNull?.get("progress")?.jsonPrimitive?.intOrNull != inCour) throw SyncUpdateNotConfirmed()
+            return TrackerSync.Synced
+        }
 
         suspend fun save(progress: Int, status: String, repeat: Int? = null): Boolean {
             // anilist/sync.ts starts the pending indicator only for a real mutation.
@@ -742,7 +834,7 @@ object AniList {
             if (doneAt != null && entryStatus == "COMPLETED" && episode >= doneAt) return null
             // The finale of a rewatch finishes the pass: Completed, with the counter (a plain field) bumped.
             if (entryStatus == "REPEATING" && total > 0 && episode >= total) {
-                val repeat = (entry["repeat"]?.jsonPrimitive?.intOrNull ?: 0) + 1
+                val repeat = media.repeat + 1
                 if (!save(total, "COMPLETED", repeat)) return null
                 guard.remember(key, episode)
                 return TrackerSync.Rewatched
