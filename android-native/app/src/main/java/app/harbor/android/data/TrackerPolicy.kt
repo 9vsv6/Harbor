@@ -20,6 +20,12 @@ object TrackerPolicy {
     /** A stop this far or further is history-worthy: the history write backs up a failed stop (resolve.ts). */
     const val HISTORY_FALLBACK_PCT = 70.0
 
+    /**
+     * Going on to the next episode from this far counts as finishing the video, as PC's end prompt
+     * does (playback-end.ts PLAYBACK_FINISH_RATIO 0.85): the credits and preview are skipped.
+     */
+    const val NEXT_EPISODE_FINISH_PCT = 85.0
+
     /** Trakt and Simkl count a stop at 80% or more as watched; the sync indicator says "synced" from here. */
     const val TRACKER_COUNTS_PCT = 80.0
 
@@ -115,8 +121,25 @@ object TrackerPolicy {
 
     private fun clamp(progress: Double) = progress.coerceIn(0.0, 100.0)
 
-    /** The ids Trakt knows this title by: IMDb first, else TMDB. Null for anime with neither. */
+    /**
+     * Where Trakt numbers this episode: the catalog's own season and number, or for an anime entry
+     * the IMDb season and episode the Kitsu addon maps it to (trakt/ids.ts). Null for a movie, and
+     * for an anime episode without that mapping, which Trakt can't place.
+     */
+    fun traktEpisode(what: Scrobble): Pair<Int, Int>? = when {
+        what.type == "movie" -> null
+        animeIds(what) != null -> if (what.imdb != null && what.imdbSeason != null && what.imdbEpisode != null) what.imdbSeason to what.imdbEpisode else null
+        what.season != null && what.episode != null -> what.season to what.episode
+        else -> null
+    }
+
+    /**
+     * The ids Trakt knows this title by: IMDb first, else TMDB. An anime entry reaches Trakt only
+     * as an episode mapped to its IMDb show (trakt/ids.ts returns "anime" otherwise), so it is null
+     * for an anime movie and for an unmapped anime episode.
+     */
     fun traktIds(what: Scrobble): JsonObject? = when {
+        animeIds(what) != null && traktEpisode(what) == null -> null
         what.imdb != null -> buildJsonObject { put("imdb", what.imdb) }
         what.tmdb != null -> buildJsonObject { put("tmdb", what.tmdb) }
         else -> null
@@ -126,10 +149,11 @@ object TrackerPolicy {
     fun traktScrobbleBody(what: Scrobble, progress: Double): JsonObject? {
         val ids = traktIds(what) ?: return null
         val p = Math.round(clamp(progress) * 100) / 100.0
+        val episode = traktEpisode(what)
         return when {
-            what.isEpisode -> buildJsonObject {
+            episode != null -> buildJsonObject {
                 putJsonObject("show") { put("ids", ids) }
-                putJsonObject("episode") { put("season", what.season!!); put("number", what.episode!!) }
+                putJsonObject("episode") { put("season", episode.first); put("number", episode.second) }
                 put("progress", p)
             }
             what.type == "movie" -> buildJsonObject { putJsonObject("movie") { put("ids", ids) }; put("progress", p) }
@@ -140,19 +164,30 @@ object TrackerPolicy {
     /** trakt/history.ts pushWatched: one movie, or one episode under its show. */
     fun traktHistoryBody(what: Scrobble): JsonObject? {
         val ids = traktIds(what) ?: return null
+        val episode = traktEpisode(what)
         return when {
-            what.isEpisode -> buildJsonObject {
+            episode != null -> buildJsonObject {
                 put("shows", JsonArray(listOf(buildJsonObject {
                     put("ids", ids)
                     put("seasons", JsonArray(listOf(buildJsonObject {
-                        put("number", what.season!!)
-                        put("episodes", JsonArray(listOf(buildJsonObject { put("number", what.episode!!) })))
+                        put("number", episode.first)
+                        put("episodes", JsonArray(listOf(buildJsonObject { put("number", episode.second) })))
                     })))
                 })))
             }
             what.type == "movie" -> buildJsonObject { put("movies", JsonArray(listOf(buildJsonObject { put("ids", ids) }))) }
             else -> null
         }
+    }
+
+    /**
+     * trakt/scrobble.ts: Trakt answers a "stop" under 80% by saving a paused position, with
+     * `"action": "pause"` and no history write. Only `"scrobble"` means the watch was recorded, so
+     * anything else lets the history fallback run. An unreadable answer is taken as recorded.
+     */
+    fun traktStopRecorded(response: JsonObject?): Boolean {
+        val action = (response?.get("action") as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content
+        return action == null || action == "scrobble"
     }
 
     /** Trakt answers 200 with misses under not_found, so only added or existing items count (history.ts writtenCount). */
@@ -309,14 +344,18 @@ class ScrobbleSession(private val watchedPct: Double = TrackerPolicy.WATCHED_PCT
         return Step("stop", what, maxOf(maxProgress, percent).coerceIn(0.0, 100.0))
     }
 
-    /** Leaving the video (closing the player, switching episode): stop at 100 past 90%, else pause. */
-    fun close(percent: Double): Step? {
+    /**
+     * Leaving the video (closing the player, switching episode): stop at 100 past 90%, else pause.
+     * Going on to the next episode passes [finishedPct] ([TrackerPolicy.NEXT_EPISODE_FINISH_PCT]),
+     * so skipping the credits still counts the watch.
+     */
+    fun close(percent: Double, finishedPct: Double = watchedPct): Step? {
         val what = target ?: return null
         val wasOpen = open
         val reached = maxOf(maxProgress, percent).coerceIn(0.0, 100.0)
         target = null; last = null; maxProgress = 0.0; lastResyncAt = 0
         if (!wasOpen) return null
-        return if (reached >= watchedPct) Step("stop", what, 100.0) else Step("pause", what, reached)
+        return if (reached >= minOf(watchedPct, finishedPct)) Step("stop", what, 100.0) else Step("pause", what, reached)
     }
 }
 
@@ -350,6 +389,8 @@ class TrackerPendingStore(private val prefs: android.content.SharedPreferences, 
     @Synchronized fun add(provider: String, watch: PendingWatch) = save(provider, PendingWatches.add(list(provider), watch))
 
     @Synchronized fun remove(provider: String, watch: PendingWatch) = save(provider, PendingWatches.remove(list(provider), watch))
+
+    @Synchronized fun any(provider: String): Boolean = prefs.contains(key(provider))
 
     @Synchronized fun clear(provider: String) { prefs.edit().remove(key(provider)).apply() }
 

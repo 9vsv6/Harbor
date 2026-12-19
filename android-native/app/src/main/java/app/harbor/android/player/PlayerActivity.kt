@@ -2940,9 +2940,15 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     }
 
     override fun playNext() {
-        app.harbor.android.data.PlayQueue.after(queueItemId)?.let { playQueued(it); return }
+        app.harbor.android.data.PlayQueue.after(queueItemId)?.let { finishScrobbleForNext(); playQueued(it); return }
         if (waitingForTitle) return
-        state.next?.let { playEpisode(it) }
+        state.next?.let { next ->
+            // Only when playEpisode will really switch: an upcoming episode or a switch under way keeps this one open.
+            val switches = !state.nextLoading &&
+                (state.settings.allowFutureEpisodes || !app.harbor.android.data.ReleaseCountdowns.upcoming(next.released))
+            if (switches) finishScrobbleForNext()
+            playEpisode(next)
+        }
     }
 
     private fun playPrevious() {
@@ -3757,7 +3763,10 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
 
     private fun scrobbleTarget(): Scrobble? {
         val video = meta?.videos?.firstOrNull { it.id == state.videoId }
-        return Scrobble.of(metaId, type, state.videoId, video?.season, video?.episode, meta?.name, meta?.year?.toIntOrNull())
+        return Scrobble.of(
+            metaId, type, state.videoId, video?.season, video?.episode, meta?.name, meta?.year?.toIntOrNull(),
+            videoImdb = video?.imdbId, imdbSeason = video?.imdbSeason, imdbEpisode = video?.imdbEpisode,
+        )
     }
 
     private fun progressPercent(): Double {
@@ -3797,6 +3806,20 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             if (::engine.isInitialized && state.playing) scrobble("start")
         }
         scrobbleSession.close(progressPercent())?.let(repository::scrobble)
+    }
+
+    /**
+     * Going on to the next episode (Next, Up next, skipping the credits): from 85% the episode
+     * counts as finished, as PC's end prompt does, so skipping a long ending still records the watch.
+     */
+    private fun finishScrobbleForNext() {
+        if (!::engine.isInitialized || playingStub()) return
+        if (scrobblePending) {
+            scrobbleHandler.removeCallbacks(scrobbleSettled)
+            scrobblePending = false
+            if (state.playing) scrobble("start")
+        }
+        scrobbleSession.close(progressPercent(), app.harbor.android.data.TrackerPolicy.NEXT_EPISODE_FINISH_PCT)?.let(repository::scrobble)
     }
 
     /** The debrid service's stand-in clip rather than the title (StubClip): nothing about it is kept. */

@@ -925,7 +925,12 @@ class Repository(private val context: Context) {
         if (trackers.trakt?.accessToken != null && TrackerPolicy.traktIds(what) != null) scope.launch {
             if (owner != keyTrackers) return@launch
             if (action != "stop") { runCatching { withTrakt { Trakt.scrobble(it, action, what, progress) } }; return@launch }
-            if (commitTrakt(what, progress)) {
+            // pending-sync.ts beginPendingStop: the watch is kept before the request, so closing the
+            // app (or Android ending it) while the stop is in flight can't lose it.
+            val watch = beginPending("trakt", PendingWatch(what, progress, System.currentTimeMillis()))
+            val committed = commitTrakt(what, progress)
+            settlePending("trakt", watch, committed, owner)
+            if (committed) {
                 done("Trakt")
                 // A confirmed finish drops Trakt's paused card: read the list again rather than show it until restart.
                 if (progress >= TrackerPolicy.TRACKER_COUNTS_PCT) runCatching { refreshTrackers() }
@@ -937,12 +942,36 @@ class Repository(private val context: Context) {
         if (_settings.value.simklScrobble && trackers.simkl?.accessToken != null) scope.launch {
             if (owner != keyTrackers) return@launch
             if (action != "stop") { runCatching { withSimkl { Simkl.scrobble(it, action, what, progress) } }; return@launch }
-            if (commitSimkl(what, progress)) done("Simkl")
+            val watch = if (progress >= TrackerPolicy.WATCHED_PCT) beginPending("simkl", PendingWatch(what, progress, System.currentTimeMillis())) else null
+            val committed = commitSimkl(what, progress)
+            settlePending("simkl", watch, committed, owner)
+            if (committed) done("Simkl")
             else if (progress >= TrackerPolicy.WATCHED_PCT && owner == keyTrackers && _trackers.value.simkl?.accessToken != null) {
                 pending.add("simkl", PendingWatch(what, progress, System.currentTimeMillis()))
                 flushPendingSoon()
             }
         }
+    }
+
+    /** Stops still being sent by the player, by provider and target, which a replay must leave alone (pending-sync.ts liveWrites). */
+    private val liveWrites = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    private fun liveKey(provider: String, watch: PendingWatch) =
+        "${profileKey("trackerPending")}|$provider|${Net.json.encodeToString(Scrobble.serializer(), watch.target.copy(title = null, year = null))}"
+
+    /** Keeps a history-worthy stop before it is sent; null when it is too short to keep. */
+    private fun beginPending(provider: String, watch: PendingWatch): PendingWatch? {
+        if (watch.progress < TrackerPolicy.HISTORY_FALLBACK_PCT) return null
+        liveWrites += liveKey(provider, watch)
+        pending.add(provider, watch)
+        return watch
+    }
+
+    /** A confirmed stop leaves the queue; an unconfirmed one stays there for the next replay. */
+    private fun settlePending(provider: String, watch: PendingWatch?, committed: Boolean, owner: Any) {
+        watch ?: return
+        liveWrites -= liveKey(provider, watch)
+        if (committed && owner == keyTrackers) pending.remove(provider, watch)
     }
 
     /** Trakt's stop, then (from 70%) the history write: true once Trakt has the watch. */
@@ -982,6 +1011,8 @@ class Repository(private val context: Context) {
             for (provider in listOf("trakt", "simkl")) {
                 for (watch in pending.list(provider)) {
                     if (owner != keyTrackers) return
+                    // The player is still sending this one: replaying it now could write the watch twice.
+                    if (liveKey(provider, watch) in liveWrites) continue
                     val signedIn = if (provider == "trakt") _trackers.value.trakt?.accessToken != null else _trackers.value.simkl?.accessToken != null
                     if (!signedIn) break
                     val progress = if (watch.progress >= TrackerPolicy.HISTORY_FALLBACK_PCT) 100.0 else watch.progress
@@ -1634,6 +1665,8 @@ class Repository(private val context: Context) {
                         if (_builtins.value.size < AddonClient.builtins.size) loadBuiltins()
                         if (_addons.value.isEmpty()) refresh()
                     }
+                    // pending-sync.ts armOnlineFlush: watches missed while offline go as soon as the connection is back.
+                    scope.launch { kotlinx.coroutines.delay(3_000); runCatching { flushPendingWatches() } }
                 }
             })
         }
@@ -2120,6 +2153,14 @@ class Repository(private val context: Context) {
             profileSync.start()
         }
         scope.launch { settings.collect { AddonClient.streamTimeoutMs = it.addonTimeoutSec * 1_000L } }
+        // pending-sync.ts RETRY_INTERVAL_MS: a missed watch is tried again every minute while the app runs,
+        // not only at the next launch.
+        scope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(60_000)
+                if (pending.any("trakt") || pending.any("simkl")) runCatching { flushPendingWatches() }
+            }
+        }
         scope.launch { kotlinx.coroutines.flow.combine(_activeProfile, accounts.shared, accounts.nuvioSlot, accounts.nuvio) { _, _, _, _ -> Unit }.collect { syncKidsFilter() } }
     }
 
