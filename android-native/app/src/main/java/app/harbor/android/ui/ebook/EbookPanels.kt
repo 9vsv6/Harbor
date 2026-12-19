@@ -184,7 +184,18 @@ internal fun EbookDetail(
     val nytBadge = remember(enriched.id, nytSnapshot) { EbookMetadata.nytBestsellerFor(nytSnapshot, enriched) }
     val displayTitle = EbookMetadata.ebookTitleForLanguage(enriched, titleLanguage)
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+    val listing = remember(book.id) { ChapterListing() }
+    val shownChapters = remember(chapters, listing.query, listing.lastFirst) { listing.shown(chapters) }
+    // Looking for a chapter brings its box to the top, clear of the keyboard, with what's found under it.
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    val finding = listing.query.isNotEmpty()
+    LaunchedEffect(finding) { if (finding) list.animateScrollToItem(1) }
+    // A web novel has thousands of chapters: only the ones in sight are drawn.
+    androidx.compose.foundation.lazy.LazyColumn(
+        Modifier.fillMaxSize().imePadding(), list,
+        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 48.dp + app.harbor.android.ui.LocalBarInset.current),
+    ) {
+    item(key = "about") { Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
         BoxWithConstraints {
             val wide = maxWidth > 600.dp
             Row(horizontalArrangement = Arrangement.spacedBy(if (wide) 40.dp else 22.dp)) {
@@ -376,20 +387,20 @@ internal fun EbookDetail(
             }
         }
 
+    } }
         if (chapters.isNotEmpty()) {
-            Text("Chapters", fontSize = 22.sp, fontWeight = FontWeight.Medium)
-            chapters.forEachIndexed { index, chapter ->
-                TextButton(onClick = { scope.launch {
-                    try { client.position(enriched, index, 0f, chapters.size, chapter.id); onRead() }
+            val position = state.positions[enriched.id]
+            val current = position?.let { p -> chapters.indexOfFirst { p.chapterId.isNotEmpty() && it.id == p.chapterId }.takeIf { it >= 0 } ?: p.chapter } ?: -1
+            item(key = "chapters") { ChapterHeader(listing, chapters.size, Modifier.padding(top = 28.dp, bottom = 12.dp)) }
+            chapterRows(shownChapters, current, position?.progress ?: 0f, position?.finished == true) { index ->
+                scope.launch {
+                    // The chapter you're in opens where you left it.
+                    try { client.position(enriched, index, if (index == current) position?.progress ?: 0f else 0f, chapters.size, chapters[index].id); onRead() }
                     catch (cancel: CancellationException) { throw cancel }
                     catch (failure: Exception) { onError(failure.message ?: "Could not save reading progress") }
-                } }, modifier = Modifier.fillMaxWidth()) {
-                    Text("${index + 1}. ${chapter.title}", Modifier.weight(1f))
-                    if ((state.positions[enriched.id]?.chapter ?: -1) == index) Icon(Icons.Rounded.Bookmark, "Current chapter", Modifier.size(16.dp))
                 }
             }
         }
-        Spacer(Modifier.height(24.dp))
     }
 
     if (edit) {
@@ -736,17 +747,17 @@ internal fun EbookSettings(
     }
 
     // On a phone held upright the settings slide up from the bottom in tabs, like the manga reader's
-    // (the user's pick); elsewhere the one long dialog stays.
+    // (the user's pick); elsewhere they are the manga reader's panel.
     val config = androidx.compose.ui.platform.LocalConfiguration.current
     val phone = config.screenWidthDp < 600 && config.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE
     var tab by remember { mutableStateOf(EbookSettingsTab.TEXT) }
-    val body: @Composable (EbookSettingsTab?) -> Unit = { only ->
-        val show = { t: EbookSettingsTab -> only == null || only == t }
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val body: @Composable () -> Unit = {
+        val show = { t: EbookSettingsTab -> tab == t }
+            Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 if (show(EbookSettingsTab.TEXT)) {
-                Choice("Reader", prefs.mode, listOf("harbor", "book")) { value -> update { it.copy(mode = value) } }
-                Choice("Font", prefs.font, listOf("literary", "arabic", "classic", "system", "custom")) { value -> update { it.copy(font = value) } }
-                TextButton(onClick = { fontPicker.launch(EbookFonts.mimeTypes) }) { Text("Upload font (TTF, OTF, WOFF, WOFF2)") }
+                Choice("Reader", prefs.mode, listOf("harbor", "book"), pictures = true) { value -> update { it.copy(mode = value) } }
+                Choice("Font", prefs.font, listOf("literary", "arabic", "classic", "system") + if (state.customFonts.isNotEmpty() || prefs.font == "custom") listOf("custom") else emptyList(), pictures = true) { value -> update { it.copy(font = value) } }
+                SettingsButton("Upload font", Icons.Rounded.UploadFile, "TTF, OTF, WOFF, WOFF2") { fontPicker.launch(EbookFonts.mimeTypes) }
                 if (state.customFonts.isNotEmpty()) {
                     state.customFonts.forEach { cf ->
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -769,25 +780,33 @@ internal fun EbookSettings(
                         }
                     }
                 }
+                SettingsPart("Layout")
                 ReaderSlider("Font size", prefs.fontSize.toFloat(), 12f..36f) { value -> update { it.copy(fontSize = value.toInt()) } }
                 ReaderSlider("Line height", prefs.lineHeight, 1.2f..2.4f) { value -> update { it.copy(lineHeight = value) } }
-                ReaderSlider("Reading width", prefs.width.toFloat(), 320f..1200f) { value -> update { it.copy(width = value.toInt()) } }
-                ReaderSlider("Double-page gap", prefs.doubleGap.toFloat(), 0f..64f) { value -> update { it.copy(doubleGap = value.toInt()) } }
+                // Each only does something in its own reader.
+                if (prefs.mode != "book") ReaderSlider("Reading width", prefs.width.toFloat(), 320f..1200f, step = 16f) { value -> update { it.copy(width = value.toInt()) } }
+                if (prefs.mode == "book") ReaderSlider("Double-page gap", prefs.doubleGap.toFloat(), 0f..64f) { value -> update { it.copy(doubleGap = value.toInt()) } }
                 ReaderSlider("Margins", prefs.margin.toFloat(), 8f..80f) { value -> update { it.copy(margin = value.toInt()) } }
                 }
                 if (show(EbookSettingsTab.PAGE)) {
-                Choice("Theme", prefs.background, listOf("dark", "dim", "light")) { value -> update { it.copy(background = value) } }
+                Choice("Theme", prefs.background, listOf("dark", "dim", "light"), pictures = true) { value -> update { it.copy(background = value) } }
                 Choice("Direction", prefs.direction, listOf("auto", "ltr", "rtl")) { value -> update { it.copy(direction = value) } }
                 Choice("Title language", prefs.titleLanguage, listOf("auto", "en", "ar", "original")) { value -> update { it.copy(titleLanguage = value) } }
-                ReaderSlider("Brightness", prefs.brightness.toFloat(), 10f..100f) { value -> update { it.copy(brightness = value.toInt()) } }
+                ReaderSlider("Brightness", prefs.brightness.toFloat(), 10f..100f, step = 5f, percent = true) { value -> update { it.copy(brightness = value.toInt()) } }
                 ReaderToggle("Focus mode", prefs.focusMode) { value -> update { it.copy(focusMode = value) } }
+                ReaderToggle("Page-turn sound", prefs.pageTurnSound) { value -> update { it.copy(pageTurnSound = value) } }
+                SettingsPart("Background image")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SettingsButton(if (prefs.backgroundImage.isBlank()) "Choose image" else "Change image", Icons.Rounded.Image) { image.launch(arrayOf("image/*")) }
+                    if (prefs.backgroundImage.isNotBlank()) SettingsButton("Remove", Icons.Rounded.DeleteOutline) { update { it.copy(backgroundImage = "") } }
+                }
+                if (prefs.backgroundImage.isNotBlank()) {
+                    ReaderSlider("Background opacity", prefs.backgroundOpacity, 0f..1f, percent = true) { value -> update { it.copy(backgroundOpacity = value) } }
+                    ReaderSlider("Background blur", prefs.backgroundBlur.toFloat(), 0f..24f) { value -> update { it.copy(backgroundBlur = value.toInt()) } }
+                }
+                SettingsPart("PDF")
                 ReaderToggle("Continuous PDF", prefs.pdfContinuous) { value -> update { it.copy(pdfContinuous = value) } }
                 Choice("PDF fit", prefs.pdfFitMode, listOf("page", "width")) { value -> update { it.copy(pdfFitMode = value) } }
-                ReaderToggle("Page-turn sound", prefs.pageTurnSound) { value -> update { it.copy(pageTurnSound = value) } }
-                TextButton(onClick = { image.launch(arrayOf("image/*")) }) { Text("Background image") }
-                if (prefs.backgroundImage.isNotBlank()) TextButton(onClick = { update { it.copy(backgroundImage = "") } }) { Text("Remove background") }
-                ReaderSlider("Background opacity", prefs.backgroundOpacity, 0f..1f) { value -> update { it.copy(backgroundOpacity = value) } }
-                ReaderSlider("Background blur", prefs.backgroundBlur.toFloat(), 0f..24f) { value -> update { it.copy(backgroundBlur = value.toInt()) } }
                 }
                 if (show(EbookSettingsTab.LISTEN)) {
                 if (voices.isNotEmpty()) Choice("Voice", prefs.narrationVoice, voices) { value -> update { it.copy(narrationVoice = value) } }
@@ -795,7 +814,6 @@ internal fun EbookSettings(
                 }
 
                 if (show(EbookSettingsTab.SOURCES)) {
-                if (only == null) Text("Metadata & Extensions", fontWeight = FontWeight.SemiBold)
                 ReaderToggle("Auto-check plugin repositories (24h)", prefs.autoCheckRepos) { value -> update { it.copy(autoCheckRepos = value) } }
                 OutlinedTextField(
                     prefs.googleBooksApiKey,
@@ -829,7 +847,6 @@ internal fun EbookSettings(
                 }
 
                 if (show(EbookSettingsTab.TRANSLATE)) {
-                if (only == null) Text("Chapter translation · DeepSeek", fontWeight = FontWeight.SemiBold)
                 ReaderToggle("Automatically translate chapters", prefs.translationEnabled) { value -> update { it.copy(translationEnabled = value) } }
                 OutlinedTextField(prefs.translationApiKey, { value -> update { it.copy(translationApiKey = value) } }, label = { Text("DeepSeek API key") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
                 OutlinedTextField(prefs.translationModel, { value -> update { it.copy(translationModel = value) } }, label = { Text("Model") }, singleLine = true)
@@ -842,19 +859,14 @@ internal fun EbookSettings(
     }
     if (phone) {
         EbookSettingsSheet(tab, { tab = it }, onClose) {
-            CompositionLocalProvider(LocalChoiceList provides true) { body(tab) }
+            CompositionLocalProvider(LocalChoiceList provides true) { body() }
         }
         return
     }
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text("Reading settings") },
-        text = { Column(Modifier.verticalScroll(rememberScrollState())) { body(null) } },
-        confirmButton = { TextButton(onClick = onClose) { Text("Done") } },
-    )
+    EbookSettingsPanel(tab, { tab = it }, onClose) { CompositionLocalProvider(LocalChoiceButtons provides true) { body() } }
 }
 
-private enum class EbookSettingsTab(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
+internal enum class EbookSettingsTab(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
     TEXT("Text", Icons.Rounded.TextFields),
     PAGE("Page", Icons.Rounded.Palette),
     LISTEN("Listen", Icons.Rounded.Headphones),
@@ -908,16 +920,4 @@ private fun EbookSettingsSheet(tab: EbookSettingsTab, onTab: (EbookSettingsTab) 
             }
         }
     }
-}
-
-@Composable
-internal fun ReaderSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
-    // Whole-number settings (size, width, margins) read "19", fractional ones (line height) "1.85".
-    val shown = if (range.endInclusive > 10f) value.roundToInt().toString() else "%.2f".format(value).trimEnd('0').trimEnd('.', ',')
-    Column { Text("$label · $shown", fontSize = 13.sp); Slider(value.coerceIn(range), onChange, valueRange = range) }
-}
-
-@Composable
-internal fun ReaderToggle(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text(label, Modifier.weight(1f)); Switch(checked, onChange) }
 }

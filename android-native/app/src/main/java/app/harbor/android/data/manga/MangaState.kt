@@ -197,6 +197,17 @@ object MangaState {
     private val _prefs = MutableStateFlow(ReaderPrefs())
     val prefs: StateFlow<ReaderPrefs> = _prefs.asStateFlow()
 
+    /** The tracker entry picked by hand for a title, by [MangaTrackerMatches.key]; [MangaTrackerMatches.NONE] for one not to sync. */
+    private val _trackerMatches = MutableStateFlow<Map<String, Int>>(emptyMap())
+
+    fun trackerMatch(tracker: MangaTracker, title: String): Int? = _trackerMatches.value[MangaTrackerMatches.key(tracker, title)]
+
+    fun setTrackerMatch(tracker: MangaTracker, title: String, id: Int) {
+        val next = _trackerMatches.value + (MangaTrackerMatches.key(tracker, title) to id)
+        _trackerMatches.value = next
+        save("tracker_matches.json", MapSerializer(String.serializer(), Int.serializer()), next)
+    }
+
     private val _syncToast = MutableStateFlow<String?>(null)
     val syncToast: StateFlow<String?> = _syncToast.asStateFlow()
 
@@ -219,6 +230,7 @@ object MangaState {
         _lists.value = load("lists.json", ListSerializer(MangaCustomList.serializer()), emptyList())
         _downloads.value = load("downloads.json", ListSerializer(DownloadedChapter.serializer()), emptyList())
         _savedPages.value = load("saved_pages.json", ListSerializer(SavedIndividualPage.serializer()), emptyList())
+        _trackerMatches.value = load("tracker_matches.json", MapSerializer(String.serializer(), Int.serializer()), emptyMap())
         _prefs.value = load("reader_prefs.json", ReaderPrefs.serializer(), ReaderPrefs())
     }
 

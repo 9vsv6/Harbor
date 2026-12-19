@@ -2,6 +2,7 @@
 // src/lib/manga/search-relevance.ts, and src/lib/manga/title.ts.
 package app.harbor.android.data.manga
 
+import eu.kanade.tachiyomi.source.model.FilterList
 import kotlinx.serialization.Serializable
 import java.util.Locale
 
@@ -82,6 +83,11 @@ interface MangaProvider {
 
     suspend fun popular(offset: Int, tagId: String? = null): List<MangaSummary>
     suspend fun latest(offset: Int): List<MangaSummary> = popular(offset, null)
+    /** Whether [latest] is a list of its own. */
+    val hasLatest: Boolean get() = false
+    /** The source's own filters; what's picked is kept in them. */
+    suspend fun filters(): FilterList = FilterList()
+    suspend fun filtered(query: String, filters: FilterList, offset: Int): List<MangaSummary> = search(query, offset)
     suspend fun search(query: String, offset: Int, tagId: String? = null): List<MangaSummary>
     suspend fun detail(id: String): MangaSummary?
     suspend fun chapters(id: String, refresh: Boolean = false): List<MangaChapter>

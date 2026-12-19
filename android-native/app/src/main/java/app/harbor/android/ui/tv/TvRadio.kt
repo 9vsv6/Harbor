@@ -1,5 +1,8 @@
 package app.harbor.android.ui.tv
 
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.aspectRatio
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -88,8 +91,11 @@ import kotlinx.coroutines.launch
 private const val MINE = "mine"
 private const val LIST = "list"
 private const val COLUMNS = 5
+/** With the station that's on beside them, the tiles keep their size. */
+private const val COLUMNS_BESIDE = 4
+private const val PANEL = 160f
 
-/** Live TV's radio on a TV: shelves of stations along the top, the one that's on along the foot. */
+/** Live TV's radio on a TV: shelves of stations along the top, the one that's on down the right side. */
 @Composable
 internal fun TvRadioPage(top: Dp, onTv: () -> Unit) {
     val context = LocalContext.current
@@ -145,6 +151,10 @@ internal fun TvRadioPage(top: Dp, onTv: () -> Unit) {
     // Where "Show more" was: the first of the new stations is next.
     var grownAt by remember(topic, query) { mutableIntStateOf(-1) }
     val grown = remember { FocusRequester() }
+    // The station last highlighted, and the one to go back to when the radio is stopped. Not a state: the tiles don't need it.
+    val at = remember(topic, query) { IntArray(1) }
+    var backTo by remember(topic, query) { mutableIntStateOf(-1) }
+    val columns = if (now != null) COLUMNS_BESIDE else COLUMNS
     val list: List<RadioStation>? = when {
         looking || shelf != MINE && shelf != LIST -> found.stations
         shelf == LIST -> playlist
@@ -170,7 +180,8 @@ internal fun TvRadioPage(top: Dp, onTv: () -> Unit) {
             }
         }
         Spacer(Modifier.height(u(6f)))
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        Row(Modifier.weight(1f).fillMaxWidth()) {
+        Box(Modifier.weight(1f).fillMaxHeight()) {
             when {
                 error != null -> Note(error, "Check your connection. The stations you keep are still here.", "Try again", false) { attempt++ }
                 list == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(u(22f)), color = HarborColors.Ink, strokeWidth = u(2f)) }
@@ -182,17 +193,31 @@ internal fun TvRadioPage(top: Dp, onTv: () -> Unit) {
                     LaunchedEffect(shelf, query) { if (shown != "$shelf|$query") { shown = "$shelf|$query"; state.scrollToItem(0) } }
                     LaunchedEffect(list.size) {
                         if (grownAt !in 1 until list.size) return@LaunchedEffect
-                        state.scrollToItem((grownAt / COLUMNS - 1).coerceAtLeast(0) * COLUMNS)
+                        state.scrollToItem((grownAt / columns - 1).coerceAtLeast(0) * columns)
                         repeat(10) { withFrame(); if (runCatching { grown.requestFocus() }.isSuccess) { grownAt = -1; return@LaunchedEffect } }
                     }
+                    // A column more or less moves every tile: the highlighted one stays in sight.
+                    var laid by remember { mutableIntStateOf(columns) }
+                    LaunchedEffect(columns, backTo) {
+                        if (laid == columns && backTo < 0) return@LaunchedEffect
+                        laid = columns
+                        withFrame()
+                        val seen = state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == at[0] }
+                        if (seen == null || seen.offset.y < 0 || seen.offset.y + seen.size.height > state.layoutInfo.viewportEndOffset) state.scrollToItem((at[0] / columns - 1).coerceAtLeast(0) * columns)
+                        if (backTo < 0) return@LaunchedEffect
+                        repeat(10) { withFrame(); if (runCatching { grown.requestFocus() }.isSuccess) { backTo = -1; return@LaunchedEffect } }
+                        backTo = -1
+                        runCatching { chip.requestFocus() }
+                    }
                     LazyVerticalGrid(
-                        GridCells.Fixed(COLUMNS), Modifier.fillMaxSize(), state, contentPadding = PaddingValues(start = TvInsets.Gutter, end = TvInsets.Gutter, top = u(4f), bottom = u(24f)),
+                        GridCells.Fixed(columns), Modifier.fillMaxSize(), state, contentPadding = PaddingValues(start = TvInsets.Gutter, end = if (now != null) u(9f) else TvInsets.Gutter, top = u(4f), bottom = u(24f)),
                         horizontalArrangement = Arrangement.spacedBy(u(9f)), verticalArrangement = Arrangement.spacedBy(u(9f)),
                     ) {
                         itemsIndexed(list, key = { _, s -> s.id }) { i, s ->
                             StationTile(s, now?.takeIf { it.station.id == s.id },
-                                // The end of a row leads to the buttons of what's on: they're a hundred stations down otherwise.
-                                (if (i == 0) Modifier.focusRequester(first) else if (i == grownAt) Modifier.focusRequester(grown) else Modifier).focusProperties { if (now != null && (i % COLUMNS == COLUMNS - 1 || i == list.lastIndex)) end = bar },
+                                // The end of a row leads to the buttons of what's on.
+                                (if (i == 0) Modifier.focusRequester(first) else Modifier).then(if (i == grownAt || i == backTo) Modifier.focusRequester(grown) else Modifier)
+                                    .onFocusChanged { if (it.isFocused) at[0] = i }.focusProperties { if (now != null && (i % columns == columns - 1 || i == list.lastIndex)) end = bar },
                                 mine.any { it.id == s.id }) { RadioPlayer.play(context, s, list) }
                         }
                         if (found.more && (looking || shelf != MINE && shelf != LIST)) item(key = "more", span = { GridItemSpan(maxLineSpan) }) {
@@ -202,7 +227,13 @@ internal fun TvRadioPage(top: Dp, onTv: () -> Unit) {
                 }
             }
         }
-        now?.let { NowBar(it, mine, bar) { RadioPlayer.stop(context); scope.launch { withFrame(); runCatching { chip.requestFocus() } } } }
+        now?.let {
+            NowPanel(it, mine, bar) {
+                RadioPlayer.stop(context)
+                if (list.isNullOrEmpty()) scope.launch { withFrame(); runCatching { chip.requestFocus() } } else backTo = at[0].coerceIn(0, list.lastIndex)
+            }
+        }
+        }
     }
     // Clearing a search takes away what was highlighted.
     var searched by remember { mutableStateOf(looking) }
@@ -262,26 +293,26 @@ private fun Glyph(on: RadioNow, tint: Color, size: Float) {
     else Icon(if (on.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = tint, modifier = Modifier.size(u(size)))
 }
 
-/** The station that's on, with its star: OK on a station only plays it. */
+/** The station that's on, beside the stations, so its buttons are one step to the right from any of them. */
 @Composable
-private fun NowBar(now: RadioNow, mine: List<RadioStation>, focus: FocusRequester, onStop: () -> Unit) {
-    val context = LocalContext.current
+private fun NowPanel(now: RadioNow, mine: List<RadioStation>, focus: FocusRequester, onStop: () -> Unit) {
     val st = now.station
     val kept = mine.any { it.id == st.id }
-    Row(
-        Modifier.padding(start = TvInsets.Gutter, end = TvInsets.Gutter, top = u(6f), bottom = TvInsets.SafeY).fillMaxWidth().height(u(40f)).clip(RoundedCornerShape(u(8f))).background(Panel)
-            .border(1.dp, Edge2, RoundedCornerShape(u(8f))).padding(horizontal = u(8f)),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u(7f)),
+    val shape = RoundedCornerShape(u(8f))
+    Column(
+        Modifier.padding(end = TvInsets.Gutter, top = u(4f), bottom = TvInsets.SafeY).width(u(PANEL)).fillMaxHeight().clip(shape).background(Panel).border(1.dp, Edge2, shape).padding(u(10f)),
+        verticalArrangement = Arrangement.spacedBy(u(6f)),
     ) {
-        Box(Modifier.size(u(27f)).clip(RoundedCornerShape(u(5f))).background(Color(0x14FFFFFF))) { NowArt(now, u(3f), u(13f)) }
-        Column(Modifier.weight(1f)) {
-            Text(st.name, color = HarborColors.Ink, fontSize = s(10f), lineHeight = s(12f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                if (now.failed) "Isn't responding" else now.song ?: st.about ?: "Radio", color = if (now.failed) LiveRed else HarborColors.InkMuted,
-                fontSize = s(8f), lineHeight = s(10f), maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(u(6f))).background(Color(0x14FFFFFF)), contentAlignment = Alignment.Center) {
+            NowArt(now, u(24f), u(34f))
+            if (now.loading) Box(Modifier.size(u(30f)).clip(RoundedCornerShape(50)).background(Color(0xD9101114)), contentAlignment = Alignment.Center) { Glyph(now, HarborColors.Ink, 17f) }
         }
-        if (now.loading) Glyph(now, HarborColors.InkMuted, 13f)
+        Text(st.name, color = HarborColors.Ink, fontSize = s(11f), lineHeight = s(13.5f), fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = u(2f)))
+        Text(
+            if (now.failed) "Isn't responding" else now.song ?: st.about ?: "Radio", color = if (now.failed) LiveRed else HarborColors.InkMuted,
+            fontSize = s(8.5f), lineHeight = s(11f), maxLines = 3, overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.weight(1f))
         TvPill(if (now.failed) "Try again" else if (now.playing || now.loading) "Pause" else "Play", false, icon = if (now.playing || now.loading) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, focus = focus, onClick = RadioPlayer::toggle)
         TvPill(if (kept) "In your stations" else "Add to your stations", kept, icon = if (kept) Icons.Rounded.Star else Icons.Rounded.StarBorder) { Radio.toggle(st) }
         TvPill("Stop", false, icon = Icons.Rounded.Close, onClick = onStop)

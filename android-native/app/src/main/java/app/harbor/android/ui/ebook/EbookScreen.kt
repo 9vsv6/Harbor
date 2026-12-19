@@ -63,7 +63,10 @@ fun EbookScreen(
 ) {
     if (Perf.isTv) return
     val owner = repository.activeProfile.collectAsState().value?.id ?: return
-    key(owner) { EbookProfileScreen(repository, owner, onBack, onFullscreenChange) }
+    // The page has no Surface around it: text and icons without a colour of their own came out black.
+    androidx.compose.runtime.CompositionLocalProvider(LocalContentColor provides HarborColors.Ink) {
+        key(owner) { EbookProfileScreen(repository, owner, onBack, onFullscreenChange) }
+    }
 }
 
 @Composable
@@ -1090,8 +1093,12 @@ private fun BookCard(
 /** True inside the phone's reading-settings sheet, where a choice shows as a list instead of a dropdown. */
 internal val LocalChoiceList = androidx.compose.runtime.compositionLocalOf { false }
 
+/** True in the wide reading-settings panel, where the choices are side by side. */
+internal val LocalChoiceButtons = androidx.compose.runtime.compositionLocalOf { false }
+
 @Composable
-internal fun Choice(label: String, value: String, options: List<String>, onSelect: (String) -> Unit) {
+internal fun Choice(label: String, value: String, options: List<String>, pictures: Boolean = false, onSelect: (String) -> Unit) {
+    if (LocalChoiceButtons.current && options.size <= 8) return ChoiceButtons(label, value, options, pictures, onSelect)
     if (LocalChoiceList.current) {
         // In the phone sheet: the choices in sight as a list, a check on the current one.
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1106,6 +1113,7 @@ internal fun Choice(label: String, value: String, options: List<String>, onSelec
                             .clickable { onSelect(option) }.padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        if (pictures) Box(Modifier.width(46.dp)) { ChoicePicture(option) }
                         Text(choiceLabel(option), color = if (selected) HarborColors.Accent else HarborColors.Ink, fontSize = 14.sp,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, modifier = Modifier.weight(1f))
                         if (selected) Icon(androidx.compose.material.icons.Icons.Rounded.Check, null, tint = HarborColors.Accent, modifier = Modifier.size(20.dp))
@@ -1142,7 +1150,7 @@ internal fun Choice(label: String, value: String, options: List<String>, onSelec
     }
 }
 
-private fun choiceLabel(value: String): String = when (value) {
+internal fun choiceLabel(value: String): String = when (value) {
     "", "any" -> "Any"
     "harbor" -> "Harbor Reader"
     "book" -> "Book View"

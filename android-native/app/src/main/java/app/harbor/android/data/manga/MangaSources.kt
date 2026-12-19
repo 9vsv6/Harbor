@@ -2,6 +2,7 @@
 // src/lib/manga/api.ts, src/lib/manga/lang-filter.ts, and src/lib/manga/sources/suwayomi/source-order.ts.
 package app.harbor.android.data.manga
 
+import eu.kanade.tachiyomi.source.model.FilterList
 import android.content.Context
 import app.harbor.android.data.Net
 import app.harbor.android.data.manga.tachiyomi.TachiyomiLoader
@@ -213,16 +214,37 @@ object MangaApi {
 
     fun seedFor(id: String): MangaSummary? = summarySeeds[id]
 
-    suspend fun popular(sourceId: String, offset: Int, tagId: String? = null): List<MangaSummary> =
+    suspend fun popular(sourceId: String, offset: Int, tagId: String? = null): List<MangaSummary> = listed(sourceId) { it.popular(offset, tagId) }
+
+    /** What the sources updated last; with all of them, only those that tell. */
+    suspend fun latest(sourceId: String, offset: Int): List<MangaSummary> = listed(sourceId, { it.hasLatest }) { it.latest(offset) }
+
+    fun hasLatest(sourceId: String): Boolean =
+        if (sourceId == MangaSources.ALL_SOURCE_ID) MangaSources.filteredProviders().any { it.hasLatest } else MangaSources.providerById(sourceId)?.hasLatest == true
+
+    /** A source's own filters, as new; none for all sources together. */
+    suspend fun filters(sourceId: String): FilterList = withTimeoutOrNull(CALL_TIMEOUT_MS) {
+        try {
+            MangaSources.providerById(sourceId)?.filters()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            null
+        }
+    } ?: FilterList()
+
+    suspend fun filtered(sourceId: String, query: String, filters: FilterList): List<MangaSummary> = listed(sourceId) { it.filtered(query, filters, 0) }
+
+    private suspend fun listed(sourceId: String, only: (MangaProvider) -> Boolean = { true }, ask: suspend (MangaProvider) -> List<MangaSummary>): List<MangaSummary> =
         withContext(Dispatchers.IO) {
             if (sourceId == MangaSources.ALL_SOURCE_ID) {
-                val providers = MangaSources.filteredProviders().take(8)
+                val providers = MangaSources.filteredProviders().filter(only).take(8)
                 val results = coroutineScope {
                     providers.map { p ->
                         async {
                             withTimeoutOrNull(CALL_TIMEOUT_MS) {
                                 runCatching {
-                                    p.popular(offset, tagId).map { m ->
+                                    ask(p).map { m ->
                                         m.copy(id = MangaSources.tagId(p.id, m.id), sourceId = p.id)
                                     }
                                 }.getOrDefault(emptyList())
@@ -238,7 +260,7 @@ object MangaApi {
                 val p = MangaSources.providerById(sourceId) ?: return@withContext emptyList()
                 val list = withTimeoutOrNull(CALL_TIMEOUT_MS) {
                     runCatching {
-                        p.popular(offset, tagId).map { m ->
+                        ask(p).map { m ->
                             m.copy(id = MangaSources.tagId(p.id, m.id), sourceId = p.id)
                         }
                     }.getOrDefault(emptyList())

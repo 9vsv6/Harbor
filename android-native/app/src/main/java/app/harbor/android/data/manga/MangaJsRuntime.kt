@@ -439,6 +439,8 @@ class MangayomiJsProvider(val record: InstalledMangayomiSource) : MangaProvider 
         parseList(invoke("\"getPopular\"", "[$page]"))
     }
 
+    override val hasLatest: Boolean get() = true
+
     override suspend fun latest(offset: Int): List<MangaSummary> = withContext(Dispatchers.IO) {
         val page = (offset / 24) + 1
         parseList(invoke("\"getLatestUpdates\"", "[$page]")).ifEmpty { popular(offset, null) }

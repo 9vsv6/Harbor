@@ -1,0 +1,332 @@
+// A manga's AniList and MyAnimeList buttons, and the sheet to pick its entry by hand (PC reader-match-picker.tsx).
+package app.harbor.android.ui.manga
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SyncDisabled
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.harbor.android.R
+import app.harbor.android.data.TrackerAuth
+import app.harbor.android.data.TrackerSettings
+import app.harbor.android.data.manga.MangaState
+import app.harbor.android.data.manga.MangaTracker
+import app.harbor.android.data.manga.MangaTrackerHit
+import app.harbor.android.data.manga.MangaTrackerMatches
+import app.harbor.android.i18n.I18n
+import app.harbor.android.i18n.Text
+import app.harbor.android.ui.HarborColors
+import app.harbor.android.ui.live.FormButton
+import coil.compose.AsyncImage
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.io.IOException
+
+/** One signed-in tracker and the entry this manga has there. */
+internal class TrackerLink(val tracker: MangaTracker, val auth: TrackerAuth) {
+    var hit by mutableStateOf<MangaTrackerHit?>(null)
+
+    /** The tracker answered, so no [hit] means it has none. */
+    var known by mutableStateOf(false)
+}
+
+/** A link for each tracker signed in, filled in once it answers. Empty when none is. */
+@Composable
+internal fun rememberMangaTracking(title: String?, trackers: TrackerSettings): List<TrackerLink> {
+    val links = remember(title, trackers.anilist?.accessToken, trackers.mal?.accessToken) {
+        MangaTracker.entries.mapNotNull { tracker -> tracker.auth(trackers)?.let { TrackerLink(tracker, it) } }
+    }
+    LaunchedEffect(links) {
+        if (title.isNullOrBlank()) return@LaunchedEffect
+        links.forEach { link ->
+            launch {
+                try {
+                    val found = MangaTrackerMatches.find(link.tracker, link.auth, title)
+                    // One picked by hand while this was looking stays.
+                    if (!link.known) link.hit = found
+                    link.known = true
+                } catch (_: IOException) {
+                    // The button still opens the search.
+                }
+            }
+        }
+    }
+    return links
+}
+
+@Composable
+private fun TrackerLogo(tracker: MangaTracker, size: Dp) =
+    Image(painterResource(if (tracker == MangaTracker.ANILIST) R.drawable.logo_anilist else R.drawable.logo_mal), tracker.label, Modifier.size(size).clip(RoundedCornerShape(size / 5)))
+
+/** The tracker's logo and where you are: "Reading · Ch. 10/112", or "Add to AniList". */
+@Composable
+internal fun TrackerPill(link: TrackerLink, onClick: () -> Unit) {
+    val entry = link.hit?.item?.takeIf { it.status.isNotBlank() }
+    val status = entry?.let { e -> link.tracker.statuses.firstOrNull { it.first == e.status }?.second ?: e.status }
+    val label = when {
+        entry != null -> I18n.tr(status.orEmpty()) + " · " + I18n.tr("Ch.") + " ${entry.progress}" + (entry.totalChapters?.let { "/$it" } ?: "")
+        link.known -> "Add to ${link.tracker.label}"
+        else -> link.tracker.label
+    }
+    Row(
+        Modifier.height(34.dp).clip(CircleShape).background(if (entry != null) HarborColors.Accent.copy(alpha = 0.16f) else HarborColors.Elevated)
+            .border(1.dp, if (entry != null) HarborColors.Accent.copy(alpha = 0.5f) else HarborColors.EdgeSoft, CircleShape)
+            .clickable(onClick = onClick).padding(start = 9.dp, end = 13.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        TrackerLogo(link.tracker, 18.dp)
+        Text(label, color = if (entry != null) HarborColors.Accent else HarborColors.Ink, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** The entry's status and chapter, or the search to pick it. [names] are the manga's other names, to search by with a tap. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun TrackerSheet(link: TrackerLink, title: String, names: List<String>, onClose: () -> Unit) {
+    var searching by remember(link) { mutableStateOf(link.hit == null) }
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = HarborColors.Surface) {
+        Column(Modifier.fillMaxWidth().then(if (searching) Modifier.fillMaxHeight(0.88f) else Modifier).imePadding().navigationBarsPadding().padding(horizontal = 20.dp)) {
+            Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TrackerLogo(link.tracker, 30.dp)
+                Column(Modifier.weight(1f)) {
+                    Text(link.tracker.label, color = HarborColors.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Text(title, color = HarborColors.InkMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            val hit = link.hit
+            if (searching || hit == null) {
+                TrackerSearch(
+                    link, title, names, Modifier.weight(1f),
+                    onNone = {
+                        MangaState.setTrackerMatch(link.tracker, title, MangaTrackerMatches.NONE)
+                        link.hit = null
+                        link.known = true
+                        onClose()
+                    },
+                ) { picked ->
+                    MangaState.setTrackerMatch(link.tracker, title, picked.item.mediaId)
+                    link.hit = picked
+                    link.known = true
+                    searching = false
+                }
+            } else {
+                TrackerEntry(link, hit, onChange = { searching = true }, onClose)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrackerSearch(link: TrackerLink, title: String, names: List<String>, modifier: Modifier, onNone: () -> Unit, onPick: (MangaTrackerHit) -> Unit) {
+    var query by remember { mutableStateOf(title) }
+    var hits by remember { mutableStateOf<List<MangaTrackerHit>?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    var again by remember { mutableIntStateOf(0) }
+    LaunchedEffect(query, again) {
+        failed = false
+        hits = null
+        if (query != title) delay(400)
+        try {
+            hits = MangaTrackerMatches.search(link.tracker, link.auth, query)
+        } catch (_: IOException) {
+            failed = true
+        }
+    }
+    val saved = remember { MangaState.trackerMatch(link.tracker, title) }
+    val others = remember(names) { names.map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }.take(12) }
+    Column(modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().height(46.dp).clip(CircleShape).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, CircleShape).padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(Icons.Rounded.Search, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(18.dp))
+            Box(Modifier.weight(1f)) {
+                if (query.isEmpty()) Text("Search by another name", color = HarborColors.InkSubtle, fontSize = 14.5.sp, maxLines = 1)
+                BasicTextField(
+                    query, { query = it }, singleLine = true, textStyle = TextStyle(color = HarborColors.Ink, fontSize = 14.5.sp),
+                    cursorBrush = SolidColor(HarborColors.Accent), modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (query.isNotEmpty()) Icon(Icons.Rounded.Close, "Clear", tint = HarborColors.InkMuted, modifier = Modifier.size(18.dp).clickable { query = "" })
+        }
+        if (others.size > 1) LazyRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(others) { name -> Choice(name, name == query) { query = name } }
+        }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(top = 10.dp, bottom = 20.dp)) {
+            val found = hits
+            when {
+                failed -> item {
+                    Column(Modifier.fillMaxWidth().padding(vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("Couldn't reach ${link.tracker.label}", color = HarborColors.InkMuted, fontSize = 14.sp)
+                        FormButton("Try again", false, true) { again++ }
+                    }
+                }
+                found == null -> item {
+                    Box(Modifier.fillMaxWidth().height(140.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(26.dp), color = HarborColors.InkMuted, strokeWidth = 2.5.dp) }
+                }
+                found.isEmpty() -> item {
+                    Text(if (query.isBlank()) "Search by another name" else "No matches", color = HarborColors.InkMuted, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 36.dp))
+                }
+                else -> items(found, key = { it.item.mediaId }) { hit ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onPick(hit) }.padding(8.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        HitText(hit, 46.dp, 1, Modifier.weight(1f))
+                        if (hit.item.mediaId == link.hit?.item?.mediaId) Icon(Icons.Rounded.Check, "Selected", tint = HarborColors.Accent, modifier = Modifier.size(20.dp))
+                    }
+                }
+            }
+            item {
+                Row(
+                    Modifier.padding(top = 8.dp).fillMaxWidth().heightIn(min = 50.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp)).clickable(onClick = onNone).padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(Icons.Rounded.SyncDisabled, null, tint = HarborColors.InkMuted, modifier = Modifier.size(20.dp))
+                    Text("Don't sync this manga", color = HarborColors.Ink, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                    if (saved == MangaTrackerMatches.NONE) Icon(Icons.Rounded.Check, "Selected", tint = HarborColors.Accent, modifier = Modifier.size(20.dp))
+                }
+            }
+        }
+    }
+}
+
+/** Cover, name, its other name, and "Manhua · 2021 · 112 ch.". */
+@Composable
+private fun HitText(hit: MangaTrackerHit, width: Dp, lines: Int, modifier: Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        AsyncImage(hit.item.cover, null, Modifier.width(width).height(width * 1.42f).clip(RoundedCornerShape(8.dp)).background(HarborColors.Elevated), contentScale = ContentScale.Crop)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(hit.item.title, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = lines + 1, overflow = TextOverflow.Ellipsis)
+            hit.names.firstOrNull { it != hit.item.title }?.let { Text(it, color = HarborColors.InkMuted, fontSize = 13.sp, maxLines = lines, overflow = TextOverflow.Ellipsis) }
+            val facts = listOfNotNull(hit.format?.let(I18n::tr), hit.item.year?.toString(), hit.item.totalChapters?.let { I18n.tr("Ch.") + " $it" })
+            Text(facts.joinToString(" · "), color = HarborColors.InkSubtle, fontSize = 12.5.sp, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun Choice(label: String, on: Boolean, onClick: () -> Unit) = Box(
+    Modifier.clip(CircleShape).background(if (on) HarborColors.Ink else HarborColors.Elevated).border(1.dp, if (on) HarborColors.Ink else HarborColors.EdgeSoft, CircleShape)
+        .clickable(onClick = onClick).padding(horizontal = 15.dp, vertical = 9.dp),
+) { Text(label, color = if (on) HarborColors.Canvas else HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TrackerEntry(link: TrackerLink, hit: MangaTrackerHit, onChange: () -> Unit, onClose: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val entry = hit.item
+    val statuses = link.tracker.statuses
+    var status by remember(hit) { mutableStateOf(entry.status.ifBlank { statuses.first().first }) }
+    var chapter by remember(hit) { mutableStateOf("${entry.progress}") }
+    var saving by remember(hit) { mutableStateOf(false) }
+    var failed by remember(hit) { mutableStateOf(false) }
+    val last = entry.totalChapters ?: 99_999
+    fun step(by: Int) { chapter = "${((chapter.toIntOrNull() ?: 0) + by).coerceIn(0, last)}" }
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            HitText(hit, 62.dp, 1, Modifier.weight(1f))
+            FormButton("Change", false, !saving, onClick = onChange)
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            statuses.forEach { (key, label) -> Choice(label, key == status) { status = key; if (label == "Completed") entry.totalChapters?.let { chapter = "$it" } } }
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Chapters read", color = HarborColors.Ink, fontSize = 14.5.sp, modifier = Modifier.weight(1f))
+            StepButton(Icons.Rounded.Remove, "Less") { step(-1) }
+            Row(Modifier.height(42.dp).clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                BasicTextField(
+                    chapter, { new -> if (new.length <= 5 && new.all { it in '0'..'9' }) chapter = if ((new.toIntOrNull() ?: 0) > last) "$last" else new },
+                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    textStyle = TextStyle(color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center),
+                    cursorBrush = SolidColor(HarborColors.Accent), modifier = Modifier.width(46.dp),
+                )
+                entry.totalChapters?.let { Text("/ $it", color = HarborColors.InkSubtle, fontSize = 14.sp) }
+            }
+            StepButton(Icons.Rounded.Add, "More") { step(1) }
+        }
+        if (failed) Text("Couldn't reach ${link.tracker.label}", color = Color(0xFFEF4444), fontSize = 13.5.sp)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
+            FormButton("Cancel", false, true, onClick = onClose)
+            FormButton("Save", true, !saving) {
+                val progress = chapter.toIntOrNull() ?: 0
+                saving = true
+                failed = false
+                scope.launch {
+                    if (link.tracker.save(link.auth, entry.mediaId, status, progress)) {
+                        link.hit = hit.copy(item = entry.copy(status = status, progress = progress))
+                        onClose()
+                    } else {
+                        failed = true
+                        saving = false
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StepButton(icon: ImageVector, label: String, onClick: () -> Unit) = Box(
+    Modifier.size(42.dp).clip(CircleShape).background(HarborColors.Elevated).clickable(onClick = onClick), contentAlignment = Alignment.Center,
+) { Icon(icon, I18n.tr(label), tint = HarborColors.Ink, modifier = Modifier.size(20.dp)) }

@@ -257,6 +257,14 @@ class TachiyomiMangaProvider(
         logged("popular") { source.getPopularManga(pageFromOffset(offset)).mangas.map(::toSummary) }
     }
 
+    override val hasLatest: Boolean get() = source.supportsLatest
+
+    override suspend fun filters(): FilterList = withContext(Dispatchers.IO) { logged("filters") { source.getFilterList() } }
+
+    override suspend fun filtered(query: String, filters: FilterList, offset: Int): List<MangaSummary> = withContext(Dispatchers.IO) {
+        logged("filtered") { source.getSearchManga(pageFromOffset(offset), query, filters).mangas.map(::toSummary) }
+    }
+
     override suspend fun latest(offset: Int): List<MangaSummary> = withContext(Dispatchers.IO) {
         if (source.supportsLatest) logged("latest") { source.getLatestUpdates(pageFromOffset(offset)).mangas.map(::toSummary) }
         else popular(offset, null)

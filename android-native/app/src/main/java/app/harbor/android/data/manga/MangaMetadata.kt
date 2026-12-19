@@ -14,13 +14,11 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -28,7 +26,7 @@ import okhttp3.FormBody
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import java.net.URLEncoder
+import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.ceil
@@ -526,67 +524,6 @@ object AniListMangaLists {
         }.getOrElse { cache[key].orEmpty() }
     }
 
-    suspend fun findByTitle(auth: TrackerAuth, title: String): MangaTrackerListItem? = withContext(Dispatchers.IO) {
-        val token = auth.accessToken?.takeIf { it.isNotBlank() } ?: return@withContext null
-        runCatching {
-            val q = """
-                query (${'$'}q: String) {
-                  Page(perPage: 5) {
-                    media(search: ${'$'}q, type: MANGA) {
-                      id
-                      chapters
-                      seasonYear
-                      format
-                      title { romaji english native userPreferred }
-                      coverImage { extraLarge large }
-                      mediaListEntry { status progress score private }
-                    }
-                  }
-                }
-            """.trimIndent()
-            val body = buildJsonObject {
-                put("query", q)
-                put("variables", buildJsonObject { put("q", stripColorTag(title)) })
-            }.toString()
-            val req = Request.Builder()
-                .url("https://graphql.anilist.co")
-                .header("Authorization", "Bearer $token")
-                .header("Content-Type", "application/json")
-                .post(body.toRequestBody("application/json".toMediaType()))
-                .build()
-            val text = Net.client.newCall(req).await { if (it.isSuccessful) it.body?.string().orEmpty() else "" }
-            val list = (Net.json.parseToJsonElement(text).jsonObject["data"] as? JsonObject)
-                ?.get("Page")?.let { it as? JsonObject }?.get("media") as? JsonArray ?: return@runCatching null
-            val hit = list.mapNotNull { it as? JsonObject }.firstOrNull { m ->
-                if (m["format"]?.jsonPrimitive?.contentOrNull == "NOVEL") return@firstOrNull false
-                val t = m["title"] as? JsonObject
-                listOfNotNull(
-                    t?.get("english")?.jsonPrimitive?.contentOrNull,
-                    t?.get("userPreferred")?.jsonPrimitive?.contentOrNull,
-                    t?.get("romaji")?.jsonPrimitive?.contentOrNull,
-                    t?.get("native")?.jsonPrimitive?.contentOrNull,
-                ).any { isConfidentTitleMatch(title, it) }
-            } ?: return@runCatching null
-            val id = hit["id"]?.jsonPrimitive?.intOrNull ?: return@runCatching null
-            val t = hit["title"] as? JsonObject
-            val entry = hit["mediaListEntry"] as? JsonObject
-            val coverObj = hit["coverImage"] as? JsonObject
-            MangaTrackerListItem(
-                mediaId = id,
-                title = t?.get("english")?.jsonPrimitive?.contentOrNull
-                    ?: t?.get("userPreferred")?.jsonPrimitive?.contentOrNull
-                    ?: t?.get("romaji")?.jsonPrimitive?.contentOrNull ?: title,
-                cover = coverObj?.get("extraLarge")?.jsonPrimitive?.contentOrNull ?: coverObj?.get("large")?.jsonPrimitive?.contentOrNull,
-                status = entry?.get("status")?.jsonPrimitive?.contentOrNull ?: "",
-                progress = entry?.get("progress")?.jsonPrimitive?.intOrNull ?: 0,
-                totalChapters = hit["chapters"]?.jsonPrimitive?.intOrNull,
-                year = hit["seasonYear"]?.jsonPrimitive?.intOrNull,
-                score = entry?.get("score")?.jsonPrimitive?.doubleOrNull,
-                isPrivate = entry?.get("private")?.jsonPrimitive?.booleanOrNull == true,
-            )
-        }.getOrNull()
-    }
-
     suspend fun saveEntry(
         auth: TrackerAuth,
         mediaId: Int,
@@ -727,17 +664,9 @@ object MangaTrackerSync {
     ): List<String> = withContext(Dispatchers.IO) {
         if (MangaState.prefs.value.privateReading || chapterNumber <= 0) return@withContext emptyList()
         val synced = mutableListOf<String>()
-        trackers.anilist?.accessToken?.takeIf { it.isNotBlank() }?.let { token ->
-            if (pushAniList(token, title, chapterNumber)) {
-                AniListMangaLists.invalidate()
-                synced += "AniList"
-            }
-        }
-        trackers.mal?.accessToken?.takeIf { it.isNotBlank() }?.let { token ->
-            if (pushMal(token, title, chapterNumber)) {
-                MalMangaLists.invalidate()
-                synced += "MyAnimeList"
-            }
+        for (tracker in MangaTracker.entries) {
+            val auth = tracker.auth(trackers) ?: continue
+            if (push(tracker, auth, title, chapterNumber)) synced += tracker.label
         }
         if (synced.isNotEmpty()) {
             MangaState.emitToast("Synced Ch. $chapterNumber to ${synced.joinToString(" & ")}")
@@ -745,95 +674,18 @@ object MangaTrackerSync {
         synced
     }
 
-    private suspend fun pushAniList(token: String, title: String, chapter: Int): Boolean = runCatching {
-        val searchQuery = """
-            query (${'$'}q: String) {
-              Page(perPage: 5) {
-                media(search: ${'$'}q, type: MANGA) {
-                  id
-                  chapters
-                  title { romaji english native }
-                  mediaListEntry { progress }
-                }
-              }
-            }
-        """.trimIndent()
-        val body = buildJsonObject {
-            put("query", searchQuery)
-            put("variables", buildJsonObject { put("q", stripColorTag(title)) })
-        }.toString()
-        val req = Request.Builder()
-            .url("https://graphql.anilist.co")
-            .header("Authorization", "Bearer $token")
-            .header("Content-Type", "application/json")
-            .post(body.toRequestBody("application/json".toMediaType()))
-            .build()
-        val respText = Net.client.newCall(req).await { if (it.isSuccessful) it.body?.string().orEmpty() else "" }
-        val mediaList = (Net.json.parseToJsonElement(respText).jsonObject["data"] as? JsonObject)
-            ?.get("Page")?.jsonObject?.get("media") as? JsonArray ?: return false
-        val hit = mediaList.mapNotNull { it as? JsonObject }.firstOrNull { m ->
-            val t = m["title"] as? JsonObject
-            val names = listOfNotNull(
-                t?.get("english")?.jsonPrimitive?.contentOrNull,
-                t?.get("romaji")?.jsonPrimitive?.contentOrNull,
-                t?.get("native")?.jsonPrimitive?.contentOrNull,
-            )
-            names.any { isConfidentTitleMatch(title, it) }
+    private suspend fun push(tracker: MangaTracker, auth: TrackerAuth, title: String, chapter: Int): Boolean {
+        val entry = try {
+            MangaTrackerMatches.find(tracker, auth, title)?.item
+        } catch (_: IOException) {
+            null
         } ?: return false
-        val mediaId = hit["id"]?.jsonPrimitive?.intOrNull ?: return false
-        val existing = (hit["mediaListEntry"] as? JsonObject)?.get("progress")?.jsonPrimitive?.intOrNull ?: 0
-        if (chapter <= existing) return false
-        val total = hit["chapters"]?.jsonPrimitive?.intOrNull ?: 0
-        val status = if (total > 0 && chapter >= total) "COMPLETED" else "CURRENT"
-        val saveQuery = """
-            mutation (${'$'}id: Int, ${'$'}progress: Int, ${'$'}status: MediaListStatus) {
-              SaveMediaListEntry(mediaId: ${'$'}id, progress: ${'$'}progress, status: ${'$'}status) { progress }
-            }
-        """.trimIndent()
-        val saveBody = buildJsonObject {
-            put("query", saveQuery)
-            put("variables", buildJsonObject {
-                put("id", mediaId)
-                put("progress", chapter)
-                put("status", status)
-            })
-        }.toString()
-        val saveReq = Request.Builder()
-            .url("https://graphql.anilist.co")
-            .header("Authorization", "Bearer $token")
-            .header("Content-Type", "application/json")
-            .post(saveBody.toRequestBody("application/json".toMediaType()))
-            .build()
-        Net.client.newCall(saveReq).await { it.isSuccessful }
-    }.getOrDefault(false)
-
-    private suspend fun pushMal(token: String, title: String, chapter: Int): Boolean = runCatching {
-        val q = URLEncoder.encode(stripColorTag(title).take(64), "UTF-8")
-        val searchReq = Request.Builder()
-            .url("https://api.myanimelist.net/v2/manga?q=$q&limit=5&fields=id,title,num_chapters,my_list_status")
-            .header("Authorization", "Bearer $token")
-            .build()
-        val text = Net.client.newCall(searchReq).await { if (it.isSuccessful) it.body?.string().orEmpty() else "" }
-        val data = Net.json.parseToJsonElement(text).jsonObject["data"] as? JsonArray ?: return false
-        val node = data.mapNotNull { (it as? JsonObject)?.get("node") as? JsonObject }.firstOrNull {
-            isConfidentTitleMatch(title, it["title"]?.jsonPrimitive?.contentOrNull.orEmpty())
-        } ?: return false
-        val id = node["id"]?.jsonPrimitive?.intOrNull ?: return false
-        val existing = (node["my_list_status"] as? JsonObject)?.get("num_chapters_read")?.jsonPrimitive?.intOrNull ?: 0
-        if (chapter <= existing) return false
-        val total = node["num_chapters"]?.jsonPrimitive?.intOrNull ?: 0
-        val status = if (total > 0 && chapter >= total) "completed" else "reading"
-        val form = FormBody.Builder()
-            .add("status", status)
-            .add("num_chapters_read", chapter.toString())
-            .build()
-        val patchReq = Request.Builder()
-            .url("https://api.myanimelist.net/v2/manga/$id/my_list_status")
-            .header("Authorization", "Bearer $token")
-            .patch(form)
-            .build()
-        Net.client.newCall(patchReq).await { it.isSuccessful }
-    }.getOrDefault(false)
+        if (chapter <= entry.progress) return false
+        val done = entry.totalChapters != null && chapter >= entry.totalChapters
+        val reading = tracker.statuses.first { it.second == "Reading" }.first
+        val completed = tracker.statuses.first { it.second == "Completed" }.first
+        return tracker.save(auth, entry.mediaId, if (done) completed else reading, chapter)
+    }
 }
 
 // ---- Reader Math: Book Physics, Spread Layout & Border Crop ----

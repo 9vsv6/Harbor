@@ -40,7 +40,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
@@ -77,7 +76,6 @@ import app.harbor.android.data.manga.HarborPluginRepo
 import app.harbor.android.data.manga.MangaPluginStore
 import app.harbor.android.data.manga.MangaSources
 import app.harbor.android.data.manga.MangayomiIndexEntry
-import app.harbor.android.data.manga.languageFlag
 import app.harbor.android.data.manga.parseHtmlSourceConfig
 import app.harbor.android.data.manga.tachiyomi.TachiyomiInstaller
 import app.harbor.android.data.manga.tachiyomi.TachiyomiLoader
@@ -199,8 +197,9 @@ private fun TachiyomiTab(
     // then everything else grouped by language. Multi by default (the user's pick) unless you
     // pick another; a search looks through every language.
     var langFilter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("all") }
-    // Three filters (the user's pick): language, 18+ shown or hidden, and installed / not installed / both.
-    var hideNsfw by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    // Three filters (the user's pick): language, installed / not installed / both, and NSFW, off until it's turned on.
+    val nsfw = rememberNsfw()
+    val hideNsfw = !nsfw.value
     var show by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("all") } // all | installed | available
     val myLangs = remember { setOf(java.util.Locale.getDefault().language, "en", "all") }
     val langs = remember(available) { available.map { it.ext.lang }.distinct().sortedWith(compareBy({ it != "all" }, { languageName(it) })) }
@@ -248,22 +247,7 @@ private fun TachiyomiTab(
         }
         error?.let { msg -> item(key = "error") { Text(msg, color = Color(0xFFEF4444), fontSize = 13.sp) } }
         if (available.isNotEmpty() || installed.isNotEmpty()) item(key = "filters") {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val langOptions = listOf("any" to "All languages") + langs.map { it to "${languageFlag(it)} ${languageName(it)}" }
-                FilterMenu(
-                    label = langOptions.firstOrNull { it.first == langFilter }?.second ?: "All languages",
-                    options = langOptions, selected = langFilter, modifier = Modifier.weight(1.3f),
-                ) { langFilter = it }
-                FilterMenu(
-                    label = if (hideNsfw) "18+ hidden" else "18+ shown",
-                    options = listOf("show" to "Show 18+", "hide" to "Hide 18+"), selected = if (hideNsfw) "hide" else "show", modifier = Modifier.weight(1f),
-                ) { hideNsfw = it == "hide" }
-                val showOptions = listOf("all" to "All", "installed" to "Installed", "available" to "Not installed")
-                FilterMenu(
-                    label = showOptions.first { it.first == show }.second,
-                    options = showOptions, selected = show, modifier = Modifier.weight(1f),
-                ) { show = it }
-            }
+            ExtensionPills(languageChoices(langs), langFilter, { langFilter = it }, show, { show = it }, nsfw.value, { nsfw.value = it })
         }
 
         // Installed, with the ones that have an update at the top (the user's pick) and Update all.
@@ -300,7 +284,7 @@ private fun TachiyomiTab(
             }
         }
         groups.forEach { (lang, list) ->
-            item(key = "h_lang_$lang") { ExtensionHeader("${languageFlag(lang)}  ${languageName(lang)}") }
+            item(key = "h_lang_$lang") { ExtensionHeader(languageName(lang), lang = lang) }
             items(list, key = { "avail_${it.ext.pkg}" }) { avail ->
                 ExtensionRow(
                     name = avail.ext.name, pkg = avail.ext.pkg, iconUrl = avail.iconUrl,
@@ -387,31 +371,6 @@ private fun storeWebsite(base: String): String {
     return if (m != null) "https://github.com/${m.groupValues[1]}/${m.groupValues[2]}" else base
 }
 
-/** One filter: a button showing the current choice, opening a menu of the others. */
-@Composable
-private fun FilterMenu(label: String, options: List<Pair<String, String>>, selected: String, modifier: Modifier = Modifier, onPick: (String) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box(modifier) {
-        Row(
-            Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(10.dp)).background(HarborColors.Surface)
-                .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(10.dp)).clickable { open = true }.padding(start = 12.dp, end = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(label, color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            Icon(Icons.Rounded.ArrowDropDown, null, tint = HarborColors.InkMuted, modifier = Modifier.size(20.dp))
-        }
-        androidx.compose.material3.DropdownMenu(open, { open = false }, containerColor = HarborColors.Elevated,
-            modifier = Modifier.heightIn(max = 420.dp)) {
-            options.forEach { (key, text) ->
-                androidx.compose.material3.DropdownMenuItem(
-                    text = { Text(text, color = if (key == selected) HarborColors.Accent else HarborColors.Ink, fontWeight = if (key == selected) FontWeight.SemiBold else FontWeight.Normal) },
-                    onClick = { open = false; onPick(key) },
-                )
-            }
-        }
-    }
-}
-
 /** A language's own name ("العربية", "Español"), as Mihon heads its groups; "all" is Multi. */
 private fun languageName(code: String): String {
     if (code == "all" || code.isBlank()) return "Multi"
@@ -431,8 +390,9 @@ private fun extensionMenu(
 }
 
 @Composable
-private fun ExtensionHeader(title: String, action: String? = null, onAction: () -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun ExtensionHeader(title: String, action: String? = null, lang: String? = null, onAction: () -> Unit = {}) {
+    Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        lang?.let { LanguageMark(it) }
         Text(title, color = HarborColors.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
         action?.let {
             Text(it, color = Color(0xFF1A1206), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
@@ -482,7 +442,7 @@ private fun ExtensionRow(
             Text(name, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(detail, color = HarborColors.InkMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                if (nsfw) Text("18+", color = Color(0xFFEF4444), fontSize = 10.5.sp, fontWeight = FontWeight.Bold,
+                if (nsfw) Text("NSFW", color = Color(0xFFEF4444), fontSize = 10.5.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.border(1.dp, Color(0x66EF4444), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp))
             }
             error?.let { Text(it, color = Color(0xFFEF4444), fontSize = 11.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
@@ -639,7 +599,7 @@ internal fun ExtensionStoresScreen(
                         Column(Modifier.weight(1f)) {
                             Text(store.name, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (store.total > 0) Row {
-                                if (store.nsfw) Text("18+ \u2014 ", color = Color(0xFFEF4444), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                if (store.nsfw) Text("NSFW \u2014 ", color = Color(0xFFEF4444), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 Text("\u2068${"%,d".format(store.total)} $items \u2014 ${store.installed} installed\u2069", color = HarborColors.InkMuted, fontSize = 12.sp)
                             }
                             store.note?.let { Text(it, color = HarborColors.InkSubtle, fontSize = 12.sp, lineHeight = 16.sp) }
@@ -769,19 +729,16 @@ internal fun normLang(code: String?): String = code.orEmpty().trim().lowercase()
 private fun <T> newestById(items: List<T>, id: (T) -> String, version: (T) -> String): List<T> =
     items.groupBy(id).values.map { same -> same.reduce { best, next -> if (isNewer(version(next), version(best))) next else best } }
 
-/** The three filters: language, 18+, and installed / not installed. */
+private fun languageChoices(langs: List<String>) = listOf("any" to "All languages") + langs.map { it to languageName(it) }
+
+/** Whether NSFW extensions are listed, kept for every tab: off until you turn it on. */
 @Composable
-private fun ExtensionFilters(
-    langs: List<String>, langFilter: String, onLang: (String) -> Unit,
-    hideNsfw: Boolean, onNsfw: (Boolean) -> Unit, show: String, onShow: (String) -> Unit,
-) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        val langOptions = listOf("any" to "All languages") + langs.map { it to "${languageFlag(it)} ${languageName(it)}" }
-        FilterMenu(langOptions.firstOrNull { it.first == langFilter }?.second ?: "All languages", langOptions, langFilter, Modifier.weight(1.3f), onLang)
-        FilterMenu(if (hideNsfw) "18+ hidden" else "18+ shown", listOf("show" to "Show 18+", "hide" to "Hide 18+"), if (hideNsfw) "hide" else "show", Modifier.weight(1f)) { onNsfw(it == "hide") }
-        val showOptions = listOf("all" to "All", "installed" to "Installed", "available" to "Not installed")
-        FilterMenu(showOptions.first { it.first == show }.second, showOptions, show, Modifier.weight(1f), onShow)
-    }
+private fun rememberNsfw(): androidx.compose.runtime.MutableState<Boolean> {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("manga-extensions", android.content.Context.MODE_PRIVATE) }
+    val state = remember { mutableStateOf(prefs.getBoolean("nsfw", false)) }
+    LaunchedEffect(state.value) { if (prefs.getBoolean("nsfw", false) != state.value) prefs.edit().putBoolean("nsfw", state.value).apply() }
+    return state
 }
 
 /** The Mihon-style list for Harbor plugins and Mangayomi sources: Installed (updates first), then the rest by language. */
@@ -807,7 +764,8 @@ internal fun GenericExtensionsList(
     top: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {},
 ) {
     var langFilter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(if (filters) "all" else "any") }
-    var hideNsfw by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val nsfw = rememberNsfw()
+    val hideNsfw = filters && !nsfw.value
     var show by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("all") }
     val myLangs = remember { setOf(java.util.Locale.getDefault().language, "en", "all", "multi") }
     val q = search.trim().lowercase()
@@ -835,7 +793,7 @@ internal fun GenericExtensionsList(
             Text("No store yet: add one with the store button at the top.", color = HarborColors.InkMuted, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
         }
         if (filters && (available.isNotEmpty() || installed.isNotEmpty())) item(key = "filters") {
-            ExtensionFilters(langs, langFilter, { langFilter = it }, hideNsfw, { hideNsfw = it }, show, { show = it })
+            ExtensionPills(languageChoices(langs), langFilter, { langFilter = it }, show, { show = it }, nsfw.value, { nsfw.value = it })
         }
         if (inst.isNotEmpty()) {
             item(key = "h_installed") {
@@ -852,7 +810,7 @@ internal fun GenericExtensionsList(
             }
         }
         groups.forEach { (lang, list) ->
-            item(key = "gh_$lang") { ExtensionHeader("${languageFlag(lang)}  ${languageName(lang)}") }
+            item(key = "gh_$lang") { ExtensionHeader(languageName(lang), lang = lang) }
             items(list, key = { "ga_${it.key}" }) { e ->
                 ExtensionRow(
                     name = e.name, pkg = "", iconUrl = e.iconUrl, detail = e.version + if (e.installable) "" else " \u00b7 Turned off by its store", nsfw = e.nsfw, error = e.error,

@@ -71,20 +71,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.harbor.android.data.TrackerSettings
-import app.harbor.android.data.manga.AniListMangaLists
 import app.harbor.android.data.manga.MangaApi
 import app.harbor.android.data.manga.MangaChapter
 import app.harbor.android.data.manga.MangaCompletionContext
 import app.harbor.android.data.manga.MangaState
 import app.harbor.android.data.manga.MangaSummary
 import app.harbor.android.data.manga.MangaTitleStatus
-import app.harbor.android.data.manga.MangaTrackerListItem
 import app.harbor.android.data.manga.MangaUpdatesApi
 import app.harbor.android.data.manga.MangaUpdatesInfo
 import app.harbor.android.data.manga.badgeAssetForCollection
 import app.harbor.android.data.manga.chapterLabel
 import app.harbor.android.data.manga.chapterLanguages
 import app.harbor.android.data.manga.collectionsForTitle
+import app.harbor.android.data.manga.isConfidentTitleMatch
 import app.harbor.android.data.manga.languageFlag
 import app.harbor.android.data.manga.languageName
 import app.harbor.android.data.manga.makePortableMangaId
@@ -118,8 +117,8 @@ fun MangaDetailScreen(
     var ascending by remember { mutableStateOf(false) }
     var expandedDesc by remember { mutableStateOf(false) }
     var showListDialog by remember { mutableStateOf(false) }
-    var anilistEntry by remember(mangaId) { mutableStateOf<MangaTrackerListItem?>(null) }
-    var showTrackerDialog by remember { mutableStateOf(false) }
+    val tracking = rememberMangaTracking(detail?.title, trackers)
+    var trackerOpen by remember(mangaId) { mutableStateOf<TrackerLink?>(null) }
 
     val favorites by MangaState.favorites.collectAsState()
     val readMap by MangaState.readChapters.collectAsState()
@@ -174,10 +173,6 @@ fun MangaDetailScreen(
         val titleForMu = (loadedDetail ?: detail)?.title
         if (!titleForMu.isNullOrBlank()) {
             muInfo = MangaUpdatesApi.lookup(titleForMu)
-            val aniAuth = trackers.anilist
-            if (aniAuth?.accessToken != null) {
-                anilistEntry = AniListMangaLists.findByTitle(aniAuth, titleForMu)
-            }
         }
     }
 
@@ -274,16 +269,22 @@ fun MangaDetailScreen(
                             if (metaLine.isNotEmpty()) {
                                 Text(metaLine, color = HarborColors.InkMuted, fontSize = 13.sp, maxLines = 2)
                             }
-                            muInfo?.rating?.let { rating ->
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Icon(Icons.Rounded.Star, null, tint = HarborColors.Accent, modifier = Modifier.size(15.dp))
-                                    Text(
-                                        String.format("%.2f", rating) + (muInfo?.rankYear?.let { " · #$it" } ?: ""),
-                                        color = HarborColors.Ink,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
+                            if (muInfo?.rating != null || tracking.isNotEmpty()) FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                muInfo?.rating?.let { rating ->
+                                    Row(Modifier.align(Alignment.CenterVertically), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Icon(Icons.Rounded.Star, null, tint = HarborColors.Accent, modifier = Modifier.size(15.dp))
+                                        Text(
+                                            String.format("%.2f", rating) + (muInfo?.rankYear?.let { " · #$it" } ?: ""),
+                                            color = HarborColors.Ink,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    }
                                 }
+                                tracking.forEach { link -> TrackerPill(link) { trackerOpen = link } }
                             }
                             if (progress != null) {
                                 val statusLabel = when (titleStatus) {
@@ -488,37 +489,6 @@ fun MangaDetailScreen(
                                     else -> HarborColors.Ink
                                 },
                                 fontSize = 13.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
-
-                    // AniList manga status & progress pill (mirrors PC manga-detail tracker controls)
-                    if (trackers.anilist?.accessToken != null && anilistEntry != null) {
-                        val entry = anilistEntry!!
-                        val statusText = AniListMangaLists.STATUS_OPTIONS.firstOrNull { it.first == entry.status }?.second ?: "Add to AniList"
-                        val progressText = if (entry.status.isNotBlank()) {
-                            " · Ch. ${entry.progress}" + (entry.totalChapters?.let { "/$it" } ?: "")
-                        } else ""
-                        Row(
-                            Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(if (entry.status.isNotBlank()) HarborColors.Accent.copy(alpha = 0.16f) else HarborColors.Elevated)
-                                .border(1.dp, if (entry.status.isNotBlank()) HarborColors.Accent.copy(alpha = 0.5f) else HarborColors.EdgeSoft, RoundedCornerShape(50))
-                                .clickable { showTrackerDialog = true }
-                                .padding(horizontal = 12.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            coil.compose.AsyncImage(
-                                model = "file:///android_asset/anilist.png",
-                                contentDescription = "AniList",
-                                modifier = Modifier.size(16.dp).clip(RoundedCornerShape(3.dp)),
-                            )
-                            Text(
-                                "$statusText$progressText",
-                                color = if (entry.status.isNotBlank()) HarborColors.Accent else HarborColors.Ink,
-                                fontSize = 12.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                             )
                         }
@@ -780,92 +750,11 @@ fun MangaDetailScreen(
         }
     }
 
-    if (showTrackerDialog && anilistEntry != null && trackers.anilist != null) {
-        val entry = anilistEntry!!
-        val auth = trackers.anilist!!
-        var pickedStatus by remember(entry) { mutableStateOf(entry.status.ifBlank { "CURRENT" }) }
-        var pickedProgress by remember(entry) { mutableIntStateOf(entry.progress) }
-        AlertDialog(
-            onDismissRequest = { showTrackerDialog = false },
-            containerColor = HarborColors.Elevated,
-            title = { Text("AniList Manga Status", color = HarborColors.Ink) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        AniListMangaLists.STATUS_OPTIONS.forEach { (code, label) ->
-                            val selected = pickedStatus == code
-                            Box(
-                                Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(if (selected) HarborColors.Accent else HarborColors.Surface)
-                                    .border(1.dp, if (selected) HarborColors.Accent else HarborColors.EdgeSoft, RoundedCornerShape(50))
-                                    .clickable { pickedStatus = code }
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                            ) {
-                                Text(label, color = if (selected) HarborColors.Canvas else HarborColors.Ink, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
-                            }
-                        }
-                    }
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text("Chapters read", color = HarborColors.InkMuted, fontSize = 13.5.sp)
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text(
-                                "−",
-                                color = HarborColors.Ink,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(HarborColors.Surface)
-                                    .clickable { if (pickedProgress > 0) pickedProgress-- }
-                                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                            )
-                            Text(
-                                "$pickedProgress" + (entry.totalChapters?.let { " / $it" } ?: ""),
-                                color = HarborColors.Ink,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Text(
-                                "+",
-                                color = HarborColors.Ink,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(HarborColors.Surface)
-                                    .clickable {
-                                        val cap = entry.totalChapters
-                                        if (cap == null || pickedProgress < cap) pickedProgress++
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val targetStatus = pickedStatus
-                    val targetProg = pickedProgress
-                    showTrackerDialog = false
-                    scope.launch {
-                        val ok = AniListMangaLists.saveEntry(auth, entry.mediaId, status = targetStatus, progress = targetProg)
-                        if (ok) {
-                            anilistEntry = entry.copy(status = targetStatus, progress = targetProg)
-                            MangaState.emitToast("Updated AniList: ${AniListMangaLists.STATUS_OPTIONS.firstOrNull { it.first == targetStatus }?.second ?: targetStatus} · Ch. $targetProg")
-                        }
-                    }
-                }) { Text("Save", color = HarborColors.Accent) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showTrackerDialog = false }) { Text("Cancel", color = HarborColors.InkMuted) }
-            },
-        )
+    trackerOpen?.let { link ->
+        val title = detail?.title ?: return@let
+        // MangaUpdates answers with its nearest title, which can be another manga.
+        val others = muInfo?.takeIf { isConfidentTitleMatch(title, it.title, it.altTitles) }?.let { listOf(it.title) + it.altTitles }.orEmpty()
+        TrackerSheet(link, title, listOfNotNull(title, detail?.altTitle) + others) { trackerOpen = null }
     }
 
     if (showListDialog && detail != null) {

@@ -41,8 +41,9 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Book
+import androidx.compose.material.icons.rounded.FilterList
+import androidx.compose.material.icons.rounded.NewReleases
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -53,7 +54,6 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Star
@@ -1038,7 +1038,7 @@ fun MangaContinueRail(
  * - Header: "Browse manga" + right-aligned "Downloads" pill button
  * - Controls row: rounded search field, "All Sources" dropdown, "All Extensions" dropdown,
  *   optional language dropdown, private reading toggle, far-right gear (Settings) button
- * - Filter chips row: Latest, New releases, Latest chapters | Completed, Ongoing
+ * - Popular and Latest on the left, Filter on the right, as Mihon
  */
 @Composable
 fun MangaBrowseHeader(
@@ -1048,10 +1048,12 @@ fun MangaBrowseHeader(
     onSelectSource: (String) -> Unit,
     extensionFilterId: String,
     onSelectExtension: (String) -> Unit,
-    statusFilter: String,
-    onStatusFilter: (String) -> Unit,
-    sortMode: String,
-    onSortMode: (String) -> Unit,
+    /** "popular" or "latest"; while [filtering], neither. */
+    listing: String,
+    onListing: (String) -> Unit,
+    hasLatest: Boolean,
+    filtering: Boolean,
+    onFilter: () -> Unit,
     onManageSources: () -> Unit,
     onOpenDownloads: () -> Unit,
     onOpenLibrary: () -> Unit,
@@ -1172,6 +1174,7 @@ fun MangaBrowseHeader(
                 BrowseDropdownTrigger(
                     icon = Icons.Rounded.Public,
                     label = activeName,
+                    source = sources.firstOrNull { it.id == activeSourceId },
                     onClick = { sourceMenu = true },
                 )
                 DropdownMenu(
@@ -1194,7 +1197,9 @@ fun MangaBrowseHeader(
                         DropdownMenuItem(
                             text = {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("${languageFlag(s.lang)} ${s.name}", color = HarborColors.Ink, modifier = Modifier.weight(1f))
+                                    SourcePicture(s, 26.dp)
+                                    Text(s.name, color = HarborColors.Ink, modifier = Modifier.weight(1f, fill = false))
+                                    LanguageMark(s.lang, 21.dp)
                                     if (s.id == activeSourceId) {
                                         Icon(Icons.Rounded.Check, null, tint = HarborColors.Accent, modifier = Modifier.size(15.dp))
                                     }
@@ -1213,6 +1218,7 @@ fun MangaBrowseHeader(
                 BrowseDropdownTrigger(
                     icon = Icons.Rounded.Layers,
                     label = extLabel,
+                    source = sources.firstOrNull { it.id == extensionFilterId },
                     onClick = { extMenu = true },
                 )
                 DropdownMenu(
@@ -1244,6 +1250,7 @@ fun MangaBrowseHeader(
                         DropdownMenuItem(
                             text = {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    SourcePicture(s, 26.dp)
                                     Text(s.name, color = HarborColors.Ink, modifier = Modifier.weight(1f))
                                     if (s.id == extensionFilterId) {
                                         Icon(Icons.Rounded.Check, null, tint = HarborColors.Accent, modifier = Modifier.size(15.dp))
@@ -1319,8 +1326,8 @@ fun MangaBrowseHeader(
                 )
             }
 
-            // Gear / Manage Sources button on the far right (mirrors PC ManageServersButton)
-            Box(
+            // Gear / Manage Sources button on the far right (mirrors PC ManageServersButton); a phone has Extensions above.
+            if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 500) Box(
                 Modifier
                     .size(40.dp)
                     .clip(RoundedCornerShape(10.dp))
@@ -1335,38 +1342,35 @@ fun MangaBrowseHeader(
         }
         }
 
-        // Sort & status filter chips row (mirrors pc-manga-browse.webp: Latest, New releases, Latest chapters | Completed, Ongoing)
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            FilterPill("Latest", active = sortMode == "latest", icon = Icons.Rounded.Schedule) { onSortMode("latest") }
-            FilterPill("New releases", active = sortMode == "new", icon = Icons.Rounded.AutoAwesome) { onSortMode("new") }
-            FilterPill("Latest chapters", active = sortMode == "chapters", icon = Icons.Rounded.Book) { onSortMode("chapters") }
-            Box(
-                Modifier
-                    .padding(horizontal = 4.dp)
-                    .width(1.dp)
-                    .height(18.dp)
-                    .background(HarborColors.EdgeSoft),
-            )
-            FilterPill("Completed", active = statusFilter == "completed") {
-                onStatusFilter(if (statusFilter == "completed") "all" else "completed")
-            }
-            FilterPill("Ongoing", active = statusFilter == "ongoing") {
-                onStatusFilter(if (statusFilter == "ongoing") "all" else "ongoing")
-            }
+        // As Mihon has it (the user's pick): what the source lists on the left, its filters on the right.
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            FilterPill("Popular", active = listing == "popular" && !filtering, icon = Icons.Rounded.Favorite) { onListing("popular") }
+            if (hasLatest) FilterPill("Latest", active = listing == "latest" && !filtering, icon = Icons.Rounded.NewReleases) { onListing("latest") }
+            Spacer(Modifier.weight(1f))
+            FilterPill("Filter", active = filtering, icon = Icons.Rounded.FilterList, onClick = onFilter)
         }
     }
+}
+
+/** A source's own picture: its installed extension's icon, else the one its store or site gives. */
+@Composable
+private fun SourcePicture(source: app.harbor.android.data.manga.MangaSource, size: androidx.compose.ui.unit.Dp) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val picture: Any? = remember(source.id) {
+        app.harbor.android.data.manga.tachiyomi.TachiyomiLoader.providers.value.filterIsInstance<app.harbor.android.data.manga.tachiyomi.TachiyomiMangaProvider>().firstOrNull { it.id == source.id }
+            ?.let { p -> runCatching { context.packageManager.getApplicationIcon(p.extension.pkgName) }.getOrNull() }
+            ?: source.iconUrl?.takeIf { it.isNotBlank() }
+    }
+    var failed by remember(source.id) { mutableStateOf(false) }
+    if (picture != null && !failed) AsyncImage(picture, null, contentScale = ContentScale.Crop, onError = { failed = true }, modifier = Modifier.size(size).clip(RoundedCornerShape(size / 4)))
+    else Box(Modifier.size(size), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Extension, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(size * 0.7f)) }
 }
 
 @Composable
 private fun BrowseDropdownTrigger(
     icon: ImageVector,
     label: String,
+    source: app.harbor.android.data.manga.MangaSource? = null,
     onClick: () -> Unit,
 ) {
     Row(
@@ -1380,7 +1384,7 @@ private fun BrowseDropdownTrigger(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Icon(icon, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(15.dp))
+        if (source != null) SourcePicture(source, 22.dp) else Icon(icon, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(15.dp))
         Text(label, color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Icon(Icons.Rounded.KeyboardArrowDown, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(15.dp))
     }

@@ -2,6 +2,8 @@
 // Phones and tablets ONLY (never shown on Android TV / Perf.isTv).
 package app.harbor.android.ui.manga
 
+import androidx.compose.runtime.mutableIntStateOf
+import eu.kanade.tachiyomi.source.model.FilterList
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -100,8 +102,6 @@ fun MangaRootScreen(
     var mode by remember { mutableStateOf<MangaScreenMode>(MangaScreenMode.Browse) }
     var query by remember { mutableStateOf("") }
     var extensionFilterId by remember { mutableStateOf("") }
-    var statusFilter by remember { mutableStateOf("all") }
-    var sortMode by remember { mutableStateOf("latest") }
 
     var items by remember { mutableStateOf<List<MangaSummary>>(emptyList()) }
     var popularItems by remember { mutableStateOf<List<MangaSummary>>(emptyList()) }
@@ -127,7 +127,18 @@ fun MangaRootScreen(
 
     val effectiveSourceId = extensionFilterId.ifEmpty { activeSourceId }
 
-    LaunchedEffect(effectiveSourceId, query, sourcesRevision) {
+    // Another source starts again at what's popular, without the last one's filters.
+    var listing by remember(effectiveSourceId) { mutableStateOf("popular") }
+    var statusFilter by remember(effectiveSourceId) { mutableStateOf("all") }
+    // The sheet's filters (null until they're there) and the ones the list was asked for with.
+    var filters by remember(effectiveSourceId, sourcesRevision) { mutableStateOf<FilterList?>(null) }
+    var applied by remember(effectiveSourceId, sourcesRevision) { mutableStateOf<FilterList?>(null) }
+    var asked by remember { mutableIntStateOf(0) }
+    var filtersOpen by remember { mutableStateOf(false) }
+    val hasLatest = remember(effectiveSourceId, sourcesRevision) { MangaApi.hasLatest(effectiveSourceId) }
+    LaunchedEffect(filtersOpen, filters, effectiveSourceId) { if (filtersOpen && filters == null) filters = MangaApi.filters(effectiveSourceId) }
+
+    LaunchedEffect(effectiveSourceId, query, sourcesRevision, listing, applied, asked) {
         if (!MangaSources.hasAnySource()) {
             items = emptyList()
             popularItems = emptyList()
@@ -143,26 +154,26 @@ fun MangaRootScreen(
             items = searchGroups.flatMap { it.items }
         } else {
             searchGroups = emptyList()
-            val loaded = if (q.isEmpty()) MangaApi.popular(effectiveSourceId, 0)
-            else MangaApi.search(effectiveSourceId, q, 0)
+            val chosen = applied
+            val loaded = when {
+                chosen != null -> MangaApi.filtered(effectiveSourceId, q, chosen)
+                q.isNotEmpty() -> MangaApi.search(effectiveSourceId, q, 0)
+                listing == "latest" -> MangaApi.latest(effectiveSourceId, 0)
+                else -> MangaApi.popular(effectiveSourceId, 0)
+            }
             items = loaded
-            if (q.isEmpty() && extensionFilterId.isEmpty()) {
+            if (q.isEmpty() && chosen == null && listing == "popular" && extensionFilterId.isEmpty()) {
                 popularItems = loaded
             }
         }
         loading = false
     }
 
-    val displayItems = remember(items, statusFilter, sortMode) {
-        val filtered = when (statusFilter) {
+    val displayItems = remember(items, statusFilter) {
+        when (statusFilter) {
             "ongoing" -> items.filter { it.status?.contains("ongoing", ignoreCase = true) == true || it.status?.contains("publishing", ignoreCase = true) == true }
             "completed" -> items.filter { it.status?.contains("complete", ignoreCase = true) == true || it.status?.contains("finish", ignoreCase = true) == true }
             else -> items
-        }
-        when (sortMode) {
-            "chapters" -> filtered.sortedByDescending { it.lastChapter?.toDoubleOrNull() ?: 0.0 }
-            "new" -> filtered.sortedByDescending { it.year ?: 0 }
-            else -> filtered
         }
     }
 
@@ -382,10 +393,11 @@ fun MangaRootScreen(
                                     },
                                     extensionFilterId = extensionFilterId,
                                     onSelectExtension = { extensionFilterId = it },
-                                    statusFilter = statusFilter,
-                                    onStatusFilter = { statusFilter = it },
-                                    sortMode = sortMode,
-                                    onSortMode = { sortMode = it },
+                                    listing = listing,
+                                    onListing = { listing = it; applied = null; filters = null; statusFilter = "all"; query = "" },
+                                    hasLatest = hasLatest,
+                                    filtering = applied != null || statusFilter != "all" || query.isNotBlank(),
+                                    onFilter = { filtersOpen = true },
                                     onManageSources = { mode = MangaScreenMode.Sources },
                                     onOpenDownloads = { mode = MangaScreenMode.Downloads },
                                     onOpenLibrary = { mode = MangaScreenMode.Library },
@@ -463,6 +475,13 @@ fun MangaRootScreen(
                 }
             }
         }
+
+        if (filtersOpen) SourceFilterSheet(
+            filters, statusFilter, { statusFilter = it; filtersOpen = false },
+            onReset = { filters = null; statusFilter = "all" },
+            onApply = { applied = filters; asked++; filtersOpen = false },
+            onClose = { filtersOpen = false },
+        )
 
         // Sync Toast (mirrors PC src/components/manga/manga-sync-toast.tsx)
         AnimatedVisibility(

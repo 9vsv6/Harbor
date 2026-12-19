@@ -477,6 +477,8 @@ internal fun EbookReader(repository: Repository, client: EbookClient, book: Eboo
 
     if (panel == "settings") {
         EbookSettings(repository, client, state, voices) { panel = null }
+    } else if (panel == "Chapters") {
+        ChapterSheet(chapters, chapter, progress, { panel = null }) { index -> if (index == chapter) panel = null else jump(index) }
     } else panel?.let { name ->
         AlertDialog(
             onDismissRequest = { panel = null },
@@ -484,9 +486,6 @@ internal fun EbookReader(repository: Repository, client: EbookClient, book: Eboo
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     when (name) {
-                        "Chapters" -> chapters.forEachIndexed { index, item ->
-                            TextButton(onClick = { jump(index) }) { Text("${index + 1}. ${item.title}") }
-                        }
                         "Search chapter" -> {
                             OutlinedTextField(search, { search = it }, label = { Text("Find a word or passage") })
                             if (search.isNotBlank()) {
