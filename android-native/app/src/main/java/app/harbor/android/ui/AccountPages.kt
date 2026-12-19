@@ -444,6 +444,19 @@ private fun syncSectionLabel(section: String): String = when (section) {
     else -> section
 }
 
+/** What went wrong with cloud sync, with the server's status code when it gave one. */
+private fun syncErrorLine(status: app.harbor.android.data.profilesync.SyncStatus): String {
+    val line = when (status.lastError) {
+        app.harbor.android.data.profilesync.SyncErrorKind.Auth -> "Harbor didn't accept your sign-in. Sign out and sign in again to resume cloud sync."
+        app.harbor.android.data.profilesync.SyncErrorKind.Server -> "Harbor refused a change. It's kept on this device."
+        app.harbor.android.data.profilesync.SyncErrorKind.RateLimited -> "Harbor asked to slow down. Sync tries again in a minute."
+        else -> if (status.lastErrorCode > 0) "Cloud sync couldn't finish. Your changes are saved here; try syncing again."
+        else "Cloud sync couldn't reach Harbor. Your changes are saved here; try syncing again."
+    }
+    val code = if (status.lastErrorCode > 0) " " + app.harbor.android.i18n.I18n.tr("(error {n})").replace("{n}", "${status.lastErrorCode}") else ""
+    return app.harbor.android.i18n.I18n.tr(line) + code
+}
+
 /**
  * Mirrors PC `src/views/settings/tv-panel/status-header.tsx` + parked conflict recovery
  * (`src/lib/profile-sync/parked.ts` / `restoreParkedSection`).
@@ -474,7 +487,7 @@ private fun ProfileSyncStatusSection(repository: Repository) {
         status.phase == app.harbor.android.data.profilesync.SyncPhase.NoRefresh ->
             "warn" to "Sign in again to resume cloud sync. Your changes are saved on this device."
         status.lastError != null ->
-            "warn" to "Cloud sync couldn't finish. Your changes are saved here; try syncing again."
+            "warn" to syncErrorLine(status)
         stale ->
             "warn" to "Changes not saved to your Harbor account yet (${status.queued} pending)."
         status.queued > 0 ->

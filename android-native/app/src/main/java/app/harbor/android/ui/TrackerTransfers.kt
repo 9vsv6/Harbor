@@ -77,17 +77,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-@Composable
-internal fun ImportRatingsSettings(repository: Repository) {
-    val profile by repository.activeProfile.collectAsState()
-    val harbor by repository.accounts.harbor.collectAsState()
-    var open by remember(profile?.id, harbor?.user?.id) { mutableStateOf(false) }
-    SettingsSection("Import ratings", "Imported ratings are saved to your profile.") {
-        HButton(onClick = { open = true }) { Text("Import ratings") }
-    }
-    if (open) key(profile?.id, harbor?.user?.id) { RatingsImportDialog(repository, harbor?.user?.id) { open = false } }
-}
-
 private enum class RatingImportStep { Input, Read, Match, Preview, Write, Done, Cancelled, Error }
 
 @Composable

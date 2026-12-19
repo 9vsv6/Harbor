@@ -87,6 +87,7 @@ class ProfileSyncEngine(
                 lastPullAt = 0L,
                 lastPushAt = 0L,
                 lastError = null,
+                lastErrorCode = 0,
             )
         }
     }
@@ -222,6 +223,7 @@ class ProfileSyncEngine(
                 it.copy(
                     phase = if (firstPull) SyncPhase.FirstPullFailed else SyncPhase.Idle,
                     lastError = reason,
+                    lastErrorCode = client.httpStatusOf(e),
                 )
             }
             return PullOutcome.Failed(reason)
@@ -247,6 +249,7 @@ class ProfileSyncEngine(
                 rosterWired = rosterSection.rosterWired(),
                 lastPullAt = System.currentTimeMillis(),
                 lastError = null,
+                lastErrorCode = 0,
             )
         }
         refreshQueueStatus()
@@ -389,7 +392,7 @@ class ProfileSyncEngine(
                 }
                 rateLimitedUntil = System.currentTimeMillis() + REJECT_BACKOFF_MS
             }
-            patchStatus { it.copy(phase = SyncPhase.Idle, lastError = reason) }
+            patchStatus { it.copy(phase = SyncPhase.Idle, lastError = reason, lastErrorCode = client.httpStatusOf(e)) }
             return PushOutcome.Failed(reason)
         }
 
@@ -413,7 +416,7 @@ class ProfileSyncEngine(
                 }
             }
         }
-        patchStatus { it.copy(phase = SyncPhase.Idle, lastPushAt = System.currentTimeMillis(), lastError = null) }
+        patchStatus { it.copy(phase = SyncPhase.Idle, lastPushAt = System.currentTimeMillis(), lastError = null, lastErrorCode = 0) }
         refreshQueueStatus()
         return PushOutcome.Ok(accepted = accepted, rejected = rejected)
     }

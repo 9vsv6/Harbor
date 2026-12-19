@@ -21,7 +21,8 @@ import androidx.media3.common.text.Cue
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
 import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.HttpDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
@@ -56,7 +57,31 @@ class ExoEngine internal constructor(
     private val cueStore = CueStore()
     private val audioDelay = AudioDelay()
     private val bitmaps = java.util.WeakHashMap<android.graphics.Bitmap, androidx.compose.ui.graphics.ImageBitmap>()
-    private val http = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true)
+    // Streams go through OkHttp, on Harbor's shared connection pool: IPv4 addresses are
+    // tried first, since a host whose IPv6 route is broken or slow (common on mobile networks and some
+    // debrid CDNs) otherwise costs a stalled connect on every range request.
+    // Media3's default 8 s read timeout fails a 4K stream whenever the server pauses longer; each
+    // failure is a retry and a stall. 30 s, as mpv gets. Harbor's torrent engine holds a read until
+    // the next piece is whole, so its own streams get 65 s.
+    private val streamClient = Net.client.newBuilder()
+        .dns(IPv4FirstDns)
+        .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+        .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+        .build()
+    private val remoteHttp = OkHttpDataSource.Factory(streamClient)
+    private val localHttp = OkHttpDataSource.Factory(streamClient.newBuilder().readTimeout(65, java.util.concurrent.TimeUnit.SECONDS).build())
+    @Volatile private var localEngineStream = false
+    private val http = object : HttpDataSource.Factory {
+        override fun createDataSource(): HttpDataSource = (if (localEngineStream) localHttp else remoteHttp).createDataSource()
+        override fun setDefaultRequestProperties(defaultRequestProperties: Map<String, String>): HttpDataSource.Factory = apply {
+            remoteHttp.setDefaultRequestProperties(defaultRequestProperties)
+            localHttp.setDefaultRequestProperties(defaultRequestProperties)
+        }
+        fun setUserAgent(userAgent: String) {
+            remoteHttp.setUserAgent(userAgent)
+            localHttp.setUserAgent(userAgent)
+        }
+    }
     private val output = AudioOutputCapabilities(context)
     private val renderers = HarborRenderersFactory(context, cueStore, audioDelay, setup.settings, output)
     private val trackSelector = DefaultTrackSelector(context).apply {
@@ -65,7 +90,7 @@ class ExoEngine internal constructor(
     private val player: ExoPlayer = ExoPlayer.Builder(context, renderers)
         .setTrackSelector(trackSelector)
         .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, http)))
-        .apply { lowMemoryLoadControl(context, setup.settings.bufferSize)?.let { setLoadControl(it) } }
+        .setLoadControl(streamLoadControl(context, setup.settings.bufferSize))
         .build()
     private val playerView = PlayerView(context).apply {
         useController = false
@@ -228,6 +253,8 @@ class ExoEngine internal constructor(
         // Data sources read the factory's properties when they open, so this covers the new item.
         http.setUserAgent(headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: Net.USER_AGENT)
         http.setDefaultRequestProperties(headers.filterKeys { !it.equals("User-Agent", true) })
+        // The local torrent engine holds a read until the next piece is whole: big pieces on a slow swarm take a while.
+        localEngineStream = app.harbor.android.data.TorrentEngine.isLocalEngineUrl(url)
         sourceJob?.cancel()
         val type = knownStreamType(url, filename) ?: streamTypes[StreamProbeKey(url, headers)]
         if (type != null) {
@@ -500,18 +527,31 @@ internal fun channelLabel(channels: Int?): String? = when (channels) {
 }
 
 /**
+ * After running dry, playback goes on once 5 s are there, not Media3's 2 s: on a stream that arrives a
+ * little slower than it plays (a 4K remux), 2 s is a stop every few seconds.
+ *
  * Media3 sizes its buffer from the tracks: about 140 MB for a 4K remux. On a 1–2 GB TV box that pushes
  * Android to kill other processes (the launcher, the TV's own services) and the whole TV can fall over.
  * There, the same RAM budget mpv gets (Settings → Buffer size); elsewhere Media3's default.
  */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-internal fun lowMemoryLoadControl(context: android.content.Context, bufferSize: String): androidx.media3.exoplayer.LoadControl? {
+internal fun streamLoadControl(context: android.content.Context, bufferSize: String): androidx.media3.exoplayer.LoadControl {
+    val control = androidx.media3.exoplayer.DefaultLoadControl.Builder().setBufferDurationsMs(
+        androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_MIN_BUFFER_MS, androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_MAX_BUFFER_MS,
+        androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS, 5_000,
+    )
     val memory = android.app.ActivityManager.MemoryInfo().also { context.getSystemService(android.app.ActivityManager::class.java)?.getMemoryInfo(it) }
-    if (memory.totalMem !in 1 until 2_500L * 1024 * 1024) return null
+    if (memory.totalMem !in 1 until 2_500L * 1024 * 1024) return control.build()
     // A low-RAM TV (1.5 GB, say) keeps 32 MB even when "large" is chosen: the decoder and the TV's own services need the rest.
     val mb = if (app.harbor.android.data.StreamFit.constrainedTv) 32 else when (bufferSize) { "small" -> 32; "large" -> 96; else -> 48 }
-    return androidx.media3.exoplayer.DefaultLoadControl.Builder()
+    return control
         .setTargetBufferBytes(mb * 1024 * 1024)
         .setPrioritizeTimeOverSizeThresholds(false)
         .build()
+}
+
+/** Puts a host's IPv4 addresses ahead of its IPv6 ones; IPv6 is still tried after them. */
+private object IPv4FirstDns : okhttp3.Dns {
+    override fun lookup(hostname: String): List<java.net.InetAddress> =
+        okhttp3.Dns.SYSTEM.lookup(hostname).sortedBy { if (it is java.net.Inet4Address) 0 else 1 }
 }

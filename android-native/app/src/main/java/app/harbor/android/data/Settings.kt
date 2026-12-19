@@ -19,6 +19,7 @@ private val settingsGroups = mapOf(
     "mangaGroup" to listOf("mangaEnabled", "mangaUpscaleEnabled", "mangaUpscaleQuality", "mangaUpscaleAutoDownload", "mangaPreUpscaleDownloads", "mangaKeepUpscaledOnly", "ebooksEnabled", "sectionsPromptSeen", "navHidden"),
     "seasonalGroup" to listOf("christmasBanner", "christmasDismissed"),
     "screenGroup" to listOf("screensaver", "screensaverDelayMin"),
+    "loadingGroup" to listOf("parallelConnections", "parallelConnectionCount", "streamDiskCache", "streamDiskCacheGb"),
 )
 
 /** Saved settings stay flat (same keys as before and as PC); grouped fields are nested only in memory. */
@@ -527,6 +528,7 @@ data class AppSettings(
     val mangaGroup: MangaSettings = MangaSettings(),
     val seasonalGroup: SeasonalSettings = SeasonalSettings(),
     val screenGroup: ScreenSettings = ScreenSettings(),
+    val loadingGroup: StreamLoadingSettings = StreamLoadingSettings(),
 ) {
     val directTorrentStream: Boolean get() = torrentGroup.directTorrentStream
     val playerP2pChip: Boolean get() = torrentGroup.playerP2pChip
@@ -579,6 +581,17 @@ data class TorrentEngineSettings(
     val torrentUploadLimitKbps: Int = 512,
     /** Leech-only mode: disables uploading to peers completely. */
     val torrentDisableUpload: Boolean = false,
+)
+
+/** How a video's data arrives: several connections, and its loaded part kept on storage (PC's disk cache). */
+@Serializable
+data class StreamLoadingSettings(
+    val parallelConnections: Boolean = false,
+    /** 2 to 4. */
+    val parallelConnectionCount: Int = 4,
+    val streamDiskCache: Boolean = false,
+    /** Most storage for one video, in GB; 0 is a tenth of the free space. */
+    val streamDiskCacheGb: Int = 0,
 )
 
 @Serializable

@@ -66,6 +66,8 @@ class ProfileSyncManager(
     @Volatile private var started = false
     @Volatile private var lastPushAt = 0L
     @Volatile private var pullFailures = 0
+    /** A background failure was already told; the next one is told only after a sync has worked again. */
+    @Volatile private var outageAnnounced = false
     @Volatile private var flushJob: Job? = null
     @Volatile private var pullJob: Job? = null
 
@@ -167,6 +169,7 @@ class ProfileSyncManager(
     /** Mirrors PC `subscribeAuthor` listener in `scheduler.ts`. */
     fun onAccountChanged() {
         if (!started) return
+        outageAnnounced = false
         schedulePull(0L)
     }
 
@@ -208,6 +211,7 @@ class ProfileSyncManager(
         when (outcome) {
             is ProfileSyncEngine.PushOutcome.Ok -> {
                 lastPushAt = System.currentTimeMillis()
+                outageAnnounced = false
                 // PC shows no toast for background saves (only a status dot when something is unsaved);
                 // a toast only answers "Sync now", or a conflict worth knowing about.
                 if (notify || outcome.rejected > 0) {
@@ -221,9 +225,7 @@ class ProfileSyncManager(
             }
             is ProfileSyncEngine.PushOutcome.Failed -> {
                 if (outcome.reason == SyncErrorKind.Network) scheduleFlush(30_000L)
-                if (notify || outcome.reason == SyncErrorKind.Auth || outcome.reason == SyncErrorKind.Server) {
-                    emitErrorNotification(outcome.reason)
-                }
+                tellFailure(outcome.reason, notify)
             }
         }
     }
@@ -251,6 +253,7 @@ class ProfileSyncManager(
         when (outcome) {
             is ProfileSyncEngine.PullOutcome.Ok -> {
                 pullFailures = 0
+                outageAnnounced = false
                 if (notify) {
                     emitNotification(TrackerSyncEvent.Kind.Ok, "Synced with your Harbor account.")
                 }
@@ -259,8 +262,7 @@ class ProfileSyncManager(
                 schedulePull(PULL_INTERVAL_MS)
             }
             is ProfileSyncEngine.PullOutcome.Failed -> {
-                val shouldNotify = notify || (outcome.reason == SyncErrorKind.Auth && status.value.phase == SyncPhase.NoRefresh)
-                if (shouldNotify) emitErrorNotification(outcome.reason)
+                tellFailure(outcome.reason, notify)
                 if (outcome.reason == SyncErrorKind.Auth) {
                     schedulePull(PULL_INTERVAL_MS)
                     return
@@ -355,6 +357,22 @@ class ProfileSyncManager(
                 profileSync = true,
             ),
         )
+    }
+
+    /** "Sync now" always gets an answer; background sync tells an outage once. */
+    private fun tellFailure(reason: SyncErrorKind, notify: Boolean) {
+        if (!notify) {
+            if (!shouldAnnounceOutage(reason)) return
+            outageAnnounced = true
+        }
+        emitErrorNotification(reason)
+    }
+
+    /** A profile that isn't signed in to Harbor has nothing to sync: that's no failure. */
+    private fun shouldAnnounceOutage(reason: SyncErrorKind): Boolean = !outageAnnounced && when (reason) {
+        SyncErrorKind.Auth -> client.syncArm() == ProfileSyncClient.SyncArm.Ok
+        SyncErrorKind.Server -> true
+        SyncErrorKind.Network, SyncErrorKind.RateLimited -> false
     }
 
     private fun emitErrorNotification(reason: SyncErrorKind) {

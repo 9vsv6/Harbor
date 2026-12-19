@@ -291,7 +291,17 @@ class Repository(private val context: Context) {
             CwItem(Meta(id = n.metaId, type = "series", name = n.name, poster = n.poster, background = n.background),
                 n.videoId, 0, 0, n.season, n.episode, n.finishedAt, upNext = true, airsAt = n.airsAt)
         }
-        (local + remote + trakt + external + upNext)
+        // An anime episode Trakt paused because it was played here: the same entry as this device's own
+        // card, which knows the exact position and the anime it belongs to, so that one stays in front.
+        val paused = trakt.map { item ->
+            val entry = Trakt.playedAs?.getString(item.videoId, null) ?: return@map item
+            val own = (local + remote).filter { ContinueWatching.nativeId(it) == entry }.maxOfOrNull { it.updatedAt }
+            item.copy(
+                altIds = item.altIds + entry,
+                updatedAt = if (own != null && item.updatedAt < own + 10 * 60_000L) minOf(item.updatedAt, own - 1) else item.updatedAt,
+            )
+        }
+        (local + remote + paused + external + upNext)
             .filter { "${it.meta.id}@${it.videoId}" !in dismissed }
     }.transformLatest { items ->
         val (waiting, ready) = items.partition { it.upNext }
@@ -464,6 +474,8 @@ class Repository(private val context: Context) {
         _trackers.value = prefs[keyTrackers]?.let { runCatching { Net.json.decodeFromString(TrackerSettings.serializer(), it) }.getOrNull() } ?: TrackerSettings()
         _traktCw.value = emptyList()
         _traktWatchlist.value = emptyList()
+        // Trakt/Simkl watched history belongs to the profile's tracker accounts (PC keys it by owner).
+        trackerWatchedCache = null
         val profileSettings = prefs[keySettings]?.let { runCatching { savedSettings(it) }.getOrNull() }
             // Backups restored before names were turned into codes still hold "arabic" and the like.
             ?.let { it.copy(subtitleFallbacks = LanguageCodes.codes(it.subtitleFallbacks), audioLanguages = LanguageCodes.codes(it.audioLanguages), secondarySubLanguage = LanguageCodes.code(it.secondarySubLanguage)) }
@@ -925,7 +937,12 @@ class Repository(private val context: Context) {
         if (trackers.trakt?.accessToken != null && TrackerPolicy.traktIds(what) != null) scope.launch {
             if (owner != keyTrackers) return@launch
             if (action != "stop") { runCatching { withTrakt { Trakt.scrobble(it, action, what, progress) } }; return@launch }
-            if (commitTrakt(what, progress)) {
+            // pending-sync.ts beginPendingStop: the watch is kept before the request, so closing the
+            // app (or Android ending it) while the stop is in flight can't lose it.
+            val watch = beginPending("trakt", PendingWatch(what, progress, System.currentTimeMillis()))
+            val committed = commitTrakt(what, progress)
+            settlePending("trakt", watch, committed)
+            if (committed) {
                 done("Trakt")
                 // A confirmed finish drops Trakt's paused card: read the list again rather than show it until restart.
                 if (progress >= TrackerPolicy.TRACKER_COUNTS_PCT) runCatching { refreshTrackers() }
@@ -937,12 +954,40 @@ class Repository(private val context: Context) {
         if (_settings.value.simklScrobble && trackers.simkl?.accessToken != null) scope.launch {
             if (owner != keyTrackers) return@launch
             if (action != "stop") { runCatching { withSimkl { Simkl.scrobble(it, action, what, progress) } }; return@launch }
-            if (commitSimkl(what, progress)) done("Simkl")
+            val watch = if (progress >= TrackerPolicy.WATCHED_PCT) beginPending("simkl", PendingWatch(what, progress, System.currentTimeMillis())) else null
+            val committed = commitSimkl(what, progress)
+            settlePending("simkl", watch, committed)
+            if (committed) done("Simkl")
             else if (progress >= TrackerPolicy.WATCHED_PCT && owner == keyTrackers && _trackers.value.simkl?.accessToken != null) {
                 pending.add("simkl", PendingWatch(what, progress, System.currentTimeMillis()))
                 flushPendingSoon()
             }
         }
+    }
+
+    /** Stops still being sent by the player, by provider and target, which a replay must leave alone (pending-sync.ts liveWrites). */
+    private val liveWrites = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    private fun liveKey(provider: String, watch: PendingWatch) =
+        "${profileKey("trackerPending")}|$provider|${Net.json.encodeToString(Scrobble.serializer(), watch.target.copy(title = null, year = null))}"
+
+    /** A stop being sent, with the profile it belongs to: that one can be switched before the answer comes. */
+    private class LiveWrite(val watch: PendingWatch, val profile: String, val key: String)
+
+    /** Keeps a history-worthy stop before it is sent; null when it is too short to keep. */
+    private fun beginPending(provider: String, watch: PendingWatch): LiveWrite? {
+        if (watch.progress < TrackerPolicy.HISTORY_FALLBACK_PCT) return null
+        val live = LiveWrite(watch, profileKey("trackerPending"), liveKey(provider, watch))
+        liveWrites += live.key
+        pending.add(provider, watch, live.profile)
+        return live
+    }
+
+    /** A confirmed stop leaves the queue; an unconfirmed one stays there for the next replay. */
+    private fun settlePending(provider: String, live: LiveWrite?, committed: Boolean) {
+        live ?: return
+        if (committed) pending.remove(provider, live.watch, live.profile)
+        liveWrites -= live.key
     }
 
     /** Trakt's stop, then (from 70%) the history write: true once Trakt has the watch. */
@@ -982,6 +1027,8 @@ class Repository(private val context: Context) {
             for (provider in listOf("trakt", "simkl")) {
                 for (watch in pending.list(provider)) {
                     if (owner != keyTrackers) return
+                    // The player is still sending this one: replaying it now could write the watch twice.
+                    if (liveKey(provider, watch) in liveWrites) continue
                     val signedIn = if (provider == "trakt") _trackers.value.trakt?.accessToken != null else _trackers.value.simkl?.accessToken != null
                     if (!signedIn) break
                     val progress = if (watch.progress >= TrackerPolicy.HISTORY_FALLBACK_PCT) 100.0 else watch.progress
@@ -993,7 +1040,9 @@ class Repository(private val context: Context) {
                         }
                     }
                     if (owner != keyTrackers) return
-                    if (result.getOrNull() == true || result.exceptionOrNull()?.let(TrackerPolicy::terminal) == true) pending.remove(provider, watch)
+                    // An answer of "not matched" (false) is final too: the tracker doesn't know the episode,
+                    // and asking again every minute won't change that (pending-sync.ts "not-found").
+                    if (result.isSuccess || result.exceptionOrNull()?.let(TrackerPolicy::terminal) == true) pending.remove(provider, watch)
                 }
             }
         } finally {
@@ -1112,6 +1161,7 @@ class Repository(private val context: Context) {
         val profile = _profiles.value.firstOrNull { it.id == id } ?: return@withLock
         check(app.harbor.android.perf.Perf.isTv || profile.passwordHash == null || id in unlockedProfiles) { "Enter this profile's PIN first." }
         val prefs = context.store.edit { it[KEY_ACTIVE_PROFILE] = id }
+        val previous = profileId
         // Publish the identity only once its local preferences are loaded.
         profileId = id
         loadProfile(prefs)
@@ -1121,6 +1171,13 @@ class Repository(private val context: Context) {
         _profileChosen.value = true
         markProfileSelected()
         profileSync.onProfileChanged()
+        if (id != previous) {
+            // PC rebuilds Home on harbor:active-profile-changed. Without this the last profile's Stremio
+            // library (and its Continue watching) and addons stayed until a restart, kids profiles included.
+            if (libraryAuth != _account.value?.authKey) _library.value = emptyList()
+            libraryLoadedAt = 0L
+            scope.launch { runCatching { refresh() } }
+        }
     }
 
     /** Shows "Who's watching?" again, as Harbor's Switch profile does. */
@@ -1634,6 +1691,8 @@ class Repository(private val context: Context) {
                         if (_builtins.value.size < AddonClient.builtins.size) loadBuiltins()
                         if (_addons.value.isEmpty()) refresh()
                     }
+                    // pending-sync.ts armOnlineFlush: watches missed while offline go as soon as the connection is back.
+                    scope.launch { kotlinx.coroutines.delay(3_000); runCatching { flushPendingWatches() } }
                 }
             })
         }
@@ -2067,6 +2126,34 @@ class Repository(private val context: Context) {
         queueProfileWrite(key.name) { it[key] = Net.json.encodeToString(resumeSerializer, next) }
     }
 
+    /**
+     * Your place while the player runs, written to disk only (PC use-resume-autosave.ts saves every few
+     * seconds). Without it a crash, force-stop or killed process lost the whole session, because
+     * [saveResume] runs only when the player stops. It changes nothing on screen and syncs nothing:
+     * marking watched, Up next and account sync still wait for [saveResume]. The in-memory map is left
+     * alone so Continue watching isn't rebuilt every few seconds; the next [saveResume] writes over it.
+     */
+    fun checkpointResume(videoId: String, positionMs: Long, durationMs: Long, meta: Meta? = null, video: Video? = null) {
+        if (videoId.isEmpty() || durationMs <= 0 || positionMs < 10_000 || positionMs >= durationMs * 0.95) return
+        val current = _resume.value
+        val previous = current[videoId]
+        val next = current + (
+            videoId to Resume(
+                positionMs, durationMs, System.currentTimeMillis(),
+                metaId = meta?.id ?: previous?.metaId,
+                type = meta?.type ?: previous?.type,
+                name = meta?.name ?: previous?.name,
+                poster = meta?.poster ?: previous?.poster,
+                background = meta?.background ?: previous?.background,
+                season = video?.season ?: previous?.season,
+                episode = video?.episode ?: previous?.episode,
+                releaseInfo = meta?.releaseInfo ?: previous?.releaseInfo,
+            )
+        )
+        val key = keyResume
+        queueProfileWrite(key.name) { it[key] = Net.json.encodeToString(resumeSerializer, next) }
+    }
+
     /** "Also clear provider playback progress": what a dismissed card clears on Trakt, Simkl and PublicMetaDB. */
     private val providerClear by lazy {
         CwProviderClear(
@@ -2115,11 +2202,20 @@ class Repository(private val context: Context) {
             // The optional anime identity database opens here, off the main thread, and before the
             // saved progress loads, so Continue watching's first merge already has it.
             AnimeIdentity.init(context)
+            Trakt.playedAs = context.getSharedPreferences("trakt-played-as", android.content.Context.MODE_PRIVATE)
             loadAll()
             wireProfileSync()
             profileSync.start()
         }
         scope.launch { settings.collect { AddonClient.streamTimeoutMs = it.addonTimeoutSec * 1_000L } }
+        // pending-sync.ts RETRY_INTERVAL_MS: a missed watch is tried again every minute while the app runs,
+        // not only at the next launch.
+        scope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(60_000)
+                if (pending.any("trakt") || pending.any("simkl")) runCatching { flushPendingWatches() }
+            }
+        }
         scope.launch { kotlinx.coroutines.flow.combine(_activeProfile, accounts.shared, accounts.nuvioSlot, accounts.nuvio) { _, _, _, _ -> Unit }.collect { syncKidsFilter() } }
     }
 

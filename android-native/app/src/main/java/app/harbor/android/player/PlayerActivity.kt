@@ -127,6 +127,9 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     private var autoSubDone = false
     /** A subtitle you picked in the menu: late sources never replace it. */
     private var userPickedSub = false
+    /** The styled subtitle (its place among them) and the audio track you were on when Automatic moved to mpv for it. */
+    private var carriedStyled: Int? = null
+    private var carriedAudio: Int? = null
     private var volumeLevel = -1f
     /** Trakt's paused position for this video, applied once its length is known. */
     private var pendingFraction: Float? = null
@@ -313,6 +316,15 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         val files = mpvFiles ?: MpvEngine.prepareFiles(applicationContext)?.also { mpvFiles = it } ?: return null
         if (isFinishing || isDestroyed) return null
         return MpvEngine.create(this, setup, files)
+    }
+
+    private val boost by lazy { StreamBoost(this) }
+
+    /** Opens the video, over several connections or through the storage cache when those are on. */
+    private fun loadVideo(url: String, headers: Map<String, String>, startMs: Long, filename: String?, subtitles: List<ExternalSubtitleTrack> = emptyList()) {
+        val manifest = streamTypes[StreamProbeKey(url, headers)].let { it != null && it != StreamType.DEFAULT }
+        val address = if (manifest) { boost.close(); url } else boost.open(url, headers, state.settings.loadingGroup, filename)
+        engine.load(address, headers, startMs, filename, subtitles)
     }
 
     private fun createMedia3(setup: EngineSetup = engineSetup) = ExoEngine(this, setup, streamTypes)
@@ -607,6 +619,8 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     private suspend fun preparePlaybackEngine(videoId: String) {
         triedMpv = false
         triedMedia3 = false
+        carriedStyled = null
+        carriedAudio = null
         val settings = state.settings
         val audioChanged = engineSetup.settings.audioPassthrough != settings.audioPassthrough ||
             engineSetup.settings.audioPassthroughFormats != settings.audioPassthroughFormats
@@ -743,7 +757,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             loadStartMs = start
             state.resumedFromMs = if (startAt == null && settings.resumeNotice && start > 30_000) start else 0
             loadedVideoId = videoId
-            engine.load(openingUrl, openingHeaders, start, filename, initialExternalSubs)
+            loadVideo(openingUrl, openingHeaders, start, filename, initialExternalSubs)
             preparingPlayback = false
         }
         engine.setAudioDelay(state.audioDelayMs)
@@ -823,7 +837,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
                 else repository.profilePresence.update(state.title, metaId, type, state.episodeLine?.takeIf { it.isNotBlank() } ?: state.year.orEmpty(), meta?.poster,
                     paused = !engine.wantsPlay, positionMs = position, durationMs = duration)
             }
-            state.bufferedMs = engine.bufferedMs
+            state.bufferedMs = maxOf(engine.bufferedMs, boost.loadedMs(duration))
             syncMediaSession()
             if (duration > 0 && seekrAskedFor != state.videoId && state.settings.seekPreviews && state.settings.seekrApiKey.isNotBlank()) {
                 seekrAskedFor = state.videoId
@@ -893,6 +907,8 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             refreshLiveSyncLines()
             // Stremio gets your progress every 30 seconds while you watch (PC TICK_MS).
             if (state.playing && System.currentTimeMillis() - stremioSyncedAt > 30_000) syncStremio()
+            // Your place is kept on this device every 10 seconds too, so a crash doesn't lose the session.
+            if (state.playing && System.currentTimeMillis() - resumeCheckpointAt > 10_000) checkpointResume()
             // With Media3, Harbor draws the subtitles; mpv draws its own.
             if (!engine.drawsSubtitles) {
                 val subtitleTime = ((position - state.subDelayMs) * state.subTimeScale).toLong()
@@ -932,7 +948,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             }
             if (active != null && autoSkip && active !in autoSkipped) {
                 autoSkipped += active
-                if (active.kind == SkipSegment.Kind.Outro && state.next != null && settings.autoPlayNextEpisode) playNext()
+                if (settings.autoPlayNextEpisode && SkipPillProgress.outroLeadsToNext(active, duration, state.next != null)) playNext()
                 else seekNow(active.endMs)
                 state.hint = when (active.kind) {
                     SkipSegment.Kind.Outro -> "Skipped the credits"
@@ -948,7 +964,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             // (Media3's own meter reads well under the real speed on TV boxes.)
             // Read only at the start and end of each stretch: on old Android every reading is a call into
             // the system process, too much to make four times a second on a TV box.
-            if (engine.loading && state.castingTo == null) {
+            if (engine.loading && state.castingTo == null && !boost.active) {
                 if (rxFrom == 0L) { rxFrom = android.net.TrafficStats.getUidRxBytes(android.os.Process.myUid()); rxSince = now }
                 else if (now - rxSince >= 5_000) {
                     val bytes = android.net.TrafficStats.getUidRxBytes(android.os.Process.myUid())
@@ -1100,7 +1116,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
                         state.p2pStats = stats
                         state.error = null
                         state.buffering = true
-                        engine.load(reopenUrl, reopenHeaders, reopenStart, reopenFilename)
+                        loadVideo(reopenUrl, reopenHeaders, reopenStart, reopenFilename)
                     } else {
                         handleErrorAfterP2pCheck(message)
                     }
@@ -1275,10 +1291,13 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     override fun onTracksChanged() {
         val audio = engine.audioTracks()
         val text = engine.textTracks()
-        // Automatic: a file with styled (ASS/SSA) subtitles goes to mpv in place, which draws them as made.
+        // Automatic: styled (ASS/SSA) subtitles you're watching go to mpv in place, which draws them as made.
+        // Only a selected track counts: a film that merely carries one among twenty others stays on Media3.
         if (state.settings.engine == "auto" && engine is ExoEngine && !triedMpv && !fallbackPending &&
-            PlayerEngineChoice.styledSubtitles(text.map { it.codec })
+            PlayerEngineChoice.styledSubtitles(text.filter { it.selected }.map { it.codec })
         ) {
+            carriedStyled = styled(text).indexOfFirst { it.selected }
+            carriedAudio = if (userPickedAudio) audio.indexOfFirst { it.selected } else null
             triedMpv = true
             triedMedia3 = true
             val from = engine
@@ -1290,6 +1309,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         state.audioTracks = TrackNames.rows(audio)
         // Addon subtitles mpv loaded show under "From your addons", not "In the video".
         state.embeddedSubs = text.filterNot { it.external }.map { TrackOption(it.key, it.label, it.detail, it.selected, it.language) }
+        if (engine is MpvEngine) restoreCarried(audio, text)
         avoidCommentary(audio)
         updateAutoSyncAudio(engine.audioTracks())
         pickSecondary(text)
@@ -1297,6 +1317,22 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             state.subChoice = text.firstOrNull { it.selected && !it.external }?.let { SubChoice.Embedded(it.key) } ?: SubChoice.Off
         }
         maybeAutoSelectAddon(text)
+    }
+
+    private fun styled(text: List<EngineTrack>) = text.filter { !it.external && PlayerEngineChoice.styledSubtitles(listOf(it.codec)) }
+
+    /** After the move to mpv for a styled subtitle: the same subtitle and audio, once mpv has read the file. */
+    private fun restoreCarried(audio: List<EngineTrack>, text: List<EngineTrack>) {
+        val sub = styled(text).getOrNull(carriedStyled ?: return) ?: return
+        carriedStyled = null
+        autoSubDone = true
+        applySubtitle(SubChoice.Embedded(sub.key), remember = false)
+        carriedAudio?.let(audio::getOrNull)?.let {
+            userPickedAudio = true
+            audioChecked = true
+            engine.selectAudio(it.key)
+        }
+        carriedAudio = null
     }
 
     // ---- Tracks ----
@@ -2864,7 +2900,8 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
 
     override fun skipSegment() {
         val segment = state.skip ?: return
-        if (segment.kind == SkipSegment.Kind.Outro && state.next != null) playNext() else seekNow(segment.endMs)
+        // Credits that end before the file does only seek to their end, so what follows them still plays (PC).
+        if (SkipPillProgress.outroLeadsToNext(segment, engine.durationMs, state.next != null)) playNext() else seekNow(segment.endMs)
     }
 
     private fun prepareNextDownload() {
@@ -2940,9 +2977,15 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     }
 
     override fun playNext() {
-        app.harbor.android.data.PlayQueue.after(queueItemId)?.let { playQueued(it); return }
+        app.harbor.android.data.PlayQueue.after(queueItemId)?.let { finishScrobbleForNext(); playQueued(it); return }
         if (waitingForTitle) return
-        state.next?.let { playEpisode(it) }
+        state.next?.let { next ->
+            // Only when playEpisode will really switch: an upcoming episode or a switch under way keeps this one open.
+            val switches = !state.nextLoading &&
+                (state.settings.allowFutureEpisodes || !app.harbor.android.data.ReleaseCountdowns.upcoming(next.released))
+            if (switches) finishScrobbleForNext()
+            playEpisode(next)
+        }
     }
 
     private fun playPrevious() {
@@ -3142,7 +3185,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         state.hint = "Switching source…"
         state.hintIcon = 0
         lifecycleScope.launch {
-            runCatching { Playback.resolve(source.stream, repository.debrid.value, source.addon.manifest.id, repository.debridAccounts(), source.selection, state.settings) }
+            runCatching { Playback.redirected(Playback.resolve(source.stream, repository.debrid.value, source.addon.manifest.id, repository.debridAccounts(), source.selection, state.settings, userPicked = true), sourceAddons(source)) }
                 .onSuccess { ready ->
                     exactRecoveryAttempts = 0
                     val sources = state.sources
@@ -3153,6 +3196,10 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
                 .onFailure { state.hint = it.message ?: "That source didn't open" }
         }
     }
+
+    /** The addons behind this episode's sources, whose hosts the redirect step may follow. */
+    private fun sourceAddons(source: RankedStream): List<app.harbor.android.data.Addon> =
+        (state.sources.orEmpty().map { it.addon } + source.addon).distinct()
 
     /** The stream has buffered for too long: move to the next source that opens, from the same spot. */
     private fun switchOnStall() {
@@ -3167,7 +3214,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
                 .filter { "${it.addon.manifest.id}|${Playback.streamKey(it.stream)}" !in stalledKeys }
             val debrid = repository.debrid.value
             for (candidate in candidates.take(3)) {
-                val ready = runCatching { Playback.resolve(candidate.stream, debrid, candidate.addon.manifest.id, repository.debridAccounts(), candidate.selection, state.settings) }.getOrNull() ?: continue
+                val ready = runCatching { Playback.redirected(Playback.resolve(candidate.stream, debrid, candidate.addon.manifest.id, repository.debridAccounts(), candidate.selection, state.settings), sourceAddons(candidate)) }.getOrNull() ?: continue
                 if (state.videoId != videoId || !state.buffering) return@launch
                 val sources = state.sources
                 switchTo(videoId, ready, startAt = position)
@@ -3384,7 +3431,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             if (attempt != playbackAttempt || isFinishing || isDestroyed) return@launch
             loadedVideoId = state.videoId
             preparingPlayback = false
-            engine.load(state.currentUrl, headers, position, filename)
+            loadVideo(state.currentUrl, headers, position, filename)
         }
     }
 
@@ -3554,7 +3601,10 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     private val focusChange = AudioManager.OnAudioFocusChangeListener { change ->
         if (engine.name != "mpv") return@OnAudioFocusChangeListener
         when (change) {
-            AudioManager.AUDIOFOCUS_LOSS -> { resumeOnFocusGain = false; engine.pause() }
+            // Lost for good (another media app took over): give the request up too, so pressing play
+            // asks for the audio again. Keeping it made holdAudioFocus() return early from then on, so
+            // Harbor played on top of the other app and calls no longer paused it.
+            AudioManager.AUDIOFOCUS_LOSS -> { engine.pause(); dropAudioFocus() }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> if (engine.isPlaying || engine.wantsPlay) { resumeOnFocusGain = true; engine.pause() }
             AudioManager.AUDIOFOCUS_GAIN -> if (resumeOnFocusGain) { resumeOnFocusGain = false; engine.play() }
         }
@@ -3735,6 +3785,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             engine.listener = null
             val engineReleased = CompletableDeferred<Unit>()
             val previewsReleased = CompletableDeferred<Unit>()
+            boost.close()
             engine.release { engineReleased.complete(Unit) }
             previews.release { previewsReleased.complete(Unit) }
             releaseDownloads(releasingEngines.toList() + engineReleased + previewsReleased)
@@ -3757,7 +3808,11 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
 
     private fun scrobbleTarget(): Scrobble? {
         val video = meta?.videos?.firstOrNull { it.id == state.videoId }
-        return Scrobble.of(metaId, type, state.videoId, video?.season, video?.episode, meta?.name, meta?.year?.toIntOrNull())
+        return Scrobble.of(
+            metaId, type, state.videoId, video?.season, video?.episode, meta?.name, meta?.year?.toIntOrNull(),
+            videoImdb = video?.imdbId, imdbSeason = video?.imdbSeason, imdbEpisode = video?.imdbEpisode,
+            absoluteEpisode = video?.absoluteEpisode, episodeTitle = video?.title, released = video?.released,
+        )
     }
 
     private fun progressPercent(): Double {
@@ -3799,6 +3854,20 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         scrobbleSession.close(progressPercent())?.let(repository::scrobble)
     }
 
+    /**
+     * Going on to the next episode (Next, Up next, skipping the credits): from 85% the episode
+     * counts as finished, as PC's end prompt does, so skipping a long ending still records the watch.
+     */
+    private fun finishScrobbleForNext() {
+        if (!::engine.isInitialized || playingStub()) return
+        if (scrobblePending) {
+            scrobbleHandler.removeCallbacks(scrobbleSettled)
+            scrobblePending = false
+            if (state.playing) scrobble("start")
+        }
+        scrobbleSession.close(progressPercent(), app.harbor.android.data.TrackerPolicy.NEXT_EPISODE_FINISH_PCT)?.let(repository::scrobble)
+    }
+
     /** The debrid service's stand-in clip rather than the title (StubClip): nothing about it is kept. */
     private fun playingStub(): Boolean {
         return StubClip.isStub(engine.durationMs, meta?.runtime)
@@ -3827,7 +3896,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
                     .sortedByDescending { app.harbor.android.data.Ranking.traits(it.stream).cached }
                 val debrid = repository.debrid.value
                 for (candidate in candidates.take(3)) {
-                    val ready = runCatching { Playback.resolve(candidate.stream, debrid, candidate.addon.manifest.id, repository.debridAccounts(), candidate.selection, state.settings) }.getOrNull() ?: continue
+                    val ready = runCatching { Playback.redirected(Playback.resolve(candidate.stream, debrid, candidate.addon.manifest.id, repository.debridAccounts(), candidate.selection, state.settings), sourceAddons(candidate)) }.getOrNull() ?: continue
                     if (state.videoId != videoId) return@launch
                     val sources = state.sources
                     // From your saved place in the episode, not the stand-in clip's.
@@ -3870,6 +3939,16 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     }
 
     private var stremioSyncedAt = 0L
+    private var resumeCheckpointAt = 0L
+
+    /** A disk-only save of your place while playing (PC use-resume-autosave.ts). */
+    private fun checkpointResume() {
+        resumeCheckpointAt = System.currentTimeMillis()
+        if (playingStub()) return
+        if (!ResumeGuard.canSave(preparingPlayback, waitingForTitle, loadedVideoId, state.videoId)) return
+        val duration = engine.durationMs.takeIf { it > 0 } ?: return
+        repository.checkpointResume(state.videoId, nowMs(), duration, meta, meta?.videos?.firstOrNull { it.id == state.videoId })
+    }
 
     /** Your place in this title, written to your Stremio library too (StremioSync), as Harbor PC does. */
     private fun syncStremio() {

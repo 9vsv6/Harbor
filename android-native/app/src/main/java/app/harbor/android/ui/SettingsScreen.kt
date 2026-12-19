@@ -190,7 +190,7 @@ private enum class Section(
     Trailers("Trailers", "Trailers in the Home hero and on title pages.", R.drawable.set_clapperboard, "trailers hero autoplay audio quality youtube", setOf("Trailers")),
     Quality("Video quality", "Picture quality and hardware decoding (mpv).", R.drawable.set_gauge, "quality hwdec hardware acceleration decoding", setOf("Quality")),
     Picture("Picture adjustments", "Brightness, contrast, colour and HDR (mpv).", R.drawable.set_image, "picture brightness contrast saturation gamma hdr tone mapping", setOf("Picture")),
-    Network("Playback buffering", "Buffering for slow connections (mpv).", R.drawable.set_wifi, "buffer network slow connection cache", setOf("Network")),
+    Network("Playback buffering", "Buffering for slow connections (mpv).", R.drawable.set_wifi, "buffer network slow connection cache parallel connections disk storage", setOf("Network")),
     MpvConf("mpv.conf", "Your own mpv options.", R.drawable.set_file_code, "mpv options advanced conf", setOf("mpv.conf")),
     Shaders("Shaders", "Smart picture and Anime4K upscaling.", R.drawable.set_sparkles, "smart picture faithful stylized strength anime4k shaders upscale", setOf("Anime Shaders")),
     MoreShaders("More shaders", "FSRCNNX, FSR, NIS, RAVU and other picture shaders (mpv).", R.drawable.set_layers, "shaders fsrcnnx fsr nis sgsr ravu nnedi3 ssimsuperres krigbilateral sharpen cas upscale"),
@@ -1195,6 +1195,35 @@ private fun PlayerSection(repository: Repository, settings: AppSettings, set: ((
             ),
             settings.bufferSize,
         ) { v -> set { it.copy(bufferSize = v) } }
+        val loading = settings.loadingGroup
+        var confirmParallel by remember { mutableStateOf(false) }
+        ToggleRow("Parallel connections", "Loads a video over several connections at once, for sources that limit the speed of each one. Some services allow only a few.", loading.parallelConnections) { on ->
+            if (on) confirmParallel = true else set { it.copy(loadingGroup = it.loadingGroup.copy(parallelConnections = false)) }
+        }
+        if (confirmParallel) androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmParallel = false },
+            containerColor = HarborColors.Canvas,
+            title = { Text("Turn on parallel connections?") },
+            text = { Text("Some debrid services limit how many connections you can open at once. Too many can slow down or block your streams, and a service may restrict or suspend an account it thinks is used too heavily. Check your service's rules first. You can turn this off at any time.") },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = {
+                confirmParallel = false
+                set { it.copy(loadingGroup = it.loadingGroup.copy(parallelConnections = true)) }
+            }) { Text("Turn on") } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmParallel = false }) { Text("Cancel") } },
+        )
+        if (loading.parallelConnections) {
+            RowText("Connections", null)
+            PillChoice(listOf(2 to "2", 3 to "3", 4 to "4"), loading.parallelConnectionCount) { n -> set { it.copy(loadingGroup = it.loadingGroup.copy(parallelConnectionCount = n)) } }
+        }
+        ToggleRow("Cache streams on disk", "Keeps loading far ahead of where you are, even while paused, and frees the space when you leave the player. Uses more mobile data.", loading.streamDiskCache) { on ->
+            set { it.copy(loadingGroup = it.loadingGroup.copy(streamDiskCache = on)) }
+        }
+        if (loading.streamDiskCache) {
+            RowText("Cache size limit", "Maximum disk space used for one video's cache, ahead and behind.")
+            HarborSelect(listOf(0 to "Automatic", 2 to "2 GB", 5 to "5 GB", 10 to "10 GB", 20 to "20 GB", 50 to "50 GB"), loading.streamDiskCacheGb) { v ->
+                set { it.copy(loadingGroup = it.loadingGroup.copy(streamDiskCacheGb = v)) }
+            }
+        }
     }
     // ---- mpv.conf ----
     Part("mpv.conf") {
@@ -1819,6 +1848,7 @@ private fun LibrarySection(repository: Repository, settings: AppSettings, set: (
         HarborHeading("Show pages", "How a show or movie page behaves when you open it.")
         ToggleRow("Show full descriptions", "Opens with the whole synopsis instead of the first lines.", settings.fullDescriptions) { v -> set { it.copy(fullDescriptions = v) } }
         ToggleRow("Remember your place on show pages", "Reopens a show on the season you last looked at.", settings.rememberSeason) { v -> set { it.copy(rememberSeason = v) } }
+        ToggleRow("Show Letterboxd reviews on movie pages", "Letterboxd's average and its popular reviews, under the film's details.", settings.showLetterboxdDetail) { v -> set { it.copy(showLetterboxdDetail = v) } }
         HarborHeading("Which order", "How episodes are numbered on show pages, from TVDB (needs your TVDB key). Playback, watched marks and trackers keep the aired episodes.")
         HarborSelect(listOf("aired" to "Aired", "official" to "Official", "dvd" to "DVD", "absolute" to "Absolute", "alternate" to "Alternate"), settings.tvdbSeasonType) { v -> set { it.copy(tvdbSeasonType = v) } }
         ToggleRow(

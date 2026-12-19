@@ -90,6 +90,8 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
     internal data class Files(val cache: File, val shaders: File?, val fonts: File, val certificates: File?)
 
     companion object {
+        private val HIGH_BITRATE = Regex("""(?:^|[^a-z0-9])(?:2160p?|4320p?|4k|8k|uhd|remux)(?:[^a-z0-9]|$)""", RegexOption.IGNORE_CASE)
+
         internal suspend fun prepareFiles(context: Context): Files? = withContext(Dispatchers.IO) {
             try {
                 val cache = context.cacheDir
@@ -195,6 +197,10 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
             // A server that stops answering fails the stream after this long instead of freezing the player.
             opt("network-timeout", "30")
             opt("cache", "yes")
+            // PC src-tauri/src/mpv.rs: pick a dropped connection up again where it stopped. No reconnect_streamed:
+            // encrypted HLS ends every segment in a normal end of file, which it would retry and wait on.
+            // A busy server (429, 5xx) gets about 11 s to recover before Harbor goes on to the next source.
+            opt("stream-lavf-o", "reconnect=1,reconnect_on_network_error=1,reconnect_on_http_error=%7%429,5xx,reconnect_delay_max=10,reconnect_delay_total_max=15")
             // Harbor PC keeps playback buffers in RAM, sized to the device's memory: TV boxes with
             // 1–2 GB get the small buffer unless you chose otherwise.
             val memory = android.app.ActivityManager.MemoryInfo().also { context.getSystemService(android.app.ActivityManager::class.java)?.getMemoryInfo(it) }
@@ -210,7 +216,11 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
             val tight = app.harbor.android.data.StreamFit.constrainedTv
             val aheadMb = if (tight) minOf(bufferMb, 32) else bufferMb
             opt("demuxer-max-bytes", "${aheadMb * 1024 * 1024}")
+            if (!tight && !lowMemory) opt("stream-buffer-size", "16MiB")
             opt("demuxer-max-back-bytes", "${(if (tight) 8 else bufferMb / 2) * 1024 * 1024}")
+            // mpv resumes after only 1 s of buffer by default, so a stream that arrives a little slower
+            // than it plays (a 4K remux) stops and starts every second. Wait for 5 s.
+            opt("cache-pause-wait", "5")
             opt("keep-open", "yes")
             opt("idle", "yes")
             opt("input-default-bindings", "no")
@@ -362,13 +372,14 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
             "frame-drop-count" -> outputDrops = value
             "decoder-frame-drop-count" -> decoderDrops = value
         }
+        if (property == "width" && value >= 3000) applyFourK()
         if (property == "width" || property == "height") main.post { listener?.onVideoSizeChanged() }
     }
 
     override fun eventProperty(property: String, value: Double) {
         when (property) {
             "time-pos" -> position = value
-            "duration" -> duration = value
+            "duration" -> { duration = value; if (value > 0) bufferForBitrate() }
             "demuxer-cache-time" -> cacheTime = value
             "display-fps" -> displayFps = value
             "container-fps" -> main.post { containerFps = value.toFloat(); updateFps() }
@@ -598,6 +609,64 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
         }
     }
 
+    // ---- 4K ----
+
+    /**
+     * A 4K remux runs 40 to 100 Mbit/s, so the RAM buffer sized for 1080p holds only a few seconds of it.
+     * For a 4K video, a bigger buffer, put back when the next video loads. "Small" stays small.
+     */
+    private val fourKBufferBytes: Long = run {
+        val memory = android.app.ActivityManager.MemoryInfo().also { context.getSystemService(android.app.ActivityManager::class.java)?.getMemoryInfo(it) }
+        when {
+            settings.bufferSize == "small" || app.harbor.android.data.StreamFit.constrainedTv || memory.totalMem in 1 until 2_500L * 1024 * 1024 -> 0L
+            memory.totalMem >= 6_000L * 1024 * 1024 -> 320L * 1024 * 1024
+            else -> 160L * 1024 * 1024
+        }
+    }
+    /** On mpv's call thread only: a 4K video is on, with the buffer size to go back to. */
+    private var fourK = false
+    private var bufferBefore4K: String? = null
+    private var bitrateKnown = false
+
+    /** A heavy file that isn't 4K (a 1080p remux) also gets about 35 s ahead, as far as this device's memory goes. */
+    private fun bufferForBitrate() = later {
+        if (bitrateKnown) return@later
+        val size = mpv.getPropertyString("file-size")?.toLongOrNull() ?: return@later
+        bitrateKnown = true
+        growBuffer(minOf(fourKBufferBytes, (size / duration * 35).toLong()))
+    }
+
+    private fun growBuffer(bytes: Long) {
+        // Options you typed in Settings still win.
+        if ("demuxer-max-bytes" in typedOptions()) return
+        val now = mpv.getPropertyString("demuxer-max-bytes") ?: return
+        if (bytes > (now.toLongOrNull() ?: return)) {
+            if (bufferBefore4K == null) bufferBefore4K = now
+            mpv.setPropertyString("demuxer-max-bytes", "$bytes")
+        }
+    }
+
+    private fun applyFourK() = later {
+        if (fourK) return@later
+        fourK = true
+        // Drawing 4K with mpv's full-quality passes is more than most phone GPUs manage in time.
+        if (settings.mpvQuality != "quality") updateRendering()
+        growBuffer(fourKBufferBytes)
+    }
+
+    private fun restoreAfterFourK() = later {
+        bitrateKnown = false
+        if (fourK) {
+            fourK = false
+            updateRendering()
+        }
+        bufferBefore4K?.let { mpv.setPropertyString("demuxer-max-bytes", it) }
+        bufferBefore4K = null
+    }
+
+    /** The names of the options you typed in Settings. */
+    private fun typedOptions() = settings.mpvExtraOptions.lines().map { it.substringBefore('#').substringBefore('=').trim().removePrefix("--") }.toSet()
+
     // ---- Playback ----
 
     @Volatile private var pendingInitialSubs: List<ExternalSubtitleTrack> = emptyList()
@@ -610,6 +679,7 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
         externalSubtitles: List<ExternalSubtitleTrack>,
     ) {
         pendingInitialSubs = externalSubtitles
+        restoreAfterFourK()
         cover.visibility = View.VISIBLE
         seenLines.clear()
         awaitingStart = true
@@ -628,6 +698,10 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
         mpv.setPropertyString("user-agent", ua ?: Net.USER_AGENT)
         // mpv takes extra headers as a comma-separated list.
         mpv.setPropertyString("http-header-fields", headers.filterKeys { !it.equals("User-Agent", true) }.entries.joinToString(",") { (k, v) -> "$k: ${v.replace(",", "\\,")}" })
+        // PC lib/player/startup-profile.ts: a 4K file or a remux gets twice the read buffer.
+        if (settings.bufferSize != "small" && fourKBufferBytes > 0 && "stream-buffer-size" !in typedOptions()) {
+            mpv.setPropertyString("stream-buffer-size", if (HIGH_BITRATE.containsMatchIn(filename ?: url.substringBefore('?'))) "32MiB" else "16MiB")
+        }
         mpv.setPropertyString("start", if (startMs > 0) "%.3f".format(Locale.US, startMs / 1000.0) else "none")
         val start = {
             applyAudioOutput(output.selection(settings))
@@ -1041,7 +1115,7 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
     private fun applyShaders(paths: List<String>) {
         if (paths == appliedShaders) return
         appliedShaders = paths.toList()
-        shaderRendering(paths.isNotEmpty())
+        updateRendering()
         if (paths.isEmpty()) mpv.command(arrayOf("change-list", "glsl-shaders", "clr", ""))
         else mpv.command(arrayOf("change-list", "glsl-shaders", "set", paths.joinToString(":")))
     }
@@ -1051,22 +1125,23 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
      * downscaling, sigmoid upscaling, dithering, HDR peak detection) run on top of Anime4K's.
      * While shaders are on they take mpv's "fast" profile values, as mpvEx and other phone players
      * do by default: Anime4K's output is already sharp, and on a Xiaomi Pad 6 (2880x1800) these
-     * passes were the difference between a smooth and a stuttering episode. Your own values come
-     * back when the shaders go off.
+     * passes were the difference between a smooth and a stuttering episode. 4K video gets the same
+     * (see [applyFourK]). Your own values come back when neither is on.
      */
-    private val shaderCheapRender = linkedMapOf(
+    private val cheapRender = linkedMapOf(
         "scale" to "bilinear", "cscale" to "bilinear", "dscale" to "bilinear",
         "correct-downscaling" to "no", "linear-downscaling" to "no", "sigmoid-upscaling" to "no",
         "dither-depth" to "no", "deband" to "no", "hdr-compute-peak" to "no",
     )
     private var savedRender: Map<String, String>? = null
 
-    private fun shaderRendering(on: Boolean) {
-        if (on && savedRender == null) {
-            savedRender = shaderCheapRender.keys.associateWith { runCatching { mpv.getPropertyString(it) }.getOrNull().orEmpty() }
-            val userKeys = settings.mpvExtraOptions.lines().map { it.substringBefore('#').substringBefore('=').trim().removePrefix("--") }.toSet()
-            shaderCheapRender.filterKeys { it !in userKeys }.forEach { (k, v) -> runCatching { mpv.setPropertyString(k, v) } }
-        } else if (!on) {
+    private fun updateRendering() {
+        val cheap = appliedShaders.isNotEmpty() || fourK && settings.mpvQuality != "quality"
+        if (cheap && savedRender == null) {
+            savedRender = cheapRender.keys.associateWith { runCatching { mpv.getPropertyString(it) }.getOrNull().orEmpty() }
+            val typed = typedOptions()
+            cheapRender.filterKeys { it !in typed }.forEach { (k, v) -> runCatching { mpv.setPropertyString(k, v) } }
+        } else if (!cheap) {
             savedRender?.forEach { (k, v) -> if (v.isNotEmpty()) runCatching { mpv.setPropertyString(k, v) } }
             savedRender = null
         }
@@ -1085,7 +1160,7 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
         Thread({
             runCatching { calls.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS) }
             runCatching { subtitleWork.awaitTermination(15, java.util.concurrent.TimeUnit.SECONDS) }
-            runCatching { restoreSmartPicture(); applyShaders(emptyList()); shaderRendering(false) }
+            runCatching { restoreSmartPicture(); applyShaders(emptyList()) }
             runCatching { mpv.destroy() }
             onReleased()
         }, "mpv-release").apply { isDaemon = true }.start()

@@ -246,8 +246,9 @@ fun HeroCarousel(
             else if (fullBleed) Modifier.fillMaxWidth().aspectRatio(3f / 4f).background(HarborColors.Surface)
             // A tablet held sideways: full width, half the screen tall (21:9 of its width filled the screen).
             // A tablet: Harbor PC's hero, a rounded stage about half the screen tall (PC's is 560 px).
+            // Held upright that stage is nearly square and cut the sides off the art: 5:4, with the whole art on top.
             else if (wide) Modifier.padding(horizontal = 16.dp).fillMaxWidth()
-                .height((screenHeight * 0.5f).coerceIn(380.dp, 560.dp))
+                .then(if (!landscape) Modifier.aspectRatio(5f / 4f) else Modifier.height((screenHeight * 0.5f).coerceIn(380.dp, 560.dp)))
                 .clip(WideHeroShape).background(HarborColors.Canvas)
             else Modifier.padding(horizontal = 16.dp).fillMaxWidth().aspectRatio(16f / 13f)
                 .clip(HeroShape).background(HarborColors.Surface)
@@ -256,7 +257,7 @@ fun HeroCarousel(
             // Two full-size slides are drawn while they fade; without motion the slide switches at once.
             val slide: @Composable (Int) -> Unit = { i ->
                 val meta = slides[i.coerceIn(0, slides.lastIndex)]
-                if (wide && !fullBleed) WideHeroSlide(i, meta, badge, inMyList, onPlay, onOpen, listVersion, { onToggleList(meta); listVersion++ }) { on -> trailerOn = on }
+                if (wide && !fullBleed) WideHeroSlide(i, meta, !landscape, badge, inMyList, onPlay, onOpen, listVersion, { onToggleList(meta); listVersion++ }) { on -> trailerOn = on }
                 else if (fullBleed && !landscape) PosterSlide(meta, onOpen) else Box(Modifier.fillMaxSize().clickable { onOpen(meta) }) {
                     val art = meta.background ?: meta.poster
                     AsyncImage(remember(art) { heroRequest(context, art) }, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -348,6 +349,8 @@ fun HeroCarousel(
 private fun WideHeroSlide(
     i: Int,
     meta: Meta,
+    /** The tablet is held upright: the art is shown whole across the top and the text stands at the bottom. */
+    upright: Boolean,
     badge: (index: Int, meta: Meta) -> String,
     inMyList: (Meta) -> Boolean,
     onPlay: (Meta) -> Unit,
@@ -360,10 +363,18 @@ private fun WideHeroSlide(
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     Box(Modifier.fillMaxSize().clickable { onOpen(meta) }) {
         val art = meta.background ?: meta.poster
-        AsyncImage(remember(art) { heroRequest(context, art) }, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        HeroTrailer(meta, HarborDisplay.settings.heroTrailers, startDelayMs = 1_500, loop = false, onPlaying = onTrailer)
         val canvas = HarborColors.Canvas
-        if (Perf.gradientScrims) {
+        Box(if (upright) Modifier.fillMaxWidth().aspectRatio(16f / 9f) else Modifier.fillMaxSize()) {
+            AsyncImage(remember(art) { heroRequest(context, art, wide = true) }, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            HeroTrailer(meta, HarborDisplay.settings.heroTrailers, startDelayMs = 1_500, loop = false, onPlaying = onTrailer)
+            if (upright) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 0.75f to canvas.copy(alpha = 0.75f), 0.97f to canvas)))
+        }
+        if (upright && Perf.gradientScrims) {
+            val side = listOf(0f to canvas.copy(alpha = 0.8f), 0.4f to canvas.copy(alpha = 0.45f), 0.8f to Color.Transparent)
+            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(*(if (rtl) side.map { (1f - it.first) to it.second }.reversed() else side).toTypedArray())))
+        } else if (upright) {
+            Box(Modifier.fillMaxSize().background(HeroScrimFlat))
+        } else if (Perf.gradientScrims) {
             val side = listOf(0f to canvas, 0.5f to canvas.copy(alpha = 0.85f), 1f to Color.Transparent)
             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(*(if (rtl) side.map { (1f - it.first) to it.second }.reversed() else side).toTypedArray())))
             Box(Modifier.fillMaxWidth().fillMaxHeight(0.4f).align(Alignment.BottomCenter)
@@ -371,7 +382,7 @@ private fun WideHeroSlide(
         } else {
             Box(Modifier.fillMaxSize().background(HeroScrimFlat))
         }
-        Column(Modifier.align(Alignment.CenterStart).padding(horizontal = 44.dp).widthIn(max = 672.dp)) {
+        Column(Modifier.align(if (upright) Alignment.BottomStart else Alignment.CenterStart).padding(horizontal = if (upright) 28.dp else 44.dp).widthIn(max = 672.dp)) {
             Row(
                 Modifier.background(canvas.copy(alpha = 0.85f), RoundedCornerShape(6.dp)).padding(horizontal = 10.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -510,8 +521,8 @@ private val posterShapes = java.util.concurrent.ConcurrentHashMap<Int, RoundedCo
 private fun posterShape(radius: Int) = posterShapes.getOrPut(radius) { RoundedCornerShape(radius.dp) }
 
 /** Backdrops sit under heavy scrims, so ~960x540 is enough; full-size decodes cost memory on TV boxes. */
-private fun heroRequest(context: android.content.Context, url: String?): ImageRequest? =
-    url?.let { ImageRequest.Builder(context).data(it).size(960, 540).precision(Precision.INEXACT).build() }
+private fun heroRequest(context: android.content.Context, url: String?, wide: Boolean = false): ImageRequest? =
+    url?.let { ImageRequest.Builder(context).data(it).size(if (wide) 1280 else 960, if (wide) 720 else 540).precision(Precision.INEXACT).build() }
 
 @Composable
 private fun GlassCircle(icon: ImageVector, description: String, tint: Color, onClick: () -> Unit) {

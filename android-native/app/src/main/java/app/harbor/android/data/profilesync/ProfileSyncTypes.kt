@@ -126,6 +126,8 @@ data class SyncStatus(
     val lastPullAt: Long = 0L,
     val lastPushAt: Long = 0L,
     val lastError: SyncErrorKind? = null,
+    /** The HTTP status behind [lastError]; 0 when Harbor wasn't reached. */
+    val lastErrorCode: Int = 0,
 )
 
 @Serializable

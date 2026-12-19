@@ -142,6 +142,12 @@ data class Video(
     val overview: String? = null,
     /** Cinemeta's IMDb rating for the episode ("7.7"). */
     val rating: String? = null,
+    /** The Kitsu addon's IMDb mapping of an anime episode: the show, and where Trakt numbers it. */
+    @kotlinx.serialization.SerialName("imdb_id") val imdbId: String? = null,
+    val imdbSeason: Int? = null,
+    val imdbEpisode: Int? = null,
+    /** The episode's number counted through every season, as the Kitsu addon gives it. */
+    val absoluteEpisode: Int? = null,
 ) {
     val label: String get() = title ?: name ?: "Episode ${episode ?: ""}"
 }

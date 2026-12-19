@@ -77,7 +77,7 @@ fun PublicMetaDbPage(repository: Repository, settings: AppSettings, set: ((AppSe
         var show by remember { mutableStateOf(false) }
         var busy by remember { mutableStateOf(false) }
         var error by remember { mutableStateOf<String?>(null) }
-        SettingsSection("Not connected") {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 Box(Modifier.size(72.dp).clip(RoundedCornerShape(18.dp)).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
                     Image(painterResource(R.drawable.logo_publicmetadb), null, Modifier.size(40.dp))
@@ -138,7 +138,7 @@ fun PublicMetaDbPage(repository: Repository, settings: AppSettings, set: ((AppSe
                     Text(current.username?.let { "@$it" } ?: "Connected", color = HarborColors.Ink, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Box(Modifier.size(6.dp).clip(CircleShape).background(Success))
-                        Text("PublicMetaDB · Connected", color = HarborColors.InkSubtle, fontSize = 15.5.sp)
+                        Text("PublicMetaDB", color = HarborColors.InkSubtle, fontSize = 15.5.sp)
                     }
                 }
             }

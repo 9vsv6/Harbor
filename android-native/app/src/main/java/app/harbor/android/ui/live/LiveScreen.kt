@@ -187,7 +187,18 @@ private fun Content(wide: Boolean, mode: LiveMode, setMode: (LiveMode) -> Unit, 
     val refresh = @Composable { if (mode != LiveMode.Radio) RefreshButton(status.loading) { source?.let { LiveTv.open(it, force = true) } } }
     val sideways = app.harbor.android.ui.phoneSideways()
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        if (wide || sideways) Row(
+        // A tablet held upright: four named tabs leave no room for the search beside them, so they go under it.
+        val narrow = wide && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 1000
+        if (narrow) Column(
+            Modifier.padding(top = 8.dp).fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                sourceButton(Modifier.widthIn(max = 260.dp))
+                search(Modifier.weight(1f))
+                refresh()
+            }
+            ModeToggle(mode, labels = true, fill = true, onPick = setMode)
+        } else if (wide || sideways) Row(
             Modifier.padding(top = if (sideways) PhoneSectionBarHeight else 8.dp).fillMaxWidth().padding(horizontal = if (wide) 24.dp else 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -286,17 +297,17 @@ private fun RefreshButton(loading: Boolean, onClick: () -> Unit) {
 
 /** view-mode-toggle.tsx: Home, Grid, Guide. */
 @Composable
-internal fun ModeToggle(mode: LiveMode, labels: Boolean, modes: List<LiveMode> = LiveMode.entries, onPick: (LiveMode) -> Unit) {
+internal fun ModeToggle(mode: LiveMode, labels: Boolean, modes: List<LiveMode> = LiveMode.entries, fill: Boolean = false, onPick: (LiveMode) -> Unit) {
     Row(
-        Modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp)).padding(4.dp),
+        (if (fill) Modifier.fillMaxWidth() else Modifier).height(44.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp)).padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         modes.forEach { m ->
             val on = m == mode
             Row(
-                Modifier.fillMaxHeight().clip(RoundedCornerShape(8.dp)).background(if (on) HarborColors.Ink else Color.Transparent).clickable { onPick(m) }
+                (if (fill) Modifier.weight(1f) else Modifier).fillMaxHeight().clip(RoundedCornerShape(8.dp)).background(if (on) HarborColors.Ink else Color.Transparent).clickable { onPick(m) }
                     .padding(horizontal = if (labels) 12.dp else 9.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
             ) {
                 Icon(m.icon, I18n.tr(m.label), tint = if (on) HarborColors.Canvas else HarborColors.InkMuted, modifier = Modifier.size(17.dp))
                 if (labels) Text(m.label, color = if (on) HarborColors.Canvas else HarborColors.InkMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)

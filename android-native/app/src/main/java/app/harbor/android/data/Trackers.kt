@@ -5,6 +5,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
@@ -35,6 +36,8 @@ data class TrackerAuth(
     val refreshToken: String? = null,
     val expiresAt: Long = 0,
     val user: String? = null,
+    /** When you signed in (0 for sign-ins from before it was kept), for "Authorized 3 days ago". */
+    val createdAt: Long = 0,
 ) {
     /** Token renewal must not change the identity of an account's UI or in-flight actions. */
     val accountIdentity: Pair<String, String?> get() = clientId to user
@@ -72,6 +75,13 @@ data class Scrobble(
     val anidb: Int? = null,
     val title: String? = null,
     val year: Int? = null,
+    /** An anime episode's place in its IMDb show (Kitsu addon imdbSeason/imdbEpisode), which Trakt numbers by. */
+    val imdbSeason: Int? = null,
+    val imdbEpisode: Int? = null,
+    /** What finds that episode on Trakt when Trakt numbers the show another way ([TrackerPolicy.traktPlace]). */
+    val absoluteEpisode: Int? = null,
+    val episodeTitle: String? = null,
+    val released: String? = null,
 ) {
     val isEpisode: Boolean get() = type != "movie" && season != null && episode != null
 
@@ -84,7 +94,11 @@ data class Scrobble(
          * episode comes from the video's own numbers, else from the id's trailing `:season:episode`
          * (`:episode` for anime). Null when the title has no id a tracker knows.
          */
-        fun of(metaId: String, type: String, videoId: String, season: Int?, episode: Int?, title: String? = null, year: Int? = null): Scrobble? {
+        fun of(
+            metaId: String, type: String, videoId: String, season: Int?, episode: Int?, title: String? = null, year: Int? = null,
+            videoImdb: String? = null, imdbSeason: Int? = null, imdbEpisode: Int? = null,
+            absoluteEpisode: Int? = null, episodeTitle: String? = null, released: String? = null,
+        ): Scrobble? {
             val parts = metaId.split(':')
             val movie = type == "movie"
             val v = videoId.split(':')
@@ -109,7 +123,17 @@ data class Scrobble(
                     val id = parts.getOrNull(1)?.toIntOrNull()?.takeIf { it > 0 } ?: return null
                     // An anime video id is `kitsu:{entry}:{episode}`: its last part is the episode.
                     val e = episode ?: v.takeIf { it.size >= 3 && it[0] == parts[0] }?.last()?.toIntOrNull()
-                    val withEpisode = base.copy(season = season, episode = e)
+                    // trakt/ids.ts: an anime episode reaches Trakt through the IMDb show and numbering
+                    // the Kitsu addon maps it to; Simkl, AniList and MAL keep using the entry's own ids.
+                    val mappedImdb = videoImdb?.trim()?.lowercase(java.util.Locale.ROOT)?.takeIf { imdbId.matches(it) }
+                    val withEpisode = base.copy(
+                        season = season, episode = e, imdb = mappedImdb,
+                        imdbSeason = imdbSeason?.takeIf { mappedImdb != null && it >= 0 },
+                        imdbEpisode = imdbEpisode?.takeIf { mappedImdb != null && it > 0 },
+                        absoluteEpisode = absoluteEpisode?.takeIf { mappedImdb != null && it > 0 },
+                        episodeTitle = episodeTitle?.takeIf { mappedImdb != null },
+                        released = released?.takeIf { mappedImdb != null },
+                    )
                     when (parts[0]) {
                         "kitsu" -> withEpisode.copy(kitsu = id.toString())
                         "mal" -> withEpisode.copy(mal = id)
@@ -119,7 +143,9 @@ data class Scrobble(
                 }
                 else -> return null
             }
-            return if (movie) target.copy(season = null, episode = null) else target
+            return if (movie) target.copy(
+                season = null, episode = null, imdbSeason = null, imdbEpisode = null, absoluteEpisode = null, episodeTitle = null, released = null,
+            ) else target
         }
     }
 }
@@ -169,6 +195,7 @@ object Trakt {
     suspend fun awaitToken(clientId: String, secret: String, code: DeviceCode): TrackerAuth {
         val deadline = System.currentTimeMillis() + code.expiresInS * 1000L
         var interval = code.intervalS * 1000L
+        var networkFailures = 0
         while (System.currentTimeMillis() < deadline) {
             delay(interval)
             val proxied = secret.isBlank()
@@ -182,6 +209,7 @@ object Trakt {
                 val auth = tokens(TrackerAuth(clientId, secret.ifBlank { null }), json)
                 return auth.copy(user = runCatching { username(auth) }.getOrNull())
             } catch (e: Net.HttpError) {
+                networkFailures = 0
                 when (e.code) {
                     400 -> continue // Waiting for the user.
                     429 -> interval += 1000 // Polling too fast.
@@ -191,10 +219,18 @@ object Trakt {
                     418 -> error("You denied the request on trakt.tv.")
                     else -> throw e
                 }
+            } catch (e: java.io.IOException) {
+                // A dropped connection or a failed lookup while the user is still typing the code
+                // shouldn't end the sign-in: keep polling, and only give up after a run of failures.
+                if (++networkFailures >= TRAKT_POLL_NETWORK_FAILURES) error(TrackerPolicy.traktPollNetworkMessage(e, proxied))
+                continue
             }
         }
         error("The code expired. Try again.")
     }
+
+    /** Polls in a row that may fail on the network before the sign-in gives up (about 20 s at Trakt's 5 s interval). */
+    private const val TRAKT_POLL_NETWORK_FAILURES = 4
 
     private fun tokens(base: TrackerAuth, json: JsonObject) = base.copy(
         accessToken = json.string("access_token"),
@@ -242,10 +278,14 @@ object Trakt {
      * already recorded the watch. A 401 is thrown so `withTrakt` can renew the sign-in and retry.
      */
     suspend fun scrobble(auth: TrackerAuth, action: String, what: Scrobble, progress: Double): ScrobbleOutcome {
-        val body = TrackerPolicy.traktScrobbleBody(what, progress)?.toString() ?: return ScrobbleOutcome.Failed
+        val body = TrackerPolicy.traktScrobbleBody(place(auth, what), progress)?.toString() ?: return ScrobbleOutcome.Failed
         for (attempt in 0..1) {
             try {
-                traktCall(request(auth, "/scrobble/$action").post(body.toRequestBody(jsonType)).build())
+                val text = traktCall(request(auth, "/scrobble/$action").post(body.toRequestBody(jsonType)).build())
+                // A "stop" Trakt saved as a pause (under 80%) wrote no history: let the history fallback run.
+                if (action == "stop" && !TrackerPolicy.traktStopRecorded(runCatching { Net.json.parseToJsonElement(text) as? JsonObject }.getOrNull())) {
+                    return ScrobbleOutcome.Failed
+                }
                 return ScrobbleOutcome.Recorded
             } catch (c: kotlinx.coroutines.CancellationException) {
                 throw c
@@ -264,10 +304,66 @@ object Trakt {
      * true when Trakt matched it (added, or already there). Errors are thrown.
      */
     suspend fun pushWatched(auth: TrackerAuth, what: Scrobble): Boolean {
-        val body = TrackerPolicy.traktHistoryBody(what)?.toString() ?: return false
+        val body = TrackerPolicy.traktHistoryBody(place(auth, what))?.toString() ?: return false
         val text = traktCall(request(auth, "/sync/history").post(body.toRequestBody(jsonType)).build())
-        return TrackerPolicy.traktHistoryWritten(runCatching { Net.json.parseToJsonElement(text) as? JsonObject }.getOrNull())
+        // Only a real answer may say "not matched", which ends the retries.
+        return TrackerPolicy.traktHistoryWritten(Net.json.parseToJsonElement(text).jsonObject)
     }
+
+    private val placing = kotlinx.coroutines.sync.Mutex()
+    private val placed = java.util.concurrent.ConcurrentHashMap<String, Pair<Int, Int>>()
+
+    /** Which anime entry a Trakt episode was played as here ("tt1:1:49" to "kitsu:5"), kept across restarts. */
+    @Volatile var playedAs: android.content.SharedPreferences? = null
+
+    /**
+     * An anime episode as Trakt numbers it (trakt/resolve.ts): the IMDb season and number when Trakt
+     * has them, else the same episode found in Trakt's own list. Trakt keeps shows like Frieren in
+     * one long season that IMDb splits, and answers 404 to IMDb's numbers.
+     */
+    private suspend fun place(auth: TrackerAuth, what: Scrobble): Scrobble {
+        val imdb = what.imdb ?: return what
+        if (TrackerPolicy.animeIds(what) == null) return what
+        val (season, number) = TrackerPolicy.traktEpisode(what) ?: return what
+        val key = "$imdb:$season:$number"
+        val spot = placed[key] ?: placing.withLock {
+            placed[key] ?: run {
+                val found = try {
+                    traktCall(request(auth, "/shows/$imdb/seasons/$season/episodes/$number").build())
+                    season to number
+                } catch (c: kotlinx.coroutines.CancellationException) {
+                    throw c
+                } catch (e: Exception) {
+                    if (e is Net.HttpError && e.code == 401) throw e
+                    // Only Trakt saying it has no such episode starts the search; a lost connection tries again later.
+                    if (e !is Net.HttpError || e.code != 404) return what
+                    try {
+                        TrackerPolicy.traktPlace(what, parseSeasons(Net.json.parseToJsonElement(traktCall(request(auth, "/shows/$imdb/seasons?extended=full,episodes").build()))))
+                    } catch (c: kotlinx.coroutines.CancellationException) {
+                        throw c
+                    } catch (e: Exception) {
+                        if (e is Net.HttpError && e.code == 401) throw e
+                        if (e !is Net.HttpError || e.code != 404) return what
+                        null
+                    } ?: (season to number)
+                }
+                found.also { placed[key] = it }
+            }
+        }
+        what.kitsu?.let { playedAs?.edit()?.putString("$imdb:${spot.first}:${spot.second}", "kitsu:$it")?.apply() }
+        return what.copy(imdbSeason = spot.first, imdbEpisode = spot.second)
+    }
+
+    internal fun parseSeasons(json: kotlinx.serialization.json.JsonElement): List<TrackerPolicy.TraktEpisode> =
+        (json as? JsonArray).orEmpty().flatMap { s -> (s.objectOrNull?.get("episodes") as? JsonArray).orEmpty() }.mapNotNull { e ->
+            val o = e.objectOrNull ?: return@mapNotNull null
+            TrackerPolicy.TraktEpisode(
+                season = o["season"]?.jsonPrimitive?.intOrNull ?: return@mapNotNull null,
+                number = o["number"]?.jsonPrimitive?.intOrNull ?: return@mapNotNull null,
+                title = o.string("title"),
+                aired = o.string("first_aired"),
+            )
+        }
 
     /** Paused titles on Trakt, for Continue watching ("Paused on Trakt" in Harbor). */
     suspend fun playback(auth: TrackerAuth): List<CwItem> {
@@ -605,7 +701,7 @@ object Simkl {
     suspend fun recordWatched(auth: TrackerAuth, what: Scrobble): Boolean {
         val (body, bucket) = TrackerPolicy.simklHistoryBody(what) ?: return false
         val text = send(request(auth, "/sync/history").post(body.toString().toRequestBody(jsonType)).build())
-        return TrackerPolicy.simklHistoryLanded(runCatching { Net.json.parseToJsonElement(text) as? JsonObject }.getOrNull(), bucket)
+        return TrackerPolicy.simklHistoryLanded(Net.json.parseToJsonElement(text).jsonObject, bucket)
     }
 
     /** Marks (or unmarks) episodes of one season watched, as "Mark season as watched" does (simkl/history.ts). */
@@ -621,8 +717,34 @@ object Simkl {
 object AniList {
     private const val API = "https://graphql.anilist.co"
 
-    /** AniList's implicit sign-in. With the app's redirect set to the PIN page, AniList shows the token to paste. */
-    fun authorizeUrl(clientId: String) = "https://anilist.co/api/v2/oauth/authorize?client_id=$clientId&response_type=token"
+    /** Harbor's own AniList app (lib/anilist/config.ts): AniList shows a code, which Harbor's server trades for the sign-in. */
+    const val HARBOR_CLIENT = "54032"
+    private const val PIN_PAGE = "https://anilist.co/api/v2/oauth/pin"
+
+    /**
+     * Harbor's app asks for a code (auth.ts buildAuthorizeUrl). A self-made app uses the implicit
+     * sign-in: with its redirect set to the PIN page, AniList shows the token itself.
+     */
+    fun authorizeUrl(clientId: String) = "https://anilist.co/api/v2/oauth/authorize?client_id=$clientId" +
+        if (clientId == HARBOR_CLIENT) "&redirect_uri=${android.net.Uri.encode(PIN_PAGE)}&response_type=code" else "&response_type=token"
+
+    /** The code from the text AniList shows, or from a pasted page address (auth.ts extractAnilistCode). */
+    internal fun extractCode(input: String): String =
+        Regex("[?&#]code=([^&\\s#]+)").find(input)?.groupValues?.get(1)
+            ?.let { runCatching { java.net.URLDecoder.decode(it.replace("+", "%2B"), "UTF-8") }.getOrDefault(it) }
+            ?: input.trim { it.isWhitespace() || it == '"' || it == '\'' }
+
+    /** Signs in with Harbor's own app, from the code AniList showed (auth.ts completeAuthorization). */
+    suspend fun signInWithCode(pasted: String): TrackerAuth {
+        val code = extractCode(pasted).ifEmpty { error("Paste the code from AniList to continue") }
+        val body = buildJsonObject { put("code", code) }.toString().toRequestBody(jsonType)
+        val request = Request.Builder().url("${AdSkip.BUGS_BASE}/v1/anilist/token").header("Accept", "application/json").post(body).build()
+        val text = try { Net.call(request) } catch (e: Net.HttpError) {
+            error(if (e.code in 400..499) "AniList rejected that code. Authorize again and paste the newest one." else "AniList sign-in isn't answering right now. Try again in a moment.")
+        }
+        val token = Net.json.parseToJsonElement(text).jsonObject.string("access_token") ?: error("AniList did not return a token. Try authorizing again.")
+        return signIn(HARBOR_CLIENT, token)
+    }
 
     /** The profile picture on AniList, for "Use my AniList avatar". */
     suspend fun avatar(auth: TrackerAuth): String? = runCatching {
@@ -672,17 +794,80 @@ object AniList {
         return auth.copy(user = name)
     }
 
-    private val kitsuToAniList = mutableMapOf<String, Int?>()
+    private val kitsuToAniList = java.util.concurrent.ConcurrentHashMap<String, Int>()
 
-    /** Kitsu id to AniList id, through Kitsu's own mappings. */
-    private suspend fun anilistId(kitsuId: String): Int? = kitsuToAniList.getOrPut(kitsuId) {
-        runCatching {
-            Net.json.parseToJsonElement(Net.get("https://kitsu.io/api/edge/anime/$kitsuId/mappings")).jsonObject["data"]
-                .let { it as? JsonArray }.orEmpty()
-                .map { it.jsonObject["attributes"].objectOrNull }
-                .firstOrNull { it?.string("externalSite") == "anilist/anime" }
-                ?.string("externalId")?.toIntOrNull()
-        }.getOrNull()
+    /**
+     * Kitsu id to AniList id (anime-mapping.ts kitsuToAnilist): the offline anime database, then the
+     * id service MyAnimeList uses, then Kitsu's own mappings. Only a found id is remembered, so a
+     * lookup that failed on the network is tried again next time instead of never syncing the show.
+     */
+    private suspend fun anilistId(kitsuId: String): Int? {
+        kitsuToAniList[kitsuId]?.let { return it }
+        val id = withContext(Dispatchers.IO) { runCatching { AnimeIdentity.idOn("kitsu:$kitsuId", "anilist")?.toIntOrNull() }.getOrNull() }
+            ?: runCatching { AnimeInfo.ids("kitsu:$kitsuId")?.anilist }.getOrNull()
+            ?: runCatching {
+                Net.json.parseToJsonElement(Net.get("https://kitsu.io/api/edge/anime/$kitsuId/mappings")).jsonObject["data"]
+                    .let { it as? JsonArray }.orEmpty()
+                    .map { it.jsonObject["attributes"].objectOrNull }
+                    .firstOrNull { it?.string("externalSite") == "anilist/anime" }
+                    ?.string("externalId")?.toIntOrNull()
+            }.getOrNull()
+        if (id != null && id > 0) kitsuToAniList[kitsuId] = id
+        return id?.takeIf { it > 0 }
+    }
+
+    /** One AniList entry with the parts sync needs, and its sequel when [withSequel]. */
+    internal data class Entry(val id: Int, val episodes: Int, val status: String?, val listStatus: String?, val progress: Int, val repeat: Int, val sequel: Entry?)
+
+    private const val ENTRY_FIELDS = "id episodes status mediaListEntry { progress status repeat }"
+
+    private suspend fun entry(auth: TrackerAuth, mediaId: Int): Entry? {
+        val media = query(
+            auth,
+            "query(\$id: Int) { Media(id: \$id, type: ANIME) { $ENTRY_FIELDS relations { edges { relationType node { $ENTRY_FIELDS } } } } }",
+            buildJsonObject { put("id", mediaId) },
+        )["Media"].objectOrNull ?: return null
+        val sequel = (media["relations"].objectOrNull?.get("edges") as? JsonArray).orEmpty()
+            .map { it.jsonObject }
+            .firstOrNull { it.string("relationType") == "SEQUEL" && it["node"].objectOrNull?.get("id")?.jsonPrimitive?.intOrNull != null }
+            ?.get("node").objectOrNull
+        return readEntry(media, sequel?.let { readEntry(it, null) })
+    }
+
+    private fun readEntry(node: JsonObject, sequel: Entry?): Entry? {
+        val list = node["mediaListEntry"] as? JsonObject
+        return Entry(
+            id = node["id"]?.jsonPrimitive?.intOrNull ?: return null,
+            episodes = node["episodes"]?.jsonPrimitive?.intOrNull ?: 0,
+            status = node.string("status"),
+            listStatus = list?.string("status"),
+            progress = list?.get("progress")?.jsonPrimitive?.intOrNull ?: 0,
+            repeat = list?.get("repeat")?.jsonPrimitive?.intOrNull ?: 0,
+            sequel = sequel,
+        )
+    }
+
+    /**
+     * anilist/sync.ts resolveSplitEntry: AniList splits some franchises into one entry per cour
+     * (JoJo, Bleach TYBW) where Kitsu keeps one. When the mapped entry is finished and can't hold
+     * the episode, walk its sequels, taking off each entry's episodes, to the cour that aired it.
+     * Returns that entry and the episode within it, or null.
+     */
+    internal suspend fun splitEntry(start: Entry, episode: Int, fetch: suspend (Int) -> Entry?): Pair<Entry, Int>? {
+        val seen = mutableSetOf(start.id)
+        var current = start
+        var remaining = episode
+        repeat(4) {
+            val total = current.episodes
+            // Only a finished entry is a safe hop: an airing one may not list all its episodes yet.
+            if (current.status != "FINISHED" || total <= 0 || remaining <= total) return null
+            remaining -= total
+            val sequel = current.sequel ?: return null
+            if (!seen.add(sequel.id)) return null
+            if (sequel.episodes > 0 && remaining <= sequel.episodes) return sequel to remaining
+            current = fetch(sequel.id) ?: return null
+        }
+        return null
     }
 
     /**
@@ -709,13 +894,25 @@ object AniList {
     suspend fun markWatched(auth: TrackerAuth, kitsuId: String, episode: Int, countRewatches: Boolean, guard: RewatchGuard, onSyncing: (Boolean) -> Unit = {}): TrackerSync? {
         val mediaId = anilistId(kitsuId) ?: return null
         val key = "kitsu:$kitsuId"
-        val vars = buildJsonObject { put("id", mediaId) }
-        val media = query(auth, "query(\$id: Int) { Media(id: \$id) { episodes mediaListEntry { progress status repeat } } }", vars)["Media"].objectOrNull
-        val entry = media?.get("mediaListEntry") as? JsonObject
-        val entryStatus = entry?.string("status")
-        val current = entry?.get("progress")?.jsonPrimitive?.intOrNull ?: 0
-        val total = media?.get("episodes")?.jsonPrimitive?.intOrNull ?: 0
-        if (total > 0 && episode > total) return null
+        val media = entry(auth, mediaId) ?: return null
+        val entryStatus = media.listStatus
+        val current = media.progress
+        val total = media.episodes
+        if (total > 0 && episode > total) {
+            // A split franchise: the episode aired in a later cour, which gets the progress instead.
+            val (cour, inCour) = splitEntry(media, episode) { entry(auth, it) } ?: return null
+            if (cour.listStatus == "COMPLETED" || cour.listStatus == "REPEATING") return null
+            if (inCour <= cour.progress) return null
+            onSyncing(false)
+            val status = if (cour.episodes > 0 && inCour >= cour.episodes) "COMPLETED" else "CURRENT"
+            val saved = query(
+                auth,
+                "mutation(\$id: Int, \$progress: Int, \$status: MediaListStatus) { SaveMediaListEntry(mediaId: \$id, progress: \$progress, status: \$status) { progress } }",
+                buildJsonObject { put("id", cour.id); put("progress", inCour); put("status", status) },
+            )
+            if (saved["SaveMediaListEntry"].objectOrNull?.get("progress")?.jsonPrimitive?.intOrNull != inCour) throw SyncUpdateNotConfirmed()
+            return TrackerSync.Synced
+        }
 
         suspend fun save(progress: Int, status: String, repeat: Int? = null): Boolean {
             // anilist/sync.ts starts the pending indicator only for a real mutation.
@@ -742,7 +939,7 @@ object AniList {
             if (doneAt != null && entryStatus == "COMPLETED" && episode >= doneAt) return null
             // The finale of a rewatch finishes the pass: Completed, with the counter (a plain field) bumped.
             if (entryStatus == "REPEATING" && total > 0 && episode >= total) {
-                val repeat = (entry["repeat"]?.jsonPrimitive?.intOrNull ?: 0) + 1
+                val repeat = media.repeat + 1
                 if (!save(total, "COMPLETED", repeat)) return null
                 guard.remember(key, episode)
                 return TrackerSync.Rewatched

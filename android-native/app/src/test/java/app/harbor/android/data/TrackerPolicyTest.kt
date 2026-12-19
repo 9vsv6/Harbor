@@ -247,4 +247,88 @@ class TrackerPolicyTest {
         assertEquals(obj("""{"movies":[{"ids":{"tmdb":550},"rating":8}]}"""), syncBodyJson("tmdb:movie:550", "movie", 8))
         assertEquals(obj("""{"shows":[{"ids":{"imdb":"tt1"}}]}"""), syncBodyJson("tt1", "series"))
     }
+
+    // ---- Parity with PC's trackers (anime on Trakt, stop answers, next episode) ----
+
+    @Test fun kitsuEpisodeWithImdbMappingReachesTrakt() {
+        val s = Scrobble.of("kitsu:42", "series", "kitsu:42:7", 1, 7, videoImdb = "tt0388629", imdbSeason = 3, imdbEpisode = 2)!!
+        assertEquals("42", s.kitsu)
+        assertEquals(1 to 7, s.season to s.episode)
+        val body = TrackerPolicy.traktScrobbleBody(s, 50.0)!!
+        assertEquals(obj("""{"show":{"ids":{"imdb":"tt0388629"}},"episode":{"season":3,"number":2},"progress":50.0}"""), body)
+        val history = TrackerPolicy.traktHistoryBody(s)!!
+        assertEquals(obj("""{"shows":[{"ids":{"imdb":"tt0388629"},"seasons":[{"number":3,"episodes":[{"number":2}]}]}]}"""), history)
+    }
+
+    @Test fun animeStaysOffTraktWithoutAFullMapping() {
+        assertNull(TrackerPolicy.traktIds(Scrobble.of("kitsu:42", "series", "kitsu:42:7", null, 7)!!))
+        assertNull(TrackerPolicy.traktIds(Scrobble.of("kitsu:42", "series", "kitsu:42:7", null, 7, videoImdb = "tt1")!!))
+        assertNull(TrackerPolicy.traktIds(Scrobble.of("kitsu:42", "series", "kitsu:42:7", null, 7, videoImdb = "nope", imdbSeason = 1, imdbEpisode = 7)!!))
+        // An anime movie has no episode to place on Trakt (trakt/ids.ts returns "anime").
+        assertNull(TrackerPolicy.traktIds(Scrobble.of("kitsu:9", "movie", "kitsu:9", null, null, videoImdb = "tt2", imdbSeason = 1, imdbEpisode = 1)!!))
+    }
+
+    @Test fun simklKeepsTheAnimeEntryWhenAnImdbMappingIsKnown() {
+        val s = Scrobble.of("kitsu:42", "series", "kitsu:42:7", null, 7, videoImdb = "tt1", imdbSeason = 2, imdbEpisode = 3)!!
+        val body = TrackerPolicy.simklScrobbleBody(s, 95.0)!!
+        assertEquals(obj("""{"progress":95.0,"anime":{"ids":{"kitsu":42}},"episode":{"season":1,"number":7}}"""), body)
+    }
+
+    @Test fun onlyAScrobbledStopIsRecorded() {
+        assertTrue(TrackerPolicy.traktStopRecorded(obj("""{"id":1,"action":"scrobble","progress":100}""")))
+        assertFalse(TrackerPolicy.traktStopRecorded(obj("""{"id":1,"action":"pause","progress":75}""")))
+        assertTrue(TrackerPolicy.traktStopRecorded(null))
+    }
+
+    @Test fun goingToTheNextEpisodeFromEightyFivePercentFinishesIt() {
+        val session = ScrobbleSession()
+        session.play(ep, 10.0, 1400.0)
+        assertEquals(ScrobbleSession.Step("stop", ep, 100.0), session.close(86.0, TrackerPolicy.NEXT_EPISODE_FINISH_PCT))
+        val other = ScrobbleSession()
+        other.play(ep, 10.0, 1400.0)
+        assertEquals(ScrobbleSession.Step("pause", ep, 84.0), other.close(84.0, TrackerPolicy.NEXT_EPISODE_FINISH_PCT))
+        val closing = ScrobbleSession()
+        closing.play(ep, 10.0, 1400.0)
+        assertEquals("pause", closing.close(86.0)!!.action)
+    }
+
+    @Test fun splitFranchiseEpisodeGoesToTheCourThatAiredIt() = kotlinx.coroutines.runBlocking {
+        fun e(id: Int, episodes: Int, status: String = "FINISHED", sequel: AniList.Entry? = null) =
+            AniList.Entry(id, episodes, status, null, 0, 0, sequel)
+        val third = e(3, 12, "RELEASING")
+        val second = e(2, 13, sequel = third)
+        val first = e(1, 12, sequel = second.copy(sequel = null))
+        val fetched = mutableListOf<Int>()
+        val found = AniList.splitEntry(first, 30) { id -> fetched += id; if (id == 2) second else null }
+        assertEquals(3 to 5, found?.let { it.first.id to it.second })
+        assertEquals(listOf(2), fetched)
+        assertEquals(2 to 1, AniList.splitEntry(first, 13) { null }?.let { it.first.id to it.second })
+        // An airing first entry may not list all its episodes yet: no hop.
+        assertNull(AniList.splitEntry(e(1, 12, "RELEASING", second), 13) { null })
+    }
+
+    @Test fun aniListCodeComesOutOfWhateverWasPasted() {
+        assertEquals("def502abc", AniList.extractCode("  def502abc\n"))
+        assertEquals("def502abc", AniList.extractCode("\"def502abc\""))
+        assertEquals("a b+c/", AniList.extractCode("https://anilist.co/api/v2/oauth/pin?code=a%20b+c%2F&state=1"))
+        assertEquals("", AniList.extractCode("   "))
+    }
+
+    @Test fun animeEpisodeIsFoundWhenTraktKeepsOneLongSeason() {
+        val json = """[{"number":0,"episodes":[{"season":0,"number":1,"title":"Locusts","first_aired":"2020-01-01T00:00:00.000Z"}]},
+            {"number":1,"episodes":[{"season":1,"number":1,"title":"Maomao","first_aired":"2023-10-21T15:00:00.000Z"},
+            {"season":1,"number":2,"title":"Episode 2","first_aired":"2025-01-10T15:00:00.000Z"},
+            {"season":1,"number":3,"title":"Locusts","first_aired":"2026-10-02T14:00:00.000Z"}]}]"""
+        val list = Trakt.parseSeasons(kotlinx.serialization.json.Json.parseToJsonElement(json))
+        fun s(abs: Int?, title: String?, released: String?) = Scrobble.of(
+            "kitsu:5", "series", "kitsu:5:1", 1, 1, videoImdb = "tt1", imdbSeason = 3, imdbEpisode = 1,
+            absoluteEpisode = abs, episodeTitle = title, released = released,
+        )!!
+        assertEquals(1 to 3, TrackerPolicy.traktPlace(s(3, "Locusts", "2026-10-02T14:00:00.000Z"), list))
+        assertEquals(1 to 3, TrackerPolicy.traktPlace(s(null, "Locusts", "2026-10-03T00:00:00.000Z"), list))
+        // One sign alone is no proof, and "Episode 2" is no title.
+        assertNull(TrackerPolicy.traktPlace(s(null, "Locusts", null), list))
+        assertNull(TrackerPolicy.traktPlace(s(3, "Another", "2030-01-01T00:00:00.000Z"), list))
+        assertNull(TrackerPolicy.traktPlace(s(null, "Episode 2", null), list))
+    }
 }

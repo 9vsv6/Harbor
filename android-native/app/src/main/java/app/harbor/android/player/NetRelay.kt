@@ -59,6 +59,47 @@ object NetRelay {
         return "$base/s/$secret/$token/$name"
     }
 
+    private val streams = java.util.concurrent.ConcurrentHashMap<String, ParallelStream>()
+
+    /** The address a player opens to read [stream]; null when the bridge can't start. */
+    internal fun serve(stream: ParallelStream, name: String): String? {
+        val base = start() ?: return null
+        val id = java.util.UUID.randomUUID().toString().replace("-", "")
+        streams[id] = stream
+        return "$base/b/$secret/$id/${name.takeIf { it.isNotEmpty() && it.length < 200 } ?: "stream"}"
+    }
+
+    internal fun forget(stream: ParallelStream) { streams.values.remove(stream) }
+
+    private fun serveStream(socket: Socket, stream: ParallelStream, lines: List<String>) {
+        val range = lines.firstOrNull { it.startsWith("Range:", true) }?.substringAfter('=', "")?.trim()
+        val from = range?.substringBefore('-')?.toLongOrNull() ?: 0L
+        // Not a file to fetch in pieces: the player opens the real address itself.
+        if (!stream.prepare(from)) return reply(socket, "302 Found", "Location: ${forMpv(stream.url)}\r\n")
+        val size = stream.size
+        if (from >= size) return reply(socket, "416 Range Not Satisfiable", "Content-Range: bytes */$size\r\n")
+        val last = range?.substringAfter('-', "")?.toLongOrNull()?.coerceAtMost(size - 1) ?: (size - 1)
+        val out = socket.getOutputStream()
+        out.write(buildString {
+            append(if (range != null) "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes $from-$last/$size\r\n" else "HTTP/1.1 200 OK\r\n")
+            append("Accept-Ranges: bytes\r\nContent-Length: ${last - from + 1}\r\n")
+            stream.type?.let { append("Content-Type: $it\r\n") }
+            append("Connection: close\r\n\r\n")
+        }.toByteArray(Charsets.ISO_8859_1))
+        if (lines.first().startsWith("HEAD", true)) return
+        stream.reader(from).use { reader ->
+            val buffer = ByteArray(64 * 1024)
+            var left = last - from + 1
+            while (left > 0) {
+                val n = reader.read(buffer)
+                if (n < 0) break
+                out.write(buffer, 0, minOf(n.toLong(), left).toInt())
+                left -= n
+            }
+        }
+        out.flush()
+    }
+
     @Synchronized
     private fun start(): String? {
         val running = server?.takeIf { !it.isClosed } ?: runCatching {
@@ -97,6 +138,10 @@ object NetRelay {
                 val lines = String(head, Charsets.ISO_8859_1).split("\r\n").filter { it.isNotEmpty() }
                 val parts = lines.first().split(' ')
                 val path = parts.getOrNull(1) ?: return
+                if (path.startsWith("/b/$secret/")) {
+                    val stream = streams[path.removePrefix("/b/$secret/").substringBefore('/')] ?: return reply(socket, "404 Not Found")
+                    return serveStream(socket, stream, lines)
+                }
                 // Only addresses this run handed out: /s/<secret>/<url>/<name>.
                 val rest = path.removePrefix("/s/$secret/")
                 val token = rest.substringBefore('/')
@@ -154,7 +199,7 @@ object NetRelay {
         return null
     }
 
-    private fun reply(socket: Socket, status: String) {
-        runCatching { socket.getOutputStream().apply { write("HTTP/1.1 $status\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray()); flush() } }
+    private fun reply(socket: Socket, status: String, header: String = "") {
+        runCatching { socket.getOutputStream().apply { write("HTTP/1.1 $status\r\n${header}Content-Length: 0\r\nConnection: close\r\n\r\n".toByteArray()); flush() } }
     }
 }

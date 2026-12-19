@@ -64,7 +64,11 @@ object Ranking {
             remux = has("""\bremux\b"""),
             bluray = has("""\b(blu-?ray|bdrip|brrip)\b"""),
             web = has("""\bweb[- .]?(dl|rip)?\b"""),
-            cam = has("""\b(cam|camrip|hdcam|ts|telesync|hdts)\b"""),
+            // PC parser-source.ts: a bare "TS" is a telesync only beside a resolution or after a year,
+            // so a ".ts" file or a release group or word "TS" doesn't hide a good source.
+            cam = has("""\bhc[\s._\-]?(?:hdrip|hd[\s._\-]?rip|cam(?:rip)?)\b|\b(?:hd|clean|new|hq|ts)[\s._\-]?cam(?:rip)?\b|\bcam(?:rip)?\b""") ||
+                has("""\bhd[\s._\-]?ts\b|\btelesync\b|\bts[\s._\-]?rip\b|\bpdvdrip\b""") ||
+                has("""\bts\b(?=[\s._\-]\d{3,4}[pi]\b)|(?<=\b(?:19|20)\d{2}[\s._\-])ts\b"""),
             // Harbor PC's markers (streams/cached.ts): [RD+] / ⚡ / ✅ cached; [RD download] / ⏳ ⌛ ⬇ ⏬ 🔽 ☁
             // / "uncached" / "not cached" not. A stream saying both is not cached.
             // ☁ beside ⚡ / ✅ is AIOStreams' "in your debrid library": cached, not a download to wait for.

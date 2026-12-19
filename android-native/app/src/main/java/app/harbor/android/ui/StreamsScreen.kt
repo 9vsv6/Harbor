@@ -254,7 +254,10 @@ private fun StreamsScreenBody(
             else -> "Getting the link from ${stream.library?.service?.label ?: debrid?.service?.label ?: "debrid"}…"
         }
         job = scope.launch {
-            val result = runCatching { Playback.resolve(stream, debrid, item.addon.manifest.id, repository.debridAccounts(), item.selection, settings) }
+            val result = runCatching {
+                Playback.redirected(Playback.resolve(stream, debrid, item.addon.manifest.id, repository.debridAccounts(), item.selection, settings, userPicked = true),
+                    (ranked.orEmpty().map { it.addon } + item.addon).distinct())
+            }
             // Cancelled (Cancel, or another source tapped meanwhile): not an error, and the newer
             // play's Connecting state is left alone.
             if (!isActive) return@launch
