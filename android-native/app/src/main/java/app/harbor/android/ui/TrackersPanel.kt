@@ -118,13 +118,18 @@ fun TrackersPanel(repository: Repository, settings: AppSettings, set: ((AppSetti
 
     if (only == null) TrackerTabs(active, ::connected) { picked = it }
     val count = Tracker.entries.count(::connected)
-    if (count > 0) StatusDot("$count of ${Tracker.entries.size} connected")
+    if (count > 0) StatusDot("$count of ${Tracker.entries.size} connected", if (LocalSettingsCards.current) Modifier.flowHeading() else Modifier)
 
     androidx.compose.runtime.key(active, profile?.id) {
         // index.css harbor-cascade-in: 190 ms ease-out, rising from 6 px.
         val entrance = remember { Animatable(0f) }
         LaunchedEffect(Unit) { entrance.animateTo(1f, tween(190, easing = CubicBezierEasing(0f, 0f, 0.58f, 1f))) }
-        Column(Modifier.graphicsLayer { alpha = entrance.value; translationY = (1f - entrance.value) * 6.dp.toPx() }, verticalArrangement = Arrangement.spacedBy(36.dp)) {
+        val rise = Modifier.graphicsLayer { alpha = entrance.value; translationY = (1f - entrance.value) * 6.dp.toPx() }
+        val frame: @Composable (@Composable () -> Unit) -> Unit = { page ->
+            if (LocalSettingsCards.current) SettingsFlow(rise.then(rememberFlowSlot(FlowKind.Block)), page)
+            else Column(rise, verticalArrangement = Arrangement.spacedBy(36.dp)) { page() }
+        }
+        frame {
             when (active) {
                 Tracker.Trakt -> TraktPage(repository, settings, set, authOf(Tracker.Trakt))
                 Tracker.Simkl -> SimklPage(repository, settings, set, authOf(Tracker.Simkl))
@@ -142,6 +147,20 @@ fun TrackersPanel(repository: Repository, settings: AppSettings, set: ((AppSetti
 @Composable
 private fun TrackerToggle(title: String, body: String?, checked: Boolean, lockReason: String? = null, leading: (@Composable () -> Unit)? = null, onChange: (Boolean) -> Unit) {
     val effective = checked && lockReason == null
+    if (LocalSettingsCards.current) {
+        CardRow(if (lockReason == null) ({ onChange(!checked) }) else null, arrangement = Arrangement.spacedBy(14.dp)) {
+            leading?.let { Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { it() } }
+            Column(Modifier.weight(1f).alpha(if (lockReason == null) 1f else 0.6f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(title, color = HarborColors.Ink, fontSize = 16.5.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f, fill = false))
+                    if (lockReason != null) Icon(Icons.Rounded.Lock, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(14.dp))
+                }
+                (lockReason ?: body)?.let { Text(it, color = HarborColors.InkMuted, fontSize = 15.sp, lineHeight = 21.sp) }
+            }
+            androidx.compose.material3.Switch(effective, onChange, enabled = lockReason == null, colors = settingsSwitchColors())
+        }
+        return
+    }
     val knob by animateDpAsState(if (effective) 16.dp else 0.dp, tween(150), label = "tracker switch")
     Column(Modifier.alpha(if (lockReason == null) 1f else 0.6f)) {
         RowRule()
@@ -175,6 +194,11 @@ private fun RowLead(icon: Int) = Icon(painterResource(icon), null, Modifier.size
 /** settings/kit.tsx SettingGroup, with the shared PC uppercase group label. */
 @Composable
 private fun TrackerGroup(title: String, content: @Composable () -> Unit) {
+    if (LocalSettingsCards.current) {
+        SettingsLabel(title)
+        content()
+        return
+    }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(11.dp)) {
         Box(Modifier.heightIn(min = 38.dp).padding(top = 6.dp), contentAlignment = Alignment.CenterStart) {
             Text(title.uppercase(), color = HarborColors.InkSubtle, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.72.sp)
@@ -866,7 +890,7 @@ private fun TrackerIdentity(tracker: Tracker, handle: String?, avatar: String?, 
             }
         }
         // The rows after it draw their own line above; only AniList has a group heading there instead.
-        if (tracker == Tracker.AniList) RowRule()
+        if (tracker == Tracker.AniList && !LocalSettingsCards.current) RowRule()
     }
     if (confirm) TrackerModal("Disconnect from ${tracker.label}", { confirm = false }) {
         Text(when (tracker) {

@@ -128,6 +128,10 @@ object I18n {
     }
 }
 
+/** The app's chosen typeface, for text styles built from scratch: a bare TextStyle falls back to the system's. */
+@Composable
+fun appFont(): FontFamily? = LocalTextStyle.current.fontFamily ?: androidx.compose.material3.MaterialTheme.typography.bodyMedium.fontFamily
+
 /** Material's Text, in Harbor's display language. */
 @Composable
 fun Text(
@@ -168,7 +172,7 @@ fun Text(
         }
     }
     androidx.compose.material3.Text(
-        shown, modifier, color, fontSize, fontStyle, fontWeight, fontFamily, if (joined) 0.sp else letterSpacing, textDecoration, align,
+        shown, modifier, color, fontSize, fontStyle, fontWeight, fontFamily ?: style.fontFamily ?: appFont(), if (joined) 0.sp else letterSpacing, textDecoration, align,
         lineHeight, overflow, softWrap, maxLines, minLines, onTextLayout, shownStyle,
     )
 }
@@ -194,6 +198,6 @@ fun Text(
     onTextLayout: (TextLayoutResult) -> Unit = {},
     style: TextStyle = LocalTextStyle.current,
 ) = androidx.compose.material3.Text(
-    text, modifier, color, fontSize, fontStyle, fontWeight, fontFamily, letterSpacing, textDecoration, textAlign ?: style.textAlign.takeUnless { it == TextAlign.Unspecified } ?: TextAlign.Start,
+    text, modifier, color, fontSize, fontStyle, fontWeight, fontFamily ?: style.fontFamily ?: appFont(), letterSpacing, textDecoration, textAlign ?: style.textAlign.takeUnless { it == TextAlign.Unspecified } ?: TextAlign.Start,
     lineHeight, overflow, softWrap, maxLines, minLines, inlineContent, onTextLayout, style,
 )

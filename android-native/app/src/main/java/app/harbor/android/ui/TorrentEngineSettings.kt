@@ -359,6 +359,6 @@ private fun EngineStat(label: String, value: String, tone: Color = HarborColors.
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(label, color = HarborColors.InkMuted, fontSize = 14.5.sp)
-        Text(value, color = tone, fontSize = 14.5.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
+        Text(value, color = tone, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
     }
 }

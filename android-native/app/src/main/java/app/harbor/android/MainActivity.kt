@@ -586,7 +586,7 @@ private fun HarborRoot(repository: Repository) {
                 }
                 tvPage("calendar") { app.harbor.android.ui.CalendarScreen(repository, onBack = if (wide) null else ({ nav.popBackStack() }), onOpen = { open(it) }, onSettings = { nav.selectTab(Tab.Profile) }) }
                 tvPage("downloads") {
-                    app.harbor.android.ui.DownloadsScreen(onBack = if (wide) null else ({ nav.popBackStack() })) { d ->
+                    app.harbor.android.ui.DownloadsScreen(onBack = if (wide) null else ({ nav.popBackStack() }), onBrowse = { nav.navigate("discover") { launchSingleTop = true } }) { d ->
                         val uri = android.net.Uri.fromFile(java.io.File(d.file)).toString()
                         context.startActivity(PlayerActivity.intent(context, app.harbor.android.data.Ready(d.sourceStream?.copy(url = uri, fileIdentity = d.fileIdentity) ?: app.harbor.android.data.Stream(url = uri, infoHash = d.fileIdentity?.infoHash, name = "Downloaded", fileIdentity = d.fileIdentity), uri), d.type, d.metaId, d.videoId, d.title))
                     }

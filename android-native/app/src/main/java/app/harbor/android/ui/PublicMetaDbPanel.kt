@@ -96,7 +96,7 @@ fun PublicMetaDbPage(repository: Repository, settings: AppSettings, set: ((AppSe
                 Text("API Key", color = HarborColors.InkMuted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                 IconField(R.drawable.set_key) {
                     HTextField(
-                        key, { key = it; error = null }, Modifier.weight(1f), label = { Text("pm-...", fontFamily = FontFamily.Monospace) }, singleLine = true,
+                        key, { key = it; error = null }, Modifier.weight(1f), label = { Text("pm-...") }, singleLine = true,
                         visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     )
@@ -170,7 +170,7 @@ fun PublicMetaDbPage(repository: Repository, settings: AppSettings, set: ((AppSe
                     HGhostButton(onClick = { editing = false }) { Text("Cancel") }
                 }
             } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(current.username?.let { "@$it" } ?: "Not set", color = HarborColors.InkMuted, fontSize = 15.sp, fontFamily = FontFamily.Monospace)
+                Text(current.username?.let { "@$it" } ?: "Not set", color = HarborColors.InkMuted, fontSize = 15.sp)
                 HGhostButton(onClick = { usernameVal = current.username.orEmpty(); editing = true }) { Text(if (current.username != null) "Change" else "Set username") }
             }
             RowRule()

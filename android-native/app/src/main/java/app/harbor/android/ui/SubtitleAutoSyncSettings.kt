@@ -54,7 +54,7 @@ private fun SpeechModelPanel(store: SpeechModel, title: String, installed: Strin
         store.init(context)
         if (requestFocus) { withFrameNanos { }; runCatching { first.requestFocus() } }
     }
-    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.modelBlock(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         HarborHeading(title, when {
             model.installed -> installed
             model.downloading -> "Downloading the speech model…"
@@ -80,6 +80,10 @@ private fun SpeechModelPanel(store: SpeechModel, title: String, installed: Strin
     }
 }
 
+@Composable
+private fun Modifier.modelBlock(): Modifier =
+    then(rememberFlowSlot(FlowKind.Start)).fillMaxWidth().padding(vertical = if (LocalSettingsCards.current) 0.dp else 12.dp)
+
 /**
  * Moonshine, as PC's moonshine-model-row.tsx: which language to listen in, and the models
  * downloaded per language (only when asked; switching languages never downloads anything).
@@ -94,11 +98,11 @@ private fun MoonshinePanel(repository: Repository) {
     LaunchedEffect(Unit) { app.harbor.android.data.MoonshineModels.init(context) }
     val languages = app.harbor.android.data.Moonshine.LANGUAGES
 
-    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.modelBlock(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         HarborHeading("Moonshine language", "Automatic uses the currently selected audio track. It never guesses from subtitles or downloads a model without approval. Override this if an audio track has incorrect language metadata.")
         HarborSelect(listOf("auto" to "Automatic (audio track)") + languages, preference) { v -> repository.updateSettings { it.copy(subtitleMoonshineLanguage = v) } }
     }
-    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.modelBlock(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         HarborHeading("Manage Moonshine models", "Download only the languages you want. Models remain installed between playback sessions; switching languages does not trigger a download. Silero works without Moonshine models.")
         val installed = manage in models.installed
         val downloading = models.downloading == manage

@@ -109,7 +109,8 @@ internal fun AdSkipPage(settings: AppSettings, set: ((AppSettings) -> AppSetting
 
 @Composable
 internal fun MotionPage(settings: AppSettings, set: ((AppSettings) -> AppSettings) -> Unit) {
-    if (settings.engine != "mpv") Text("Motion smoothing applies when mpv is in use, including under Automatic.", color = HarborColors.InkMuted, fontSize = 15.sp)
+    if (settings.engine != "mpv" && LocalSettingsCards.current) FlowNote("Motion smoothing applies when mpv is in use, including under Automatic.")
+    else if (settings.engine != "mpv") Text("Motion smoothing applies when mpv is in use, including under Automatic.", color = HarborColors.InkMuted, fontSize = 15.sp)
     HarborHeading("Smooth motion", null)
     ToggleRow(
         "Motion smoothing",
@@ -219,8 +220,7 @@ private val CHARITIES = listOf(
 
 @Composable
 private fun OutRow(title: String, body: String, onClick: () -> Unit) {
-    RowRule()
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+    CardRow(onClick) {
         RowText(title, body, Modifier.weight(1f).padding(end = 12.dp))
         Icon(Icons.Rounded.NorthEast, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(18.dp))
     }
@@ -355,6 +355,7 @@ internal fun LicencesPage() {
 /** A small check badge, used by Essentials' "Picked". */
 @Composable
 internal fun PickedMark(on: Boolean) {
+    if (LocalSettingsCards.current) { ChoiceMark(on); return }
     if (!on) { Box(Modifier.size(20.dp)); return }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.size(20.dp).clip(CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Check, null, tint = HarborColors.Accent, modifier = Modifier.size(20.dp)) }

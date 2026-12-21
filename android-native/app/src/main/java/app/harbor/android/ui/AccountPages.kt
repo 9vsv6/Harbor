@@ -173,7 +173,7 @@ fun PhoneStremioPage(repository: Repository, onOpenAddons: () -> Unit) {
                 HGhostButton(onClick = { email = current.email; auth = true }) { Text("Re-authenticate") }
             }
             AccountRow(R.drawable.set_fingerprint, false, "Stremio ID", "The account identifier Stremio uses for your library and addon collection.") {
-                Text(userId ?: "…", color = HarborColors.InkMuted, fontSize = 15.5.sp, fontFamily = FontFamily.Monospace)
+                Text(userId ?: "…", color = HarborColors.InkMuted, fontSize = 15.5.sp)
             }
             AccountRow(R.drawable.set_log_out, false, "Sign out of Stremio", "Stops syncing on this device. Your library stays safe in your Stremio account.") {
                 HGhostButton(onClick = { scope.launch {
@@ -191,7 +191,7 @@ fun PhoneStremioPage(repository: Repository, onOpenAddons: () -> Unit) {
         if (account == null) AccountRow(R.drawable.set_puzzle, false, "Your collection", "Sign in to Stremio first. Your installed addons sync from there.") {}
         else {
             AccountRow(R.drawable.set_puzzle, false, "Your collection", if (syncedAt == 0L) "Pulled from your Stremio account." else "Last synced ${((System.currentTimeMillis() - syncedAt) / 1000).coerceAtLeast(0)}s ago.") {
-                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(addons.size.toString(), color = HarborColors.Ink, fontSize = 28.sp, fontWeight = FontWeight.Medium)
                     Text(if (addons.size == 1) "ADDON SYNCED" else "ADDONS SYNCED", color = HarborColors.InkSubtle, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.72.sp, modifier = Modifier.padding(bottom = 4.dp))
                 }
@@ -904,7 +904,7 @@ private fun ProviderCard(
                 if (!connected) HButton(onClick = onConnect) {
                     Icon(painterResource(R.drawable.set_log_in), null, Modifier.size(15.dp))
                     Text(connectLabel)
-                } else Text(status?.removePrefix("Connected as ").orEmpty(), color = HarborColors.InkSubtle, fontSize = 13.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                } else Text(status?.removePrefix("Connected as ").orEmpty(), color = HarborColors.InkSubtle, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Text(
                 if (active) "Selected" else selectLabel,
@@ -1045,7 +1045,7 @@ private fun NuvioAccountCard(repository: Repository) {
             }
         }
         AccountRow(R.drawable.set_fingerprint, false, "Nuvio Account ID", "Unique identifier for your Nuvio cloud account.") {
-            Text(session.userId, color = HarborColors.InkSubtle, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+            Text(session.userId, color = HarborColors.InkSubtle, fontSize = 13.sp)
         }
         AccountRow(R.drawable.set_log_out, false, if (app.harbor.android.perf.Perf.isTv) "Disconnect Nuvio" else "Sign out of Nuvio", "Stops syncing with your Nuvio account on this device.") {
             HGhostButton(onClick = { scope.launch { repository.accounts.nuvioSignOut() } }) { Text(if (app.harbor.android.perf.Perf.isTv) "Disconnect" else "Sign out", color = Danger) }
@@ -1060,7 +1060,8 @@ private fun NuvioAccountCard(repository: Repository) {
 @Composable
 private fun AccountRow(icon: Int, image: Boolean, label: String, desc: String?, mono: Boolean = false, controls: @Composable () -> Unit) {
     if (!app.harbor.android.perf.Perf.isTv) {
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val carded = LocalSettingsCards.current
+        BoxWithConstraints(if (carded) Modifier.cardRow().padding(vertical = 12.dp) else Modifier.fillMaxWidth()) {
             val wide = maxWidth >= 640.dp
             val heading: @Composable () -> Unit = {
                 Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -1068,12 +1069,12 @@ private fun AccountRow(icon: Int, image: Boolean, label: String, desc: String?, 
                     else Icon(painterResource(icon), null, tint = HarborColors.InkMuted, modifier = Modifier.size(18.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(label, color = HarborColors.Ink, fontSize = 16.5.sp, fontWeight = FontWeight.Medium, lineHeight = 24.sp)
-                        desc?.let { Text(it, color = if (mono) HarborColors.Ink else HarborColors.InkMuted, fontSize = 15.5.sp, lineHeight = 22.sp, fontFamily = if (mono) FontFamily.Monospace else null) }
+                        desc?.let { Text(it, color = if (mono) HarborColors.Ink else HarborColors.InkMuted, fontSize = 15.5.sp, lineHeight = 22.sp) }
                     }
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                RowRule()
+                if (!carded) RowRule()
                 if (wide) Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                     Box(Modifier.weight(1f)) { heading() }
                     FlowRow(Modifier.widthIn(max = 320.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { controls() }
@@ -1170,7 +1171,7 @@ private fun NuvioAddonsCard(repository: Repository, onOpenAddons: () -> Unit) {
         return
     }
     AccountRow(R.drawable.logo_nuvio, true, "Nuvio collection", syncedAt?.let { "Last synced ${(System.currentTimeMillis() - it) / 1000}s ago." } ?: "Pulled from your Nuvio account.") {
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(addons?.size?.toString() ?: "…", color = HarborColors.Ink, fontSize = 28.sp, fontWeight = FontWeight.Medium)
             Text(if (addons?.size == 1) "ADDON SYNCED" else "ADDONS SYNCED", color = HarborColors.InkSubtle, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.72.sp, modifier = Modifier.padding(bottom = 4.dp))
         }
@@ -1226,7 +1227,7 @@ private fun PhoneNuvioAddonsCard(repository: Repository, onOpenAddons: () -> Uni
             AccountRow(R.drawable.logo_nuvio, true, "Nuvio collection", "Connect your Nuvio account first. Your installed addons sync from there.") {}
         } else {
             AccountRow(R.drawable.logo_nuvio, true, "Nuvio collection", syncedAt?.let { "Last synced ${((System.currentTimeMillis() - it) / 1000).coerceAtLeast(0)}s ago." } ?: "Pulled from your Nuvio account.") {
-                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(addons?.size?.toString() ?: "…", color = HarborColors.Ink, fontSize = 28.sp, fontWeight = FontWeight.Medium)
                     Text(if (addons?.size == 1) "ADDON SYNCED" else "ADDONS SYNCED", color = HarborColors.InkSubtle, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.72.sp)
                 }

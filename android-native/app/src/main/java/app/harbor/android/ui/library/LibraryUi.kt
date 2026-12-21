@@ -143,7 +143,7 @@ internal fun LibrarySearch(query: String, onChange: (String) -> Unit, modifier: 
         if (large) Icon(Icons.Rounded.Search, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(17.dp))
         Box(Modifier.weight(1f)) {
             if (query.isEmpty()) Text(placeholder, color = HarborColors.InkSubtle, fontSize = if (large) 14.sp else 13.sp, maxLines = 1)
-            LibraryTextInput(query, onChange, textStyle = TextStyle(color = HarborColors.Ink, fontSize = if (large) 14.sp else 13.sp))
+            LibraryTextInput(query, onChange, textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = if (large) 14.sp else 13.sp))
         }
         if (query.isNotEmpty()) Icon(Icons.Rounded.Close, "Clear", tint = HarborColors.InkSubtle,
             modifier = Modifier.size(28.dp).clip(CircleShape).clickable { onChange("") }.padding(6.dp))
@@ -168,7 +168,7 @@ internal fun LibraryRefreshButton(spinning: Boolean, onClick: () -> Unit) {
 /** Navigation focus stays separate from editing; touch, Enter or controller activation starts input. */
 @Composable
 internal fun LibraryTextInput(value: String, onChange: (String) -> Unit, singleLine: Boolean = true,
-    textStyle: TextStyle = TextStyle(color = HarborColors.Ink, fontSize = 14.sp), keyboardOptions: KeyboardOptions = KeyboardOptions.Default) {
+    textStyle: TextStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 14.sp), keyboardOptions: KeyboardOptions = KeyboardOptions.Default) {
     var editing by remember { mutableStateOf(false) }
     var heldFocus by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }

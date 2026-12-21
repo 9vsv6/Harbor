@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Harbor PC's PosterServiceMark (poster-mark.tsx). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#FFFFFFFF" android:strokeAlpha="0.45" android:strokeWidth="1.7" android:pathData="M4.5,6.2h2.4a1.9,1.9 0 0 1 1.9,1.9v9.6a1.9,1.9 0 0 1 -1.9,1.9h-2.4a1.9,1.9 0 0 1 -1.9,-1.9v-9.6a1.9,1.9 0 0 1 1.9,-1.9z" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7" android:pathData="M12.6,2.6h6.2a2.6,2.6 0 0 1 2.6,2.6v13.6a2.6,2.6 0 0 1 -2.6,2.6h-6.2a2.6,2.6 0 0 1 -2.6,-2.6v-13.6a2.6,2.6 0 0 1 2.6,-2.6z" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7" android:pathData="M16.45,7.6a1.15,1.15 0 1 0 2.3,0a1.15,1.15 0 1 0 -2.3,0z" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M11,19.4L14.9,13.6L20.4,19.4" />
+</vector>

@@ -128,7 +128,7 @@ internal fun SubtitleSearchPanel(state: PlayerState, actions: PlayerActions, mod
                     if (query.isEmpty()) Text("Search any show or movie", color = SearchSubtle, fontSize = 13.5.sp, maxLines = 1)
                     BasicTextField(
                         query, { query = it }, singleLine = true,
-                        textStyle = TextStyle(color = Color.White, fontSize = 13.5.sp),
+                        textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = Color.White, fontSize = 13.5.sp),
                         cursorBrush = SolidColor(Color.White),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { run() }),

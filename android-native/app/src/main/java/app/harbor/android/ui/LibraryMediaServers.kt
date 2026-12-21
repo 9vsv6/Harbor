@@ -1086,7 +1086,7 @@ private fun ServerIdentifyDialog(
                         value = query,
                         onValueChange = { query = it },
                         singleLine = true,
-                        textStyle = TextStyle(color = HarborColors.Ink, fontSize = 13.5.sp),
+                        textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 13.5.sp),
                         cursorBrush = SolidColor(HarborColors.Accent),
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -1730,7 +1730,7 @@ private fun ServerInputField(placeholder: String, value: String, secret: Boolean
             onValueChange = onChange,
             singleLine = true,
             visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
-            textStyle = TextStyle(color = HarborColors.Ink, fontSize = 13.sp),
+            textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 13.sp),
             cursorBrush = SolidColor(HarborColors.Accent),
             modifier = Modifier.fillMaxWidth(),
         )

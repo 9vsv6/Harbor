@@ -352,7 +352,7 @@ internal fun ExtensionSearchBar(query: String, onQuery: (String) -> Unit, hint: 
             val typing = app.harbor.android.ui.rememberTvTyping(atOnce = true)
             androidx.compose.foundation.text.BasicTextField(
                 query, onQuery, singleLine = true, readOnly = !typing.active,
-                textStyle = androidx.compose.ui.text.TextStyle(color = HarborColors.Ink, fontSize = 17.sp),
+                textStyle = androidx.compose.ui.text.TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 17.sp),
                 cursorBrush = androidx.compose.ui.graphics.SolidColor(HarborColors.Accent),
                 keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { typing.done() }),
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
@@ -422,7 +422,7 @@ private fun AddStoreSheet(title: String, onAdd: suspend (String) -> Result<Strin
                     if (link.isEmpty()) Text("https://…", color = HarborColors.InkSubtle, fontSize = 14.5.sp, maxLines = 1)
                     androidx.compose.foundation.text.BasicTextField(
                         link, { link = it; error = null }, singleLine = true,
-                        textStyle = androidx.compose.ui.text.TextStyle(color = HarborColors.Ink, fontSize = 14.5.sp),
+                        textStyle = androidx.compose.ui.text.TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 14.5.sp),
                         cursorBrush = androidx.compose.ui.graphics.SolidColor(HarborColors.Accent),
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
                         keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { add() }),

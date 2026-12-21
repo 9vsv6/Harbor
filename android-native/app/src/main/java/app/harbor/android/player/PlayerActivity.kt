@@ -60,7 +60,9 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -203,6 +205,9 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     /** The play queue item this video is (PlayQueue), or null when it wasn't started from the queue. */
     private var queueItemId: String? = null
     private var currentStreamKey: String? = null
+    /** How far the subtitles are raised right now, partway through a glide included. */
+    private var subtitleLift = 0f
+
     /** The source as Harbor fingerprints it for ad skip (ih_hash_file), null for direct links. */
     private var currentSource: String? = null
     private val stalledKeys = mutableSetOf<String>()
@@ -370,8 +375,22 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         engine.setFit(state.fit)
         // mpv draws subtitles itself: keep its style in step with the settings and the controls.
         lifecycleScope.launch {
-            combine(repository.playerPrefs, repository.settings, snapshotFlow { Triple(state.controlsVisible && !state.inPip, state.controlsHeightDp, state.playerHeightDp) }) { p, s, _ -> p to s }
-                .collect { (p, s) -> engine.applySubtitleStyle(p, s, if (p.subLiftAboveControls) state.subLift(p.subBottom) else 0f) }
+            combine(repository.playerPrefs, repository.settings) { p, s -> p to s }.collect { (p, s) -> engine.applySubtitleStyle(p, s, subtitleLift) }
+        }
+        // They glide above the controls and back, as PC's applySubPos: set in one go, they jumped at every pause.
+        lifecycleScope.launch {
+            combine(repository.playerPrefs, snapshotFlow { listOf(state.controlsVisible && !state.inPip, state.controlsHeightDp, state.tvScrubTopDp, state.playerHeightDp) }) { p, _ ->
+                p to (if (p.subLiftAboveControls) state.subLift(p.subBottom) else 0f)
+            }.distinctUntilChanged().collectLatest { (p, target) ->
+                val from = subtitleLift
+                val began = android.os.SystemClock.uptimeMillis()
+                while (subtitleLift != target) {
+                    val t = ((android.os.SystemClock.uptimeMillis() - began) / SUBTITLE_GLIDE_MS).coerceAtMost(1f)
+                    subtitleLift = if (t >= 1f) target else from + (target - from) * androidx.compose.animation.core.FastOutSlowInEasing.transform(t)
+                    engine.moveSubtitles(p, subtitleLift)
+                    kotlinx.coroutines.delay(16)
+                }
+            }
         }
         mediaSession = PlaybackMediaSession(this, lifecycleScope, isTv = state.tv, callbacks = mediaSessionCallbacks)
         start(intent)
@@ -1259,7 +1278,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         next.setSpeed(state.speed)
         next.setFit(state.fit)
         next.setVolume(if (state.muted) 0f else volumeLevel.coerceAtLeast(1f))
-        next.applySubtitleStyle(prefs, state.settings, if (prefs.subLiftAboveControls) state.subLift(prefs.subBottom) else 0f)
+        next.applySubtitleStyle(prefs, state.settings, subtitleLift)
     }
 
     override fun onVideoSizeChanged() = updatePipParams()
@@ -3984,6 +4003,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         private const val EXTRA_URL = "url"
         /** One real seek this long after the last press of a run. */
         private const val SEEK_SETTLE_MS = 200L
+        private const val SUBTITLE_GLIDE_MS = 240f
         const val EXTRA_QUEUE_ITEM = "queueItem"
         private const val EXTRA_TYPE = "type"
         private const val EXTRA_META = "meta"

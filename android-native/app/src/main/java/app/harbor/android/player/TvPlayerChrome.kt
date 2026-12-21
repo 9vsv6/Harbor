@@ -67,6 +67,8 @@ import androidx.compose.ui.input.key.nativeKeyCode
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -100,7 +102,12 @@ internal fun TvPlayerControls(state: PlayerState, actions: PlayerActions, onTouc
                 verticalArrangement = Arrangement.spacedBy(u(6f)),
             ) {
                 Identity(state)
-                Scrub(state, actions, playFocus)
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                Box(Modifier.onGloballyPositioned { at ->
+                    val root = at.findRootCoordinates()
+                    state.playerHeightDp = with(density) { root.size.height.toDp().value }
+                    state.tvScrubTopDp = with(density) { (root.size.height - root.localPositionOf(at, androidx.compose.ui.geometry.Offset.Zero).y).toDp().value }
+                }) { Scrub(state, actions, playFocus) }
                 Times(state)
                 // Only Episodes up here: subtitle size lives in Subtitles › Look, audio tracks in Audio;
                 // no speed or queue on TV.
@@ -259,6 +266,34 @@ private fun Pill(icon: ImageVector, label: String, onClick: () -> Unit) {
         val ink = if (focused) HarborColors.Canvas else HarborColors.Ink
         Icon(icon, null, tint = ink, modifier = Modifier.size(u(12f)))
         Text(label, color = ink, fontSize = s(11f), fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    }
+}
+
+/** bp-skip-pill.tsx: outlined in the accent colour, filled with it under the remote, the time left along its bottom edge. */
+@Composable
+internal fun TvSkipButton(icon: ImageVector, label: String, progress: Float, onClick: () -> Unit) {
+    val unit = (LocalConfiguration.current.screenHeightDp / 540f).coerceIn(0.8f, 2.2f)
+    CompositionLocalProvider(LocalUnit provides unit) {
+        val source = remember { MutableInteractionSource() }
+        val focused by source.collectIsFocusedAsState()
+        val shape = RoundedCornerShape(u(8f))
+        val ink = if (focused) HarborColors.Canvas else HarborColors.Ink
+        Row(
+            Modifier.height(u(34f)).clip(shape).background(if (focused) HarborColors.Accent else Color(0xFF222326)).border(u(1.2f), HarborColors.Accent, shape)
+                .clickable(interactionSource = source, indication = null, onClick = onClick)
+                .drawBehind {
+                    val line = size.height * 0.07f
+                    val top = androidx.compose.ui.geometry.Offset(0f, size.height - line)
+                    drawRect(ink.copy(alpha = 0.18f), top, size.copy(height = line))
+                    drawRect(if (focused) ink else HarborColors.Accent, top, size.copy(width = size.width * progress, height = line))
+                }
+                .padding(horizontal = u(14f)),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(u(8f)),
+        ) {
+            Icon(icon, null, tint = ink, modifier = Modifier.size(u(14f)))
+            Text(label, color = ink, fontSize = s(12f), fontWeight = FontWeight.Bold, maxLines = 1)
+        }
     }
 }
 

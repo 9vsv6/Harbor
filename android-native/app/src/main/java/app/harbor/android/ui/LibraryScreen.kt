@@ -486,7 +486,7 @@ private fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onPick: (
 private fun SearchBox(query: String, onChange: (String) -> Unit) {
     Box(Modifier.fillMaxWidth().height(42.dp).clip(CircleShape).background(HarborColors.Surface).padding(horizontal = 18.dp), contentAlignment = Alignment.CenterStart) {
         if (query.isEmpty()) Text("Search title…", color = HarborColors.InkSubtle, fontSize = 14.sp)
-        BasicTextField(query, onChange, singleLine = true, textStyle = TextStyle(color = HarborColors.Ink, fontSize = 14.sp), cursorBrush = SolidColor(HarborColors.Accent), modifier = Modifier.fillMaxWidth())
+        BasicTextField(query, onChange, singleLine = true, textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 14.sp), cursorBrush = SolidColor(HarborColors.Accent), modifier = Modifier.fillMaxWidth())
     }
 }
 

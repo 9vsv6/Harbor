@@ -375,7 +375,7 @@ private fun PeopleTab(repository: Repository, harbor: HarborSession?, onOpen: (S
                         Box(Modifier.weight(1f)) {
                             if (filters.query.isEmpty()) Text("Search by name or @handle", color = HarborColors.InkSubtle, fontSize = 14.sp)
                             BasicTextField(filters.query, { filters = filters.copy(query = it) }, singleLine = true,
-                                textStyle = TextStyle(color = HarborColors.Ink, fontSize = 14.sp), cursorBrush = SolidColor(HarborColors.Accent), modifier = Modifier.fillMaxWidth())
+                                textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 14.sp), cursorBrush = SolidColor(HarborColors.Accent), modifier = Modifier.fillMaxWidth())
                         }
                     }
                     HarborSelect(
@@ -639,7 +639,7 @@ private fun InboxTab(repository: Repository, harbor: HarborSession, onOpen: (Str
             Icon(Icons.Rounded.Search, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(15.dp))
             Box(Modifier.weight(1f)) {
                 if (query.isEmpty()) Text("Search messages", color = HarborColors.InkSubtle, fontSize = 13.sp)
-                BasicTextField(query, { query = it }, singleLine = true, textStyle = TextStyle(color = HarborColors.Ink, fontSize = 13.sp), cursorBrush = SolidColor(HarborColors.Accent), modifier = Modifier.fillMaxWidth())
+                BasicTextField(query, { query = it }, singleLine = true, textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 13.sp), cursorBrush = SolidColor(HarborColors.Accent), modifier = Modifier.fillMaxWidth())
             }
         }
         LazyColumn(Modifier.fillMaxSize().padding(top = 8.dp), contentPadding = PaddingValues(bottom = 120.dp)) {
@@ -807,7 +807,7 @@ private fun ChatView(repository: Repository, conversationId: String, name: Strin
                     .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(20.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
             ) {
                 if (draft.isEmpty()) Text("Message $name", color = HarborColors.InkSubtle, fontSize = 13.5.sp)
-                BasicTextField(draft, { draft = it.take(2000) }, textStyle = TextStyle(color = HarborColors.Ink, fontSize = 13.5.sp), cursorBrush = SolidColor(HarborColors.Accent), modifier = Modifier.fillMaxWidth())
+                BasicTextField(draft, { draft = it.take(2000) }, textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 13.5.sp), cursorBrush = SolidColor(HarborColors.Accent), modifier = Modifier.fillMaxWidth())
             }
             Box(
                 Modifier.size(40.dp).clip(CircleShape).background(HarborColors.Accent.copy(alpha = if (draft.isBlank() || sending) 0.4f else 1f))

@@ -322,7 +322,7 @@ private fun DetailCommentComposer(actions: TraktCommentInteractions, onPost: sus
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
             CommentAvatar(actions.username.orEmpty(), actions.username?.let { "https://walter.trakt.tv/users/$it/avatars/medium" }, 32.dp)
             BasicTextField(text, { text = it; error = null }, enabled = !busy,
-                textStyle = TextStyle(color = HarborColors.Ink, fontSize = 13.sp, textDirection = TextDirection.Content), cursorBrush = SolidColor(HarborColors.Ink),
+                textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 13.sp, textDirection = TextDirection.Content), cursorBrush = SolidColor(HarborColors.Ink),
                 modifier = Modifier.weight(1f).heightIn(min = 36.dp, max = 128.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated)
                     .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 8.dp),
                 decorationBox = { field -> Box { if (text.isEmpty()) Text("Write a comment...", color = HarborColors.InkMuted.copy(alpha = 0.5f), fontSize = 13.sp); field() } })

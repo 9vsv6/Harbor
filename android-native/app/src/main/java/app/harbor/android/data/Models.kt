@@ -68,11 +68,27 @@ data class CatalogDef(
 @Serializable
 data class ExtraDef(val name: String, val isRequired: Boolean = false, val options: List<String>? = null)
 
+/**
+ * Reads an addon link the way Stremio does. Torrentio and similar addons put their settings in
+ * the path with a bare "|", which java.net.URI rejects, so characters a URI can't hold are
+ * percent-encoded first ("|" becomes "%7C"); the addon reads both the same.
+ */
+fun parseAddonUri(url: String): java.net.URI {
+    val legal = "-._~:/?#[]@!$&'()*+,;=%"
+    val safe = buildString {
+        for (b in url.trim().toByteArray(Charsets.UTF_8)) {
+            val c = (b.toInt() and 0xFF).toChar()
+            if (b >= 0 && (c.isLetterOrDigit() || c in legal)) append(c) else append('%').append("%02X".format(b.toInt() and 0xFF))
+        }
+    }
+    return java.net.URI(safe)
+}
+
 @Serializable
 data class Addon(val transportUrl: String, val manifest: Manifest) {
     val baseUrl: String
         get() {
-            val url = java.net.URI(transportUrl.trim())
+            val url = parseAddonUri(transportUrl)
             val path = url.rawPath.replace(Regex("/manifest\\.json/?$", RegexOption.IGNORE_CASE), "").trimEnd('/')
             return "${url.scheme}://${url.rawAuthority}$path" + (url.rawQuery?.let { "?$it" } ?: "")
         }

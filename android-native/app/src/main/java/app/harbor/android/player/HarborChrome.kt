@@ -216,7 +216,7 @@ internal fun HarborControls(
         // Middle: rewind, play and forward, as Harbor's phone transport. Hidden while you drag the
         // seek bar, as on PC, so the preview above it is clear.
         if (!state.scrubbing) Row(
-            Modifier.align(Alignment.Center).offset(y = (-androidx.compose.animation.core.animateFloatAsState(state.middleLiftDp, label = "middleLift").value).dp),
+            Modifier.align(Alignment.Center).offset(y = (-state.middleLiftDp).dp),
             horizontalArrangement = Arrangement.spacedBy(44.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -232,7 +232,7 @@ internal fun HarborControls(
                     onTouch()
                     actions.togglePlay()
                 }
-            } else Spacer(Modifier.size(84.dp))
+            } else Spacer(Modifier.size(86.dp)) // The play button's own size, so the others stay put.
             TransportButton(seekIcon(forward, forward = true), "Forward ${app.harbor.android.data.PlaybackSteps.label(forward)} seconds", 40.dp,
                 onLongClick = { onTouch(); actions.seekBy((state.settings.seekForwardLongSec * 1_000).toLong()) }) { onTouch(); actions.seekBy((forward * 1_000).toLong()) }
         }
@@ -786,7 +786,7 @@ private fun ColumnScope.AudioPopover(state: PlayerState, actions: PlayerActions)
                 Spacer(Modifier.width(8.dp))
                 Box(Modifier.weight(1f)) {
                     if (query.isEmpty()) Text("Search audio language", color = Subtle, fontSize = 13.sp)
-                    BasicTextField(query, { query = it }, singleLine = true, textStyle = TextStyle(color = Color.White, fontSize = 13.sp), cursorBrush = SolidColor(HarborColors.Accent))
+                    BasicTextField(query, { query = it }, singleLine = true, textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = Color.White, fontSize = 13.sp), cursorBrush = SolidColor(HarborColors.Accent))
                 }
             }
         }
@@ -1722,7 +1722,7 @@ private fun SourcesSwitcher(state: PlayerState, actions: PlayerActions, modifier
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            Text(stream.text.replace('\n', ' '), color = Color(0xB3FFFFFF), fontSize = 13.sp, lineHeight = 19.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                            Text(stream.text.replace('\n', ' '), color = Color(0xB3FFFFFF), fontSize = 13.sp, lineHeight = 19.sp, maxLines = if (app.harbor.android.ui.HarborDisplay.settings.pickerFullDescription) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis)
                         }
                         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             if (current) {

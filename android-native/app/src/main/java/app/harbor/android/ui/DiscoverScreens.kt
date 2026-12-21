@@ -321,68 +321,10 @@ private fun CollectionsRail(tmdbKey: String, onOpen: (CatalogCollection) -> Unit
         }
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(Discover.collections.filter { it.id > 0 && "Sagas" in it.cats }.take(16), key = { it.id }) { c ->
-                CollectionCard(c, tmdbKey, Modifier.width(260.dp)) { onOpen(c) }
+                CollectionCard(c.id, c.name, tmdbKey, Modifier.width(260.dp)) { onOpen(c) }
             }
         }
     }
-}
-
-/** Harbor's collection-card.tsx: the collection's backdrop with its name and film count. */
-@Composable
-private fun CollectionCard(c: CatalogCollection, tmdbKey: String?, modifier: Modifier, onClick: () -> Unit) {
-    var data by remember(c.id) { mutableStateOf<Tmdb.Collection?>(null) }
-    if (tmdbKey != null) LaunchedEffect(c.id, tmdbKey) { data = Tmdb.collection(tmdbKey, c.id) }
-    Box(
-        modifier.aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp)).background(HarborColors.Elevated).clickable(onClick = onClick),
-    ) {
-        data?.backdrop?.let { AsyncImage(it, c.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
-        Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Color(0xE6000000))))
-        Column(Modifier.align(Alignment.BottomStart).padding(14.dp)) {
-            Text(c.name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            data?.parts?.size?.takeIf { it > 0 }?.let { Text("$it films", color = Color(0xCCFFFFFF), fontSize = 12.sp) }
-        }
-    }
-}
-
-/** Harbor's Collections page (views/collections.tsx): the franchise catalog by category. */
-@Composable
-fun CollectionsScreen(repository: Repository, onBack: () -> Unit) {
-    val tmdbKey by repository.tmdbKey.collectAsState()
-    val open = LocalOpenPage.current
-    var category by rememberSaveable { mutableStateOf<String?>(null) }
-    // Entries without a TMDB id (0) can't open and would share a list key (a crash): left out.
-    val shown = Discover.collections.filter { it.id > 0 && (category == null || category in it.cats) }
-    Column(Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding()) {
-        PageHeader("Collections", onBack)
-        if (tmdbKey == null) {
-            EmptyState("Collections need a TMDB key", "Add your free TMDB key in Settings > Metadata providers to browse franchises.")
-            return
-        }
-        androidx.compose.foundation.layout.FlowRow(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            CategoryChip("All", category == null) { category = null }
-            Discover.collectionCategories.forEach { c -> CategoryChip(c, category == c) { category = c } }
-        }
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 260.dp),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 110.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            items(shown, key = { it.id }) { c -> CollectionCard(c, tmdbKey, Modifier.fillMaxWidth()) { open("collection/${c.id}") } }
-        }
-    }
-}
-
-@Composable
-private fun CategoryChip(label: String, on: Boolean, onClick: () -> Unit) {
-    Text(
-        label,
-        color = if (on) HarborColors.Canvas else HarborColors.Ink,
-        fontSize = 13.5.sp,
-        fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) HarborColors.Ink else HarborColors.Elevated).clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-    )
 }
 
 /** Harbor's collection page (views/collection.tsx): the backdrop, overview and every film in order. */

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -440,7 +441,7 @@ internal fun BadgePacksPage(settings: AppSettings, set: ((AppSettings) -> AppSet
     }
 
     HarborHeading("Packs & import", "Rulesets bring a full badge set with their own matching. Art remaps only swap the pictures on Harbor's built-in badges. Anything shared as a badges.json link imports here too.")
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+    BoxWithConstraints(Modifier.then(rememberFlowSlot(FlowKind.Block)).fillMaxWidth().padding(top = if (LocalSettingsCards.current) 0.dp else 8.dp)) {
         val columns = if (maxWidth >= 640.dp) 2 else 1
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             BadgePacks.CURATED.chunked(columns).forEach { row ->
@@ -497,7 +498,8 @@ internal fun BadgePacksPage(settings: AppSettings, set: ((AppSettings) -> AppSet
 @Composable
 private fun PackCard(pack: BadgePack, busy: Boolean, installed: Boolean, modifier: Modifier, onInstall: () -> Unit) {
     Column(
-        modifier.clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(10.dp)).padding(16.dp),
+        modifier.clip(RoundedCornerShape(if (LocalSettingsCards.current) 18.dp else 10.dp)).background(if (LocalSettingsCards.current) HarborColors.Surface else HarborColors.Elevated)
+            .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(if (LocalSettingsCards.current) 18.dp else 10.dp)).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -510,11 +512,23 @@ private fun PackCard(pack: BadgePack, busy: Boolean, installed: Boolean, modifie
             }
             Text("by ${pack.author} · ${pack.count}", color = HarborColors.InkMuted, fontSize = 15.sp)
         }
-        if (pack.previews.isNotEmpty()) Row(
+        // A picture that can't load leaves the strip; with none left the strip goes too.
+        val failed = remember(pack.id) { androidx.compose.runtime.mutableStateListOf<String>() }
+        val loaded = remember(pack.id) { androidx.compose.runtime.mutableStateListOf<String>() }
+        val previews = pack.previews.filter { it !in failed }
+        if (previews.isNotEmpty()) Row(
             Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(10.dp)).background(HarborColors.Canvas).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            pack.previews.forEach { AsyncImage(it, null, contentScale = ContentScale.Fit, modifier = Modifier.height(28.dp).widthIn(max = 80.dp)) }
+            previews.forEach { url ->
+                androidx.compose.runtime.key(url) {
+                    val waiting = if (url in loaded) Modifier else Modifier.width(56.dp).clip(RoundedCornerShape(6.dp)).background(HarborColors.Elevated)
+                    AsyncImage(
+                        url, null, contentScale = ContentScale.Fit, modifier = Modifier.height(28.dp).widthIn(max = 80.dp).then(waiting),
+                        onSuccess = { if (url !in loaded) loaded += url }, onError = { if (url !in failed) failed += url },
+                    )
+                }
+            }
         }
         Text(pack.description, color = HarborColors.InkMuted, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.heightIn(min = 44.dp))
         val label = if (busy) "Installing…" else if (installed) "Reinstall" else "Install"

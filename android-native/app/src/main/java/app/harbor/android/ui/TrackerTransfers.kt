@@ -548,8 +548,9 @@ private fun TransferDialog(title: String, dismiss: () -> Unit, content: @Composa
 
 @Composable
 private fun WatchlistTransferRow(title: String, body: String, action: @Composable () -> Unit) {
-    Column {
-        RowRule()
+    val carded = LocalSettingsCards.current
+    Column(if (carded) Modifier.cardRow() else Modifier) {
+        if (!carded) RowRule()
         BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 16.dp)) {
             if (maxWidth < 500.dp) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 RowText(title, body)

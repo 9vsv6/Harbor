@@ -84,15 +84,17 @@ class PlayerState {
     /** The "Does this stream look right?" pill is up: hints move below it. */
     var streamCheckVisible by mutableStateOf(false)
     var playerHeightDp by mutableFloatStateOf(0f)
+    /** TV: how far up the scrub bar's top edge is, in dp, once measured; the Skip and Up next buttons sit on it. */
+    var tvScrubTopDp by mutableFloatStateOf(0f)
 
     /** How far bottom subtitles at [subBottom] must rise (a fraction of the height) to clear the controls. */
     fun subLift(subBottom: Float): Float {
         if (!controlsVisible || inPip) return 0f
-        if (tv || controlsHeightDp <= 0f || playerHeightDp <= 0f) return CONTROLS_LIFT
-        return ((controlsHeightDp + 10f) / playerHeightDp - subBottom).coerceAtLeast(0f)
+        val covered = if (tv) tvScrubTopDp else controlsHeightDp
+        if (covered <= 0f || playerHeightDp <= 0f) return CONTROLS_LIFT
+        return ((covered + 10f) / playerHeightDp - subBottom).coerceAtLeast(0f)
     }
 
-    /** Where the Skip and Resume pills sit above the bottom while the controls show (phones and tablets). */
     /**
      * How far the middle buttons (and the loading ring in their place) move up. On a short screen (a
      * phone on its side) the exact middle is where a second subtitle line goes, so they sit in the gap
@@ -103,9 +105,9 @@ class PlayerState {
         val bottom = controlsHeightDp
         if (tv || h <= 0f || bottom <= 0f) return 0f
         val subsTop = h - bottom - 10f - 92f
-        // Under the title; while "Does this stream look right?" shows (92dp down, about 44dp tall), under that.
-        val clear = if (streamCheckVisible) 92f + 44f + 6f else 84f
-        val center = (84f + (subsTop - 84f) / 2f).coerceAtLeast(clear + 29f)
+        // Always clear of "Does this stream look right?" (92dp down, about 44dp tall), shown or not: the
+        // buttons moved as it came and went.
+        val center = (84f + (subsTop - 84f) / 2f).coerceAtLeast(92f + 44f + 6f + 29f)
         return (h / 2f - center).coerceAtLeast(0f)
     }
     /** Where Skip and Resume sit on a phone or tablet: just above the controls, whether or not they show. */

@@ -529,7 +529,7 @@ class Accounts(private val repository: Repository) {
     val origins: StateFlow<Map<String, String>> = _origins.asStateFlow()
 
     fun normalizeAddonUrl(url: String): String = runCatching {
-        val u = java.net.URI(url.trim())
+        val u = parseAddonUri(url)
         "${u.scheme}://${u.host}${if (u.port > 0) ":${u.port}" else ""}${u.path.replace(Regex("/manifest\\.json$", RegexOption.IGNORE_CASE), "").trimEnd('/')}"
     }.getOrDefault(url.trim().lowercase())
 

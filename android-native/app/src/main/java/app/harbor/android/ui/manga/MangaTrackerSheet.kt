@@ -203,7 +203,7 @@ private fun TrackerSearch(link: TrackerLink, title: String, names: List<String>,
             Box(Modifier.weight(1f)) {
                 if (query.isEmpty()) Text("Search by another name", color = HarborColors.InkSubtle, fontSize = 14.5.sp, maxLines = 1)
                 BasicTextField(
-                    query, { query = it }, singleLine = true, textStyle = TextStyle(color = HarborColors.Ink, fontSize = 14.5.sp),
+                    query, { query = it }, singleLine = true, textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 14.5.sp),
                     cursorBrush = SolidColor(HarborColors.Accent), modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -298,7 +298,7 @@ private fun TrackerEntry(link: TrackerLink, hit: MangaTrackerHit, onChange: () -
                 BasicTextField(
                     chapter, { new -> if (new.length <= 5 && new.all { it in '0'..'9' }) chapter = if ((new.toIntOrNull() ?: 0) > last) "$last" else new },
                     singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    textStyle = TextStyle(color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center),
+                    textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center),
                     cursorBrush = SolidColor(HarborColors.Accent), modifier = Modifier.width(46.dp),
                 )
                 entry.totalChapters?.let { Text("/ $it", color = HarborColors.InkSubtle, fontSize = 14.sp) }

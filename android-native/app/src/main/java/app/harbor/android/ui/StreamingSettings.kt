@@ -126,7 +126,7 @@ private fun DebridKeyField(repository: Repository, service: DebridService, saved
             busy = false
         }
     }
-    Column(Modifier.fillMaxWidth().padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.then(rememberFlowSlot(FlowKind.Start)).fillMaxWidth().padding(top = if (LocalSettingsCards.current) 0.dp else 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(info.field.uppercase(), color = HarborColors.InkSubtle, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, modifier = Modifier.weight(1f))
             if (saved != null && draft.trim() == saved) {
@@ -135,7 +135,7 @@ private fun DebridKeyField(repository: Repository, service: DebridService, saved
             }
         }
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(10.dp)).background(HarborColors.Surface).padding(horizontal = 14.dp),
+            Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(10.dp)).background(if (LocalSettingsCards.current) HarborColors.Elevated else HarborColors.Surface).padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -145,7 +145,7 @@ private fun DebridKeyField(repository: Repository, service: DebridService, saved
                 if (draft.isEmpty()) Text(info.placeholder, color = HarborColors.InkSubtle, fontSize = 16.sp)
                 BasicTextField(
                     draft, { draft = it.trim() }, singleLine = true,
-                    textStyle = TextStyle(color = HarborColors.Ink, fontSize = 16.sp),
+                    textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 16.sp),
                     cursorBrush = SolidColor(HarborColors.Accent),
                     visualTransformation = if (shown) VisualTransformation.None else PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
@@ -188,27 +188,27 @@ internal fun UsenetBlock(repository: Repository) {
     var url by remember { mutableStateOf("") }
     var note by remember { mutableStateOf<String?>(null) }
     HarborHeading("Usenet", "Faster and quieter than P2P if you already pay for Usenet. Configure on the addon page, paste the manifest URL it returns.")
-    Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(Modifier.fillMaxWidth().padding(top = if (LocalSettingsCards.current) 0.dp else 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Image(painterResource(R.drawable.logo_easynews), null, Modifier.size(24.dp).clip(RoundedCornerShape(5.dp)))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text("Easynews+", color = HarborColors.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             Text("Searches and streams directly off Easynews. No debrid needed. Just your Easynews login.", color = HarborColors.InkMuted, fontSize = 14.sp, lineHeight = 20.sp)
         }
         Row(
-            Modifier.clip(RoundedCornerShape(8.dp)).background(HarborColors.Surface).clickable { uri.openUri(EASYNEWS_CONFIGURE) }.padding(horizontal = 12.dp, vertical = 9.dp),
+            Modifier.clip(RoundedCornerShape(8.dp)).background(if (LocalSettingsCards.current) HarborColors.Elevated else HarborColors.Surface).clickable { uri.openUri(EASYNEWS_CONFIGURE) }.padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, tint = HarborColors.Ink, modifier = Modifier.size(16.dp))
             Text("Configure", color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         }
     }
-    Column(Modifier.fillMaxWidth().padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.then(rememberFlowSlot(FlowKind.Start)).fillMaxWidth().padding(top = if (LocalSettingsCards.current) 0.dp else 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Manifest URL", color = HarborColors.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         Text("Finish the setup on the configure page, then paste the manifest URL it hands back here.", color = HarborColors.InkMuted, fontSize = 14.sp, lineHeight = 20.sp)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(8.dp)).background(HarborColors.Surface).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
+            Box(Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(8.dp)).background(if (LocalSettingsCards.current) HarborColors.Elevated else HarborColors.Surface).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
                 if (url.isEmpty()) Text("Paste the manifest URL the configure page gave you", color = HarborColors.InkSubtle, fontSize = 14.sp, maxLines = 1)
-                BasicTextField(url, { url = it.trim() }, singleLine = true, textStyle = TextStyle(color = HarborColors.Ink, fontSize = 14.sp), cursorBrush = SolidColor(HarborColors.Accent), modifier = Modifier.fillMaxWidth())
+                BasicTextField(url, { url = it.trim() }, singleLine = true, textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 14.sp), cursorBrush = SolidColor(HarborColors.Accent), modifier = Modifier.fillMaxWidth())
             }
             val ok = url.startsWith("http") || url.startsWith("stremio://")
             Row(
@@ -240,7 +240,7 @@ internal fun StreamingCatalogs(settings: AppSettings, hasTmdb: Boolean, set: ((A
                     row.forEach { service ->
                         val on = StreamingServices.isOn(settings, service)
                         Box(
-                            Modifier.weight(1f).aspectRatio(1.65f).clip(RoundedCornerShape(10.dp)).background(HarborColors.Surface)
+                            Modifier.weight(1f).aspectRatio(1.65f).clip(RoundedCornerShape(10.dp)).background(if (LocalSettingsCards.current) HarborColors.Elevated else HarborColors.Surface)
                                 .border(1.dp, if (on) HarborColors.Accent.copy(alpha = 0.75f) else Color.Transparent, RoundedCornerShape(10.dp))
                                 .clickable { set { it.copy(streaming = it.streaming + (service.key to !on)) } },
                             contentAlignment = Alignment.Center,
@@ -270,12 +270,13 @@ internal fun StreamingCatalogs(settings: AppSettings, hasTmdb: Boolean, set: ((A
 
 /** stream-priority-card.tsx: addons higher in the list come first; arrows move them. */
 @Composable
-internal fun StreamPriority(repository: Repository) {
+internal fun StreamPriority(repository: Repository, streamSort: String) {
     val addons by repository.allAddons.collectAsState()
     val scope = rememberCoroutineScope()
     val streaming = addons.filter { "stream" in it.manifest.resourceNames }
     Column(
-        Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Surface).padding(14.dp),
+        if (LocalSettingsCards.current) Modifier.then(rememberFlowSlot(FlowKind.Start)).fillMaxWidth()
+        else Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Surface).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -283,10 +284,21 @@ internal fun StreamPriority(repository: Repository) {
             Text("${streaming.size} ${if (streaming.size == 1) "addon" else "addons"}", color = HarborColors.InkSubtle, fontSize = 13.sp)
         }
         Text(
-            "FOLLOWING ADDON ORDER", color = HarborColors.InkMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
+            when (streamSort) {
+                "addon" -> "FOLLOWING ADDON ORDER"
+                "harbor" -> "BREAKS TIES IN HARBOR RANKING"
+                "seeders-desc" -> "NOT USED: SORTED BY SEEDERS"
+                else -> "NOT USED: SORTED BY FILE SIZE"
+            },
+            color = HarborColors.InkMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
             modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(HarborColors.Elevated).padding(horizontal = 8.dp, vertical = 4.dp),
         )
-        Text("Results from addons higher in this list come first. If one finds nothing, the next fills in.", color = HarborColors.InkSubtle, fontSize = 13.sp, lineHeight = 18.sp)
+        Text(
+            when (streamSort) {
+                "addon" -> "Results from addons higher in this list come first. If one finds nothing, the next fills in."
+                "harbor" -> "Harbor ranking orders sources by quality. When two score the same, the addon higher in this list comes first."
+                else -> "Sources are compared across all addons, so this order isn't used. Choose Addon order above to use it."
+            }, color = HarborColors.InkSubtle, fontSize = 13.sp, lineHeight = 18.sp)
         if (streaming.size < 2) Text(
             "Priority applies once you have two or more stream addons.", color = HarborColors.InkSubtle, fontSize = 14.sp, lineHeight = 20.sp,
             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(HarborColors.Canvas)

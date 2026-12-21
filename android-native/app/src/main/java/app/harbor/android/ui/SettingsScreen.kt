@@ -372,7 +372,7 @@ fun SettingsScreen(repository: Repository, onOpenAddons: () -> Unit, onExit: () 
                 SettingsHeader(page?.label ?: group.label, {
                     query = ""
                     if (page != null && group.shown.size > 1) phoneSection = "" else { groupName = ""; phoneSection = "" }
-                }, query) { query = it }
+                }, query, page?.let { p -> { SettingsIconTile(painterResource(p.icon), p.logo) } }) { query = it }
                 when {
                     query.isNotBlank() -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
                         SearchResults(query) { open(groupOf(it), it) }
@@ -466,7 +466,12 @@ private fun PhoneGroupList(repository: Repository, group: Group, onOpen: (Sectio
                 Text(if (harbor != null) "Signed in to Harbor" else "Signed out of Harbor", color = HarborColors.InkMuted, fontSize = 13.5.sp, maxLines = 1)
             }
         }
-        group.shown.forEach { s ->
+        if (!app.harbor.android.perf.Perf.isTv) SettingsFlow {
+            val (services, pages) = group.shown.partition { it.logo && it != Section.Stremio }
+            pages.forEach { s -> PageRow(painterResource(s.icon), s.label, s.sub, s.logo) { onOpen(s) } }
+            if (services.isNotEmpty()) SettingsLabel("Trackers")
+            services.forEach { s -> PageRow(painterResource(s.icon), s.label, s.sub, s.logo) { onOpen(s) } }
+        } else group.shown.forEach { s ->
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { onOpen(s) }.padding(horizontal = 12.dp, vertical = 13.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -492,8 +497,8 @@ private fun PhoneSectionPage(section: Section, repository: Repository, onOpenAdd
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 48.dp + LocalBarInset.current),
         verticalArrangement = Arrangement.spacedBy(22.dp),
     ) {
-        if (section !in SELF_TITLED && section.sub.isNotBlank()) Text(section.sub, color = HarborColors.InkMuted, fontSize = 15.5.sp, lineHeight = 22.sp)
-        SectionBody(section, repository, settings, repository::updateSettings, onOpenAddons)
+        if (section !in SELF_TITLED && section.sub.isNotBlank()) Text(section.sub, color = HarborColors.InkMuted, fontSize = 15.sp, lineHeight = 21.sp, modifier = Modifier.padding(horizontal = 4.dp))
+        SectionCards(section) { SectionBody(section, repository, settings, repository::updateSettings, onOpenAddons) }
     }
 }
 
@@ -539,6 +544,33 @@ private fun SettingsRail(repository: Repository, onOpenAddons: () -> Unit, selec
     // As PC's avatar: your Harbor profile, or Harbor account to sign in.
     var ownProfile by remember { mutableStateOf<String?>(null) }
     ownProfile?.let { handle -> app.harbor.android.ui.profile.ProfileOverlay(repository, handle) { ownProfile = null } }
+    if (!app.harbor.android.perf.Perf.isTv) {
+        SettingsFlow {
+            CardRow({
+                val handle = harbor?.user?.handle ?: harbor?.user?.username
+                if (handle != null) ownProfile = handle else onOpen(Group.Account, Section.HarborAccount)
+            }, arrangement = Arrangement.spacedBy(14.dp)) {
+                ProfileAvatar(profile, 54.dp)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(profile?.name ?: "Me", color = HarborColors.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (account != null) Text("Signed in to Stremio", color = HarborColors.InkMuted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    else Row {
+                        Text("Sign in to ", color = HarborColors.InkMuted, fontSize = 14.sp)
+                        Text("Stremio", color = HarborColors.Ink, fontSize = 14.sp, modifier = Modifier.clickable { onOpen(Group.Account, Section.Stremio) })
+                    }
+                }
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(20.dp))
+            }
+            PageRow(androidx.compose.ui.graphics.vector.rememberVectorPainter(Icons.Outlined.Group), "Switch profile", null) { repository.showProfilePicker() }
+            PageRow(androidx.compose.ui.graphics.vector.rememberVectorPainter(Icons.Outlined.Inventory2), "Addons", null, onClick = onOpenAddons)
+            SettingsLabel("Settings")
+            Group.entries.forEach { g ->
+                val pages = g.shown
+                PageRow(painterResource(g.icon), g.label, if (pages.size > 1) pages.joinToString(", ") { I18n.tr(it.label) } else pages.firstOrNull()?.sub) { onOpen(g, null) }
+            }
+        }
+        return
+    }
     Column {
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable {
@@ -596,9 +628,29 @@ private fun SearchResults(query: String, onOpen: (Section) -> Unit) {
         val text = "${s.label} ${s.sub} ${s.keywords} ${group.label}".lowercase()
         words.all { it in text }
     }
+    if (!app.harbor.android.perf.Perf.isTv) {
+        SettingsFlow(Modifier.padding(top = 10.dp)) {
+            SettingsLabel(if (matches.isEmpty()) "No matches" else "Results")
+            matches.forEach { s -> PageRow(painterResource(s.icon), s.label, "${I18n.tr(groupOf(s).label)} · ${I18n.tr(s.sub)}", s.logo) { onOpen(s) } }
+        }
+        return
+    }
     Column(Modifier.padding(top = 10.dp)) {
         SettingsLabel(if (matches.isEmpty()) "No matches" else "Results")
         matches.forEach { s -> LinkRow(s.label, "${groupOf(s).label} · ${s.sub}") { onOpen(s) } }
+    }
+}
+
+/** A page in a list: its icon on a tile, its name, a line about it, and a chevron. */
+@Composable
+private fun PageRow(icon: androidx.compose.ui.graphics.painter.Painter, label: String, sub: String?, logo: Boolean = false, onClick: () -> Unit) {
+    CardRow(onClick, arrangement = Arrangement.spacedBy(14.dp)) {
+        SettingsIconTile(icon, logo)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(label, color = HarborColors.Ink, fontSize = 16.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!sub.isNullOrBlank()) Text(sub, color = HarborColors.InkSubtle, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -623,7 +675,16 @@ private fun SectionPage(section: Section, repository: Repository, onOpenAddons: 
         Text(section.label, color = HarborColors.Ink, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.4).sp)
         Text(section.sub, color = HarborColors.InkMuted, fontSize = 15.5.sp, lineHeight = 22.sp)
     }
-    SectionBody(section, repository, settings, set, onOpenAddons)
+    SectionCards(section) { SectionBody(section, repository, settings, set, onOpenAddons) }
+}
+
+/** Pages already made of cards. */
+private val OWN_DESIGN = setOf(Section.Provider)
+
+/** Phones and tablets: a page's settings in cards. */
+@Composable
+private fun SectionCards(section: Section, content: @Composable () -> Unit) {
+    if (app.harbor.android.perf.Perf.isTv || section in OWN_DESIGN) content() else SettingsFlow(content = content)
 }
 
 /**
@@ -661,7 +722,7 @@ private fun GroupContent(
                     Text(section.label, color = HarborColors.Ink, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.4).sp)
                     Text(section.sub, color = HarborColors.InkMuted, fontSize = 15.5.sp, lineHeight = 22.sp)
                 }
-                SectionBody(section, repository, settings, set, onOpenAddons)
+                SectionCards(section) { SectionBody(section, repository, settings, set, onOpenAddons) }
             }
         }
     }
@@ -718,7 +779,8 @@ private fun SectionBody(
             Section.About -> {
                 AboutSection()
                 val scope = rememberCoroutineScope()
-                HGhostButton(onClick = { scope.launch { repository.setSetupStep(0) } }) { Text("Run setup again") }
+                if (LocalSettingsCards.current) LinkRow("Run setup again", null) { scope.launch { repository.setSetupStep(0) } }
+                else HGhostButton(onClick = { scope.launch { repository.setSetupStep(0) } }) { Text("Run setup again") }
             }
         }
     }
@@ -746,6 +808,7 @@ private fun SwitchRow(title: String, body: String?, checked: Boolean, onChange: 
 /** A row whose control sits under its text (Harbor's wide rows). */
 @Composable
 private fun Label(title: String, body: String? = null) {
+    if (LocalSettingsCards.current) { RowText(title, body); return }
     Column {
         RowRule()
         RowText(title, body, Modifier.padding(top = 12.dp))
@@ -1135,7 +1198,7 @@ private fun PlayerSection(repository: Repository, settings: AppSettings, set: ((
     }
     // ---- Quality (mpv) ----
     Part("Quality") {
-        if (settings.engine != "mpv") Muted("These apply when mpv is in use, including under Automatic.")
+        if (settings.engine != "mpv") { if (LocalSettingsCards.current) FlowNote("These apply when mpv is in use, including under Automatic.") else Muted("These apply when mpv is in use, including under Automatic.") }
         HarborHeading("Picture quality", "How hard mpv works on the picture.")
         CheckList(
             listOf(
@@ -1279,8 +1342,7 @@ private fun ShaderTabs(selected: String, onPick: (String) -> Unit) {
 @Composable
 private fun SmartPictureChoices(options: List<Triple<String, String, String>>, selected: String, recommended: String, onPick: (String) -> Unit) {
     options.forEach { (id, title, description) ->
-        RowRule()
-        Row(Modifier.fillMaxWidth().clickable { onPick(id) }.padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        CardRow({ onPick(id) }, vertical = 16.dp) {
             Column(Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(title, color = HarborColors.Ink, fontSize = 16.5.sp, fontWeight = FontWeight.Medium, lineHeight = 24.sp)
@@ -1292,7 +1354,8 @@ private fun SmartPictureChoices(options: List<Triple<String, String, String>>, s
             }
             val alpha by androidx.compose.animation.core.animateFloatAsState(if (id == selected) 1f else 0f,
                 androidx.compose.animation.core.tween(150), label = "Smart picture selection")
-            Icon(Icons.Rounded.Check, null, tint = HarborColors.Accent.copy(alpha = alpha), modifier = Modifier.size(20.dp))
+            if (LocalSettingsCards.current) ChoiceMark(id == selected)
+            else Icon(Icons.Rounded.Check, null, tint = HarborColors.Accent.copy(alpha = alpha), modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -1727,7 +1790,7 @@ private fun StreamingSection(repository: Repository, settings: AppSettings, set:
             set { it.copy(torrentsDisabled = v) }
             repository.appScope.launch { app.harbor.android.data.TorrentEngine.syncSettings(next) }
         }
-        HarborHeading("Prefer IMDb IDs for anime", null)
+        HarborHeading("Anime streams", null)
         ToggleRow(
             "Prefer IMDb IDs for anime",
             "Use IMDb IDs for anime stream searches when a verified mapping is available. Otherwise, use the usual anime IDs.",
@@ -1744,15 +1807,15 @@ private fun StreamingSection(repository: Repository, settings: AppSettings, set:
         )
         CheckList(
             listOf(
-                Triple("harbor", "Harbor ranking", "Default. Harbor parses and scores every source and surfaces the best quality first."),
-                Triple("addon", "Addon order", "Show each addon's results in the order it returned them, grouped by your addon list. Matches the Stremio and Vidi apps."),
+                Triple("harbor", "Harbor ranking", "Harbor parses and scores every source and surfaces the best quality first."),
+                Triple("addon", "Addon order", "Default. Show each addon's results in the order it returned them, grouped by your addon list. Matches the Stremio and Vidi apps."),
                 Triple("size-desc", "Largest first", "Order sources across addons by file size, largest first. Unknown sizes stay last."),
                 Triple("size-asc", "Smallest first", "Order sources across addons by file size, smallest first. Unknown sizes stay last."),
                 Triple("seeders-desc", "Most seeders", "Order sources across addons by torrent seeders. Unknown counts stay last."),
             ),
             settings.streamSort,
         ) { v -> set { it.copy(streamSort = v) } }
-        StreamPriority(repository)
+        StreamPriority(repository, settings.streamSort)
         HarborHeading(
             "Aggregator addons",
             "Using AIOStreams or another aggregator addon? Its own sorting and filtering happen inside the addon before Harbor ever sees the results, then Harbor applies the stream filter and result order above on top. If results look thinner than expected, keep one side permissive: either relax the addon's internal filters or set Harbor's stream filter to Balanced or Off.",
@@ -1935,8 +1998,18 @@ private class Provider(
     val current: String?,
     val label: String,
     val link: String,
+    /** Its picture in assets/metadata-logos, or null for the poster service's own mark. */
+    val logo: String?,
     val save: suspend (String?) -> Unit,
 )
+
+@Composable
+private fun ProviderLogo(logo: String?) {
+    Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
+        if (logo == null) Icon(painterResource(R.drawable.set_poster_service), null, tint = HarborColors.InkMuted, modifier = Modifier.size(22.dp))
+        else coil.compose.AsyncImage("file:///android_asset/metadata-logos/$logo", null, contentScale = androidx.compose.ui.layout.ContentScale.Fit, modifier = Modifier.size(28.dp).clip(RoundedCornerShape(6.dp)))
+    }
+}
 
 /**
  * Harbor's Metadata providers (library-panel/providers-tab.tsx): each provider with what it
@@ -1948,41 +2021,44 @@ private fun ProvidersSection(repository: Repository) {
     val providers = listOf(
         Provider(
             "TMDB", "Recommended", "Trending, Popular, In Theaters, the per service rails, cast, artwork and details.",
-            repository.tmdbKey.collectAsState().value, "TMDB API key or read token", "https://www.themoviedb.org/settings/api",
+            repository.tmdbKey.collectAsState().value, "TMDB API key or read token", "https://www.themoviedb.org/settings/api", "tmdb.png",
         ) { repository.setTmdbKey(it) },
         Provider(
             "OMDb", null, "Real IMDb, Rotten Tomatoes and Metacritic scores on title pages.",
-            repository.omdbKey.collectAsState().value, "OMDb API key", "https://www.omdbapi.com/apikey.aspx",
+            repository.omdbKey.collectAsState().value, "OMDb API key", "https://www.omdbapi.com/apikey.aspx", "omdb.png",
         ) { repository.setOmdbKey(it) },
         Provider(
             "TheTVDB", null, "Episode titles, stills and descriptions in your language, and network info.",
-            keys[ProviderKey.TVDB], "TheTVDB API key", "https://thetvdb.com/api-information",
+            keys[ProviderKey.TVDB], "TheTVDB API key", "https://thetvdb.com/api-information", "tvdb.svg",
         ) { repository.setProviderKey(ProviderKey.TVDB, it) },
         Provider(
             "MDBList", null, "Letterboxd, Trakt, Metacritic and audience scores.",
-            keys[ProviderKey.MDBLIST], "MDBList API key", "https://mdblist.com/preferences/",
+            keys[ProviderKey.MDBLIST], "MDBList API key", "https://mdblist.com/preferences/", "mdblist.png",
         ) { repository.setProviderKey(ProviderKey.MDBLIST, it) },
         Provider(
             "Fanart.tv", null, "Logos and backdrops where TMDB comes up empty.",
-            keys[ProviderKey.FANART], "Fanart.tv API key", "https://fanart.tv/get-an-api-key/",
+            keys[ProviderKey.FANART], "Fanart.tv API key", "https://fanart.tv/get-an-api-key/", "fanarttv.svg",
         ) { repository.setProviderKey(ProviderKey.FANART, it) },
         Provider(
             "RPDB", null, "Paid. Bakes scores into the poster image itself.",
-            repository.rpdbKey.collectAsState().value, "RPDB API key", "https://ratingposterdb.com",
+            repository.rpdbKey.collectAsState().value, "RPDB API key", "https://ratingposterdb.com", "rpdb.png",
         ) { repository.setRpdbKey(it) },
         Provider(
             "Custom poster service", null, "Swap in Better Posters, PostersPlus, or your own URL template with {imdbId}, {tmdbId}, {type}, {shape} or {lang}. TV cards use 16:9 art when the service supports it. Language follows Poster language in Languages & subtitles.",
-            keys[ProviderKey.POSTERS], "Poster URL or template", "https://btttr.cc",
+            keys[ProviderKey.POSTERS], "Poster URL or template", "https://btttr.cc", null,
         ) { repository.setProviderKey(ProviderKey.POSTERS, it) },
     )
     var open by rememberSaveable { mutableStateOf<String?>(null) }
+    // A phone: the status goes under the text, so the text keeps the width.
+    val narrow = LocalSettingsCards.current && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
     Text("Add TMDB for more catalogs and artwork. Other providers add the features listed below. You can use Harbor with Cinemeta without adding a key.", color = HarborColors.InkMuted, fontSize = 15.5.sp, lineHeight = 22.sp)
     run {
         Column {
             providers.forEachIndexed { index, provider ->
                 if (index > 0) RowRule()
                 Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    ProviderLogo(provider.logo)
+                    Column(Modifier.weight(1f).padding(start = 14.dp, end = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(provider.name, color = HarborColors.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                             provider.badge?.let {
@@ -1997,10 +2073,16 @@ private fun ProvidersSection(repository: Repository) {
                             }
                         }
                         Text(provider.body, color = HarborColors.InkMuted, fontSize = 15.sp, lineHeight = 21.sp)
+                        if (narrow) Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(Modifier.size(7.dp).clip(CircleShape).background(if (provider.current != null) Success else HarborColors.InkSubtle))
+                            Text(if (provider.current != null) "Saved" else "Not set", color = HarborColors.InkSubtle, fontSize = 13.5.sp)
+                        }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Box(Modifier.size(7.dp).clip(CircleShape).background(if (provider.current != null) Success else HarborColors.Raised))
-                        Text(if (provider.current != null) "Saved" else "Not set", color = HarborColors.InkMuted, fontSize = 14.sp)
+                        if (!narrow) {
+                            Box(Modifier.size(7.dp).clip(CircleShape).background(if (provider.current != null) Success else HarborColors.Raised))
+                            Text(if (provider.current != null) "Saved" else "Not set", color = HarborColors.InkMuted, fontSize = 14.sp)
+                        }
                         HGhostButton(onClick = { open = if (open == provider.name) null else provider.name }) {
                             Text(if (provider.current != null) "Manage" else "Add key")
                         }
@@ -2045,6 +2127,7 @@ private fun AppearanceSection(settings: AppSettings, set: ((AppSettings) -> AppS
             ) { v -> set { it.copy(seasonalGroup = it.seasonalGroup.copy(christmasBanner = v)) } }
         }
     }
+    if (LocalSettingsCards.current) HarborHeading("Accent colour")
     ColorSwatches(ACCENTS, settings.accent, 0xFFF0A35E) { c -> set { it.copy(accent = c) } }
     HarborHeading("Typography", "The typeface Harbor is drawn in. Upload your own TTF or OTF if none of these suit.")
     FontPairGrid(settings.fontPair, settings.customFonts) { v -> set { it.copy(fontPair = v) } }
@@ -2105,12 +2188,9 @@ private fun StorageSection(repository: Repository, set: ((AppSettings) -> AppSet
 /** A row with a ghost button on the right, as Harbor's storage rows. */
 @Composable
 private fun ActionRow(title: String, body: String, action: String, onClick: () -> Unit) {
-    Column {
-        RowRule()
-        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            RowText(title, body, Modifier.weight(1f).padding(end = 16.dp))
-            HGhostButton(onClick = onClick) { Text(action) }
-        }
+    CardRow(vertical = 12.dp) {
+        RowText(title, body, Modifier.weight(1f).padding(end = 16.dp))
+        HGhostButton(onClick = onClick) { Text(action) }
     }
 }
 
@@ -2238,8 +2318,7 @@ private fun EssentialsPage(repository: Repository, settings: AppSettings, set: (
     var reveal by remember { mutableStateOf(false) }
     @Composable
     fun Line(title: String, body: String, value: String?, onClick: () -> Unit, trailing: @Composable () -> Unit = {}) {
-        RowRule()
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        CardRow(onClick) {
             RowText(title, body, Modifier.weight(1f).padding(end = 12.dp))
             trailing()
             value?.let { Text(it, color = HarborColors.InkMuted, fontSize = 15.5.sp, modifier = Modifier.padding(horizontal = 8.dp)) }
@@ -2249,8 +2328,7 @@ private fun EssentialsPage(repository: Repository, settings: AppSettings, set: (
     HarborHeading("Essentials", "Four things worth checking once.")
     val email = account?.email
     // As PC: the address hidden behind an eye, and Open beside it, rather than a whole-row link.
-    RowRule()
-    Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+    CardRow {
         RowText(
             "Stremio account",
             if (email != null) I18n.tr("Signed in as {email}. Your library, add-ons and watch history sync with Stremio.").replace("{email}", if (reveal) email else maskEmail(email))
@@ -2295,8 +2373,7 @@ private fun EssentialsPage(repository: Repository, settings: AppSettings, set: (
     if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600) Line(metaTitle, metaBody, metaCount, { open(Section.Metadata) }) { metaLogos() }
     else {
         // A phone has no room beside the text: the logos and count go on their own line under it.
-        RowRule()
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { open(Section.Metadata) }.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        CardRow({ open(Section.Metadata) }) {
             Column(Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 RowText(metaTitle, metaBody)
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2322,13 +2399,11 @@ private fun EssentialsPage(repository: Repository, settings: AppSettings, set: (
     }
 
     HarborHeading("When you press Play", "Pick one. You can change it any time.")
-    RowRule()
-    Row(Modifier.fillMaxWidth().clickable { repository.setAutoPlay(true) }.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+    CardRow({ repository.setAutoPlay(true) }) {
         RowText("Instant", "Harbor picks the best stream it can find and starts playing straight away.", Modifier.weight(1f).padding(end = 12.dp))
         PickedMark(autoPlay)
     }
-    RowRule()
-    Row(Modifier.fillMaxWidth().clickable { repository.setAutoPlay(false) }.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+    CardRow({ repository.setAutoPlay(false) }) {
         RowText("Pick a source", "Harbor shows the full list of streams every time so you choose one yourself.", Modifier.weight(1f).padding(end = 12.dp))
         PickedMark(!autoPlay)
     }
@@ -2515,16 +2590,17 @@ private fun AnimeIdentityRows(settings: AppSettings, set: ((AppSettings) -> AppS
 /** A switch row with something in front of it, as PC's ToggleRow with `leading`. */
 @Composable
 private fun LeadingToggle(leading: @Composable () -> Unit, title: String, body: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    val row: @Composable (@Composable androidx.compose.foundation.layout.RowScope.() -> Unit) -> Unit = { content ->
+        if (LocalSettingsCards.current) CardRow({ onChange(!checked) }, content = content)
+        else Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, content = content)
+    }
+    row {
         leading()
         RowText(title, body, Modifier.weight(1f).padding(horizontal = 14.dp))
         androidx.compose.material3.Switch(
             checked = checked,
             onCheckedChange = onChange,
-            colors = androidx.compose.material3.SwitchDefaults.colors(
-                checkedTrackColor = HarborColors.Ink, checkedThumbColor = HarborColors.Canvas,
-                uncheckedTrackColor = HarborColors.Raised, uncheckedThumbColor = HarborColors.InkSubtle, uncheckedBorderColor = Color.Transparent,
-            ),
+            colors = settingsSwitchColors(),
         )
     }
 }

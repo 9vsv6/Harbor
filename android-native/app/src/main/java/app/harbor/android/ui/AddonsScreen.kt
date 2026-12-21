@@ -2,6 +2,11 @@
 
 package app.harbor.android.ui
 
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -158,6 +163,8 @@ fun AddonsScreen(repository: Repository, onBack: () -> Unit) {
             installedDetail != null -> InstalledDetail(
                 addon = installedDetail!!,
                 protected = repository.isProtected(installedDetail!!),
+                on = installedDetail!!.transportUrl !in disabledAddons,
+                onToggle = { repository.setAddonEnabled(installedDetail!!.transportUrl, it) },
                 onBack = { installedDetail = null },
                 onRemove = {
                     val target = installedDetail!!
@@ -167,9 +174,10 @@ fun AddonsScreen(repository: Repository, onBack: () -> Unit) {
             )
             else -> Column(Modifier.fillMaxSize().statusBarsPadding()) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp)) {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = HarborColors.Ink) }
                     Text("Addons", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = HarborColors.Ink, modifier = Modifier.weight(1f))
-                    IconButton(onClick = { addByUrl = "" }) { Icon(Icons.Rounded.Link, contentDescription = "Add by URL") }
+                    if (app.harbor.android.perf.Perf.isTv) IconButton(onClick = { addByUrl = "" }) { Icon(Icons.Rounded.Link, contentDescription = "Add by URL", tint = HarborColors.Ink) }
+                    else if (!tabletLayout()) AddByUrlButton(Modifier.padding(end = 8.dp)) { addByUrl = "" }
                 }
                 SearchField(query) {
                     query = it
@@ -179,6 +187,11 @@ fun AddonsScreen(repository: Repository, onBack: () -> Unit) {
                     AddonTab.entries.forEach { entry ->
                         val label = if (entry == AddonTab.Installed) "Installed · ${installed.size}" else entry.label
                         Segment(label, entry == tab) { tab = entry }
+                    }
+                    // Tablets: the app's search bar sits in the header's corner.
+                    if (!app.harbor.android.perf.Perf.isTv && tabletLayout()) {
+                        Spacer(Modifier.weight(1f))
+                        AddByUrlButton { addByUrl = "" }
                     }
                 }
                 when (tab) {
@@ -269,6 +282,18 @@ private fun SearchField(query: String, onChange: (String) -> Unit) {
             unfocusedContainerColor = HarborColors.Surface,
         ),
     )
+}
+
+@Composable
+private fun AddByUrlButton(modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Row(
+        modifier.height(40.dp).clip(RoundedCornerShape(50)).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(50))
+            .clickable(onClick = onClick).semantics { contentDescription = "Add by URL" }.padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        Icon(Icons.Rounded.Link, null, tint = HarborColors.Ink, modifier = Modifier.size(17.dp))
+        Text("Add", color = HarborColors.Ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+    }
 }
 
 @Composable
@@ -517,7 +542,7 @@ private fun InstalledPane(
                     else "On this device. Sign in to Stremio in Settings to use your account's addons.",
                     color = HarborColors.InkSubtle,
                     fontSize = 12.5.sp,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).padding(end = 12.dp),
                 )
                 Row(
                     Modifier.clip(RoundedCornerShape(50)).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(50))
@@ -527,12 +552,17 @@ private fun InstalledPane(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Icon(Icons.Rounded.SwapVert, null, tint = HarborColors.InkMuted, modifier = Modifier.size(15.dp))
-                    Text(if (reorder) "DONE" else "REORDER", color = HarborColors.InkMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                    if (app.harbor.android.perf.Perf.isTv) Text(if (reorder) "DONE" else "REORDER", color = HarborColors.InkMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                    else Text(if (reorder) "Done" else "Reorder", color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
         gridItemsIndexed(addons, key = { _, a -> a.transportUrl }) { index, addon ->
             val on = addon.transportUrl !in disabled
+            if (!app.harbor.android.perf.Perf.isTv) {
+                InstalledCard(addon, index, addons.lastIndex, on, reorder, { onOpen(addon) }, { onMove(addon, it) }, { onToggle(addon, it) }, { origin(addon) })
+                return@gridItemsIndexed
+            }
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(HarborColors.Surface)
                     .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(16.dp))
@@ -597,7 +627,205 @@ private fun InstalledPane(
     }
 }
 
+/** Phones and tablets: the name gets the row to itself beside the switch; what the addon gives and Manage sit below. */
+@Composable
+private fun InstalledCard(
+    addon: Addon,
+    index: Int,
+    last: Int,
+    on: Boolean,
+    reorder: Boolean,
+    onOpen: () -> Unit,
+    onMove: (Int) -> Unit,
+    onToggle: (Boolean) -> Unit,
+    origin: @Composable () -> Unit,
+) {
+    val uri = LocalUriHandler.current
+    val m = addon.manifest
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(HarborColors.Surface)
+            .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(18.dp)).clickable(onClick = onOpen).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (reorder) Text("${index + 1}", color = HarborColors.InkMuted, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.widthIn(min = 18.dp))
+            Box(Modifier.graphicsLayer { alpha = if (on) 1f else 0.45f }) { AddonLogo(m, 46) }
+            Column(Modifier.weight(1f).graphicsLayer { alpha = if (on) 1f else 0.6f }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(m.name, color = HarborColors.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    origin()
+                }
+                Text(
+                    if (on) versionAndHost(m, addon.transportUrl) else "Off · catalogs and streams hidden",
+                    color = HarborColors.InkSubtle, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (reorder) {
+                MoveButton(Icons.Rounded.KeyboardArrowUp, "Move up", index > 0) { onMove(-1) }
+                MoveButton(Icons.Rounded.KeyboardArrowDown, "Move down", index < last) { onMove(1) }
+            } else AddonSwitch(m.name, on, onToggle)
+        }
+        if (!reorder) Row(Modifier.fillMaxWidth().height(34.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                m.resourceNames.distinct().forEach { InstallTag(resourceLabel(it), HarborColors.InkMuted) }
+            }
+            if (m.configurable) Row(
+                Modifier.height(34.dp).clip(RoundedCornerShape(50)).background(HarborColors.Elevated)
+                    .clickable { uri.openAddonUrl(AddonCatalog.configureUrl(addon.transportUrl)) }.padding(horizontal = 13.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(Icons.Rounded.Tune, null, tint = HarborColors.Ink, modifier = Modifier.size(15.dp))
+                Text("Configure", color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MoveButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.size(42.dp).clip(CircleShape).background(HarborColors.Elevated).clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, label, tint = HarborColors.Ink.copy(alpha = if (enabled) 1f else 0.25f), modifier = Modifier.size(22.dp)) }
+}
+
+@Composable
+private fun AddonSwitch(name: String, on: Boolean, onToggle: (Boolean) -> Unit) {
+    androidx.compose.material3.Switch(
+        checked = on,
+        onCheckedChange = onToggle,
+        modifier = Modifier.semantics { contentDescription = if (on) "Turn $name off" else "Turn $name on" },
+        colors = androidx.compose.material3.SwitchDefaults.colors(
+            checkedThumbColor = Color.White, checkedTrackColor = HarborColors.Accent, checkedBorderColor = HarborColors.Accent,
+            uncheckedThumbColor = Color.White, uncheckedTrackColor = HarborColors.Elevated, uncheckedBorderColor = HarborColors.EdgeSoft,
+        ),
+    )
+}
+
+/** "v2.0.0 · example.com". Only the host: a configured addon's full link can hold a debrid key. */
+private fun versionAndHost(manifest: Manifest, url: String): String = listOfNotNull(
+    manifest.version.takeIf { it.isNotBlank() }?.let { "v$it" },
+    runCatching { app.harbor.android.data.parseAddonUri(url).host?.removePrefix("www.") }.getOrNull(),
+).joinToString("  ·  ")
+
 // ---------------- Detail pages ----------------
+
+/** Phones and tablets: an addon's page, from the catalog or installed. `actions` are its buttons. */
+@Composable
+private fun AddonPage(
+    manifest: Manifest,
+    url: String,
+    background: String?,
+    onBack: () -> Unit,
+    stars: Int = 0,
+    categories: List<String> = emptyList(),
+    actions: @Composable () -> Unit,
+) {
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.fillMaxWidth().height(250.dp).background(HarborColors.Surface)) {
+                val art = background ?: manifest.background
+                if (art != null) AsyncImage(art, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x40000000), 0.45f to Color(0x33000000), 1f to HarborColors.Canvas)))
+            }
+            Column(
+                Modifier.widthIn(max = 760.dp).fillMaxWidth().graphicsLayer { translationY = -72.dp.toPx() }.padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    AddonLogo(manifest, 76)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(manifest.name, color = Color.White, fontSize = 23.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Stars(stars)
+                            Text(versionAndHost(manifest, url), color = Color(0xB3FFFFFF), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+                actions()
+                if (categories.isNotEmpty()) androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    categories.forEach { InstallTag(if (it.startsWith("tv ", true)) "TV" + it.drop(2) else it.replaceFirstChar(Char::titlecase), HarborColors.InkMuted) }
+                }
+                manifest.description?.takeIf { it.isNotBlank() }?.let { PageSection("About") { AddonAbout(it) } }
+                PageSection("Details") {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(16.dp))) {
+                        val rows = buildList {
+                            add("Provides" to manifest.resourceNames.distinct().map { resourceLabel(it) })
+                            add("For" to manifest.types.distinct().map { it.replaceFirstChar(Char::titlecase) })
+                            if (manifest.catalogs.isNotEmpty()) add("Catalogs" to manifest.catalogs.map { it.name ?: it.id }.distinct())
+                        }.filter { it.second.isNotEmpty() }
+                        rows.forEachIndexed { i, (label, values) ->
+                            if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(HarborColors.EdgeSoft))
+                            DetailRow(label, values)
+                        }
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(HarborColors.EdgeSoft))
+                        DetailRow("ID", listOf(manifest.id), raw = true)
+                    }
+                }
+                Spacer(Modifier.height(LocalRadioRoom.current).navigationBarsPadding())
+            }
+        }
+        Box(
+            Modifier.statusBarsPadding().padding(start = 14.dp, top = 8.dp).size(44.dp).clip(CircleShape).background(Color(0x8C000000)).clickable(onClick = onBack),
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(22.dp)) }
+    }
+}
+
+@Composable
+private fun PageSection(title: String, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(title, color = HarborColors.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        content()
+    }
+}
+
+@Composable
+private fun DetailRow(label: String, values: List<String>, raw: Boolean = false) {
+    var all by remember(values) { mutableStateOf(false) }
+    val shown = if (all) values else values.take(8)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(label, color = HarborColors.InkSubtle, fontSize = 13.5.sp, modifier = Modifier.width(84.dp))
+        if (raw) androidx.compose.material3.Text(values.first(), color = HarborColors.InkMuted, fontSize = 13.5.sp, modifier = Modifier.weight(1f))
+        else Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(shown.joinToString(", ") { app.harbor.android.i18n.I18n.tr(it) }, color = HarborColors.Ink, fontSize = 13.5.sp, lineHeight = 19.sp)
+            if (values.size > 8) Text(if (all) "Show less" else "Show more", color = HarborColors.InkMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { all = !all })
+        }
+    }
+}
+
+/** An addon's description: four lines, "Show more" for the rest. */
+@Composable
+private fun AddonAbout(text: String) {
+    var more by remember(text) { mutableStateOf(false) }
+    var overflows by remember(text) { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(16.dp))
+            .clickable(enabled = overflows || more) { more = !more }.padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text, color = HarborColors.InkMuted, fontSize = 14.sp, lineHeight = 21.sp, maxLines = if (more) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis,
+            onTextLayout = { if (!more) overflows = it.hasVisualOverflow },
+        )
+        if (overflows || more) Text(if (more) "Show less" else "Show more", color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** A page's button: filled for the main one, outlined for the others. */
+@Composable
+private fun PageButton(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier, main: Boolean = false, tint: Color = HarborColors.Ink, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
+    val color = if (main) HarborColors.Canvas else tint
+    Row(
+        modifier.height(48.dp).clip(shape).background(if (main) HarborColors.Ink else HarborColors.Surface)
+            .border(1.dp, if (main) Color.Transparent else HarborColors.EdgeSoft, shape).clickable(onClick = onClick).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+    ) {
+        Icon(icon, null, tint = color, modifier = Modifier.size(18.dp))
+        Text(label, color = color, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
 
 @Composable
 private fun DetailFrame(manifest: Manifest, background: String?, onBack: () -> Unit, content: @Composable () -> Unit) {
@@ -649,6 +877,19 @@ private fun Fact(label: String, value: String) {
 @Composable
 private fun CatalogDetail(addon: CatalogAddon, installed: Boolean, onBack: () -> Unit, onInstall: () -> Unit) {
     val uri = LocalUriHandler.current
+    if (!app.harbor.android.perf.Perf.isTv) {
+        AddonPage(addon.manifest, addon.manifestUrl, addon.background, onBack, addon.stars, addon.categories.take(6)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                PageButton(if (installed) "Update" else "Install", if (installed) Icons.Rounded.Refresh else Icons.Rounded.Add, Modifier.fillMaxWidth(), main = true, onClick = onInstall)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (addon.configurable) PageButton("Configure", Icons.Rounded.Tune, Modifier.weight(1f)) { uri.openAddonUrl(addon.configureUrl ?: AddonCatalog.configureUrl(addon.manifestUrl)) }
+                    PageButton("Website", Icons.Rounded.Language, Modifier.weight(1f)) { uri.openAddonUrl(addon.pageUrl) }
+                }
+                if (installed) InstallNote(Icons.Rounded.Check, "Installed", HarborColors.InkMuted)
+            }
+        }
+        return
+    }
     DetailFrame(addon.manifest, addon.background, onBack) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             InstallPill(installed, onInstall, large = true)
@@ -663,10 +904,29 @@ private fun CatalogDetail(addon: CatalogAddon, installed: Boolean, onBack: () ->
 }
 
 @Composable
-private fun InstalledDetail(addon: Addon, protected: Boolean, onBack: () -> Unit, onRemove: () -> Unit) {
+private fun InstalledDetail(addon: Addon, protected: Boolean, on: Boolean, onToggle: (Boolean) -> Unit, onBack: () -> Unit, onRemove: () -> Unit) {
     val uri = LocalUriHandler.current
     var confirm by remember { mutableStateOf(false) }
-    DetailFrame(addon.manifest, null, onBack) {
+    if (!app.harbor.android.perf.Perf.isTv) AddonPage(addon.manifest, addon.transportUrl, null, onBack) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(16.dp))
+                    .padding(start = 16.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Enabled", color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    if (!on) Text("Off · catalogs and streams hidden", color = HarborColors.InkSubtle, fontSize = 12.5.sp)
+                }
+                AddonSwitch(addon.manifest.name, on, onToggle)
+            }
+            if (addon.manifest.configurable || !protected) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (addon.manifest.configurable) PageButton("Configure", Icons.Rounded.Tune, Modifier.weight(1f), main = true) { uri.openAddonUrl(AddonCatalog.configureUrl(addon.transportUrl)) }
+                if (!protected) PageButton("Remove", Icons.Rounded.DeleteOutline, Modifier.weight(1f), tint = Color(0xFFE57373)) { confirm = true }
+            }
+            if (protected) InstallNote(Icons.Rounded.Check, "Protected Stremio addon", HarborColors.InkMuted)
+        }
+    } else DetailFrame(addon.manifest, null, onBack) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (addon.manifest.configurable) {
                 Box(
@@ -677,7 +937,8 @@ private fun InstalledDetail(addon: Addon, protected: Boolean, onBack: () -> Unit
             if (!protected) TextButton(onClick = { confirm = true }) { Text("Remove", color = Color(0xFFE57373)) }
             else Text("Protected Stremio addon", color = HarborColors.InkSubtle, fontSize = 13.sp)
         }
-        Text(addon.transportUrl, color = HarborColors.InkSubtle, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        // The host only: the full link can hold a debrid key.
+        Text(versionAndHost(addon.manifest, addon.transportUrl), color = HarborColors.InkSubtle, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
     if (confirm) {
         AlertDialog(
@@ -713,6 +974,10 @@ private fun InstallSheet(
         }
     }
     val configureUrl = (target as? InstallTarget.FromCatalog)?.addon?.configureUrl ?: AddonCatalog.configureUrl(url)
+    if (!app.harbor.android.perf.Perf.isTv) {
+        InstallBottomSheet(manifest, error, url, configureUrl, alreadyInstalled, onDismiss, onInstall)
+        return
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = HarborColors.Elevated,
@@ -752,8 +1017,148 @@ private fun InstallSheet(
     )
 }
 
+/** Phones and tablets: the install page as a sheet, in the style of the manga Add store sheet. TV keeps the dialog. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun InstallBottomSheet(
+    manifest: Manifest?,
+    error: String?,
+    url: String,
+    configureUrl: String,
+    alreadyInstalled: (String?, String?) -> Boolean,
+    onDismiss: () -> Unit,
+    onInstall: (String) -> Unit,
+) {
+    val uri = LocalUriHandler.current
+    androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = HarborColors.Surface,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().then(Modifier.navigationBarsPadding()).verticalScroll(rememberScrollState()).padding(horizontal = 22.dp).padding(bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            val m = manifest
+            val installed = m != null && alreadyInstalled(m.id, url)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                if (m != null) AddonLogo(m, 56) else Box(Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Extension, null, tint = HarborColors.InkMuted, modifier = Modifier.size(26.dp))
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(m?.name ?: "Install addon", color = HarborColors.Ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    val host = runCatching { app.harbor.android.data.parseAddonUri(url).host?.removePrefix("www.") }.getOrNull()
+                    Text(
+                        listOfNotNull(m?.version?.takeIf { it.isNotBlank() }?.let { "v$it" }, host).joinToString("  ·  "),
+                        color = HarborColors.InkSubtle, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (installed) InstallTag("Installed", HarborColors.InkMuted)
+            }
+            when {
+                error != null -> Text(error, color = Color(0xFFEF4444), fontSize = 14.sp, lineHeight = 19.sp)
+                m == null -> Box(Modifier.fillMaxWidth().height(96.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = HarborColors.Accent, strokeWidth = 2.dp, modifier = Modifier.size(26.dp))
+                }
+                else -> {
+                    val tags = m.types.map { it.replaceFirstChar(Char::titlecase) } + m.resourceNames.map { resourceLabel(it).replaceFirstChar(Char::titlecase) }
+                    if (tags.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        tags.distinct().forEach { InstallTag(it, HarborColors.InkMuted) }
+                    }
+                    m.description?.takeIf { it.isNotBlank() }?.let { text ->
+                        var more by remember { mutableStateOf(false) }
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(HarborColors.Elevated)
+                                .clickable { more = !more }.padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(text, color = HarborColors.InkMuted, fontSize = 14.sp, lineHeight = 20.sp, maxLines = if (more) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis)
+                            if (text.length > 160) Text(if (more) "Show less" else "Show more", color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    if (m.configurationRequired) InstallNote(Icons.Rounded.Settings, "This addon needs setting up first. Configure it, then tap Install on its page; Harbor opens it to finish.", HarborColors.Accent)
+                    else if (installed) InstallNote(Icons.Rounded.Refresh, "Already installed. Installing again updates it.", HarborColors.InkMuted)
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+                app.harbor.android.ui.live.FormButton(if (error != null) "Close" else "Cancel", false, true, onClick = onDismiss)
+                if (m != null && error == null) {
+                    if (m.configurationRequired) app.harbor.android.ui.live.FormButton("Configure", true, true) { onDismiss(); uri.openAddonUrl(configureUrl) }
+                    else {
+                        if (m.configurable) app.harbor.android.ui.live.FormButton("Configure", false, true) { onDismiss(); uri.openAddonUrl(configureUrl) }
+                        app.harbor.android.ui.live.FormButton(if (installed) "Update" else "Install", true, true) { onInstall(url) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InstallTag(text: String, color: Color) {
+    Text(
+        text, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+        modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(50)).padding(horizontal = 11.dp, vertical = 5.dp),
+    )
+}
+
+@Composable
+private fun InstallNote(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, tint: Color) {
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = tint, modifier = Modifier.size(18.dp))
+        Text(text, color = tint, fontSize = 13.sp, lineHeight = 18.sp)
+    }
+}
+
+/** Phones and tablets: Add by URL as a sheet, in the install sheet's style. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun AddByUrlSheet(initialUrl: String, onDismiss: () -> Unit, onSubmit: (String) -> Unit) {
+    var url by remember(initialUrl) { mutableStateOf(initialUrl) }
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val ready = url.startsWith("http") || url.startsWith("stremio://")
+    androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = HarborColors.Surface,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp).padding(bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Link, null, tint = HarborColors.Accent, modifier = Modifier.size(24.dp))
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Add by URL", color = HarborColors.Ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Paste an addon's manifest link (…/manifest.json, or a stremio:// link).", color = HarborColors.InkMuted, fontSize = 13.5.sp, lineHeight = 19.sp)
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(14.dp)).padding(end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                HTextField(
+                    url, { url = it.trim() }, Modifier.weight(1f), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    label = { Text("https://…/manifest.json", maxLines = 1) },
+                )
+                if (url.isEmpty()) Text(
+                    "Paste", color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(HarborColors.Raised).clickable { clipboard.getText()?.text?.let { url = it.trim() } }.padding(horizontal = 14.dp, vertical = 9.dp),
+                ) else IconButton(onClick = { url = "" }) { Icon(Icons.Rounded.Close, "Clear", tint = HarborColors.InkMuted, modifier = Modifier.size(20.dp)) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                HGhostButton(onClick = onDismiss, Modifier.weight(1f)) { Text("Cancel") }
+                HButton(onClick = { onSubmit(url) }, Modifier.weight(1f), enabled = ready) { Text("Continue") }
+            }
+        }
+    }
+}
+
 @Composable
 private fun AddByUrlDialog(initialUrl: String, onDismiss: () -> Unit, onSubmit: (String) -> Unit) {
+    if (!app.harbor.android.perf.Perf.isTv) return AddByUrlSheet(initialUrl, onDismiss, onSubmit)
     var url by remember(initialUrl) { mutableStateOf(initialUrl) }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -781,8 +1186,10 @@ private fun AddByUrlDialog(initialUrl: String, onDismiss: () -> Unit, onSubmit: 
 @Composable
 private fun AddonLogo(manifest: Manifest, size: Int) {
     Box(Modifier.size(size.dp).clip(RoundedCornerShape((size / 4).dp)).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
-        if (manifest.logo != null) {
-            AsyncImage(manifest.logo, manifest.name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding((size / 10).dp))
+        // Its first letter when there's no logo, or the logo doesn't load.
+        var failed by remember(manifest.logo) { mutableStateOf(false) }
+        if (!manifest.logo.isNullOrBlank() && !failed) {
+            AsyncImage(manifest.logo, manifest.name, contentScale = ContentScale.Fit, onError = { failed = true }, modifier = Modifier.fillMaxSize().padding((size / 10).dp))
         } else {
             Text(manifest.name.take(1).uppercase(), color = HarborColors.InkMuted, fontSize = (size / 2.4).sp, fontWeight = FontWeight.Bold)
         }

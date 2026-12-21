@@ -790,7 +790,7 @@ private fun EbookCatalog(
                                 value = query,
                                 onValueChange = { query = it; page = 1 },
                                 singleLine = true,
-                                textStyle = TextStyle(color = HarborColors.Ink, fontSize = 14.sp),
+                                textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 14.sp),
                                 cursorBrush = SolidColor(HarborColors.Accent),
                                 modifier = Modifier.fillMaxWidth(),
                             )

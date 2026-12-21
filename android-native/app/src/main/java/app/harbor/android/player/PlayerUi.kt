@@ -341,7 +341,7 @@ fun PlayerUi(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions, cas
         // Nothing of the player shows over a Connecting screen (PC's auto-play-transition), on TV or not.
         val covered = connecting || state.tvCovered
         if (!connecting && state.buffering && !state.ended && state.error == null) {
-            CircularProgressIndicator(Modifier.align(Alignment.Center).offset(y = if (state.controlsVisible) (-state.middleLiftDp).dp else 0.dp).size(56.dp), color = Color.White, strokeWidth = 3.dp)
+            CircularProgressIndicator(Modifier.align(Alignment.Center).offset(y = (-state.middleLiftDp).dp).size(56.dp), color = Color.White, strokeWidth = 3.dp)
         }
         // Mirrors PC's src/components/player/p2p-status-chip.tsx (phones/tablets only; TV layout untouched).
         if (!state.tv && !covered && state.settings.playerP2pChip && state.p2pStats != null) {
@@ -413,8 +413,14 @@ fun PlayerUi(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions, cas
             }
         }
         if (!covered) ContentAdvisoryLayer(state, actions)
-        if (!state.stillWatching && !covered) BottomPills(state, prefs, actions, Modifier.align(Alignment.BottomEnd))
-        if (!covered) ResumePill(state, actions, Modifier.align(Alignment.BottomStart))
+        // The TV's controls don't mirror, so nor do these: in Arabic the Skip button covered the title.
+        val pillDirection = if (state.tv) androidx.compose.ui.unit.LayoutDirection.Ltr else androidx.compose.ui.platform.LocalLayoutDirection.current
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides pillDirection) {
+            Box(Modifier.fillMaxSize()) {
+                if (!state.stillWatching && !covered) BottomPills(state, prefs, actions, Modifier.align(Alignment.BottomEnd))
+                if (!covered) ResumePill(state, actions, Modifier.align(Alignment.BottomStart))
+            }
+        }
         if (!covered) StreamCheckPill(state, Modifier.align(Alignment.TopCenter))
 
         if (!state.tv) state.error?.let { ErrorCard(it, state, actions, Modifier.align(Alignment.Center)) }
@@ -598,14 +604,13 @@ private fun Hint(state: PlayerState) {
 /** Skip intro/recap/credits, and Up next near the end, like Harbor's skip pill. */
 @Composable
 private fun BottomPills(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions, modifier: Modifier) {
-    // TV's controls are two rows of buttons under the progress bar: the pills sit above all of it (they
-    // covered the "left · Ends" line). On a phone or tablet they stay put just above where the controls
+    // On a TV they sit on the progress bar, as measured (a fixed 300dp left them in the middle of the screen). On a phone or tablet they stay put just above where the controls
     // go, as PC's skip pill does (bottom-44), so opening the controls moves nothing.
     val bottom by androidx.compose.animation.core.animateDpAsState(when {
-        app.harbor.android.perf.Perf.isTv -> if (state.controlsVisible) 300.dp else 36.dp
+        app.harbor.android.perf.Perf.isTv -> if (state.controlsVisible) (if (state.tvScrubTopDp > 0f) state.tvScrubTopDp.dp + 8.dp else 200.dp) else 36.dp
         else -> state.pillsAboveControlsDp.dp
     }, label = "pillsBottom")
-    Column(modifier.padding(end = 32.dp, bottom = bottom), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(modifier.padding(end = if (app.harbor.android.perf.Perf.isTv) app.harbor.android.ui.tv.TvInsets.Gutter else 32.dp, bottom = bottom), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         val skip = state.skip
         val s = state.settings
         val autoSkips = skip != null && when (skip.kind) {
@@ -620,7 +625,8 @@ private fun BottomPills(state: PlayerState, prefs: PlayerPrefs, actions: PlayerA
         val outroNext = SkipPillProgress.outroLeadsToNext(skip, state.durationMs, next != null)
         val finalLeadMs = (if (s.nextEpisodeLeadSec > 0) s.nextEpisodeLeadSec else 15) * 1_000L
         val outroCountdown = outroNext && state.durationMs > 0 && state.durationMs - state.positionMs <= finalLeadMs
-        if (skip != null && s.showSkipButton && !autoSkips && !outroCountdown) SegmentPill(skip, state, actions)
+        val offered = skip.takeIf { s.showSkipButton && !autoSkips && !outroCountdown }
+        SkipButton(offered, state, actions)
         val upNext by remember(next, skip, s, state.ended, state.creditsAtMs, state.liveSync) {
             derivedStateOf {
                 val remaining = state.durationMs - state.positionMs
@@ -641,13 +647,58 @@ private fun BottomPills(state: PlayerState, prefs: PlayerPrefs, actions: PlayerA
     }
 }
 
+/** skip-pill.tsx (bp-skip-pill.tsx on a TV): an icon, what it skips, and a line along the bottom for the time left. */
 @Composable
-private fun SegmentPill(skip: app.harbor.android.data.SkipSegment, state: PlayerState, actions: PlayerActions) {
+private fun SkipButton(skip: app.harbor.android.data.SkipSegment?, state: PlayerState, actions: PlayerActions) {
+    // The last one stays on while it fades away.
+    var held by remember { mutableStateOf(skip) }
+    if (skip != null && held != skip) held = skip
+    var timedOut by remember(skip) { mutableStateOf(false) }
+    AnimatedVisibility(
+        skip != null && !timedOut,
+        enter = fadeIn() + androidx.compose.animation.slideInVertically { it / 3 },
+        exit = fadeOut() + androidx.compose.animation.slideOutVertically { it / 3 },
+    ) {
+        val segment = held ?: return@AnimatedVisibility
+        val ad = segment.kind == app.harbor.android.data.SkipSegment.Kind.Ad
+        val outroNext = SkipPillProgress.outroLeadsToNext(segment, state.durationMs, state.next != null)
+        val running = segmentProgress(segment, state, outroNext)
+        LaunchedEffect(segment, running == null) { if (running == null) timedOut = true }
+        val progress = running ?: 1f
+        // As PC: credits that run to the end of an episode with one after it say "Next episode" (the button
+        // plays it). Credits followed by a scene or preview say "Skip credits" and only jump past themselves.
+        val label = if (outroNext) "Next episode" else segment.kind.label
+        val icon = if (outroNext) Icons.Rounded.SkipNext else Icons.Rounded.FastForward
+        if (app.harbor.android.perf.Perf.isTv) {
+            TvSkipButton(icon, label, progress) { actions.skipSegment() }
+            return@AnimatedVisibility
+        }
+        val shape = RoundedCornerShape(50)
+        Row(
+            Modifier.height(46.dp).clip(shape).background(Color(0xD9121316)).border(1.dp, if (ad) Color(0x80FB7185) else Color(0x2EFFFFFF), shape)
+                .clickable { actions.skipSegment() }
+                .drawBehind {
+                    val line = 3.dp.toPx()
+                    drawRect(Color(0x26FFFFFF), Offset(0f, size.height - line), androidx.compose.ui.geometry.Size(size.width, line))
+                    drawRect(if (ad) Color(0xFFFB7185) else HarborColors.Accent, Offset(0f, size.height - line), androidx.compose.ui.geometry.Size(size.width * progress, line))
+                }
+                .padding(start = 18.dp, end = 22.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
+        ) {
+            Icon(icon, null, tint = Color.White, modifier = Modifier.size(21.dp))
+            Text(label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
+    }
+}
+
+/** How far along the button's time is, 0 to 1; null once it has hidden itself (skipButtonHideSec). */
+@Composable
+private fun segmentProgress(skip: app.harbor.android.data.SkipSegment, state: PlayerState, outroNext: Boolean): Float? {
     // Start when visible, including when enabled midway through a segment.
     val appearedAt = remember(skip) { state.positionMs }
     val appearedClock = remember(skip) { android.os.SystemClock.elapsedRealtime() }
     var elapsed by remember(skip) { mutableStateOf(0L) }
-    val outroNext = SkipPillProgress.outroLeadsToNext(skip, state.durationMs, state.next != null)
     val window = if (skip.kind == app.harbor.android.data.SkipSegment.Kind.Ad || outroNext) 0L
     else SkipPillProgress.window(skip.startMs, skip.endMs, appearedAt, state.settings.skipButtonHideSec)
     LaunchedEffect(skip, window) {
@@ -656,13 +707,9 @@ private fun SegmentPill(skip: app.harbor.android.data.SkipSegment, state: Player
             delay(100)
         }
     }
-    if (window > 0 && elapsed >= window) return
-    val progress = if (window > 0) (elapsed.toFloat() / window).coerceIn(0f, 1f)
+    if (window > 0 && elapsed >= window) return null
+    return if (window > 0) (elapsed.toFloat() / window).coerceIn(0f, 1f)
         else SkipPillProgress.segment(skip.startMs, skip.endMs, appearedAt, state.positionMs)
-    // As PC: credits that run to the end of an episode with one after it say "Next episode" (the button
-    // plays it). Credits followed by a scene or preview say "Skip credits" and only jump past themselves.
-    val label = if (outroNext) "Next episode" else skip.kind.label
-    Pill(label, primary = false, progress = progress) { actions.skipSegment() }
 }
 
 private fun adClock(ms: Long): String {
@@ -771,7 +818,7 @@ private fun ResumePill(state: PlayerState, actions: PlayerActions, modifier: Mod
         state.resumedFromMs = 0
     }
     val bottom by androidx.compose.animation.core.animateDpAsState(
-        if (state.tv) (if (state.controlsVisible) 120.dp else 36.dp) else state.pillsAboveControlsDp.dp, label = "resumeBottom")
+        if (state.tv) (if (state.controlsVisible) (if (state.tvScrubTopDp > 0f) state.tvScrubTopDp.dp + 80.dp else 280.dp) else 36.dp) else state.pillsAboveControlsDp.dp, label = "resumeBottom")
     Row(
         modifier.padding(start = 32.dp, bottom = bottom).background(Color(0xE6000000), RoundedCornerShape(50))
             .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
@@ -956,14 +1003,11 @@ private fun Muted(text: String) {
 }
 
 @Composable
-private fun Pill(label: String, primary: Boolean, progress: Float? = null, onClick: () -> Unit) {
+private fun Pill(label: String, primary: Boolean, onClick: () -> Unit) {
     Box(
         // A dark glass with a light edge: readable over bright scenes too (white on 15% white vanished there).
         Modifier.clip(RoundedCornerShape(50)).background(if (primary) Color.White else Color(0xB3121316))
             .then(if (primary) Modifier else Modifier.border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(50)))
-            .drawBehind {
-                progress?.let { drawRect(Color(0x40FFFFFF), size = androidx.compose.ui.geometry.Size(size.width * it, size.height)) }
-            }
             .clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 10.dp),
     ) {
         Text(label, color = if (primary) Color.Black else Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)

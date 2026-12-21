@@ -337,7 +337,7 @@ private fun PluginSearchBox(query: String, onChange: (String) -> Unit, modifier:
             if (query.isEmpty()) Text("Search the plugins for a title", color = HarborColors.InkSubtle, fontSize = 14.sp, maxLines = 1)
             androidx.compose.foundation.text.BasicTextField(
                 query, onChange, singleLine = true,
-                textStyle = androidx.compose.ui.text.TextStyle(color = HarborColors.Ink, fontSize = 14.sp),
+                textStyle = androidx.compose.ui.text.TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 14.sp),
                 cursorBrush = androidx.compose.ui.graphics.SolidColor(HarborColors.Accent),
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
                 keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { onSubmit() }),

@@ -415,7 +415,7 @@ private fun SourceInput(
         if (value.isEmpty()) Text(placeholder, color = HarborColors.InkSubtle, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         BasicTextField(
             value, onChange, singleLine = true, interactionSource = interaction,
-            textStyle = TextStyle(color = HarborColors.Ink, fontSize = 14.sp),
+            textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 14.sp),
             cursorBrush = SolidColor(HarborColors.Accent),
             visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
             keyboardOptions = KeyboardOptions(imeAction = if (onDone != null) ImeAction.Done else ImeAction.Default),

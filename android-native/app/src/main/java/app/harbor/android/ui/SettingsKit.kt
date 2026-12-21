@@ -38,7 +38,6 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -66,7 +65,7 @@ private val Edge = Color(0x40505257)
 
 /** "‹ Back", the page title, and the search field, as Harbor's phone settings header. */
 @Composable
-fun SettingsHeader(title: String, onBack: (() -> Unit)?, query: String, onQuery: (String) -> Unit) {
+fun SettingsHeader(title: String, onBack: (() -> Unit)?, query: String, icon: (@Composable () -> Unit)? = null, onQuery: (String) -> Unit) {
     // A phone held sideways: Back, the title and the search on one row, so the list keeps the height.
     val config = androidx.compose.ui.platform.LocalConfiguration.current
     if (config.screenWidthDp > config.screenHeightDp && config.screenHeightDp < 480) {
@@ -85,6 +84,29 @@ fun SettingsHeader(title: String, onBack: (() -> Unit)?, query: String, onQuery:
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 320.dp),
             )
             Box(Modifier.weight(1f)) { SettingsSearchField(query, onQuery) }
+        }
+        return
+    }
+    // Phones: Back, the page's icon and its title on one line.
+    if (!app.harbor.android.perf.Perf.isTv) {
+        Column(Modifier.fillMaxWidth().background(HarborColors.Canvas).padding(horizontal = 16.dp)) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 14.dp).heightIn(min = 46.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (onBack != null) Box(
+                    Modifier.size(44.dp).clip(CircleShape).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, CircleShape).clickable(onClick = onBack),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Back", tint = HarborColors.Ink, modifier = Modifier.size(26.dp)) }
+                icon?.invoke()
+                Text(
+                    title, color = HarborColors.Ink, fontSize = if (onBack == null) 32.sp else 24.sp, lineHeight = if (onBack == null) 38.sp else 28.sp,
+                    fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                )
+            }
+            SettingsSearchField(query, onQuery)
+            Spacer(Modifier.height(10.dp))
         }
         return
     }
@@ -130,7 +152,7 @@ fun SettingsSearchField(query: String, onQuery: (String) -> Unit) {
                 onValueChange = onQuery,
                 singleLine = true,
                 readOnly = !typing.active,
-                textStyle = TextStyle(color = HarborColors.Ink, fontSize = 16.5.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Start, textDirection = androidx.compose.ui.text.style.TextDirection.Content),
+                textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 16.5.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Start, textDirection = androidx.compose.ui.text.style.TextDirection.Content),
                 cursorBrush = SolidColor(HarborColors.Accent),
                 keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { typing.done() }),
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
@@ -201,6 +223,13 @@ fun NavChildRow(label: String, onClick: () -> Unit) {
 /** Harbor's uppercase group label ("SETUP", "SUBTITLES"). */
 @Composable
 fun SettingsLabel(text: String, modifier: Modifier = Modifier) {
+    if (LocalSettingsCards.current) {
+        Text(
+            text.uppercase(), color = HarborColors.InkMuted, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.72.sp,
+            modifier = Modifier.flowHeading(),
+        )
+        return
+    }
     Text(
         text.uppercase(),
         color = HarborColors.InkSubtle,
@@ -214,6 +243,13 @@ fun SettingsLabel(text: String, modifier: Modifier = Modifier) {
 /** A Harbor panel section: a 20 sp title and a muted line under it ("Your Trakt account"). */
 @Composable
 fun SettingsSection(title: String, subtitle: String? = null, content: @Composable () -> Unit) {
+    if (LocalSettingsCards.current) {
+        SettingsFlow(Modifier.then(rememberFlowSlot(FlowKind.Block))) {
+            HarborHeading(title, subtitle)
+            content()
+        }
+        return
+    }
     Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(title, color = HarborColors.Ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.35).sp)
@@ -226,19 +262,25 @@ fun SettingsSection(title: String, subtitle: String? = null, content: @Composabl
 /** Harbor's flat group of rows under a label; the space between groups is the only frame. */
 @Composable
 fun SettingsGroup(content: @Composable () -> Unit) {
+    if (LocalSettingsCards.current) {
+        SettingsFlow(Modifier.then(rememberFlowSlot(FlowKind.Block)), content)
+        return
+    }
     Column(Modifier.fillMaxWidth().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
 }
 
 /** The 1 px rule Harbor draws between rows. */
 @Composable
 fun RowRule() {
-    Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
+    val slot = rememberFlowSlot(FlowKind.Rule)
+    Box(Modifier.then(slot).fillMaxWidth().height(1.dp).background(Hairline))
 }
 
 /** Title and description, as Harbor's row text (16.5 / 15.5 sp). */
 @Composable
 fun RowText(title: String, body: String?, modifier: Modifier = Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    // Innermost, so a row's own weight wins over it.
+    Column(modifier.then(rememberFlowSlot(FlowKind.Start)), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(title, color = HarborColors.Ink, fontSize = 16.5.sp, fontWeight = FontWeight.Medium, lineHeight = 24.sp)
         body?.let { Text(it, color = HarborColors.InkMuted, fontSize = 15.sp, lineHeight = 21.sp) }
     }
@@ -247,6 +289,13 @@ fun RowText(title: String, body: String?, modifier: Modifier = Modifier) {
 /** A tappable row with a chevron: Harbor's group landing rows. */
 @Composable
 fun LinkRow(title: String, body: String?, onClick: () -> Unit) {
+    if (LocalSettingsCards.current) {
+        CardRow(onClick) {
+            RowText(title, body, Modifier.weight(1f).padding(end = 12.dp))
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(20.dp))
+        }
+        return
+    }
     Column {
         RowRule()
         Row(
@@ -261,6 +310,13 @@ fun LinkRow(title: String, body: String?, onClick: () -> Unit) {
 
 @Composable
 fun ToggleRow(title: String, body: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+    if (LocalSettingsCards.current) {
+        CardRow({ onChange(!checked) }) {
+            RowText(title, body, Modifier.weight(1f).padding(end = 16.dp))
+            Switch(checked = checked, onCheckedChange = onChange, colors = settingsSwitchColors())
+        }
+        return
+    }
     Column {
         RowRule()
         Row(
@@ -271,13 +327,7 @@ fun ToggleRow(title: String, body: String?, checked: Boolean, onChange: (Boolean
             Switch(
                 checked = checked,
                 onCheckedChange = onChange,
-                colors = SwitchDefaults.colors(
-                    checkedTrackColor = HarborColors.Ink,
-                    checkedThumbColor = HarborColors.Canvas,
-                    uncheckedTrackColor = HarborColors.Raised,
-                    uncheckedThumbColor = HarborColors.InkSubtle,
-                    uncheckedBorderColor = Color.Transparent,
-                ),
+                colors = settingsSwitchColors(),
             )
         }
     }
@@ -287,6 +337,19 @@ fun ToggleRow(title: String, body: String?, checked: Boolean, onChange: (Boolean
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun <T> OptionScale(options: List<Pair<T, String>>, isSelected: (T) -> Boolean, onPick: (T) -> Unit) {
+    if (LocalSettingsCards.current) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.forEach { (value, label) ->
+                val on = isSelected(value)
+                Box(
+                    Modifier.heightIn(min = 40.dp).widthIn(min = 52.dp).clip(RoundedCornerShape(12.dp))
+                        .background(if (on) HarborColors.Ink else HarborColors.Elevated).clickable { onPick(value) }.padding(horizontal = 15.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text(label, color = if (on) HarborColors.Canvas else HarborColors.InkMuted, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+            }
+        }
+        return
+    }
     FlowRow(
         Modifier.clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated).padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -320,6 +383,12 @@ fun HGhostButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Bo
     HarborButton(onClick, modifier, enabled, HarborColors.Elevated, HarborColors.InkMuted, Edge, content)
 }
 
+/** For what can't be undone. */
+@Composable
+fun HDangerButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable RowScope.() -> Unit) {
+    HarborButton(onClick, modifier, enabled, Color(0xFFDC2626), Color.White, null, content)
+}
+
 /** A quiet text action, as Harbor's "About Trakt ↗" links. */
 @Composable
 fun HLinkButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable RowScope.() -> Unit) {
@@ -342,11 +411,11 @@ private fun HarborButton(
             .then(if (border != null) Modifier.border(1.dp, border, ButtonShape) else Modifier)
             .clickable(enabled = enabled, onClick = onClick).height(44.dp).padding(horizontal = padding),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
         androidx.compose.runtime.CompositionLocalProvider(
             androidx.compose.material3.LocalContentColor provides ink,
-            androidx.compose.material3.LocalTextStyle provides TextStyle(color = ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+            androidx.compose.material3.LocalTextStyle provides TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
         ) { content() }
     }
 }
@@ -369,7 +438,7 @@ fun HTextField(
     ) {
         if (value.isEmpty() && label != null) {
             androidx.compose.runtime.CompositionLocalProvider(
-                androidx.compose.material3.LocalTextStyle provides TextStyle(color = HarborColors.InkSubtle, fontSize = 16.sp),
+                androidx.compose.material3.LocalTextStyle provides TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.InkSubtle, fontSize = 16.sp),
                 androidx.compose.material3.LocalContentColor provides HarborColors.InkSubtle,
             ) { label() }
         }
@@ -380,7 +449,7 @@ fun HTextField(
             minLines = minLines,
             visualTransformation = visualTransformation,
             keyboardOptions = keyboardOptions,
-            textStyle = TextStyle(color = HarborColors.Ink, fontSize = 16.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Start, textDirection = androidx.compose.ui.text.style.TextDirection.Content),
+            textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 16.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Start, textDirection = androidx.compose.ui.text.style.TextDirection.Content),
             cursorBrush = SolidColor(HarborColors.Accent),
             modifier = Modifier.fillMaxWidth(),
         )
@@ -389,8 +458,8 @@ fun HTextField(
 
 /** "3 of 3 connected", with Harbor's green dot. */
 @Composable
-fun StatusDot(text: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+fun StatusDot(text: String, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.size(8.dp).clip(CircleShape).background(Success))
         Text(text, color = HarborColors.InkMuted, fontSize = 15.5.sp)
     }

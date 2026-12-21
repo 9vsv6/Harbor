@@ -72,6 +72,13 @@ private val Tile = RoundedCornerShape(10.dp)
 /** A section heading as Harbor's panels: bold 20 sp title, muted line under it. */
 @Composable
 fun HarborHeading(title: String, subtitle: String? = null) {
+    if (LocalSettingsCards.current) {
+        Column(Modifier.flowHeading().fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(title, color = HarborColors.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp)
+            subtitle?.let { Text(it, color = HarborColors.InkMuted, fontSize = 14.sp, lineHeight = 20.sp) }
+        }
+        return
+    }
     Column(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(title, color = HarborColors.Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
         subtitle?.let { Text(it, color = HarborColors.InkMuted, fontSize = 15.sp, lineHeight = 22.sp) }
@@ -81,7 +88,7 @@ fun HarborHeading(title: String, subtitle: String? = null) {
 /** A row heading with an icon in front ("Never auto-select tracks containing"). */
 @Composable
 fun IconHeading(icon: ImageVector, title: String, body: String?) {
-    Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    Row(Modifier.then(rememberFlowSlot(FlowKind.Start)).fillMaxWidth().padding(top = if (LocalSettingsCards.current) 0.dp else 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Icon(icon, null, tint = HarborColors.InkMuted, modifier = Modifier.padding(top = 2.dp).size(20.dp))
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, color = HarborColors.Ink, fontSize = 16.5.sp, fontWeight = FontWeight.SemiBold)
@@ -136,7 +143,7 @@ fun LanguageOrder(selected: List<String>, max: Int = 12, onChange: (List<String>
                     Spacer(Modifier.width(12.dp))
                     Box(Modifier.weight(1f)) {
                         if (query.isEmpty()) Text("Search languages", color = HarborColors.InkSubtle, fontSize = 16.sp)
-                        BasicTextField(query, { query = it }, singleLine = true, textStyle = TextStyle(color = HarborColors.Ink, fontSize = 16.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Start, textDirection = androidx.compose.ui.text.style.TextDirection.Content), cursorBrush = SolidColor(HarborColors.Accent), modifier = Modifier.fillMaxWidth())
+                        BasicTextField(query, { query = it }, singleLine = true, textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 16.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Start, textDirection = androidx.compose.ui.text.style.TextDirection.Content), cursorBrush = SolidColor(HarborColors.Accent), modifier = Modifier.fillMaxWidth())
                     }
                 }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x0DFFFFFF)))
@@ -271,6 +278,15 @@ fun <T> HarborSelect(options: List<Pair<T, String>>, selected: T, onPick: (T) ->
 /** Harbor's option list: title and description rows, a check on the chosen one. */
 @Composable
 fun <T> CheckList(options: List<Triple<T, String, String?>>, selected: T, onPick: (T) -> Unit) {
+    if (LocalSettingsCards.current) {
+        options.forEach { (value, title, body) ->
+            CardRow({ onPick(value) }) {
+                RowText(title, body, Modifier.weight(1f).padding(end = 14.dp))
+                ChoiceMark(value == selected)
+            }
+        }
+        return
+    }
     Column(Modifier.fillMaxWidth().widthIn(max = 820.dp)) {
         options.forEachIndexed { i, (value, title, body) ->
             if (i > 0) RowRule()
@@ -336,7 +352,7 @@ fun ColorSwatches(colors: List<Long>, selected: Long, defaultColor: Long, onPick
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Box(Modifier.size(20.dp).clip(CircleShape).background(Color(selected.toInt())).border(1.dp, Color(0x33FFFFFF), CircleShape))
-                Text("#%06X".format(selected and 0xFFFFFF), color = HarborColors.Ink, fontSize = 15.5.sp, fontFamily = FontFamily.Monospace)
+                Text("#%06X".format(selected and 0xFFFFFF), color = HarborColors.Ink, fontSize = 15.5.sp)
             }
             Text(
                 "Reset",
@@ -424,6 +440,10 @@ fun PositionGrid(selected: String, onPick: (String) -> Unit) {
 @Composable
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 fun <T> PillChoice(options: List<Pair<T, String>>, selected: T, onPick: (T) -> Unit) {
+    if (LocalSettingsCards.current) {
+        OptionScale(options, { it == selected }, onPick)
+        return
+    }
     // Wraps onto more lines when the choices don't fit (Refract's thresholds, Moonshine's languages).
     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         options.forEach { (value, label) ->
@@ -474,10 +494,12 @@ fun ProviderKeyBlock(
     }
     var text by remember(key) { mutableStateOf(key.orEmpty()) }
     var shown by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    // In a card, a divider sets each service apart.
+    val carded = LocalSettingsCards.current
+    Column(Modifier.then(rememberFlowSlot(FlowKind.Start)).fillMaxWidth().padding(vertical = if (carded) 0.dp else 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Logo(if (logoAsset != null) 24.dp else 30.dp, 15.sp)
-            Column(Modifier.weight(1f).padding(start = 14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Column(Modifier.weight(1f).padding(start = 14.dp, end = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(name, color = HarborColors.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 Text(body, color = HarborColors.InkMuted, fontSize = 15.sp, lineHeight = 21.sp)
                 // As PC: a switched-on source without its key says so.
@@ -486,10 +508,7 @@ fun ProviderKeyBlock(
             androidx.compose.material3.Switch(
                 checked = enabled,
                 onCheckedChange = onEnabled,
-                colors = androidx.compose.material3.SwitchDefaults.colors(
-                    checkedTrackColor = HarborColors.Ink, checkedThumbColor = HarborColors.Canvas,
-                    uncheckedTrackColor = HarborColors.Raised, uncheckedThumbColor = HarborColors.InkSubtle, uncheckedBorderColor = Color.Transparent,
-                ),
+                colors = settingsSwitchColors(),
             )
         }
         if (enabled) {
@@ -511,7 +530,7 @@ fun ProviderKeyBlock(
                             { text = it.trim(); onKey(text.ifBlank { null }) },
                             singleLine = true,
                             visualTransformation = if (shown) VisualTransformation.None else PasswordVisualTransformation('•'),
-                            textStyle = TextStyle(color = HarborColors.Ink, fontSize = 16.sp, textDirection = androidx.compose.ui.text.style.TextDirection.Ltr, letterSpacing = if (shown) 0.sp else 2.sp),
+                            textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 16.sp, textDirection = androidx.compose.ui.text.style.TextDirection.Ltr, letterSpacing = if (shown) 0.sp else 2.sp),
                             cursorBrush = SolidColor(HarborColors.Accent),
                             modifier = Modifier.fillMaxWidth(),
                         )

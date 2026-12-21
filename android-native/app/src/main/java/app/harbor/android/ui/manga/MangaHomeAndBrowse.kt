@@ -1140,7 +1140,7 @@ fun MangaBrowseHeader(
                         value = query,
                         onValueChange = onQueryChange,
                         singleLine = true,
-                        textStyle = TextStyle(color = HarborColors.Ink, fontSize = 13.5.sp),
+                        textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 13.5.sp),
                         cursorBrush = SolidColor(HarborColors.Accent),
                         modifier = Modifier.fillMaxWidth(),
                     )

@@ -97,7 +97,7 @@ internal fun HeroStatusBubble(p: HarborProfile.Summary, actor: ProfileAccount, o
             if (editing) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     BasicTextField(value, { value = it.take(100) }, enabled = !busy, singleLine = true,
-                        textStyle = TextStyle(color = HarborColors.Ink, fontSize = 13.sp),
+                        textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 13.sp),
                         cursorBrush = SolidColor(HarborColors.Ink),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(onDone = { commit(value) }),

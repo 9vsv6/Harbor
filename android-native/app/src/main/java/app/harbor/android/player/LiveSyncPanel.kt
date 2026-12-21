@@ -160,7 +160,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.PanelBody(session: Li
             BasicTextField(
                 query, { query = it },
                 singleLine = true,
-                textStyle = TextStyle(color = Color.White, fontSize = 14.sp),
+                textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = Color.White, fontSize = 14.sp),
                 cursorBrush = SolidColor(HarborColors.Accent),
                 modifier = Modifier.fillMaxWidth(),
             )

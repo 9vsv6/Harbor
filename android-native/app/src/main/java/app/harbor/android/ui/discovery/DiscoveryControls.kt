@@ -454,7 +454,7 @@ private fun DiscoverySearchInput(
                 value = query,
                 onValueChange = onQueryChange,
                 singleLine = true,
-                textStyle = TextStyle(color = HarborColors.Ink, fontSize = 14.sp),
+                textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 14.sp),
                 cursorBrush = SolidColor(HarborColors.Accent),
                 modifier = Modifier.fillMaxWidth(),
             )

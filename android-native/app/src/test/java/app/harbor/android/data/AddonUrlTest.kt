@@ -29,4 +29,19 @@ class AddonUrlTest {
             assertEquals(90_000L, AddonClient.streamTimeout(addon("https://aiostreams.example/manifest.json")))
         } finally { AddonClient.streamTimeoutMs = before }
     }
+
+    @Test fun torrentioPipesAreEncoded() {
+        val a = addon("https://torrentio.strem.fun/providers=yts,eztv|sort=qualitysize|torbox=KEY/manifest.json")
+        assertEquals("https://torrentio.strem.fun/providers=yts,eztv%7Csort=qualitysize%7Ctorbox=KEY", a.baseUrl)
+        assertEquals("https://torrentio.strem.fun/providers=yts,eztv%7Csort=qualitysize%7Ctorbox=KEY/stream/series/tt1.json", a.resourceUrl("stream/series/tt1.json"))
+        // Already-encoded links stay as they are.
+        assertEquals("https://h/a%7Cb", addon("https://h/a%7Cb/manifest.json").baseUrl)
+    }
+
+    @Test fun failureReasonsNeverShowLinks() {
+        val raw = java.io.IOException("Unexpected response from https://torrentio.strem.fun/torbox=SECRET/stream/x.json")
+        assertEquals(false, AddonClient.failureReason(raw).contains("SECRET"))
+        assertEquals("Timed out", AddonClient.failureReason(java.net.SocketTimeoutException("x")))
+        assertEquals("Its addon link can't be read. Reinstall the addon.", AddonClient.failureReason(java.net.URISyntaxException("https://h/a|b", "Illegal character in path")))
+    }
 }

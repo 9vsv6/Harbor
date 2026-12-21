@@ -1032,8 +1032,13 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
             }
         }
         // sub-pos: 100 is the bottom of the picture; lifted above the controls while they show.
-        val bottom = prefs.subBottom + lift
-        mpv.setPropertyInt("sub-pos", (100 - bottom * 100 + 6).toInt().coerceIn(0, 100))
+        moveSubtitlesNow(prefs, lift)
+    }
+
+    override fun moveSubtitles(prefs: PlayerPrefs, lift: Float) = later { moveSubtitlesNow(prefs, lift) }
+
+    private fun moveSubtitlesNow(prefs: PlayerPrefs, lift: Float) {
+        mpv.setPropertyDouble("sub-pos", (100.0 - (prefs.subBottom + lift) * 100.0 + 6.0).coerceIn(0.0, 100.0))
     }
 
     override fun cuesAt(positionMs: Long): List<UiCue> = emptyList()

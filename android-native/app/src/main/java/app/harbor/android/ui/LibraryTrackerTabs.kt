@@ -227,7 +227,7 @@ private fun TrackerSearch(query: String, onChange: (String) -> Unit) {
         .padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
         if (query.isEmpty()) Text("Search title…", color = HarborColors.InkSubtle, fontSize = 13.sp)
         BasicTextField(query, onChange, singleLine = true, modifier = Modifier.fillMaxWidth(),
-            textStyle = TextStyle(color = HarborColors.Ink, fontSize = 13.sp), cursorBrush = SolidColor(HarborColors.Accent))
+            textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 13.sp), cursorBrush = SolidColor(HarborColors.Accent))
     }
 }
 
@@ -1088,7 +1088,7 @@ internal fun TrackerTorboxTab(repository: Repository, onConnect: () -> Unit, onP
                     if (query.isEmpty()) Text(if (selected != null) "Search files" else "Search cloud downloads", color = HarborColors.InkSubtle, fontSize = 15.sp)
                     BasicTextField(
                         query, { query = it }, singleLine = true,
-                        textStyle = TextStyle(color = HarborColors.Ink, fontSize = 15.sp),
+                        textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 15.sp),
                         cursorBrush = SolidColor(HarborColors.Accent), modifier = Modifier.fillMaxWidth(),
                     )
                 }

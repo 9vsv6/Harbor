@@ -407,7 +407,7 @@ private fun TmdbStep(repository: Repository) {
                     draft,
                     onValueChange = { draft = it.trim(); status = "idle" },
                     singleLine = true,
-                    textStyle = TextStyle(color = HarborColors.Ink, fontSize = 14.5.sp),
+                    textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 14.5.sp),
                     cursorBrush = SolidColor(HarborColors.Ink),
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),

@@ -173,7 +173,7 @@ private fun GroupInput(value: String, onChange: (String) -> Unit, placeholder: S
         if (value.isEmpty() && placeholder.isNotEmpty()) Text(placeholder, color = HarborColors.InkSubtle, fontSize = 14.sp, maxLines = 1)
         LibraryTextInput(
             value, onChange, singleLine = true,
-            textStyle = TextStyle(color = HarborColors.Ink, fontSize = 14.sp),
+            textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 14.sp),
             keyboardOptions = KeyboardOptions(keyboardType = keyboard),
         )
     }

@@ -263,6 +263,19 @@ object Tmdb {
 
     private val collections = mutableMapOf<Int, Collection?>()
 
+    /** A collection found by name; [backdrop] saves looking the collection up for its picture. */
+    data class CollectionHit(val id: Int, val name: String, val backdrop: String?)
+
+    /** One page of TMDB's collections matching [query], and how many pages there are. */
+    suspend fun searchCollections(key: String, query: String, page: Int): Pair<List<CollectionHit>, Int> {
+        val body = get(key, "/search/collection", mapOf("query" to query, "page" to "$page", "include_adult" to "false"))
+        val hits = (body["results"] as? JsonArray).orEmpty().mapNotNull { entry ->
+            val hit = entry.jsonObject
+            CollectionHit(hit.string("id")?.toIntOrNull() ?: return@mapNotNull null, hit.string("name") ?: return@mapNotNull null, hit.string("backdrop_path")?.let { "$IMAGES/w780$it" })
+        }
+        return hits to (body.string("total_pages")?.toIntOrNull() ?: 1)
+    }
+
     /** A TMDB collection (a franchise's films), in release order, as Harbor's collection page. */
     suspend fun collection(key: String, id: Int): Collection? {
         if (id in collections) return collections[id]

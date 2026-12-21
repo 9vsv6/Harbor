@@ -282,7 +282,7 @@ private fun Looks(
             Box(Modifier.width(150.dp).height(32.dp).clip(RoundedCornerShape(8.dp)).background(BarBg).border(1.dp, Edge, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp), contentAlignment = Alignment.CenterStart) {
                 if (draft.isEmpty()) Text(if (s.subLooks.isEmpty()) "Name your look" else "New look name", color = InkSubtle, fontSize = 13.sp)
                 BasicTextField(
-                    draft, { draft = it }, singleLine = true, textStyle = TextStyle(color = Ink, fontSize = 13.sp), cursorBrush = SolidColor(Ink),
+                    draft, { draft = it }, singleLine = true, textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = Ink, fontSize = 13.sp), cursorBrush = SolidColor(Ink),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { create() }),
                 )
             }

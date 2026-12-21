@@ -87,6 +87,19 @@ object AddonClient {
         return Addon(transportUrl, manifest)
     }
 
+    /**
+     * A short reason for the sources page. Raw messages can hold the addon's link, and a
+     * configured addon's link can hold a debrid key, so links never reach the screen.
+     */
+    fun failureReason(e: Throwable?): String = when (e) {
+        null -> "Couldn't be reached"
+        is java.net.SocketTimeoutException -> "Timed out"
+        is java.net.UnknownHostException, is java.net.ConnectException -> "Couldn't connect"
+        is java.net.URISyntaxException -> "Its addon link can't be read. Reinstall the addon."
+        else -> e.message?.replace(Regex("[a-zA-Z][a-zA-Z0-9+.-]*://\\S+"), "")?.trim()?.trimEnd(':', ' ')
+            ?.takeIf { it.isNotBlank() } ?: "Couldn't be reached"
+    }
+
     private fun path(addon: Addon, resource: String, type: String, id: String, extra: Map<String, String> = emptyMap()): String {
         val extras = if (extra.isEmpty()) "" else "/" + extra.entries.joinToString("&") { (k, v) -> "$k=${Uri.encode(v)}" }
         return addon.resourceUrl("$resource/$type/${Uri.encode(id)}$extras.json")
@@ -202,7 +215,7 @@ object AddonClient {
                 ensureActive()
                 val group = when {
                     result == null -> AddonStreams(addon, emptyList(), "Timed out")
-                    result.isFailure -> AddonStreams(addon, emptyList(), result.exceptionOrNull()?.message)
+                    result.isFailure -> AddonStreams(addon, emptyList(), failureReason(result.exceptionOrNull()))
                     else -> AddonStreams(addon, result.getOrThrow())
                 }
                 // A listener that fails mustn't cancel the addons still loading.

@@ -160,7 +160,7 @@ fun SearchOverlay(jumps: List<JumpTo>, onSearch: (String) -> Unit, onGenre: (Str
                         BasicTextField(
                             query, { query = it },
                             singleLine = true,
-                            textStyle = TextStyle(color = HarborColors.Ink, fontSize = big),
+                            textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = big),
                             cursorBrush = SolidColor(HarborColors.Accent),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                             keyboardActions = KeyboardActions(onSearch = { search(query) }),

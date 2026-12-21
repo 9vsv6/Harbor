@@ -1058,7 +1058,7 @@ private fun TvSourceCard(item: RankedStream, last: Boolean, debrid: app.harbor.a
             }
             Text((stream.name ?: stream.behaviorHints?.filename ?: item.addon.manifest.name).trim(), color = HarborColors.Ink, fontSize = app.harbor.android.ui.tv.s(10.5f), fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val body = listOfNotNull(stream.title, stream.description).joinToString("\n").trim()
-            if (body.isNotEmpty()) Text(body, color = HarborColors.InkMuted, fontSize = app.harbor.android.ui.tv.s(8f), lineHeight = app.harbor.android.ui.tv.s(11.5f), maxLines = 6, overflow = TextOverflow.Ellipsis)
+            if (body.isNotEmpty()) Text(body, color = HarborColors.InkMuted, fontSize = app.harbor.android.ui.tv.s(8f), lineHeight = app.harbor.android.ui.tv.s(11.5f), maxLines = if (settings.pickerFullDescription) Int.MAX_VALUE else 6, overflow = TextOverflow.Ellipsis)
             if (!playable) Text(
                 if (stream.infoHash != null) "Torrent: enable Local P2P streaming or add a debrid account in Settings" else "Not playable in Harbor yet",
                 color = Color(0xFFE57373), fontSize = app.harbor.android.ui.tv.s(8.5f),

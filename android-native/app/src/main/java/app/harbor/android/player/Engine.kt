@@ -103,6 +103,9 @@ interface Engine {
     fun removeExternalSubtitles()
     /** [lift]: how far (a fraction of the height) bottom subtitles rise to clear the controls. */
     fun applySubtitleStyle(prefs: PlayerPrefs, style: AppSettings, lift: Float)
+
+    /** Moves the subtitles only, for each step of their glide as the controls show and hide. */
+    fun moveSubtitles(prefs: PlayerPrefs, lift: Float) {}
     /** Subtitle events for Harbor to draw at `positionMs` (engines that don't draw them). */
     fun cuesAt(positionMs: Long): List<UiCue>
 

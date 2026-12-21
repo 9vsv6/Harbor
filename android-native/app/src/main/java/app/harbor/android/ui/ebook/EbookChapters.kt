@@ -88,7 +88,7 @@ internal fun ChapterHeader(listing: ChapterListing, count: Int, modifier: Modifi
             Box(Modifier.weight(1f)) {
                 if (listing.query.isEmpty()) Text("Find a chapter", color = HarborColors.InkSubtle, fontSize = 13.5.sp, maxLines = 1)
                 BasicTextField(
-                    listing.query, { listing.query = it }, singleLine = true, textStyle = TextStyle(color = HarborColors.Ink, fontSize = 13.5.sp),
+                    listing.query, { listing.query = it }, singleLine = true, textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 13.5.sp),
                     cursorBrush = SolidColor(HarborColors.Accent), modifier = Modifier.fillMaxWidth(),
                 )
             }

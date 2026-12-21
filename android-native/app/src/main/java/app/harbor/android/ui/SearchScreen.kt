@@ -130,7 +130,7 @@ fun SearchScreen(repository: Repository, onOpen: (Meta) -> Unit, onGenre: (type:
     Column(Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding()) {
         OutlinedTextField(
             value = query,
-            textStyle = androidx.compose.ui.text.TextStyle(textAlign = androidx.compose.ui.text.style.TextAlign.Start, textDirection = androidx.compose.ui.text.style.TextDirection.Content),
+            textStyle = androidx.compose.ui.text.TextStyle(fontFamily = app.harbor.android.i18n.appFont(), textAlign = androidx.compose.ui.text.style.TextAlign.Start, textDirection = androidx.compose.ui.text.style.TextDirection.Content),
             onValueChange = { query = it },
             modifier = Modifier.fillMaxWidth().padding(16.dp).focusProperties { canFocus = mayFocus },
             interactionSource = fieldTouch,
