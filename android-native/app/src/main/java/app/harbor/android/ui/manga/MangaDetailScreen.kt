@@ -265,7 +265,7 @@ fun MangaDetailScreen(
                             )
                             val metaLine = listOfNotNull(
                                 detail?.author ?: muInfo?.authors?.firstOrNull()?.name,
-                                detail?.status ?: muInfo?.status,
+                                (detail?.status ?: muInfo?.status)?.let { app.harbor.android.i18n.I18n.tr(it) },
                                 detail?.year?.toString() ?: muInfo?.year,
                             ).joinToString(" · ")
                             if (metaLine.isNotEmpty()) {
@@ -302,7 +302,7 @@ fun MangaDetailScreen(
                                         .padding(horizontal = 10.dp, vertical = 4.dp),
                                 ) {
                                     Text(
-                                        "Reading status: $statusLabel",
+                                        "${app.harbor.android.i18n.I18n.tr("Reading status")}: ${app.harbor.android.i18n.I18n.tr(statusLabel)}",
                                         color = HarborColors.Accent,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Medium,
@@ -347,7 +347,7 @@ fun MangaDetailScreen(
                             progress?.let { p -> filteredChapters.indexOfFirst { it.id == p.chapterId }.takeIf { it >= 0 } }
                         } else null
                         val readLabel = when {
-                            resumeIdx != null -> "Resume ${progress?.chapterLabel ?: ""}"
+                            resumeIdx != null -> "${app.harbor.android.i18n.I18n.tr("Resume")} ${progress?.chapterLabel ?: ""}"
                             filteredChapters.isNotEmpty() -> "Start reading"
                             else -> "No chapters"
                         }
@@ -603,7 +603,7 @@ fun MangaDetailScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        "Chapters (${filteredChapters.size})",
+                        "${app.harbor.android.i18n.I18n.tr("Chapters")} (${filteredChapters.size})",
                         color = HarborColors.Ink,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.SemiBold,

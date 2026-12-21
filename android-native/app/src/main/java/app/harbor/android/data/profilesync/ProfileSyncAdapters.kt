@@ -109,7 +109,6 @@ class ProfileSyncAdapters(
                 before.tvOverscan != after.tvOverscan ||
                 before.hideWatched != after.hideWatched ||
                 before.heroTrailers != after.heroTrailers ||
-                before.appLanguage != after.appLanguage ||
                 before.autoPlayNextEpisode != after.autoPlayNextEpisode ||
                 before.showSkipButton != after.showSkipButton ||
                 before.skipButtonHideSec != after.skipButtonHideSec ||
@@ -310,7 +309,8 @@ class ProfileSyncAdapters(
             )
             base["hideWatched"] = JsonPrimitive(s.hideWatched)
             base["heroPreview"] = JsonPrimitive(s.heroTrailers)
-            base["uiLanguage"] = JsonPrimitive(s.appLanguage)
+            // "uiLanguage" is the TV's language for titles on PC, never a device's menu language:
+            // the menus keep the language chosen on each device, and the field passes through as it was.
             base["instantPlay"] = JsonPrimitive(autoPlay)
             base["autoNext"] = JsonPrimitive(s.autoPlayNextEpisode)
             base["stillWatching"] = JsonPrimitive(p.stillWatchingAfter > 0)
@@ -376,7 +376,6 @@ class ProfileSyncAdapters(
                     tvOverscan = obj.str("overscan")?.toFloatOrNull()?.coerceIn(0f, 0.05f) ?: prev.tvOverscan,
                     hideWatched = obj.bool("hideWatched") ?: prev.hideWatched,
                     heroTrailers = obj.bool("heroPreview") ?: prev.heroTrailers,
-                    appLanguage = obj.str("uiLanguage")?.takeIf { it.isNotBlank() } ?: prev.appLanguage,
                     autoPlayNextEpisode = obj.bool("autoNext") ?: prev.autoPlayNextEpisode,
                     showSkipButton = obj.bool("showSkipButton") ?: prev.showSkipButton,
                     skipButtonHideSec = obj.str("skipButtonHideSec")?.toIntOrNull()?.coerceAtLeast(0) ?: prev.skipButtonHideSec,
