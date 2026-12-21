@@ -149,8 +149,9 @@ fun Text(
     onTextLayout: ((TextLayoutResult) -> Unit)? = null,
     style: TextStyle = LocalTextStyle.current,
 ) {
-    val shown = I18n.tr(text)
-    val joined = I18n.joinsLetters(shown)
+    // Remembered: a long list asks again for every row that scrolls in.
+    val shown = androidx.compose.runtime.remember(text, I18n.code) { I18n.tr(text) }
+    val joined = androidx.compose.runtime.remember(shown) { I18n.joinsLetters(shown) }
     var align = textAlign ?: style.textAlign.takeUnless { it == TextAlign.Unspecified } ?: TextAlign.Start
     var shownStyle = if (joined) style.copy(letterSpacing = 0.sp) else style
     // Right to left: text with no translation yet is English, and laid out as a right-to-left

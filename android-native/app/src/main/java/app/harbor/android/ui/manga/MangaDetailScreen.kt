@@ -181,6 +181,8 @@ fun MangaDetailScreen(
         val base = if (selectedLang == null) chapters else chapters.filter { it.language == selectedLang }
         if (ascending) base.reversed() else base
     }
+    // Looked up once per change, not once per row: a long manga has thousands of chapters.
+    val downloadedIds = remember(downloads) { downloads.mapTo(HashSet()) { it.chapterId } }
     val animeEndCh = remember(muInfo) { MangaUpdatesApi.animeEndChapter(muInfo) }
     val badges = remember(detail?.title) { detail?.title?.let(::collectionsForTitle).orEmpty() }
     val barInset = LocalBarInset.current
@@ -665,7 +667,7 @@ fun MangaDetailScreen(
         } else {
             itemsIndexed(filteredChapters, key = { idx, c -> "${c.id}_$idx" }) { idx, ch ->
                 val isRead = ch.id in readSet
-                val isDownloaded = downloads.any { it.chapterId == ch.id }
+                val isDownloaded = ch.id in downloadedIds
                 val activeDl = activeDownloads[ch.id]
                 var chapterMenu by remember { mutableStateOf(false) }
                 Row(
@@ -680,11 +682,12 @@ fun MangaDetailScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    ChapterMenu(
-                        expanded = chapterMenu,
+                    // Only while it's open: working out "read up to here" walks the whole chapter list.
+                    if (chapterMenu) ChapterMenu(
+                        expanded = true,
                         isRead = isRead,
                         // The source's own chapter order, not the sorted view, so "up to here" means earlier chapters.
-                        readThrough = detail?.takeIf { (readThroughPlan(chapters, ch)?.ids?.size ?: 0) > 1 },
+                        readThrough = remember(chapters, ch) { detail?.takeIf { (readThroughPlan(chapters, ch)?.ids?.size ?: 0) > 1 } },
                         onDismiss = { chapterMenu = false },
                         onToggleRead = {
                             if (isRead) MangaState.markChapterUnread(effectiveId, ch.id) else MangaState.markChapterRead(effectiveId, ch.id)
@@ -700,11 +703,13 @@ fun MangaDetailScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        val sub = listOfNotNull(
-                            ch.group?.takeIf { it.isNotBlank() },
-                            ch.publishAt?.takeIf { it.isNotBlank() },
-                            "${languageFlag(ch.language)} ${ch.language.uppercase()}",
-                        ).joinToString(" · ")
+                        val sub = remember(ch) {
+                            listOfNotNull(
+                                ch.group?.takeIf { it.isNotBlank() },
+                                ch.publishAt?.takeIf { it.isNotBlank() },
+                                "${languageFlag(ch.language)} ${ch.language.uppercase()}",
+                            ).joinToString(" · ")
+                        }
                         Text(sub, color = HarborColors.InkSubtle, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     // Mark read/unread toggle
