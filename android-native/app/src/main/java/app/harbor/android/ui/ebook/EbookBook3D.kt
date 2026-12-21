@@ -443,7 +443,8 @@ internal fun EbookHeroShowcase(
                         end = if (wide) 48.dp else 20.dp,
                         // A phone's hero runs up under the status bar and the floating Search and picture:
                         // its text starts below them (it sat under the clock).
-                        top = if (wide) 44.dp else androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + app.harbor.android.ui.PhoneSectionBarHeight,
+                        // A tablet's floating Search sits at the top right, where the book stands: start below it.
+                        top = if (wide) 128.dp else androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + app.harbor.android.ui.PhoneSectionBarHeight,
                         bottom = 52.dp,
                     ),
                 verticalAlignment = Alignment.CenterVertically,

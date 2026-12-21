@@ -58,6 +58,7 @@ import app.harbor.android.ui.HarborColors
 import app.harbor.android.ui.LocalBarInset
 import app.harbor.android.ui.PhoneTopBar
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.layout.size
 import kotlinx.coroutines.launch
 
 private sealed interface MangaScreenMode {
@@ -107,6 +108,11 @@ fun MangaRootScreen(
     var popularItems by remember { mutableStateOf<List<MangaSummary>>(emptyList()) }
     var searchGroups by remember { mutableStateOf<List<MangaApi.SearchGroup>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
+    // Further pages, as Mihon loads them: one more each time the end of the grid comes into view.
+    var pagesLoaded by remember { mutableIntStateOf(1) }
+    var hasMore by remember { mutableStateOf(false) }
+    var loadingMore by remember { mutableStateOf(false) }
+    var listRequest by remember { mutableIntStateOf(0) }
 
     val hasSources = remember(sourcesRevision) { MangaSources.hasAnySource() }
 
@@ -149,6 +155,10 @@ fun MangaRootScreen(
         // Debounce typing: a search per keystroke hammers every source and races the text field.
         if (q.isNotEmpty()) delay(400)
         loading = true
+        listRequest++
+        pagesLoaded = 1
+        hasMore = false
+        loadingMore = false
         if (q.isNotEmpty() && effectiveSourceId == MangaSources.ALL_SOURCE_ID) {
             searchGroups = MangaApi.searchGrouped(q)
             items = searchGroups.flatMap { it.items }
@@ -162,11 +172,39 @@ fun MangaRootScreen(
                 else -> MangaApi.popular(effectiveSourceId, 0)
             }
             items = loaded
+            hasMore = loaded.isNotEmpty()
             if (q.isEmpty() && chosen == null && listing == "popular" && extensionFilterId.isEmpty()) {
                 popularItems = loaded
             }
         }
         loading = false
+    }
+
+    fun loadMore() {
+        if (loading || loadingMore || !hasMore) return
+        val request = listRequest
+        val q = query.trim()
+        val chosen = applied
+        val offset = pagesLoaded * PAGE_STEP
+        loadingMore = true
+        scope.launch {
+            val next = runCatching {
+                when {
+                    chosen != null -> MangaApi.filtered(effectiveSourceId, q, chosen, offset)
+                    q.isNotEmpty() -> MangaApi.search(effectiveSourceId, q, offset)
+                    listing == "latest" -> MangaApi.latest(effectiveSourceId, offset)
+                    else -> MangaApi.popular(effectiveSourceId, offset)
+                }
+            }.getOrDefault(emptyList())
+            // A newer list (another source, search or filter) replaced this one while it loaded.
+            if (request != listRequest) return@launch
+            val seen = items.mapTo(HashSet()) { it.id }
+            val fresh = next.filter { seen.add(it.id) }
+            items = items + fresh
+            pagesLoaded++
+            hasMore = fresh.isNotEmpty()
+            loadingMore = false
+        }
     }
 
     val displayItems = remember(items, statusFilter) {
@@ -467,6 +505,12 @@ fun MangaRootScreen(
                                         repeat(cols - rowItems.size) { Spacer(Modifier.weight(1f)) }
                                     }
                                 }
+                                if (hasMore) item(key = "more-$listRequest-$pagesLoaded") {
+                                    LaunchedEffect(Unit) { loadMore() }
+                                    Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                                        CircularProgressIndicator(color = HarborColors.Accent, strokeWidth = 2.dp, modifier = Modifier.size(26.dp))
+                                    }
+                                }
                             }
                         }
                     }
@@ -502,3 +546,6 @@ fun MangaRootScreen(
         }
     }
 }
+
+/** Sources count their pages in steps of 24 (TachiyomiLoader.pageFromOffset). */
+private const val PAGE_STEP = 24

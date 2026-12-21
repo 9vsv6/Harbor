@@ -233,7 +233,7 @@ object MangaApi {
         }
     } ?: FilterList()
 
-    suspend fun filtered(sourceId: String, query: String, filters: FilterList): List<MangaSummary> = listed(sourceId) { it.filtered(query, filters, 0) }
+    suspend fun filtered(sourceId: String, query: String, filters: FilterList, offset: Int = 0): List<MangaSummary> = listed(sourceId) { it.filtered(query, filters, offset) }
 
     private suspend fun listed(sourceId: String, only: (MangaProvider) -> Boolean = { true }, ask: suspend (MangaProvider) -> List<MangaSummary>): List<MangaSummary> =
         withContext(Dispatchers.IO) {
