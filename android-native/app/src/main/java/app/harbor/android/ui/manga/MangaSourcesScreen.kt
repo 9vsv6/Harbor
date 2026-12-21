@@ -11,6 +11,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,7 +55,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Text
+import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -362,6 +365,90 @@ internal fun ExtensionSearchBar(query: String, onQuery: (String) -> Unit, hint: 
 }
 
 @Composable
+private fun StoreTag(text: String, color: Color) = Text(
+    text, color = color, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+    modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(color.copy(alpha = 0.13f)).padding(horizontal = 7.dp, vertical = 2.dp),
+)
+
+/** Adding a store on a phone or tablet: a sheet with the link box, a Paste button, and Add. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun AddStoreSheet(title: String, onAdd: suspend (String) -> Result<String>, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var link by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    fun add() {
+        if (busy || link.isBlank()) return
+        busy = true
+        error = null
+        scope.launch {
+            onAdd(link.trim())
+                .onSuccess { Toast.makeText(context, "Added $it", Toast.LENGTH_SHORT).show(); onClose() }
+                .onFailure { e ->
+                    val why = e.message.orEmpty()
+                    error = if (why.isBlank() || why.startsWith("HTTP")) "Couldn't find a store at that link. Check it and try again." + (if (why.isBlank()) "" else " ($why)") else why
+                }
+            busy = false
+        }
+    }
+    androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = { if (!busy) onClose() },
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = HarborColors.Surface,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.size(40.dp).clip(RoundedCornerShape(11.dp)).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Storefront, null, tint = HarborColors.Ink, modifier = Modifier.size(20.dp))
+                }
+                Column {
+                    Text("Add store", color = HarborColors.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    Text(title, color = HarborColors.InkSubtle, fontSize = 12.5.sp)
+                }
+            }
+            Text("Paste the store's link, the address of its index file or repository.", color = HarborColors.InkMuted, fontSize = 13.5.sp, lineHeight = 19.sp)
+            Row(
+                Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated)
+                    .border(1.dp, if (error != null) Color(0xFFEF4444) else HarborColors.EdgeSoft, RoundedCornerShape(12.dp)).padding(start = 14.dp, end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(Icons.Rounded.Link, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(18.dp))
+                Box(Modifier.weight(1f)) {
+                    if (link.isEmpty()) Text("https://…", color = HarborColors.InkSubtle, fontSize = 14.5.sp, maxLines = 1)
+                    androidx.compose.foundation.text.BasicTextField(
+                        link, { link = it; error = null }, singleLine = true,
+                        textStyle = androidx.compose.ui.text.TextStyle(color = HarborColors.Ink, fontSize = 14.5.sp),
+                        cursorBrush = androidx.compose.ui.graphics.SolidColor(HarborColors.Accent),
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { add() }),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (link.isEmpty()) Text(
+                    "Paste", color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(HarborColors.Surface).clickable {
+                        context.getSystemService(android.content.ClipboardManager::class.java)?.primaryClip?.takeIf { it.itemCount > 0 }
+                            ?.getItemAt(0)?.coerceToText(context)?.toString()?.trim()?.let { link = it }
+                    }.padding(horizontal = 12.dp, vertical = 8.dp),
+                ) else Icon(Icons.Rounded.Close, "Clear", tint = HarborColors.InkMuted, modifier = Modifier.padding(8.dp).size(18.dp).clickable { link = "" })
+            }
+            error?.let { Text(it, color = Color(0xFFEF4444), fontSize = 13.sp, lineHeight = 18.sp) }
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+                app.harbor.android.ui.live.FormButton("Cancel", false, !busy, onClick = onClose)
+                if (busy) Box(Modifier.height(44.dp).padding(horizontal = 26.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = HarborColors.Accent, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                } else app.harbor.android.ui.live.FormButton("Add", true, link.isNotBlank()) { add() }
+            }
+        }
+    }
+}
+
+@Composable
 private fun StoreAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) =
     RoundIcon(icon, label, 40.dp, 20.dp, plain = true, onClick)
 
@@ -582,25 +669,48 @@ internal fun ExtensionStoresScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 HeaderIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
-                Text(title, color = HarborColors.Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Column(Modifier.weight(1f)) {
+                    Text(title, color = HarborColors.Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    if (stores.isNotEmpty()) Text(if (stores.size == 1) "1 store" else "${stores.size} stores", color = HarborColors.InkSubtle, fontSize = 12.5.sp)
+                }
+                // A TV keeps the big Add button in the corner, where a remote starts.
+                if (!tv) Row(
+                    Modifier.height(38.dp).clip(RoundedCornerShape(50)).background(HarborColors.Ink).ringClickable(RoundedCornerShape(50)) { adding = true }.padding(start = 12.dp, end = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(Icons.Rounded.Add, null, tint = HarborColors.Canvas, modifier = Modifier.size(18.dp))
+                    Text("Add store", color = HarborColors.Canvas, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                }
             }
             LazyColumn(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = barInset + 96.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (stores.isEmpty()) item {
-                    Text("No stores yet. Tap Add and paste a store link.", color = HarborColors.InkMuted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 12.dp))
+                    Column(Modifier.fillMaxWidth().padding(vertical = 56.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(Modifier.size(56.dp).clip(CircleShape).background(HarborColors.Surface), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.Storefront, null, tint = HarborColors.InkMuted, modifier = Modifier.size(26.dp))
+                        }
+                        Text("No stores yet", color = HarborColors.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Add a store's link to see the $items it offers.", color = HarborColors.InkMuted, fontSize = 13.5.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    }
                 }
                 items(stores, key = { it.url }) { store ->
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(HarborColors.Surface).padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(16.dp))
+                            .padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(store.name, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (store.total > 0) Row {
-                                if (store.nsfw) Text("NSFW \u2014 ", color = Color(0xFFEF4444), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                Text("\u2068${"%,d".format(store.total)} $items \u2014 ${store.installed} installed\u2069", color = HarborColors.InkMuted, fontSize = 12.sp)
+                        Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.Storefront, null, tint = HarborColors.InkMuted, modifier = Modifier.size(22.dp))
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(store.name, color = HarborColors.Ink, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (store.total > 0) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                StoreTag("\u2068${"%,d".format(store.total)} $items\u2069", HarborColors.InkMuted)
+                                if (store.installed > 0) StoreTag("\u2068${store.installed} installed\u2069", HarborColors.Accent)
+                                if (store.nsfw) StoreTag("NSFW", Color(0xFFEF4444))
                             }
                             store.note?.let { Text(it, color = HarborColors.InkSubtle, fontSize = 12.sp, lineHeight = 16.sp) }
                         }
@@ -630,7 +740,7 @@ internal fun ExtensionStoresScreen(
                 }
             }
         }
-        Row(
+        if (tv) Row(
             Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = barInset + 20.dp)
                 .focusRequester(addFocus).clip(RoundedCornerShape(50)).background(HarborColors.Accent).ringClickable(RoundedCornerShape(50)) { adding = true }
                 .padding(horizontal = 20.dp, vertical = 14.dp),
@@ -641,7 +751,8 @@ internal fun ExtensionStoresScreen(
             Text("Add", color = Color(0xFF1A1206), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         }
     }
-    if (adding) {
+    if (adding && !tv) AddStoreSheet(title, onAdd) { adding = false }
+    if (adding && tv) {
         var link by remember { mutableStateOf("") }
         var busy by remember { mutableStateOf(false) }
         androidx.compose.material3.AlertDialog(
