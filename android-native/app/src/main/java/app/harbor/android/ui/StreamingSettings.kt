@@ -64,6 +64,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.withStyle
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.harbor.android.R
@@ -102,7 +104,9 @@ internal fun DebridServices(repository: Repository) {
     val keys by repository.debridKeys.collectAsState()
     val active by repository.debrid.collectAsState()
     DebridService.entries.forEach { service ->
-        DebridKeyField(repository, service, keys[service], playsFirst = active?.service == service && keys.size > 1)
+        val playsFirst = active?.service == service && keys.size > 1
+        if (app.harbor.android.perf.Perf.isTv) DebridKeyField(repository, service, keys[service], playsFirst)
+        else DebridCard(repository, service, keys[service], playsFirst)
     }
 }
 
@@ -126,6 +130,7 @@ private fun DebridKeyField(repository: Repository, service: DebridService, saved
             busy = false
         }
     }
+    val typing = rememberTvTyping()
     Column(Modifier.then(rememberFlowSlot(FlowKind.Start)).fillMaxWidth().padding(top = if (LocalSettingsCards.current) 0.dp else 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(info.field.uppercase(), color = HarborColors.InkSubtle, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, modifier = Modifier.weight(1f))
@@ -135,7 +140,8 @@ private fun DebridKeyField(repository: Repository, service: DebridService, saved
             }
         }
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(10.dp)).background(if (LocalSettingsCards.current) HarborColors.Elevated else HarborColors.Surface).padding(horizontal = 14.dp),
+            Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(10.dp)).background(if (LocalSettingsCards.current) HarborColors.Elevated else HarborColors.Surface)
+                .tvFieldRing(RoundedCornerShape(10.dp)).padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -144,13 +150,13 @@ private fun DebridKeyField(repository: Repository, service: DebridService, saved
             Box(Modifier.weight(1f)) {
                 if (draft.isEmpty()) Text(info.placeholder, color = HarborColors.InkSubtle, fontSize = 16.sp)
                 BasicTextField(
-                    draft, { draft = it.trim() }, singleLine = true,
+                    draft, { draft = it.trim() }, singleLine = true, readOnly = !typing.active,
                     textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 16.sp),
                     cursorBrush = SolidColor(HarborColors.Accent),
                     visualTransformation = if (shown) VisualTransformation.None else PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { save() }),
-                    modifier = Modifier.fillMaxWidth(),
+                    keyboardActions = KeyboardActions(onDone = { typing.done(); save() }),
+                    modifier = Modifier.fillMaxWidth().then(typing.modifier),
                 )
             }
             if (draft.trim() != saved.orEmpty()) {
@@ -175,6 +181,91 @@ private fun DebridKeyField(repository: Repository, service: DebridService, saved
             color = HarborColors.InkMuted, fontSize = 14.sp, lineHeight = 20.sp,
             modifier = Modifier.clickable { uri.openUri(service.tokenPage) },
         )
+    }
+}
+
+/** Phones and tablets: a service with its logo and state; a tap opens its key, and where to get one. */
+@Composable
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+private fun DebridCard(repository: Repository, service: DebridService, saved: String?, playsFirst: Boolean) {
+    val info = DEBRID_INFO.getValue(service)
+    val scope = rememberCoroutineScope()
+    val uri = LocalUriHandler.current
+    var open by androidx.compose.runtime.saveable.rememberSaveable(service) { mutableStateOf(false) }
+    var draft by remember(saved) { mutableStateOf(saved.orEmpty()) }
+    var shown by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val connected = saved != null
+    fun save(key: String) {
+        if (busy || key == saved.orEmpty()) return
+        scope.launch {
+            busy = true
+            error = null
+            error = if (key.isEmpty()) { repository.clearDebrid(service); null }
+            else runCatching { repository.setDebrid(DebridAccount(service, key)) }.fold({ null }, { "That key didn't work: ${it.message}" })
+            busy = false
+            if (error == null) open = false
+        }
+    }
+    Column(Modifier.then(rememberFlowSlot(FlowKind.Start)).fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { open = !open }.padding(vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(if (service == DebridService.DebridLink) Color.White else HarborColors.Elevated), contentAlignment = Alignment.Center) {
+                Image(painterResource(info.logo), null, Modifier.size(26.dp), contentScale = ContentScale.Fit)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                androidx.compose.material3.Text(service.label, color = HarborColors.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(if (connected) Color(0xFF22C55E) else HarborColors.InkSubtle.copy(alpha = 0.6f)))
+                    Text(if (!connected) "Not connected" else if (playsFirst) "Connected · plays first" else "Connected", color = HarborColors.InkMuted, fontSize = 13.sp)
+                }
+            }
+            val turn by androidx.compose.animation.core.animateFloatAsState(if (open) 180f else 0f, label = "debrid-chevron")
+            Icon(Icons.Rounded.ExpandMore, app.harbor.android.i18n.I18n.tr(if (open) "Collapse" else "Expand"), tint = HarborColors.InkSubtle,
+                modifier = Modifier.size(24.dp).graphicsLayer { rotationZ = turn })
+        }
+        androidx.compose.animation.AnimatedVisibility(open) {
+            Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(info.note, color = HarborColors.InkMuted, fontSize = 13.5.sp, lineHeight = 19.sp)
+                Row(
+                    Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(14.dp)).background(HarborColors.Elevated).padding(start = 16.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(painterResource(R.drawable.set_key), null, tint = HarborColors.InkSubtle, modifier = Modifier.size(17.dp))
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (draft.isEmpty()) Text(info.field, color = HarborColors.InkSubtle, fontSize = 15.sp, maxLines = 1)
+                        BasicTextField(
+                            draft, { draft = it.trim(); error = null }, singleLine = true,
+                            textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 15.sp),
+                            cursorBrush = SolidColor(HarborColors.Accent),
+                            visualTransformation = if (shown) VisualTransformation.None else PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = { save(draft) }),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).clickable { shown = !shown }, contentAlignment = Alignment.Center) {
+                        Icon(if (shown) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, app.harbor.android.i18n.I18n.tr(if (shown) "Hide key" else "Show key"), tint = HarborColors.InkSubtle, modifier = Modifier.size(19.dp))
+                    }
+                }
+                error?.let { Text(it, color = Color(0xFFE57373), fontSize = 13.5.sp, lineHeight = 19.sp) }
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val changed = draft.isNotEmpty() && draft != saved.orEmpty()
+                    if (!connected || changed) HButton(onClick = { save(draft) }, enabled = changed && !busy) {
+                        if (busy) CircularProgressIndicator(Modifier.size(15.dp), color = HarborColors.Canvas, strokeWidth = 2.dp)
+                        Text(if (busy) "Checking" else "Connect")
+                    }
+                    if (connected && !changed) HGhostButton(onClick = { save("") }, enabled = !busy) { Text("Remove") }
+                    HGhostButton(onClick = { uri.openUri(service.tokenPage) }) {
+                        Text(if (service == DebridService.RealDebrid) "Get your token" else "Get your key")
+                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(15.dp))
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -206,9 +297,10 @@ internal fun UsenetBlock(repository: Repository) {
         Text("Manifest URL", color = HarborColors.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         Text("Finish the setup on the configure page, then paste the manifest URL it hands back here.", color = HarborColors.InkMuted, fontSize = 14.sp, lineHeight = 20.sp)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(8.dp)).background(if (LocalSettingsCards.current) HarborColors.Elevated else HarborColors.Surface).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
+            val typing = rememberTvTyping()
+            Box(Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(8.dp)).background(if (LocalSettingsCards.current) HarborColors.Elevated else HarborColors.Surface).tvFieldRing(RoundedCornerShape(8.dp)).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
                 if (url.isEmpty()) Text("Paste the manifest URL the configure page gave you", color = HarborColors.InkSubtle, fontSize = 14.sp, maxLines = 1)
-                BasicTextField(url, { url = it.trim() }, singleLine = true, textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 14.sp), cursorBrush = SolidColor(HarborColors.Accent), modifier = Modifier.fillMaxWidth())
+                BasicTextField(url, { url = it.trim() }, singleLine = true, readOnly = !typing.active, textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 14.sp), cursorBrush = SolidColor(HarborColors.Accent), modifier = Modifier.fillMaxWidth().then(typing.modifier))
             }
             val ok = url.startsWith("http") || url.startsWith("stremio://")
             Row(

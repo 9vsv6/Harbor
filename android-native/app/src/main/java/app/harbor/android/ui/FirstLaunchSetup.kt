@@ -83,7 +83,7 @@ internal fun FirstLaunchSetup(repository: Repository, step: Int) {
             repository.updateSettings { it.copy(subtitlesOffByDefault = code.isEmpty()) }
         } else repository.updateSettings { it.copy(audioLanguages = listOf(code).filter(String::isNotEmpty)) }
     }
-    fun back() { if (step > 0) advance(step - 1) else advance(SetupProgress.COMPLETE) }
+    fun back() { if (step > 0) advance(step - 1) }
     LaunchedEffect(Unit) { LaunchGate.open() }
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().background(HarborColors.Canvas).safeDrawingPadding().imePadding(), contentAlignment = Alignment.Center) {
@@ -179,7 +179,8 @@ internal fun FirstLaunchSetup(repository: Repository, step: Int) {
                     }
                 }
             }
-            if (pane == null) BackHandler { back() }
+            // On the first step Back leaves Harbor, and setup is still there next time; "Skip setup" ends it.
+            if (pane == null) BackHandler(enabled = step > 0) { back() }
         }
         LaunchedEffect(step, pane, picker) { if (pane == null && picker == null) runCatching { primary.requestFocus() } }
         picker?.let { kind ->

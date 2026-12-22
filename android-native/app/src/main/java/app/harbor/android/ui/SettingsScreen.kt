@@ -2589,13 +2589,19 @@ internal fun SetupSettingsPage(repository: Repository, page: String, onBack: () 
         return
     }
     Column(Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding().navigationBarsPadding()) {
-        HGhostButton(onClick = onBack, modifier = Modifier.padding(16.dp).focusRequester(backFocus)) { Text("Back to setup") }
+        if (app.harbor.android.perf.Perf.isTv) HGhostButton(onClick = onBack, modifier = Modifier.padding(16.dp).focusRequester(backFocus)) { Text("Back to setup") }
+        else Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Box(Modifier.size(44.dp).clip(CircleShape).background(HarborColors.Elevated).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
+                Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.ArrowBack, app.harbor.android.i18n.I18n.tr("Back to setup"), tint = HarborColors.Ink, modifier = Modifier.size(20.dp))
+            }
+            Text(if (page == "account") "Your accounts" else "Addons and streaming services", color = HarborColors.Ink, fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        }
         val section = Section.entries.firstOrNull { it.name == current } ?: Section.Provider
         androidx.compose.runtime.CompositionLocalProvider(LocalOpenSection provides { next: Section -> current = next.name }) {
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = if (app.harbor.android.perf.Perf.isTv) 24.dp else 16.dp, vertical = if (app.harbor.android.perf.Perf.isTv) 16.dp else 4.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 SectionPage(section, repository) { addons = true }
                 if (page == "account" && section == Section.Provider) {
-                    HGhostButton(onClick = { current = if (repository.accounts.nuvioActive) "Nuvio" else "Stremio" }) { Text("Sign in") }
+                    if (app.harbor.android.perf.Perf.isTv) HGhostButton(onClick = { current = if (repository.accounts.nuvioActive) "Nuvio" else "Stremio" }) { Text("Sign in") }
                     HGhostButton(onClick = { current = "HarborAccount" }) { Text("Harbor account") }
                 }
             }

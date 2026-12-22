@@ -152,8 +152,6 @@ fun PhoneStremioPage(repository: Repository, onOpenAddons: () -> Unit) {
     val syncedAt by repository.addonsSyncedAt.collectAsState()
     val scope = rememberCoroutineScope()
     var auth by remember { mutableStateOf(false) }
-    var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var syncing by remember { mutableStateOf(false) }
     var reveal by remember(account?.authKey) { mutableStateOf(false) }
@@ -170,7 +168,7 @@ fun PhoneStremioPage(repository: Repository, onOpenAddons: () -> Unit) {
             val masked = current.email.split('@').let { parts -> if (parts.size != 2) "*****" else parts[0].take(1) + "*".repeat(maxOf(parts[0].length - 1, 4)) + "@" + parts[1] }
             AccountRow(R.drawable.set_user_round, false, "Signed in", if (reveal) current.email else masked, mono = true) {
                 HGhostButton(onClick = { reveal = !reveal }) { Text(if (reveal) "Hide" else "Reveal") }
-                HGhostButton(onClick = { email = current.email; auth = true }) { Text("Re-authenticate") }
+                HGhostButton(onClick = { auth = true }) { Text("Re-authenticate") }
             }
             AccountRow(R.drawable.set_fingerprint, false, "Stremio ID", "The account identifier Stremio uses for your library and addon collection.") {
                 Text(userId ?: "…", color = HarborColors.InkMuted, fontSize = 15.5.sp)
@@ -207,19 +205,7 @@ fun PhoneStremioPage(repository: Repository, onOpenAddons: () -> Unit) {
             AccountAddonPeek(addons.map { AccountAddonPreview(it.manifest.name, it.manifest.logo) })
         }
     }
-    if (auth) AlertDialog(onDismissRequest = { if (!busy) auth = false }, containerColor = HarborColors.Canvas, title = { Text("Sign in to Stremio") }, text = {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            HTextField(email, { email = it; error = null }, Modifier.fillMaxWidth(), label = { Text("Email") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
-            PasswordField(password, { password = it; error = null }, "Password")
-            error?.let { Text(it, color = Danger, fontSize = 14.sp) }
-        }
-    }, confirmButton = { TextButton(onClick = { scope.launch {
-        busy = true; error = null
-        try { repository.signIn(email.trim(), password); password = ""; auth = false }
-        catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-        catch (_: Exception) { error = "Sign-in failed. Check your email and password, then try again." }
-        finally { busy = false }
-    } }, enabled = !busy && email.isNotBlank() && password.isNotEmpty()) { Text(if (busy) "Signing in…" else "Sign in") } }, dismissButton = { TextButton(onClick = { auth = false; password = "" }, enabled = !busy) { Text("Cancel") } })
+    if (auth) StremioSignInSheet(repository, account?.email.orEmpty(), onDismiss = { auth = false })
 }
 
 // ---------------- Your profile ----------------
@@ -797,6 +783,7 @@ fun AccountProviderPage(repository: Repository, onOpenStremio: () -> Unit) {
     val nuvio by repository.accounts.nuvio.collectAsState()
     val account by repository.account.collectAsState()
     var nuvioAuth by remember { mutableStateOf(false) }
+    var stremioAuth by remember { mutableStateOf(false) }
     val active = shared.provider
     fun select(p: String) {
         if (p == "nuvio" && nuvio.session == null) { nuvioAuth = true; return }
@@ -812,7 +799,7 @@ fun AccountProviderPage(repository: Repository, onOpenStremio: () -> Unit) {
             status = account?.email?.let { "Connected as ${maskEmail(it)}" }, connected = account != null,
             body = "Use Stremio's cloud backend. Your library, installed streaming addons, and official watch history stay synced with your Stremio account.",
             chips = listOf("Single cloud account", "Stremio Addon Protocol", "Harbor local profiles"),
-            connectLabel = "Connect Stremio", onConnect = onOpenStremio, selectLabel = "Select Stremio",
+            connectLabel = "Connect Stremio", onConnect = { if (app.harbor.android.perf.Perf.isTv) onOpenStremio() else stremioAuth = true }, selectLabel = "Select Stremio",
         ) { select("stremio") }
         ProviderCard(
             modifier = Modifier.width(cardWidth),
@@ -833,6 +820,7 @@ fun AccountProviderPage(repository: Repository, onOpenStremio: () -> Unit) {
             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated.copy(alpha = 0.5f)).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp)).padding(16.dp),
         )
     }
+    if (stremioAuth) StremioSignInSheet(repository, onDismiss = { stremioAuth = false })
     if (nuvioAuth) NuvioAuthDialog(repository, onDismiss = { nuvioAuth = false }) {
         nuvioAuth = false
         repository.accounts.updateShared { it.copy(provider = "nuvio") }
@@ -862,7 +850,8 @@ private fun ProviderCard(
         modifier.fillMaxWidth().clip(shape)
             .background(if (active) HarborColors.Elevated else HarborColors.Elevated.copy(alpha = 0.35f))
             .border(1.dp, if (active) HarborColors.Accent else HarborColors.EdgeSoft, shape)
-            .clickable(onClick = onSelect).padding(if (tv) 18.dp else 20.dp),
+            // On TV the card would take the focus from its own buttons: there, only the buttons are reached.
+            .then(if (tv) Modifier else Modifier.clickable(onClick = onSelect)).padding(if (tv) 18.dp else 20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -901,15 +890,19 @@ private fun ProviderCard(
         Box(Modifier.fillMaxWidth().height(1.dp).background(HarborColors.EdgeSoft))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
-                if (!connected) HButton(onClick = onConnect) {
+                val connect: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
                     Icon(painterResource(R.drawable.set_log_in), null, Modifier.size(15.dp))
                     Text(connectLabel)
-                } else Text(status?.removePrefix("Connected as ").orEmpty(), color = HarborColors.InkSubtle, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (!connected && tv) HGhostButton(onClick = onConnect, content = connect)
+                else if (!connected) HButton(onClick = onConnect, content = connect)
+                else Text(status?.removePrefix("Connected as ").orEmpty(), color = HarborColors.InkSubtle, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Text(
+            if (tv && !active) HGhostButton(onClick = onSelect) { Text(selectLabel) }
+            else Text(
                 if (active) "Selected" else selectLabel,
                 color = if (active) HarborColors.Canvas else HarborColors.Ink, fontSize = 14.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                modifier = Modifier.padding(start = 10.dp).clip(RoundedCornerShape(12.dp)).background(if (active) HarborColors.Accent else HarborColors.Raised).clickable(onClick = onSelect).padding(horizontal = 14.dp, vertical = 8.dp),
+                modifier = Modifier.padding(start = 10.dp).clip(RoundedCornerShape(12.dp)).background(if (active) HarborColors.Accent else HarborColors.Raised).clickable(enabled = !tv, onClick = onSelect).padding(horizontal = 14.dp, vertical = 8.dp),
             )
         }
     }
@@ -944,6 +937,31 @@ fun NuvioAuthDialog(repository: Repository, onDismiss: () -> Unit, onSuccess: ()
         webError = "Timed out waiting for browser authorization. Try again."
         link = null
     }
+    fun startLink() {
+        scope.launch {
+            webError = null
+            runCatching { Nuvio.startLink() }
+                .onSuccess { link = it; uri.openUri(it.url) }
+                .onFailure { webError = it.message ?: "Sign-in failed." }
+        }
+    }
+    fun signIn() {
+        scope.launch {
+            busy = true
+            runCatching { Nuvio.signIn(email, password) }
+                .onSuccess { repository.accounts.nuvioSignedIn(it); onSuccess() }
+                .onFailure { error = it.message ?: "Sign-in failed" }
+            busy = false
+        }
+    }
+    if (!app.harbor.android.perf.Perf.isTv) {
+        NuvioSignInSheet(
+            link, webError, ::startLink, { link?.let { uri.openUri(it.url) } },
+            email, { email = it; error = null }, password, { password = it; error = null },
+            busy, error, { if (!busy && email.isNotBlank() && password.isNotEmpty()) signIn() }, { uri.openUri(Nuvio.WEB_URL) }, onDismiss,
+        )
+        return
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = HarborColors.Surface,
@@ -958,14 +976,7 @@ fun NuvioAuthDialog(repository: Repository, onDismiss: () -> Unit, onSuccess: ()
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 val l = link
                 HButton(
-                    onClick = {
-                        scope.launch {
-                            webError = null
-                            runCatching { Nuvio.startLink() }
-                                .onSuccess { link = it; uri.openUri(it.url) }
-                                .onFailure { webError = it.message ?: "Sign-in failed." }
-                        }
-                    },
+                    onClick = ::startLink,
                     modifier = Modifier.fillMaxWidth(),
                     enabled = l == null && !busy,
                 ) {
@@ -985,15 +996,7 @@ fun NuvioAuthDialog(repository: Repository, onDismiss: () -> Unit, onSuccess: ()
                 PasswordField(password, { password = it; error = null }, "Password")
                 error?.let { Text(it, color = Danger, fontSize = 13.sp) }
                 HButton(
-                    onClick = {
-                        scope.launch {
-                            busy = true
-                            runCatching { Nuvio.signIn(email, password) }
-                                .onSuccess { repository.accounts.nuvioSignedIn(it); onSuccess() }
-                                .onFailure { error = it.message ?: "Sign-in failed" }
-                            busy = false
-                        }
-                    },
+                    onClick = ::signIn,
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !busy && link == null && email.isNotBlank() && password.isNotEmpty(),
                 ) { Text(if (busy) "Signing in..." else "Sign in with email") }

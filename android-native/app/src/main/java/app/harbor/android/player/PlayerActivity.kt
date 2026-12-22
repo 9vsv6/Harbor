@@ -312,6 +312,9 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
                 return@launch
             }
             engine = mpv ?: createMedia3()
+            // A TV box plays video with whatever memory is left: posters that aren't on a page go now, and
+            // come back from storage when you return.
+            if (state.tv && app.harbor.android.perf.Perf.tier != app.harbor.android.perf.DeviceTier.HIGH) coil.Coil.imageLoader(this@PlayerActivity).memoryCache?.clear()
             setUpPlayer()
         }
     }

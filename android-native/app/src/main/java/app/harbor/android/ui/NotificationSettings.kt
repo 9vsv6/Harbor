@@ -55,7 +55,7 @@ internal fun NotificationSettingsPage(repository: Repository) {
         }
     }
 
-    SettingsSection("On this device", "Android notifications from Harbor. They are off until you turn them on.") {
+    SettingsSection("On this device", "Android notifications from Harbor. Choose what it may tell you about.") {
         if (!allowed && (refused || choices.any)) LinkRow("Notifications are blocked", "Allow them for Harbor in Android's settings.") { openSystemSettings(context) }
         ToggleRow("New episodes", "When an episode of a show in your library or Continue watching comes out.", choices.notifyEpisodes) { turn("episodes", it) }
         if (bell.account != null) {

@@ -59,6 +59,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.structuralEqualityPolicy
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -255,12 +256,16 @@ fun TvBigPictureHome(
     // Set once Home has put the ring on its first card, until the remote is used.
     var untouched by remember(viewKey) { mutableStateOf(false) }
     val firstKey = shown.first().key
-    // Jump back in can arrive after that card took the ring: until you move, the ring goes up to it.
-    LaunchedEffect(firstKey) {
-        if (untouched && activeKey != null && activeKey != firstKey) {
-            activeKey = firstKey
-            focusRowAbove = firstKey
-        }
+    val firstCard = shown.first().let { it.cw.firstOrNull()?.meta?.id ?: it.services.firstOrNull()?.key ?: it.metas.firstOrNull()?.id }
+    // Jump back in can arrive, or arrive in a new order, after that card took the ring, which then left
+    // the screen with it: until you move, the ring goes to whichever card is first.
+    LaunchedEffect(firstKey, firstCard) {
+        if (!untouched || activeKey == null) return@LaunchedEffect
+        // Until the rail is laid out again, its first card is still the old one.
+        repeat(2) { withFrameNanos { } }
+        if (!untouched) return@LaunchedEffect
+        activeKey = firstKey
+        focusRowAbove = firstKey
     }
 
     // No page colour here: the backdrop below paints it inside its own layer.
@@ -450,7 +455,7 @@ internal fun TvAmbient(meta: Meta?, barFade: Dp? = null, headers: Map<String, St
                 )
                 val bar = barFade?.toPx()?.let { h -> h to Brush.verticalGradient(0f to Color(0xCC0E0F11), 1f to Color.Transparent, endY = h) }
                 val rtl = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
-                shading {
+                shading("ambient $barFade") {
                     // The art and the words swap sides in Arabic, so the shading between them does too.
                     scale(if (rtl) -1f else 1f, 1f) {
                         drawRect(envelope, topLeft = Offset(artLeft, 0f), size = Size(size.width - artLeft, size.height))
@@ -673,14 +678,13 @@ private const val FOCUSED_TILE_SCALE = 1.03f
 @Composable
 internal fun Modifier.bpFocus(focused: Boolean, radius: Dp): Modifier {
     val targetScale = if (focused) FOCUSED_TILE_SCALE else 1f
-    val scale = if (Perf.motion) {
-        animateFloatAsState(targetScale, tween(190), label = "lift").value
-    } else targetScale
+    // Read while drawing, not here: here, every frame of the lift composed the whole card again.
+    val lift = if (Perf.motion) animateFloatAsState(targetScale, tween(190), label = "lift") else null
     val density = LocalDensity.current
     val r = with(density) { radius.toPx() }
     val gap = with(density) { 2.dp.toPx() }
     return this
-        .graphicsLayer { scaleX = scale; scaleY = scale; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f) }
+        .graphicsLayer { val scale = lift?.value ?: targetScale; scaleX = scale; scaleY = scale; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f) }
         .drawBehind {
             if (!focused) return@drawBehind
             drawRoundRect(FocusStroke, Offset(-2 * gap, -2 * gap), Size(size.width + 4 * gap, size.height + 4 * gap), CornerRadius(r + 2 * gap))
@@ -979,23 +983,40 @@ private fun ServiceSpotlight(service: TvService, modifier: Modifier) {
 }
 
 /**
- * An offscreen layer for the page's gradients, except on a weak TV: no blend modes here, so it only
- * cost a full-screen 1080p buffer (about 8 MB) there.
+ * An offscreen layer for the page's gradients, except where [shading] draws them from a small picture:
+ * no blend modes here, so it only cost a full-screen 1080p buffer (about 8 MB) there.
  */
 internal val LowTierLayer: Modifier
-    get() = if (app.harbor.android.perf.Perf.tier == app.harbor.android.perf.DeviceTier.LOW) Modifier
+    get() = if (smallShading) Modifier
     else Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
 
+/** Every TV but the strongest: a 2 GB box with a newer Android has the same GPU as an older one. */
+private val smallShading get() = app.harbor.android.perf.Perf.tier != app.harbor.android.perf.DeviceTier.HIGH
+
 /**
- * Draws a page's gradients. On a weak TV they're painted once into a quarter-size picture that
+ * Draws a page's gradients. On most TVs they're painted once into a quarter-size picture that
  * each frame stretches over the screen: one textured pass instead of a full-screen pass per
  * gradient, which its GPU couldn't keep up with (40 ms frames on a Realtek box while scrolling).
  * Smooth gradients lose nothing at that size.
  */
-internal fun androidx.compose.ui.draw.CacheDrawScope.shading(draw: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit): androidx.compose.ui.draw.DrawResult {
-    if (app.harbor.android.perf.Perf.tier != app.harbor.android.perf.DeviceTier.LOW || size.width < 4f || size.height < 4f) return onDrawBehind(draw)
-    val w = (size.width / 4f).toInt()
-    val h = (size.height / 4f).toInt()
+internal fun androidx.compose.ui.draw.CacheDrawScope.shading(name: String, draw: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit): androidx.compose.ui.draw.DrawResult {
+    if (!smallShading || size.width < 4f || size.height < 4f) return onDrawBehind(draw)
+    val picture = smallPicture(name, draw)
+    return onDrawBehind { drawSmall(picture) }
+}
+
+// Painting one costs a weak processor several frames, and a page's shading never changes: each is kept
+// (half a megabyte at 1080p) by what it shows, its size, its direction and the theme's colours.
+private val pictures = object : LinkedHashMap<List<Any>, androidx.compose.ui.graphics.ImageBitmap>(8, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<List<Any>, androidx.compose.ui.graphics.ImageBitmap>) = size > 8
+}
+
+/** [draw], made for the page's size, painted into a picture a quarter as wide and high; [name] says which one it is. */
+internal fun androidx.compose.ui.draw.CacheDrawScope.smallPicture(name: String, draw: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit): androidx.compose.ui.graphics.ImageBitmap {
+    val w = (size.width / 4f).toInt().coerceAtLeast(1)
+    val h = (size.height / 4f).toInt().coerceAtLeast(1)
+    val key = listOf(name, w, h, layoutDirection, HarborColors.Canvas, HarborColors.Elevated)
+    pictures[key]?.let { return it }
     val picture = androidx.compose.ui.graphics.ImageBitmap(w, h)
     val full = size
     androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(this, layoutDirection, androidx.compose.ui.graphics.Canvas(picture), Size(w.toFloat(), h.toFloat())) {
@@ -1005,27 +1026,34 @@ internal fun androidx.compose.ui.draw.CacheDrawScope.shading(draw: androidx.comp
             draw()
         }
     }
-    return onDrawBehind {
-        drawImage(picture, dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()), filterQuality = androidx.compose.ui.graphics.FilterQuality.Low)
-    }
+    pictures[key] = picture
+    return picture
 }
+
+/** A [smallPicture] stretched back over the page. */
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSmall(picture: androidx.compose.ui.graphics.ImageBitmap, tint: Color? = null) = drawImage(
+    picture, dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()),
+    colorFilter = tint?.let { androidx.compose.ui.graphics.ColorFilter.tint(it) }, filterQuality = androidx.compose.ui.graphics.FilterQuality.Low,
+)
 
 /** The page behind the streaming band: the service's colour washing in from the right, over the void. */
 @Composable
 private fun ServiceAmbient(service: TvService, barFade: Dp?) {
     Box(
-        Modifier.fillMaxSize().then(LowTierLayer).background(Void).drawWithCache {
+        Modifier.fillMaxSize().background(Void).drawWithCache {
             val wash = Brush.radialGradient(
-                0f to service.tint.copy(alpha = 0.32f), 0.26f to service.tint.copy(alpha = 0.18f), 0.46f to service.tint.copy(alpha = 0.06f), 0.62f to Color.Transparent,
+                0f to Color.White.copy(alpha = 0.32f), 0.26f to Color.White.copy(alpha = 0.18f), 0.46f to Color.White.copy(alpha = 0.06f), 0.62f to Color.Transparent,
                 center = Offset(size.width * 0.82f, size.height * 0.3f), radius = size.width * 0.7f,
             )
             val floor = Brush.verticalGradient(0.5f to Color.Transparent, 1f to HarborColors.Canvas, endY = size.height)
             val bar = barFade?.toPx()?.let { h -> h to Brush.verticalGradient(0f to Color(0xCC0E0F11), 1f to Color.Transparent, endY = h) }
-            shading {
-                drawRect(wash)
+            // The wash is white, tinted as it's drawn, so every service shares one picture.
+            val tinted = smallPicture("service wash") { drawRect(wash) }
+            val still = smallPicture("service floor $barFade") {
                 drawRect(floor)
                 bar?.let { (h, brush) -> drawRect(brush, size = Size(size.width, h)) }
             }
+            onDrawBehind { drawSmall(tinted, service.tint); drawSmall(still) }
         },
     )
 }

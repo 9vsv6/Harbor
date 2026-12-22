@@ -45,6 +45,9 @@ internal class HarborRenderersFactory(context: Context, val cues: CueStore, val 
             }
         }
         setEnableDecoderFallback(true)
+        // Feed the decoder from a thread of its own, so reading and parsing a heavy file doesn't hold frames up.
+        // Media3 does this from Android 12, and on Amazon's TVs from Android 9; other TV boxes with 9 to 11 gain the same.
+        if (app.harbor.android.perf.Perf.isTv && android.os.Build.VERSION.SDK_INT in 28..30) forceEnableMediaCodecAsynchronousQueueing()
     }
 
     override fun buildVideoRenderers(

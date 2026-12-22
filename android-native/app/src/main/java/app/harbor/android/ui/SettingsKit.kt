@@ -51,6 +51,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -406,16 +408,30 @@ private fun HarborButton(
     content: @Composable RowScope.() -> Unit,
     padding: androidx.compose.ui.unit.Dp = 16.dp,
 ) {
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    // Big Picture's focus: the button under the remote turns white with dark words, inside its own ring.
+    val tv = app.harbor.android.perf.Perf.isTv
+    val focused = tv && source.collectIsFocusedAsState().value
+    val words = if (focused) HarborColors.Canvas else ink
     Row(
-        modifier.alpha(if (enabled) 1f else 0.42f).clip(ButtonShape).background(background)
-            .then(if (border != null) Modifier.border(1.dp, border, ButtonShape) else Modifier)
-            .clickable(enabled = enabled, onClick = onClick).height(44.dp).padding(horizontal = padding),
+        modifier.alpha(if (enabled) 1f else 0.42f)
+            .then(if (focused) Modifier.drawBehind {
+                val gap = 2.dp.toPx()
+                drawRoundRect(
+                    HarborColors.Accent, androidx.compose.ui.geometry.Offset(-1.5f * gap, -1.5f * gap),
+                    androidx.compose.ui.geometry.Size(size.width + 3 * gap, size.height + 3 * gap),
+                    androidx.compose.ui.geometry.CornerRadius(8.dp.toPx() + 1.5f * gap), style = androidx.compose.ui.graphics.drawscope.Stroke(gap),
+                )
+            } else Modifier)
+            .clip(ButtonShape).background(if (focused) HarborColors.Ink else background)
+            .then(if (border != null && !focused) Modifier.border(1.dp, border, ButtonShape) else Modifier)
+            .clickable(source, if (tv) null else androidx.compose.foundation.LocalIndication.current, enabled = enabled, onClick = onClick).height(44.dp).padding(horizontal = padding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
         androidx.compose.runtime.CompositionLocalProvider(
-            androidx.compose.material3.LocalContentColor provides ink,
-            androidx.compose.material3.LocalTextStyle provides TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+            androidx.compose.material3.LocalContentColor provides words,
+            androidx.compose.material3.LocalTextStyle provides TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = words, fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
         ) { content() }
     }
 }
@@ -432,8 +448,9 @@ fun HTextField(
     visualTransformation: VisualTransformation = VisualTransformation.None,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
 ) {
+    val typing = rememberTvTyping()
     Box(
-        modifier.heightIn(min = 46.dp).clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated).padding(horizontal = 14.dp, vertical = 12.dp),
+        modifier.heightIn(min = 46.dp).clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated).tvFieldRing(RoundedCornerShape(10.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
         contentAlignment = if (minLines > 1) Alignment.TopStart else Alignment.CenterStart,
     ) {
         if (value.isEmpty() && label != null) {
@@ -447,13 +464,22 @@ fun HTextField(
             onValueChange = onValueChange,
             singleLine = singleLine,
             minLines = minLines,
+            readOnly = !typing.active,
             visualTransformation = visualTransformation,
             keyboardOptions = keyboardOptions,
             textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 16.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Start, textDirection = androidx.compose.ui.text.style.TextDirection.Content),
             cursorBrush = SolidColor(HarborColors.Accent),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().then(typing.modifier),
         )
     }
+}
+
+/** On TV, a ring around a text field while the remote is on it: until OK is pressed it has no cursor to show that. */
+@Composable
+internal fun Modifier.tvFieldRing(shape: androidx.compose.ui.graphics.Shape): Modifier {
+    if (!app.harbor.android.perf.Perf.isTv) return this
+    var on by remember { mutableStateOf(false) }
+    return onFocusChanged { on = it.hasFocus }.border(2.dp, if (on) HarborColors.Ink else Color.Transparent, shape)
 }
 
 /** "3 of 3 connected", with Harbor's green dot. */

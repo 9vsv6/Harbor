@@ -176,6 +176,7 @@ class MainActivity : ComponentActivity() {
                     val chosen by repository.profileChosen.collectAsState()
                     val loaded by repository.ready.collectAsState()
                     val setupStep by repository.setupStep.collectAsState()
+                    if (loaded && !app.harbor.android.perf.Perf.isTv) app.harbor.android.ui.AskForNotificationsAfterSetup(repository, setupStep)
                     // Nothing until the profiles have loaded: on a slow TV, Who's watching flashed up and then
                     // gave way to Home (one profile goes straight in), as if it had chosen by itself.
                     if (!loaded) androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(app.harbor.android.ui.HarborColors.Canvas))
@@ -227,15 +228,26 @@ class MainActivity : ComponentActivity() {
     /**
      * Android 13 and later show no notifications until the app asks. Harbor declared the permission
      * but never asked, so download progress, "Download complete" and failures never showed. Asked once,
-     * when the first download starts; a no is kept (the system settings can change it later).
+     * when setup ends or, for people who had Harbor before that, when the first download
+     * starts; a no is kept (Settings > Notifications can ask again).
      */
     internal fun askForNotificationsOnce() {
         if (android.os.Build.VERSION.SDK_INT < 33 || app.harbor.android.perf.Perf.isTv) return
         if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED) return
-        val prefs = getSharedPreferences("notification-permission", android.content.Context.MODE_PRIVATE)
-        if (prefs.getBoolean("asked", false)) return
-        prefs.edit().putBoolean("asked", true).apply()
+        if (!firstNotificationAsk(this)) return
         runCatching { notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
+    }
+
+    companion object {
+        /** True once, while Harbor may still ask for notifications by itself; asking is then used up. */
+        internal fun firstNotificationAsk(context: android.content.Context): Boolean {
+            if (android.os.Build.VERSION.SDK_INT < 33) return false
+            if (context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED) return false
+            val prefs = context.getSharedPreferences("notification-permission", android.content.Context.MODE_PRIVATE)
+            if (prefs.getBoolean("asked", false)) return false
+            prefs.edit().putBoolean("asked", true).apply()
+            return true
+        }
     }
 
     /** stremio://…/manifest.json from an addon's configure page: open the Addons page to install it. */

@@ -238,23 +238,27 @@ internal fun TvWash(tint: Color?) {
         if (low) delay(200)
         settled = tint
     }
-    val colour by animateColorAsState(settled ?: HarborColors.Raised, if (Perf.motion) tween(420) else snap(), label = "wash")
+    val colour = animateColorAsState(settled ?: HarborColors.Raised, if (Perf.motion) tween(420) else snap(), label = "wash")
     Box(
-        Modifier.fillMaxSize().then(LowTierLayer).drawWithCache {
+        Modifier.fillMaxSize().drawWithCache {
             val page = Brush.verticalGradient(0f to HarborColors.Canvas, 0.52f to Void, 1f to Void, endY = size.height)
             val corner = Brush.radialGradient(
                 0f to HarborColors.Elevated.copy(alpha = 0.58f), 1f to Color.Transparent,
                 center = Offset(size.width * 0.06f, -size.height * 0.12f), radius = size.width * 0.62f,
             )
             val glow = Brush.radialGradient(
-                0f to colour.copy(alpha = 0.26f), 1f to Color.Transparent,
+                0f to Color.White.copy(alpha = 0.26f), 1f to Color.Transparent,
                 center = Offset(size.width * 0.12f, 0f), radius = size.width * 0.68f,
             )
             val slant = Brush.linearGradient(
-                0f to colour.copy(alpha = 0.12f), 0.46f to Color.Transparent,
+                0f to Color.White.copy(alpha = 0.12f), 0.46f to Color.Transparent,
                 start = Offset.Zero, end = Offset(size.width, size.height),
             )
-            shading { drawRect(page); drawRect(corner); drawRect(glow); drawRect(slant) }
+            // Painted once: a change of colour only tints the second picture, instead of drawing four
+            // full-screen gradients again on every frame of the fade.
+            val still = smallPicture("page") { drawRect(page); drawRect(corner) }
+            val wash = smallPicture("page wash") { drawRect(glow); drawRect(slant) }
+            onDrawBehind { drawSmall(still); drawSmall(wash, colour.value) }
         },
     )
 }

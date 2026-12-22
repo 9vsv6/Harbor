@@ -4,7 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -31,7 +33,7 @@ import app.harbor.android.i18n.Text
  * Phones and tablets only: TV has no Manga or eBooks.
  */
 
-/** Anime, Manga and eBooks on/off rows, applied immediately. */
+/** Anime, Manga, eBooks, Plugins and Live TV on/off rows, applied immediately; Manga on offers a backup to restore. */
 @Composable
 internal fun SectionsChooser(repository: Repository, modifier: Modifier = Modifier) {
     val settings by repository.settings.collectAsState()
@@ -42,9 +44,25 @@ internal fun SectionsChooser(repository: Repository, modifier: Modifier = Modifi
         SectionRow(R.drawable.nav_manga, "Manga", "Read manga from your sources and Mihon extensions.", settings.mangaEnabled) { on ->
             repository.updateSettings { it.copy(mangaGroup = it.mangaGroup.copy(mangaEnabled = on)) }
         }
+        androidx.compose.animation.AnimatedVisibility(settings.mangaEnabled) {
+            app.harbor.android.ui.manga.MihonRestoreRow(
+                title = "Restore from Mihon or another app",
+                body = "Bring your manga from Mihon, Tachiyomi, Komikku and other apps that save .tachibk backups.",
+            )
+        }
         SectionRow(R.drawable.nav_ebook, "eBooks", "Read eBooks, PDFs and light novels.", settings.ebooksEnabled) { on ->
             repository.updateSettings { it.copy(mangaGroup = it.mangaGroup.copy(ebooksEnabled = on)) }
         }
+        NavSection(repository, settings, "plugins", R.drawable.set_puzzle, "Plugins", "Your installed plugins' pages. Shows once a plugin is installed.")
+        NavSection(repository, settings, "live", R.drawable.nav_live, "Live TV", "Your own IPTV playlists, with a TV guide.")
+    }
+}
+
+/** A section Settings > Sections hides by PC's nav id. */
+@Composable
+private fun NavSection(repository: Repository, settings: app.harbor.android.data.AppSettings, id: String, icon: Int, title: String, body: String) {
+    SectionRow(icon, title, body, settings.navShown(id)) { on ->
+        repository.updateSettings { s -> s.copy(mangaGroup = s.mangaGroup.copy(navHidden = if (on) s.navHidden - id else (s.navHidden + id).distinct())) }
     }
 }
 
@@ -87,7 +105,7 @@ internal fun SectionsPrompt(repository: Repository) {
                 "Harbor now has Manga and eBooks. Turn on the sections you want; you can change this any time in Settings.",
                 color = HarborColors.InkMuted, fontSize = 14.sp, lineHeight = 20.sp,
             )
-            SectionsChooser(repository)
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) { SectionsChooser(repository) }
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
                 Box(
                     Modifier.height(44.dp).clip(RoundedCornerShape(50)).background(HarborColors.Ink)

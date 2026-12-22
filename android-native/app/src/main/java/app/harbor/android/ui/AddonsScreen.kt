@@ -978,46 +978,13 @@ private fun InstallSheet(
         InstallBottomSheet(manifest, error, url, configureUrl, alreadyInstalled, onDismiss, onInstall)
         return
     }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = HarborColors.Elevated,
-        icon = { manifest?.let { AddonLogo(it, 48) } ?: Icon(Icons.Rounded.Extension, null) },
-        title = { Text(manifest?.name ?: "Install addon") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val m = manifest
-                when {
-                    error != null -> Text(error!!, color = Color(0xFFE57373))
-                    m == null -> CircularProgressIndicator(color = HarborColors.Accent)
-                    else -> {
-                        m.description?.let { Text(it, maxLines = 5, overflow = TextOverflow.Ellipsis) }
-                        Text("Provides ${m.resourceNames.joinToString(", ") { resourceLabel(it) }} for ${m.types.joinToString(", ")}.", color = HarborColors.InkMuted, fontSize = 13.sp)
-                        if (m.configurationRequired) {
-                            Text("This addon needs setting up first. Configure it, then tap Install on its page; Harbor opens it to finish.", color = HarborColors.Accent, fontSize = 13.sp)
-                        }
-                        if (alreadyInstalled(m.id, url)) Text("Already installed; installing again updates it.", color = HarborColors.InkSubtle, fontSize = 12.sp)
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            val m = manifest
-            if (m != null && error == null) {
-                if (m.configurationRequired) TextButton(onClick = { onDismiss(); uri.openAddonUrl(configureUrl) }) { Text("Configure") }
-                else TextButton(onClick = { onInstall(url) }) { Text("Install") }
-            }
-        },
-        dismissButton = {
-            Row {
-                val m = manifest
-                if (m != null && !m.configurationRequired && m.configurable) TextButton(onClick = { onDismiss(); uri.openAddonUrl(configureUrl) }) { Text("Configure") }
-                TextButton(onClick = onDismiss) { Text("Cancel") }
-            }
-        },
+    app.harbor.android.ui.tv.TvInstallDialog(
+        manifest, error, url, installed = manifest?.let { alreadyInstalled(it.id, url) } == true,
+        onConfigure = { onDismiss(); uri.openAddonUrl(configureUrl) }, onDismiss = onDismiss, onInstall = { onInstall(url) },
     )
 }
 
-/** Phones and tablets: the install page as a sheet, in the style of the manga Add store sheet. TV keeps the dialog. */
+/** Phones and tablets: the install page as a sheet, in the style of the manga Add store sheet. TV: TvInstallDialog. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun InstallBottomSheet(
@@ -1159,32 +1126,13 @@ private fun AddByUrlSheet(initialUrl: String, onDismiss: () -> Unit, onSubmit: (
 @Composable
 private fun AddByUrlDialog(initialUrl: String, onDismiss: () -> Unit, onSubmit: (String) -> Unit) {
     if (!app.harbor.android.perf.Perf.isTv) return AddByUrlSheet(initialUrl, onDismiss, onSubmit)
-    var url by remember(initialUrl) { mutableStateOf(initialUrl) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = HarborColors.Elevated,
-        title = { Text("Add by URL") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Paste an addon's manifest link (…/manifest.json, or a stremio:// link).", color = HarborColors.InkMuted, fontSize = 13.sp)
-                OutlinedTextField(
-                    value = url,
-                    onValueChange = { url = it.trim() },
-                    singleLine = true,
-                    placeholder = { Text("https://…/manifest.json") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                )
-            }
-        },
-        confirmButton = { TextButton(onClick = { onSubmit(url) }, enabled = url.startsWith("http") || url.startsWith("stremio://")) { Text("Continue") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
+    app.harbor.android.ui.tv.TvAddByUrlDialog(initialUrl, onDismiss, onSubmit)
 }
 
 // ---------------- Small pieces ----------------
 
 @Composable
-private fun AddonLogo(manifest: Manifest, size: Int) {
+internal fun AddonLogo(manifest: Manifest, size: Int) {
     Box(Modifier.size(size.dp).clip(RoundedCornerShape((size / 4).dp)).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
         // Its first letter when there's no logo, or the logo doesn't load.
         var failed by remember(manifest.logo) { mutableStateOf(false) }
@@ -1227,7 +1175,7 @@ private fun ChoiceChip(label: String, selected: Boolean, onClick: () -> Unit) {
     ) { Text(label, color = if (selected) Color.Black else HarborColors.InkMuted, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
 }
 
-private fun resourceLabel(name: String) = when (name) {
+internal fun resourceLabel(name: String) = when (name) {
     "stream" -> "Streams"
     "catalog" -> "Catalogs"
     "meta" -> "Details"

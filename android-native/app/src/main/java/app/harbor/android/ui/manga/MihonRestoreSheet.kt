@@ -59,7 +59,11 @@ import kotlinx.coroutines.withContext
 
 /** The way in: pick a Mihon backup, see what's in it, restore it. */
 @Composable
-internal fun MihonRestoreRow(modifier: Modifier = Modifier) {
+internal fun MihonRestoreRow(
+    modifier: Modifier = Modifier,
+    title: String = "Restore Mihon backup",
+    body: String = "Bring your library, categories and reading progress from a .tachibk file.",
+) {
     var picked by rememberSaveable { mutableStateOf<Uri?>(null) }
     // Any file: devices don't know what a .tachibk is, and grey it out when asked for a type.
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) picked = uri }
@@ -73,8 +77,8 @@ internal fun MihonRestoreRow(modifier: Modifier = Modifier) {
             Icon(Icons.Rounded.SettingsBackupRestore, null, tint = HarborColors.Accent, modifier = Modifier.size(21.dp))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("Restore Mihon backup", color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            Text("Bring your library, categories and reading progress from a .tachibk file.", color = HarborColors.InkMuted, fontSize = 12.5.sp, lineHeight = 17.sp)
+            Text(title, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(body, color = HarborColors.InkMuted, fontSize = 12.5.sp, lineHeight = 17.sp)
         }
         Icon(Icons.Rounded.ChevronRight, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(20.dp))
     }

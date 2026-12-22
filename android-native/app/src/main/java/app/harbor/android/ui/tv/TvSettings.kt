@@ -1080,7 +1080,7 @@ internal fun TvSetupConnection(repository: Repository, onBack: () -> Unit) {
     val unit = (LocalConfiguration.current.screenHeightDp / 540f).coerceIn(0.8f, 2.2f)
     BackHandler(onBack = onBack)
     CompositionLocalProvider(LocalUnit provides unit) {
-        Box(Modifier.fillMaxSize().background(HarborColors.Canvas).padding(horizontal = u(24f))) {
+        Box(Modifier.fillMaxSize().background(HarborColors.Canvas).padding(start = u(48f), end = u(48f), top = u(40f))) {
             TvConnect(repository, tmdb != null || account != null || harbor != null, tmdb != null, account?.email, harbor?.user?.username, backLabel = "Back to setup", onBack = onBack)
         }
     }
