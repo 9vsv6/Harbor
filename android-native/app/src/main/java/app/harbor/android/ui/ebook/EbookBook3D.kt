@@ -34,6 +34,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -398,6 +399,8 @@ internal fun EbookHeroShowcase(
                 ) { change, dx -> change.consume(); travel += dx }
             }
             .heightIn(min = 340.dp)
+            // The photo is drawn slightly larger than the hero; unclipped, its edge showed as a strip below.
+            .clipToBounds()
             .background(HarborColors.Canvas),
     ) {
         val wide = maxWidth > 620.dp
