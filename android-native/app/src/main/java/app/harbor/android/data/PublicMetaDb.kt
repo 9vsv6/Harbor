@@ -252,6 +252,47 @@ object PublicMetaDb {
         }
     }
 
+    /** PMDB has this show: an episode watched, or the show in the profile's list. A failed read isn't absence. */
+    suspend fun tracksShow(session: PmdbSession, listId: String?, target: PmdbTarget): Boolean = DropShow.anyTrue(listOf(
+        {
+            // The watched list ignores title filters, so its pages are read until the show turns up.
+            var found = false
+            for (page in 1..25) {
+                val res = parse(request(session, "/api/external/watched?page=$page&perPage=100"))
+                val rows = items(res)
+                found = rows.any { it.int("tmdb_id") == target.tmdbId && it.str("media_type") == "tv" }
+                if (found || rows.isEmpty() || page >= totalPages(res)) break
+            }
+            found
+        },
+        {
+            val list = resolveList(session, listId)
+            list != null && listItems(session, list.id).any { it.tmdbId == target.tmdbId && it.mediaType == "tv" }
+        },
+    ))
+
+    /**
+     * Marks a show Dropped (dropped.ts), takes it off the profile's list and clears its saved positions.
+     * Watched episodes are kept.
+     */
+    suspend fun dropShow(session: PmdbSession, listId: String?, target: PmdbTarget) {
+        val tmdb = target.tmdbId ?: error("No verified PublicMetaDB identity is available for this title.")
+        val res = parse(request(session, "/api/external/dropped", "POST", buildJsonObject { put("tmdb_id", tmdb); put("media_type", "tv") }))
+        check((res as? JsonObject)?.str("success") != "false") { "The action could not be completed." }
+        setInList(session, listId, target, add = false)
+        // Every page is read before anything goes: deleting while paging would skip some.
+        val ids = mutableListOf<String>()
+        for (page in 1..RESUME_DROP_PAGES) {
+            val list = parse(request(session, "/api/external/resume?page=$page&perPage=100"))
+            val rows = items(list)
+            rows.filter { it.int("tmdb_id") == tmdb && it.str("media_type") == "tv" }.mapNotNullTo(ids) { it.str("id") }
+            if (rows.isEmpty() || page >= totalPages(list)) break
+        }
+        for (id in ids) try { request(session, "/api/external/resume/${enc(id)}", "DELETE") } catch (e: ApiError) { if (e.status != 404) throw e }
+    }
+
+    private const val RESUME_DROP_PAGES = 20
+
     /** A list item as a Harbor card (watchlist.ts pmdbWatchlistItemToMeta). */
     fun toMeta(item: PmdbListItem): Meta {
         val movie = item.mediaType == "movie"

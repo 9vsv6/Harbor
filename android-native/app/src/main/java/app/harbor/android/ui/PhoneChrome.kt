@@ -100,10 +100,14 @@ fun PhoneTopBar(solid: Boolean, modifier: Modifier = Modifier) {
                 contentAlignment = Alignment.Center,
             ) { Icon(painterResource(R.drawable.nav_search), "Search", tint = HarborColors.Ink, modifier = Modifier.size(23.dp)) }
             Spacer(Modifier.width(8.dp))
-            Box(
-                Modifier.size(44.dp).clip(RoundedCornerShape(50)).clickable { actions?.onAccount?.invoke() },
-                contentAlignment = Alignment.Center,
-            ) { ProfileAvatar(profile, 30.dp) }
+            Box {
+                Box(
+                    Modifier.size(44.dp).clip(RoundedCornerShape(50)).clickable { actions?.onAccount?.invoke() },
+                    contentAlignment = Alignment.Center,
+                ) { ProfileAvatar(profile, 30.dp) }
+                // Outside the round tap area, which would cut its corner off.
+                UnreadBadge(app.harbor.android.data.notifications.NotificationCenter.state.collectAsState().value.waiting, Modifier.align(Alignment.TopEnd))
+            }
         }
     }
 }
@@ -140,7 +144,7 @@ fun ServiceTiles(tiles: List<ServiceTile>, modifier: Modifier = Modifier) {
 
 
 /** One row of the account menu. */
-class AccountItem(val label: String, val glyph: Int, val onClick: () -> Unit)
+class AccountItem(val label: String, val glyph: Int, val count: Int = 0, val onClick: () -> Unit)
 
 /**
  * The menu that drops from your picture in the top bar: who's watching (with Switch), then Library,
@@ -185,7 +189,8 @@ fun AccountMenu(profile: Profile?, items: List<AccountItem>, onSwitch: () -> Uni
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     Icon(painterResource(item.glyph), null, tint = HarborColors.InkMuted, modifier = Modifier.size(21.dp))
-                    Text(item.label, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                    Text(item.label, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f))
+                    UnreadBadge(item.count)
                 }
             }
             if (sideways) items.chunked(2).forEach { pair ->

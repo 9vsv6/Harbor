@@ -94,6 +94,18 @@ fun SocialScreen(
     var profileOf by remember { mutableStateOf<String?>(null) }
     var chat by remember(harbor?.user?.id) { mutableStateOf<Pair<String, String>?>(null) }
     val unread = rememberUnread(repository, harbor)
+    // Opened from a notification.
+    val jump by SocialJump.pending.collectAsState()
+    LaunchedEffect(jump) {
+        val page = jump ?: return@LaunchedEffect
+        SocialJump.pending.value = null
+        profileOf = null
+        when (page) {
+            is SocialJump.Chat -> { tab = SocialTab.Messages; chat = page.id to page.name }
+            SocialJump.Invites -> { chat = null; tab = SocialTab.Invites }
+            SocialJump.Messages -> { chat = null; tab = SocialTab.Messages }
+        }
+    }
 
     Column(Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding()) {
         val open = chat
@@ -159,7 +171,7 @@ private fun rememberUnread(repository: Repository, harbor: HarborSession?): Int 
     LaunchedEffect(harbor?.token) {
         if (harbor == null) return@LaunchedEffect
         while (true) {
-            catchingSocial { repository.accounts.withHarbor { s -> HarborPeople.inbox(s.token) } }.onSuccess { unread = it.unread }
+            catchingSocial { repository.accounts.withHarbor { s -> HarborPeople.inbox(s.token) } }.onSuccess { unread = it.unread; app.harbor.android.data.notifications.NotificationCenter.messagesUnread(it.unread) }
             delay(30_000)
         }
     }

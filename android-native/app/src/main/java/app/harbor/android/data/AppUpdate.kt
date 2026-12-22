@@ -88,6 +88,9 @@ object AppUpdate {
         )
     }
 
+    /** A newer release, without touching what the pop-up and Settings show; throws when GitHub can't be reached. */
+    internal suspend fun newRelease(context: Context): Release? = find(context)
+
     private suspend fun find(context: Context): Release? {
         val installed = installedVersion(context)
         val list = Net.parseElement(Net.get(RELEASES, Net.httpsClient, maxBytes = 4 * 1024 * 1024L)) as? JsonArray ?: return null

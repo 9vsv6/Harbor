@@ -20,6 +20,7 @@ private val settingsGroups = mapOf(
     "seasonalGroup" to listOf("christmasBanner", "christmasDismissed"),
     "screenGroup" to listOf("screensaver", "screensaverDelayMin"),
     "loadingGroup" to listOf("parallelConnections", "parallelConnectionCount", "streamDiskCache", "streamDiskCacheGb"),
+    "notificationGroup" to listOf("notifyEpisodes", "notifyMessages", "notifySocial", "notifyUpdates"),
 )
 
 /** Saved settings stay flat (same keys as before and as PC); grouped fields are nested only in memory. */
@@ -529,6 +530,7 @@ data class AppSettings(
     val seasonalGroup: SeasonalSettings = SeasonalSettings(),
     val screenGroup: ScreenSettings = ScreenSettings(),
     val loadingGroup: StreamLoadingSettings = StreamLoadingSettings(),
+    val notificationGroup: NotificationSettings = NotificationSettings(),
 ) {
     val directTorrentStream: Boolean get() = torrentGroup.directTorrentStream
     val playerP2pChip: Boolean get() = torrentGroup.playerP2pChip
@@ -632,6 +634,18 @@ data class ScreenSettings(
     /** Idle minutes before it starts. */
     val screensaverDelayMin: Int = 5,
 )
+
+/** Android's own notifications (phones and tablets); each is off until turned on. */
+@Serializable
+data class NotificationSettings(
+    val notifyEpisodes: Boolean = false,
+    val notifyMessages: Boolean = false,
+    /** Friend requests, reviews, groups and the bell's other categories. */
+    val notifySocial: Boolean = false,
+    val notifyUpdates: Boolean = false,
+) {
+    val any: Boolean get() = notifyEpisodes || notifyMessages || notifySocial || notifyUpdates
+}
 
 @Serializable
 data class SeasonalSettings(

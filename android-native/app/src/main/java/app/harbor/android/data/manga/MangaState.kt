@@ -208,6 +208,39 @@ object MangaState {
         save("tracker_matches.json", MapSerializer(String.serializer(), Int.serializer()), next)
     }
 
+    /** Adds a restored library in one go; see [MihonRestore.merge]. False when it couldn't be saved, and then nothing changed. */
+    suspend fun addLibrary(incoming: MangaLibraryData): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable + kotlinx.coroutines.Dispatchers.IO) {
+        val before = library()
+        val merged = MihonRestore.merge(before, incoming)
+        if (writeLibrary(merged)) {
+            _favorites.value = merged.favorites
+            _lists.value = merged.lists
+            _readChapters.value = merged.readChapters
+            _progress.value = merged.progress
+            _bookmarks.value = merged.bookmarks
+            _trackerMatches.value = merged.trackerMatches
+            true
+        } else {
+            writeLibrary(before)
+            false
+        }
+    }
+
+    private fun library() = MangaLibraryData(_favorites.value, _lists.value, _readChapters.value, _progress.value, _bookmarks.value, _trackerMatches.value)
+
+    /** Each file is written beside the old one first, so a full disk can't leave half of one. */
+    private fun writeLibrary(data: MangaLibraryData): Boolean = runCatching {
+        val files = listOf(
+            "favorites.json" to Net.json.encodeToString(ListSerializer(MangaFavorite.serializer()), data.favorites),
+            "lists.json" to Net.json.encodeToString(ListSerializer(MangaCustomList.serializer()), data.lists),
+            "read_chapters.json" to Net.json.encodeToString(MapSerializer(String.serializer(), SetSerializer(String.serializer())), data.readChapters),
+            "progress.json" to Net.json.encodeToString(ListSerializer(MangaProgressEntry.serializer()), data.progress),
+            "bookmarks.json" to Net.json.encodeToString(ListSerializer(MangaBookmark.serializer()), data.bookmarks),
+            "tracker_matches.json" to Net.json.encodeToString(MapSerializer(String.serializer(), Int.serializer()), data.trackerMatches),
+        ).map { (name, text) -> File(dir, "$name.new").apply { writeText(text) } to File(dir, name) }
+        files.forEach { (fresh, file) -> check(fresh.renameTo(file)) }
+    }.isSuccess
+
     private val _syncToast = MutableStateFlow<String?>(null)
     val syncToast: StateFlow<String?> = _syncToast.asStateFlow()
 
@@ -424,6 +457,11 @@ object MangaState {
     }
 
     // ---- Favorites & Custom Lists ----
+
+    /** A favorite or a title being read, as it was saved. */
+    fun savedSummary(id: String): MangaSummary? =
+        _favorites.value.firstOrNull { it.id == id }?.let { MangaSummary(it.id, it.title, altTitle = it.altTitle, cover = it.cover, sourceId = it.sourceId) }
+            ?: progressFor(id)?.let { MangaSummary(it.id, it.title, cover = it.cover, sourceId = it.sourceId) }
 
     fun isFavorite(mangaId: String): Boolean = _favorites.value.any { it.id == mangaId }
 

@@ -47,38 +47,6 @@ import app.harbor.android.i18n.Text
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** PC views/settings/sync-indicator-setting.tsx; shown in each connected anime tracker's panel. */
-@Composable
-@OptIn(ExperimentalLayoutApi::class)
-internal fun SyncIndicatorSetting(tracker: Tracker, settings: AppSettings, set: ((AppSettings) -> AppSettings) -> Unit) {
-    val enabled = if (tracker == Tracker.AniList) settings.anilistSyncIndicator else settings.malSyncIndicator
-    SettingsSection("Sync indicator", "The badge that appears over the player when an episode syncs to your tracker.") {
-        ToggleRow("Show sync indicator", "Turn off to hide the sync badge during playback.", enabled) { on ->
-            set { if (tracker == Tracker.AniList) it.copy(anilistSyncIndicator = on) else it.copy(malSyncIndicator = on) }
-        }
-        if (enabled) {
-            RowText("Sync badge position", "Corners keep it clear of subtitles along the bottom.")
-            SyncPositionChoices(settings.syncIndicatorPosition) { value -> set { it.copy(syncIndicatorPosition = value) } }
-        }
-    }
-}
-
-/** Profile sync notification toggle & badge position (reuses PC sync-indicator-setting.tsx). */
-@Composable
-@OptIn(ExperimentalLayoutApi::class)
-internal fun ProfileSyncIndicatorSetting(settings: AppSettings, set: ((AppSettings) -> AppSettings) -> Unit) {
-    val enabled = settings.profileSyncIndicator
-    SettingsSection("Sync notifications", "The badge that appears when your profiles or settings sync to your Harbor account.") {
-        ToggleRow("Show sync notifications", "Turn off to hide profile sync badges.", enabled) { on ->
-            set { it.copy(profileSyncIndicator = on) }
-        }
-        if (enabled) {
-            RowText("Sync badge position", "Corners keep it clear of subtitles along the bottom.")
-            SyncPositionChoices(settings.syncIndicatorPosition) { value -> set { it.copy(syncIndicatorPosition = value) } }
-        }
-    }
-}
-
 /**
  * Mirrors PC `useSyncQueueStale` (`src/lib/profile-sync/use-sync-status.ts`):
  * true only when unsent edits have been stuck in the queue for over a minute.
@@ -112,7 +80,7 @@ internal fun StaleSyncIndicator(modifier: Modifier = Modifier) {
 /** shared.tsx Segmented's stretching thumb: 420ms across a row, 320ms between wrapped rows. */
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
-private fun SyncPositionChoices(selectedPosition: String, onSelect: (String) -> Unit) {
+internal fun SyncPositionChoices(selectedPosition: String, onSelect: (String) -> Unit) {
     val bounds = remember { mutableStateMapOf<String, Rect>() }
     val x = remember { Animatable(0f) }
     val y = remember { Animatable(0f) }

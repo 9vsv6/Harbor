@@ -660,7 +660,9 @@ fun MangaDetailScreen(
         } else if (filteredChapters.isEmpty()) {
             item {
                 Text(
-                    "No chapters available from this source.",
+                    // A title from a backup can be here before its extension is.
+                    if (mangaId.startsWith("tachi_") && app.harbor.android.data.manga.MangaSources.routeById(mangaId) == null) "Install this manga's extension to read it."
+                    else "No chapters available from this source.",
                     color = HarborColors.InkSubtle,
                     fontSize = 14.sp,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp),

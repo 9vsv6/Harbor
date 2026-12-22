@@ -15,6 +15,9 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
+/** A tracker has no entry for this title, so its control isn't offered (as on PC). */
+internal class TrackerIdentityMissing(message: String) : IllegalStateException(message)
+
 internal data class HeroActionOutcome(val provider: String, val reason: String? = null)
 internal data class HeroTrackerState(
     val status: String? = null,
@@ -88,7 +91,7 @@ internal object HeroTrackerActions {
     }
 
     suspend fun simklState(auth: TrackerAuth, meta: Meta): HeroTrackerState {
-        val target = simklIds(meta) ?: error("No verified Simkl identity is available for this title.")
+        val target = simklIds(meta) ?: throw TrackerIdentityMissing("No verified Simkl identity is available for this title.")
         val data = Net.parseObject(Simkl.send(request("Simkl", auth, "/sync/all-items/all/all?extended=full_anime_seasons&episode_watched_at=yes").build()))
         val primary = simklState(data, target, if (meta.type == "movie") "movies" else "shows")
         val anime = simklState(data, target, "anime")
@@ -120,9 +123,12 @@ internal object HeroTrackerActions {
         } else check(((response["deleted"] as? JsonObject)?.get(kind)?.jsonPrimitive?.intOrNull ?: -1) >= 0) { "Provider did not confirm every requested item." }
     }
 
+    /** The ids Trakt knows a title by: its own IMDb, TMDB or TVDB id, or an anime's IMDb one. */
+    suspend fun traktIds(meta: Meta): JsonObject? =
+        ids(meta.id)?.takeIf { it.keys.any { key -> key in setOf("imdb", "tmdb", "tvdb") } } ?: AnimeInfo.imdbFor(meta.id)?.let { ids(it) }
+
     suspend fun setTrakt(auth: TrackerAuth, meta: Meta, adding: Boolean, guard: () -> Unit) {
-        val target = ids(meta.id)?.takeIf { it.keys.any { key -> key in setOf("imdb", "tmdb", "tvdb") } }
-            ?: AnimeInfo.imdbFor(meta.id)?.let { ids(it) }
+        val target = traktIds(meta)
             ?: error("No verified Trakt identity is available for this title.")
         val kind = if (meta.type == "movie") "movies" else "shows"
         guard()

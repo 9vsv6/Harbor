@@ -554,12 +554,19 @@ class Repository(private val context: Context) {
      */
     suspend fun <T> withTrakt(block: suspend (TrackerAuth) -> T): T {
         val saved = _trackers.value.trakt?.takeIf { it.accessToken != null } ?: error("Sign in to Trakt in Settings → Trakt.")
-        val auth = runCatching { Trakt.fresh(saved) }.getOrDefault(saved)
-        if (auth != saved) updateTrackers { if (it.trakt?.refreshToken == saved.refreshToken) it.copy(trakt = auth) else it }
+        // Leaving the page must not stop a renewal halfway: Trakt has already spent the old token by then.
+        val auth = kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+            runCatching { Trakt.fresh(saved) }.getOrDefault(saved).also { auth ->
+                if (auth != saved) updateTrackers { if (it.trakt?.refreshToken == saved.refreshToken) it.copy(trakt = auth) else it }
+            }
+        }
         return try { block(auth) } catch (e: Net.HttpError) {
             if (e.code != 401) throw e
-            val renewed = renew(e, auth, { Trakt.fresh(it, force = true) }, ::traktSignedOut, "Your Trakt sign-in has expired. Connect Trakt again in Settings → Trakt.")
-            updateTrackers { if (it.trakt?.refreshToken == auth.refreshToken) it.copy(trakt = renewed) else it }
+            val renewed = kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                renew(e, auth, { Trakt.fresh(it, force = true) }, ::traktSignedOut, "Your Trakt sign-in has expired. Connect Trakt again in Settings → Trakt.").also { renewed ->
+                    updateTrackers { if (it.trakt?.refreshToken == auth.refreshToken) it.copy(trakt = renewed) else it }
+                }
+            }
             block(renewed)
         }
     }
@@ -694,12 +701,15 @@ class Repository(private val context: Context) {
         }
         val trakt = initial.trakt?.takeIf { it.accessToken != null } ?: return
         if (profile != keyTrackers || _trackers.value.trakt != trakt) return
-        val fresh = runCatching { Trakt.fresh(trakt) }
-            .onFailure { if (it is Net.HttpError && it.code in setOf(400, 401, 403) && profile == keyTrackers) traktSignedOut(trakt) }
-            .getOrDefault(trakt)
-        // Trakt's refresh token works once: the renewed sign-in must be kept, or Trakt is lost
-        // for good. It goes to the profile still holding the old token.
-        if (fresh != trakt && profile == keyTrackers) updateTrackers { if (it.trakt?.refreshToken == trakt.refreshToken) it.copy(trakt = fresh) else it }
+        val fresh = kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+            runCatching { Trakt.fresh(trakt) }
+                .onFailure { if (it is Net.HttpError && it.code in setOf(400, 401, 403) && profile == keyTrackers) traktSignedOut(trakt) }
+                .getOrDefault(trakt).also { fresh ->
+                    // Trakt's refresh token works once: the renewed sign-in must be kept, or Trakt is lost
+                    // for good. It goes to the profile still holding the old token.
+                    if (fresh != trakt && profile == keyTrackers) updateTrackers { if (it.trakt?.refreshToken == trakt.refreshToken) it.copy(trakt = fresh) else it }
+                }
+        }
         if (profile != keyTrackers || _trackers.value.trakt != fresh) return
         val playback = if (_settings.value.traktInContinueWatching) runCatching { withTrakt { Trakt.playback(it) } }.getOrDefault(emptyList()) else emptyList()
         if (profile == keyTrackers && _trackers.value.trakt?.accessToken != null) {
@@ -1972,6 +1982,8 @@ class Repository(private val context: Context) {
     private val _trackerStatusVersion = MutableStateFlow(0)
     internal val trackerStatusVersion = _trackerStatusVersion.asStateFlow()
 
+    internal fun trackerStatusChanged() = _trackerStatusVersion.update { it + 1 }
+
     /** "Mark watched" on a film: kept here and added to Trakt's and Simkl's history when connected. */
     fun toggleWatched(meta: Meta) {
         val on = meta.id !in _shelves.value.watched
@@ -2196,6 +2208,17 @@ class Repository(private val context: Context) {
         _dismissed.value = next
         val key = keyDismissed
         queueProfileWrite(key.name) { it[key] = Net.json.encodeToString(stringSet, next) }
+    }
+
+    /** A dropped show leaves Continue watching: its cards, and the next episode waiting to come back. */
+    internal fun dropContinueWatching(ids: Set<String>) {
+        continueWatching.value.filter { card -> (card.members + card).any { it.meta.id in ids || it.altIds.any(ids::contains) } }
+            .forEach(::dismissContinueWatching)
+        val next = _animeNext.value - ids
+        if (next.size == _animeNext.value.size) return
+        _animeNext.value = next
+        val key = stringPreferencesKey(profileKey("animeUpNext"))
+        queueProfileWrite(key.name) { it[key] = Net.json.encodeToString(animeNextSerializer, next) }
     }
 
     // Last, so every property above exists before the background load reads it.

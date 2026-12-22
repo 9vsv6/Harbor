@@ -1022,7 +1022,7 @@ fun MangaContinueRail(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             else -> Text(
-                                "Page ${entry.page}/${maxOf(1, entry.totalPages)}",
+                                app.harbor.android.data.manga.mangaPageLabel(entry.page, entry.totalPages),
                                 color = HarborColors.InkSubtle,
                                 fontSize = 11.sp,
                                 maxLines = 1,

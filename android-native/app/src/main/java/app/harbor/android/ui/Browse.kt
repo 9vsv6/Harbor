@@ -686,7 +686,7 @@ fun PosterTile(meta: Meta, modifier: Modifier = Modifier, onClick: () -> Unit) {
     if (focus != null) {
         LaunchedEffect(meta.id) { if (TvReturnFocus.consume(meta.id)) runCatching { focus.requestFocus() } }
     }
-    Column((if (focus != null) modifier.focusRequester(focus) else modifier).clickable(onClick = onClick)) {
+    Column((if (focus != null) modifier.focusRequester(focus) else modifier).titleClickable(meta, onClick)) {
         val shape = posterShape(if (libraryStyle) 12 else display.posterRadius)
         // The Elevated fill is the image's placeholder, so a loaded poster draws no hidden layer under it.
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(shape).let { if (poster == null) it.background(HarborColors.Elevated) else it }) {
@@ -819,7 +819,7 @@ private fun CwCard(item: CwItem, onOpen: () -> Unit, onDismiss: () -> Unit) {
     Column(Modifier.width(260.dp)) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(CwShape).background(HarborColors.Surface)
-                .border(1.dp, HarborColors.EdgeSoft, CwShape).clickable(onClick = onOpen),
+                .border(1.dp, HarborColors.EdgeSoft, CwShape).titleClickable(item.meta, onOpen),
         ) {
             val context = androidx.compose.ui.platform.LocalContext.current
             val art = artwork.image

@@ -245,14 +245,14 @@ object Trakt {
     private var lastRefresh: Pair<String, TrackerAuth>? = null
 
     /**
-     * Renews the sign-in when it is within 14 days of expiring (as PC), or now (force) after
-     * Trakt refused it. A refresh token works once, so renewals run one at a time and a second
+     * Renews the sign-in in its last hour ([TrackerPolicy.traktDue]), or now (force) after Trakt
+     * refused it. A refresh token works once, so renewals run one at a time and a second
      * caller gets the first one's result instead of spending the token again.
      */
     suspend fun fresh(auth: TrackerAuth, force: Boolean = false): TrackerAuth {
         val refreshToken = auth.refreshToken ?: return auth
         if (!builtIn(auth) && auth.clientSecret == null) return auth
-        if (!force && auth.expiresAt - System.currentTimeMillis() > 14L * 86_400_000) return auth
+        if (!force && !TrackerPolicy.traktDue(auth.expiresAt)) return auth
         refreshing.lock()
         try {
             lastRefresh?.takeIf { it.first == refreshToken }?.let { return it.second }

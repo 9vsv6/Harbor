@@ -3,6 +3,7 @@ package app.harbor.android.ui
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -13,14 +14,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
@@ -61,7 +65,7 @@ internal val HeroMenuEdge = androidx.compose.ui.graphics.Color(0x8C505257)
 @Composable
 internal fun HeroOverflowMenu(expanded: Boolean, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     DropdownMenu(
-        expanded, onDismiss, Modifier.width(224.dp).padding(horizontal = 4.dp),
+        expanded, onDismiss, Modifier.width(272.dp).padding(horizontal = 4.dp),
         shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp), containerColor = HarborColors.Elevated,
         tonalElevation = 0.dp, shadowElevation = 18.dp, border = androidx.compose.foundation.BorderStroke(1.dp, HeroMenuEdge),
         content = content,
@@ -71,23 +75,33 @@ internal fun HeroOverflowMenu(expanded: Boolean, onDismiss: () -> Unit, content:
 @Composable
 internal fun HeroMenuItem(
     label: String, active: Boolean = false, danger: Boolean = false, enabled: Boolean = true, logo: Int? = null,
-    icon: androidx.compose.ui.graphics.painter.Painter? = null, height: androidx.compose.ui.unit.Dp = 36.dp, onClick: () -> Unit,
+    icon: androidx.compose.ui.graphics.painter.Painter? = null, height: androidx.compose.ui.unit.Dp = 36.dp,
+    /** A row inside an opened tracker (PC's StatusRow): set in under its name, muted until it is the chosen one. */
+    nested: Boolean = false,
+    /** At the row's end: a check on the chosen status, or the arrow of a tracker that opens. */
+    trailing: (@Composable (androidx.compose.ui.graphics.Color) -> Unit)? = null,
+    onClick: () -> Unit,
 ) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     // A TV remote moves focus through the rows (the TV title page's More): the focused one turns white.
     val focused by source.collectIsFocusedAsState()
-    val ink = when { focused -> HarborColors.Canvas; danger -> HeroActionDanger; active -> HarborColors.Accent; else -> HarborColors.Ink }
-    val iconTint = when { focused -> HarborColors.Canvas; danger -> HeroActionDanger; active -> HarborColors.Accent; else -> HarborColors.InkMuted }
+    val ink = when {
+        focused -> HarborColors.Canvas
+        nested -> if (danger && pressed) HeroActionDanger else if (active || pressed) HarborColors.Ink else HarborColors.InkMuted
+        danger -> HeroActionDanger; active -> HarborColors.Accent; else -> HarborColors.Ink
+    }
+    val iconTint = when { focused -> HarborColors.Canvas; nested -> ink; danger -> HeroActionDanger; active -> HarborColors.Accent; else -> HarborColors.InkMuted }
     Row(
         Modifier.fillMaxWidth().height(height).clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
             .background(if (focused) HarborColors.Ink else if (pressed) (if (danger) HeroActionDanger.copy(alpha = 0.10f) else HarborColors.Raised) else androidx.compose.ui.graphics.Color.Transparent)
-            .clickable(source, null, enabled = enabled, onClick = onClick).padding(horizontal = 12.dp),
+            .clickable(source, null, enabled = enabled, onClick = onClick).padding(start = if (nested) 38.dp else 12.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         logo?.let { Image(painterResource(it), null, Modifier.size(16.dp)) }
         icon?.let { Icon(it, null, tint = iconTint, modifier = Modifier.size(14.dp)) }
-        Text(label, color = if (enabled) ink else ink.copy(alpha = 0.5f), fontSize = 13.sp, maxLines = 1)
+        Text(label, color = if (enabled) ink else ink.copy(alpha = 0.5f), fontSize = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        trailing?.invoke(iconTint)
     }
 }
 
@@ -96,7 +110,7 @@ internal fun HeroMenuItem(
  * a check on the chosen way to save, removals that turn red when pressed.
  */
 @Composable
-private fun LibraryMenuItem(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, active: Boolean = false, danger: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
+private fun LibraryMenuItem(icon: androidx.compose.ui.graphics.vector.ImageVector?, label: String, active: Boolean = false, danger: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val ink = when { danger && pressed -> HeroActionDanger; active || pressed -> HarborColors.Ink; else -> HarborColors.InkMuted }
@@ -106,9 +120,11 @@ private fun LibraryMenuItem(icon: androidx.compose.ui.graphics.vector.ImageVecto
             .clickable(source, null, enabled = enabled, onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, tint = ink, modifier = Modifier.size(14.dp))
-        Spacer(Modifier.width(10.dp))
-        Text(label, color = ink, fontSize = 13.5.sp, maxLines = 1, modifier = Modifier.weight(1f))
+        if (icon != null) {
+            Icon(icon, null, tint = ink, modifier = Modifier.size(14.dp))
+            Spacer(Modifier.width(10.dp))
+        }
+        Text(label, color = if (enabled) ink else ink.copy(alpha = 0.5f), fontSize = 13.5.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         if (active) Icon(Icons.Rounded.Check, null, tint = HarborColors.Ink, modifier = Modifier.size(15.dp))
     }
 }
@@ -122,6 +138,8 @@ internal fun LibrarySplitButton(repository: Repository, meta: Meta, listed: Bool
     var open by remember(meta.id) { mutableStateOf(false) }
     var busy by remember(meta.id) { mutableStateOf(false) }
     var confirm by remember(meta.id) { mutableStateOf(false) }
+    var dropOpen by remember(meta.id) { mutableStateOf(false) }
+    val canDrop = rememberCanDrop(repository, meta, ask = open)
     fun run(adding: Boolean, actionScope: String) {
         if (busy) return
         open = false
@@ -163,8 +181,13 @@ internal fun LibrarySplitButton(repository: Repository, meta: Meta, listed: Bool
             HorizontalDivider(Modifier.padding(vertical = 4.dp), color = HarborColors.EdgeSoft)
             LibraryMenuItem(Icons.Rounded.DeleteOutline, "Remove from library", danger = true, enabled = !busy) { run(false, "library") }
             LibraryMenuItem(Icons.Rounded.DeleteOutline, "Remove from all trackers", danger = true, enabled = !busy) { run(false, "all") }
+            if (canDrop) {
+                HorizontalDivider(Modifier.padding(vertical = 4.dp), color = HarborColors.EdgeSoft)
+                LibraryMenuItem(Icons.Rounded.Block, "Drop show", danger = true, enabled = !busy) { open = false; dropOpen = true }
+            }
         }
     }
+    if (dropOpen) DropShowDialog(repository, meta) { dropOpen = false; onUpdated() }
     if (confirm) AlertDialog(
         onDismissRequest = { confirm = false }, containerColor = HarborColors.Surface,
         title = { Text("Remove from all trackers?", color = HarborColors.Ink) },
@@ -177,7 +200,10 @@ internal fun LibrarySplitButton(repository: Repository, meta: Meta, listed: Bool
 /** The same status controls occupy either the row or its overflow; no second tracker state store. */
 @Composable
 internal fun HeroTrackerControls(
-    repository: Repository, meta: Meta, version: Int, asMenu: Boolean, allowRatings: Boolean = false, onUpdated: () -> Unit,
+    repository: Repository, meta: Meta, version: Int, asMenu: Boolean, allowRatings: Boolean = false,
+    /** Trakt lives in the ⋯ menu, as on PC: null shows every tracker, true Trakt alone, false all the others. */
+    trakt: Boolean? = null,
+    onUpdated: () -> Unit,
 ) {
     val settings by repository.settings.collectAsState()
     val trackers by repository.trackers.collectAsState()
@@ -201,10 +227,10 @@ internal fun HeroTrackerControls(
         check(repository.activeProfile.value == profile && repository.trackers.value == trackers && repository.accounts.pmdb.value == pmdb) { "The active profile changed. Open the menu again." }
     }
     val controls: @Composable () -> Unit = {
-        if (meta.type == "anime" || AnimeDetect.isAnime(meta)) {
+        if (trakt != true && (meta.type == "anime" || AnimeDetect.isAnime(meta))) {
             trackers.anilist?.takeIf { it.accessToken != null }?.let { auth ->
                 HeroTrackerControl("AniList", asMenu, listOf(meta.id, auth, profile, version), refresh, HeroTrackerActions.anilistStatuses,
-                    load = { val id = HeroTrackerActions.anilistId(meta.id) ?: error("AniList identity unavailable."); id to HeroTrackerActions.anilistState(auth, id, withOptions = allowRatings) },
+                    load = { val id = HeroTrackerActions.anilistId(meta.id) ?: throw TrackerIdentityMissing("AniList identity unavailable."); id to HeroTrackerActions.anilistState(auth, id, withOptions = allowRatings) },
                     write = { id, state, status ->
                         if (status == null) HeroTrackerActions.removeAnilist(auth, state.entryId ?: error("AniList did not confirm removal."), ::guard)
                         else { guard(); check(AniListLibrary.save(auth, id, status = status)) }
@@ -218,7 +244,7 @@ internal fun HeroTrackerControls(
             }
             trackers.mal?.takeIf { it.accessToken != null }?.let { auth ->
                 HeroTrackerControl("MyAnimeList", asMenu, listOf(meta.id, auth, profile, version), refresh, MalLibrary.statuses,
-                    load = { val id = Mal.malId(meta.id) ?: error("MyAnimeList identity unavailable."); id to repository.withMal { HeroTrackerActions.malState(it, id) } },
+                    load = { val id = Mal.malId(meta.id) ?: throw TrackerIdentityMissing("MyAnimeList identity unavailable."); id to repository.withMal { HeroTrackerActions.malState(it, id) } },
                     write = { id, _, status ->
                         if (status == null) repository.withMal { HeroTrackerActions.removeMal(it, id, ::guard) }
                         else { guard(); repository.withMal { MalLibrary.save(it, id, status = status) } }
@@ -232,7 +258,7 @@ internal fun HeroTrackerControls(
                     onUpdated = onUpdated)
             }
         }
-        trackers.simkl?.takeIf { it.accessToken != null }?.let { auth ->
+        trackers.simkl?.takeIf { trakt != true && it.accessToken != null }?.let { auth ->
             val statuses = HeroTrackerActions.simklStatuses.filter { meta.type != "movie" || it.first in setOf("plantowatch", "completed", "dropped") }
             HeroTrackerControl("Simkl", asMenu, listOf(meta.id, auth, profile, version), refresh, statuses,
                 load = { 0 to repository.withSimkl { HeroTrackerActions.simklState(it, meta) } },
@@ -251,29 +277,29 @@ internal fun HeroTrackerControls(
                 }) else null,
                 onUpdated = onUpdated)
         }
-        pmdb?.let { session ->
+        pmdb?.takeIf { trakt != true }?.let { session ->
             var target by remember(meta.id, session) { mutableStateOf<PmdbTarget?>(null) }
             var listName by remember(meta.id, session, listId) { mutableStateOf("Watchlist") }
             HeroTrackerControl("PMDB", asMenu, listOf(meta.id, session, profile, listId, version), refresh, emptyList(),
                 load = {
-                    val t = HeroTrackerActions.pmdbTarget(session, meta) ?: error("No verified PublicMetaDB identity is available for this title.")
+                    val t = HeroTrackerActions.pmdbTarget(session, meta) ?: throw TrackerIdentityMissing("No verified PublicMetaDB identity is available for this title.")
                     target = t
                     val list = PublicMetaDb.resolveList(session, listId)
                     listName = list?.name ?: "Watchlist"
                     val inside = list != null && PublicMetaDb.listItems(session, list.id).any { it.tmdbId == t.tmdbId && it.mediaType == t.mediaType }
                     0 to HeroTrackerState(if (inside) "listed" else null)
-                }, label = { state -> heroText(if (state.status == null) "Add to {list} on PMDB" else "Remove from {list} on PMDB", "list" to listName) },
+                }, label = { state -> if (!asMenu) I18n.tr(if (state.status == null) "Add to PMDB" else "In PMDB") else heroText(if (state.status == null) "Add to {list} on PMDB" else "Remove from {list} on PMDB", "list" to listName) },
                 write = { _, state, _ -> guard(); PublicMetaDb.setInList(session, listId, target ?: error("No verified PublicMetaDB identity is available for this title."), state.status == null) }, onUpdated = onUpdated)
         }
         val traktImdb = meta.id.substringBefore(':').takeIf { it.startsWith("tt") }
-        if (traktImdb != null) trackers.trakt?.takeIf { it.accessToken != null }?.let { auth ->
+        if (traktImdb != null && trakt != false) trackers.trakt?.takeIf { it.accessToken != null }?.let { auth ->
             val type = if (meta.type == "movie") "movie" else "series"
             HeroTrackerControl("Trakt", asMenu, listOf(meta.id, auth, profile, version), refresh, emptyList(),
                 load = { 0 to HeroTrackerState(if (repository.withTrakt { Trakt.inWatchlist(it, traktImdb, type) }) "listed" else null) },
                 label = { state -> I18n.tr(if (state.status == null) "Add to Trakt watchlist" else "Remove from Trakt watchlist") },
                 write = { _, state, _ -> guard(); repository.withTrakt { Trakt.setWatchlist(it, traktImdb, type, state.status == null) } }, onUpdated = onUpdated)
         }
-        if (asMenu && meta.type == "movie" && HeroTrackerActions.ids(meta.id)?.containsKey("imdb") == true) {
+        if (asMenu && trakt != false && meta.type == "movie" && HeroTrackerActions.ids(meta.id)?.containsKey("imdb") == true) {
             trackers.trakt?.takeIf { it.accessToken != null }?.let {
                 HeroMenuItem("Mark watched on Trakt", logo = R.drawable.logo_trakt) {
                     coroutine.launch {
@@ -308,12 +334,17 @@ private fun HeroTrackerControl(
     var ratingBusy by remember(keys) { mutableStateOf(false) }
     val coroutine = rememberCoroutineScope()
     val context = LocalContext.current
-    LaunchedEffect(keys, refresh) {
+    var unknown by remember(keys) { mutableStateOf(false) }
+    var attempt by remember(keys) { mutableIntStateOf(0) }
+    LaunchedEffect(keys, refresh, attempt) {
+        error = null
         try {
             state = load()
             loadedRefresh = refresh
-            error = null
+            unknown = false
         } catch (e: CancellationException) { throw e }
+        // The tracker doesn't have this title: no control at all, rather than an error about it.
+        catch (_: TrackerIdentityMissing) { unknown = true }
         catch (_: Exception) { error = "The action could not be completed." }
     }
     fun run(action: suspend (Int, HeroTrackerState) -> Unit) {
@@ -339,7 +370,17 @@ private fun HeroTrackerControl(
     val editable = !busy && !ratingBusy && loadedRefresh == refresh
     val current = state?.second
     if (current == null) {
-        if (asMenu && error != null) Text("$provider: ${I18n.tr(error!!)}", color = HeroActionDanger, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+        if (unknown) return
+        // AniList says when it's loading and can be asked again (add-to-anilist-button.tsx).
+        if (provider == "AniList" && asMenu) {
+            if (error != null) HeroMenuItem("Retry AniList", logo = R.drawable.logo_anilist) { attempt++ }
+        } else if (provider == "AniList") Row(
+            Modifier.height(48.dp).clip(CircleShape).background(HarborColors.Elevated).clickable(enabled = error != null) { attempt++ }.padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Image(painterResource(R.drawable.logo_anilist), null, Modifier.size(18.dp))
+            Text(if (error != null) "Retry AniList" else "Loading AniList...", color = HarborColors.InkMuted, fontSize = 15.sp, maxLines = 1)
+        } else if (asMenu && error != null) Text("$provider: ${I18n.tr(error!!)}", color = HeroActionDanger, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
         return
     }
     val logo = when (provider) {
@@ -352,16 +393,25 @@ private fun HeroTrackerControl(
     val statusLabel = current.status?.let { status -> I18n.tr(statuses.firstOrNull { it.first == status }?.second ?: status) }
     val title = label?.invoke(current) ?: if (statusLabel == null) I18n.tr(if (provider == "MyAnimeList") "Add to MAL" else "Add to $provider")
         else if (asMenu) "$provider · $statusLabel" else statusLabel
+    // PC's rows: under the button a menu of its own, in the ⋯ sheet set in under the tracker's name.
+    val row: @Composable (String, Boolean, Boolean, androidx.compose.ui.graphics.vector.ImageVector?, () -> Unit) -> Unit = { name, active, danger, icon, onClick ->
+        if (!asMenu) LibraryMenuItem(icon, name, active, danger, editable, onClick)
+        else HeroMenuItem(
+            name, active, danger, editable, icon = icon?.let { androidx.compose.ui.graphics.vector.rememberVectorPainter(it) }, height = 40.dp, nested = true,
+            trailing = if (active) ({ tint -> Icon(Icons.Rounded.Check, null, tint = tint, modifier = Modifier.size(15.dp)) }) else null, onClick = onClick,
+        )
+    }
+    val side = if (asMenu) PaddingValues(start = 38.dp, end = 12.dp) else PaddingValues(horizontal = 16.dp)
     val menu: @Composable () -> Unit = {
-        statuses.forEach { (status, name) -> HeroMenuItem(name, current.status == status, enabled = editable) { setStatus(status) } }
+        statuses.forEach { (status, name) -> row(name, current.status == status, false, null) { setStatus(status) } }
         if (updateOptions != null) {
             HorizontalDivider(Modifier.padding(vertical = 4.dp), color = HarborColors.EdgeSoft)
-            HeroMenuItem("Private", active = current.isPrivate, enabled = editable) { setOptions(privacy = !current.isPrivate) }
+            row("Private", current.isPrivate, false, Icons.Rounded.Lock) { setOptions(privacy = !current.isPrivate) }
             if (current.availableLists.isNotEmpty()) {
-                Text("Custom lists", color = HarborColors.InkSubtle, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 12.dp))
+                Text("Custom lists", color = HarborColors.InkSubtle, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(side).padding(top = 8.dp, bottom = 4.dp))
                 current.availableLists.forEach { name ->
                     val included = name in current.lists
-                    HeroMenuItem(name, active = included, enabled = editable) {
+                    row(name, included, false, null) {
                         setOptions(lists = if (included) current.lists - name else current.lists + name)
                     }
                 }
@@ -371,7 +421,7 @@ private fun HeroTrackerControl(
             val id = state?.first
             if (id != null) {
                 HorizontalDivider(Modifier.padding(vertical = 4.dp), color = HarborColors.EdgeSoft)
-                Column(Modifier.padding(horizontal = 12.dp)) {
+                Column(Modifier.padding(side).padding(vertical = 6.dp)) {
                     Text("YOUR RATING", color = HarborColors.InkSubtle, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                     TrackerRatingPicker(
                         keys + refresh, if (provider == "Simkl") "Rate on SIMKL" else "Rate on $provider",
@@ -382,7 +432,8 @@ private fun HeroTrackerControl(
                 }
             }
         }
-        HeroMenuItem("Remove from list", danger = true, enabled = editable) { setStatus(null) }
+        HorizontalDivider(Modifier.padding(vertical = 4.dp), color = HarborColors.EdgeSoft)
+        row("Remove from list", false, true, Icons.Rounded.DeleteOutline) { setStatus(null) }
     }
     fun activate() {
         if (statuses.isEmpty()) setStatus(null)
@@ -390,18 +441,31 @@ private fun HeroTrackerControl(
         else open = !open
     }
     if (asMenu) {
-        HeroMenuItem(title, enabled = !busy, logo = logo) { activate() }
+        HeroMenuItem(title, enabled = !busy, logo = logo, trailing = when {
+            current.status == null -> null
+            // A plain list membership has nothing to open.
+            statuses.isEmpty() -> ({ tint -> Icon(Icons.Rounded.Check, null, tint = tint, modifier = Modifier.size(15.dp)) })
+            else -> ({ tint -> Icon(Icons.Rounded.KeyboardArrowDown, null, tint = tint, modifier = Modifier.size(16.dp).rotate(if (open) 180f else 0f)) })
+        }) { activate() }
         if (open) menu()
         error?.let { Text(it, color = HeroActionDanger, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp)) }
     } else Box {
-        Row(Modifier.height(48.dp).clip(CircleShape).background(HarborColors.Elevated).semantics { contentDescription = "$provider · $title" }
-            .clickable(enabled = !busy) { activate() }.padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Image(painterResource(logo), null, Modifier.size(18.dp))
-            Text(title, color = HarborColors.Ink, fontSize = 14.sp, maxLines = 1)
+        val on = current.status != null
+        Row(Modifier.height(48.dp).clip(CircleShape).background(if (on) HarborColors.Ink.copy(alpha = 0.1f) else HarborColors.Elevated)
+            .then(if (on) Modifier.border(1.dp, HarborColors.Ink, CircleShape) else Modifier)
+            .semantics { contentDescription = "$provider · $title" }
+            .clickable(enabled = !busy) { activate() }.padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Image(painterResource(logo), null, Modifier.size(18.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp)))
+            if (!on || statuses.isEmpty()) Icon(if (on) Icons.Rounded.Check else Icons.Rounded.Add, null, tint = HarborColors.Ink, modifier = Modifier.size(16.dp))
+            Text(title, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
             if (busy) CircularProgressIndicator(Modifier.size(14.dp), color = HarborColors.Ink, strokeWidth = 2.dp)
-            else if (current.status != null) Icon(Icons.Rounded.KeyboardArrowDown, null, tint = HarborColors.Ink, modifier = Modifier.size(16.dp))
+            else if (on && statuses.isNotEmpty()) Icon(Icons.Rounded.KeyboardArrowDown, null, tint = HarborColors.InkMuted, modifier = Modifier.size(16.dp).rotate(if (open) 180f else 0f))
         }
-        DropdownMenu(open, { open = false }, containerColor = HarborColors.Raised) { menu() }
+        DropdownMenu(
+            open, { open = false }, Modifier.width(256.dp),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp), containerColor = HarborColors.Raised,
+            tonalElevation = 0.dp, shadowElevation = 24.dp, border = androidx.compose.foundation.BorderStroke(1.dp, HeroMenuEdge),
+        ) { menu() }
     }
 }

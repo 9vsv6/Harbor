@@ -179,19 +179,15 @@ private enum class Section(
     TrackPmdb("PublicMetaDB", "Watch history, resume points and a watchlist on PublicMetaDB.", R.drawable.logo_publicmetadb, "publicmetadb pmdb history resume watchlist", logo = true),
     TrackRefract("Refract", "Watched movies, episodes and watchlist changes, sent to Refract.", R.drawable.logo_refract, "refract history watchlist plan to watch api key", logo = true),
     Play("When you press Play", "What Play does, resuming, and which source plays.", R.drawable.set_play_start, "play button instant manual picker resume start over remember source stalled", setOf("Play")),
-    Engine("Player engine", "Automatic, mpv or Android's player.", R.drawable.set_cpu, "engine automatic auto mpv media3 player", setOf("Engine")),
-    Aspect("Aspect ratio", "How the picture fills the screen.", R.drawable.set_rectangle_horizontal, "aspect ratio fit fill stretch zoom", setOf("Aspect")),
+    Engine("Player engine", "Automatic, mpv or Android's player, decoding and mpv.conf.", R.drawable.set_cpu, "engine automatic auto mpv media3 player quality hwdec hardware acceleration decoding options advanced conf mpv.conf", setOf("Engine", "Quality", "mpv.conf")),
     Audio("Audio", "Passthrough, downmix, loudness, sound profiles and volume boost.", R.drawable.set_volume2, "passthrough surround dolby atmos ac3 eac3 dts truehd downmix stereo volume boost loudness sound profile bass night vocal", setOf("Player audio")),
-    OnScreen("On-screen controls", "The player's controls: quality, seek steps, speeds and sleep timer.", R.drawable.set_onscreen_controls, "seek speed sleep lock quality badge volume pop-up", setOf("On screen")),
-    XRay("X-Ray", "The cast, crew and facts from the player.", R.drawable.set_scan_eye, "xray x-ray cast crew", setOf("X-Ray")),
-    AdSkip("Ad skipping", "Skip injected ads in cam and new-release rips.", R.drawable.set_skip_forward, "ad skip injected ads report cam new release experimental"),
-    Intros("Intros", "Skip intros, recaps and credits.", R.drawable.set_fast_forward, "skip intro recap credits theintrodb", setOf("Intros")),
+    OnScreen("Player controls", "Buttons, seek bar, overlays, X-Ray, speeds and sleep timer.", R.drawable.set_onscreen_controls, "on-screen seek speed sleep lock quality badge volume pop-up xray x-ray cast crew content advisory title artwork", setOf("On screen", "X-Ray")),
+    Intros("Skip intros & ads", "Skip intros, recaps, credits and injected ads.", R.drawable.set_fast_forward, "skip intro recap credits theintrodb ad skip injected ads report cam new release experimental", setOf("Intros")),
     UpNext("Up next", "What happens between episodes.", R.drawable.set_list_video, "up next autoplay still watching next episode", setOf("Up next")),
     Trailers("Trailers", "Trailers in the Home hero and on title pages.", R.drawable.set_clapperboard, "trailers hero autoplay audio quality youtube", setOf("Trailers")),
-    Quality("Video quality", "Picture quality and hardware decoding (mpv).", R.drawable.set_gauge, "quality hwdec hardware acceleration decoding", setOf("Quality")),
-    Picture("Picture adjustments", "Brightness, contrast, colour and HDR (mpv).", R.drawable.set_image, "picture brightness contrast saturation gamma hdr tone mapping", setOf("Picture")),
+    // TVs play through Media3: only the shape of the picture applies there.
+    Picture("Picture", "Aspect ratio, brightness, contrast, colour and HDR.", R.drawable.set_image, "aspect ratio fit fill stretch zoom picture brightness contrast saturation gamma hdr tone mapping", if (app.harbor.android.perf.Perf.isTv) setOf("Aspect") else setOf("Aspect", "Picture")),
     Network("Playback buffering", "Buffering for slow connections (mpv).", R.drawable.set_wifi, "buffer network slow connection cache parallel connections disk storage", setOf("Network")),
-    MpvConf("mpv.conf", "Your own mpv options.", R.drawable.set_file_code, "mpv options advanced conf", setOf("mpv.conf")),
     Shaders("Shaders", "Smart picture and Anime4K upscaling.", R.drawable.set_sparkles, "smart picture faithful stylized strength anime4k shaders upscale", setOf("Anime Shaders")),
     MoreShaders("More shaders", "FSRCNNX, FSR, NIS, RAVU and other picture shaders (mpv).", R.drawable.set_layers, "shaders fsrcnnx fsr nis sgsr ravu nnedi3 ssimsuperres krigbilateral sharpen cas upscale"),
     Motion("Motion smoothing", "Frame interpolation for smoother camera movement (mpv).", R.drawable.set_waves, "motion smoothing interpolation smooth frames refresh svp"),
@@ -202,26 +198,31 @@ private enum class Section(
     SubtitleSources("Subtitle sources", "SubDL, Subsource, Wyzie, OpenSubtitles and your addons.", R.drawable.set_download, "subdl subsource wyzie opensubtitles api key addons sources", setOf("Subtitle sources")),
     SubtitleTiming("Subtitle timing", "Automatic sync, speech model and manual timing.", R.drawable.set_timer, "sync timing delay offset indicator auto sync whisper speech model", setOf("Subtitle timing")),
     SubtitleLook("Subtitle style", "Background, outline, colours, font, position and size.", R.drawable.set_subtitle_style, "subtitle style size colour color bold position ass font outline background opacity pip move lift above player controls overlap", setOf("Subtitle style")),
-    Services("Streaming services", "Your addons, debrid service, and home servers.", R.drawable.set_tv, "addons debrid real-debrid torbox services plex jellyfin emby home servers media server", setOf("Services", "Home servers")),
+    Services("Streaming services", "Your addons, debrid service and streaming catalogs.", R.drawable.set_tv, "addons debrid real-debrid torbox services usenet catalogs", setOf("Services")),
+    HomeServers("Home servers", "Your Plex, Jellyfin and Emby libraries.", R.drawable.set_server, "plex jellyfin emby home servers media server", setOf("Home servers")),
     TorrentEngine("Torrent engine", "Built-in P2P streaming, cache limit, retention and upload cap.", R.drawable.set_hard_drive, "torrent p2p engine dht cache limit retention seeding upload magnet local"),
-    SourcePreferences("Source preferences", "The safety filter, P2P and how long to wait for addons.", R.drawable.set_source_preferences, "safety cam filter torrents p2p timeout wait imdb anime streams stream id kitsu mal anime mapping", setOf("Filters")),
+    SourcePreferences("Source filters", "What to hide, what to keep, and how long to wait for addons.", R.drawable.set_filter, "source preferences safety cam filter timeout wait stream filters resolution 4k 1080p remux bluray web hevc av1 hdr cached size", setOf("Filters")),
     Sorting("Stream sorting", "The order sources come in.", R.drawable.set_arrow_down_up, "order sort ranking addon order", setOf("Sorting")),
     Picker("Source picker", "The picker's layout, source mode and what each source shows.", R.drawable.set_mouse_pointer_click, "picker layout condensed stremio source mode direct p2p descriptions release name file names refresh back", setOf("Picker")),
-    StreamFilters("Stream filters", "Only show sources that match.", R.drawable.set_filter, "filter resolution 4k 1080p remux bluray web hevc av1 hdr cached size"),
-    HomeRows("Home", "The hero and rows on Home.", R.drawable.set_house, "home top 10 hero unreleased anime room watched hide catalogs new episodes row continue watching next episode advance caught up timer countdown latest episode ends unreleased play trakt anime identity offline database repair validate scrobble targets provider progress clear", setOf("Home")),
+    HomeRows("Home", "The hero and rows on Home.", R.drawable.set_house, "home top 10 hero unreleased watched hide catalogs new episodes row", setOf("Home")),
+    ContinueWatching("Continue watching", "What happens to a show's card when you finish an episode.", R.drawable.set_clock, "continue watching next episode advance caught up timer countdown latest episode ends trakt provider progress clear", setOf("Continue watching")),
     PosterCards("Poster cards", "What a poster card shows.", R.drawable.set_layout_grid, "poster card badge rating award dub watched check watchlist bookmark titles", setOf("Cards")),
     DetailPages("Detail pages", "Show pages, spoilers, episode cards and community.", R.drawable.set_file_text, "episodes spoilers order tvdb aired official dvd absolute alternate numbering description card size trakt comments letterboxd reviews community show pages full descriptions remember season imdb keyless free data season explorer tvdb posters synopses", setOf("Detail pages")),
     Metadata("Metadata providers", "Where titles, artwork and scores come from.", R.drawable.set_database, "tmdb omdb tvdb thetvdb mdblist fanart rpdb custom posters ratings keys metadata providers"),
     AiSearchPage("Search", "AI search: describe what you want to watch.", R.drawable.set_discovery_search, "ai search openrouter groq model jina natural language", setOf("Search")),
-    LibraryContent("Library", "Content filters and downloads.", R.drawable.set_saved_library, "library content filters hide anime downloads delete", setOf("Library")),
-    Manga("Manga", "Manga tab, reader upscaling, private reading and browse cache.", R.drawable.nav_manga, "manga reader tachiyomi mihon mangayomi plugins cbz upscale cache private"),
+    LibraryContent("Library", "Which tabs your Library shows.", R.drawable.set_saved_library, "library tabs show hide", setOf("Library")),
+    Downloads("Downloads", "Saving episodes ahead, playing saved files and cleaning up.", R.drawable.set_download, "downloads offline next episode delete after watching prefer saved", setOf("Downloads")),
+    AnimeContent("Anime", "Where anime shows, how streams are found, and matching between anime sites.", R.drawable.nav_anime, "anime room hide imdb ids kitsu mal anilist anidb identity offline database repair validate scrobble targets mapping", setOf("Anime")),
+    Manga("Manga", "Private reading, Mihon restore and page upscaling.", R.drawable.nav_manga, "manga reader tachiyomi mihon mangayomi plugins cbz upscale private restore backup"),
     NavSections("Sections", "Which sections show in the bar, the side rail and your picture's menu.", R.drawable.set_layout_grid, "sections tabs navigation sidebar rail menu hide show anime manga ebooks plugins calendar collections downloads"),
     Theme("Theme & appearance", "Accent colour, poster size and corners.", R.drawable.set_theme_swatches, "accent colour color theme poster size corner radius card title size font size text under posters spooktober christmas midwinter banner seasonal", null),
     StreamBadges("Stream badges", "The format chips on stream rows, and which badges show.", R.drawable.set_badge_check, "badges format chips 4k hdr dolby vision codec audio atmos hide badge art"),
     BadgeRules("Badge rules", "Your own badges, matched against each stream.", R.drawable.set_badge_rules, "custom rules badge pattern regex release group remaps"),
     BadgePacks("Badge packs", "Badge packs, import from a link or a file, and export.", R.drawable.set_package, "badge packs import export nuvio json betterformatter gist"),
-    Storage("Storage", "Caches, watch positions on this device, and resetting settings.", R.drawable.set_hard_drive, "cache images shaders watch positions reset downloads delete after watching"),
+    Storage("Storage", "Caches, watch positions on this device, and resetting settings.", R.drawable.set_hard_drive, "cache images shaders manga watch positions reset"),
     Backup("Updates & backup", "Updates, and a copy of your setup.", R.drawable.set_arrow_up_circle, "backup restore export import file updates"),
+    Notifications("Notifications", "New episodes, messages, community and app updates.", R.drawable.set_bell, "notifications bell alerts new episodes messages friend requests updates push"),
+    SyncBadges("Sync badges", "The badge that shows when something syncs.", R.drawable.set_refresh_cw, "sync indicator badge position anilist myanimelist harbor profile"),
     About("About", "This build and reporting a problem.", R.drawable.set_info, "version report bug github"),
     Support("Support", "Who keeps Harbor running, and where to give instead.", R.drawable.set_heart, "support donate elfhosted stremio charity"),
     InstalledPlugins("Installed plugins", "The plugins you installed: turn them on or off, or remove them.", R.drawable.set_puzzle, "plugins installed extensions cloudstream providers enable disable remove"),
@@ -240,24 +241,35 @@ private enum class Group(val label: String, val section: String, @androidx.annot
     ),
     Playback(
         "Playback", "Watching", R.drawable.set_play,
-        listOf(Section.Play, Section.Engine, Section.Aspect, Section.Audio, Section.OnScreen, Section.XRay, Section.AdSkip, Section.Intros, Section.UpNext, Section.Trailers, Section.Quality, Section.Picture, Section.Network, Section.MpvConf, Section.Shaders, Section.MoreShaders, Section.Motion)
+        listOf(Section.Play, Section.UpNext, Section.Intros, Section.OnScreen, Section.Trailers, Section.Audio, Section.Picture, Section.Shaders, Section.MoreShaders, Section.Motion, Section.Engine, Section.Network)
             // TVs always play through Media3: mpv's own pages don't apply there.
-            .filterNot { app.harbor.android.perf.Perf.isTv && it in setOf(Section.Engine, Section.Quality, Section.Picture, Section.Network, Section.MpvConf, Section.Shaders, Section.MoreShaders, Section.Motion) },
+            .filterNot { app.harbor.android.perf.Perf.isTv && it in setOf(Section.Engine, Section.Network, Section.Shaders, Section.MoreShaders, Section.Motion) },
     ),
-    Languages("Languages", "Language", R.drawable.set_languages, listOf(Section.AppLanguage, Section.AudioLanguage, Section.WhatYouSee, Section.SubtitleLanguages, Section.SubtitleSources, Section.SubtitleTiming, Section.SubtitleLook)),
+    Languages("Languages & subtitles", "Language", R.drawable.set_languages, listOf(Section.AppLanguage, Section.WhatYouSee, Section.AudioLanguage, Section.SubtitleLanguages, Section.SubtitleLook, Section.SubtitleTiming, Section.SubtitleSources)),
     Sources(
-        "Sources & library", "Content", R.drawable.set_library,
-        listOf(Section.Services, Section.TorrentEngine, Section.SourcePreferences, Section.Sorting, Section.Picker, Section.StreamFilters, Section.HomeRows, Section.PosterCards, Section.DetailPages, Section.Metadata, Section.AiSearchPage, Section.LibraryContent, Section.Manga)
+        "Sources", "Content", R.drawable.set_source_preferences,
+        listOf(Section.Services, Section.HomeServers, Section.SourcePreferences, Section.Sorting, Section.Picker, Section.TorrentEngine),
+    ),
+    HomeLibrary(
+        "Home & library", "Content", R.drawable.set_library,
+        listOf(Section.HomeRows, Section.ContinueWatching, Section.PosterCards, Section.DetailPages, Section.LibraryContent, Section.Downloads, Section.AnimeContent, Section.Manga, Section.AiSearchPage, Section.Metadata)
             .filterNot { app.harbor.android.perf.Perf.isTv && it == Section.Manga },
     ),
     Plugins("Plugins", "Plugins", R.drawable.set_puzzle, listOf(Section.InstalledPlugins, Section.PluginRepos)),
     Appearance("Appearance", "Look & feel", R.drawable.set_palette, listOf(Section.Theme, Section.NavSections, Section.StreamBadges, Section.BadgeRules, Section.BadgePacks)
         // TV's navigation is Big Picture's own.
         .filterNot { app.harbor.android.perf.Perf.isTv && it == Section.NavSections }),
-    System("System", "System", R.drawable.set_sliders_horizontal, listOf(Section.Storage)),
+    // The bell and Android's own notifications are the phone's and tablet's.
+    Notifications("Notifications", "Notifications", R.drawable.set_bell, if (app.harbor.android.perf.Perf.isTv) emptyList() else listOf(Section.Notifications, Section.SyncBadges)),
+    System("System & updates", "System", R.drawable.set_sliders_horizontal, listOf(Section.Backup, Section.Storage)),
     Help("Help & about", "Help", R.drawable.set_help_about, listOf(Section.About, Section.Support, Section.Licences)),
-    Updates("Updates & backup", "Updates", R.drawable.set_arrow_up_circle, listOf(Section.Backup)),
 }
+
+/** The groups with pages on this device (TV has no Notifications). */
+private val shownGroups get() = Group.entries.filter { it.children.isNotEmpty() }
+
+/** A page by its saved name; pages come and go between versions. */
+private fun sectionOf(name: String) = Section.entries.firstOrNull { it.name == name } ?: Section.Profiles
 
 /** The group a page sits in; null for a page this device doesn't show (TV hides mpv's pages). */
 private fun groupOrNull(section: Section) = Group.entries.firstOrNull { section in it.children }
@@ -283,6 +295,7 @@ fun SettingsScreen(repository: Repository, onOpenAddons: () -> Unit, onExit: () 
     var phoneSection by rememberSaveable { mutableStateOf("") }
     var sectionName by rememberSaveable { mutableStateOf(Section.Profiles.name) }
     var query by rememberSaveable { mutableStateOf("") }
+    var wasWide by rememberSaveable { mutableStateOf<Boolean?>(null) }
     var target by remember { mutableStateOf<Section?>(null) }
     // Tablets: the sidebar bands that are open (Harbor PC: each opens and closes on its own).
     var openBands by rememberSaveable { mutableStateOf(setOf(Group.Account.name)) }
@@ -291,9 +304,18 @@ fun SettingsScreen(repository: Repository, onOpenAddons: () -> Unit, onExit: () 
 
     BoxWithConstraints(Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding()) {
         // Tablets get Harbor's desktop layout: the sidebar on the left, the open page beside it.
-        val wide = maxWidth >= 720.dp && tabletLayout()
-        val section = Section.valueOf(sectionName)
-        val group = if (wide) groupOf(section) else groupName.takeIf { it.isNotEmpty() }?.let { Group.valueOf(it) }
+        val wide = maxWidth >= 840.dp && tabletLayout()
+        // Turning a tablet swaps the two-pane layout and the phone's lists: the open page carries over.
+        if (wasWide != null && wasWide != wide) {
+            if (!wide) { groupName = groupOf(sectionOf(sectionName)).name; phoneSection = sectionName }
+            else (phoneSection.ifEmpty { null } ?: groupName.ifEmpty { null }?.let { n -> Group.entries.firstOrNull { it.name == n }?.shown?.firstOrNull()?.name })?.let { name ->
+                sectionName = name
+                openBands = openBands + groupOf(sectionOf(name)).name
+            }
+        }
+        if (wasWide != wide) wasWide = wide
+        val section = sectionOf(sectionName)
+        val group = if (wide) groupOf(section) else groupName.takeIf { it.isNotEmpty() }?.let { n -> Group.entries.firstOrNull { it.name == n } }
         val openPage = LocalOpenPage.current
         fun open(g: Group, s: Section? = null) {
             // Plugins have a page of their own, as Manga's extensions do.
@@ -360,7 +382,8 @@ fun SettingsScreen(repository: Repository, onOpenAddons: () -> Unit, onExit: () 
             }
         } else if (group == null) {
             Column(Modifier.fillMaxSize()) {
-                SettingsHeader("Settings", null, query) { query = it }
+                // The rail is hidden here on tablets, so the way out is this Back.
+                SettingsHeader("Settings", onExit.takeIf { tabletLayout() && !app.harbor.android.perf.Perf.isTv }, query) { query = it }
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 40.dp + LocalBarInset.current)) {
                     if (query.isNotBlank()) SearchResults(query) { open(groupOf(it), it) }
                     else SettingsRail(repository, onOpenAddons, selected = null, selectedSection = null, onOpen = { g, s -> open(g, s) })
@@ -412,7 +435,7 @@ private fun TabletRail(repository: Repository, onOpenAddons: () -> Unit, current
         // As on phones: Switch profile and Addons right under who you are.
         RailAction(Icons.Outlined.Group, "Switch profile") { repository.showProfilePicker() }
         RailAction(Icons.Outlined.Inventory2, "Addons", onClick = onOpenAddons)
-        Group.entries.forEach { g ->
+        shownGroups.forEach { g ->
             val single = g.children.singleOrNull()
             if (single != null) {
                 // A band of one page: the page itself.
@@ -564,7 +587,7 @@ private fun SettingsRail(repository: Repository, onOpenAddons: () -> Unit, selec
             PageRow(androidx.compose.ui.graphics.vector.rememberVectorPainter(Icons.Outlined.Group), "Switch profile", null) { repository.showProfilePicker() }
             PageRow(androidx.compose.ui.graphics.vector.rememberVectorPainter(Icons.Outlined.Inventory2), "Addons", null, onClick = onOpenAddons)
             SettingsLabel("Settings")
-            Group.entries.forEach { g ->
+            shownGroups.forEach { g ->
                 val pages = g.shown
                 PageRow(painterResource(g.icon), g.label, if (pages.size > 1) pages.joinToString(", ") { I18n.tr(it.label) } else pages.firstOrNull()?.sub) { onOpen(g, null) }
             }
@@ -593,7 +616,7 @@ private fun SettingsRail(repository: Repository, onOpenAddons: () -> Unit, selec
         }
         NavRow(Icons.Outlined.Group, "Switch profile", chevron = false, compact = compact) { repository.showProfilePicker() }
         NavRow(Icons.Outlined.Inventory2, "Addons", chevron = false, compact = compact, onClick = onOpenAddons)
-        Group.entries.forEach { entry ->
+        shownGroups.forEach { entry ->
             val on = entry == selected
             NavRow(painterResource(entry.icon), entry.label, chevron = true, selected = on && (selectedSection == null || folded), expanded = on && !folded, compact = compact) { onOpen(entry, null) }
             // Harbor's sub-page list: icon and label, the open one highlighted.
@@ -658,11 +681,11 @@ private fun PageRow(icon: androidx.compose.ui.graphics.painter.Painter, label: S
 /** Pages ported whole from Harbor: they open with their own headings, as Harbor's do. */
 private val SELF_TITLED = setOf(
     Section.YourProfile, Section.HarborAccount, Section.Provider, Section.Nuvio,
-    Section.Services, Section.TorrentEngine, Section.SourcePreferences, Section.Sorting, Section.Picker, Section.StreamFilters,
-    Section.HomeRows, Section.PosterCards, Section.DetailPages, Section.LibraryContent, Section.AiSearchPage, Section.Theme, Section.StreamBadges, Section.BadgeRules, Section.BadgePacks,
-    Section.Essentials, Section.AdSkip, Section.MoreShaders, Section.Motion, Section.Support, Section.Licences,
-    Section.Play, Section.Engine, Section.Aspect, Section.Audio, Section.OnScreen, Section.XRay, Section.Intros, Section.UpNext, Section.Trailers,
-    Section.Quality, Section.Picture, Section.Network, Section.MpvConf, Section.Shaders,
+    Section.Services, Section.HomeServers, Section.TorrentEngine, Section.SourcePreferences, Section.Sorting, Section.Picker,
+    Section.HomeRows, Section.ContinueWatching, Section.PosterCards, Section.DetailPages, Section.LibraryContent, Section.Downloads, Section.AnimeContent, Section.AiSearchPage, Section.Theme, Section.StreamBadges, Section.BadgeRules, Section.BadgePacks,
+    Section.Essentials, Section.MoreShaders, Section.Motion, Section.Support, Section.Licences,
+    Section.Play, Section.Engine, Section.Audio, Section.OnScreen, Section.Intros, Section.UpNext, Section.Trailers,
+    Section.Picture, Section.Network, Section.Shaders,
     Section.AppLanguage, Section.AudioLanguage, Section.WhatYouSee, Section.SubtitleLanguages,
     Section.SubtitleSources, Section.SubtitleTiming, Section.SubtitleLook,
 )
@@ -752,20 +775,27 @@ private fun SectionBody(
             Section.TrackLetterboxd -> TrackersPanel(repository, settings, set, Tracker.Letterboxd)
             Section.TrackPmdb -> TrackersPanel(repository, settings, set, Tracker.PublicMetaDb)
             Section.TrackRefract -> TrackersPanel(repository, settings, set, Tracker.Refract)
-            Section.Play, Section.Engine, Section.Aspect, Section.Audio, Section.OnScreen, Section.XRay, Section.Intros, Section.UpNext, Section.Trailers,
-            Section.Quality, Section.Picture, Section.Network, Section.MpvConf, Section.Shaders -> PlayerSection(repository, settings, set)
+            Section.Play, Section.Engine, Section.Audio, Section.OnScreen, Section.UpNext, Section.Trailers,
+            Section.Picture, Section.Network, Section.Shaders -> PlayerSection(repository, settings, set)
+            Section.Intros -> {
+                PlayerSection(repository, settings, set)
+                AdSkipPage(settings, set)
+            }
             Section.AppLanguage, Section.AudioLanguage, Section.WhatYouSee -> LanguageSection(repository, settings, set)
             Section.SubtitleLanguages, Section.SubtitleSources, Section.SubtitleTiming, Section.SubtitleLook -> SubtitlesSection(repository, settings, set)
-            Section.Services, Section.SourcePreferences, Section.Sorting, Section.Picker -> StreamingSection(repository, settings, set, onOpenAddons)
+            Section.Services, Section.HomeServers, Section.Sorting, Section.Picker -> StreamingSection(repository, settings, set, onOpenAddons)
+            Section.SourcePreferences -> {
+                StreamingSection(repository, settings, set, onOpenAddons)
+                StreamFiltersSection(settings, set)
+            }
             Section.TorrentEngine -> TorrentEnginePage(settings, set)
-            Section.StreamFilters -> StreamFiltersSection(settings, set)
-            Section.HomeRows, Section.DetailPages, Section.PosterCards, Section.AiSearchPage, Section.LibraryContent -> LibrarySection(repository, settings, set)
+            Section.HomeRows, Section.ContinueWatching, Section.DetailPages, Section.PosterCards, Section.AiSearchPage, Section.LibraryContent,
+            Section.Downloads, Section.AnimeContent -> LibrarySection(repository, settings, set)
             Section.Theme -> AppearanceSection(settings, set)
             Section.StreamBadges -> StreamBadgesPage(settings, set)
             Section.BadgeRules -> BadgeRulesPage(settings, set)
             Section.BadgePacks -> BadgePacksPage(settings, set)
             Section.Essentials -> EssentialsPage(repository, settings, set)
-            Section.AdSkip -> AdSkipPage(settings, set)
             Section.MoreShaders -> MoreShadersPage(settings, set)
             Section.Motion -> MotionPage(settings, set)
             Section.Support -> SupportPage()
@@ -776,6 +806,8 @@ private fun SectionBody(
             Section.Manga -> MangaSettingsPage(settings, set)
             Section.NavSections -> NavSectionsPage(settings, set)
             Section.Backup -> BackupSection(repository)
+            Section.Notifications -> NotificationSettingsPage(repository)
+            Section.SyncBadges -> SyncBadgesPage(settings, set)
             Section.About -> {
                 AboutSection()
                 val scope = rememberCoroutineScope()
@@ -1024,8 +1056,8 @@ private fun PlayerSection(repository: Repository, settings: AppSettings, set: ((
         HarborHeading("Resume", "Where a video starts when you've watched part of it.")
         ToggleRow("Resume where you left off", "Off starts every video from the beginning.", settings.resumePlayback) { v -> set { it.copy(resumePlayback = v) } }
         ToggleRow("Ask to resume or start over", "Shows \"Resumed at\" with a Start over button when a video picks up where you left it.", settings.resumeNotice) { v -> set { it.copy(resumeNotice = v) } }
-        ToggleRow("Prefer completed downloads", "Use a saved file before looking for online sources, including queue and next-episode playback.", settings.preferOfflineDownloads) { on -> set { it.copy(preferOfflineDownloads = on) } }
-        ToggleRow("Automatically download the next episode", "While watching, prepare the next episode using your current source preferences. Uses storage and your connection.", settings.autoDownloadNext) { on -> set { it.copy(autoDownloadNext = on) } }
+        HarborHeading("Unreleased episodes", "Playing an episode before its listed release date.")
+        ToggleRow("Allow playing unreleased episodes", "On by default: Continue Watching lets you play the next episode even when its release date is still in the future. Turn this off to block Play until it airs.", settings.cwPlayUnreleased) { v -> set { it.copy(cwPlayUnreleased = v) } }
         ToggleRow("Try future-dated episodes", "Look for a source even when the listed release date is in the future. The countdown remains visible.", settings.allowFutureEpisodes) { on -> set { it.copy(allowFutureEpisodes = on) } }
         HarborHeading("Sources", "Which source plays, and what happens when it struggles.")
         ToggleRow("Auto-skip stalled streams", "Moves to the next source when a stream keeps buffering.", settings.autoNextStreamOnStall) { v -> set { it.copy(autoNextStreamOnStall = v) } }
@@ -1036,7 +1068,6 @@ private fun PlayerSection(repository: Repository, settings: AppSettings, set: ((
     }
     // ---- Engine ----
     Part("Engine") {
-        ToggleRow("Use title artwork in the player", "Show the movie or show logo when available.", settings.playerTitleArtwork) { on -> set { it.copy(playerTitleArtwork = on) } }
         HarborHeading("Player engine", "What plays the video.")
         CheckList(
             listOf(
@@ -1091,7 +1122,8 @@ private fun PlayerSection(repository: Repository, settings: AppSettings, set: ((
     }
     // ---- On screen ----
     Part("On screen") {
-        HarborHeading("Stream quality in player", null)
+        HarborHeading("On the player", null)
+        if (!app.harbor.android.perf.Perf.isTv) ToggleRow("Use title artwork in the player", "Show the movie or show logo when available.", settings.playerTitleArtwork) { on -> set { it.copy(playerTitleArtwork = on) } }
         ToggleRow("Show stream quality under the title", "The source's quality, such as 4K or 1080p, next to the title.", settings.qualityInPlayer) { v -> set { it.copy(qualityInPlayer = v) } }
         ToggleRow("Volume pop-up while watching", "Shows the volume and brightness level while you swipe the edges.", settings.volumePopup) { v -> set { it.copy(volumePopup = v) } }
         ToggleRow("Screen lock button", "Locks the controls so a pocket or a child can't tap them.", settings.screenLock) { v -> set { it.copy(screenLock = v) } }
@@ -1699,8 +1731,6 @@ private fun SubtitlesSection(repository: Repository, settings: AppSettings, set:
             if (settings.assOverride != "force") ToggleRow("Change font only", "Keep the original colours, size and placement (mpv).", settings.assOverride == "font") { on -> set { it.copy(assOverride = if (on) "font" else "no") } }
             if (settings.assOverride == "force") ToggleRow("Remove hardcoded styling", "Also strips inline formatting. Can change signs and karaoke (mpv).", settings.assStripStyles) { on -> set { it.copy(assStripStyles = on) } }
         }
-        SettingsLabel("Sync indicator")
-        ToggleRow("Subtitle sync indicator", "Puts the current offset on screen while you nudge subtitle timing.", settings.subSyncIndicator) { v -> set { it.copy(subSyncIndicator = v) } }
         SettingsLabel("Position")
         PositionGrid(settings.subPosition) { v -> set { it.copy(subPosition = v, subAlignX = "center") } }
         if (settings.subPosition.startsWith("bottom")) {
@@ -1790,17 +1820,8 @@ private fun StreamingSection(repository: Repository, settings: AppSettings, set:
             ),
             settings.safetyFilter,
         ) { v -> set { it.copy(safetyFilter = v) } }
-        ToggleRow("Disable P2P entirely", "Hide torrent sources, even with debrid.", settings.torrentsDisabled) { v ->
-            val next = settings.copy(torrentsDisabled = v)
-            set { it.copy(torrentsDisabled = v) }
-            repository.appScope.launch { app.harbor.android.data.TorrentEngine.syncSettings(next) }
-        }
-        HarborHeading("Anime streams", null)
-        ToggleRow(
-            "Prefer IMDb IDs for anime",
-            "Use IMDb IDs for anime stream searches when a verified mapping is available. Otherwise, use the usual anime IDs.",
-            settings.animePreferImdbStreams,
-        ) { v -> set { it.copy(animePreferImdbStreams = v) } }
+        val open = LocalOpenSection.current
+        LinkRow("P2P sources", "Turn torrents on or off in Torrent engine.") { open(Section.TorrentEngine) }
         HarborHeading("Addon wait time", "How long to wait for a slow addon before showing the rest.")
         PillChoice(listOf(10 to "10 s", 20 to "20 s", 30 to "30 s", 60 to "60 s"), settings.addonTimeoutSec) { v -> set { it.copy(addonTimeoutSec = v) } }
     }
@@ -1844,7 +1865,7 @@ private fun StreamingSection(repository: Repository, settings: AppSettings, set:
             settings.pickerRefreshNextToBack,
         ) { v -> set { it.copy(pickerRefreshNextToBack = v) } }
         ToggleRow("Show release name", "Show release filenames in the picker.", settings.showFilename) { v -> set { it.copy(showFilename = v) } }
-        ToggleRow("Show full descriptions", "Show complete addon descriptions on TV and in the player's source list. Phones and tablets show a few lines, with Show more.", settings.pickerFullDescription) { v -> set { it.copy(pickerFullDescription = v) } }
+        ToggleRow("Full source descriptions", "Show complete addon descriptions on TV and in the player's source list. Phones and tablets show a few lines, with Show more.", settings.pickerFullDescription) { v -> set { it.copy(pickerFullDescription = v) } }
     }
 }
 
@@ -1877,6 +1898,9 @@ private fun LibrarySection(repository: Repository, settings: AppSettings, set: (
         ToggleRow("New Episodes row", "The last two weeks of episodes from the shows you follow.", settings.newEpisodesRow) { v -> set { it.copy(newEpisodesRow = v) } }
         ToggleRow("Hide unreleased titles", null, settings.hideUnreleased) { v -> set { it.copy(hideUnreleased = v) } }
         ToggleRow("Hide watched titles in catalogs", "Films you have finished drop out of the rows.", settings.hideWatched) { v -> set { it.copy(hideWatched = v) } }
+    }
+    // ---- Continue watching ----
+    Part("Continue watching") {
         // Harbor PC's Continue Watching settings (library-panel/home-tab.tsx).
         HarborHeading("Continue watching", "What happens to a show's card when you finish an episode.")
         ToggleRow("Move to the next episode", "When you finish an episode, the Continue Watching card moves on to the next episode instead of sitting at 0 minutes left.", settings.cwAdvanceNext) { v -> set { it.copy(cwAdvanceNext = v) } }
@@ -1886,15 +1910,12 @@ private fun LibrarySection(repository: Repository, settings: AppSettings, set: (
             listOf(Triple("hide", "Hide", "The card comes back when the next episode is out."), Triple("timer", "Timer", "A countdown to the next episode's release.")),
             settings.cwEnd,
         ) { v -> set { it.copy(cwEnd = v) } }
-        ToggleRow("Allow playing unreleased episodes", "On by default: Continue Watching lets you play the next episode even when its release date is still in the future. Turn this off to block Play until it airs.", settings.cwPlayUnreleased) { v -> set { it.copy(cwPlayUnreleased = v) } }
-        ToggleRow("Keep anime in the Anime room only", "Anime stays in the Anime view, out of Home, Movies and Shows.", settings.animeRoomOnly) { v -> set { it.copy(animeRoomOnly = v) } }
         ToggleRow("Trakt in Continue Watching", "Adds what you're watching elsewhere, from Trakt.", settings.traktInContinueWatching) { v -> set { it.copy(traktInContinueWatching = v) } }
         ToggleRow(
             "Also clear provider playback progress",
             "When you dismiss a Continue Watching card, also delete its saved playback position from every connected provider. Watch history, ratings, and watchlist statuses are unchanged.",
             settings.cwClearProviderProgress,
         ) { v -> set { it.copy(cwClearProviderProgress = v) } }
-        AnimeIdentityRows(settings, set)
     }
     // ---- Cards ----
     Part("Cards") {
@@ -1987,10 +2008,26 @@ private fun LibrarySection(repository: Repository, settings: AppSettings, set: (
                 set { it.copy(libraryHiddenTabs = if (shown) it.libraryHiddenTabs - id else it.libraryHiddenTabs + id) }
             }
         }
-        HarborHeading("Content filters", "What Harbor shows at all.")
-        ToggleRow("Hide anime", "Removes the Anime view and anime rows.", settings.hideAnime) { v -> set { it.copy(hideAnime = v) } }
+    }
+    // ---- Downloads ----
+    Part("Downloads") {
         HarborHeading("Downloads", "Files you saved for offline play.")
+        ToggleRow("Prefer completed downloads", "Use a saved file before looking for online sources, including queue and next-episode playback.", settings.preferOfflineDownloads) { on -> set { it.copy(preferOfflineDownloads = on) } }
+        ToggleRow("Automatically download the next episode", "While watching, prepare the next episode using your current source preferences. Uses storage and your connection.", settings.autoDownloadNext) { on -> set { it.copy(autoDownloadNext = on) } }
         ToggleRow("Delete after I finish watching", "Frees the space once a downloaded movie or episode is watched.", settings.deleteAfterWatching) { v -> set { it.copy(deleteAfterWatching = v) } }
+    }
+    // ---- Anime ----
+    Part("Anime") {
+        HarborHeading("Anime", "Where anime shows, and how its streams are found.")
+        // Phones and tablets turn the whole section off under Appearance, Sections.
+        if (app.harbor.android.perf.Perf.isTv) ToggleRow("Hide anime", "Removes the Anime view and anime rows.", settings.hideAnime) { v -> set { it.copy(hideAnime = v) } }
+        ToggleRow("Keep anime in the Anime room only", "Anime stays in the Anime view, out of Home, Movies and Shows.", settings.animeRoomOnly) { v -> set { it.copy(animeRoomOnly = v) } }
+        ToggleRow(
+            "Prefer IMDb IDs for anime",
+            "Use IMDb IDs for anime stream searches when a verified mapping is available. Otherwise, use the usual anime IDs.",
+            settings.animePreferImdbStreams,
+        ) { v -> set { it.copy(animePreferImdbStreams = v) } }
+        AnimeIdentityRows(settings, set)
     }
 }
 
@@ -2123,10 +2160,10 @@ private fun AppearanceSection(settings: AppSettings, set: ((AppSettings) -> AppS
         if (midwinterSeason) {
             RowText(
                 "Christmas banner",
-                "Hide the banner, keep it small in the top-right corner of the hero, or show the full banner below the hero. Hiding the banner also hides the Christmas Picks row on Home.",
+                "Hide the banner, keep it small at the top of Home, or show the full banner below the hero. Hiding the banner also hides the Christmas Picks row on Home.",
             )
             HarborSelect(
-                listOf("disabled" to "Disabled", "small" to "Small - Top Right", "below-hero" to "Below hero"),
+                listOf("disabled" to "Disabled", "small" to "Small", "below-hero" to "Below hero"),
                 settings.christmasBanner ?: "small",
             ) { v -> set { it.copy(seasonalGroup = it.seasonalGroup.copy(christmasBanner = v)) } }
         }
@@ -2174,6 +2211,17 @@ private fun StorageSection(repository: Repository, set: ((AppSettings) -> AppSet
         }
         ActionRow("Anime4K shaders", "They download again the next time Anime4K is on.", "Remove") {
             cacheScope.launch { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { File(context.filesDir, "anime4k").deleteRecursively() }; say("Anime4K shaders removed") }
+        }
+        if (!app.harbor.android.perf.Perf.isTv) {
+            ActionRow("Manga browse cache", "Lists and covers from your manga sources.", "Clear") {
+                app.harbor.android.data.manga.MangaApi.clearCache()
+                say("Cleared manga browse cache")
+            }
+            val upscale by app.harbor.android.data.manga.upscale.MangaUpscaleEngine.status.collectAsState()
+            ActionRow("Upscaled manga pages", String.format("%.1f MB", upscale.pageCacheBytes / (1024.0 * 1024.0)), "Clear") {
+                app.harbor.android.data.manga.upscale.MangaUpscaleEngine.clearPageCache()
+                say("Cleared upscaled page cache")
+            }
         }
         ActionRow("Watch positions on this device", "For this profile. Stremio's and Trakt's stay.", "Clear") {
             repository.clearResumeHistory()
@@ -2647,16 +2695,13 @@ private fun MangaSettingsPage(settings: AppSettings, set: ((AppSettings) -> AppS
         app.harbor.android.data.manga.upscale.MangaUpscaleEngine.preferredBestHeight()
     }
 
-    HarborHeading("Manga", "Manga tab, reading privacy, ONNX page upscaling and cache. Phones and tablets only.")
-    ToggleRow("Show Manga tab", "Show the Manga section in phone and tablet navigation.", settings.mangaEnabled) { v ->
-        set { it.copy(mangaGroup = it.mangaGroup.copy(mangaEnabled = v)) }
-    }
-    ToggleRow("Show eBooks tab", "Show the eBooks section in phone and tablet navigation.", settings.ebooksEnabled) { v ->
-        set { it.copy(mangaGroup = it.mangaGroup.copy(ebooksEnabled = v)) }
-    }
+    HarborHeading("Manga", "Reading privacy, bringing a library over, and page upscaling.")
+    val open = LocalOpenSection.current
+    LinkRow("Show or hide the Manga and eBooks tabs", "Under Appearance, Sections.") { open(Section.NavSections) }
     ToggleRow("Private reading", "Pause reading history, chapter read marks, and AniList/MyAnimeList chapter sync.", readerPrefs.privateReading) { v ->
         app.harbor.android.data.manga.MangaState.setPrivateReading(v)
     }
+    app.harbor.android.ui.manga.MihonRestoreRow()
 
     HarborHeading(
         "Manga page upscaling",
@@ -2771,16 +2816,23 @@ private fun MangaSettingsPage(settings: AppSettings, set: ((AppSettings) -> AppS
             }
         }
     }
+}
 
-    HarborHeading("Storage", null)
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        HGhostButton(onClick = {
-            app.harbor.android.data.manga.MangaApi.clearCache()
-            Toast.makeText(context, "Cleared manga browse cache", Toast.LENGTH_SHORT).show()
-        }) { Text("Clear browse cache") }
-        HGhostButton(onClick = {
-            app.harbor.android.data.manga.upscale.MangaUpscaleEngine.clearPageCache()
-            Toast.makeText(context, "Cleared upscaled page cache", Toast.LENGTH_SHORT).show()
-        }) { Text("Clear upscaled cache (${String.format("%.1f", upscaleStatus.pageCacheBytes / (1024.0 * 1024.0))} MB)") }
+/** Every "something synced" badge in one place: PC repeats these on each tracker's page. */
+@Composable
+private fun SyncBadgesPage(settings: AppSettings, set: ((AppSettings) -> AppSettings) -> Unit) {
+    HarborHeading("Show a badge for", "Small badges that appear when your progress or profile syncs.")
+    ToggleRow("Harbor account", "When your profiles or settings sync to your Harbor account.", settings.profileSyncIndicator) { v -> set { it.copy(profileSyncIndicator = v) } }
+    ToggleRow("AniList", "Over the player, when an episode syncs.", settings.anilistSyncIndicator) { v -> set { it.copy(anilistSyncIndicator = v) } }
+    ToggleRow("MyAnimeList", "Over the player, when an episode syncs.", settings.malSyncIndicator) { v -> set { it.copy(malSyncIndicator = v) } }
+    if (settings.profileSyncIndicator || settings.anilistSyncIndicator || settings.malSyncIndicator) {
+        RowText("Sync badge position", "Corners keep it clear of subtitles along the bottom.")
+        SyncPositionChoices(settings.syncIndicatorPosition) { v -> set { it.copy(syncIndicatorPosition = v) } }
     }
+}
+
+/** On a tracker's page: the way to its badge's switch. */
+@Composable
+internal fun SyncBadgesLink() = SettingsGroup {
+    LinkRow("Sync badges", "Choose which syncs show a badge, and where.") { SettingsJump.value = Section.SyncBadges.name }
 }

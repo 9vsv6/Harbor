@@ -485,7 +485,8 @@ fun ProviderKeyBlock(
 ) {
     @Composable
     fun Logo(size: androidx.compose.ui.unit.Dp, letterSize: androidx.compose.ui.unit.TextUnit) {
-        if (logoAsset != null) coil.compose.AsyncImage(
+        if (ServiceLogos.of(name) != null) ServiceLogo(name, size)
+        else if (logoAsset != null) coil.compose.AsyncImage(
             "file:///android_asset/provider-logos/$logoAsset", null, contentScale = androidx.compose.ui.layout.ContentScale.Fit,
             modifier = Modifier.size(size).clip(CircleShape),
         )
@@ -499,7 +500,7 @@ fun ProviderKeyBlock(
     val carded = LocalSettingsCards.current
     Column(Modifier.then(rememberFlowSlot(FlowKind.Start)).fillMaxWidth().padding(vertical = if (carded) 0.dp else 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Logo(if (logoAsset != null) 24.dp else 30.dp, 15.sp)
+            Logo(30.dp, 15.sp)
             Column(Modifier.weight(1f).padding(start = 14.dp, end = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(name, color = HarborColors.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 Text(body, color = HarborColors.InkMuted, fontSize = 15.sp, lineHeight = 21.sp)

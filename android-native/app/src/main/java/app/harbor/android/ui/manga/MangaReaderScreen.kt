@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -184,6 +185,8 @@ fun MangaReaderScreen(
 
     // Track wide pages for Smart Spreads
     val widePages = remember(chapterIdx) { mutableStateMapOf<Int, Boolean>() }
+    // Width / height of the strip pages seen so far, so one scrolled back to keeps its place while it loads again.
+    val pageRatios = remember(chapterIdx) { mutableStateMapOf<Int, Float>() }
     // Book 3D page flip animatable (-1f..1f)
     val bookTurnAnim = remember { Animatable(0f) }
 
@@ -511,8 +514,9 @@ fun MangaReaderScreen(
                             cropBorders = prefs.cropBorders,
                             fit = prefs.readerFit,
                             zoom = prefs.zoom,
-                            onMeasured = { w, h -> if (w > h) widePages[idx] = true },
+                            onMeasured = { w, h -> if (w > h) widePages[idx] = true; pageRatios[idx] = w.toFloat() / h },
                             modifier = Modifier.fillMaxWidth(),
+                            waiting = pageRatios[idx]?.let { Modifier.fillMaxWidth().aspectRatio(it) } ?: Modifier.fillMaxWidth().fillParentMaxHeight(),
                         )
                     }
                     if (!prefs.hideChapterEndHint) {
@@ -547,8 +551,11 @@ fun MangaReaderScreen(
                             cropBorders = prefs.cropBorders,
                             fit = ReaderFit.HEIGHT,
                             zoom = prefs.zoom,
-                            onMeasured = { w, h -> if (w > h) widePages[idx] = true },
+                            onMeasured = { w, h -> if (w > h) widePages[idx] = true; pageRatios[idx] = w.toFloat() / h },
                             modifier = Modifier.fillParentMaxHeight(),
+                            waiting = Modifier.fillParentMaxHeight().then(
+                                pageRatios[idx]?.let { Modifier.aspectRatio(it, matchHeightConstraintsFirst = true) } ?: Modifier.fillParentMaxWidth(),
+                            ),
                         )
                     }
                 }
@@ -1085,6 +1092,11 @@ private fun ReaderPageBitmap(
     zoom: Float,
     onMeasured: (Int, Int) -> Unit,
     modifier: Modifier = Modifier,
+    /**
+     * The room the page takes until its image is there. In a strip an empty page has no height of its own:
+     * all of them would fit on the screen at once, and opening one in the middle would end up at the last.
+     */
+    waiting: Modifier = modifier,
 ) {
     val context = LocalContext.current
     val appSettings = app.harbor.android.ui.HarborDisplay.settings
@@ -1146,7 +1158,9 @@ private fun ReaderPageBitmap(
         ReaderFit.ORIGINAL -> ContentScale.Inside
     }
 
-    val zoomMod = if (zoom != 1f) modifier.graphicsLayer(scaleX = zoom, scaleY = zoom) else modifier
+    var loaded by remember(displayModel) { mutableStateOf(false) }
+    val room = if (loaded || cropped != null) modifier else waiting
+    val zoomMod = if (zoom != 1f) room.graphicsLayer(scaleX = zoom, scaleY = zoom) else room
 
     if (cropBorders && cropped != null) {
         Image(
@@ -1162,6 +1176,7 @@ private fun ReaderPageBitmap(
                 .data(displayModel)
                 .apply { displayHeaders?.forEach { (k, v) -> addHeader(k, v) } }
                 .listener(onSuccess = { _, result ->
+                    loaded = true
                     val d = result.drawable
                     if (d.intrinsicWidth > 0 && d.intrinsicHeight > 0) {
                         onMeasured(d.intrinsicWidth, d.intrinsicHeight)

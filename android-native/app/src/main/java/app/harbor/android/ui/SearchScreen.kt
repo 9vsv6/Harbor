@@ -96,7 +96,7 @@ fun SearchScreen(repository: Repository, onOpen: (Meta) -> Unit, onGenre: (type:
     LaunchedEffect(aiAsk) {
         if (aiAsk == 0) return@LaunchedEffect
         val q = query.trim()
-        val key = aiKey ?: run { aiError = "Add an OpenRouter or Groq key in Settings › Sources & library › Search."; return@LaunchedEffect }
+        val key = aiKey ?: run { aiError = "Add an OpenRouter or Groq key in Settings › Home & library › Search."; return@LaunchedEffect }
         loading = true
         aiError = null
         aiResults = null

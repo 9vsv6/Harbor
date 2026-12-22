@@ -72,6 +72,12 @@ object TrackerPolicy {
         else -> Renewal.KeepAndRethrow
     }
 
+    /**
+     * Trakt's sign-ins last 24 hours since March 2025 (3 months before). Renewing days ahead, as the
+     * old ones allowed, would spend the one-use refresh token on every single call.
+     */
+    fun traktDue(expiresAt: Long, now: Long = System.currentTimeMillis()): Boolean = expiresAt - now <= 3_600_000
+
     // ---- Retry decisions ----
 
     /**

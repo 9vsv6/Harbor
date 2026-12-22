@@ -1106,7 +1106,7 @@ private fun Hero(
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color(0x33000000), 0.45f to Color.Transparent, 1f to HarborColors.Canvas)))
         Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0f to Color(0xCC121316), if (wide) 0.55f to Color.Transparent else 0.9f to Color(0x33121316))))
         Column(
-            Modifier.align(Alignment.BottomStart).padding(start = side, end = side, bottom = 8.dp, top = if (short) 96.dp else 0.dp).widthIn(max = 760.dp),
+            Modifier.align(Alignment.BottomStart).padding(start = side, end = side, bottom = 8.dp, top = if (short) 96.dp else 0.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             val logo = details?.logo ?: meta.logoUrl
@@ -1129,7 +1129,7 @@ private fun Hero(
                 } else HeroTitle(meta.name, wide)
             } else HeroTitle(meta.name, wide)
 
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(Modifier.widthIn(max = 760.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 meta.year?.let { Fact(it) }
                 meta.imdbRating?.takeIf { it.isNotBlank() }?.let { rating ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.align(Alignment.CenterVertically).clip(RoundedCornerShape(50)).background(Color(0xD9121316)).padding(horizontal = 12.dp, vertical = 6.dp)) {
@@ -1153,7 +1153,8 @@ private fun Hero(
 
             AccoladePills(meta.id.substringBefore(':').takeIf { it.startsWith("tt") })
             if (!isSeries) details?.movieReleases?.let { MovieReleaseCountdowns(it) }
-            HeroAwards(awards, Modifier)
+            HeroAwards(awards, Modifier.widthIn(max = 760.dp))
+            // The buttons have the page's whole width, as on PC: the trackers show beside Save while there's room.
             HeroActions(
                 repository, meta, details, isSeries, wide,
                 playLabel = when {

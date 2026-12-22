@@ -701,7 +701,7 @@ internal fun TrackerAvatarButtons(repository: Repository, enabled: Boolean, onPi
     if (trakt != null) {
         HGhostButton(enabled = enabled && loading == null, onClick = {
             fetch("trakt", "Couldn't find a Trakt avatar on your account.", "Couldn't reach Trakt.") {
-                Trakt.avatar(Trakt.fresh(trakt))
+                repository.withTrakt { Trakt.avatar(it) }
             }
         }) { Text(if (loading == "trakt") "Loading Trakt…" else "Use Trakt avatar") }
     }

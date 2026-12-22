@@ -209,7 +209,7 @@ fun MangaLibraryScreen(
                                 Icon(Icons.Rounded.Bookmark, null, tint = HarborColors.Accent, modifier = Modifier.size(20.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(bm.name, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                                    Text("${bm.title} · Page ${bm.page}/${maxOf(1, bm.totalPages)}", color = HarborColors.InkMuted, fontSize = 12.sp)
+                                    Text("${bm.title} · ${app.harbor.android.data.manga.mangaPageLabel(bm.page, bm.totalPages)}", color = HarborColors.InkMuted, fontSize = 12.sp)
                                 }
                                 Icon(
                                     Icons.Rounded.Delete,
@@ -255,7 +255,7 @@ fun MangaLibraryScreen(
                                         entry.completed ->
                                             if (entry.chapterLabel.isNotBlank()) "${entry.chapterLabel} · Chapter read" else "Chapter read"
                                         entry.chapterLabel.isNotBlank() ->
-                                            "${entry.chapterLabel} · Page ${entry.page}/${maxOf(1, entry.totalPages)}"
+                                            "${entry.chapterLabel} · ${app.harbor.android.data.manga.mangaPageLabel(entry.page, entry.totalPages)}"
                                         else -> "Reading"
                                     }
                                     val accentSubtitle = entry.titleStatus == MangaTitleStatus.COMPLETED ||

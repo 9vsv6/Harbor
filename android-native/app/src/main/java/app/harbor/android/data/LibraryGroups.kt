@@ -165,7 +165,7 @@ object LibraryGroups {
     }
 
     private suspend fun mdblist(key: String?, list: ListUrl, cursor: String?): ListPage {
-        val apiKey = key?.trim()?.takeIf { it.isNotEmpty() } ?: error("Add an MDBList API key in Settings → Sources & library → Metadata providers.")
+        val apiKey = key?.trim()?.takeIf { it.isNotEmpty() } ?: error("Add an MDBList API key in Settings → Home & library → Metadata providers.")
         val url = Uri.parse("https://api.mdblist.com/${list.path}/items").buildUpon()
             .appendQueryParameter("apikey", apiKey)
             .appendQueryParameter("limit", "100")

@@ -285,6 +285,9 @@ fun chapterLabel(c: MangaChapter): String {
     }
 }
 
+/** "Page 7/20", or "Page 7" while the chapter's length isn't known, as after restoring a backup. */
+fun mangaPageLabel(page: Int, total: Int): String = if (total > 0) "Page $page/$total" else "Page ${maxOf(1, page)}"
+
 /** Mirrors PC src/lib/manga/search-relevance.ts */
 fun mangaSearchScore(item: MangaSummary, query: String): Int {
     val q = query.trim().lowercase(Locale.ROOT)

@@ -138,6 +138,16 @@ class TrackerPolicyTest {
         assertEquals(8000, TrackerPolicy.pmdbRetryDelayMs(null, 5))
     }
 
+    @Test fun aDayLongTraktSignInIsNotRenewedOnEveryCall() {
+        val now = 1_800_000_000_000
+        assertEquals(false, TrackerPolicy.traktDue(now + 86_400_000, now))
+        assertEquals(false, TrackerPolicy.traktDue(now + 3_600_001, now))
+        assertEquals(true, TrackerPolicy.traktDue(now + 3_600_000, now))
+        assertEquals(true, TrackerPolicy.traktDue(now - 1, now))
+        // Saved without an expiry: due.
+        assertEquals(true, TrackerPolicy.traktDue(0, now))
+    }
+
     @Test fun onlyARefusedRenewalSignsOut() {
         assertEquals(TrackerPolicy.Renewal.Renewed, TrackerPolicy.afterRefused(null, changed = true))
         // No refresh token (or app secret): nothing can renew it.

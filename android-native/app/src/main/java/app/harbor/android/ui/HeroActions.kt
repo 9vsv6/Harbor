@@ -121,6 +121,8 @@ fun HeroActions(
     var moreOpen by remember(meta.id) { mutableStateOf(false) }
     var shareOpen by remember(meta.id) { mutableStateOf(false) }
     var trackerVersion by remember(meta.id) { mutableIntStateOf(0) }
+    val trackers by repository.trackers.collectAsState()
+    val hasTrakt = trackers.trakt?.accessToken != null && meta.id.startsWith("tt")
     var actionStage by remember(meta.id) { mutableIntStateOf(0) }
     var shareInMenu by remember(meta.id) { mutableStateOf(false) }
     val poster = meta.poster ?: details?.posters?.firstOrNull()
@@ -195,7 +197,7 @@ fun HeroActions(
             if (!isSeries) HeroMenuItem("Download for offline", icon = rememberVectorPainter(Icons.Rounded.Download), height = tall) { moreOpen = false; download() }
             HeroMenuItem("Send to a friend", icon = rememberVectorPainter(Icons.AutoMirrored.Rounded.Send), height = tall) { moreOpen = false; shareOpen = true }
         }
-    } else HeroActionLayout(onStage = { actionStage = it }, onShareHidden = { shareInMenu = it }, play = {
+    } else HeroActionLayout(onStage = { actionStage = it }, onShareHidden = { shareInMenu = it }, keepOverflow = hasTrakt, play = {
         Row(
             Modifier.height(48.dp).clip(CircleShape).background(HarborColors.Ink).clickable(onClick = play).padding(horizontal = 28.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -207,7 +209,7 @@ fun HeroActions(
     }, library = {
         LibrarySplitButton(repository, meta, listed) { trackerVersion++ }
     }, trackers = {
-        HeroTrackerControls(repository, meta, trackerVersion, asMenu = false, allowRatings = true) { trackerVersion++ }
+        HeroTrackerControls(repository, meta, trackerVersion, asMenu = false, allowRatings = true, trakt = false) { trackerVersion++ }
     }, rate = {
         // Rate: the star, or your score once you've rated it.
         Box(
@@ -240,14 +242,16 @@ fun HeroActions(
         Box {
             RoundButton(rememberVectorPainter(Icons.Rounded.MoreHoriz), "More actions", false) { moreOpen = !moreOpen }
             HeroOverflowMenu(moreOpen, { moreOpen = false }) {
-                if (actionStage >= 2) {
+                if (actionStage >= 2 || hasTrakt) {
                     // The divider only under tracker rows that are actually there.
                     var trackerRows by remember { mutableStateOf(false) }
                     Column(Modifier.onSizeChanged { trackerRows = it.height > 0 }) {
-                        HeroTrackerControls(repository, meta, trackerVersion, asMenu = true, allowRatings = true) { trackerVersion++; moreOpen = false }
+                        HeroTrackerControls(repository, meta, trackerVersion, asMenu = true, allowRatings = true, trakt = if (actionStage >= 2) null else true) { trackerVersion++; moreOpen = false }
                     }
-                    if (trackerRows) HorizontalDivider(Modifier.padding(vertical = 4.dp), color = HarborColors.EdgeSoft)
+                    if (trackerRows && actionStage > 0) HorizontalDivider(Modifier.padding(vertical = 4.dp), color = HarborColors.EdgeSoft)
                 }
+                // Every other action has its own button already.
+                if (actionStage == 0) return@HeroOverflowMenu
                 // PC's rows and icons (hero-action-overflow.tsx), in its order.
                 HeroMenuItem(if (favourite) "Favorited" else "Favorite", favourite, icon = painterResource(if (favourite) R.drawable.ui_unfavorite else R.drawable.ui_favorite)) { repository.toggleFavorite(meta); moreOpen = false }
                 HeroMenuItem("Add to list", icon = painterResource(R.drawable.ui_list)) { moreOpen = false; listOpen = true }
@@ -282,7 +286,7 @@ fun HeroActions(
 /** PC's phone action sheet (mobile-detail/actions.tsx): slides up from the bottom, the title on top. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-private fun PhoneActionSheet(title: String, onDismiss: () -> Unit, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+internal fun PhoneActionSheet(title: String, onDismiss: () -> Unit, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -358,7 +362,7 @@ internal fun RatingDialog(title: String, poster: String?, current: Int?, onClose
 
 /** Harbor's AddToListMenu: your lists with a tick where the title is, and a new list. */
 @Composable
-private fun AddToListDialog(repository: Repository, meta: Meta, onClose: () -> Unit) {
+internal fun AddToListDialog(repository: Repository, meta: Meta, onClose: () -> Unit) {
     val shelves by repository.shelves.collectAsState()
     var name by remember { mutableStateOf("") }
     Dialog(onDismissRequest = onClose) {

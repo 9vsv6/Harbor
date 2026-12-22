@@ -165,7 +165,7 @@ internal fun HomeServersSettingsSection(repository: Repository) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(Modifier.size(10.dp).clip(CircleShape).background(homeServerProviderColor(conn.provider)))
+                    ServiceLogo(conn.provider.label, 28.dp)
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(conn.name, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -277,7 +277,7 @@ internal fun HomeServersSettingsSection(repository: Repository) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Box(Modifier.size(9.dp).clip(CircleShape).background(homeServerProviderColor(server.provider)))
+                        ServiceLogo(server.provider.label, 26.dp)
                         Column(Modifier.weight(1f)) {
                             Text(server.name, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                             Text("${server.provider.label} · ${server.origin}", color = HarborColors.InkSubtle, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -337,10 +337,4 @@ internal fun HomeServersSettingsSection(repository: Repository) {
             }
         }
     }
-}
-
-private fun homeServerProviderColor(provider: MediaServerProvider): Color = when (provider) {
-    MediaServerProvider.Jellyfin -> Color(0xFFAA5CC3)
-    MediaServerProvider.Emby -> Color(0xFF52B54B)
-    MediaServerProvider.Plex -> Color(0xFFE5A00D)
 }

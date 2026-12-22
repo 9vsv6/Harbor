@@ -495,7 +495,7 @@ private fun AniListPage(repository: Repository, settings: AppSettings, set: ((Ap
     }
     if (auth?.accessToken != null) {
         if (app.harbor.android.perf.Perf.isTv) SyncIndicatorSection(settings, set)
-        else SyncIndicatorSetting(Tracker.AniList, settings, set)
+        else SyncBadgesLink()
     }
 }
 
@@ -528,7 +528,7 @@ private fun MalPage(repository: Repository, settings: AppSettings, set: ((AppSet
         AvatarToggle(repository, "MyAnimeList", avatar, settings.useMalAvatar) { v -> set { it.copy(useMalAvatar = v) } }
     }
     if (app.harbor.android.perf.Perf.isTv) SyncIndicatorSection(settings, set)
-    else SyncIndicatorSetting(Tracker.Mal, settings, set)
+    else SyncBadgesLink()
 }
 
 /** mal-connect-modal.tsx: approve Harbor on MyAnimeList, and the code comes back (or is pasted). */

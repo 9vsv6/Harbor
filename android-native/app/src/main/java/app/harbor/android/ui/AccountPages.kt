@@ -409,7 +409,7 @@ fun HarborAccountPage(repository: Repository, onOpenStremio: () -> Unit) {
             }
         }
         ProfileSyncStatusSection(repository)
-        ProfileSyncIndicatorSetting(settings, repository::updateSettings)
+        if (!app.harbor.android.perf.Perf.isTv) SyncBadgesLink()
     }
     reveal?.let { code -> RecoveryReveal(code) { reveal = null } }
 }

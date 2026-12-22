@@ -328,6 +328,7 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
         // Midwinter December picks (PC christmas-home.tsx): loaded once from assets when in season and enabled.
         val midwinterContext = androidx.compose.ui.platform.LocalContext.current
         val midwinterPlacement = if (view == BrowseView.Home && !kids) MidwinterHome.placement() else null
+        val midwinterInBar = midwinterPlacement == "small" && !Perf.isTv && tabletLayout() && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 720
         val midwinterPicks by androidx.compose.runtime.produceState<List<Meta>>(emptyList(), midwinterPlacement) {
             value = if (midwinterPlacement != null) {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -423,7 +424,8 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
                                                 .wrapContentWidth(Alignment.Start),
                                         )
                                     } else {
-                                        MidwinterEntry(
+                                        // Tablets show it in the top bar, beside the search field (MidwinterTopBar).
+                                        if (!wide || Perf.isTv) MidwinterEntry(
                                             compact = true,
                                             onDismiss = dismissMidwinter,
                                             modifier = Modifier.align(Alignment.TopEnd).padding(top = if (tvHero && view != BrowseView.Shows) top + 14.dp else 14.dp, end = 30.dp).fillMaxWidth(if (wide) 0.42f else 0.62f).widthIn(max = 360.dp)
@@ -435,7 +437,7 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
                         }
                         if (spooktober == "below-hero" || (spooktober != null && heroSlides.isEmpty())) {
                             item(key = "spooktober") { SpooktoberEntry(compact = false, onDismiss = dismissSpooktober, modifier = Modifier.padding(horizontal = 16.dp)) }
-                        } else if (midwinterPlacement == "below-hero" || (midwinterPlacement != null && heroSlides.isEmpty())) {
+                        } else if (midwinterPlacement == "below-hero" || (midwinterPlacement != null && heroSlides.isEmpty() && !midwinterInBar)) {
                             item(key = "midwinter") { MidwinterEntry(compact = false, onDismiss = dismissMidwinter, modifier = Modifier.padding(horizontal = 16.dp)) }
                         }
                         if ((view == BrowseView.Home || view == BrowseView.Anime) && cw.isNotEmpty()) {

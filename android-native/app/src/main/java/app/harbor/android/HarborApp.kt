@@ -127,6 +127,7 @@ class HarborApp : Application(), coil.ImageLoaderFactory {
                 HarborDisplay.settings = it
             }
         }
+        if (!app.harbor.android.perf.Perf.isTv) main.launch { app.harbor.android.data.notifications.NotificationWork.follow(this@HarborApp, repository) }
         main.launch { repository.rpdbKey.collect { HarborDisplay.rpdbKey = it } }
         main.launch { repository.tmdbKey.collect { HarborDisplay.tmdbKey = it } }
         // The play queue follows the active profile.

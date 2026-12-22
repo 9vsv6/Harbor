@@ -449,6 +449,19 @@ object MidwinterHome {
     fun enabled(): Boolean = placement() != null
 }
 
+/** Tablets' Home: Midwinter at the start of the top bar, level with the search field and off the hero's art. */
+@Composable
+fun MidwinterTopBar(repository: Repository, onOpenPage: (String) -> Unit, modifier: Modifier = Modifier) {
+    if (MidwinterHome.placement() != "small") return
+    // The bar is drawn outside the pages, where LocalOpenPage isn't set.
+    androidx.compose.runtime.CompositionLocalProvider(LocalOpenPage provides onOpenPage) { MidwinterEntry(
+        compact = true,
+        phoneBar = true,
+        onDismiss = { repository.updateSettings { it.copy(seasonalGroup = it.seasonalGroup.copy(christmasDismissed = true, christmasBanner = "small")) } },
+        modifier = modifier.statusBarsPadding().padding(top = 12.dp),
+    ) }
+}
+
 @Composable
 fun MidwinterEntry(
     compact: Boolean,

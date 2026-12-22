@@ -212,7 +212,8 @@ object MangaApi {
         }
     }
 
-    fun seedFor(id: String): MangaSummary? = summarySeeds[id]
+    /** What is known about a title without asking its source: from a list it was just in, or saved with it. */
+    fun seedFor(id: String): MangaSummary? = summarySeeds[id] ?: MangaState.savedSummary(id)
 
     suspend fun popular(sourceId: String, offset: Int, tagId: String? = null): List<MangaSummary> = listed(sourceId) { it.popular(offset, tagId) }
 
@@ -351,11 +352,11 @@ object MangaApi {
         }
         val now = System.currentTimeMillis()
         detailCache[id]?.takeIf { now - it.at < 20 * 60_000L }?.let { return@withContext it.value }
-        val (provider, orig) = MangaSources.routeById(id) ?: return@withContext summarySeeds[id]
+        val (provider, orig) = MangaSources.routeById(id) ?: return@withContext seedFor(id)
         val loaded = withTimeoutOrNull(CALL_TIMEOUT_MS) {
             runCatching { provider.detail(orig) }.getOrNull()
         }
-        val seed = summarySeeds[id]
+        val seed = seedFor(id)
         val merged = when {
             loaded != null && seed != null -> loaded.copy(
                 id = id,

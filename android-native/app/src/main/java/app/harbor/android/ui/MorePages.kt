@@ -221,6 +221,7 @@ private val CHARITIES = listOf(
 @Composable
 private fun OutRow(title: String, body: String, onClick: () -> Unit) {
     CardRow(onClick) {
+        if (ServiceLogos.of(title) != null) ServiceLogo(title, 32.dp, Modifier.padding(end = 14.dp))
         RowText(title, body, Modifier.weight(1f).padding(end = 12.dp))
         Icon(Icons.Rounded.NorthEast, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(18.dp))
     }
