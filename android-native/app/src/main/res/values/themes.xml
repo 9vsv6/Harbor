@@ -7,10 +7,18 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
+    <!-- The same look for the screens with a Cast button: its chooser is an AppCompat dialog, and crashes in an activity without that theme. -->
+    <style name="Theme.Harbor.Cast" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">#FF121316</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="colorPrimary">#FF121316</item>
+        <item name="colorAccent">#FFF2A35E</item>
+    </style>
     <!-- The player: drawn under the camera cutout too (values-v28), so no black bar beside the picture. -->
-    <style name="Theme.Harbor.Player" parent="Theme.Harbor" />
+    <style name="Theme.Harbor.Player" parent="Theme.Harbor.Cast" />
     <!-- PC trailer-overlay.tsx: keep the detail page visible behind the dimmed overlay. -->
-    <style name="Theme.Harbor.Trailer" parent="Theme.Harbor">
+    <style name="Theme.Harbor.Trailer" parent="Theme.Harbor.Cast">
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowIsFloating">false</item>

@@ -302,7 +302,7 @@ private suspend fun liveMatches(q: String): List<Meta> = kotlinx.coroutines.coro
         }
     }.awaitAll()
     (0 until (lists.maxOfOrNull { it.size } ?: 0)).flatMap { i -> lists.mapNotNull { it.getOrNull(i) } }
-        .distinctBy { it.type + it.id }.take(12)
+        .distinctBy { it.type + it.id }.let { rankSearchResults(it, q) }.take(12)
 }
 
 /** A small poster for the live results: its own poster, or its name when there's none. */

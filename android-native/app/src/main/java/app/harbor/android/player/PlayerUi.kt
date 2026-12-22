@@ -465,7 +465,21 @@ private fun ControlsAutoHide(state: PlayerState, touchedAt: androidx.compose.run
 internal fun SubtitleLayer(state: PlayerState, prefs: PlayerPrefs) {
     val cues = state.cues
     if (cues.isEmpty()) return
-    if (state.inPip && !state.settings.subsInPip) return
+    if (state.inPip) {
+        if (!state.settings.subsInPip) return
+        // Sized with the little window: at full size they filled it and lines were cut off.
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            val shrink = (maxHeight / 360.dp).coerceIn(0.2f, 1f)
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density * shrink, density.fontScale),
+            ) { SubtitleCues(state, prefs, cues) }
+        }
+    } else SubtitleCues(state, prefs, cues)
+}
+
+@Composable
+private fun SubtitleCues(state: PlayerState, prefs: PlayerPrefs, cues: List<UiCue>) {
     val (top, bottom) = cues.partition { it.top }
     if (bottom.isNotEmpty()) {
         // Harbor's nine places; bottom ones lift above the controls while they show.

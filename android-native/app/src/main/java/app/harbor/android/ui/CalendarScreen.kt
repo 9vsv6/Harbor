@@ -99,7 +99,7 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 /** Harbor's calendar sources (views/calendar/source-switcher.tsx), the ones Android can fetch. */
-private enum class CalendarSource(val label: String, val icon: ImageVector) {
+internal enum class CalendarSource(val label: String, val icon: ImageVector) {
     Library("My library", Icons.Outlined.VideoLibrary),
     All("All upcoming", Icons.Rounded.Public),
     Trakt("My Trakt", Icons.Rounded.TrendingUp),
@@ -111,21 +111,24 @@ private enum class CalendarSource(val label: String, val icon: ImageVector) {
 }
 
 /** All upcoming's type filters (calendar/utils.ts FILTERS); Anime lives in its own source there. */
-private enum class CalendarFilter(val label: String) { All("All"), Movie("Movies"), Tv("TV"), Anime("Anime") }
+internal enum class CalendarFilter(val label: String) { All("All"), Movie("Movies"), Tv("TV"), Anime("Anime") }
 
-private fun CalendarFilter.keeps(item: CalendarItem) = when (this) {
+internal fun CalendarFilter.keeps(item: CalendarItem) = when (this) {
     CalendarFilter.All -> true
     CalendarFilter.Movie -> item.kind == "movie"
     CalendarFilter.Tv -> item.kind != "movie" && item.kind != "anime"
     CalendarFilter.Anime -> item.kind == "anime"
 }
 
+/** A heading and a line in place of the releases, with what to do about it. */
+internal class CalendarNotice(val heading: String, val body: String, val action: String? = null, val onAction: () -> Unit = {})
+
 private fun normalizeName(s: String) = s.lowercase().replace(Regex("[’‘“”'\"`]"), "").replace(Regex("[^a-z0-9]+"), " ").trim()
 
 /**
  * Harbor's Calendar (views/calendar.tsx): "Releases" over the title with month controls, the
  * source switcher and its toggles, then a six-week month grid whose days show their first
- * releases and open the day's full list. Phones get the same grid with poster thumbnails.
+ * releases and open the day's full list. Phones and tablets have their own layout (CalendarPage).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -263,6 +266,68 @@ fun CalendarScreen(repository: Repository, onBack: (() -> Unit)?, onOpen: (Meta)
     val grouped = filtered.groupBy { it.date }
 
     fun pickSource(s: CalendarSource) { source = s; prefs.edit().putString("source", s.name).apply() }
+    val sources = CalendarSource.entries.filter {
+        when (it) {
+            CalendarSource.Trakt -> trakt != null
+            CalendarSource.Custom -> !tv
+            CalendarSource.Simkl, CalendarSource.SimklPremieres -> simkl != null
+            else -> true
+        }
+    }
+    // What to say in place of the releases, when there is nothing to show.
+    val notice = when {
+        source == CalendarSource.All && tmdbKey == null -> CalendarNotice(
+            "All upcoming needs a TMDB key",
+            "TMDB powers the firehose of every release this month. The free tier covers it. About 60 seconds to set up. Switch to My library if you'd rather only see what you've saved.",
+            "Open settings",
+        ) { SettingsJump.value = "Metadata"; onSettings() }
+        source == CalendarSource.Custom && traktAccount == null -> CalendarNotice(
+            "My Trakt lists", "Connect Trakt in settings first", "Connect",
+        ) { SettingsJump.value = "TrackTrakt"; onSettings() }
+        source == CalendarSource.Custom && (listError != null || selectionError != null || error != null) -> CalendarNotice(
+            "Couldn't load the calendar", listError ?: selectionError ?: error.orEmpty(), "Retry",
+        ) { listRetry++ }
+        source == CalendarSource.Custom && personalLists != null && activeLists.isEmpty() -> CalendarNotice(
+            "No filters", "Choose the Trakt lists to include in your calendar.", "Filters",
+        ) { filtersOpen = true }
+        error != null -> CalendarNotice("Couldn't load the calendar", error!!, "Retry") { listRetry++ }
+        items == null -> null
+        filtered.isEmpty() -> CalendarNotice(emptyHeading(source, animeDub), emptyBody(source, animeDub, if (source == CalendarSource.SimklPremieres) premiereFilter else filter, watchlistOnly))
+        else -> null
+    }
+
+    if (!tv) {
+        CalendarPage(
+            month = month, onMonth = { month = it }, onBack = onBack,
+            sources = sources, source = source, onSource = ::pickSource,
+            monday = monday, onMonday = { monday = it; prefs.edit().putBoolean("weekStartsMonday", it).apply() },
+            large = large, onLarge = { large = it; prefs.edit().putBoolean("largePosters", it).apply() },
+            loading = items == null, notice = notice, grouped = grouped, onOpen = { onOpen(it.meta) },
+        ) {
+            when (source) {
+                CalendarSource.Custom -> item { PagePill("Filters", activeLists.isNotEmpty(), activeLists.size.takeIf { it > 0 }) { filtersOpen = true } }
+                CalendarSource.Anime -> {
+                    item { PagePill("Sub", !animeDub) { animeDub = false } }
+                    item { PagePill("Dub", animeDub) { animeDub = true } }
+                }
+                CalendarSource.All -> {
+                    item { PagePill("Watchlist only", watchlistOnly) { watchlistOnly = !watchlistOnly } }
+                    items(CalendarFilter.entries.filter { it != CalendarFilter.Anime }) { f -> PagePill(f.label, filter == f) { filter = f } }
+                }
+                CalendarSource.SimklPremieres ->
+                    items(CalendarFilter.entries.filter { !hideAnime || it != CalendarFilter.Anime }) { f -> PagePill(f.label, premiereFilter == f) { premiereFilter = f } }
+                else -> Unit
+            }
+        }
+        if (source == CalendarSource.Custom && filtersOpen) CalendarTraktListPicker(
+            connected = traktAccount != null, lists = personalLists, selected = selectedLists, error = listError,
+            onToggle = { id -> saveLists(if (id in selectedLists) selectedLists - id else selectedLists + id) },
+            onClear = { saveLists(emptySet()) }, onRetry = { listRetry++ },
+            onConnect = { filtersOpen = false; SettingsJump.value = "TrackTrakt"; onSettings() },
+            onClose = { filtersOpen = false },
+        )
+        return
+    }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
         val wide = maxWidth >= 720.dp && tabletLayout()
@@ -301,23 +366,12 @@ fun CalendarScreen(repository: Repository, onBack: (() -> Unit)?, onOpen: (Meta)
                 if (!wide) controls(Modifier.padding(top = 16.dp).fillMaxWidth())
 
                 // ---- The source switcher and its toggles ----
-                val sources = CalendarSource.entries.filter {
-                    when (it) {
-                        CalendarSource.Trakt -> trakt != null
-                        CalendarSource.Custom -> !tv
-                        CalendarSource.Simkl, CalendarSource.SimklPremieres -> simkl != null
-                        else -> true
-                    }
-                }
                 Segmented(
                     sources.map { it.label to it.icon },
                     sources.indexOf(source),
                     modifier = Modifier.padding(top = 20.dp).horizontalScroll(rememberScrollState()),
                 ) { pickSource(sources[it]) }
                 FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (source == CalendarSource.Custom) {
-                        ToggleChip("Filters", filtersOpen, count = activeLists.size.takeIf { it > 0 }) { filtersOpen = true }
-                    }
                     if (source == CalendarSource.Anime) Segmented(listOf("Sub" to null, "Dub" to null), if (animeDub) 1 else 0) { animeDub = it == 1 }
                     ToggleChip("Start week on Monday", monday) { monday = !monday; prefs.edit().putBoolean("weekStartsMonday", monday).apply() }
                     Segmented(listOf("Default" to null, "Large" to null), if (large) 1 else 0) { large = it == 1; prefs.edit().putBoolean("largePosters", large).apply() }
@@ -340,37 +394,13 @@ fun CalendarScreen(repository: Repository, onBack: (() -> Unit)?, onOpen: (Meta)
             // ---- Body ----
             Box(Modifier.padding(horizontal = if (wide) gutter else 8.dp, vertical = if (wide) 28.dp else 16.dp)) {
                 when {
-                    source == CalendarSource.All && tmdbKey == null -> EmptyShell(
-                        "All upcoming needs a TMDB key",
-                        "TMDB powers the firehose of every release this month. The free tier covers it. About 60 seconds to set up. Switch to My library if you'd rather only see what you've saved.",
-                        "Open settings",
-                    ) { SettingsJump.value = "Metadata"; onSettings() }
-                    source == CalendarSource.Custom && traktAccount == null -> EmptyShell(
-                        "My Trakt lists", "Connect Trakt in settings first", "Connect",
-                    ) { SettingsJump.value = "TrackTrakt"; onSettings() }
-                    source == CalendarSource.Custom && (listError != null || selectionError != null || error != null) -> EmptyShell(
-                        "Couldn't load the calendar", listError ?: selectionError ?: error.orEmpty(), "Retry",
-                    ) { listRetry++ }
-                    source == CalendarSource.Custom && personalLists != null && activeLists.isEmpty() -> EmptyShell(
-                        "No filters", "Choose the Trakt lists to include in your calendar.", "Filters",
-                    ) { filtersOpen = true }
                     error != null -> ErrorShell(error!!)
+                    notice != null -> EmptyShell(notice.heading, notice.body, notice.action, notice.onAction)
                     items == null -> CalendarSkeleton(monday, wide)
-                    filtered.isEmpty() -> EmptyShell(emptyHeading(source, animeDub), emptyBody(source, animeDub, filter, watchlistOnly))
                     else -> MonthGrid(month, grouped, monday, wide, large, hideTypeTag = source == CalendarSource.Anime, onOpenItem = { onOpen(it.meta) }, onOpenDay = { dayModal = it })
                 }
             }
         }
-    }
-
-    if (source == CalendarSource.Custom && filtersOpen && !tv) {
-        CalendarTraktListPicker(
-            connected = traktAccount != null, lists = personalLists, selected = selectedLists, error = listError,
-            onToggle = { id -> saveLists(if (id in selectedLists) selectedLists - id else selectedLists + id) },
-            onClear = { saveLists(emptySet()) }, onRetry = { listRetry++ },
-            onConnect = { filtersOpen = false; SettingsJump.value = "TrackTrakt"; onSettings() },
-            onClose = { filtersOpen = false },
-        )
     }
 
     dayModal?.let { day ->
@@ -530,7 +560,7 @@ private fun ToggleChip(label: String, on: Boolean, count: Int? = null, icon: Ima
 
 // ---------------- Month grid ----------------
 
-private fun weekdays(monday: Boolean): List<DayOfWeek> = if (monday) DayOfWeek.entries else listOf(DayOfWeek.SUNDAY) + DayOfWeek.entries.dropLast(1)
+internal fun weekdays(monday: Boolean): List<DayOfWeek> = if (monday) DayOfWeek.entries else listOf(DayOfWeek.SUNDAY) + DayOfWeek.entries.dropLast(1)
 
 /** Harbor's 42 cells: the month with the days around it, starting on Sunday or Monday. */
 private fun monthCells(month: YearMonth, monday: Boolean): List<LocalDate> {
@@ -661,7 +691,7 @@ private fun typeTag(item: CalendarItem) = when {
 }
 
 @Composable
-private fun TypeTagLabel(item: CalendarItem, fontSize: Float = 9f) {
+internal fun TypeTagLabel(item: CalendarItem, fontSize: Float = 9f) {
     val tag = typeTag(item)
     Text(
         tag.label.uppercase(),
@@ -675,7 +705,7 @@ private fun TypeTagLabel(item: CalendarItem, fontSize: Float = 9f) {
 
 /** The " · in 2d 4h" after an air time still to come (calendar/airing-countdown.tsx). */
 @Composable
-private fun countdown(atMs: Long?): String? {
+internal fun countdown(atMs: Long?): String? {
     if (atMs == null) return null
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(atMs) { while (true) { delay(30_000); now = System.currentTimeMillis() } }
@@ -778,7 +808,7 @@ private fun DayRow(item: CalendarItem, large: Boolean, hideTypeTag: Boolean, onC
 
 /** Harbor's EmptyShell: a dashed box with the calendar glyph, heading, body and an action. */
 @Composable
-private fun EmptyShell(heading: String, body: String, action: String? = null, onAction: () -> Unit = {}) {
+internal fun EmptyShell(heading: String, body: String, action: String? = null, onAction: () -> Unit = {}) {
     val dash = HarborColors.InkSubtle.copy(alpha = 0.35f)
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(HarborColors.Canvas.copy(alpha = 0.3f))

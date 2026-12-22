@@ -310,7 +310,8 @@ fun MangaHeroBanner(
     Box(
         modifier
             .fillMaxWidth()
-            .height(if (wide) 380.dp else 290.dp)
+            // An upright tablet has the search bar over the top right: the cover starts below it.
+            .height(if (!wide) 290.dp else if (heroRoomy) 380.dp else 440.dp)
             .clip(RoundedCornerShape(if (wide) 0.dp else 20.dp))
             .background(HarborColors.Canvas),
     ) {
@@ -355,7 +356,7 @@ fun MangaHeroBanner(
                 .padding(
                     start = if (wide) 52.dp else 18.dp,
                     end = if (wide) 52.dp else 18.dp,
-                    top = if (wide) 54.dp else 18.dp,
+                    top = if (!wide) 18.dp else if (heroRoomy) 54.dp else 114.dp,
                     bottom = if (wide) 40.dp else 32.dp,
                 ),
             verticalAlignment = Alignment.CenterVertically,
@@ -662,10 +663,11 @@ private fun UniversesCtaCard(modifier: Modifier, onClick: () -> Unit) {
                 .fillMaxSize()
                 .background(
                     Brush.horizontalGradient(
+                        // Solid up to where the picture starts (42 %), so its edge never shows.
                         0.0f to HarborColors.Surface,
-                        0.45f to HarborColors.Surface.copy(alpha = 0.94f),
-                        0.72f to HarborColors.Surface.copy(alpha = 0.35f),
-                        1.0f to Color.Transparent,
+                        0.43f to HarborColors.Surface,
+                        0.72f to HarborColors.Surface.copy(alpha = 0.62f),
+                        1.0f to HarborColors.Surface.copy(alpha = 0.2f),
                     ),
                 ),
         )
@@ -701,7 +703,7 @@ private fun UniversesCtaCard(modifier: Modifier, onClick: () -> Unit) {
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Icon(Icons.Rounded.ChevronRight, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(22.dp))
+            Icon(Icons.Rounded.ChevronRight, null, tint = HarborColors.Ink, modifier = Modifier.size(22.dp))
         }
     }
 }

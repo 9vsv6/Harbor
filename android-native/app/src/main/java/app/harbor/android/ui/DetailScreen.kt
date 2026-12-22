@@ -911,7 +911,7 @@ private fun DetailBody(
                                             .padding(horizontal = 16.dp),
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        if (mark != null) AsyncImage(mark, provider.name, contentScale = ContentScale.Fit, modifier = Modifier.height(18.dp).widthIn(max = 110.dp))
+                                        if (mark != null) AsyncImage(mark, provider.name, contentScale = ContentScale.Fit, colorFilter = if (app.harbor.android.data.ServiceLogos.darkMark(provider.name)) androidx.compose.ui.graphics.ColorFilter.tint(HarborColors.Ink) else null, modifier = Modifier.height(18.dp).widthIn(max = 110.dp))
                                         else Text(provider.name, color = brand, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
                                     }
                                     return@forEach

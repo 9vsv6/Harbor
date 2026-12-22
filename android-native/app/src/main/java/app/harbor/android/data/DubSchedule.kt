@@ -35,13 +35,13 @@ object DubSchedule {
                 val seconds = node["airingAt"]?.jsonPrimitive?.longOrNull ?: return@mapNotNull null
                 val at = java.time.Instant.ofEpochSecond(seconds).atZone(zone)
                 if (java.time.YearMonth.from(at.toLocalDate()) != month) return@mapNotNull null
-                Airing(media, at.toLocalDate(), at.toLocalTime().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")), Math.multiplyExact(seconds, 1000), episode)
+                Airing(media, at.toLocalDate(), at.toLocalTime().format(java.time.format.DateTimeFormatter.ofPattern("h:mm a", java.util.Locale.US)), Math.multiplyExact(seconds, 1000), episode)
             }.getOrNull() }
         }
 
     suspend fun load(): List<JsonObject> = lock.withLock {
         val now = System.currentTimeMillis()
-        if (now - fetchedAt < 30 * 60_000 || now - attemptedAt < 5 * 60_000) return@withLock entries
+        if (now - fetchedAt < 30 * 60_000 || now - attemptedAt < if (entries.isEmpty()) 10_000 else 5 * 60_000) return@withLock entries
         attemptedAt = now
         // The whole schedule (every dubbed show with its airing dates), first asked for by an anime
         // tile's LaunchedEffect on the main thread: parsed off it.

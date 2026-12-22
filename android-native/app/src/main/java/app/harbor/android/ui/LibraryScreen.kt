@@ -1,4 +1,4 @@
-@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 
 package app.harbor.android.ui
 
@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -354,7 +355,10 @@ private fun Header(tab: LibTab, tabs: List<LibTab>, hidden: Set<String>, onToggl
     Row(Modifier.fillMaxWidth().padding(start = gutter, end = gutter, top = 14.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         tabs.filter { LibraryTabs.shown(it.id, hidden, tab.id) }.forEach { t ->
             val on = t == tab
-            Column(Modifier.width(IntrinsicSize.Max).clickable { onTab(t) }, horizontalAlignment = Alignment.CenterHorizontally) {
+            // The open tab scrolls into full view when it sits past the edge.
+            val inView = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+            if (on) LaunchedEffect(Unit) { inView.bringIntoView() }
+            Column(Modifier.width(IntrinsicSize.Max).bringIntoViewRequester(inView).clickable { onTab(t) }, horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val icon = tabIcon(t)
                     if (t == LibTab.TorBox || t.ordinal >= LibTab.Trakt.ordinal) Image(icon, null, Modifier.size(14.dp).clip(RoundedCornerShape(3.dp)))

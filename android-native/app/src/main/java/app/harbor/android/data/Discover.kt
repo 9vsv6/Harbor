@@ -282,10 +282,13 @@ object Discover {
      * films released in it (Cinemeta's dates, as Harbor's calendar-library.ts).
      */
     suspend fun libraryCalendar(shows: List<Meta>, metaAddons: List<Addon>, month: YearMonth, movies: List<Meta> = emptyList()): List<CalendarItem> = withContext(Net.parseDispatcher) {
+        // Titles whose details came, so a month with nothing out isn't mistaken for no connection.
+        val answered = java.util.concurrent.atomic.AtomicInteger()
         val episodes = shows.distinctBy { it.id }.take(60).map { show ->
             async {
                 gate.withPermit {
                     val meta = runCatching { AddonClient.meta(metaAddons, "series", show.id) }.getOrNull() ?: return@withPermit emptyList()
+                    answered.incrementAndGet()
                     // Anime: the Kitsu addon's dates are often a day or more off; AniList's schedule has the airing time.
                     val aired = if (show.id.substringBefore(':') in setOf("kitsu", "mal", "anilist")) AniListSchedule.times(show.id) else emptyMap()
                     meta.videos.orEmpty().mapNotNull { v ->
@@ -301,13 +304,16 @@ object Discover {
             async {
                 gate.withPermit {
                     val meta = runCatching { AddonClient.meta(metaAddons, "movie", film.id) }.getOrNull() ?: return@withPermit null
+                    answered.incrementAndGet()
                     val (date, time, at) = whenOf(meta.released ?: meta.releaseDate) ?: return@withPermit null
                     if (YearMonth.from(date) != month) return@withPermit null
                     CalendarItem(date, meta.copy(videos = null), "Release", "movie", null, time, at, meta.description, meta.imdbRating?.toDoubleOrNull() ?: 0.0)
                 }
             }
         }
-        dedupeParentSeasons(episodes.awaitAll().flatten()) + films.awaitAll().filterNotNull()
+        val found = dedupeParentSeasons(episodes.awaitAll().flatten()) + films.awaitAll().filterNotNull()
+        if (answered.get() == 0 && (shows.isNotEmpty() || movies.isNotEmpty())) throw java.io.IOException("Your titles' release dates didn't load. Check your connection and try again.")
+        found
     }
 
     /**
@@ -347,8 +353,10 @@ object Discover {
         val upcoming = Tmdb.RowSpec("", "/movie/upcoming", type = "movie")
         val shows = Tmdb.RowSpec("", "/discover/tv", mapOf("first_air_date.gte" to from, "first_air_date.lte" to to, "sort_by" to "popularity.desc", "include_adult" to "false"), "series")
         listOf(movies to 1, movies to 2, upcoming to 1, shows to 1, shows to 2)
-            .map { (spec, page) -> async { runCatching { Tmdb.row(tmdbKey, spec, page) }.getOrDefault(emptyList()) } }
-            .awaitAll().flatten().distinctBy { it.id }
+            .map { (spec, page) -> async { runCatching { Tmdb.row(tmdbKey, spec, page) } } }
+            .awaitAll()
+            .also { rows -> if (rows.all { it.isFailure }) throw java.io.IOException("TMDB's releases didn't load. Check your connection and try again.") }
+            .flatMap { it.getOrDefault(emptyList()) }.distinctBy { "${it.type}:${it.id}" }
             .mapNotNull { m ->
                 val date = m.releaseDate?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() } ?: return@mapNotNull null
                 if (YearMonth.from(date) != month) return@mapNotNull null
@@ -373,7 +381,8 @@ object Discover {
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            emptyList()
+            // Reported, never shown as a month with nothing out.
+            throw java.io.IOException("Trakt's releases didn't load. Check your connection and try again.")
         }
     }
 
@@ -537,6 +546,7 @@ object Discover {
     /** Anime, Dub (fetchAnimeDubCalendar): this month's English dub episodes from AniSchedule's feed. */
     suspend fun animeDubCalendar(month: YearMonth): List<CalendarItem> {
         val feed = DubSchedule.load()
+        if (feed.isEmpty()) throw java.io.IOException("The dub schedule didn't load. Check your connection and try again.")
         val rows = DubSchedule.calendarRows(feed, month, java.time.ZoneId.systemDefault())
         val kitsu = AnimeInfo.kitsuFor(rows.mapNotNull { it.media["id"]?.jsonPrimitive?.intOrNull }.distinct())
         return rows.mapNotNull { d ->

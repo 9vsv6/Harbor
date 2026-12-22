@@ -25,8 +25,8 @@ internal fun AutoSyncDialogs(state: PlayerState, actions: PlayerActions) {
     state.autoSyncOffer?.let { offer ->
         AlertDialog(onDismissRequest = actions::dismissAutoSync,
             title = { Text(if (offer.applied) "Subtitle timing corrected" else "Timing correction found") },
-            text = { Scrolls { Text("Suggested from ${offer.result.method}. Offset: ${String.format(Locale.US, "%+.2f s", offer.result.offsetMs / 1000.0)}." +
-                if (kotlin.math.abs(offer.result.timeScale - 1.0) > 0.0001) " A frame-rate correction is included." else "") } },
+            text = { Scrolls { Text("Suggested from ${offer.result.method}. " + (if (kotlin.math.abs(offer.result.offsetMs) < 10) "" else "Offset: ${String.format(Locale.US, "%+.2f s", offer.result.offsetMs / 1000.0)}. ") +
+                if (kotlin.math.abs(offer.result.timeScale - 1.0) > 0.0001) "A frame-rate correction is included." else "") } },
             confirmButton = { TextButton(onClick = { if (offer.applied) actions.dismissAutoSync() else actions.applyAutoSync() }) { Text(if (offer.applied) "Done" else "Apply correction") } },
             dismissButton = { TextButton(onClick = { if (offer.applied) actions.undoAutoSync() else actions.dismissAutoSync() }) { Text(if (offer.applied) "Undo" else "Keep current timing") } })
     }

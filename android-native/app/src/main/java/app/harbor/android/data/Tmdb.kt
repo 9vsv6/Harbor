@@ -746,6 +746,8 @@ object Tmdb {
             .sortedBy { it.string("display_priority")?.toIntOrNull() ?: 99 }
             .filter { it.string("logo_path") != null }
             .distinctBy { it.string("provider_id") ?: it.string("provider_name") }
+            // A service's tiers and resold channels all wear its one logo: twice in a row looked like a mistake.
+            .distinctBy { p -> p.string("provider_name")?.let { ServiceLogos.sameService(it) } }
             .mapNotNull { p -> p.string("provider_name")?.let { WatchProvider(it, p.string("logo_path")?.let { l -> "$IMAGES/w92$l" }, watchLink) } }
             .take(8)
         val forced = if (kind == "movie") "movie" else "series"

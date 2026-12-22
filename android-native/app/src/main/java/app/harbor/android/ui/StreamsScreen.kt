@@ -824,7 +824,7 @@ private fun Badges(stream: Stream, settings: app.harbor.android.data.AppSettings
         kinds.forEach { FormatBadge(it, height, Modifier.align(Alignment.CenterVertically)) }
         LibraryVerificationBadge(stream, height)
         RuleBadges(stream, settings, height)
-        EditionChip(stream, height, Modifier.align(Alignment.CenterVertically))
+        EditionChip(stream, height, Modifier.align(Alignment.CenterVertically), kinds)
     }
 }
 
@@ -1054,7 +1054,7 @@ private fun TvSourceCard(item: RankedStream, last: Boolean, debrid: app.harbor.a
                 shownBadges(stream, settings).forEach { FormatBadge(it, app.harbor.android.ui.tv.u(13f), Modifier.align(Alignment.CenterVertically)) }
                 LibraryVerificationBadge(stream, app.harbor.android.ui.tv.u(13f))
                 RuleBadges(stream, settings, app.harbor.android.ui.tv.u(13f))
-                EditionChip(stream, app.harbor.android.ui.tv.u(13f), Modifier.align(Alignment.CenterVertically))
+                EditionChip(stream, app.harbor.android.ui.tv.u(13f), Modifier.align(Alignment.CenterVertically), shownBadges(stream, settings))
             }
             Text((stream.name ?: stream.behaviorHints?.filename ?: item.addon.manifest.name).trim(), color = HarborColors.Ink, fontSize = app.harbor.android.ui.tv.s(10.5f), fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val body = listOfNotNull(stream.title, stream.description).joinToString("\n").trim()

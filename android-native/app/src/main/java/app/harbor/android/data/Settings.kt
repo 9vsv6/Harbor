@@ -296,8 +296,8 @@ data class AppSettings(
     val tvScoreSources: Set<String> = setOf("imdb", "rt", "mal", "simkl"),
     /** Harbor's card badges: "In cinema" and "New" at the top left. */
     val showCardBadges: Boolean = true,
-    /** Harbor's award tab on cards: the top award a title won. */
-    val showAwardBadge: Boolean = false,
+    /** The top award a title won, on its card. Null (never chosen) follows [showCardBadges], as before the two were separate. */
+    val awardOnCards: Boolean? = null,
     /** Harbor's DUB tab on anime cards with an English dub airing (AniSchedule). */
     val showDubBadge: Boolean = true,
     /** Harbor's Trakt comments on title pages (off by default, as Harbor). */

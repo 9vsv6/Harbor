@@ -809,7 +809,7 @@ fun AccountProviderPage(repository: Repository, onOpenStremio: () -> Unit) {
         ProviderCard(
             modifier = Modifier.width(cardWidth),
             logo = R.drawable.logo_stremio, name = "Stremio", experimental = false, active = active == "stremio",
-            status = account?.email?.let { "Connected as $it" }, connected = account != null,
+            status = account?.email?.let { "Connected as ${maskEmail(it)}" }, connected = account != null,
             body = "Use Stremio's cloud backend. Your library, installed streaming addons, and official watch history stay synced with your Stremio account.",
             chips = listOf("Single cloud account", "Stremio Addon Protocol", "Harbor local profiles"),
             connectLabel = "Connect Stremio", onConnect = onOpenStremio, selectLabel = "Select Stremio",
@@ -817,7 +817,7 @@ fun AccountProviderPage(repository: Repository, onOpenStremio: () -> Unit) {
         ProviderCard(
             modifier = Modifier.width(cardWidth),
             logo = R.drawable.logo_nuvio, name = "Nuvio", experimental = true, active = active == "nuvio",
-            status = nuvio.session?.let { "Connected as ${it.email ?: it.userId}" }, connected = nuvio.session != null,
+            status = nuvio.session?.let { "Connected as ${it.email?.let(::maskEmail) ?: it.userId}" }, connected = nuvio.session != null,
             body = "Use Nuvio's cloud backend. Sync up to 6 cloud profiles, server-side PIN locks, per-profile continue watching, and inherited primary addons.",
             chips = listOf("6 cloud profiles", "Cloud PIN protection", "Isolated continue watching", "Use primary addons"),
             connectLabel = "Connect Nuvio", onConnect = { nuvioAuth = true }, selectLabel = "Select Nuvio",

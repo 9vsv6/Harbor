@@ -238,7 +238,7 @@ class HarborImport(private val repository: Repository, private val context: Cont
                 xrayEnabled = s.bool("xrayEnabled") ?: a.xrayEnabled,
                 showCardBadges = s.bool("showCardBadges") ?: a.showCardBadges,
                 showDubBadge = s.bool("showDubBadge") ?: a.showDubBadge,
-                showAwardBadge = s.bool("awardTabs") ?: a.showAwardBadge,
+                awardOnCards = s.str("cardAwardDisplay")?.let { it != "none" } ?: s.bool("awardTabs") ?: a.awardOnCards,
                 showRatingBadge = s.bool("showImdbBadge") ?: a.showRatingBadge,
                 libraryGroups = (s["libraryGroups"] as? JsonArray)?.let { LibraryGroups.normalize(it) } ?: a.libraryGroups,
                 libraryGroupSections = (s["libraryGroupSections"] as? JsonArray)?.mapNotNull { raw ->

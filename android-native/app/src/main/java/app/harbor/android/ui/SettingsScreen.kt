@@ -1156,7 +1156,7 @@ private fun PlayerSection(repository: Repository, settings: AppSettings, set: ((
         ToggleRow("Auto-skip credit outros", "Goes straight to the next episode, or to the end of a movie.", settings.autoSkipOutro) { v -> set { it.copy(autoSkipOutro = v) } }
         ProviderKeyBlock(
             "T", Color(0xFFF0A35E), "TheIntroDB", "Community intro and credit times. A key raises your request limit.",
-            true, {},
+            true, null,
             "TheIntroDB API key", keys[ProviderKey.THEINTRODB], { v -> scope.launch { repository.setProviderKey(ProviderKey.THEINTRODB, v) } },
             "Works without a key at a lower limit.", "Get a key at theintrodb.org",
         ) { uri.openUri("https://theintrodb.org") }
@@ -1474,7 +1474,8 @@ private fun LanguageSection(repository: Repository, settings: AppSettings, set: 
         HarborHeading("Description language", "Story descriptions and episode synopses from TMDB, in this language. Titles and posters keep their own settings below (needs a TMDB key).")
         HarborSelect(
             listOf("" to if (settings.translateOverviews) "Same as the device" else "English (untranslated)") + languages,
-            settings.metadataLanguage,
+            // An imported PC setting can carry a region ("en-US"), which the list does not.
+            settings.metadataLanguage.let { chosen -> if (chosen.isEmpty()) chosen else Languages.of(chosen).code },
         ) { v -> set { it.copy(metadataLanguage = v, translateOverviews = true) } }
         HarborHeading("Title language", "The name shown for each title. Original title keeps the name it was first released under.")
         HarborSelect(
@@ -1772,6 +1773,10 @@ private fun StreamingSection(repository: Repository, settings: AppSettings, set:
     }
     // ---- Home servers ----
     Part("Home servers") {
+        if (LocalSettingsCards.current) HarborHeading(
+            "Home servers",
+            "Connect Jellyfin, Emby, and Plex libraries on this device. Each server keeps its own refresh schedule, and cached titles stay available while a server is offline.",
+        )
         HomeServersSettingsSection(repository)
     }
     // ---- Filters ----
@@ -1883,21 +1888,20 @@ private fun LibrarySection(repository: Repository, settings: AppSettings, set: (
         ) { v -> set { it.copy(cwEnd = v) } }
         ToggleRow("Allow playing unreleased episodes", "On by default: Continue Watching lets you play the next episode even when its release date is still in the future. Turn this off to block Play until it airs.", settings.cwPlayUnreleased) { v -> set { it.copy(cwPlayUnreleased = v) } }
         ToggleRow("Keep anime in the Anime room only", "Anime stays in the Anime view, out of Home, Movies and Shows.", settings.animeRoomOnly) { v -> set { it.copy(animeRoomOnly = v) } }
-        HarborHeading("Continue Watching", null)
         ToggleRow("Trakt in Continue Watching", "Adds what you're watching elsewhere, from Trakt.", settings.traktInContinueWatching) { v -> set { it.copy(traktInContinueWatching = v) } }
-        AnimeIdentityRows(settings, set)
         ToggleRow(
             "Also clear provider playback progress",
             "When you dismiss a Continue Watching card, also delete its saved playback position from every connected provider. Watch history, ratings, and watchlist statuses are unchanged.",
             settings.cwClearProviderProgress,
         ) { v -> set { it.copy(cwClearProviderProgress = v) } }
+        AnimeIdentityRows(settings, set)
     }
     // ---- Cards ----
     Part("Cards") {
         HarborHeading("On the poster", "What a poster card shows.")
         ToggleRow("Score badges", "The scores in the corner of each poster.", settings.showRatingBadge) { v -> set { it.copy(showRatingBadge = v) } }
-        ToggleRow("In cinema and New badges", "Marks movies now in theaters, and titles from this year.", settings.showCardBadges) { v -> set { it.copy(showCardBadges = v) } }
-        ToggleRow("Award tab on cards", "The top award a title won, such as OSCAR or 4 EMMYS (from Wikidata).", settings.showAwardBadge) { v -> set { it.copy(showAwardBadge = v) } }
+        ToggleRow("In cinema and New badges", "Marks movies now in theaters, and titles from this year.", settings.showCardBadges) { v -> set { it.copy(showCardBadges = v, awardOnCards = it.awardOnCards ?: it.showCardBadges) } }
+        ToggleRow("Award tab on cards", "The top award a title won, such as OSCAR or 4 EMMYS (from Wikidata).", settings.awardOnCards ?: settings.showCardBadges) { v -> set { it.copy(awardOnCards = v) } }
         ToggleRow("Show DUB badge on anime cards", "Anime with an English dub airing now (from AniSchedule).", settings.showDubBadge) { v -> set { it.copy(showDubBadge = v) } }
         ToggleRow("Watched badge", "A check on the posters of titles you have watched.", settings.watchedBadge) { v -> set { it.copy(watchedBadge = v) } }
         ToggleRow("Watchlist bookmark", "A bookmark on the posters of titles in your list.", settings.watchlistBookmark) { v -> set { it.copy(watchlistBookmark = v) } }
@@ -1955,7 +1959,7 @@ private fun LibrarySection(repository: Repository, settings: AppSettings, set: (
         ProviderKeyBlock(
             if (groq) "G" else "O", if (groq) Color(0xFFF55036) else Color(0xFF8B9CF7), if (groq) "Groq" else "OpenRouter",
             if (groq) "Fast open models, free with a Groq account." else "Hundreds of models; the ones marked free cost nothing.",
-            true, {},
+            true, null,
             if (groq) "Groq API key" else "OpenRouter API key",
             keys[if (groq) ProviderKey.GROQ else ProviderKey.OPENROUTER],
             { v -> scope.launch { repository.setProviderKey(if (groq) ProviderKey.GROQ else ProviderKey.OPENROUTER, v) } },
@@ -1969,7 +1973,7 @@ private fun LibrarySection(repository: Repository, settings: AppSettings, set: (
         ToggleRow("Use live web context (Jina Reader)", "Looks the question up on the web first, for recent titles and people's filmographies.", settings.aiWebContext) { v -> set { it.copy(aiWebContext = v) } }
         if (settings.aiWebContext) ProviderKeyBlock(
             "J", Color(0xFFE0E0E0), "Jina", "Optional: a key raises Jina Reader's rate limit.",
-            true, {}, "Jina API key", keys[ProviderKey.JINA], { v -> scope.launch { repository.setProviderKey(ProviderKey.JINA, v) } },
+            true, null, "Jina API key", keys[ProviderKey.JINA], { v -> scope.launch { repository.setProviderKey(ProviderKey.JINA, v) } },
             "Works without a key at a lower limit.", "jina.ai",
         ) { uri.openUri("https://jina.ai/reader") }
     }
@@ -2151,7 +2155,7 @@ private fun AppearanceSection(settings: AppSettings, set: ((AppSettings) -> AppS
             overflow = TextOverflow.Ellipsis,
         )
     }
-    Muted("Harbor's custom themes, wallpapers, fonts, liquid glass and window options are desktop-only.")
+    Muted("Harbor's custom themes, wallpapers, liquid glass and window options are desktop-only.")
 }
 
 // ---------------- System ----------------
@@ -2289,16 +2293,15 @@ private fun AboutSection() {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() }
-    HarborHeading("Report a bug", "Something broken? Open an issue on GitHub with what you did and what happened.")
     val core = remember { app.harbor.android.data.HarborCore.version }
     SettingsSection(
         "Harbor for Android",
         "Version ${version ?: "?"}. Harbor's Android app, built natively, with the PC app's own core (${core ?: "not loaded"}) ranking your sources.",
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            HButton(onClick = { uriHandler.openUri("https://github.com/9vsv6/Harbor/issues/new") }) { Text("Report a problem") }
-            HGhostButton(onClick = { uriHandler.openUri("https://github.com/9vsv6/Harbor/tree/android") }) { Text("Source code") }
-        }
+        HGhostButton(onClick = { uriHandler.openUri("https://github.com/9vsv6/Harbor/tree/android") }) { Text("Source code") }
+    }
+    SettingsSection("Report a bug", "Something broken? Open an issue on GitHub with what you did and what happened.") {
+        HButton(onClick = { uriHandler.openUri("https://github.com/9vsv6/Harbor/issues/new") }) { Text("Report a problem") }
     }
 }
 

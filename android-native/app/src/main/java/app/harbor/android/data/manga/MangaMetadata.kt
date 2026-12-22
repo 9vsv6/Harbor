@@ -314,12 +314,12 @@ private const val TVDB = "https://artworks.thetvdb.com/banners"
 private const val ANI_BANNER = "https://s4.anilist.co/file/anilistcdn/media/anime/banner"
 
 val MANGA_UNIVERSES: List<MangaUniverse> = listOf(
-    MangaUniverse("one-piece", "One Piece", "One Piece", 28f, "$TVDB/fanart/original/81797-1.jpg", "$TVDB/v4/series/81797/clearlogo/611b8b4986d6a.png"),
-    MangaUniverse("naruto", "Naruto", "Naruto", 32f, "$TVDB/fanart/original/78857-1.jpg", "$TVDB/v4/series/78857/clearlogo/611b76f97bb32.png"),
-    MangaUniverse("bleach", "Bleach", "Bleach", 215f, "$TVDB/fanart/original/74796-1.jpg", "$TVDB/v4/series/74796/clearlogo/611b91e078c08.png"),
-    MangaUniverse("jujutsu-kaisen", "Jujutsu Kaisen", "Jujutsu Kaisen", 265f, "$TVDB/v4/series/377543/backgrounds/6075e8c26c164.jpg", "$TVDB/v4/series/377543/clearlogo/611c7d09c44ce.png"),
-    MangaUniverse("attack-on-titan", "Attack on Titan", "Attack on Titan", 15f, "$TVDB/fanart/original/267440-1.jpg", "$TVDB/v4/series/267440/clearlogo/611bb6c4166d1.png"),
-    MangaUniverse("demon-slayer", "Demon Slayer", "Demon Slayer", 175f, "$TVDB/v4/series/348545/backgrounds/621276775a811.jpg", "$TVDB/v4/series/348545/clearlogo/611c56d99a312.png"),
+    MangaUniverse("one-piece", "One Piece", "One Piece", 28f, "$TVDB/fanart/original/81797-1.jpg", "$TVDB/v4/series/81797/clearlogo/611b6189d88b6.png"),
+    MangaUniverse("naruto", "Naruto", "Naruto", 32f, "$TVDB/fanart/original/78857-1.jpg", "$TVDB/v4/series/78857/clearlogo/611b6a908fa9d.png"),
+    MangaUniverse("bleach", "Bleach", "Bleach", 215f, "$TVDB/fanart/original/74796-1.jpg", "$TVDB/v4/series/74796/clearlogo/611b6233b8698.png"),
+    MangaUniverse("jujutsu-kaisen", "Jujutsu Kaisen", "Jujutsu Kaisen", 265f, "$TVDB/v4/series/377543/backgrounds/609cba7794bab.jpg", "$TVDB/v4/series/377543/clearlogo/611c681d42ac0.png"),
+    MangaUniverse("attack-on-titan", "Attack on Titan", "Attack on Titan", 15f, "$TVDB/fanart/original/267440-1.jpg", "$TVDB/v4/series/267440/clearlogo/611b6d09b9442.png"),
+    MangaUniverse("demon-slayer", "Demon Slayer", "Demon Slayer", 175f, "$TVDB/fanart/original/5c93cbb2b60b6.jpg", "$TVDB/v4/series/348545/clearlogo/611c7fa8222d6.png"),
     MangaUniverse("chainsaw-man", "Chainsaw Man", "Chainsaw Man", 8f, "$TVDB/v4/series/397934/backgrounds/62f7545a78181.jpg", "$TVDB/v4/series/397934/clearlogo/6346d92034848.png"),
     MangaUniverse("hunter-x-hunter", "Hunter x Hunter", "Hunter x Hunter", 135f, "$TVDB/fanart/original/79076-1.jpg", "$TVDB/v4/series/79076/clearlogo/611bd1a41c0d3.png"),
     MangaUniverse("dragon-ball", "Dragon Ball", "Dragon Ball", 65f, "$TVDB/fanart/original/76666-2.jpg", "$TVDB/v4/series/76666/clearlogo/611b6f5db10ae.png"),

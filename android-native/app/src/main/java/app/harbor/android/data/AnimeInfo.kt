@@ -275,7 +275,23 @@ object ServiceLogos {
     )
 
     /** The bundled logo for a service, as an image address Coil can load. */
-    fun logo(name: String): String? = known.firstOrNull { name.lowercase().contains(it.first) }?.second?.first?.let { "file:///android_asset/services/$it" }
+    fun logo(name: String): String? = find(name)?.first?.let { "file:///android_asset/services/$it" }
 
-    fun brand(name: String): Long = known.firstOrNull { name.lowercase().contains(it.first) }?.second?.second ?: 0xFFA4906A
+    fun brand(name: String): Long = find(name)?.second ?: 0xFFA4906A
+
+    /** Marks drawn in black or navy, which vanish on Harbor's dark chips: these are shown in white. */
+    private val darkMarks = setOf("apple.svg", "disney.svg", "max.svg", "prime.svg", "mubi.svg", "plutotv.svg", "roku.svg", "pbs.svg", "hoopla.svg")
+
+    fun darkMark(name: String): Boolean = find(name)?.first in darkMarks
+
+    /** One service under its several TMDB names: "Paramount Plus Premium", "Netflix Standard with Ads". */
+    fun sameService(name: String): String = logo(name) ?: plain(name).replace(adTier, "")
+
+    private val reseller = Regex(" (amazon|apple tv|roku premium) channel$")
+    private val adTier = Regex("( (standard|basic|premium))? with ads$")
+
+    /** "Paramount+ Amazon Channel" is Paramount+, not Prime Video. */
+    private fun plain(name: String) = name.trim().lowercase().replace(reseller, "")
+
+    private fun find(name: String): Pair<String, Long>? = plain(name).let { n -> known.firstOrNull { n.contains(it.first) }?.second }
 }

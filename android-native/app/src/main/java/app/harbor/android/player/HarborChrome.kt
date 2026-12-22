@@ -56,6 +56,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.ClosedCaption
 import androidx.compose.material.icons.outlined.PictureInPictureAlt
@@ -255,7 +256,7 @@ internal fun HarborControls(
                     if (state.next != null) ToolIcon(Icons.Rounded.SkipNext, "Next episode", false) { actions.playNext() }
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    ToolIcon(Icons.Rounded.VideoLibrary, "Queue", state.queueOpen) { onTouch(); state.queueOpen = true }
+                    ToolIcon(Icons.AutoMirrored.Rounded.PlaylistPlay, "Queue", state.queueOpen) { onTouch(); state.queueOpen = true }
                     ToolIcon(Icons.Rounded.SwapHoriz, "Sources", state.panel == Panel.Sources) {
                         onTouch()
                         toggle(state, Panel.Sources)
@@ -668,6 +669,9 @@ private fun TrackRow(title: String, meta: String?, language: String?, selected: 
     }
 }
 
+/** A track's language, or null when the file doesn't say ("und"). */
+private fun known(language: String?) = language?.takeUnless { it.isBlank() || it.equals("und", true) }
+
 /** Harbor's flag for a language (components/flag.tsx); the two-letter code where there is none. */
 @Composable
 internal fun LangTag(language: String) {
@@ -880,7 +884,7 @@ private fun AudioTrackItem(
     onSelect: () -> Unit,
     onAction: (ExternalAudioAction) -> Unit,
 ) {
-    val meta = listOfNotNull(track.language?.let(::languageName), track.detail).joinToString(" · ")
+    val meta = listOfNotNull(known(track.language)?.let(::languageName), track.detail).joinToString(" · ")
     val saving = (job as? ExternalAudioJob.Exporting)?.takeIf { it.trackKey == track.key }?.progress
     val saved = (job as? ExternalAudioJob.Exported)?.trackKey == track.key
     val busy = job.isBusy
@@ -896,7 +900,7 @@ private fun AudioTrackItem(
             horizontalArrangement = Arrangement.spacedBy(11.dp),
         ) {
             Radio(track.selected)
-            track.language?.takeIf { it.isNotBlank() }?.let { LangTag(it) }
+            known(track.language)?.let { LangTag(it) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(track.label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (track.external || meta.isNotBlank()) {
@@ -1459,8 +1463,8 @@ private fun ColumnScope.SubtitlesPopover(state: PlayerState, prefs: PlayerPrefs,
                         itemsIndexed(rows, key = { _, it -> "e" + it.key }) { i, track ->
                             TrackRow(
                                 title = track.label,
-                                meta = listOfNotNull(track.language?.let(::languageName), "Embedded", track.detail).joinToString(" · "),
-                                language = track.language,
+                                meta = listOfNotNull(known(track.language)?.let(::languageName), "Embedded", track.detail).joinToString(" · "),
+                                language = known(track.language),
                                 selected = (state.subChoice as? SubChoice.Embedded)?.key == track.key,
                                 trailing = "${i + 1}",
                             ) { actions.selectSubtitle(SubChoice.Embedded(track.key)) }

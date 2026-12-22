@@ -131,7 +131,7 @@ internal fun HomeServersSettingsSection(repository: Repository) {
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (!LocalSettingsCards.current) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Home servers", color = HarborColors.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             Text(
                 "Connect Jellyfin, Emby, and Plex libraries on this device. Each server keeps its own refresh schedule, and cached titles stay available while a server is offline.",

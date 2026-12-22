@@ -472,7 +472,8 @@ fun ProviderKeyBlock(
     name: String,
     body: String,
     enabled: Boolean,
-    onEnabled: (Boolean) -> Unit,
+    /** Null for a service that is always on: it has no switch. */
+    onEnabled: ((Boolean) -> Unit)?,
     keyLabel: String,
     key: String?,
     onKey: (String?) -> Unit,
@@ -503,9 +504,9 @@ fun ProviderKeyBlock(
                 Text(name, color = HarborColors.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 Text(body, color = HarborColors.InkMuted, fontSize = 15.sp, lineHeight = 21.sp)
                 // As PC: a switched-on source without its key says so.
-                if (enabled && key.isNullOrBlank()) Text("Add an API key to use this source.", color = Color(0xFFE0A84A), fontSize = 13.5.sp)
+                if (enabled && onEnabled != null && key.isNullOrBlank()) Text("Add an API key to use this source.", color = Color(0xFFE0A84A), fontSize = 13.5.sp)
             }
-            androidx.compose.material3.Switch(
+            if (onEnabled != null) androidx.compose.material3.Switch(
                 checked = enabled,
                 onCheckedChange = onEnabled,
                 colors = settingsSwitchColors(),

@@ -327,7 +327,7 @@ private fun DrawerRow(item: RankedStream, fallbackName: String, settings: AppSet
                 (if (settings.showDubBadge) streamDubSub(stream, LocalAnimeStreams.current) else null)?.let { DubSubPill(it, 20.dp, Modifier.align(Alignment.CenterVertically)) }
                 shownBadges(stream, settings).forEach { FormatBadge(it, 20.dp, Modifier.align(Alignment.CenterVertically)) }
                 RuleBadges(stream, settings, 20.dp)
-                EditionChip(stream, 20.dp, Modifier.align(Alignment.CenterVertically))
+                EditionChip(stream, 20.dp, Modifier.align(Alignment.CenterVertically), shownBadges(stream, settings))
                 val summary = summaryParts(stream)
                 if (summary.isNotEmpty()) Text(
                     summary.joinToString(" · "), color = HarborColors.InkMuted, fontSize = 12.sp, fontWeight = FontWeight.Medium,

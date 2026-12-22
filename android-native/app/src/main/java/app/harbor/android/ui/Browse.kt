@@ -893,7 +893,7 @@ private fun remainingLabel(ms: Long): String {
 /**
  * Harbor's card badges (pick-card.tsx), top left: DUB, then "In cinema" for a movie now playing
  * (unless it is a re-run more than nine months old) or "New" for this year's titles, then the top award
- * won (card-award.tsx's ClassicAwardBadge), all while card badges are on, as on PC.
+ * won (card-award.tsx's ClassicAwardBadge), which has its own switch, as on PC.
  */
 @Composable
 private fun CardBadges(meta: Meta, modifier: Modifier) {
@@ -902,7 +902,8 @@ private fun CardBadges(meta: Meta, modifier: Modifier) {
     var award by remember(meta.id, meta.type, key) {
         mutableStateOf(CardIds.knownImdb(meta)?.let { CardEnrichment.awards.cached(it) })
     }
-    if ((display.showCardBadges || display.showAwardBadge) && award == null) {
+    val showAward = display.awardOnCards ?: display.showCardBadges
+    if (showAward && award == null) {
         LaunchedEffect(meta.id, meta.type, key) {
             val imdb = CardEnrichment.imdbFor(meta, key) ?: return@LaunchedEffect
             award = CardEnrichment.awards.get(imdb) { cardScoreSlots.withPermit { Awards.cardLabel(imdb) } }
@@ -928,7 +929,7 @@ private fun CardBadges(meta: Meta, modifier: Modifier) {
     Column(modifier.padding(7.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (dub) Text("DUB", color = HarborColors.Canvas, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.2.sp, modifier = Modifier.background(HarborColors.Accent.copy(alpha = 0.92f), BadgeShape).padding(horizontal = 6.dp, vertical = 2.dp))
         label?.let { BadgePill(it, if (it == "In cinema") "🎟" else null) }
-        award?.let { BadgePill(it, "🏆", award = true) }
+        if (showAward) award?.let { BadgePill(it, "🏆", award = true) }
     }
 }
 

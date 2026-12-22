@@ -188,8 +188,10 @@ private fun editionText(edition: String) = when {
 
 /** EditionChip: the release's edition as an accent pill, after the format badges. */
 @Composable
-internal fun EditionChip(stream: Stream, height: Dp, modifier: Modifier = Modifier) {
+internal fun EditionChip(stream: Stream, height: Dp, modifier: Modifier = Modifier, shown: Collection<BadgeKind> = emptyList()) {
     val edition = streamEdition(stream) ?: return
+    // Already there as a badge: IMAX showed twice, side by side.
+    if (shown.any { (it == BadgeKind.Imax && "IMAX" in edition) || (it == BadgeKind.Extended && "EXTENDED" in edition) || (it == BadgeKind.Remastered && "REMASTERED" in edition) }) return
     androidx.compose.foundation.layout.Box(
         modifier.height(height * 0.8f).clip(RoundedCornerShape(50)).background(HarborColors.Accent.copy(alpha = 0.15f))
             .border(1.dp, HarborColors.Accent.copy(alpha = 0.3f), RoundedCornerShape(50)).padding(horizontal = 8.dp),

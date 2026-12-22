@@ -101,10 +101,19 @@ class AndroidFeaturesTest {
         val losAngeles = DubSchedule.calendarRows(rows, november, java.time.ZoneId.of("America/Los_Angeles"))
         assertEquals(1, utc.size)
         assertEquals(12, utc.single().episode)
-        assertEquals("00:30", utc.single().time)
+        assertEquals("12:30 AM", utc.single().time)
         assertTrue(losAngeles.isEmpty())
         val october = DubSchedule.calendarRows(rows, java.time.YearMonth.of(2026, 10), java.time.ZoneId.of("America/Los_Angeles"))
         assertEquals(java.time.LocalDate.of(2026,10,31), october.single().date)
+    }
+
+    @Test fun aServicesTiersAndResoldChannelsCountAsOneService() {
+        val one = ServiceLogos.sameService("Paramount Plus Premium")
+        assertEquals(one, ServiceLogos.sameService("Paramount Plus Essential"))
+        assertEquals(one, ServiceLogos.sameService("Paramount+ Amazon Channel"))
+        assertEquals(ServiceLogos.sameService("Netflix"), ServiceLogos.sameService("Netflix Standard with Ads"))
+        assertEquals(ServiceLogos.sameService("Some Service"), ServiceLogos.sameService("Some Service with Ads"))
+        assertFalse(ServiceLogos.sameService("Amazon Prime Video") == one)
     }
 
     @Test fun futureDatesRemainUpcomingRatherThanBeingRewritten() {

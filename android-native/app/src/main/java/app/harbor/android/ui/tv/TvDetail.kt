@@ -442,7 +442,7 @@ fun TvWatchOnRow(providers: List<app.harbor.android.data.WatchProvider>, onOpen:
                         horizontalArrangement = Arrangement.spacedBy(u(7f)),
                     ) {
                         val mark = app.harbor.android.data.ServiceLogos.logo(p.name) ?: p.logo
-                        mark?.let { AsyncImage(it, null, contentScale = ContentScale.Fit, modifier = Modifier.size(u(14f)).clip(RoundedCornerShape(u(3f)))) }
+                        mark?.let { AsyncImage(it, null, contentScale = ContentScale.Fit, colorFilter = if (app.harbor.android.data.ServiceLogos.darkMark(p.name)) androidx.compose.ui.graphics.ColorFilter.tint(HarborColors.Ink) else null, modifier = Modifier.size(u(14f)).clip(RoundedCornerShape(u(3f)))) }
                         Text(p.name, color = HarborColors.Ink, fontSize = s(9f), fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }
                 }

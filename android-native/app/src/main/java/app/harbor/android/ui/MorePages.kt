@@ -298,7 +298,7 @@ private val CREDIT_GROUPS = listOf(
         Credit("OpenSubtitles", "Subtitle search and download.", "https://www.opensubtitles.com"),
         Credit("SUBDL", "Subtitle search and download.", "https://subdl.com"),
         Credit("Subsource", "Subtitle search and download.", "https://subsource.net"),
-        Credit("Wyzie", "Subtitle search requiring no API key.", "https://wyzie.ru"),
+        Credit("Wyzie", "Subtitle search and download.", "https://wyzie.ru"),
     )),
     "Skipping" to ("Intro, recap and credits times." to listOf(
         Credit("AniSkip", "Community-contributed opening and ending timings for anime.", "https://aniskip.com"),
