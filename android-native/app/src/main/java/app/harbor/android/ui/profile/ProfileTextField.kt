@@ -2,7 +2,6 @@ package app.harbor.android.ui.profile
 
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
@@ -13,6 +12,8 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import kotlinx.coroutines.flow.collect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -32,6 +33,7 @@ internal fun ProfileTextField(
     enabled: Boolean = true, isError: Boolean = false, supportingText: (@Composable () -> Unit)? = null,
     compact: Boolean = false, placeholder: String = "",
     selection: TextRange? = null, onSelectionChange: ((TextRange) -> Unit)? = null, monospace: Boolean = false,
+    leading: androidx.compose.ui.graphics.vector.ImageVector? = null,
 ) {
     var editing by remember { mutableStateOf(false) }
     val interactions = remember { MutableInteractionSource() }
@@ -41,7 +43,7 @@ internal fun ProfileTextField(
         interactions.interactions.collect { if (it is PressInteraction.Release && enabled) editing = true }
     }
     LaunchedEffect(editing, enabled) { if (editing && enabled) keyboard?.show() }
-    val fieldModifier = modifier.onFocusChanged { if (!it.isFocused) editing = false }.onPreviewKeyEvent { event ->
+    val keys = Modifier.onFocusChanged { if (!it.isFocused) editing = false }.onPreviewKeyEvent { event ->
             if (!enabled || editing) false
             else if (event.key == Key.Enter || event.key == Key.NumPadEnter || event.key == Key.DirectionCenter) {
                 if (event.type == KeyEventType.KeyUp) editing = true
@@ -71,13 +73,42 @@ internal fun ProfileTextField(
         textStyle = TextStyle(color = HarborColors.Ink, fontSize = if (monospace) 13.sp else 14.sp,
             fontFamily = if (monospace) FontFamily.Monospace else androidx.compose.material3.LocalTextStyle.current.fontFamily),
         cursorBrush = androidx.compose.ui.graphics.SolidColor(HarborColors.Accent),
-        modifier = fieldModifier.heightIn(min = 44.dp).background(HarborColors.Elevated, RoundedCornerShape(6.dp))
+        modifier = modifier.then(keys).heightIn(min = 44.dp).background(HarborColors.Elevated, RoundedCornerShape(6.dp))
             .border(1.dp, if (isError) androidx.compose.ui.graphics.Color(0xFFEF6666) else if (editing) HarborColors.InkSubtle else HarborColors.EdgeSoft, RoundedCornerShape(6.dp)),
         decorationBox = { inner -> Box(Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
-            if (value.isEmpty()) androidx.compose.material3.Text(placeholder, color = HarborColors.InkSubtle, fontSize = 14.sp)
+            if (value.isEmpty()) app.harbor.android.i18n.Text(placeholder, color = HarborColors.InkSubtle, fontSize = 14.sp)
             inner()
         } })
-    else OutlinedTextField(value = value, onValueChange = onValueChange, enabled = enabled, readOnly = !editing,
-        label = label, singleLine = singleLine, minLines = minLines, isError = isError, supportingText = supportingText,
-        interactionSource = interactions, modifier = fieldModifier)
+    else Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // With a hint of its own the label stands above the field; without one it is the hint.
+        val above = label != null && placeholder.isNotEmpty()
+        if (above || supportingText != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            val base = androidx.compose.material3.LocalTextStyle.current
+            Box { if (above) CompositionLocalProvider(androidx.compose.material3.LocalTextStyle provides base.copy(color = HarborColors.Ink, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)) { label!!() } }
+            CompositionLocalProvider(androidx.compose.material3.LocalTextStyle provides base.copy(color = HarborColors.InkSubtle, fontSize = 12.sp)) { supportingText?.invoke() }
+        }
+        val shape = RoundedCornerShape(14.dp)
+        BasicTextField(value = shown, onValueChange = {
+            fieldValue = it
+            onSelectionChange?.invoke(it.selection)
+            if (it.text != value) onValueChange(it.text)
+        }, enabled = enabled, readOnly = !editing, singleLine = singleLine, minLines = minLines, interactionSource = interactions,
+            textStyle = TextStyle(color = HarborColors.Ink, fontSize = 15.sp, lineHeight = 21.sp, fontFamily = app.harbor.android.i18n.appFont()),
+            cursorBrush = androidx.compose.ui.graphics.SolidColor(HarborColors.Accent),
+            modifier = keys.fillMaxWidth().heightIn(min = 48.dp).background(HarborColors.Elevated, shape)
+                .border(1.dp, if (isError) ProfileDanger else if (editing) HarborColors.InkSubtle else HarborColors.EdgeSoft, shape),
+            decorationBox = { inner -> Row(Modifier.padding(horizontal = 14.dp, vertical = 13.dp), horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                if (leading != null) androidx.compose.material3.Icon(leading, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(20.dp))
+                Box(Modifier.weight(1f)) {
+                    if (value.isEmpty()) {
+                        if (placeholder.isNotEmpty()) app.harbor.android.i18n.Text(placeholder, color = HarborColors.InkSubtle, fontSize = 15.sp, lineHeight = 21.sp)
+                        else CompositionLocalProvider(androidx.compose.material3.LocalTextStyle provides TextStyle(color = HarborColors.InkSubtle, fontSize = 15.sp, lineHeight = 21.sp, fontFamily = app.harbor.android.i18n.appFont())) { label?.invoke() }
+                    }
+                    inner()
+                }
+                // A search is cleared in one tap.
+                if (leading != null && value.isNotEmpty() && enabled) androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Close, "Clear", tint = HarborColors.InkMuted,
+                    modifier = Modifier.size(20.dp).clickable(remember { MutableInteractionSource() }, null) { onValueChange("") })
+            } })
+    }
 }

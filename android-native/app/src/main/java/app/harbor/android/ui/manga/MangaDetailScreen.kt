@@ -7,6 +7,8 @@ package app.harbor.android.ui.manga
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.material.icons.rounded.DoneAll
 import app.harbor.android.data.manga.readThroughPlan
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -763,58 +765,52 @@ fun MangaDetailScreen(
     }
 
     if (showListDialog && detail != null) {
-        var newListName by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showListDialog = false },
-            containerColor = HarborColors.Elevated,
-            title = { Text("Add to Manga List", color = HarborColors.Ink) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    customLists.forEach { list ->
-                        val present = list.items.any { it.id == detail!!.id }
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(HarborColors.Surface)
-                                .clickable { MangaState.toggleInList(list.id, detail!!) }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(list.name, color = HarborColors.Ink, fontSize = 14.sp)
-                            if (present) Icon(Icons.Rounded.Check, null, tint = HarborColors.Accent, modifier = Modifier.size(18.dp))
-                        }
+        AddToListSheet(detail!!, customLists) { showListDialog = false }
+    }
+}
+
+/** Your manga lists, ticked where this title is in them, and a place to start another. */
+@Composable
+private fun AddToListSheet(manga: MangaSummary, lists: List<app.harbor.android.data.manga.MangaCustomList>, onClose: () -> Unit) {
+    var name by remember { mutableStateOf("") }
+    fun create() {
+        if (name.isBlank()) return
+        MangaState.toggleInList(MangaState.createList(name).id, manga)
+        name = ""
+    }
+    app.harbor.android.ui.profile.ProfileModal("Add to Manga List", onClose) {
+        if (lists.isEmpty()) app.harbor.android.ui.profile.ProfileModalEmpty(Icons.AutoMirrored.Rounded.PlaylistAdd, "No lists yet", "Name your first list and this manga goes straight in.")
+        else Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            lists.forEach { list ->
+                val on = list.items.any { it.id == manga.id }
+                val shape = RoundedCornerShape(14.dp)
+                Row(
+                    Modifier.fillMaxWidth().clip(shape).background(HarborColors.Elevated).border(1.dp, if (on) HarborColors.Accent else Color.Transparent, shape)
+                        .clickable { MangaState.toggleInList(list.id, manga) }.padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(Modifier.size(34.dp, 50.dp).clip(RoundedCornerShape(6.dp)).background(HarborColors.Raised)) {
+                        list.items.firstOrNull()?.let { MangaCoverImage(it.cover, it.title, Modifier.fillMaxSize()) }
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = newListName,
-                            onValueChange = { newListName = it },
-                            placeholder = { Text("New list name") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Box(
-                            Modifier
-                                .size(42.dp)
-                                .clip(CircleShape)
-                                .background(HarborColors.Accent)
-                                .clickable {
-                                    if (newListName.isNotBlank()) {
-                                        val created = MangaState.createList(newListName)
-                                        MangaState.toggleInList(created.id, detail!!)
-                                        newListName = ""
-                                    }
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(Icons.Rounded.Add, "Create list", tint = Color(0xFF1A1206))
-                        }
+                    Column(Modifier.weight(1f)) {
+                        Text(list.name, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(if (list.items.size == 1) "1 title" else "${list.items.size} titles", color = HarborColors.InkSubtle, fontSize = 12.5.sp)
+                    }
+                    Box(Modifier.size(24.dp).clip(CircleShape).background(if (on) HarborColors.Accent else Color.Transparent)
+                        .border(1.5.dp, if (on) Color.Transparent else HarborColors.InkSubtle, CircleShape), contentAlignment = Alignment.Center) {
+                        if (on) Icon(Icons.Rounded.Check, "Selected", tint = HarborColors.Canvas, modifier = Modifier.size(16.dp))
                     }
                 }
-            },
-            confirmButton = { TextButton(onClick = { showListDialog = false }) { Text("Done", color = HarborColors.Accent) } },
-        )
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            app.harbor.android.ui.profile.ProfileTextField(name, { name = it }, Modifier.weight(1f), placeholder = "New list name", singleLine = true)
+            val can = name.isNotBlank()
+            Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(if (can) HarborColors.Ink else HarborColors.Elevated).clickable(enabled = can) { create() }, contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Add, "Create list", tint = if (can) HarborColors.Canvas else HarborColors.InkSubtle, modifier = Modifier.size(22.dp))
+            }
+        }
+        app.harbor.android.ui.profile.ProfileModalButton("Done") { create(); onClose() }
     }
 }
 

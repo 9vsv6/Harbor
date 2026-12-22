@@ -48,7 +48,6 @@ import app.harbor.android.data.SkipSegments
 import app.harbor.android.data.Video
 import app.harbor.android.ui.HarborTheme
 import com.google.android.gms.cast.MediaSeekOptions
-import com.google.android.gms.cast.framework.CastButtonFactory
 import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.CastSession
 import com.google.android.gms.cast.framework.SessionManagerListener
@@ -353,7 +352,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             setContent {
                 val prefs by repository.playerPrefs.collectAsState()
                 HarborTheme {
-                    PlayerUi(state, prefs, this@PlayerActivity, castButton.takeIf { castContext != null })
+                    PlayerUi(state, prefs, this@PlayerActivity, canCast = castContext != null)
                     if (state.tv) TrackerSyncBadge(repository.syncEvents, state.settings)
                     else {
                         TrackerSyncNotifications(repository.trackerSyncEvents, state.settings)
@@ -3532,15 +3531,6 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     }
 
     // ---- Chromecast ----
-
-    /** The Cast button, themed so the route picker dialog can open from this activity. */
-    private val castButton: @androidx.compose.runtime.Composable () -> Unit = {
-        androidx.compose.ui.viewinterop.AndroidView(factory = { context ->
-            androidx.mediarouter.app.MediaRouteButton(android.view.ContextThemeWrapper(context, androidx.appcompat.R.style.Theme_AppCompat_NoActionBar)).also {
-                CastButtonFactory.setUpMediaRouteButton(applicationContext, it)
-            }
-        })
-    }
 
     private val castListener = object : SessionManagerListener<CastSession> {
         override fun onSessionStarted(session: CastSession, sessionId: String) = startCasting(session)

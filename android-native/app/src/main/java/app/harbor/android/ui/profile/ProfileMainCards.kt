@@ -1,5 +1,7 @@
 package app.harbor.android.ui.profile
 
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
@@ -325,46 +327,47 @@ private fun ProfileChooseLists(actor: ProfileAccount, local: List<UserList>, ser
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    ProfileModal("Featured lists", { if (!busy) onClose() }, maxWidth = 512.dp) {
+    ProfileModal("Featured lists", onClose, maxWidth = 512.dp, busy = busy, note = if (entries.isEmpty()) null else "${selected.size}/6") {
+        if (entries.isEmpty()) {
+            ProfileModalEmpty(Icons.Rounded.VideoLibrary, "You have no lists yet", "Create lists in your library to feature them here")
+            return@ProfileModal
+        }
+        Text("Pick up to 6 lists to show on your public profile.", color = HarborColors.InkMuted, fontSize = 13.5.sp)
         Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Pick up to 6 lists to show on your public profile.", color = HarborColors.InkMuted, fontSize = 13.sp)
-            if (entries.isEmpty()) ProfileEmptyText("You have no lists yet\nCreate lists in your library to feature them here")
             (selected.mapNotNull { name -> entries.firstOrNull { normalized(it.profileText("name")) == name } } + entries.filter { normalized(it.profileText("name")) !in selected }).forEach { list ->
                 val name = normalized(list.profileText("name"))
                 val index = selected.indexOf(name)
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(HarborColors.Surface).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = index >= 0, enabled = !busy && (index >= 0 || selected.size < 6), onCheckedChange = { selected = if (index >= 0) selected - name else selected + name })
+                val shape = RoundedCornerShape(14.dp)
+                Row(Modifier.fillMaxWidth().clip(shape).background(HarborColors.Elevated).border(1.dp, if (index >= 0) HarborColors.Accent else Color.Transparent, shape)
+                    .clickable(enabled = !busy && (index >= 0 || selected.size < 6)) { selected = if (index >= 0) selected - name else selected + name }.padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ProfileOrderBadge(index + 1)
+                    AsyncImage(HarborProfile.image(list.profileObjects("items").firstOrNull()?.profileText("poster")), null, contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(34.dp, 50.dp).clip(RoundedCornerShape(6.dp)).background(HarborColors.Raised))
                     Column(Modifier.weight(1f)) {
-                        Text(name, color = HarborColors.Ink, fontSize = 14.sp)
-                        Text("${list.profileObjects("items").size} titles", color = HarborColors.InkSubtle, fontSize = 12.sp)
+                        Text(name, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(list.profileObjects("items").size.let { if (it == 1) "1 title" else "$it titles" }, color = HarborColors.InkSubtle, fontSize = 12.5.sp)
                     }
-                    if (index >= 0) Column {
-                        IconButton(enabled = !busy && index > 0, modifier = Modifier.size(28.dp), onClick = { selected = selected.toMutableList().apply { add(index - 1, removeAt(index)) } }) { Icon(Icons.Rounded.KeyboardArrowUp, "Move up", modifier = Modifier.size(16.dp)) }
-                        IconButton(enabled = !busy && index < selected.lastIndex, modifier = Modifier.size(28.dp), onClick = { selected = selected.toMutableList().apply { add(index + 1, removeAt(index)) } }) { Icon(Icons.Rounded.KeyboardArrowDown, "Move down", modifier = Modifier.size(16.dp)) }
-                    }
+                    if (index >= 0 && selected.size > 1) ProfileMoveButtons(index, selected.lastIndex, !busy) { to -> selected = selected.toMutableList().apply { add(to, removeAt(index)) } }
                 }
             }
-            ProfileError(error)
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("${selected.size}/6 selected", color = HarborColors.InkSubtle, fontSize = 13.sp, modifier = Modifier.weight(1f))
-            TextButton(enabled = !busy, onClick = onClose) { Text("Cancel") }
-            Button(enabled = !busy, onClick = {
-                busy = true; error = null
-                scope.launch {
-                    val picked = selected.mapNotNull { name -> entries.firstOrNull { normalized(it.profileText("name")) == name } }
-                    profileResult { actor.write { token ->
-                        val response = HarborSocial.call("PATCH", "/social/me/profile", token, buildJsonObject {
-                            put("featuredLists", JsonArray(picked)); put("clearFeaturedLists", true)
-                        }) as? JsonObject ?: error("Could not save. Try again.")
-                        val echoed = response.profileObjects("featuredLists")
-                        check(echoed.map { normalized(it.profileText("name")) } == picked.map { normalized(it.profileText("name")) } &&
-                            echoed.map { it.profileObjects("items").map { item -> item.profileText("id") } } == picked.map { it.profileObjects("items").map { item -> item.profileText("id") } }) { "Could not confirm the featured lists." }
-                        response.profileObjects("featuredLists")
-                    } }.onSuccess(onSaved).onFailure { error = it.message ?: "Could not save. Try again." }
-                    busy = false
-                }
-            }) { Text(if (busy) "Saving" else "Save") }
+        ProfileError(error)
+        ProfileModalButton(if (busy) "Saving" else "Save", busy = busy) {
+            busy = true; error = null
+            scope.launch {
+                val picked = selected.mapNotNull { name -> entries.firstOrNull { normalized(it.profileText("name")) == name } }
+                profileResult { actor.write { token ->
+                    val response = HarborSocial.call("PATCH", "/social/me/profile", token, buildJsonObject {
+                        put("featuredLists", JsonArray(picked)); put("clearFeaturedLists", true)
+                    }) as? JsonObject ?: error("Could not save. Try again.")
+                    val echoed = response.profileObjects("featuredLists")
+                    check(echoed.map { normalized(it.profileText("name")) } == picked.map { normalized(it.profileText("name")) } &&
+                        echoed.map { it.profileObjects("items").map { item -> item.profileText("id") } } == picked.map { it.profileObjects("items").map { item -> item.profileText("id") } }) { "Could not confirm the featured lists." }
+                    response.profileObjects("featuredLists")
+                } }.onSuccess(onSaved).onFailure { error = it.message ?: "Could not save. Try again." }
+                busy = false
+            }
         }
     }
 }

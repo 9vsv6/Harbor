@@ -273,7 +273,7 @@ fun HeroActions(
     // The rate button's sheet: your stars (this device + Harbor account) over everyone's reviews.
     if (socialOpen && reviewTarget != null) app.harbor.android.ui.reviews.SocialReviewsDialog(
         repository, reviewTarget, onOpenProfile, onClose = { socialOpen = false },
-        localRating = rating, onLocalRate = { value -> repository.rate(meta, value) },
+        onLocalRate = { value -> repository.rate(meta, value) },
     )
     if (listOpen) AddToListDialog(repository, meta) { listOpen = false }
     if (shareOpen) HeroShareDialog(repository, meta) { shareOpen = false }

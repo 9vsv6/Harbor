@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.contentDescription
@@ -39,13 +40,14 @@ internal fun ReviewWindow(onClose: () -> Unit, content: @Composable ColumnScope.
     // A phone turned sideways is wider than 600dp but only ~400dp tall: full height, not a floating card.
     val tablet = LocalConfiguration.current.smallestScreenWidthDp >= 600
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        app.harbor.android.ui.FillDialogWindow()
-        Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), contentAlignment = Alignment.Center) {
-            val shape = RoundedCornerShape(if (tablet) 24.dp else 0.dp)
+        app.harbor.android.ui.FillDialogWindow(underSystemBars = true)
+        // A phone's page fills the screen, under the status bar too: its content keeps clear of the bars
+        // itself (safeDrawingPadding). A tablet's card is already inside them.
+        Box(if (tablet) Modifier.fillMaxSize().safeDrawingPadding() else Modifier.fillMaxSize().background(HarborColors.Canvas), contentAlignment = Alignment.Center) {
+            val shape = RoundedCornerShape(24.dp)
             Column(
-                Modifier.widthIn(max = if (tablet) 620.dp else 720.dp).fillMaxWidth()
-                    .fillMaxHeight(if (tablet) 0.9f else 1f).clip(shape).background(HarborColors.Surface)
-                    .border(1.dp, HarborColors.EdgeSoft, shape),
+                if (tablet) Modifier.widthIn(max = 620.dp).fillMaxWidth().fillMaxHeight(0.9f).clip(shape).background(HarborColors.Canvas).border(1.dp, HarborColors.EdgeSoft, shape)
+                else Modifier.fillMaxSize(),
                 content = content,
             )
         }
@@ -86,7 +88,7 @@ internal fun ReviewChip(selected: Boolean, onClick: () -> Unit, label: @Composab
 }
 
 @Composable
-internal fun ReviewStars(value: Double, onChange: ((Double) -> Unit)? = null) {
+internal fun ReviewStars(value: Double, tint: Color = HarborColors.Ink, onChange: ((Double) -> Unit)? = null) {
     Row(Modifier.then(if (onChange != null) Modifier.fillMaxWidth() else Modifier)
         .semantics(mergeDescendants = onChange == null) { contentDescription = "$value out of 10" }, verticalAlignment = Alignment.CenterVertically) {
         for (n in 1..10) {
@@ -96,7 +98,7 @@ internal fun ReviewStars(value: Double, onChange: ((Double) -> Unit)? = null) {
                 else -> Icons.Outlined.StarBorder
             }
             Box(if (onChange == null) Modifier.size(12.dp) else Modifier.weight(1f).height(48.dp), contentAlignment = Alignment.Center) {
-                Icon(icon, null, tint = if (value >= n - 0.5) HarborColors.Ink else HarborColors.InkSubtle.copy(alpha = 0.3f),
+                Icon(icon, null, tint = if (value >= n - 0.5) tint else HarborColors.InkSubtle.copy(alpha = 0.3f),
                     modifier = Modifier.size(if (onChange == null) 12.dp else 26.dp))
                 if (onChange != null) Row(Modifier.fillMaxSize()) {
                     Box(Modifier.weight(1f).fillMaxHeight().clickable(onClickLabel = "${n - 0.5} out of 10") { onChange(n - 0.5) })

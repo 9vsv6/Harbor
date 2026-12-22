@@ -33,7 +33,15 @@ internal object ProfileSocialIcons {
     private val cache = HashMap<String, ImageVector>()
 
     fun icon(key: String): ImageVector? = cache[key] ?: paths[key]?.let { (_, d) ->
-        ImageVector.Builder(key, 24.dp, 24.dp, 24f, 24f).addPath(addPathNodes(d), fill = SolidColor(Color.Black)).build().also { cache[key] = it }
+        ImageVector.Builder(key, 24.dp, 24.dp, 24f, 24f).addPath(addPathNodes(spacedArcs(d)), fill = SolidColor(Color.Black)).build().also { cache[key] = it }
+    }
+
+    private val arcs = Regex("[aA][^a-zA-Z]*")
+    private val arc = Regex("""\s*,?\s*(NUM)\s*,?\s*(NUM)\s*,?\s*(NUM)\s*,?\s*([01])\s*,?\s*([01])\s*,?\s*(NUM)\s*,?\s*(NUM)""".replace("NUM", """[-+]?(?:\d*\.\d+|\d+)"""))
+
+    /** An arc's two flags may be written with nothing after them ("0 00-4.9"), which Compose reads as one number: spaced apart here. */
+    internal fun spacedArcs(d: String): String = arcs.replace(d) { run ->
+        run.value.take(1) + arc.findAll(run.value.drop(1)).joinToString(" ") { it.groupValues.drop(1).joinToString(" ") }
     }
 
     /** PC's iconColor: the brand colour, unless it is too dark to read on the dark chip (then the text colour). */

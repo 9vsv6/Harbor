@@ -9,6 +9,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -16,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -42,34 +45,33 @@ internal fun SocialReviewCard(
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     KeepRow(thread || expanded || revealed || busy)
-    val shape = RoundedCornerShape(16.dp)
-    Column(Modifier.fillMaxWidth().clip(shape).background(HarborColors.Elevated.copy(alpha = 0.4f)).border(1.dp, HarborColors.EdgeSoft, shape)) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                ReviewAvatar(review.author, onOpenProfile = onOpenProfile)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    val shape = RoundedCornerShape(18.dp)
+    Column(Modifier.fillMaxWidth().clip(shape).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, shape)) {
+        Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ReviewAvatar(review.author, 42.dp, onOpenProfile)
+                Column(Modifier.weight(1f).clickable { onOpenProfile(review.author.handle) }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text(review.author.name, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false).clickable { onOpenProfile(review.author.handle) })
-                        if (review.author.verified) Text("✓", color = HarborColors.Accent, fontSize = 12.sp)
-                        if (isFriend) Text("Friend", color = HarborColors.InkSubtle, fontSize = 10.sp)
+                        Text(AnnotatedString(review.author.name), color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        if (review.author.verified) Icon(Icons.Rounded.Verified, "Verified", tint = HarborColors.Accent, modifier = Modifier.size(14.dp))
+                        if (isFriend) Text("Friend", color = HarborColors.InkMuted, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+                            modifier = Modifier.clip(RoundedCornerShape(50)).background(HarborColors.Elevated).padding(horizontal = 7.dp, vertical = 2.dp))
                     }
-                    Text("@${review.author.handle} · ${reviewTime(review.at)}", color = HarborColors.InkSubtle, fontSize = 11.sp,
-                        modifier = Modifier.clickable { onOpenProfile(review.author.handle) })
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("★ ${scoreText(review.score)}/10", color = HarborColors.Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                            modifier = Modifier.clip(RoundedCornerShape(50)).background(HarborColors.Canvas).padding(horizontal = 8.dp, vertical = 4.dp))
-                        ReviewStars(review.score)
-                    }
-                    review.match?.let { Text("${scoreText(it)}% match", color = HarborColors.Accent, fontSize = 11.sp) }
+                    Text(AnnotatedString(listOf("@${review.author.handle}", reviewTime(review.at)).filter { it.isNotEmpty() }.joinToString(" · ")), color = HarborColors.InkSubtle, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    review.match?.let { Text("${scoreText(it)}% match", color = HarborColors.Accent, fontSize = 12.sp) }
+                }
+                Row(Modifier.clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated).padding(horizontal = 9.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Icon(Icons.Rounded.Star, null, tint = HarborColors.Accent, modifier = Modifier.size(15.dp))
+                    Text(scoreText(review.score), color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
             }
             review.text?.let { text ->
                 val hidden = !revealed && (review.spoiler || HarborDisplay.settings.blurComments)
                 Box(Modifier.fillMaxWidth().heightIn(min = if (hidden) 44.dp else 0.dp).clip(RoundedCornerShape(8.dp))) {
                     // Blur is unavailable before Android 12, so hidden content uses a neutral placeholder.
-                    Text(if (hidden) "•••• ••••••• ••••• ••••••••  ".repeat(5) else text, color = HarborColors.InkMuted, fontSize = 13.sp, lineHeight = 20.sp,
+                    Text(if (hidden) "•••• ••••••• ••••• ••••••••  ".repeat(5) else text, color = HarborColors.InkMuted, fontSize = 14.sp, lineHeight = 21.sp,
                         maxLines = if (expanded) Int.MAX_VALUE else 5, overflow = TextOverflow.Ellipsis,
                         onTextLayout = { if (!hidden && !expanded) overflow = it.hasVisualOverflow },
                         modifier = if (hidden) Modifier.blur(8.dp).clearAndSetSemantics {} else Modifier)
@@ -83,8 +85,7 @@ internal fun SocialReviewCard(
                 }
             }
         }
-        HorizontalDivider(color = HarborColors.EdgeSoft)
-        Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = 2.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             TextButton(enabled = !busy, onClick = {
                 if (!signedIn) { error = "Sign in to like reviews."; return@TextButton }
                 val id = review.id ?: run { error = "Likes are unavailable on this server."; return@TextButton }

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -59,6 +60,8 @@ import app.harbor.android.data.manga.MANGA_UNIVERSES
 import app.harbor.android.data.manga.MangaState
 import app.harbor.android.data.manga.MangaSummary
 import app.harbor.android.data.manga.MangaTitleStatus
+import app.harbor.android.data.manga.badgeAssetForCollection
+import app.harbor.android.data.manga.collectionCover
 import app.harbor.android.data.manga.makePortableMangaId
 import app.harbor.android.ui.HarborColors
 import app.harbor.android.ui.LocalBarInset
@@ -405,41 +408,30 @@ fun MangaCollectionsScreen(
     val barInset = LocalBarInset.current
     Column(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
         SubScreenHeader("Manga Collections", onBack)
+        val coverWidth = if (app.harbor.android.ui.tabletLayout()) 138.dp else 112.dp
         LazyColumn(
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = barInset + 24.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+            contentPadding = PaddingValues(top = 8.dp, bottom = barInset + 24.dp),
+            verticalArrangement = Arrangement.spacedBy(28.dp),
         ) {
             items(MANGA_COLLECTIONS, key = { it.id }) { col ->
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(HarborColors.Surface)
-                        .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(16.dp))
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (col.award) Icon(Icons.Rounded.Star, null, tint = HarborColors.Accent, modifier = Modifier.size(18.dp))
-                        Column {
-                            Text(col.name, color = HarborColors.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                            Text(col.subtitle, color = HarborColors.InkSubtle, fontSize = 12.5.sp)
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        AsyncImage(badgeAssetForCollection(col.id), null, Modifier.size(40.dp), contentScale = ContentScale.Fit)
+                        Column(Modifier.weight(1f)) {
+                            Text(col.name, color = HarborColors.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp)
+                            Text(col.subtitle, color = HarborColors.InkSubtle, fontSize = 13.sp)
                         }
+                        Text("${col.titles.size}", color = HarborColors.InkMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clip(CircleShape).background(HarborColors.Surface).padding(horizontal = 10.dp, vertical = 5.dp))
                     }
-                    Row(
-                        Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        col.titles.forEach { title ->
-                            Box(
-                                Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(HarborColors.Elevated)
-                                    .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(10.dp))
-                                    .clickable { onOpenManga(makePortableMangaId(title)) }
-                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(col.titles, key = { it }) { title ->
+                            Column(
+                                Modifier.width(coverWidth).clip(RoundedCornerShape(12.dp)).clickable { onOpenManga(makePortableMangaId(title)) },
+                                verticalArrangement = Arrangement.spacedBy(7.dp),
                             ) {
-                                Text(title, color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                MangaCoverImage(collectionCover(title), null, Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp)))
+                                Text(title, color = HarborColors.Ink, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }

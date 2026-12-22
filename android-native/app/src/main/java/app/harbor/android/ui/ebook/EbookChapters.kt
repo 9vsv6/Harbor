@@ -67,6 +67,28 @@ internal class ChapterListing {
     }
 }
 
+internal enum class ChaptersWait { Loading, Ask, Failed, Done }
+
+/** Where the chapters will be, while the book is being fetched to list them. */
+@Composable
+internal fun ChaptersPending(wait: ChaptersWait, modifier: Modifier = Modifier, onAsk: () -> Unit) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Chapters", color = HarborColors.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(HarborColors.Surface).padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (wait == ChaptersWait.Loading) androidx.compose.material3.CircularProgressIndicator(Modifier.size(24.dp), color = HarborColors.Accent, strokeWidth = 2.5.dp)
+            else {
+                if (wait == ChaptersWait.Failed) Text("Could not load chapters", color = HarborColors.InkMuted, fontSize = 14.sp)
+                Box(
+                    Modifier.clip(RoundedCornerShape(14.dp)).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(14.dp)).clickable(onClick = onAsk).padding(horizontal = 18.dp, vertical = 11.dp),
+                ) { Text(if (wait == ChaptersWait.Failed) "Try again" else "Show chapters", color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+            }
+        }
+    }
+}
+
 /** "Chapters", how many, the order button, and for a long book a box to find one. */
 @Composable
 internal fun ChapterHeader(listing: ChapterListing, count: Int, modifier: Modifier = Modifier) {

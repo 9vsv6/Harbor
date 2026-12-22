@@ -19,6 +19,10 @@ import com.google.android.gms.cast.framework.media.RemoteMediaClient
 import com.google.android.gms.cast.MediaSeekOptions
 import app.harbor.android.player.CastItem
 import app.harbor.android.player.CastLoader
+import app.harbor.android.player.CastPanel
+import androidx.compose.foundation.border
+import androidx.compose.material.icons.rounded.Cast
+import androidx.compose.material.icons.rounded.CastConnected
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -169,6 +173,7 @@ private fun TrailerOverlay(
     }
     val cast = remember { runCatching { CastContext.getSharedInstance(context) }.getOrNull() }
     var castSession by remember { mutableStateOf<CastSession?>(null) }
+    var castOpen by remember { mutableStateOf(false) }
     var remote by remember { mutableStateOf<RemoteMediaClient?>(null) }
     var open by remember { mutableStateOf(false) }
     var closing by remember { mutableStateOf(false) }
@@ -221,8 +226,9 @@ private fun TrailerOverlay(
     }
     val toggleMute: () -> Unit = { muted = !muted; player.volume = if (muted) 0f else volume; remote?.setStreamMute(muted); wake++ }
     SideEffect {
-        bindClose(dismiss)
+        bindClose { if (castOpen) castOpen = false else dismiss() }
         bindKeys { key ->
+            if (castOpen) return@bindKeys false
             when (key) {
                 KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> toggle()
                 KeyEvent.KEYCODE_DPAD_LEFT -> seek(position - 10_000)
@@ -236,7 +242,8 @@ private fun TrailerOverlay(
             chrome = true; wake++; true
         }
     }
-    BackHandler(onBack = dismiss)
+    BackHandler { if (castOpen) castOpen = false else dismiss() }
+    LaunchedEffect(castSession) { if (castSession != null) castOpen = false }
     LaunchedEffect(Unit) { open = true }
     DisposableEffect(cast) {
         val listener = object : SessionManagerListener<CastSession> {
@@ -402,17 +409,22 @@ private fun TrailerOverlay(
             }
         }
         if (!pip) {
-            if (cast != null && !failed) AndroidView(
-                factory = { androidx.mediarouter.app.MediaRouteButton(android.view.ContextThemeWrapper(it, androidx.appcompat.R.style.Theme_AppCompat_NoActionBar)).apply {
-                    com.google.android.gms.cast.framework.CastButtonFactory.setUpMediaRouteButton(it.applicationContext, this)
-                } },
-                modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(end = 82.dp, top = 40.dp).size(44.dp)
-                    .clip(CircleShape).background(HarborColors.Canvas.copy(alpha = 0.9f)))
+            if (cast != null && !failed) TrailerIconButton("Cast", onClick = { castOpen = true }, modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(end = 82.dp, top = 40.dp).size(44.dp)
+                .clip(CircleShape).background(HarborColors.Canvas.copy(alpha = 0.9f))) {
+                Icon(if (castSession != null) Icons.Rounded.CastConnected else Icons.Rounded.Cast, "Cast", tint = if (castSession != null) HarborColors.Accent else HarborColors.Ink, modifier = Modifier.size(20.dp))
+            }
             TrailerIconButton("Close ? Esc", onClick = dismiss, modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(end = 28.dp, top = 40.dp).size(44.dp).graphicsLayer { alpha = closeOpacity; scaleX = closeScale; scaleY = closeScale }.clip(CircleShape).background(HarborColors.Canvas.copy(alpha = 0.9f))) {
                 Icon(Icons.Rounded.Close, "Close trailer", tint = HarborColors.Ink, modifier = Modifier.size(18.dp))
             }
             Text("TAP OUTSIDE TO CLOSE", color = HarborColors.Ink.copy(alpha = 0.45f), fontSize = 11.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.98.sp,
                 modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 28.dp).graphicsLayer { alpha = hintOpacity })
+            if (castOpen) {
+                Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null) { castOpen = false })
+                Column(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(start = 18.dp, end = 28.dp, top = 94.dp, bottom = 18.dp).widthIn(max = 360.dp).clip(RoundedCornerShape(14.dp))
+                    .background(HarborColors.Elevated).border(1.dp, Color(0x14FFFFFF), RoundedCornerShape(14.dp)).clickable(remember { MutableInteractionSource() }, null) {}) {
+                    CastPanel { castOpen = false }
+                }
+            }
         }
     }
 }

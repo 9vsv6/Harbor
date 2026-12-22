@@ -182,7 +182,7 @@ private fun ProfileAddFriends(actor: ProfileAccount, myHandle: String, existing:
     }
     ProfileModal("Add friend", onClose) {
         Text("Search by handle or name to send a request.", color = HarborColors.InkMuted, fontSize = 12.5.sp)
-        ProfileTextField(query, { query = it.take(64); error = null }, label = { Text("@handle or name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        ProfileTextField(query, { query = it.take(64); error = null }, label = { Text("@handle or name") }, singleLine = true, modifier = Modifier.fillMaxWidth(), leading = Icons.Rounded.Search)
         ProfileError(error)
         Column(Modifier.fillMaxWidth().heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
             if (query.isBlank()) ProfileEmptyText("Start typing to find people.")

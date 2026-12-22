@@ -174,17 +174,25 @@ object EbookMetadata {
 
     // ---- Identity normalization & verified matching (PC src/lib/ebook/api.ts) ----
 
+    // Kept ready: these run for every book on the page, and building one costs far more than using it.
+    private val ARABIC_MARKS = Regex("[\u0610-\u061a\u0640\u064b-\u065f\u0670\u06d6-\u06ed]")
+    private val ARABIC_ALEF = Regex("[أإآٱ]")
+    private val NOT_WORD = Regex("[^\\p{L}\\p{N}]+")
+    private val ARTICLES = Regex("\\b(?:a|an|the)\\b")
+    private val SPACES = Regex("\\s+")
+    private val MARKS = Regex("\\p{M}+")
+
     fun titleKey(value: String): String = Normalizer.normalize(value, Normalizer.Form.NFKC)
         .lowercase(Locale.ROOT)
-        .replace(Regex("[\u0610-\u061a\u0640\u064b-\u065f\u0670\u06d6-\u06ed]"), "")
-        .replace(Regex("[أإآٱ]"), "ا")
+        .replace(ARABIC_MARKS, "")
+        .replace(ARABIC_ALEF, "ا")
         .replace('ى', 'ي')
-        .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
+        .replace(NOT_WORD, " ")
         .trim()
 
     fun identityTitleKey(value: String): String = titleKey(value)
-        .replace(Regex("\\b(?:a|an|the)\\b"), " ")
-        .replace(Regex("\\s+"), " ")
+        .replace(ARTICLES, " ")
+        .replace(SPACES, " ")
         .trim()
 
     fun authorListsMatch(left: List<String>, right: List<String>): Boolean = left.any { a ->
@@ -476,7 +484,8 @@ object EbookMetadata {
             val liveAction = wikidataJob.await()
             EbookAdaptations(manga = manga, anime = anime, liveAction = liveAction)
         }
-        adaptationsCache[key] = result
+        // Nothing found may be a lookup that failed: ask again next time.
+        if (result.all.isNotEmpty()) adaptationsCache[key] = result
         return result
     }
 
@@ -539,13 +548,14 @@ object EbookMetadata {
             val sparql = """
                 PREFIX wd: <http://www.wikidata.org/entity/>
                 PREFIX wdt: <http://www.wikidata.org/prop/direct/>
-                SELECT DISTINCT ?adapt ?adaptLabel ?adaptDescription ?date WHERE {
+                SELECT ?adapt ?adaptLabel ?adaptDescription (SAMPLE(?imdbId) AS ?imdb) (MIN(?released) AS ?date) WHERE {
                   { ?adapt wdt:P144 wd:$qid. } UNION { wd:$qid wdt:P4969 ?adapt. }
                   VALUES ?kind { wd:Q11424 wd:Q5398426 wd:Q506240 wd:Q21191270 }
                   ?adapt wdt:P31 ?kind.
-                  OPTIONAL { ?adapt wdt:P577 ?date. }
+                  OPTIONAL { ?adapt wdt:P345 ?imdbId. }
+                  OPTIONAL { ?adapt wdt:P577 ?released. }
                   SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
-                } LIMIT 8
+                } GROUP BY ?adapt ?adaptLabel ?adaptDescription LIMIT 16
             """.trimIndent()
             val url = "https://query.wikidata.org/sparql".toHttpUrl().newBuilder()
                 .addQueryParameter("query", sparql)
@@ -570,6 +580,7 @@ object EbookMetadata {
                     title = label,
                     source = "wikidata",
                     wikidataId = id,
+                    poster = b["imdb"]?.jsonObject?.str("value")?.takeIf { it.matches(Regex("tt\\d+")) }?.let { "https://images.metahub.space/poster/medium/$it/img" },
                     year = Regex("(\\d{4})").find(date)?.groupValues?.getOrNull(1)?.toIntOrNull(),
                     format = "film / series",
                     description = b["adaptDescription"]?.jsonObject?.str("value")?.takeIf(String::isNotBlank),
@@ -621,8 +632,9 @@ object EbookMetadata {
         val baseKey = titleKey(book.title)
         pool.filter { it.id != book.id && titleKey(it.title) != baseKey }
             .distinctBy { titleKey(it.seriesTitle ?: it.title) }
-            .sortedWith(compareByDescending<Ebook> { overlap(it) }.thenByDescending { it.score ?: 0 })
-            .take(16)
+            .map { it to overlap(it) }
+            .sortedWith(compareByDescending<Pair<Ebook, Int>> { it.second }.thenByDescending { it.first.score ?: 0 })
+            .take(16).map { it.first }
     }
 
     suspend fun browseSubject(subject: String, limit: Int = 16): List<Ebook> = withContext(Dispatchers.IO) {
@@ -654,8 +666,8 @@ object EbookMetadata {
 
     fun normalizeUniverseTitle(value: String): String = Normalizer.normalize(value, Normalizer.Form.NFKD)
         .lowercase(Locale.ROOT)
-        .replace(Regex("\\p{M}+"), "")
-        .replace(Regex("[^\\p{L}\\p{N}]+"), "")
+        .replace(MARKS, "")
+        .replace(NOT_WORD, "")
         .trim()
 
     fun findUniverseMatch(universe: EbookUniverse, candidates: List<Ebook>): Ebook? {
@@ -731,8 +743,7 @@ object EbookMetadata {
         val byKey = pool.associateBy { identityTitleKey(it.title) }
         return AWARD_COLLECTIONS.mapNotNull { def ->
             val matched = def.titles.mapNotNull { title ->
-                val target = identityTitleKey(title)
-                byKey[target] ?: pool.firstOrNull { identityTitleKey(it.title) == target }
+                byKey[identityTitleKey(title)]
             }.distinctBy { it.id }
             if (matched.isEmpty()) null else EbookCollection("award:${def.id}", def.name, def.subtitle, "award", matched.take(18))
         }
@@ -742,8 +753,20 @@ object EbookMetadata {
 
     private fun normalizeGenre(value: String): String = Normalizer.normalize(value, Normalizer.Form.NFKD)
         .lowercase(Locale.ROOT)
-        .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
+        .replace(NOT_WORD, " ")
         .trim()
+
+    /**
+     * Genres as short names to read. Library catalogues file books under headings such as
+     * "Courtship -- Fiction", "Fiction, Romance, Historical" and "Irish fiction (works by one author)".
+     */
+    fun subjectLabels(genres: List<String>): List<String> = genres.asSequence()
+        .flatMap { if (it.startsWith("Fiction,", ignoreCase = true)) it.split(",") else it.split(" -- ") }
+        .map { it.replace(Regex("""\s*\([^)]*\)"""), "").trim().trimEnd('.', ',') }
+        .filter { it.length in 2..40 }
+        .distinctBy(String::lowercase)
+        .toList()
+        .let { all -> all.filterNot { it.equals("Fiction", ignoreCase = true) }.ifEmpty { all } }
 
     fun ebookMatchesGenre(genres: List<String>, selected: String): Boolean {
         val wanted = normalizeGenre(selected)
@@ -873,13 +896,15 @@ object EbookMetadata {
 
     fun nytRailItems(list: EbookNytList?, localPool: List<Ebook>): List<Ebook> {
         if (list == null) return emptyList()
+        val keyed = localPool.map { it to identityTitleKey(it.title) }
         return list.books.map { nyt ->
-            val matched = localPool.firstOrNull { candidate ->
+            val wanted = identityTitleKey(nyt.title)
+            val matched = keyed.firstOrNull { (candidate, key) ->
                 (!nyt.isbn13.isNullOrBlank() && candidate.isbn == nyt.isbn13) ||
-                    (identityTitleKey(candidate.title) == identityTitleKey(nyt.title) &&
+                    (key == wanted &&
                         (candidate.authors.isEmpty() || nyt.author.isBlank() || authorListsMatch(candidate.authors, listOf(nyt.author))))
             }
-            matched ?: Ebook(
+            matched?.first ?: Ebook(
                 id = "$NYT_PREFIX${nyt.title}|${nyt.rank}",
                 title = nyt.title,
                 authors = listOfNotNull(nyt.author.takeIf(String::isNotBlank)),

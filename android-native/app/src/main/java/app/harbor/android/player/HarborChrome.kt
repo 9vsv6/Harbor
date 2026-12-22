@@ -69,6 +69,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCut
@@ -162,7 +163,7 @@ internal fun HarborControls(
     state: PlayerState,
     prefs: PlayerPrefs,
     actions: PlayerActions,
-    castButton: (@Composable () -> Unit)?,
+    canCast: Boolean,
     onTouch: () -> Unit,
 ) {
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -280,7 +281,7 @@ internal fun HarborControls(
                     // Harbor's Picture menu: Fit, Fill (no bars), Stretch and fixed shapes.
                     ToolIcon(Icons.Outlined.AspectRatio, "Picture", state.panel == Panel.Picture, dot = state.fit != Fit.Fit) { onTouch(); toggle(state, Panel.Picture) }
                     ToolIcon(Icons.Outlined.PictureInPictureAlt, "Picture in picture", false) { actions.enterPip() }
-                    castButton?.let { Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { it() } }
+                    if (canCast) ToolIcon(Icons.Rounded.Cast, "Cast", state.panel == Panel.Cast) { onTouch(); toggle(state, Panel.Cast) }
                 }
             }
         }
@@ -546,7 +547,7 @@ internal fun HarborPopovers(state: PlayerState, prefs: PlayerPrefs, actions: Pla
             val current = shown
             val width = when (current) {
                 Panel.Subtitles, Panel.Episodes, Panel.XRay -> minOf(640.dp, maxW - 36.dp)
-                Panel.Audio, Panel.SubStyle, Panel.Chapters -> minOf(360.dp, maxW - 36.dp)
+                Panel.Audio, Panel.SubStyle, Panel.Chapters, Panel.Cast -> minOf(360.dp, maxW - 36.dp)
                 else -> minOf(300.dp, maxW - 36.dp)
             }
             androidx.compose.runtime.CompositionLocalProvider(LocalCompactMenu provides (maxH < 480.dp)) {
@@ -590,6 +591,7 @@ internal fun HarborPopovers(state: PlayerState, prefs: PlayerPrefs, actions: Pla
                     }
                     Panel.XRay -> XrayPanel(state)
                     Panel.Chapters -> ChaptersPopover(state, actions)
+                    Panel.Cast -> CastPanel { state.panel = null }
                     Panel.Sources -> {}
                 }
             }
@@ -608,7 +610,7 @@ internal fun HarborPopovers(state: PlayerState, prefs: PlayerPrefs, actions: Pla
 
 /** Header (title, count, close) over a scrolling body, as Harbor's menu headers. */
 @Composable
-private fun ColumnScope.PopoverFrame(
+internal fun ColumnScope.PopoverFrame(
     title: String,
     count: Int?,
     onBack: (() -> Unit)? = null,

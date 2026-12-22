@@ -1157,114 +1157,7 @@ fun MangaBrowseHeader(
                 }
             }
         }
-        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val narrowControls = maxWidth < 760.dp
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (narrowControls) searchBox(Modifier.fillMaxWidth())
-        // Controls row: Search + All Sources + All Extensions + Lang + Private + Gear (pc-manga-browse.webp)
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (!narrowControls) searchBox(Modifier.weight(1f).widthIn(min = 140.dp, max = 320.dp))
-
-            // All Sources dropdown
-            Box {
-                val activeName = if (activeSourceId == MangaSources.ALL_SOURCE_ID) "All Sources"
-                else sources.firstOrNull { it.id == activeSourceId }?.name ?: "All Sources"
-                BrowseDropdownTrigger(
-                    icon = Icons.Rounded.Public,
-                    label = activeName,
-                    source = sources.firstOrNull { it.id == activeSourceId },
-                    onClick = { sourceMenu = true },
-                )
-                DropdownMenu(
-                    expanded = sourceMenu,
-                    onDismissRequest = { sourceMenu = false },
-                    containerColor = HarborColors.Raised,
-                ) {
-                    DropdownMenuItem(
-                        text = {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("All Sources", color = HarborColors.Ink, modifier = Modifier.weight(1f))
-                                if (activeSourceId == MangaSources.ALL_SOURCE_ID) {
-                                    Icon(Icons.Rounded.Check, null, tint = HarborColors.Accent, modifier = Modifier.size(15.dp))
-                                }
-                            }
-                        },
-                        onClick = { onSelectSource(MangaSources.ALL_SOURCE_ID); sourceMenu = false },
-                    )
-                    sources.forEach { s ->
-                        DropdownMenuItem(
-                            text = {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    SourcePicture(s, 26.dp)
-                                    Text(s.name, color = HarborColors.Ink, modifier = Modifier.weight(1f, fill = false))
-                                    LanguageMark(s.lang, 21.dp)
-                                    if (s.id == activeSourceId) {
-                                        Icon(Icons.Rounded.Check, null, tint = HarborColors.Accent, modifier = Modifier.size(15.dp))
-                                    }
-                                }
-                            },
-                            onClick = { onSelectSource(s.id); sourceMenu = false },
-                        )
-                    }
-                }
-            }
-
-            // All Extensions dropdown (mirrors PC TagDropdown)
-            Box {
-                val extLabel = if (extensionFilterId.isEmpty()) "All Extensions"
-                else sources.firstOrNull { it.id == extensionFilterId }?.name ?: "All Extensions"
-                BrowseDropdownTrigger(
-                    icon = Icons.Rounded.Layers,
-                    label = extLabel,
-                    source = sources.firstOrNull { it.id == extensionFilterId },
-                    onClick = { extMenu = true },
-                )
-                DropdownMenu(
-                    expanded = extMenu,
-                    onDismissRequest = { extMenu = false },
-                    containerColor = HarborColors.Raised,
-                ) {
-                    DropdownMenuItem(
-                        text = {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Icon(Icons.Rounded.Star, null, tint = StarAmber, modifier = Modifier.size(15.dp))
-                                Text("Library", color = HarborColors.Ink)
-                            }
-                        },
-                        onClick = { extMenu = false; onOpenLibrary() },
-                    )
-                    DropdownMenuItem(
-                        text = {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("All Extensions", color = HarborColors.Ink, modifier = Modifier.weight(1f))
-                                if (extensionFilterId.isEmpty()) {
-                                    Icon(Icons.Rounded.Check, null, tint = HarborColors.Accent, modifier = Modifier.size(15.dp))
-                                }
-                            }
-                        },
-                        onClick = { onSelectExtension(""); extMenu = false },
-                    )
-                    sources.forEach { s ->
-                        DropdownMenuItem(
-                            text = {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    SourcePicture(s, 26.dp)
-                                    Text(s.name, color = HarborColors.Ink, modifier = Modifier.weight(1f))
-                                    if (s.id == extensionFilterId) {
-                                        Icon(Icons.Rounded.Check, null, tint = HarborColors.Accent, modifier = Modifier.size(15.dp))
-                                    }
-                                }
-                            },
-                            onClick = { onSelectExtension(s.id); extMenu = false },
-                        )
-                    }
-                }
-            }
-
+        val tools: @Composable () -> Unit = {
             // Language dropdown (compact)
             Box {
                 Box(
@@ -1341,6 +1234,122 @@ fun MangaBrowseHeader(
                 Icon(Icons.Rounded.Settings, contentDescription = "Manage sources", tint = HarborColors.Ink, modifier = Modifier.size(19.dp))
             }
         }
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val narrowControls = maxWidth < 760.dp
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Narrow: the small buttons stand beside the search and the two menus halve the row below, so a
+        // long source name can't squash anything.
+        if (narrowControls) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            searchBox(Modifier.weight(1f))
+            tools()
+        }
+        // Controls row: Search + All Sources + All Extensions + Lang + Private + Gear (pc-manga-browse.webp)
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (!narrowControls) searchBox(Modifier.weight(1f).widthIn(min = 140.dp, max = 320.dp))
+
+            // All Sources dropdown
+            Box(if (narrowControls) Modifier.weight(1f) else Modifier.widthIn(max = 220.dp)) {
+                val activeName = if (activeSourceId == MangaSources.ALL_SOURCE_ID) "All Sources"
+                else sources.firstOrNull { it.id == activeSourceId }?.name ?: "All Sources"
+                BrowseDropdownTrigger(
+                    fill = narrowControls,
+                    icon = Icons.Rounded.Public,
+                    label = activeName,
+                    source = sources.firstOrNull { it.id == activeSourceId },
+                    onClick = { sourceMenu = true },
+                )
+                DropdownMenu(
+                    expanded = sourceMenu,
+                    onDismissRequest = { sourceMenu = false },
+                    containerColor = HarborColors.Raised,
+                ) {
+                    DropdownMenuItem(
+                        text = {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("All Sources", color = HarborColors.Ink, modifier = Modifier.weight(1f))
+                                if (activeSourceId == MangaSources.ALL_SOURCE_ID) {
+                                    Icon(Icons.Rounded.Check, null, tint = HarborColors.Accent, modifier = Modifier.size(15.dp))
+                                }
+                            }
+                        },
+                        onClick = { onSelectSource(MangaSources.ALL_SOURCE_ID); sourceMenu = false },
+                    )
+                    sources.forEach { s ->
+                        DropdownMenuItem(
+                            text = {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    SourcePicture(s, 26.dp)
+                                    Text(s.name, color = HarborColors.Ink, modifier = Modifier.weight(1f, fill = false))
+                                    LanguageMark(s.lang, 21.dp)
+                                    if (s.id == activeSourceId) {
+                                        Icon(Icons.Rounded.Check, null, tint = HarborColors.Accent, modifier = Modifier.size(15.dp))
+                                    }
+                                }
+                            },
+                            onClick = { onSelectSource(s.id); sourceMenu = false },
+                        )
+                    }
+                }
+            }
+
+            // All Extensions dropdown (mirrors PC TagDropdown)
+            Box(if (narrowControls) Modifier.weight(1f) else Modifier.widthIn(max = 220.dp)) {
+                val extLabel = if (extensionFilterId.isEmpty()) "All Extensions"
+                else sources.firstOrNull { it.id == extensionFilterId }?.name ?: "All Extensions"
+                BrowseDropdownTrigger(
+                    fill = narrowControls,
+                    icon = Icons.Rounded.Layers,
+                    label = extLabel,
+                    source = sources.firstOrNull { it.id == extensionFilterId },
+                    onClick = { extMenu = true },
+                )
+                DropdownMenu(
+                    expanded = extMenu,
+                    onDismissRequest = { extMenu = false },
+                    containerColor = HarborColors.Raised,
+                ) {
+                    DropdownMenuItem(
+                        text = {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(Icons.Rounded.Star, null, tint = StarAmber, modifier = Modifier.size(15.dp))
+                                Text("Library", color = HarborColors.Ink)
+                            }
+                        },
+                        onClick = { extMenu = false; onOpenLibrary() },
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("All Extensions", color = HarborColors.Ink, modifier = Modifier.weight(1f))
+                                if (extensionFilterId.isEmpty()) {
+                                    Icon(Icons.Rounded.Check, null, tint = HarborColors.Accent, modifier = Modifier.size(15.dp))
+                                }
+                            }
+                        },
+                        onClick = { onSelectExtension(""); extMenu = false },
+                    )
+                    sources.forEach { s ->
+                        DropdownMenuItem(
+                            text = {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    SourcePicture(s, 26.dp)
+                                    Text(s.name, color = HarborColors.Ink, modifier = Modifier.weight(1f))
+                                    if (s.id == extensionFilterId) {
+                                        Icon(Icons.Rounded.Check, null, tint = HarborColors.Accent, modifier = Modifier.size(15.dp))
+                                    }
+                                }
+                            },
+                            onClick = { onSelectExtension(s.id); extMenu = false },
+                        )
+                    }
+                }
+            }
+            if (!narrowControls) tools()
+        }
         }
         }
 
@@ -1373,10 +1382,11 @@ private fun BrowseDropdownTrigger(
     icon: ImageVector,
     label: String,
     source: app.harbor.android.data.manga.MangaSource? = null,
+    fill: Boolean = false,
     onClick: () -> Unit,
 ) {
     Row(
-        Modifier
+        (if (fill) Modifier.fillMaxWidth() else Modifier)
             .height(40.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(HarborColors.Elevated.copy(alpha = 0.42f))
@@ -1387,7 +1397,7 @@ private fun BrowseDropdownTrigger(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (source != null) SourcePicture(source, 22.dp) else Icon(icon, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(15.dp))
-        Text(label, color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = fill))
         Icon(Icons.Rounded.KeyboardArrowDown, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(15.dp))
     }
 }

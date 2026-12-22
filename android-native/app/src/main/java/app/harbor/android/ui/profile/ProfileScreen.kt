@@ -164,7 +164,7 @@ fun ProfileScreen(repository: Repository, handle: String, onBack: () -> Unit, on
                 val density = LocalDensity.current
                 // Choose the breakpoint in device dp before scaling the PC's dimensions.
                 CompositionLocalProvider(LocalDensity provides Density(density.density * if (tablet) 1f else 0.9f, density.fontScale)) {
-                Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = 64.dp)) {
+                Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = 104.dp)) {
                     ProfileHero(p, tablet, actor = actor, onEdit = { editor = "General" }, onBackground = { editor = "Look" }, onActivity = {
                         activityOpen = true
                     }, onPatch = { summary = it }, onMessage = if (onChat != null && session != null && !p.isOwner) ({ conversation ->

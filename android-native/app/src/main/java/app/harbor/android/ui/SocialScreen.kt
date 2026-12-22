@@ -8,24 +8,21 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -35,13 +32,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
@@ -50,7 +42,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -59,11 +50,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -91,7 +80,7 @@ import kotlinx.coroutines.launch
 
 private val Danger = Color(0xFFE5534B)
 
-private enum class SocialTab(val label: String) { People("Discover people"), Friends("Friends"), Messages("Messages"), Invites("Invites") }
+private enum class SocialTab(val label: String) { People("People"), Friends("Friends"), Messages("Messages"), Invites("Invites") }
 
 @Composable
 fun SocialScreen(
@@ -115,33 +104,21 @@ fun SocialScreen(
             }
             return@Column
         }
-        Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 12.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = if (onBack != null) 8.dp else 16.dp, end = 16.dp, top = 8.dp).height(48.dp), verticalAlignment = Alignment.CenterVertically) {
             if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = HarborColors.Ink) }
-            Spacer(Modifier.weight(1f))
-            if (harbor != null) Pill(Icons.Rounded.Edit, "Your profile") { profileOf = harbor!!.user.handle ?: harbor!!.user.username }
-        }
-        // PC's header: the "COMMUNITY" eyebrow, the title and its line.
-        Column(Modifier.padding(horizontal = 20.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Rounded.Groups, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(14.dp))
-                Text("COMMUNITY", color = HarborColors.InkSubtle, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.2.sp)
+            Text("Community", color = HarborColors.Ink, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.4).sp, maxLines = 1, modifier = Modifier.weight(1f))
+            harbor?.user?.let { me ->
+                Row(
+                    Modifier.clip(CircleShape).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, CircleShape).clickable { profileOf = me.handle ?: me.username }.padding(start = 4.dp, end = 13.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Avatar(app.harbor.android.data.HarborProfile.image(me.avatar), me.username, 28.dp)
+                    Text("Your profile", color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                }
             }
-            Text(tab.label, color = HarborColors.Ink, fontSize = 28.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 6.dp))
-            Text(
-                when (tab) {
-                    SocialTab.People -> "Explore Harbor profiles, find new friends, and discover what they rate."
-                    SocialTab.Friends -> "Your friends and the requests waiting for you."
-                    SocialTab.Messages -> "Private conversations with people on Harbor."
-                    SocialTab.Invites -> "Watch party invitations"
-                },
-                color = HarborColors.InkMuted, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 8.dp),
-            )
         }
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            SocialTab.entries.forEach { t ->
-                val label = when (t) { SocialTab.People -> "People"; SocialTab.Messages -> if (unread > 0) "Messages · $unread" else "Messages"; else -> t.label }
-                Chip(label, selected = tab == t) { tab = t }
-            }
+        LazyRow(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(SocialTab.entries) { t -> PagePill(t.label, tab == t, unread.takeIf { t == SocialTab.Messages && it > 0 }) { tab = t } }
         }
         if (tab != SocialTab.People && harbor == null) {
             EmptyCard("Sign in to your Harbor account", "Settings → Account & setup → Harbor account. Then your friends, messages and invites appear here.")
@@ -191,19 +168,6 @@ private fun rememberUnread(repository: Repository, harbor: HarborSession?): Int 
 
 // ---------------- Pieces in PC's style ----------------
 
-/** PC's rounded-full chip: canvas with a soft ring, accent-tinted when chosen. */
-@Composable
-private fun Chip(label: String, selected: Boolean, tint: Color = HarborColors.Accent, enabled: Boolean = true, onClick: () -> Unit) {
-    Text(
-        label, fontSize = 12.5.sp, fontWeight = FontWeight.Medium,
-        color = if (selected) tint else if (enabled) HarborColors.InkMuted else HarborColors.InkSubtle.copy(alpha = 0.5f),
-        modifier = Modifier.clip(CircleShape)
-            .background(if (selected) tint.copy(alpha = 0.15f) else HarborColors.Canvas)
-            .border(1.dp, if (selected) tint.copy(alpha = 0.4f) else HarborColors.EdgeSoft, CircleShape)
-            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 14.dp, vertical = 9.dp),
-    )
-}
-
 /** PC's small rounded action (bg-elevated, text-xs, an icon and a word). */
 @Composable
 private fun Pill(icon: androidx.compose.ui.graphics.vector.ImageVector?, label: String, color: Color = HarborColors.Ink, background: Color = HarborColors.Elevated, enabled: Boolean = true, onClick: () -> Unit) {
@@ -247,280 +211,6 @@ private fun Avatar(url: String?, name: String, size: Dp, presence: String? = nul
     }
 }
 
-private fun joined(iso: String?) = iso?.take(10)?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
-    ?.let { "Joined Harbor " + it.format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", java.util.Locale.getDefault())) }
-
-/** The card's paint, as PC's profileCardStyle: its theme gradient, or Harbor's elevated surface. */
-private fun cardBrush(p: HarborPeople.Profile?): Brush? =
-    if (p?.cardFrom != null && p.cardTo != null) Brush.linearGradient(listOf(Color(p.cardFrom), Color(p.cardTo))) else null
-
-/**
- * PC's profile card panel: an 88dp banner (their image, else a soft accent glow), the avatar
- * overlapping it, name with a verified check, @handle, presence, bio above a hairline, the join
- * date, and a footer under a divider.
- */
-@Composable
-private fun ProfileCardPanel(
-    name: String, handle: String, avatar: String?, verified: Boolean, profile: HarborPeople.Profile?, loading: Boolean,
-    memberSince: String?, showJoinDate: Boolean, onOpen: (() -> Unit)?, footer: @Composable () -> Unit,
-) {
-    val accent = profile?.cardAccent?.let { Color(it) } ?: HarborColors.Accent
-    val brush = cardBrush(profile)
-    val shape = RoundedCornerShape(20.dp)
-    Column(
-        Modifier.fillMaxWidth().clip(shape).then(if (brush != null) Modifier.background(brush) else Modifier.background(HarborColors.Elevated))
-            .border(1.dp, if (brush != null) Color(0x30FFFFFF) else HarborColors.EdgeSoft, shape),
-    ) {
-        Column(Modifier.fillMaxWidth().then(if (onOpen != null) Modifier.clickable(onClick = onOpen) else Modifier)) {
-            Box(Modifier.fillMaxWidth().height(88.dp)) {
-                val banner = profile?.banner
-                if (banner != null) AsyncImage(banner, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                else Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(accent.copy(alpha = 0.35f), Color.Transparent), center = androidx.compose.ui.geometry.Offset.Zero, radius = 700f)))
-            }
-            Column(Modifier.padding(start = 16.dp, end = 16.dp)) {
-                // Pulled up over the banner (PC's -mt-8), taking that much less room below.
-                Box(Modifier.pullUp(32.dp).padding(bottom = 10.dp).clip(CircleShape).background(HarborColors.Elevated).padding(3.dp)) { Avatar(avatar, name, 64.dp) }
-                Column(Modifier.padding(bottom = 16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(name, color = HarborColors.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                        if (verified) Icon(Icons.Rounded.Verified, "Verified", tint = HarborColors.Accent, modifier = Modifier.size(16.dp))
-                    }
-                    Text("@$handle", color = HarborColors.InkSubtle, fontSize = 12.5.sp, maxLines = 1)
-                    if (loading) {
-                        Box(Modifier.padding(top = 12.dp).width(96.dp).height(12.dp).clip(RoundedCornerShape(4.dp)).background(HarborColors.Raised))
-                        Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(12.dp).clip(RoundedCornerShape(4.dp)).background(HarborColors.Raised))
-                    } else {
-                        profile?.let { p ->
-                            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Box(Modifier.size(8.dp).clip(CircleShape).background(presenceColor(p.status) ?: HarborColors.Accent))
-                                Text(presenceLabel(p.status) + (p.level?.let { "  ·  Level $it" } ?: ""), color = HarborColors.InkMuted, fontSize = 11.5.sp)
-                            }
-                            p.slogan?.let {
-                                Box(Modifier.padding(top = 12.dp).fillMaxWidth().height(1.dp).background(HarborColors.EdgeSoft))
-                                Text(it, color = HarborColors.InkMuted, fontSize = 12.5.sp, lineHeight = 18.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 12.dp))
-                            }
-                        }
-                        if (showJoinDate) joined(memberSince)?.let { Text(it, color = HarborColors.InkSubtle, fontSize = 10.5.sp, modifier = Modifier.padding(top = 12.dp)) }
-                    }
-                }
-            }
-        }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(HarborColors.EdgeSoft))
-        Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) { footer() }
-    }
-}
-
-/** Draws the content `by` higher and reports that much less height, as a negative top margin. */
-private fun Modifier.pullUp(by: Dp) = this.layout { measurable, constraints ->
-    val placeable = measurable.measure(constraints)
-    val px = by.roundToPx()
-    layout(placeable.width, (placeable.height - px).coerceAtLeast(0)) { placeable.place(0, -px) }
-}
-
-/** PC's mutual match line: the score in its band's color, over how many titles you both rated. */
-@Composable
-private fun MatchLabel(match: HarborPeople.Match) {
-    val score = match.score ?: return
-    val tint = when { score >= 75 -> Color(0xFF34D399); score >= 50 -> Color(0xFFFDE047); score >= 25 -> Color(0xFFFB923C); else -> HarborColors.InkSubtle }
-    Text("$score% Match · ${match.shared} shared", color = tint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-}
-
-// ---------------- Discover people ----------------
-
-private data class Filters(
-    val query: String = "", val minMatch: Int? = null, val minShared: Int = 10, val minRatings: Int = 0,
-    val canvas: Boolean = false, val order: String? = null,
-)
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun PeopleTab(repository: Repository, harbor: HarborSession?, onOpen: (String) -> Unit) {
-    var filters by remember { mutableStateOf(Filters()) }
-    var custom by rememberSaveable { mutableStateOf(false) }
-    var attempt by remember { mutableIntStateOf(0) }
-    val request = Triple(filters, harbor?.token, attempt)
-    var people by remember(request) { mutableStateOf<List<HarborPeople.Person>?>(null) }
-    var total by remember(request) { mutableIntStateOf(0) }
-    var next by remember(request) { mutableStateOf<String?>(null) }
-    var error by remember(request) { mutableStateOf<String?>(null) }
-    var loadingMore by remember(request) { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    val signedIn = harbor != null
-    suspend fun load(cursor: String?) = HarborPeople.discover(
-        filters.query, filters.order ?: "activity", harbor?.token, rated = filters.minRatings > 0, minRatings = filters.minRatings.coerceAtLeast(1),
-        match = filters.minMatch != null, minMatch = filters.minMatch ?: 50, minShared = filters.minShared, cursor = cursor, canvas = filters.canvas,
-    )
-    val tooShort = filters.query.trim().removePrefix("@").length == 1
-    LaunchedEffect(request) {
-        if (tooShort) return@LaunchedEffect
-        delay(300)
-        catchingSocial { load(null) }
-            .onSuccess { people = it.people; total = it.total; next = it.next }
-            .onFailure { error = it.message; people = emptyList() }
-    }
-    BoxWithConstraints {
-        val columns = if (maxWidth >= 900.dp) 3 else if (maxWidth >= 600.dp) 2 else 1
-        LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 120.dp)) {
-            // PC's filter panel: search and sort, then the match presets, Custom profile and the customizer.
-            item {
-                Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(18.dp)).padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Canvas).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Icon(Icons.Rounded.Search, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(17.dp))
-                        Box(Modifier.weight(1f)) {
-                            if (filters.query.isEmpty()) Text("Search by name or @handle", color = HarborColors.InkSubtle, fontSize = 14.sp)
-                            BasicTextField(filters.query, { filters = filters.copy(query = it) }, singleLine = true,
-                                textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 14.sp), cursorBrush = SolidColor(HarborColors.Accent), modifier = Modifier.fillMaxWidth())
-                        }
-                    }
-                    HarborSelect(
-                        listOf<Pair<String?, String>>(null to "Sort by", "username" to "A–Z", "activity" to "Recent activity", "reviews" to "Written reviews", "newest" to "Newest members", "oldest" to "Oldest members"),
-                        filters.order,
-                    ) { filters = filters.copy(order = it) }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(75 to Color(0xFF34D399), 50 to Color(0xFFFDE047), 25 to Color(0xFFFB923C)).forEach { (score, tint) ->
-                            val on = filters.minMatch == score
-                            Text(
-                                "$score% Match & above", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = tint.copy(alpha = if (signedIn) 1f else 0.4f),
-                                modifier = Modifier.clip(CircleShape).background(tint.copy(alpha = if (on) 0.2f else 0.1f))
-                                    .border(1.dp, tint.copy(alpha = if (on) 1f else 0.35f), CircleShape)
-                                    .clickable(enabled = signedIn) { filters = filters.copy(minMatch = if (on) null else score) }
-                                    .padding(horizontal = 14.dp, vertical = 9.dp),
-                            )
-                        }
-                        Chip("Custom profile", selected = filters.canvas) { filters = filters.copy(canvas = !filters.canvas) }
-                        Box(
-                            Modifier.size(36.dp).clip(CircleShape).background(if (custom) HarborColors.Accent.copy(alpha = 0.15f) else HarborColors.Canvas)
-                                .border(1.dp, if (custom) HarborColors.Accent.copy(alpha = 0.4f) else HarborColors.EdgeSoft, CircleShape).clickable { custom = !custom },
-                            contentAlignment = Alignment.Center,
-                        ) { Icon(Icons.Rounded.Tune, "Customize filters", tint = if (custom) HarborColors.Accent else HarborColors.InkMuted, modifier = Modifier.size(16.dp)) }
-                        if (filters != Filters()) Text("Clear filters", color = HarborColors.InkSubtle, fontSize = 12.sp,
-                            modifier = Modifier.clickable { filters = Filters(); custom = false }.padding(horizontal = 6.dp, vertical = 10.dp))
-                    }
-                    if (custom) Column(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(HarborColors.Canvas.copy(alpha = 0.5f)).padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        ToggleRow("Filter by match score", if (!signedIn) "Sign in to compare your ratings." else "Based on at least ${filters.minShared} shared ratings", filters.minMatch != null) {
-                            if (signedIn) filters = filters.copy(minMatch = if (it) (filters.minMatch ?: 50) else null)
-                        }
-                        if (filters.minMatch != null) {
-                            HarborSelect(listOf(10, 25, 40, 50, 60, 75, 90).map { it to "Minimum match: $it%" }, filters.minMatch) { filters = filters.copy(minMatch = it) }
-                            HarborSelect(listOf(5, 10, 20, 50, 100).map { it to "Minimum shared titles: $it" }, filters.minShared) { filters = filters.copy(minShared = it) }
-                        }
-                        HarborSelect(listOf(0, 1, 10, 50, 100).map { it to if (it == 0) "Minimum ratings: any" else "Minimum ratings: $it" }, filters.minRatings) { filters = filters.copy(minRatings = it) }
-                    }
-                }
-            }
-            val list = people
-            when {
-                tooShort -> item { Text("Enter at least 2 characters to search.", color = HarborColors.InkMuted, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 56.dp)) }
-                error != null -> item {
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Danger.copy(alpha = 0.1f)).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Could not load people. Please try again.", color = Danger, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                        Pill(null, "Try again") { attempt++ }
-                    }
-                }
-                list == null -> item { Text("Finding people...", color = HarborColors.InkSubtle, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 64.dp)) }
-                list.isEmpty() -> item { EmptyCard("No people match these filters.", "") { Text("Clear filters", color = HarborColors.Accent, fontSize = 14.sp, modifier = Modifier.clickable { filters = Filters() }.padding(8.dp)) } }
-                else -> {
-                    item { Text(if (total == 1) "1 person" else "$total people", color = HarborColors.InkSubtle, fontSize = 12.sp) }
-                    items(list.chunked(columns), key = { row -> row.joinToString { it.handle } }) { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                            row.forEach { p -> Box(Modifier.weight(1f)) { PersonCard(repository, p, harbor, onOpen) } }
-                            repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
-                        }
-                    }
-                    next?.let { cursor ->
-                        item {
-                            Box(Modifier.fillMaxWidth().padding(top = 16.dp), contentAlignment = Alignment.Center) {
-                                Pill(null, if (loadingMore) "Loading..." else "Load more", enabled = !loadingMore) {
-                                    loadingMore = true
-                                    scope.launch {
-                                        catchingSocial { load(cursor) }.onSuccess { page -> people = (people.orEmpty() + page.people).distinctBy { it.handle }; next = page.next }
-                                        loadingMore = false
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * Profile summaries already read, so each card paints its owner's card look once. They hold your
- * friend status with that person, so they are kept per signed-in account.
- */
-private val summaries = mutableStateMapOf<String, HarborPeople.Profile>()
-
-private fun summaryKey(harbor: HarborSession?, handle: String) = (harbor?.user?.id ?: "") + "|" + handle.lowercase()
-
-/** After a friend request, accept or removal: the remembered card shows the new state, not the one read before. */
-private fun noteRelationship(harbor: HarborSession?, handle: String, status: String) {
-    val key = summaryKey(harbor, handle)
-    summaries[key]?.let { summaries[key] = it.copy(friendStatus = status) }
-}
-
-/** One person in Discover people, as PC's DiscoveryUserCard: their profile card, ratings and the friend button. */
-@Composable
-private fun PersonCard(repository: Repository, p: HarborPeople.Person, harbor: HarborSession?, onOpen: (String) -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val key = summaryKey(harbor, p.handle)
-    var loading by remember(key, harbor?.token) { mutableStateOf(!summaries.containsKey(key)) }
-    LaunchedEffect(key, harbor?.token) {
-        if (!summaries.containsKey(key)) {
-            catchingSocial { HarborPeople.profile(p.handle, harbor?.token) }.getOrNull()?.let { summaries[key] = it }
-        }
-        loading = false
-    }
-    val summary = summaries[key]
-    var relationship by remember(key, summary == null) { mutableStateOf(summary?.friendStatus?.takeIf { it != "none" } ?: p.friendStatus) }
-    var busy by remember { mutableStateOf(false) }
-    fun act() {
-        if (busy || harbor == null || relationship == "friends" || relationship == "blocked") return
-        busy = true
-        scope.launch {
-            catchingSocial {
-                repository.accounts.withHarbor { s ->
-                    when (relationship) {
-                        "outgoing" -> { HarborPeople.removeFriend(p.handle, s.token); "none" }
-                        "incoming" -> { HarborPeople.accept(summary?.friendEdgeId ?: p.friendEdgeId ?: error("Open the profile to accept this request."), s.token); "friends" }
-                        else -> { HarborPeople.requestFriend(p.handle, s.token); "outgoing" }
-                    }
-                }
-            }.onSuccess { relationship = it; noteRelationship(harbor, p.handle, it) }.onFailure { Toast.makeText(context, it.message ?: "Could not update friendship.", Toast.LENGTH_SHORT).show() }
-            busy = false
-        }
-    }
-    ProfileCardPanel(p.name, p.handle, p.avatar, p.verified, summary, loading = loading, p.memberSince, p.showJoinDate, onOpen = { onOpen(p.handle) }) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Star, null, tint = HarborColors.InkMuted, modifier = Modifier.size(13.dp))
-                Text(if (p.ratings == 1) " 1 rating" else " ${p.ratings} ratings", color = HarborColors.InkMuted, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                when (relationship) {
-                    "friends" -> Pill(null, "Friends", color = Success, background = Success.copy(alpha = 0.1f), enabled = false) {}
-                    "outgoing" -> Pill(null, if (busy) "Sending..." else "Requested", color = HarborColors.InkMuted) { act() }
-                    "incoming" -> Pill(Icons.Rounded.PersonAdd, "Accept request") { act() }
-                    "blocked" -> {}
-                    else -> Pill(Icons.Rounded.PersonAdd, if (busy) "Sending..." else "Add") {
-                        if (harbor == null) Toast.makeText(context, app.harbor.android.i18n.I18n.tr("Sign in to add friends"), Toast.LENGTH_SHORT).show() else act()
-                    }
-                }
-            }
-            p.match?.takeIf { it.score != null }?.let { MatchLabel(it) }
-        }
-    }
-}
-
 // ---------------- Friends ----------------
 
 @Composable
@@ -551,8 +241,8 @@ private fun FriendsTab(repository: Repository, harbor: HarborSession, onOpen: (S
             item { SectionLabel("Friend requests", pending.size) }
             items(pending, key = { "p" + it.edgeId }) { r ->
                 FriendRow(r.avatar, r.name, "@${r.handle}", null, onOpen = { onOpen(r.handle) }) {
-                    Pill(null, "Accept", color = HarborColors.Canvas, background = HarborColors.Accent) { act { HarborPeople.accept(r.edgeId, it); noteRelationship(harbor, r.handle, "friends"); app.harbor.android.ui.discovery.DiscoveryProfileCache.publishFriendStatus(harbor.user.id, r.handle, "friends") } }
-                    Pill(null, "Decline", color = HarborColors.InkMuted) { act { HarborPeople.decline(r.edgeId, it); noteRelationship(harbor, r.handle, "none"); app.harbor.android.ui.discovery.DiscoveryProfileCache.publishFriendStatus(harbor.user.id, r.handle, "none") } }
+                    Pill(null, "Accept", color = HarborColors.Canvas, background = HarborColors.Accent) { act { HarborPeople.accept(r.edgeId, it); app.harbor.android.ui.discovery.DiscoveryProfileCache.publishFriendStatus(harbor.user.id, r.handle, "friends") } }
+                    Pill(null, "Decline", color = HarborColors.InkMuted) { act { HarborPeople.decline(r.edgeId, it); app.harbor.android.ui.discovery.DiscoveryProfileCache.publishFriendStatus(harbor.user.id, r.handle, "none") } }
                 }
             }
         }

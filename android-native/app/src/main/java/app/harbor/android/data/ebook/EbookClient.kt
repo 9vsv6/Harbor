@@ -17,6 +17,12 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
+
+private const val PREVIEW_ON_MOBILE_DATA = 3L * 1024 * 1024
+
+/** The book is too big to fetch on mobile data just to list its chapters. */
+class EbookTooLargeToPreview : Exception()
 
 /** PC src/lib/ebook/{providers,gutendex,api,tracking}.ts. Network/parsing work stays off the UI thread. */
 class EbookClient(private val context: Context, private val repository: Repository, val owner: String) {
@@ -91,6 +97,22 @@ class EbookClient(private val context: Context, private val repository: Reposito
         }
     }
 
+    private val bookList = kotlinx.serialization.builtins.ListSerializer(Ebook.serializer())
+    private fun catalogFile(source: EbookSource): File {
+        val hash = MessageDigest.getInstance("SHA-256").digest((owner + source.id + source.config).toByteArray()).joinToString("") { "%02x".format(it) }
+        return File(context.filesDir, "ebooks/catalog-$hash.json")
+    }
+
+    /** The source's front page as last seen, to show while it's asked again: public catalogs are slow, and often busy. */
+    suspend fun savedCatalog(source: EbookSource): List<Ebook> = withContext(Dispatchers.IO) {
+        runCatching { Net.json.decodeFromString(bookList, catalogFile(source).readText()) }.getOrDefault(emptyList())
+    }
+    suspend fun saveCatalog(source: EbookSource, books: List<Ebook>) {
+        try { writeCache(catalogFile(source), Net.json.encodeToString(bookList, books)) }
+        catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+        catch (_: Exception) { }
+    }
+
     private suspend fun anilist(search: String, page: Int): List<Ebook> {
         val query = "query(\$page:Int,\$search:String){Page(page:\$page,perPage:32){media(type:MANGA,format:NOVEL,sort:POPULARITY_DESC,search:\$search){id title{english romaji native}coverImage{large}description(asHtml:false)genres status countryOfOrigin chapters volumes averageScore trending staff(perPage:10){edges{role node{name{full}}}}}}}"
         val auth = repository.trackers.value.anilist
@@ -111,27 +133,74 @@ class EbookClient(private val context: Context, private val repository: Reposito
         }
     }
 
-    suspend fun prepare(book: Ebook): EbookPackage {
-        val file = withContext(Dispatchers.IO) { book.localFile?.let(::File)?.takeIf { it.isFile } }
-        if (file != null) return EbookFiles.inspect(file, book)
-        val download = book.downloadUrl ?: error("Choose a reading source for this metadata title")
-        return withContext(Dispatchers.IO) {
+    /** One fetch per book: tapping Read while its chapters are still loading waits for that file. */
+    private val fetching = ConcurrentHashMap<String, Mutex>()
+    private suspend fun <T> fetchingBook(book: Ebook, block: suspend () -> T): T = fetching.getOrPut(book.id) { Mutex() }.withLock { block() }
+
+    /** The last few books' chapters, so the page and the reader don't each unpack the file. */
+    private val inspected = java.util.Collections.synchronizedMap(object : LinkedHashMap<String, List<EbookChapter>>(8, .75f, true) {
+        override fun removeEldestEntry(eldest: Map.Entry<String, List<EbookChapter>>) = size > 6
+    })
+    private fun File.version() = "$path:${length()}:${lastModified()}"
+
+    private fun fileName(book: Ebook) = MessageDigest.getInstance("SHA-256").digest(book.id.toByteArray()).joinToString("") { "%02x".format(it) } + ".${book.format}"
+    private val previews get() = File(context.cacheDir, "ebook-previews")
+
+    /** The book's file in the cache, for listing its chapters before it's read or downloaded. */
+    private suspend fun preview(book: Ebook, maxBytes: Long = Long.MAX_VALUE): File = withContext(Dispatchers.IO) {
+        val target = File(previews.apply { mkdirs() }, fileName(book))
+        if (target.isFile) return@withContext target.apply { setLastModified(System.currentTimeMillis()) }
+        val temp = File.createTempFile("download-", ".${book.format}", previews)
+        try {
+            Net.client.newCall(Request.Builder().url(book.downloadUrl!!).header("User-Agent", Net.USER_AGENT).build()).await { response ->
+                check(response.isSuccessful) { "Download failed: HTTP ${response.code}" }
+                val body = response.body ?: error("Empty download")
+                if (maxBytes != Long.MAX_VALUE && body.contentLength() !in 0..maxBytes) throw EbookTooLargeToPreview()
+                body.byteStream().use { EbookFiles.copyBounded(it, temp) }
+            }
+            check(temp.renameTo(target)) { "Could not save download" }
+        } finally { temp.delete() }
+        val old = previews.listFiles().orEmpty().filterNot { it.name.startsWith("download-") }.sortedByDescending { it.lastModified() }.drop(5)
+        old.forEach { it.delete() }
+        target
+    }
+
+    suspend fun prepare(book: Ebook): EbookPackage = fetchingBook(book) {
+        withContext(Dispatchers.IO) {
+            val saved = book.localFile?.let(::File)?.takeIf { it.isFile }
+            if (saved != null) {
+                val version = saved.version()
+                return@withContext inspected[version]?.let { EbookPackage(book, it) } ?: EbookFiles.inspect(saved, book).also { inspected[version] = it.chapters }
+            }
+            if (book.downloadUrl == null) error("Choose a reading source for this metadata title")
             val dir = File(context.filesDir, "ebooks").apply { mkdirs() }
-            val hash = MessageDigest.getInstance("SHA-256").digest(book.id.toByteArray()).joinToString("") { "%02x".format(it) }
-            val target = File(dir, "$hash.${book.format}")
+            val target = File(dir, fileName(book))
+            val fetched = preview(book)
             val temp = File.createTempFile("download-", ".${book.format}", dir)
             try {
-                Net.client.newCall(Request.Builder().url(download).header("User-Agent", Net.USER_AGENT).build()).await { response ->
-                    check(response.isSuccessful) { "Download failed: HTTP ${response.code}" }
-                    val input = response.body?.byteStream() ?: error("Empty download")
-                    input.use { EbookFiles.copyBounded(it, temp) }
-                }
+                if (!fetched.renameTo(temp)) { fetched.copyTo(temp, overwrite = true); fetched.delete() }
                 val parsed = EbookFiles.inspect(temp, book)
                 if (!target.exists()) check(temp.renameTo(target)) { "Could not save download" }
                 val result = parsed.copy(book = parsed.book.copy(localFile = target.absolutePath))
+                inspected[target.version()] = result.chapters
                 remember(result.book)
                 result
             } finally { temp.delete() }
+        }
+    }
+
+    /** What the book's page lists. On mobile data a big book waits to be asked for: [EbookTooLargeToPreview]. */
+    suspend fun listedChapters(book: Ebook, anySize: Boolean): List<EbookChapter> {
+        val local = withContext(Dispatchers.IO) { book.localFile?.let(::File)?.isFile == true }
+        if (local || book.hasReadingSource || book.downloadUrl == null) return chapters(book)
+        val metered = context.getSystemService(android.net.ConnectivityManager::class.java)?.isActiveNetworkMetered != false
+        return fetchingBook(book) {
+            val file = preview(book, if (metered && !anySize) PREVIEW_ON_MOBILE_DATA else Long.MAX_VALUE)
+            val version = withContext(Dispatchers.IO) { file.path + file.length() }
+            inspected[version] ?: try {
+                EbookFiles.inspect(file, book.copy(localFile = file.path)).chapters.also { inspected[version] = it }
+            } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+            catch (failure: Exception) { withContext(Dispatchers.IO) { file.delete() }; throw failure }
         }
     }
 

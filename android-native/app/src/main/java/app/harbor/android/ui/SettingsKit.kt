@@ -434,7 +434,7 @@ fun HTextField(
 ) {
     Box(
         modifier.heightIn(min = 46.dp).clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated).padding(horizontal = 14.dp, vertical = 12.dp),
-        contentAlignment = Alignment.CenterStart,
+        contentAlignment = if (minLines > 1) Alignment.TopStart else Alignment.CenterStart,
     ) {
         if (value.isEmpty() && label != null) {
             androidx.compose.runtime.CompositionLocalProvider(

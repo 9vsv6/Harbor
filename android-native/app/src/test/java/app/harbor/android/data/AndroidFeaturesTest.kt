@@ -107,6 +107,13 @@ class AndroidFeaturesTest {
         assertEquals(java.time.LocalDate.of(2026,10,31), october.single().date)
     }
 
+    @Test fun aBioShowsItsWordsNotItsMarkup() {
+        fun bio(text: String) = app.harbor.android.ui.discovery.plainBio(text)
+        assertEquals(null, bio("[img]https://example.com/a.jpg[/img]"))
+        assertEquals("Hi there", bio("<b>Hi</b>\n[center][color=#fff]there[/color][/center]"))
+        assertEquals("I watch [2026] films", bio("I watch [2026] films"))
+    }
+
     @Test fun aServicesTiersAndResoldChannelsCountAsOneService() {
         val one = ServiceLogos.sameService("Paramount Plus Premium")
         assertEquals(one, ServiceLogos.sameService("Paramount Plus Essential"))

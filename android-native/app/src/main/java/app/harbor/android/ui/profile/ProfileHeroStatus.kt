@@ -24,6 +24,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -80,10 +81,7 @@ internal fun HeroStatusBubble(p: HarborProfile.Summary, actor: ProfileAccount, o
         }
     }
     BackHandler(enabled = editing) { editing = false; keyboard?.hide() }
-    LaunchedEffect(editing) { if (editing) { focus.requestFocus(); keyboard?.show() } }
-    // A popup keeps the controls interactive beyond the avatar's 124dp hit bounds.
-    Popup(popupPositionProvider = position, onDismissRequest = { editing = false },
-        properties = PopupProperties(focusable = editing, clippingEnabled = false)) {
+    val bubble: @Composable () -> Unit = {
     Box(Modifier.widthIn(max = width)) {
         Box(Modifier.align(Alignment.BottomStart).offset(x = 8.dp, y = 4.dp).size(10.dp)
             .background(HarborColors.Elevated, CircleShape).border(1.dp, HarborColors.EdgeSoft, CircleShape))
@@ -142,4 +140,15 @@ internal fun HeroStatusBubble(p: HarborProfile.Summary, actor: ProfileAccount, o
         }
     }
     }
+    // The bubble scrolls with the page and goes under its header; only writing in it needs a window
+    // of its own, which a tap outside closes.
+    if (editing) Popup(popupPositionProvider = position, onDismissRequest = { editing = false },
+        properties = PopupProperties(focusable = true, clippingEnabled = false)) {
+        LaunchedEffect(Unit) { focus.requestFocus(); keyboard?.show() }
+        bubble()
+    } else Box(Modifier.layout { measurable, constraints ->
+        // Beside the avatar without taking part in its size.
+        val placed = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0, maxWidth = width.roundToPx()))
+        layout(0, 0) { placed.placeRelative(124.dp.roundToPx(), 24.8.dp.roundToPx() - placed.height) }
+    }) { bubble() }
 }

@@ -1544,7 +1544,9 @@ class Repository(private val context: Context) {
         if (owner != loadedProfileId) return@withLock
         val key = stringPreferencesKey(profileKeyFor(owner, "ebooks"))
         val next = change(_ebooks.value)
-        context.store.edit { it[key] = Net.json.encodeToString(app.harbor.android.data.ebook.EbookState.serializer(), next) }
+        // DataStore runs the edit on the caller's thread, and this holds every book opened: write it out off the UI thread.
+        val text = withContext(Dispatchers.Default) { Net.json.encodeToString(app.harbor.android.data.ebook.EbookState.serializer(), next) }
+        context.store.edit { it[key] = text }
         if (owner == loadedProfileId) _ebooks.value = next
     }
 

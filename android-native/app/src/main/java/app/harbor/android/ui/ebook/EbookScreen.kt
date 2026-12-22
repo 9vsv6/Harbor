@@ -93,6 +93,10 @@ private fun EbookProfileScreen(
     var nytSnapshot by remember { mutableStateOf<EbookNytSnapshot?>(null) }
     var pluginUpdates by remember { mutableStateOf<List<EbookPluginUpdate>>(emptyList()) }
     val scope = rememberCoroutineScope()
+    val catalog = rememberSaveable(owner, saver = CatalogMemory.Saver) { CatalogMemory() }
+    val browseList = androidx.compose.foundation.lazy.rememberLazyListState()
+    val collectionsList = androidx.compose.foundation.lazy.rememberLazyListState()
+    val shelfList = androidx.compose.foundation.lazy.rememberLazyListState()
 
     // Hide left rail, top search bar, and phone tab bar while reader is open (mirrors PC setChromeHidden)
     LaunchedEffect(reading) {
@@ -237,6 +241,8 @@ private fun EbookProfileScreen(
                     }
                 } else {
                     EbookCatalog(
+                        memory = catalog,
+                        list = if (activeScreen == "collections") collectionsList else if (activeScreen == "shelf") shelfList else browseList,
                         subScreen = activeScreen,
                         onSubScreen = { subScreen = it },
                         state = state,
@@ -331,9 +337,38 @@ private fun EbookBackPill(label: String, onClick: () -> Unit) {
     }
 }
 
+/** What the catalog shows and where you are in it. Kept outside its pages, so coming back from a book finds it as you left it. */
+private class CatalogMemory(saved: List<String> = emptyList()) {
+    var shelfTab by mutableStateOf(saved.getOrElse(0) { "Shelf" })
+    var query by mutableStateOf(saved.getOrElse(1) { "" })
+    var sourceId by mutableStateOf(saved.getOrElse(2) { "" })
+    var categoryGroup by mutableStateOf(saved.getOrElse(3) { "All" })
+    var category by mutableStateOf(saved.getOrElse(4) { "" })
+    var statusFilter by mutableStateOf(saved.getOrElse(5) { "any" })
+    var language by mutableStateOf(saved.getOrElse(6) { "any" })
+    var sort by mutableStateOf(saved.getOrElse(7) { "popular" })
+    var activeSubject by mutableStateOf(saved.getOrElse(8) { "" })
+    var page by mutableIntStateOf(1)
+    var books by mutableStateOf<List<Ebook>>(emptyList())
+    var hasMore by mutableStateOf(true)
+    /** The source, search, filters and page [books] answers, so the same question isn't asked again. */
+    var loaded: List<Any?>? = null
+    var subjectBooks by mutableStateOf<List<Ebook>>(emptyList())
+    var subjectLoaded = ""
+
+    companion object {
+        val Saver = androidx.compose.runtime.saveable.listSaver<CatalogMemory, String>(
+            save = { listOf(it.shelfTab, it.query, it.sourceId, it.categoryGroup, it.category, it.statusFilter, it.language, it.sort, it.activeSubject) },
+            restore = { CatalogMemory(it) },
+        )
+    }
+}
+
 /** Mirrors PC src/views/ebook.tsx browse / collections / shelf screens. */
 @Composable
 private fun EbookCatalog(
+    memory: CatalogMemory,
+    list: androidx.compose.foundation.lazy.LazyListState,
     subScreen: String,
     onSubScreen: (String) -> Unit,
     state: EbookState,
@@ -348,22 +383,23 @@ private fun EbookCatalog(
     onSources: () -> Unit,
     onSettings: () -> Unit,
 ) {
-    var shelfTab by rememberSaveable { mutableStateOf("Shelf") }
-    var query by rememberSaveable { mutableStateOf("") }
-    var sourceId by rememberSaveable { mutableStateOf("") }
-    var categoryGroup by rememberSaveable { mutableStateOf("All") }
-    var category by rememberSaveable { mutableStateOf("") }
-    var statusFilter by rememberSaveable { mutableStateOf("any") }
-    var language by rememberSaveable { mutableStateOf("any") }
-    var sort by rememberSaveable { mutableStateOf("popular") }
-    var page by rememberSaveable { mutableIntStateOf(1) }
-    var books by remember { mutableStateOf<List<Ebook>>(emptyList()) }
-    var subjectBooks by remember { mutableStateOf<List<Ebook>>(emptyList()) }
-    var activeSubject by rememberSaveable { mutableStateOf("") }
+    var shelfTab by memory::shelfTab
+    var query by memory::query
+    var sourceId by memory::sourceId
+    var categoryGroup by memory::categoryGroup
+    var category by memory::category
+    var statusFilter by memory::statusFilter
+    var language by memory::language
+    var sort by memory::sort
+    var page by memory::page
+    var books by memory::books
+    var subjectBooks by memory::subjectBooks
+    var activeSubject by memory::activeSubject
+    var hasMore by memory::hasMore
     var subjectLoading by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
+    var showingSaved by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var hasMore by remember { mutableStateOf(true) }
     var actionBook by remember { mutableStateOf<Ebook?>(null) }
     val actionScope = rememberCoroutineScope()
     var retry by remember { mutableIntStateOf(0) }
@@ -388,11 +424,17 @@ private fun EbookCatalog(
         if (subScreen != "browse") return@LaunchedEffect
         if (source == null) {
             books = emptyList()
+            memory.loaded = null
             return@LaunchedEffect
         }
-        loading = true
+        val asked = listOf(query, source, category, language, statusFilter, sort, page)
+        if (memory.loaded == asked) return@LaunchedEffect
+        val frontPage = page == 1 && query.isBlank() && category.isBlank() && language == "any" && statusFilter == "any" && sort == "popular"
         error = null
+        showingSaved = false
+        loading = true
         try {
+            if (frontPage) client.savedCatalog(source).takeIf { it.isNotEmpty() }?.let { books = it; showingSaved = true }
             delay(if (query.isNotBlank()) 300 else 0)
             val langArg = when (language) { "any" -> ""; "chinese" -> "zh"; "korean" -> "ko"; "japanese" -> "ja"; else -> language }
             // Gutendex and other public catalogs answer 5xx when busy: retry twice before showing an error.
@@ -410,11 +452,16 @@ private fun EbookCatalog(
             val result = fetched.getOrThrow()
             books = if (page == 1) result.distinctBy { it.id } else (books + result).distinctBy { it.id }
             hasMore = result.isNotEmpty()
+            memory.loaded = asked
+            if (frontPage && result.isNotEmpty() && source.kind != "local") client.saveCatalog(source, books)
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (failure: Exception) {
-            if (page == 1) books = emptyList()
-            error = failure.message ?: "Could not load eBooks"
+            // A busy source still has the books it showed last time.
+            if (!showingSaved) {
+                if (page == 1) books = emptyList()
+                error = failure.message ?: "Could not load eBooks"
+            }
         } finally {
             loading = false
         }
@@ -423,11 +470,14 @@ private fun EbookCatalog(
     LaunchedEffect(activeSubject) {
         if (activeSubject.isBlank()) {
             subjectBooks = emptyList()
+            memory.subjectLoaded = ""
             return@LaunchedEffect
         }
+        if (memory.subjectLoaded == activeSubject) return@LaunchedEffect
         subjectLoading = true
         subjectBooks = emptyList()
         subjectBooks = runCatching { EbookMetadata.browseSubject(activeSubject) }.getOrDefault(emptyList())
+        if (subjectBooks.isNotEmpty()) memory.subjectLoaded = activeSubject
         subjectLoading = false
     }
 
@@ -452,7 +502,7 @@ private fun EbookCatalog(
     // ---- Collections Sub-Screen (mirrors PC src/views/ebook.tsx screen === "collections") ----
     if (subScreen == "collections") {
         LazyColumn(
-            Modifier.fillMaxSize().statusBarsPadding(),
+            Modifier.fillMaxSize().statusBarsPadding(), list,
             contentPadding = PaddingValues(top = 12.dp, bottom = barInset + 32.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
@@ -562,7 +612,7 @@ private fun EbookCatalog(
         BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding()) {
             val cols = (maxWidth.value / 156).toInt().coerceIn(2, 6)
             LazyColumn(
-                Modifier.fillMaxSize(),
+                Modifier.fillMaxSize(), list,
                 contentPadding = PaddingValues(top = 12.dp, bottom = barInset + 32.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
@@ -647,13 +697,14 @@ private fun EbookCatalog(
 
     // ---- Main Browse / Home Screen (mirrors PC src/views/ebook.tsx) ----
     val filters = EbookBrowseFilters(statusFilter, language, sort, categoryGroup, category, titleLanguage)
-    val visible = EbookMetadata.applyBrowseFilters(books, filters)
+    val visible = remember(books, filters) { EbookMetadata.applyBrowseFilters(books, filters) }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth > 620.dp
         val columns = (maxWidth.value / 156).toInt().coerceIn(2, 8)
+        val rows = remember(visible, columns) { visible.chunked(columns) }
         LazyColumn(
-            Modifier.fillMaxSize(),
+            Modifier.fillMaxSize(), list,
             contentPadding = PaddingValues(bottom = barInset + 36.dp),
             verticalArrangement = Arrangement.spacedBy(26.dp),
         ) {
@@ -735,8 +786,11 @@ private fun EbookCatalog(
             }
 
             // 7. Browse eBooks header + search + source chips + filters + toolbar (mirrors PC src/views/ebook.tsx)
-            item {
-                Column(Modifier.padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // Keyed: the rails above it leave while searching, and the box being typed in has to stay put.
+            item(key = "browse") {
+                // First on the page while searching: clear of the clock and the app's own search button.
+                val top = if (query.isBlank()) 0.dp else WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 60.dp
+                Column(Modifier.padding(start = 24.dp, end = 24.dp, top = top), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
                         Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -788,7 +842,10 @@ private fun EbookCatalog(
                             }
                             BasicTextField(
                                 value = query,
-                                onValueChange = { query = it; page = 1 },
+                                onValueChange = {
+                                    if (query.isBlank() && it.isNotBlank()) actionScope.launch { list.scrollToItem(0) }
+                                    query = it; page = 1
+                                },
                                 singleLine = true,
                                 textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 14.sp),
                                 cursorBrush = SolidColor(HarborColors.Accent),
@@ -856,7 +913,7 @@ private fun EbookCatalog(
                 }
             }
 
-            if (loading && page == 1) item { Box(Modifier.fillMaxWidth().height(96.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = HarborColors.Accent) } }
+            if (loading && page == 1 && !showingSaved) item { Box(Modifier.fillMaxWidth().height(96.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = HarborColors.Accent) } }
             error?.let { message ->
                 item {
                     Column(Modifier.padding(horizontal = 24.dp)) {
@@ -867,7 +924,7 @@ private fun EbookCatalog(
             }
             if (!loading && error == null && visible.isEmpty() && source != null) item { Text("No eBooks found.", modifier = Modifier.padding(24.dp), color = HarborColors.InkMuted) }
 
-            items(visible.chunked(columns)) { row ->
+            items(rows, key = { "row:" + it.first().id }, contentType = { "books" }) { row ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                     row.forEach { book ->
                         BookCard(book, state, titleLanguage, Modifier.weight(1f), onLongPress = { actionBook = book }) { onOpen(book) }

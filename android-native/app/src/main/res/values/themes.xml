@@ -7,7 +7,7 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
-    <!-- The same look for the screens with a Cast button: its chooser is an AppCompat dialog, and crashes in an activity without that theme. -->
+    <!-- The same look for the screens that can cast: any dialog of the Cast framework's own is an AppCompat one, and crashes in an activity without that theme. -->
     <style name="Theme.Harbor.Cast" parent="Theme.AppCompat.NoActionBar">
         <item name="android:windowBackground">#FF121316</item>
         <item name="android:statusBarColor">@android:color/transparent</item>

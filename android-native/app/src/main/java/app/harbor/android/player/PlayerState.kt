@@ -38,7 +38,7 @@ sealed interface SubChoice {
     data class Addon(val subtitle: Subtitle) : SubChoice
 }
 
-enum class Panel { Subtitles, SubStyle, Audio, Speed, Sources, Episodes, Sleep, Anime4K, XRay, Picture, Chapters }
+enum class Panel { Subtitles, SubStyle, Audio, Speed, Sources, Episodes, Sleep, Anime4K, XRay, Picture, Chapters, Cast }
 
 /** Harbor's "More like this" end screen: "shrink" while the film still plays in a corner, "full" once it ends. */
 enum class EndScreenMode { Full, Shrink }

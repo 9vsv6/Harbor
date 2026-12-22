@@ -61,7 +61,7 @@ private fun RatingContent(repository: Repository, target: HarborReviews.Target, 
     }
     val dirty = score != (existing?.score ?: 0.0) || draft != existing?.review.orEmpty() || spoiler != (existing?.spoiler ?: false)
     ReviewWindow(onClose) {
-        Row(Modifier.fillMaxWidth().padding(start = 24.dp, top = 12.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(start = 24.dp, top = 12.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             target.poster?.let {
                 AsyncImage(it, null, contentScale = ContentScale.Crop,
                     modifier = Modifier.padding(end = 12.dp).width(48.dp).height(72.dp).clip(RoundedCornerShape(8.dp)))
@@ -72,7 +72,7 @@ private fun RatingContent(repository: Repository, target: HarborReviews.Target, 
             }
             IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Close rating", tint = HarborColors.InkSubtle) }
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(24.dp),
+        Column(Modifier.weight(1f).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).verticalScroll(rememberScrollState()).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             if (!signedIn) {
                 Text("Ratings need a Harbor account", color = HarborColors.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)

@@ -10,6 +10,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -461,89 +462,87 @@ private fun ProfileFavoritesPicker(actor: ProfileAccount, handle: String, kind: 
             searching = false
         }
     }
-    ProfileModal("Favourite ${if (kind == "music") "music" else noun}", onClose = { if (!saving) onClose() }, maxWidth = 672.dp) {
-        Text("Pick up to 12 $noun to show on your profile.", color = HarborColors.InkMuted, fontSize = 13.sp)
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            selected.forEachIndexed { index, item ->
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(HarborColors.Surface).padding(8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column {
-                        IconButton(enabled = !saving && index > 0, modifier = Modifier.size(28.dp), onClick = {
-                            selected = selected.toMutableList().apply { add(index - 1, removeAt(index)) }
-                        }) { Icon(Icons.Rounded.KeyboardArrowUp, "Move up", modifier = Modifier.size(16.dp)) }
-                        IconButton(enabled = !saving && index < selected.lastIndex, modifier = Modifier.size(28.dp), onClick = {
-                            selected = selected.toMutableList().apply { add(index + 1, removeAt(index)) }
-                        }) { Icon(Icons.Rounded.KeyboardArrowDown, "Move down", modifier = Modifier.size(16.dp)) }
-                    }
-                    Text("${index + 1}", color = HarborColors.InkSubtle, fontSize = 13.sp)
-                    FavoriteCover(item, kind, large = false)
-                    Text(item.favoriteText("name"), color = HarborColors.Ink, fontSize = 14.sp, maxLines = 1,
-                        overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    IconButton(enabled = !saving, onClick = { selected = selected.filterNot { it.favoriteText("id") == item.favoriteText("id") } }) {
-                        Icon(Icons.Rounded.Close, "Remove", modifier = Modifier.size(16.dp))
-                    }
-                }
-            }
-            ProfileTextField(query, { query = it.take(120) }, label = { Text("Search $noun") }, singleLine = true, enabled = !saving, modifier = Modifier.fillMaxWidth())
-            when {
-                searching -> CircularProgressIndicator(Modifier.size(24.dp))
-                query.trim().length < 2 -> ProfileEmptyText(when (kind) { "game" -> "Search for a game"; "book" -> "Search for a book"; else -> "Search for an artist" })
-                error == null && results.isEmpty() -> ProfileEmptyText("No $noun match that search")
-            }
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val columns = if (maxWidth < 560.dp) 3 else 4
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            results.chunked(columns).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    row.forEach { item ->
-                        val index = selected.indexOfFirst { it.favoriteText("id") == item.favoriteText("id") }
-                        Column(Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(if (index >= 0) HarborColors.Raised else HarborColors.Surface)
-                            .clickable(enabled = !saving && (index >= 0 || selected.size < 12)) {
-                                selected = if (index >= 0) selected.filterIndexed { i, _ -> i != index } else selected + item
-                            }.padding(8.dp)) {
-                            AsyncImage(item.favoriteText("image"), null, contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxWidth().aspectRatio(if (kind == "music") 1f else 2f / 3f)
-                                    .clip(RoundedCornerShape(if (kind == "music") 100.dp else 6.dp)).background(HarborColors.Elevated))
-                            Text(item.favoriteText("name"), color = HarborColors.Ink, fontSize = 12.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            if (index >= 0) Text("${index + 1} ✓", color = HarborColors.Accent, fontSize = 12.sp)
+    val icon = when (kind) { "game" -> Icons.Rounded.SportsEsports; "book" -> Icons.AutoMirrored.Rounded.MenuBook; else -> Icons.Rounded.MusicNote }
+    val typed = query.trim().length >= 2
+    ProfileModal("Favourite ${if (kind == "music") "music" else noun}", onClose, maxWidth = 672.dp, busy = saving, note = "${selected.size}/12") {
+        Text("Pick up to 12 $noun to show on your profile.", color = HarborColors.InkMuted, fontSize = 13.5.sp)
+        ProfileTextField(query, { query = it.take(120) }, label = { Text("Search $noun") }, singleLine = true, enabled = !saving, modifier = Modifier.fillMaxWidth(), leading = Icons.Rounded.Search)
+        // What you picked, in order; a search shows its results in the same place.
+        Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (!typed) {
+                if (selected.isEmpty()) ProfileModalEmpty(icon, when (kind) { "game" -> "Search for a game"; "book" -> "Search for a book"; else -> "Search for an artist" },
+                    if (kind == "music") "Type a name to find their photo." else "Type a title to find its cover art.")
+                selected.forEachIndexed { index, item ->
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(HarborColors.Elevated).padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        ProfileOrderBadge(index + 1)
+                        FavoriteCover(item, kind, large = false)
+                        Text(item.favoriteText("name"), color = HarborColors.Ink, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, maxLines = 2,
+                            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (selected.size > 1) ProfileMoveButtons(index, selected.lastIndex, !saving) { to -> selected = selected.toMutableList().apply { add(to, removeAt(index)) } }
+                            Box(Modifier.size(34.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable(enabled = !saving) { selected = selected.filterNot { it.favoriteText("id") == item.favoriteText("id") } }, contentAlignment = Alignment.Center) {
+                                Icon(Icons.Rounded.Close, "Remove", tint = HarborColors.InkMuted, modifier = Modifier.size(17.dp))
+                            }
                         }
                     }
-                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
-            }
-            }
+            } else {
+                if (searching) Box(Modifier.fillMaxWidth().padding(vertical = 48.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp), color = HarborColors.InkMuted, strokeWidth = 2.dp) }
+                else if (error == null && results.isEmpty()) ProfileModalEmpty(icon, "No $noun match that search", "Check the spelling or try a shorter search.")
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val columns = if (maxWidth < 560.dp) 3 else 4
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        results.chunked(columns).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                row.forEach { item ->
+                                    val index = selected.indexOfFirst { it.favoriteText("id") == item.favoriteText("id") }
+                                    val shape = if (kind == "music") androidx.compose.foundation.shape.CircleShape else RoundedCornerShape(12.dp)
+                                    Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(enabled = !saving && (index >= 0 || selected.size < 12)) {
+                                        selected = if (index >= 0) selected.filterIndexed { i, _ -> i != index } else selected + item
+                                    }, verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                        Box(Modifier.fillMaxWidth().aspectRatio(if (kind == "music") 1f else 2f / 3f)) {
+                                            AsyncImage(item.favoriteText("image"), null, contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize().clip(shape).background(HarborColors.Elevated).then(if (index >= 0) Modifier.border(2.dp, HarborColors.Accent, shape) else Modifier))
+                                            ProfileOrderBadge(index + 1, Modifier.align(Alignment.TopEnd).padding(6.dp))
+                                        }
+                                        Text(item.favoriteText("name"), color = HarborColors.Ink, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                            textAlign = if (kind == "music") androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start, modifier = Modifier.fillMaxWidth())
+                                    }
+                                }
+                                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                    }
+                }
             }
             if (selected.size == 12) Text("That's 12 $noun. Remove one to add another.", color = HarborColors.InkMuted, fontSize = 13.sp)
             ProfileError(error)
             if (error != null) ProfileAction("Try again", !saving) { attempt++ }
         }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("${selected.size}/12 selected", color = HarborColors.InkSubtle, fontSize = 13.sp, modifier = Modifier.weight(1f))
-            TextButton(onClick = onClose, enabled = !saving) { Text("Cancel") }
-            Button(enabled = !saving, shape = RoundedCornerShape(6.dp), onClick = {
-                saving = true; error = null
-                scope.launch {
-                    profileResult {
-                        actor.write { token ->
-                            val current = HarborSocial.call("GET", "/social/u/${HarborSocial.enc(handle)}", token) as? JsonObject
-                                ?: error("Your profile items could not be read safely. No changes were made.")
-                            check((current["isOwner"] as? JsonPrimitive)?.booleanOrNull == true) { "The active profile changed." }
-                            val previous = current["favorites"] as? JsonObject ?: JsonObject(emptyMap())
-                            val next = JsonObject(previous.toMutableMap().apply { put(kind, JsonArray(selected)) })
-                            val response = HarborSocial.call("PATCH", "/social/me/profile", token, buildJsonObject {
-                                put("favorites", next)
-                                if (listOf("game", "book", "music").all { favoriteItems(next, it).isEmpty() }) put("clearFavorites", true)
-                            }) as? JsonObject ?: error("Could not save favourites.")
-                            val echoed = response["favorites"] as? JsonObject ?: JsonObject(emptyMap())
-                            check(listOf("game", "book", "music").all { category ->
-                                favoriteItems(echoed, category).map { it.favoriteText("id") } == favoriteItems(next, category).map { it.favoriteText("id") }
-                            }) { "The server did not save the requested profile items." }
-                            echoed
-                        }
-                    }.onSuccess(onSaved).onFailure { error = it.message ?: "Could not save favourites." }
-                    saving = false
-                }
-            }) { Text(if (saving) "Saving" else "Save") }
+        ProfileModalButton(if (saving) "Saving" else "Save", busy = saving) {
+            saving = true; error = null
+            scope.launch {
+                profileResult {
+                    actor.write { token ->
+                        val current = HarborSocial.call("GET", "/social/u/${HarborSocial.enc(handle)}", token) as? JsonObject
+                            ?: error("Your profile items could not be read safely. No changes were made.")
+                        check((current["isOwner"] as? JsonPrimitive)?.booleanOrNull == true) { "The active profile changed." }
+                        val previous = current["favorites"] as? JsonObject ?: JsonObject(emptyMap())
+                        val next = JsonObject(previous.toMutableMap().apply { put(kind, JsonArray(selected)) })
+                        val response = HarborSocial.call("PATCH", "/social/me/profile", token, buildJsonObject {
+                            put("favorites", next)
+                            if (listOf("game", "book", "music").all { favoriteItems(next, it).isEmpty() }) put("clearFavorites", true)
+                        }) as? JsonObject ?: error("Could not save favourites.")
+                        val echoed = response["favorites"] as? JsonObject ?: JsonObject(emptyMap())
+                        check(listOf("game", "book", "music").all { category ->
+                            favoriteItems(echoed, category).map { it.favoriteText("id") } == favoriteItems(next, category).map { it.favoriteText("id") }
+                        }) { "The server did not save the requested profile items." }
+                        echoed
+                    }
+                }.onSuccess(onSaved).onFailure { error = it.message ?: "Could not save favourites." }
+                saving = false
+            }
         }
     }
 }

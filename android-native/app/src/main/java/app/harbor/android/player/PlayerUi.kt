@@ -193,7 +193,7 @@ const val CONTROLS_LIFT = 0.16f
 private val PanelColor = Color(0xF21A1C20)
 
 @Composable
-fun PlayerUi(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions, castButton: (@Composable () -> Unit)? = null) {
+fun PlayerUi(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions, canCast: Boolean = false) {
     // Controls fade out after a few seconds of playback without touches. The timer lives in its own
     // small scope: every key press restarts it, and it mustn't redraw the whole player each time.
     val touchedAt = remember { androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis()) }
@@ -392,7 +392,7 @@ fun PlayerUi(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions, cas
                 // Left to right in every language: a timeline and its buttons don't mirror.
                 androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
                     if (state.tv) TvPlayerControls(state, actions) { touchedAt.longValue = System.currentTimeMillis() }
-                    else HarborControls(state, prefs, actions, castButton) { touchedAt.longValue = System.currentTimeMillis() }
+                    else HarborControls(state, prefs, actions, canCast) { touchedAt.longValue = System.currentTimeMillis() }
                 }
             }
         }

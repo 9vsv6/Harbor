@@ -92,6 +92,8 @@ fun HarborTheme(content: @Composable () -> Unit) {
         androidx.compose.runtime.CompositionLocalProvider(
             androidx.compose.ui.platform.LocalLayoutDirection provides if (app.harbor.android.i18n.I18n.rtl) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr,
             androidx.compose.material3.LocalTextStyle provides androidx.compose.ui.text.TextStyle(fontFamily = sans),
+            // Compose's own default is black: unreadable on Harbor's canvas wherever a page sets no colour.
+            androidx.compose.material3.LocalContentColor provides HarborColors.Ink,
             // Every clickable shows where a TV remote's focus is (TvFocus.kt).
             androidx.compose.foundation.LocalIndication provides HarborIndication,
             content = content,

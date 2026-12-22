@@ -108,16 +108,8 @@ internal fun Book3DCard(
         label = "hbk-edge-alpha",
     )
 
-    val driftTransition = rememberInfiniteTransition(label = "hbk-page-drift")
-    val driftOffset by driftTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = if (active) -18f else 0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 9500, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "hbk-drift-y",
-    )
+    // The page inside only exists while the cover is open: a shelf of closed books has nothing running behind it.
+    val showsPage by remember { derivedStateOf { coverAngle != 0f } }
 
     val displayTitle = EbookMetadata.ebookTitleForLanguage(book, titleLanguage)
     val coverShape = RoundedCornerShape(2.dp, 8.dp, 8.dp, 2.dp)
@@ -140,60 +132,7 @@ internal fun Book3DCard(
                 .clip(coverShape)
                 .background(PaperCream),
         ) {
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .padding(start = 14.dp, end = 10.dp, top = 12.dp, bottom = 10.dp),
-            ) {
-                Text(
-                    displayTitle,
-                    color = PaperInk,
-                    fontFamily = HarborFonts.family("sentient"),
-                    fontSize = 11.sp,
-                    lineHeight = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (book.authors.isNotEmpty()) {
-                    Text(
-                        book.authors.joinToString(", "),
-                        color = PaperInk.copy(alpha = 0.62f),
-                        fontSize = 8.sp,
-                        fontStyle = FontStyle.Italic,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 3.dp),
-                    )
-                }
-                Box(
-                    Modifier
-                        .padding(vertical = 6.dp)
-                        .fillMaxWidth(0.34f)
-                        .height(1.dp)
-                        .background(PaperInk.copy(alpha = 0.34f)),
-                )
-                if (book.description.isNotBlank()) {
-                    Box(Modifier.weight(1f).clip(RoundedCornerShape(1.dp))) {
-                        Text(
-                            book.description.take(260),
-                            color = PaperInk.copy(alpha = 0.76f),
-                            fontSize = 7.5.sp,
-                            lineHeight = 11.5.sp,
-                            maxLines = 6,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.graphicsLayer { translationY = if (active) driftOffset else 0f },
-                        )
-                    }
-                }
-                Text(
-                    book.providerId.substringBefore(':').uppercase(),
-                    color = PaperInk.copy(alpha = 0.44f),
-                    fontSize = 6.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 1.sp,
-                )
-            }
+            if (showsPage || active) BookPage(book, displayTitle, active)
         }
 
         // Right-side (or left-side in RTL) striped paper page stack (.hbk-edge).
@@ -271,6 +210,74 @@ internal fun Book3DCard(
                     .background(Color.Black.copy(alpha = 0.34f)),
             )
         }
+    }
+}
+
+/** The page seen as the cover swings open: title, author, and an excerpt that drifts slowly by. */
+@Composable
+private fun BookPage(book: Ebook, displayTitle: String, active: Boolean) {
+    val drift = rememberInfiniteTransition(label = "hbk-page-drift").animateFloat(
+        initialValue = 0f,
+        targetValue = if (active) -18f else 0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 9500, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "hbk-drift-y",
+    )
+    Column(
+        Modifier
+            .fillMaxSize()
+            .padding(start = 14.dp, end = 10.dp, top = 12.dp, bottom = 10.dp),
+    ) {
+        Text(
+            displayTitle,
+            color = PaperInk,
+            fontFamily = HarborFonts.family("sentient"),
+            fontSize = 11.sp,
+            lineHeight = 13.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (book.authors.isNotEmpty()) {
+            Text(
+                book.authors.joinToString(", "),
+                color = PaperInk.copy(alpha = 0.62f),
+                fontSize = 8.sp,
+                fontStyle = FontStyle.Italic,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 3.dp),
+            )
+        }
+        Box(
+            Modifier
+                .padding(vertical = 6.dp)
+                .fillMaxWidth(0.34f)
+                .height(1.dp)
+                .background(PaperInk.copy(alpha = 0.34f)),
+        )
+        if (book.description.isNotBlank()) {
+            Box(Modifier.weight(1f).clip(RoundedCornerShape(1.dp))) {
+                Text(
+                    book.description.take(260),
+                    color = PaperInk.copy(alpha = 0.76f),
+                    fontSize = 7.5.sp,
+                    lineHeight = 11.5.sp,
+                    maxLines = 6,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.graphicsLayer { translationY = drift.value },
+                )
+            }
+        }
+        Text(
+            book.providerId.substringBefore(':').uppercase(),
+            color = PaperInk.copy(alpha = 0.44f),
+            fontSize = 6.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 1.sp,
+        )
     }
 }
 
@@ -508,7 +515,7 @@ internal fun EbookHeroShowcase(
                         val metaParts = buildList {
                             book.year?.let { add(it.toString()) }
                             book.pages?.let { add("$it pages") }
-                            book.genres.firstOrNull()?.let { add(it) }
+                            EbookMetadata.subjectLabels(book.genres).firstOrNull()?.let { add(it) }
                         }
                         if (metaParts.isNotEmpty() || book.readerRating != null) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

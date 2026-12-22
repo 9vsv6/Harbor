@@ -3,6 +3,9 @@ package app.harbor.android.ui.profile
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -65,7 +68,7 @@ internal fun ProfileCard(title: String, action: (@Composable () -> Unit)? = null
     Column(Modifier.fillMaxWidth().clip(shape).background(HarborColors.Surface)
         .border(1.dp, HarborColors.EdgeSoft, shape).padding(if (title in listOf("Friends", "Groups", "Socials")) 16.dp else 20.dp)) {
         if (!hideTitle) {
-        Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (icon != null) {
@@ -77,7 +80,8 @@ internal fun ProfileCard(title: String, action: (@Composable () -> Unit)? = null
                 }
                 if (subtitle != null) Text(subtitle, color = HarborColors.InkSubtle, fontSize = 11.5.sp, modifier = Modifier.padding(top = 4.dp))
             }
-            action?.invoke()
+            // A button's invisible 48dp touch box would push it below the title.
+            if (action != null) androidx.compose.runtime.CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 36.dp) { action() }
         }
         Spacer(Modifier.height(if (title in listOf("Friends", "Groups")) 12.dp else 16.dp))
         }
@@ -184,25 +188,97 @@ internal fun watchTime(counts: HarborProfile.Counts): String {
     else "Y %02d  M %02d  D %02d".format(months / 12, months % 12, hours / 24 % 30)
 }
 
-/** PC create-group-modal.tsx and favorites-picker.tsx modal shell. */
+/**
+ * PC create-group-modal.tsx and favorites-picker.tsx modal shell: a sheet from the bottom on phones, a
+ * card in the middle on tablets and TV. [busy] keeps it open while something is being saved; [note] is
+ * a short count beside the title.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ProfileModal(title: String, onClose: () -> Unit, maxWidth: Dp = 460.dp,
+internal fun ProfileModal(title: String, onClose: () -> Unit, maxWidth: Dp = 460.dp, busy: Boolean = false, note: String? = null,
     content: @Composable ColumnScope.() -> Unit) {
-    androidx.compose.ui.window.Dialog(onDismissRequest = onClose,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-        val topAligned = title in listOf("Create group", "Add friend", "Invite member")
-        BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 16.dp)
-            .padding(top = if (topAligned) androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.12f else 16.dp, bottom = 16.dp),
-            contentAlignment = if (topAligned) Alignment.TopCenter else Alignment.Center) {
-            Column(Modifier.widthIn(max = maxWidth).fillMaxWidth().heightIn(max = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.82f)
-                .clip(RoundedCornerShape(16.dp)).background(HarborColors.Elevated)
-                .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(16.dp)).padding(20.dp),
+    val height = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
+    val body: @Composable () -> Unit = {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(title, color = HarborColors.Ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            if (note != null) Text(note, color = HarborColors.InkMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clip(CircleShape).background(HarborColors.Elevated).padding(horizontal = 10.dp, vertical = 5.dp))
+            Box(Modifier.size(36.dp).clip(CircleShape).background(HarborColors.Elevated).clickable(enabled = !busy, onClick = onClose), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Close, "Close", tint = HarborColors.InkMuted, modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+    if (!app.harbor.android.ui.tabletLayout()) {
+        val held = androidx.compose.runtime.rememberUpdatedState(busy)
+        ModalBottomSheet(onDismissRequest = onClose, containerColor = HarborColors.Surface, contentColor = HarborColors.Ink,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || !held.value })) {
+            Column(Modifier.fillMaxWidth().heightIn(max = height * 0.84f).padding(horizontal = 20.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                body(); content()
+            }
+        }
+    } else androidx.compose.ui.window.Dialog(onDismissRequest = { if (!busy) onClose() },
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        val shape = RoundedCornerShape(24.dp)
+        // Above the keyboard, so the button at the foot stays in reach while typing.
+        app.harbor.android.ui.FillDialogWindow(underSystemBars = android.os.Build.VERSION.SDK_INT >= 30)
+        val view = androidx.compose.ui.platform.LocalView.current
+        androidx.compose.runtime.SideEffect {
+            @Suppress("DEPRECATION")
+            (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
+        val close = androidx.compose.runtime.rememberUpdatedState { if (!busy) onClose() }
+        // The window fills the screen, so a tap beside the card is caught here.
+        Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { close.value() } }.safeDrawingPadding().padding(16.dp), contentAlignment = Alignment.Center) {
+            Column(Modifier.widthIn(max = maxWidth).fillMaxWidth().heightIn(max = height * 0.82f)
+                .clip(shape).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, shape).pointerInput(Unit) { detectTapGestures { } }.padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(title, color = HarborColors.Ink, fontSize = 19.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                    IconButton(onClick = onClose, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.Close, "Close", modifier = Modifier.size(18.dp)) }
-                }
-                content()
+                androidx.compose.runtime.CompositionLocalProvider(LocalContentColor provides HarborColors.Ink) { body(); content() }
+            }
+        }
+    }
+}
+
+/** The one thing a [ProfileModal] is for, across its foot. */
+@Composable
+internal fun ProfileModalButton(label: String, enabled: Boolean = true, busy: Boolean = false, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(14.dp)).background(HarborColors.Ink.copy(alpha = if (enabled || busy) 1f else 0.35f))
+        .clickable(enabled = enabled && !busy, onClick = onClick),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+        if (busy) CircularProgressIndicator(Modifier.size(16.dp), color = HarborColors.Canvas, strokeWidth = 2.dp)
+        Text(label, color = HarborColors.Canvas, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** What a [ProfileModal] shows before there is anything to pick. */
+@Composable
+internal fun ProfileModalEmpty(icon: ImageVector, title: String, body: String) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(Modifier.size(56.dp).clip(CircleShape).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = HarborColors.InkMuted, modifier = Modifier.size(25.dp))
+        }
+        Text(title, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp))
+        Text(body, color = HarborColors.InkMuted, fontSize = 13.sp, textAlign = TextAlign.Center)
+    }
+}
+
+/** Where a picked item stands in the order; empty until it's picked. */
+@Composable
+internal fun ProfileOrderBadge(place: Int, modifier: Modifier = Modifier) {
+    val on = place > 0
+    Box(modifier.size(24.dp).clip(CircleShape).background(if (on) HarborColors.Accent else Color(0x66000000))
+        .border(1.5.dp, if (on) Color.Transparent else Color(0x80FFFFFF), CircleShape), contentAlignment = Alignment.Center) {
+        if (on) Text("$place", color = HarborColors.Canvas, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+internal fun ProfileMoveButtons(index: Int, last: Int, enabled: Boolean, onMove: (Int) -> Unit) {
+    Row {
+        listOf(-1, 1).forEach { step ->
+            val can = enabled && index + step in 0..last
+            Box(Modifier.size(34.dp).clip(CircleShape).clickable(enabled = can) { onMove(index + step) }, contentAlignment = Alignment.Center) {
+                Icon(if (step < 0) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown, if (step < 0) "Move up" else "Move down",
+                    tint = HarborColors.InkMuted.copy(alpha = if (can) 1f else 0.3f), modifier = Modifier.size(20.dp))
             }
         }
     }

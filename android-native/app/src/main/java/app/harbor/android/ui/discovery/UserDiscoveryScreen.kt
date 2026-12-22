@@ -8,13 +8,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -24,8 +28,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -46,6 +51,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -54,8 +60,6 @@ import app.harbor.android.data.Repository
 import app.harbor.android.i18n.Text
 import app.harbor.android.ui.FillDialogWindow
 import app.harbor.android.ui.HarborColors
-import app.harbor.android.ui.HarborDisplay
-import app.harbor.android.ui.HarborFonts
 
 private val ErrorRed = Color(0xFFE5534B)
 
@@ -134,6 +138,7 @@ fun UserDiscoveryContent(
     val viewerId = harbor?.user?.id
     val signedIn = harbor != null
     var options by remember { mutableStateOf(DiscoveryOptions()) }
+    var sheet by remember { mutableStateOf(false) }
     var seed by remember { mutableStateOf(newDiscoverySeed()) }
     val d = rememberUserDiscovery(repository, options, seed, viewerId)
 
@@ -141,91 +146,37 @@ fun UserDiscoveryContent(
         options = DiscoveryOptions()
     }
 
+    if (sheet) DiscoveryFilterSheet(options, { options = it }, signedIn) { sheet = false }
+
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val columns = when {
             maxWidth >= 900.dp -> 3
             maxWidth >= 600.dp -> 2
             else -> 1
         }
-        val horizontalPadding = if (showHeader) 24.dp else 16.dp
-
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(
-                start = horizontalPadding,
-                end = horizontalPadding,
-                top = if (showHeader) 16.dp else 0.dp,
+                start = 16.dp,
+                end = 16.dp,
+                top = if (showHeader) 8.dp else 6.dp,
                 bottom = 120.dp,
             ),
         ) {
             if (showHeader) {
                 item(key = "header") {
-                    Box(Modifier.fillMaxWidth()) {
-                        Column(Modifier.fillMaxWidth().padding(end = 40.dp)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Icon(
-                                    Icons.Rounded.Groups,
-                                    contentDescription = null,
-                                    tint = HarborColors.InkSubtle,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                                Text(
-                                    "COMMUNITY",
-                                    color = HarborColors.InkSubtle,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    letterSpacing = 2.2.sp,
-                                )
-                            }
-                            Text(
-                                "Discover people",
-                                color = HarborColors.Ink,
-                                fontSize = if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600) 30.sp else 24.sp,
-                                fontWeight = FontWeight.Medium,
-                                fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
-                                modifier = Modifier.padding(top = 8.dp),
-                            )
-                            Text(
-                                "Explore Harbor profiles, find new friends, and discover what they rate.",
-                                color = HarborColors.InkMuted,
-                                fontSize = 14.sp,
-                                lineHeight = 22.sp,
-                                modifier = Modifier.padding(top = 10.dp).widthIn(max = 576.dp),
-                            )
+                    Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (onClose != null) IconButton(onClick = onClose, modifier = Modifier.offset(x = (-8).dp)) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = HarborColors.Ink)
                         }
-                        if (onClose != null) {
-                            IconButton(
-                                onClick = onClose,
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .size(32.dp)
-                                    .clip(CircleShape),
-                            ) {
-                                Icon(
-                                    Icons.Rounded.Close,
-                                    contentDescription = "Close",
-                                    tint = HarborColors.InkMuted,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
+                        Text("Discover people", color = HarborColors.Ink, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.4).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
 
-            item(key = "controls") {
-                DiscoveryControls(
-                    options = options,
-                    onChange = { options = it },
-                    onRefresh = { seed = newDiscoverySeed() },
-                    signedIn = signedIn,
-                    loading = d.loading,
-                )
-            }
+            item(key = "search") { DiscoverySearch(options, { options = it }) { sheet = true } }
+            item(key = "quick") { DiscoveryQuickFilters(options, { options = it }, signedIn, 16.dp) { sheet = true } }
 
             when {
                 d.shortQuery -> {
@@ -287,11 +238,24 @@ fun UserDiscoveryContent(
                         }
                     } else {
                         item(key = "count") {
-                            Text(
-                                if (d.total == 1) "1 person" else "${d.total} people",
-                                color = HarborColors.InkSubtle,
-                                fontSize = 12.sp,
-                            )
+                            Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    if (d.total == 1) "1 person" else "${d.total} people",
+                                    color = HarborColors.InkMuted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f),
+                                )
+                                if (options.hasActiveFilters) Text(
+                                    "Clear filters", color = HarborColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.clip(CircleShape).clickable { clearFilters() }.padding(horizontal = 10.dp, vertical = 8.dp),
+                                )
+                                // Other people, in a new random order.
+                                Row(
+                                    Modifier.offset(x = 10.dp).clip(CircleShape).clickable { seed = newDiscoverySeed() }.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    Icon(Icons.Rounded.Refresh, null, tint = HarborColors.InkMuted, modifier = Modifier.size(16.dp))
+                                    Text("Refresh", color = HarborColors.InkMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
                         }
                     }
 
@@ -301,8 +265,9 @@ fun UserDiscoveryContent(
                             key = { row -> row.joinToString(":") { "${viewerId ?: "anon"}:${it.id}" } },
                         ) { row ->
                             Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                // Side by side, cards are as tall as the tallest.
+                                Modifier.fillMaxWidth().then(if (columns > 1) Modifier.height(IntrinsicSize.Max) else Modifier),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 row.forEach { user ->
                                     Box(Modifier.weight(1f)) {
@@ -313,6 +278,7 @@ fun UserDiscoveryContent(
                                             signedIn = signedIn,
                                             viewerId = viewerId,
                                             onOpen = { onOpenProfile(user.handle) },
+                                            modifier = if (columns > 1) Modifier.fillMaxHeight() else Modifier,
                                         )
                                     }
                                 }

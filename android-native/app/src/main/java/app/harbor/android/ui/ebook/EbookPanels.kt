@@ -1,9 +1,10 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package app.harbor.android.ui.ebook
 
 import kotlin.math.roundToInt
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,6 +17,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Headphones
@@ -150,14 +153,22 @@ internal fun EbookDetail(
         }
     }
 
-    LaunchedEffect(book.id, book.localFile) {
-        if (book.localFile != null || book.hasReadingSource) {
+    // As on PC, a book's chapters are listed as soon as its page opens, not once it has been read.
+    var chaptersWait by remember(book.id) { mutableStateOf(ChaptersWait.Loading) }
+    var chaptersAsked by remember(book.id) { mutableIntStateOf(0) }
+    val readable = book.localFile != null || book.hasReadingSource || book.downloadUrl != null
+    LaunchedEffect(book.id, book.localFile, chaptersAsked) {
+        if (readable) {
+            chaptersWait = ChaptersWait.Loading
             try {
-                chapters = client.chapters(book)
+                chapters = client.listedChapters(book, anySize = chaptersAsked > 0)
+                chaptersWait = ChaptersWait.Done
             } catch (cancel: CancellationException) {
                 throw cancel
-            } catch (failure: Exception) {
-                onError(failure.message ?: "Could not load chapters")
+            } catch (_: EbookTooLargeToPreview) {
+                chaptersWait = ChaptersWait.Ask
+            } catch (_: Exception) {
+                chaptersWait = ChaptersWait.Failed
             }
         }
     }
@@ -165,6 +176,8 @@ internal fun EbookDetail(
     // Adaptations & Recommendations
     LaunchedEffect(enriched.id, enriched.wikidataId, enriched.anilistId) {
         adaptations = runCatching { EbookMetadata.fetchAdaptations(enriched) }.getOrDefault(EbookAdaptations())
+    }
+    LaunchedEffect(enriched.id, enriched.anilistId, enriched.genres.firstOrNull()) {
         recommendations = runCatching { EbookMetadata.recommendedBooks(enriched, state.books) }.getOrDefault(emptyList())
     }
 
@@ -178,7 +191,7 @@ internal fun EbookDetail(
             }
             if (found.isEmpty()) found += EbookMetadata.searchByAuthor(author)
         }
-        authorBooks = EbookMetadata.booksBySameAuthor(enriched, found + state.books)
+        authorBooks = withContext(Dispatchers.Default) { EbookMetadata.booksBySameAuthor(enriched, found + state.books) }
     }
     val sameAuthor = authorBooks
     val nytBadge = remember(enriched.id, nytSnapshot) { EbookMetadata.nytBestsellerFor(nytSnapshot, enriched) }
@@ -198,6 +211,7 @@ internal fun EbookDetail(
     item(key = "about") { Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
         BoxWithConstraints {
             val wide = maxWidth > 600.dp
+            Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(if (wide) 40.dp else 22.dp)) {
                 DetailBook3DCover(enriched, Modifier.width(if (wide) 210.dp else 118.dp), titleLanguage = titleLanguage)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -217,7 +231,7 @@ internal fun EbookDetail(
                         enriched.year?.let { add(it.toString()) }
                         enriched.pages?.let { add("$it pages") }
                         enriched.editionCount?.let { add("$it editions") }
-                        enriched.readerRating?.let { add("★ %.1f".format(it)) }
+                        enriched.readerRating?.takeIf { it > 0 }?.let { add("★ %.1f".format(it)) }
                         enriched.isbn?.let { add("ISBN $it") }
                     }
                     if (meta.isNotEmpty()) Text(meta.joinToString(" · "), fontSize = 12.sp, color = HarborColors.InkSubtle)
@@ -231,63 +245,23 @@ internal fun EbookDetail(
                         fontSize = 12.sp,
                         color = HarborColors.InkSubtle,
                     )
-                    // Read and Download side by side (the user's pick); Download is a round icon button so
-                    // both fit beside the cover on a phone.
-                    if (enriched.localFile != null || enriched.downloadUrl != null || enriched.hasReadingSource) Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Button(onClick = onRead, enabled = !busy) {
-                            Text(if (state.positions.containsKey(enriched.id)) "Continue reading" else "Read now", maxLines = 1)
-                        }
-                        if (enriched.localFile == null && (enriched.downloadUrl != null || enriched.hasReadingSource)) {
-                            OutlinedIconButton(onClick = onDownload, enabled = !busy, modifier = Modifier.size(44.dp),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, HarborColors.EdgeSoft)) {
-                                Icon(Icons.Rounded.Download, "Download", tint = HarborColors.Accent)
-                            }
-                        } else if (enriched.localFile != null) {
-                            // Already on this device: a check in the Download button's place.
-                            Box(
-                                Modifier.size(44.dp).clip(CircleShape).border(1.dp, HarborColors.EdgeSoft, CircleShape)
-                                    .semantics { contentDescription = "Downloaded" },
-                                contentAlignment = Alignment.Center,
-                            ) { Icon(Icons.Rounded.DownloadDone, null, tint = HarborColors.Accent) }
-                        }
-                    }
+                    if (wide) BookActions(enriched, state, busy, onRead, onDownload, onAction, Modifier.padding(top = 8.dp).widthIn(max = 460.dp))
                 }
+            }
+            if (!wide) BookActions(enriched, state, busy, onRead, onDownload, onAction)
             }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(enriched.id in state.library, { onAction("library") }, label = { Text("Library") }, leadingIcon = { Icon(Icons.Rounded.Bookmark, null, Modifier.size(16.dp)) })
-            FilterChip(enriched.id in state.favorites, { onAction("favorites") }, label = { Text("Favorite") }, leadingIcon = { Icon(Icons.Rounded.FavoriteBorder, null, Modifier.size(16.dp)) })
-            FilterChip(enriched.id in state.readLater, { onAction("later") }, label = { Text("Read later") })
-        }
-        FilterChip(
-            state.positions[enriched.id]?.finished == true,
-            { onAction("read") },
-            label = { Text(if (state.positions[enriched.id]?.finished == true) "Read" else "Mark as read") },
-            leadingIcon = { Icon(Icons.Rounded.Check, null, Modifier.size(16.dp)) },
-        )
+        val subjects = remember(enriched.genres) { EbookMetadata.subjectLabels(enriched.genres) }
+        if (subjects.isNotEmpty()) BookSubjects(subjects)
+        val about = remember(enriched.description) { EbookFiles.plainHtml(enriched.description) }
+        if (about.isNotBlank()) Text(about, fontSize = 15.sp, lineHeight = 24.sp, color = HarborColors.InkMuted)
 
-        if (enriched.genres.isNotEmpty()) Text(enriched.genres.joinToString(" · "), fontSize = 13.sp, color = HarborColors.Accent)
-        if (enriched.description.isNotBlank()) Text(EbookFiles.plainHtml(enriched.description), fontSize = 15.sp, lineHeight = 24.sp, color = HarborColors.InkMuted)
-
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (enriched.localFile != null) {
-                OutlinedButton(onClick = { exporter.launch("${enriched.title.replace(Regex("[\\/:*?\"<>|]"), "_")}.${enriched.format}") }) {
-                    Text("Export ${enriched.format.uppercase()}")
-                }
-            }
-            if (enriched.providerId.startsWith("local")) {
-                TextButton(onClick = { title = enriched.title; author = enriched.authors.joinToString(", "); description = enriched.description; edit = true }) { Icon(Icons.Rounded.Edit, null); Spacer(Modifier.width(4.dp)); Text("Edit book details") }
-            }
-            if (!enriched.openLibraryId.isNullOrBlank()) {
-                TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://openlibrary.org/works/${enriched.openLibraryId}"))) }) { Text("Open Library") }
-            }
-            if (!enriched.wikidataId.isNullOrBlank()) {
-                TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.wikidata.org/wiki/${enriched.wikidataId}"))) }) { Text("Wikidata") }
-            }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (enriched.localFile != null) BookPill("Export ${enriched.format.uppercase()}", Icons.Rounded.FileUpload) { exporter.launch("${enriched.title.replace(Regex("[\\/:*?\"<>|]"), "_")}.${enriched.format}") }
+            if (enriched.providerId.startsWith("local")) BookPill("Edit book details", Icons.Rounded.Edit) { title = enriched.title; author = enriched.authors.joinToString(", "); description = enriched.description; edit = true }
+            if (!enriched.openLibraryId.isNullOrBlank()) BookPill("Open Library", Icons.AutoMirrored.Rounded.OpenInNew) { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://openlibrary.org/works/${enriched.openLibraryId}"))) }
+            if (!enriched.wikidataId.isNullOrBlank()) BookPill("Wikidata", Icons.AutoMirrored.Rounded.OpenInNew) { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.wikidata.org/wiki/${enriched.wikidataId}"))) }
         }
 
         if (enriched.anilistId != null) {
@@ -341,11 +315,9 @@ internal fun EbookDetail(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)).background(HarborColors.Elevated)) {
-                            if (!item.poster.isNullOrBlank()) {
-                                AsyncImage(item.poster, item.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                            } else {
-                                Text(item.title, Modifier.align(Alignment.Center).padding(8.dp), fontSize = 11.sp, color = HarborColors.InkMuted, maxLines = 3)
-                            }
+                            // Under the poster, so one that's missing still says what it is.
+                            Text(item.title, Modifier.align(Alignment.Center).padding(8.dp), fontSize = 11.sp, color = HarborColors.InkMuted, maxLines = 3, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            if (!item.poster.isNullOrBlank()) AsyncImage(item.poster, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                             Text(
                                 when (item.kind) { "anime" -> "ANIME"; "manga" -> "MANGA"; else -> "SCREEN" },
                                 fontSize = 9.sp,
@@ -400,6 +372,8 @@ internal fun EbookDetail(
                     catch (failure: Exception) { onError(failure.message ?: "Could not save reading progress") }
                 }
             }
+        } else if (readable && chaptersWait != ChaptersWait.Done) {
+            item(key = "chapters-wait") { ChaptersPending(chaptersWait, Modifier.padding(top = 28.dp)) { chaptersAsked++ } }
         }
     }
 
@@ -919,5 +893,65 @@ private fun EbookSettingsSheet(tab: EbookSettingsTab, onTab: (EbookSettingsTab) 
                 content()
             }
         }
+    }
+}
+
+/** Read and Download side by side, and under them the four marks a book can carry. */
+@Composable
+private fun BookActions(book: Ebook, state: EbookState, busy: Boolean, onRead: () -> Unit, onDownload: () -> Unit, onAction: (String) -> Unit, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(14.dp)
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (book.localFile != null || book.downloadUrl != null || book.hasReadingSource) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.weight(1f).height(50.dp).alpha(if (busy) 0.5f else 1f).clip(shape).background(HarborColors.Accent).clickable(enabled = !busy, onClick = onRead),
+                horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.AutoMirrored.Rounded.MenuBook, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(20.dp))
+                Text(if (state.positions.containsKey(book.id)) "Continue reading" else "Read now", color = MaterialTheme.colorScheme.onPrimary, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+            val here = book.localFile != null
+            // Once it's on this device, a check stands in the Download button's place.
+            Box(Modifier.size(50.dp).clip(shape).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, shape)
+                .then(if (here) Modifier.semantics { contentDescription = "Downloaded" } else Modifier.clickable(enabled = !busy, onClick = onDownload)), contentAlignment = Alignment.Center) {
+                Icon(if (here) Icons.Rounded.DownloadDone else Icons.Rounded.Download, if (here) null else "Download", tint = if (here) HarborColors.Accent else HarborColors.Ink, modifier = Modifier.size(22.dp))
+            }
+        }
+        val finished = state.positions[book.id]?.finished == true
+        Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BookMark("Library", Icons.Rounded.Bookmark, Icons.Rounded.BookmarkBorder, book.id in state.library) { onAction("library") }
+            BookMark("Favorite", Icons.Rounded.Favorite, Icons.Rounded.FavoriteBorder, book.id in state.favorites) { onAction("favorites") }
+            BookMark("Read later", Icons.Rounded.WatchLater, Icons.Rounded.Schedule, book.id in state.readLater) { onAction("later") }
+            BookMark(if (finished) "Read" else "Mark as read", Icons.Rounded.CheckCircle, Icons.Rounded.CheckCircleOutline, finished) { onAction("read") }
+        }
+    }
+}
+
+@Composable
+private fun RowScope.BookMark(label: String, filled: androidx.compose.ui.graphics.vector.ImageVector, outline: androidx.compose.ui.graphics.vector.ImageVector, on: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
+    Column(Modifier.weight(1f).fillMaxHeight().clip(shape).background(HarborColors.Surface).border(1.dp, if (on) HarborColors.Accent.copy(alpha = 0.6f) else HarborColors.EdgeSoft, shape)
+        .toggleable(on, role = androidx.compose.ui.semantics.Role.Checkbox) { onClick() }.padding(horizontal = 4.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Icon(if (on) filled else outline, null, tint = if (on) HarborColors.Accent else HarborColors.InkMuted, modifier = Modifier.size(22.dp))
+        Text(label, color = if (on) HarborColors.Ink else HarborColors.InkMuted, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** What the book is about: a library catalogue can list dozens, so the first few until asked for more. */
+@Composable
+private fun BookSubjects(subjects: List<String>) {
+    var all by remember(subjects) { mutableStateOf(false) }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        (if (all || subjects.size <= 6) subjects else subjects.take(5)).forEach { BookPill(it) }
+        if (subjects.size > 6) BookPill(if (all) "Show less" else "+${subjects.size - 5}", accent = true) { all = !all }
+    }
+}
+
+@Composable
+private fun BookPill(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, accent: Boolean = false, onClick: (() -> Unit)? = null) {
+    Row(Modifier.clip(CircleShape).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, CircleShape)
+        .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(horizontal = 13.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        if (icon != null) Icon(icon, null, tint = HarborColors.InkMuted, modifier = Modifier.size(16.dp))
+        Text(label, color = if (accent) HarborColors.Accent else HarborColors.InkMuted, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

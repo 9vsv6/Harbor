@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -211,7 +212,7 @@ private fun ProfileInviteMember(actor: ProfileAccount, groupId: String, existing
     }
     ProfileModal("Invite member", onClose) {
         Text("Search by handle or name to add people to this group.", color = HarborColors.InkMuted, fontSize = 12.5.sp)
-        ProfileTextField(query, { query = it.take(64); error = null }, placeholder = "@handle or name", singleLine = true, modifier = Modifier.fillMaxWidth())
+        ProfileTextField(query, { query = it.take(64); error = null }, placeholder = "@handle or name", singleLine = true, modifier = Modifier.fillMaxWidth(), leading = Icons.Rounded.Search)
         Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState())) {
             if (results.isEmpty()) ProfileEmptyText(if (query.isBlank()) "Start typing to find people." else if (searching) "Searching..." else "No one found by that name.")
             results.forEach { person ->
@@ -277,74 +278,97 @@ private fun ProfileCreateGroup(actor: ProfileAccount, onClose: () -> Unit, onCre
         val tag = profileGroupTags(value).firstOrNull() ?: return
         if (tags.size < 6 && tag !in tags) { tags = tags + tag; draft = "" }
     }
-    ProfileModal("Create group", onClose = { if (!busy && !preparing) onClose() }) {
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    ProfileModal("Create group", onClose, busy = busy || preparing) {
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (photo == null) ProfileAvatar(null, name, 64.dp)
+                if (photo == null) ProfileAvatar(null, name, 72.dp)
                 else coil.compose.AsyncImage(photo, name, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                    modifier = Modifier.size(64.dp).clip(androidx.compose.foundation.shape.CircleShape))
-                ProfileIconAction(if (preparing) "Preparing image…" else if (photo == null) "Add photo" else "Change photo", Icons.Rounded.PhotoCamera,
-                    enabled = !busy && !preparing) { picker.launch("image/*") }
+                    modifier = Modifier.size(72.dp).clip(CircleShape))
+                Row(Modifier.clip(CircleShape).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, CircleShape)
+                    .clickable(enabled = !busy && !preparing) { picker.launch("image/*") }.padding(horizontal = 16.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Rounded.PhotoCamera, null, tint = HarborColors.InkMuted, modifier = Modifier.size(18.dp))
+                    Text(if (preparing) "Preparing image…" else if (photo == null) "Add photo" else "Change photo", color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
             }
             ProfileTextField(name, { name = it.take(48) }, modifier = Modifier.fillMaxWidth(), label = { Text("Name") },
                 placeholder = "Late-night sci-fi crew", supportingText = { Text("${name.length}/48") }, singleLine = true, enabled = !busy)
             ProfileTextField(description, { description = it.take(200) }, modifier = Modifier.fillMaxWidth(), label = { Text("Description") },
                 placeholder = "What this group is about (optional)", supportingText = { Text("${description.length}/200") }, minLines = 3, enabled = !busy)
-            Text("Who can join", color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("invite", "public").forEach { option ->
-                    Column(Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).background(HarborColors.Surface)
-                        .border(1.dp, if (visibility == option) HarborColors.Ink else HarborColors.EdgeSoft, RoundedCornerShape(6.dp))
-                        .clickable(enabled = !busy) { visibility = option }.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(if (option == "invite") Icons.Rounded.Lock else Icons.Rounded.Public, null, modifier = Modifier.size(14.dp), tint = HarborColors.Ink)
-                            Text(if (option == "invite") "Invite only" else "Public", color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Who can join", color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    listOf("invite", "public").forEach { option ->
+                        val on = visibility == option
+                        val shape = RoundedCornerShape(14.dp)
+                        Column(Modifier.weight(1f).fillMaxHeight().clip(shape).background(HarborColors.Elevated)
+                            .border(if (on) 1.5.dp else 1.dp, if (on) HarborColors.Accent else HarborColors.EdgeSoft, shape)
+                            .clickable(enabled = !busy) { visibility = option }.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Icon(if (option == "invite") Icons.Rounded.Lock else Icons.Rounded.Public, null, modifier = Modifier.size(16.dp), tint = if (on) HarborColors.Accent else HarborColors.InkMuted)
+                                Text(if (option == "invite") "Invite only" else "Public", color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                            Text(if (option == "invite") "Only people you add can join" else "Anyone can find and join from search", color = HarborColors.InkMuted, fontSize = 12.5.sp, lineHeight = 17.sp)
                         }
-                        Text(if (option == "invite") "Only people you add can join" else "Anyone can find and join from search", color = HarborColors.InkSubtle, fontSize = 11.5.sp)
                     }
                 }
             }
-            Text("Tags", color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                tags.forEach { tag -> InputChip(selected = false, onClick = { if (!busy) tags = tags - tag }, enabled = !busy,
-                    label = { Text(tag, fontSize = 12.5.sp) }, trailingIcon = { Icon(Icons.Rounded.Close, "Remove", modifier = Modifier.size(12.dp)) }) }
-            }
-            if (tags.size < 6) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ProfileTextField(draft, { value ->
-                        if (value.contains(',')) addTag(value.substringBefore(',')) else draft = value.take(24)
-                    }, placeholder = "Add tags (anime, horror, cozy...)", singleLine = true, enabled = !busy, modifier = Modifier.weight(1f))
-                    IconButton(enabled = !busy && draft.isNotBlank(), onClick = { addTag(draft) }) { Icon(Icons.Rounded.Add, "Add tag") }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Tags", color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("${tags.size}/6", color = HarborColors.InkSubtle, fontSize = 12.sp)
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("anime", "movies", "tv", "horror", "cozy", "chill", "chat", "gaming", "18+").filter { it !in tags }.take(6).forEach { tag ->
-                        SuggestionChip(onClick = { addTag(tag) }, enabled = !busy, label = { Text("+ $tag", fontSize = 12.sp) })
+                if (tags.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    tags.forEach { tag -> TagPill(tag, Icons.Rounded.Close, "Remove", on = true, enabled = !busy) { tags = tags - tag } }
+                }
+                if (tags.size < 6) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ProfileTextField(draft, { value ->
+                            if (value.contains(',')) addTag(value.substringBefore(',')) else draft = value.take(24)
+                        }, placeholder = "Add tags (anime, horror, cozy...)", singleLine = true, enabled = !busy, modifier = Modifier.weight(1f))
+                        val can = !busy && draft.isNotBlank()
+                        Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(if (can) HarborColors.Ink else HarborColors.Elevated).clickable(enabled = can) { addTag(draft) }, contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.Add, "Add tag", tint = if (can) HarborColors.Canvas else HarborColors.InkSubtle, modifier = Modifier.size(22.dp))
+                        }
+                    }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("anime", "movies", "tv", "horror", "cozy", "chill", "chat", "gaming", "18+").filter { it !in tags }.take(6).forEach { tag ->
+                            TagPill(tag, Icons.Rounded.Add, null, on = false, enabled = !busy) { addTag(tag) }
+                        }
                     }
                 }
             }
-            ProfileError(error)
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = onClose, enabled = !busy && !preparing) { Text("Cancel") }
-            Button(enabled = !busy && !preparing && name.trim().isNotEmpty(), shape = RoundedCornerShape(6.dp), onClick = {
-                busy = true; error = null
-                val finalTags = (tags + profileGroupTags(draft)).distinct().take(6)
-                scope.launch {
-                    val result = profileResult { actor.write { HarborProfile.createGroup(name, description, visibility, finalTags, it) } }
-                    result.onSuccess { created ->
-                        // PC keeps the created group even if its optional photo upload fails.
-                        val final = if (photo == null) created else profileResult { actor.write { token ->
-                            val request = Request.Builder().url("https://harborcommunity.site/themes/api/social/groups/${HarborSocial.enc(created.id)}/avatar")
-                                .header("Authorization", "Bearer $token").header("Accept", "application/json")
-                                .post(MultipartBody.Builder().setType(MultipartBody.FORM).addFormDataPart("avatar", "avatar.webp", photo!!.toRequestBody("image/webp".toMediaType())).build()).build()
-                            Net.json.decodeFromJsonElement(HarborProfile.Group.serializer(), Net.parseElement(Net.call(request)))
-                        } }.getOrDefault(created)
-                        onCreated(final)
-                    }.onFailure { error = if ((it as? HarborSocial.ApiError)?.code == "duplicate_name") "You already have a group with this name." else "Could not create group." }
-                    busy = false
-                }
-            }) { Text(if (busy) "Creating" else "Create") }
+        ProfileError(error)
+        ProfileModalButton(if (busy) "Creating" else "Create", enabled = !preparing && name.trim().isNotEmpty(), busy = busy) {
+            busy = true; error = null
+            val finalTags = (tags + profileGroupTags(draft)).distinct().take(6)
+            scope.launch {
+                val result = profileResult { actor.write { HarborProfile.createGroup(name, description, visibility, finalTags, it) } }
+                result.onSuccess { created ->
+                    // PC keeps the created group even if its optional photo upload fails.
+                    val final = if (photo == null) created else profileResult { actor.write { token ->
+                        val request = Request.Builder().url("https://harborcommunity.site/themes/api/social/groups/${HarborSocial.enc(created.id)}/avatar")
+                            .header("Authorization", "Bearer $token").header("Accept", "application/json")
+                            .post(MultipartBody.Builder().setType(MultipartBody.FORM).addFormDataPart("avatar", "avatar.webp", photo!!.toRequestBody("image/webp".toMediaType())).build()).build()
+                        Net.json.decodeFromJsonElement(HarborProfile.Group.serializer(), Net.parseElement(Net.call(request)))
+                    } }.getOrDefault(created)
+                    onCreated(final)
+                }.onFailure { error = if ((it as? HarborSocial.ApiError)?.code == "duplicate_name") "You already have a group with this name." else "Could not create group." }
+                busy = false
+            }
         }
+    }
+}
+
+@Composable
+private fun TagPill(tag: String, icon: androidx.compose.ui.graphics.vector.ImageVector, action: String?, on: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val ink = if (on) HarborColors.Canvas else HarborColors.InkMuted
+    Row(Modifier.clip(CircleShape).background(if (on) HarborColors.Ink else HarborColors.Elevated).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 13.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        if (!on) Icon(icon, action, tint = ink, modifier = Modifier.size(14.dp))
+        Text(tag, color = ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        if (on) Icon(icon, action, tint = ink, modifier = Modifier.size(14.dp))
     }
 }
 internal fun profileGroupTags(value: String): List<String> = value.split(',').map {
@@ -364,18 +388,27 @@ private fun ProfileDiscoverGroups(actor: ProfileAccount, onClose: () -> Unit, on
         profileResult { actor.read { HarborProfile.discoverGroups(query.trim(), it) } }.onSuccess { groups = it }.onFailure { error = "Could not load groups" }
         loading = false
     }
-    AlertDialog(onDismissRequest = onClose, title = { Text("Find a group") }, text = {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            ProfileTextField(query, { query = it.take(100) }, label = { Text("Search public groups") }, singleLine = true)
-            LazyColumn(Modifier.heightIn(max = 380.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(groups, key = { it.id }) { group -> ProfileGroupRow(group) { onOpen(group) } }
-                item {
-                    if (loading) CircularProgressIndicator(Modifier.size(20.dp))
-                    else if (groups.isEmpty() && error == null) Text("No groups found", color = HarborColors.InkSubtle, fontSize = 13.sp)
-                    ProfileError(error)
-                    if (error != null) TextButton(onClick = { retry++ }) { Text("Try again") }
+    ProfileModal("Find a group", onClose, maxWidth = 512.dp) {
+        ProfileTextField(query, { query = it.take(100) }, label = { Text("Search public groups") }, singleLine = true, modifier = Modifier.fillMaxWidth(), leading = Icons.Rounded.Search)
+        // One height throughout, so the sheet doesn't jump as results come in.
+        LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth().height(520.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(groups, key = { it.id }) { group ->
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(HarborColors.Elevated).clickable { onOpen(group) }.padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    ProfileAvatar(group.avatarUrl, group.name, 46.dp)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text(group.name, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${group.memberCount} ${if (group.memberCount == 1) "member" else "members"}", color = HarborColors.InkMuted, fontSize = 12.5.sp)
+                    }
+                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Open group", tint = HarborColors.InkSubtle, modifier = Modifier.size(20.dp))
                 }
             }
+            item {
+                if (loading && groups.isEmpty()) Box(Modifier.fillMaxWidth().padding(vertical = 48.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp), color = HarborColors.InkMuted, strokeWidth = 2.dp) }
+                else if (groups.isEmpty() && error == null) ProfileModalEmpty(Icons.Rounded.Groups, "No groups found", "Check the spelling or try a shorter search.")
+                ProfileError(error)
+                if (error != null) ProfileAction("Try again") { retry++ }
+            }
         }
-    }, confirmButton = { TextButton(onClick = onClose) { Text("Close") } })
+    }
 }
