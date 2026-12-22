@@ -522,8 +522,10 @@ private fun HarborRoot(repository: Repository) {
         modifier = Modifier.weight(1f),
         containerColor = Color.Transparent,
         bottomBar = {
-            // Hidden while the account menu or a full-screen reader is open.
-            if (phoneBar && !wide && !sideways && !accountOpen && !readerFullscreen) TabBar(route, browseView, onSelect = onSection)
+            // Hidden while the account menu or a full-screen reader is open, and in a tablet's Settings,
+            // which has its own sidebar and Back (as the rail is there).
+            val tabletSettings = route == Tab.Profile.route && app.harbor.android.ui.tabletLayout()
+            if (phoneBar && !wide && !sideways && !accountOpen && !readerFullscreen && !tabletSettings) TabBar(route, browseView, onSelect = onSection)
         },
     ) { padding ->
         // The phone's floating bar sits over the page: pages run underneath it and leave this much
@@ -1053,9 +1055,11 @@ private fun TabBar(route: String?, view: BrowseView, inTopBar: Boolean = false, 
     }
     var moreOpen by remember { mutableStateOf(false) }
     // A floating pill (the user's pick): the open tab is a white capsule with its name; the others are icons.
-    // A phone held sideways has little height: the pill is shorter, narrower and centred there.
+    // It never stretches: on an upright tablet it stays a centred pill. A phone held sideways has little height, so it is shorter there.
     val sideways = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenHeightDp < 480 && it.screenWidthDp > it.screenHeightDp }
-    val chipHeight = if (inTopBar) 34.dp else if (sideways) 36.dp else 44.dp
+    // An upright tablet has the room for a slightly bigger pill.
+    val big = !inTopBar && !sideways && app.harbor.android.ui.tabletLayout()
+    val chipHeight = if (inTopBar) 34.dp else if (sideways) 36.dp else if (big) 52.dp else 44.dp
     Box(
         // In the top bar (a phone held sideways) the bar itself places it; at the bottom it clears the gesture bar.
         if (inTopBar) Modifier.fillMaxWidth()
@@ -1064,8 +1068,8 @@ private fun TabBar(route: String?, view: BrowseView, inTopBar: Boolean = false, 
         contentAlignment = Alignment.Center,
     ) {
         Row(
-            Modifier.then(if (inTopBar) Modifier.widthIn(max = 420.dp) else if (sideways) Modifier.widthIn(max = 440.dp) else Modifier).fillMaxWidth()
-                .height(if (inTopBar) 44.dp else if (sideways) 48.dp else 58.dp).clip(RoundedCornerShape(50))
+            Modifier.widthIn(max = if (inTopBar) 420.dp else if (big) 490.dp else 440.dp).fillMaxWidth()
+                .height(if (inTopBar) 44.dp else if (sideways) 48.dp else if (big) 68.dp else 58.dp).clip(RoundedCornerShape(50))
                 .background(HarborColors.Elevated)
                 .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(50))
                 .padding(horizontal = 7.dp),
@@ -1073,13 +1077,13 @@ private fun TabBar(route: String?, view: BrowseView, inTopBar: Boolean = false, 
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             sections.forEach { section ->
-                TabChip(section.glyph, section.label, section == current, chipHeight) { moreOpen = false; onSelect(section) }
+                TabChip(section.glyph, section.label, section == current, chipHeight, big = big) { moreOpen = false; onSelect(section) }
             }
             if (folded) Box {
                 // Inside one of them, "More" turns into that section, so the bar still says where you are.
                 val inside = current?.takeIf { it in extras }
-                if (inside != null) TabChip(inside.glyph, inside.label, true, chipHeight, opensMenu = true) { moreOpen = !moreOpen }
-                else TabChip(null, "More", moreOpen, chipHeight, opensMenu = true) { moreOpen = !moreOpen }
+                if (inside != null) TabChip(inside.glyph, inside.label, true, chipHeight, opensMenu = true, big = big) { moreOpen = !moreOpen }
+                else TabChip(null, "More", moreOpen, chipHeight, opensMenu = true, big = big) { moreOpen = !moreOpen }
                 if (moreOpen) MorePanel(extras, current, below = inTopBar, onDismiss = { moreOpen = false }) { moreOpen = false; onSelect(it) }
             }
         }
@@ -1088,22 +1092,22 @@ private fun TabBar(route: String?, view: BrowseView, inTopBar: Boolean = false, 
 
 /** One place in the phone's section bar: the open one is a white capsule with its name, the rest icons. */
 @Composable
-private fun TabChip(glyph: Int?, label: String, on: Boolean, height: androidx.compose.ui.unit.Dp, opensMenu: Boolean = false, onClick: () -> Unit) {
+private fun TabChip(glyph: Int?, label: String, on: Boolean, height: androidx.compose.ui.unit.Dp, opensMenu: Boolean = false, big: Boolean = false, onClick: () -> Unit) {
     val name = app.harbor.android.i18n.I18n.tr(label)
     Row(
         Modifier.height(height).clip(RoundedCornerShape(50))
             .background(if (on) HarborColors.Ink else Color.Transparent)
             .clickable(onClickLabel = name, onClick = onClick)
             .animateContentSize()
-            .padding(horizontal = if (on && glyph != null) 16.dp else 12.dp),
+            .padding(horizontal = if (on && glyph != null) (if (big) 19.dp else 16.dp) else (if (big) 14.dp else 12.dp)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         val tint = if (on) HarborColors.Canvas else HarborColors.InkSubtle
-        if (glyph != null) Icon(androidx.compose.ui.res.painterResource(glyph), if (on) null else name, tint = tint, modifier = Modifier.size(21.dp))
-        else Icon(androidx.compose.material.icons.Icons.Rounded.MoreHoriz, name, tint = tint, modifier = Modifier.size(24.dp))
+        if (glyph != null) Icon(androidx.compose.ui.res.painterResource(glyph), if (on) null else name, tint = tint, modifier = Modifier.size(if (big) 25.dp else 21.dp))
+        else Icon(androidx.compose.material.icons.Icons.Rounded.MoreHoriz, name, tint = tint, modifier = Modifier.size(if (big) 28.dp else 24.dp))
         if (on && glyph != null) {
-            app.harbor.android.i18n.Text(label, color = HarborColors.Canvas, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            app.harbor.android.i18n.Text(label, color = HarborColors.Canvas, fontSize = if (big) 15.sp else 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             if (opensMenu) Icon(androidx.compose.material.icons.Icons.Rounded.UnfoldMore, null, tint = HarborColors.Canvas.copy(alpha = 0.6f), modifier = Modifier.size(15.dp))
         }
     }

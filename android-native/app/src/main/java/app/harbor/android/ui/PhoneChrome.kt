@@ -80,6 +80,9 @@ val LocalPhoneTabs = androidx.compose.runtime.staticCompositionLocalOf<(@Composa
 @Composable
 fun PhoneTopBar(solid: Boolean, modifier: Modifier = Modifier) {
     val actions = LocalPhoneActions.current
+    // An upright tablet has the room: Search and your picture are a little bigger there.
+    val tablet = tabletLayout()
+    val touch = if (tablet) 48.dp else 44.dp
     val repo = (androidx.compose.ui.platform.LocalContext.current.applicationContext as app.harbor.android.HarborApp).repository
     val profile = repo.activeProfile.collectAsState().value
     // No bar behind them (the user's pick): Search and your picture float over the hero, with no
@@ -96,15 +99,15 @@ fun PhoneTopBar(solid: Boolean, modifier: Modifier = Modifier) {
             else Spacer(Modifier.weight(1f))
             // PC gives a kids profile no search.
             if (app.harbor.android.data.KidsFilter.activeKid == null) Box(
-                Modifier.size(44.dp).clip(RoundedCornerShape(50)).clickable { actions?.onSearch?.invoke() },
+                Modifier.size(touch).clip(RoundedCornerShape(50)).clickable { actions?.onSearch?.invoke() },
                 contentAlignment = Alignment.Center,
-            ) { Icon(painterResource(R.drawable.nav_search), "Search", tint = HarborColors.Ink, modifier = Modifier.size(23.dp)) }
+            ) { Icon(painterResource(R.drawable.nav_search), "Search", tint = HarborColors.Ink, modifier = Modifier.size(if (tablet) 28.dp else 23.dp)) }
             Spacer(Modifier.width(8.dp))
             Box {
                 Box(
-                    Modifier.size(44.dp).clip(RoundedCornerShape(50)).clickable { actions?.onAccount?.invoke() },
+                    Modifier.size(touch).clip(RoundedCornerShape(50)).clickable { actions?.onAccount?.invoke() },
                     contentAlignment = Alignment.Center,
-                ) { ProfileAvatar(profile, 30.dp) }
+                ) { ProfileAvatar(profile, if (tablet) 38.dp else 30.dp) }
                 // Outside the round tap area, which would cut its corner off.
                 UnreadBadge(app.harbor.android.data.notifications.NotificationCenter.state.collectAsState().value.waiting, Modifier.align(Alignment.TopEnd))
             }

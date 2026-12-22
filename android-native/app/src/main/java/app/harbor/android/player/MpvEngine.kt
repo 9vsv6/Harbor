@@ -114,6 +114,10 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
             // libass finds fonts through fontconfig, whose cache goes under XDG_CACHE_HOME. Unset on
             // Android, so every start rescanned all of /system/fonts before the first subtitle showed.
             runCatching { android.system.Os.setenv("XDG_CACHE_HOME", files.cache.absolutePath, true) }
+            runCatching {
+                val config = SubtitleFontConfig.write(File(context.filesDir, "subtitle-fonts.conf"), files.fonts, files.cache)
+                android.system.Os.setenv("FONTCONFIG_FILE", config.absolutePath, true)
+            }.onFailure { Log.w(TAG, "Couldn't write the subtitle font settings", it) }
             val mpv = MPVLib.create(context.applicationContext) ?: error("libmpv didn't start")
             configure(context, mpv, setup, files)
             mpv.init()
