@@ -268,6 +268,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        fadeInAndOut()
         openingResume = requestResume(intent)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         // Newer Android (16+) sends Back here rather than as a key: it closes a menu, then (on a TV)
@@ -380,9 +381,10 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             combine(repository.playerPrefs, repository.settings) { p, s -> p to s }.collect { (p, s) -> engine.applySubtitleStyle(p, s, subtitleLift) }
         }
         // They glide above the controls and back, as PC's applySubPos: set in one go, they jumped at every pause.
+        lifecycleScope.launch { repository.playerPrefs.collect { state.subtitlesLift = it.liftsSubtitles(state.tv) } }
         lifecycleScope.launch {
             combine(repository.playerPrefs, snapshotFlow { listOf(state.controlsVisible && !state.inPip, state.controlsHeightDp, state.tvScrubTopDp, state.playerHeightDp) }) { p, _ ->
-                p to (if (p.subLiftAboveControls) state.subLift(p.subBottom) else 0f)
+                p to (if (p.liftsSubtitles(state.tv)) state.subLift(p.subBottom) else 0f)
             }.distinctUntilChanged().collectLatest { (p, target) ->
                 val from = subtitleLift
                 val began = android.os.SystemClock.uptimeMillis()
@@ -3513,6 +3515,19 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             }
         }
         super.finish()
+        @Suppress("DEPRECATION")
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) overridePendingTransition(app.harbor.android.R.anim.player_stay, app.harbor.android.R.anim.player_out)
+    }
+
+    /** The page before shows the same Connecting screen: sliding a second one over it looked like a mistake. */
+    private fun fadeInAndOut() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, app.harbor.android.R.anim.player_in, app.harbor.android.R.anim.player_stay)
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, app.harbor.android.R.anim.player_stay, app.harbor.android.R.anim.player_out)
+        } else {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(app.harbor.android.R.anim.player_in, app.harbor.android.R.anim.player_stay)
+        }
     }
 
     override fun onStop() {

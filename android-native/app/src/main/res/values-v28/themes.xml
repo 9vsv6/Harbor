@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.Harbor.Player" parent="Theme.Harbor.Cast">
+        <!-- Black, as the Connecting screen it opens on: Android shows this while it turns the phone. -->
+        <item name="android:windowBackground">@android:color/black</item>
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
     </style>
 </resources>

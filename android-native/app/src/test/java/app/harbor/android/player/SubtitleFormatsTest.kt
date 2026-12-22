@@ -98,6 +98,15 @@ class SubtitleFormatsTest {
         assertEquals("World\nagain", file.textAt(5_000))
     }
 
+    @Test fun anSrtWithoutItsFirstNumberGetsOneForMpv() {
+        val cues = "00:00:05,720 --> 00:00:15,720\r\nCredits\r\n\r\n2\r\n00:01:25,300 --> 00:01:27,400\r\nHello\r\n"
+        assertEquals("1\n$cues", SubtitleFile.forMpv(cues))
+        assertEquals("1\n$cues", SubtitleFile.forMpv("\uFEFF\r\n$cues"))
+        assertEquals("1\n$cues", SubtitleFile.forMpv("Translated by someone\r\n\r\n$cues"))
+        val numbered = "\r\n0\r\n$cues"
+        assertEquals(numbered, SubtitleFile.forMpv(numbered))
+    }
+
     @Test fun mpvGetsSrtAssAndVttAsTheyAreAndEverythingElseAsSrt() {
         val srt = "1\n00:00:01,000 --> 00:00:03,000\nHello\n"
         assertEquals(srt, SubtitleFile.forMpv(srt))

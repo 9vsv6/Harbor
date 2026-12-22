@@ -16,7 +16,10 @@
         <item name="colorAccent">#FFF2A35E</item>
     </style>
     <!-- The player: drawn under the camera cutout too (values-v28), so no black bar beside the picture. -->
-    <style name="Theme.Harbor.Player" parent="Theme.Harbor.Cast" />
+    <style name="Theme.Harbor.Player" parent="Theme.Harbor.Cast">
+        <!-- Black, as the Connecting screen it opens on: Android shows this while it turns the phone. -->
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
     <!-- PC trailer-overlay.tsx: keep the detail page visible behind the dimmed overlay. -->
     <style name="Theme.Harbor.Trailer" parent="Theme.Harbor.Cast">
         <item name="android:windowIsTranslucent">true</item>

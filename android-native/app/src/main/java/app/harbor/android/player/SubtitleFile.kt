@@ -158,7 +158,8 @@ class SubtitleFile(private val cues: List<Cue>) {
          * text format (SAMI, TTML, MicroDVD, MPL2, SubViewer, SBV, TMPlayer) converted to SRT.
          */
         fun forMpv(text: String): String {
-            if (isAss(text) || text.trimStart('\uFEFF', ' ', '\n', '\r').startsWith("WEBVTT") || looksLikeSrt(text)) return text
+            if (isAss(text) || text.trimStart('\uFEFF', ' ', '\n', '\r').startsWith("WEBVTT")) return text
+            if (looksLikeSrt(text)) return numberedStart(text)
             val parsed = parse(text)
             return if (parsed.isEmpty) text else parsed.toSrt()
         }
@@ -166,7 +167,19 @@ class SubtitleFile(private val cues: List<Cue>) {
         private fun isAss(text: String) = text.contains("[Script Info]", ignoreCase = true) ||
             Regex("^\\s*Dialogue:", setOf(RegexOption.MULTILINE, RegexOption.IGNORE_CASE)).containsMatchIn(text)
 
-        private fun looksLikeSrt(text: String) = Regex("^\\s*\\d{1,2}:\\d{2}:\\d{2}[,.]\\d{1,3}\\s*-->", RegexOption.MULTILINE).containsMatchIn(text)
+        private val SRT_TIME = Regex("^\\s*\\d{1,2}:\\d{2}:\\d{2}[,.]\\d{1,3}\\s*-->", RegexOption.MULTILINE)
+
+        private fun looksLikeSrt(text: String) = SRT_TIME.containsMatchIn(text)
+
+        /**
+         * mpv only takes a file for SRT when it opens with a number and then a time. Some open with the
+         * time itself, or with a line of credits: those get a number, and lose what came before it.
+         */
+        private fun numberedStart(text: String): String {
+            val at = SRT_TIME.find(text)?.range?.first ?: return text
+            val before = text.substring(0, at).trim('\uFEFF', ' ', '\t', '\n', '\r')
+            return if (before.isNotEmpty() && before.all { it in '0'..'9' }) text else "1\n" + text.substring(at).trimStart()
+        }
 
         internal fun readLimited(input: InputStream): ByteArray = SubtitleArchive.readLimited(input)
 

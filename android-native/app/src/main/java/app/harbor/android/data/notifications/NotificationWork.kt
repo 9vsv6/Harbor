@@ -14,6 +14,7 @@ import app.harbor.android.data.AppUpdate
 import app.harbor.android.data.CalendarItem
 import app.harbor.android.data.Discover
 import app.harbor.android.data.HarborPeople
+import app.harbor.android.data.Meta
 import app.harbor.android.data.Net
 import app.harbor.android.data.NotificationSettings
 import app.harbor.android.data.Repository
@@ -48,6 +49,11 @@ internal class NewsStore(context: Context) {
         prefs.getString("episodes.$profile", null)?.let { runCatching { Net.json.decodeFromString(EpisodeNews.Log.serializer(), it) }.getOrNull() } ?: EpisodeNews.Log()
     fun saveEpisodes(profile: String, log: EpisodeNews.Log) =
         prefs.edit().putString("episodes.$profile", Net.json.encodeToString(EpisodeNews.Log.serializer(), log)).apply()
+    /** What the reminders on shows' pages told, apart from the library's own episodes. */
+    fun reminders(profile: String): EpisodeNews.Log =
+        prefs.getString("reminders.$profile", null)?.let { runCatching { Net.json.decodeFromString(EpisodeNews.Log.serializer(), it) }.getOrNull() } ?: EpisodeNews.Log()
+    fun saveReminders(profile: String, log: EpisodeNews.Log) =
+        prefs.edit().putString("reminders.$profile", Net.json.encodeToString(EpisodeNews.Log.serializer(), log)).apply()
     fun forgetEpisodes(profile: String) = prefs.edit().remove("episodes.$profile").apply()
 
     fun social(profile: String, account: String): SocialNews.Log =
@@ -62,8 +68,8 @@ internal class NewsStore(context: Context) {
 
 internal object NotificationWork {
     /** The checks [settings] needs. A kids profile gets none, and the community's need a Harbor account. */
-    fun wanted(settings: NotificationSettings, signedIn: Boolean, kids: Boolean): Set<NotificationCheck> = if (kids) emptySet() else buildSet {
-        if (settings.notifyEpisodes) add(NotificationCheck.Episodes)
+    fun wanted(settings: NotificationSettings, signedIn: Boolean, kids: Boolean, reminders: Boolean = false): Set<NotificationCheck> = if (kids) emptySet() else buildSet {
+        if (settings.notifyEpisodes || reminders) add(NotificationCheck.Episodes)
         if (signedIn && (settings.notifyMessages || settings.notifySocial)) add(NotificationCheck.Social)
         if (settings.notifyUpdates) add(NotificationCheck.Updates)
     }
@@ -72,10 +78,11 @@ internal object NotificationWork {
     @OptIn(FlowPreview::class)
     suspend fun follow(context: Context, repository: Repository) {
         repository.ready.first { it }
-        combine(repository.settings, repository.activeProfile, repository.accounts.harbor) { settings, profile, harbor ->
-            Triple(settings.notificationGroup, profile?.id, harbor?.user?.id)
-        }.distinctUntilChanged().debounce(800).collect { (settings, _, account) ->
-            val wanted = wanted(settings, account != null, repository.activeKidConfig() != null)
+        combine(repository.settings, repository.activeProfile, repository.accounts.harbor, repository.reminders) { settings, profile, harbor, reminders ->
+            Triple(settings.notificationGroup, profile?.id, harbor?.user?.id) to reminders.isNotEmpty()
+        }.distinctUntilChanged().debounce(800).collect { (choices, reminders) ->
+            val (settings, _, account) = choices
+            val wanted = wanted(settings, account != null, repository.activeKidConfig() != null, reminders)
             val profile = repository.loadedProfileId
             val news = NewsStore(context)
             // Off starts over: turning it on again must not tell everything since.
@@ -115,7 +122,12 @@ class NotificationWorker(context: Context, params: WorkerParameters) : Coroutine
         if (repository.activeKidConfig() != null) return Result.success()
         return try {
             when (check) {
-                NotificationCheck.Episodes -> episodes(repository)
+                NotificationCheck.Episodes -> {
+                    // One that didn't load must not keep the other from being told.
+                    val reminded = attempt { reminders(repository) }
+                    episodes(repository)
+                    reminded.getOrThrow()
+                }
                 NotificationCheck.Social -> social(repository)
                 NotificationCheck.Updates -> update(repository)
             }
@@ -126,6 +138,50 @@ class NotificationWorker(context: Context, params: WorkerParameters) : Coroutine
             if (runAttemptCount < 3) Result.retry() else Result.success()
         }
     }
+
+    /** The shows with "Remind me" on, whether or not they are in the library. */
+    private suspend fun reminders(repository: Repository) {
+        val profile = repository.loadedProfileId
+        val asked = repository.reminders.value
+        if (asked.isEmpty()) return
+        withTimeoutOrNull(45_000) { repository.addons.first { it.isNotEmpty() } } ?: throw java.io.IOException("No addons yet")
+        val items = asked.chunked(MAX_SHOWS).flatMap { part -> aroundNow(repository, part.map { Meta(id = it.id, type = "series", name = it.name, poster = it.poster) }) }
+        // Switched profile, or removed, while loading.
+        if (repository.loadedProfileId != profile) return
+        val reminders = repository.reminders.value.filter { r -> asked.any { it.id == r.id } }
+        val news = NewsStore(applicationContext)
+        val (log, fresh) = ReminderNews.step(
+            news.reminders(profile), reminders,
+            items.map { EpisodeNews.Released(it.videoId!!, it.meta.id, aired(it)) }, System.currentTimeMillis(),
+        )
+        news.saveReminders(profile, log)
+        val ids = fresh.map { it.id }.toSet() - repository.deviceHistory.value.keys
+        for (reminder in reminders) {
+            val episodes = items.filter { it.videoId in ids && it.meta.id == reminder.id }.distinctBy { it.videoId }
+                .map { ReminderNews.Episode(it.videoId!!, it.season ?: 1, it.episode ?: 0, aired(it)) }.sortedBy { it.at }
+            val text = when (val told = ReminderNews.of(reminder, episodes)) {
+                null -> continue
+                is ReminderNews.News.Season -> heroText("Season {n} has started", "n" to told.season.toString())
+                is ReminderNews.News.One -> heroText("S{s} E{e} is out now", "s" to told.season.toString(), "e" to told.episode.toString())
+                is ReminderNews.News.Several -> heroText("{n} new episodes", "n" to told.count.toString())
+            }
+            SystemNotifications.post(
+                applicationContext, ReminderTone.of(reminder.tone).channel, reminder.id, reminder.name, text,
+                NotificationTarget(NotificationTarget.TITLE, profile, reminder.id, "series", reminder.name, reminder.poster), episodes.last().at,
+            )
+        }
+    }
+
+    /** The episodes of [shows] out in this month, and the last one while it's only days old. */
+    private suspend fun aroundNow(repository: Repository, shows: List<Meta>): List<CalendarItem> {
+        val today = LocalDate.now()
+        return listOf(YearMonth.from(today.minusDays(3)), YearMonth.from(today)).distinct()
+            .flatMap { Discover.libraryCalendar(shows, repository.metaAddons(), it) }
+            .filter { it.videoId != null }
+    }
+
+    /** A bare date has no time: mid-morning, so nothing rings at midnight. */
+    private fun aired(item: CalendarItem) = item.atMs ?: item.date.atTime(9, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
     private suspend fun episodes(repository: Repository) {
         val profile = repository.loadedProfileId
@@ -143,13 +199,7 @@ class NotificationWorker(context: Context, params: WorkerParameters) : Coroutine
             .filter { it.type == "series" && !(hideAnime && it.id.substringBefore(':') in ANIME) }
             .distinctBy { it.id }.take(MAX_SHOWS)
         if (shows.isEmpty()) return
-        val zone = ZoneId.systemDefault()
-        val today = LocalDate.now()
-        val items = listOf(YearMonth.from(today.minusDays(3)), YearMonth.from(today)).distinct()
-            .flatMap { Discover.libraryCalendar(shows, repository.metaAddons(), it) }
-            .filter { it.videoId != null }
-        // A bare date has no time: mid-morning, so nothing rings at midnight.
-        fun aired(item: CalendarItem) = item.atMs ?: item.date.atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
+        val items = aroundNow(repository, shows)
         // Switched profile, or turned off, while loading: these aren't theirs.
         if (repository.loadedProfileId != profile || !repository.settings.value.notificationGroup.notifyEpisodes) return
         val news = NewsStore(applicationContext)
@@ -159,7 +209,9 @@ class NotificationWorker(context: Context, params: WorkerParameters) : Coroutine
         )
         news.saveEpisodes(profile, log)
         val ids = fresh.map { it.id }.toSet() - repository.deviceHistory.value.keys
-        items.filter { it.videoId in ids }.distinctBy { it.videoId }.groupBy { it.meta.id }.forEach { (showId, episodes) ->
+        // A show with its own reminder is told by that one, with its tone.
+        val reminded = repository.reminders.value.map { it.id }.toSet()
+        items.filter { it.videoId in ids && it.meta.id !in reminded }.distinctBy { it.videoId }.groupBy { it.meta.id }.forEach { (showId, episodes) ->
             val latest = episodes.maxBy(::aired)
             val text = if (episodes.size == 1) latest.label else heroText("{n} new episodes", "n" to episodes.size.toString())
             SystemNotifications.post(

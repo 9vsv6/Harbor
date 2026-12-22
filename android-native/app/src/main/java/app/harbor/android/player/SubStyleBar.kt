@@ -121,7 +121,12 @@ internal fun SubStyleBar(state: PlayerState, prefs: PlayerPrefs, actions: Player
         ) {
             // Font · size · bold.
             Group {
-                FontMenu(s.subFont, onOpen = { menuOpen = it }) { f -> settings { it.copy(subFont = f) } }
+                FontMenu(
+                    s.subFont, s.customFonts, onOpen = { menuOpen = it },
+                    // Paused while you're in the file picker, which would otherwise shrink the player to its little window.
+                    onUpload = { if (state.playing) actions.togglePlay() },
+                    onUploaded = { path -> settings { it.copy(customFonts = (it.customFonts + path).distinct(), subFont = "file:$path") } },
+                ) { f -> settings { it.copy(subFont = f) } }
                 Divider()
                 SizeStepper(px(prefs), ::size)
                 Divider()
@@ -162,10 +167,20 @@ private fun Group(content: @Composable () -> Unit) {
 private fun Divider() = Box(Modifier.width(1.dp).height(24.dp).background(Edge))
 
 @Composable
-private fun FontMenu(value: String, onOpen: (Boolean) -> Unit, onPick: (String) -> Unit) {
+private fun FontMenu(
+    value: String,
+    uploaded: List<String>,
+    onOpen: (Boolean) -> Unit,
+    onUpload: () -> Unit,
+    onUploaded: (String) -> Unit,
+    onPick: (String) -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
+    // The bar has to stay up while the file picker is over it: gone, the picked font would reach nobody.
+    var picking by remember { mutableStateOf(false) }
+    val pick = app.harbor.android.ui.rememberFontPicker { path -> picking = false; path?.let(onUploaded) }
     // While the font list is open the bar doesn't close itself (as MoreColors and Advanced).
-    LaunchedEffect(open) { onOpen(open) }
+    LaunchedEffect(open, picking) { onOpen(open || picking) }
     val label = FONTS.firstOrNull { it.first == value }?.second ?: value.substringAfterLast('/').substringBeforeLast('.')
     Box {
         Row(
@@ -173,17 +188,22 @@ private fun FontMenu(value: String, onOpen: (Boolean) -> Unit, onPick: (String) 
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(label, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = subFontFamily(value), modifier = Modifier.padding(end = 8.dp))
+            Text(label, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = subFontFamily(value), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(end = 8.dp).widthIn(max = 150.dp))
             Icon(Icons.Rounded.KeyboardArrowDown, null, tint = InkSubtle, modifier = Modifier.size(16.dp))
         }
         DropdownMenu(open, { open = false }, containerColor = BarBg) {
-            FONTS.forEach { (id, name) ->
+            (FONTS + uploaded.map { "file:$it" to java.io.File(it).nameWithoutExtension }).forEach { (id, name) ->
                 DropdownMenuItem(
                     text = { Text(name, color = if (id == value) Ink else InkMuted, fontSize = 15.sp, fontFamily = subFontFamily(id)) },
                     trailingIcon = { if (id == value) Icon(Icons.Rounded.Check, null, tint = Ink, modifier = Modifier.size(15.dp)) },
                     onClick = { onPick(id); open = false },
                 )
             }
+            DropdownMenuItem(
+                text = { app.harbor.android.i18n.Text("Upload a font", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) },
+                leadingIcon = { Icon(Icons.Rounded.Add, null, tint = Ink, modifier = Modifier.size(18.dp)) },
+                onClick = { open = false; picking = true; onUpload(); pick() },
+            )
         }
     }
 }

@@ -1206,21 +1206,21 @@ private fun SideRail(route: String?, view: BrowseView, onSelect: (Tab) -> Unit, 
     val profile = repository.activeProfile.collectAsState().value
     var menu by androidx.compose.runtime.remember { mutableStateOf(false) }
     androidx.compose.foundation.layout.Column(
-        Modifier.width(88.dp).fillMaxSize().background(Color(0xFF0E0F11)).statusBarsPadding().navigationBarsPadding().padding(vertical = 12.dp),
+        Modifier.width(64.dp).fillMaxSize().background(Color(0xFF0E0F11)).statusBarsPadding().navigationBarsPadding().padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // Every section shows at once: on a short screen the icons share the height (at most 56 dp each)
+        // Every section shows at once: on a short screen the icons share the height (at most 40 dp each)
         // instead of scrolling; the profile always stays at the foot.
         androidx.compose.foundation.layout.Column(
             Modifier.weight(1f),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
         // Harbor's mark at the top of the rail, as the desktop sidebar has it.
-        Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
             androidx.compose.material3.Icon(
                 androidx.compose.ui.res.painterResource(R.drawable.harbor_mark), "Harbor",
-                tint = HarborColors.Ink, modifier = Modifier.size(width = 34.dp, height = 31.dp),
+                tint = HarborColors.Ink, modifier = Modifier.size(width = 29.dp, height = 26.dp),
             )
         }
         Box(Modifier.height(10.dp))
@@ -1265,12 +1265,12 @@ private fun SideRail(route: String?, view: BrowseView, onSelect: (Tab) -> Unit, 
         }
         Box {
             Box(
-                Modifier.size(58.dp).clip(RoundedCornerShape(50)).then(
+                Modifier.size(46.dp).clip(RoundedCornerShape(50)).then(
                     if (route == Tab.Profile.route) Modifier.border(2.dp, HarborColors.Accent, RoundedCornerShape(50)) else Modifier,
                 ).clickable { menu = true },
                 contentAlignment = Alignment.Center,
             ) {
-                ProfileAvatar(profile, 50.dp)
+                ProfileAvatar(profile, 38.dp)
                 RailAccountMenu(repository, menu, onDismiss = { menu = false }, onOpenProfile = onOpenProfile,
                     onCommunity = { onPage(app.harbor.android.ui.ExtraPage.CommunityPage.route) }, onSettings = { onSelect(Tab.Profile) })
             }
@@ -1303,7 +1303,7 @@ private fun RailAccountMenu(
     androidx.compose.material3.MaterialTheme(shapes = androidx.compose.material3.MaterialTheme.shapes.copy(extraSmall = RoundedCornerShape(12.dp))) {
         androidx.compose.material3.DropdownMenu(
             expanded = open, onDismissRequest = onDismiss,
-            offset = androidx.compose.ui.unit.DpOffset(66.dp, 0.dp),
+            offset = androidx.compose.ui.unit.DpOffset(52.dp, 0.dp),
             containerColor = HarborColors.Elevated,
             border = androidx.compose.foundation.BorderStroke(1.dp, HarborColors.EdgeSoft),
             modifier = Modifier.width(236.dp),
@@ -1352,13 +1352,13 @@ private fun RailAccountMenu(
 private fun androidx.compose.foundation.layout.ColumnScope.RailIcon(glyph: Int, label: String, on: Boolean, onClick: () -> Unit) {
     // Harbor's rail: the glyph alone, accent when active, no pill or label.
     Box(
-        Modifier.weight(1f, fill = false).sizeIn(maxWidth = 56.dp, maxHeight = 56.dp).aspectRatio(1f, matchHeightConstraintsFirst = true)
+        Modifier.weight(1f, fill = false).sizeIn(maxWidth = 40.dp, maxHeight = 40.dp).aspectRatio(1f, matchHeightConstraintsFirst = true)
             // Touch only: a key press (Enter in search) mustn't park focus here and draw a box round it.
             .focusProperties { canFocus = app.harbor.android.perf.Perf.isTv }
             .clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(androidx.compose.ui.res.painterResource(glyph), app.harbor.android.i18n.I18n.tr(label), tint = if (on) HarborColors.Accent else HarborColors.Ink.copy(alpha = 0.82f), modifier = Modifier.size(24.dp))
+        Icon(androidx.compose.ui.res.painterResource(glyph), app.harbor.android.i18n.I18n.tr(label), tint = if (on) HarborColors.Accent else HarborColors.Ink.copy(alpha = 0.82f), modifier = Modifier.size(22.dp))
     }
 }
 

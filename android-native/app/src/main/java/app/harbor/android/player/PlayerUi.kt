@@ -315,29 +315,6 @@ fun PlayerUi(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions, can
         // While a source connects, PC's Connecting screen (TVs have their own). It goes as soon as
         // the first frame plays.
         val connecting = !state.tv && !state.hasPlayed && state.error == null
-        if (connecting) {
-            val episode = remember(state.meta, state.videoId) { state.meta?.videos?.firstOrNull { it.id == state.videoId } }
-            val p2pDetail = state.p2pStats?.let { s ->
-                val peers = s.activePeers
-                val pct = s.progressPercent
-                when {
-                    pct == 100 -> "Ready"
-                    peers == 0 && s.downloadSpeed == 0L -> if (s.peerSearchRunning) "Finding peers…" else "Connecting to peers…"
-                    else -> buildList {
-                        add(if (peers == 1) "1 peer" else "$peers peers")
-                        add(app.harbor.android.data.TorrentEngine.formatSpeed(s.downloadSpeed))
-                        pct?.let { add("$it%") }
-                    }.joinToString(" · ")
-                }
-            }
-            app.harbor.android.ui.HarborConnecting(
-                state.meta,
-                episode,
-                caption = if (state.p2pStats != null) "Buffering torrent" else "Connecting",
-                p2pDetail = p2pDetail,
-                onCancel = { actions.back() },
-            )
-        }
         // Nothing of the player shows over a Connecting screen (PC's auto-play-transition), on TV or not.
         val covered = connecting || state.tvCovered
         if (!connecting && state.buffering && !state.ended && state.error == null) {
@@ -388,13 +365,39 @@ fun PlayerUi(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions, can
                 }
             }
         } else {
-            AnimatedVisibility(state.controlsVisible && state.endScreen == null && !state.stillWatching && !state.tvCovered && !(state.tv && (state.panel == Panel.Subtitles || state.panel == Panel.Audio || state.panel == Panel.Sources || state.liveSync != null)), enter = fadeIn(), exit = fadeOut()) {
+            // Gone while you style the subtitles: they sit under the controls, dimmed, where the change can't be seen.
+            AnimatedVisibility(state.controlsVisible && (state.subtitlesLift || state.panel != Panel.SubStyle) && state.endScreen == null && !state.stillWatching && !state.tvCovered && !(state.tv && (state.panel == Panel.Subtitles || state.panel == Panel.Audio || state.panel == Panel.Sources || state.liveSync != null)), enter = fadeIn(), exit = fadeOut()) {
                 // Left to right in every language: a timeline and its buttons don't mirror.
                 androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
                     if (state.tv) TvPlayerControls(state, actions) { touchedAt.longValue = System.currentTimeMillis() }
                     else HarborControls(state, prefs, actions, canCast) { touchedAt.longValue = System.currentTimeMillis() }
                 }
             }
+        }
+        // It fades from the picture, with the controls already under it, instead of vanishing in one frame.
+        AnimatedVisibility(connecting, enter = androidx.compose.animation.EnterTransition.None, exit = fadeOut(androidx.compose.animation.core.tween(300))) {
+            val episode = remember(state.meta, state.videoId) { state.meta?.videos?.firstOrNull { it.id == state.videoId } }
+            val p2pDetail = state.p2pStats?.let { s ->
+                val peers = s.activePeers
+                val pct = s.progressPercent
+                when {
+                    pct == 100 -> "Ready"
+                    peers == 0 && s.downloadSpeed == 0L -> if (s.peerSearchRunning) "Finding peers…" else "Connecting to peers…"
+                    else -> buildList {
+                        add(if (peers == 1) "1 peer" else "$peers peers")
+                        add(app.harbor.android.data.TorrentEngine.formatSpeed(s.downloadSpeed))
+                        pct?.let { add("$it%") }
+                    }.joinToString(" · ")
+                }
+            }
+            app.harbor.android.ui.HarborConnecting(
+                state.meta,
+                episode,
+                caption = if (state.p2pStats != null) "Buffering torrent" else "Connecting",
+                p2pDetail = p2pDetail,
+                onCancel = { actions.back() },
+                active = connecting,
+            )
         }
         // TV: Big Picture's Connecting screen until the video has started; a failure shows there too.
         if (state.tvCovered) TvPlayerConnecting(state, actions)
@@ -492,7 +495,7 @@ private fun SubtitleCues(state: PlayerState, prefs: PlayerPrefs, cues: List<UiCu
                 CueColumn(bottom, prefs, state.settings)
             }
             // Slides up just enough to clear the controls (often not at all), instead of jumping a fixed amount.
-            else -> BoxWithFraction(prefs.subBottom + androidx.compose.animation.core.animateFloatAsState(if (prefs.subLiftAboveControls) state.subLift(prefs.subBottom) else 0f, label = "subLift").value) {
+            else -> BoxWithFraction(prefs.subBottom + androidx.compose.animation.core.animateFloatAsState(if (prefs.liftsSubtitles(state.tv)) state.subLift(prefs.subBottom) else 0f, label = "subLift").value) {
                 CueColumn(bottom, prefs, state.settings)
             }
         }

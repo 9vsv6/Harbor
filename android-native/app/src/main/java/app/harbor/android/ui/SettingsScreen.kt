@@ -287,6 +287,12 @@ private val LANGUAGE_CODES = listOf("en", "es", "fr", "de", "it", "pt", "ar", "j
 /** A settings page (Section name) for Settings to open next, set by other screens. */
 val SettingsJump = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
 
+/** A page sharing an upright tablet with the sidebar: about as wide as a phone's. */
+private val LocalNarrowPage = androidx.compose.runtime.compositionLocalOf { false }
+
+@Composable
+private fun narrowPage() = LocalNarrowPage.current || androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
+
 @Composable
 fun SettingsScreen(repository: Repository, onOpenAddons: () -> Unit, onExit: () -> Unit = {}) {
     // Phones: "" is the home rail, else an open group. Tablets: the open sub-page.
@@ -303,8 +309,11 @@ fun SettingsScreen(repository: Repository, onOpenAddons: () -> Unit, onExit: () 
     shownProvider = accountsShared.provider
 
     BoxWithConstraints(Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding()) {
-        // Tablets get Harbor's desktop layout: the sidebar on the left, the open page beside it.
-        val wide = maxWidth >= 840.dp && tabletLayout()
+        // Tablets get Harbor's desktop layout either way up: the sidebar on the left, the open page beside it.
+        val wide = maxWidth >= 600.dp && tabletLayout()
+        // Held upright there's less to share: a slimmer sidebar and margins, so the page keeps a phone's width.
+        val snug = maxWidth < 1000.dp
+        val sidebar = if (snug) (maxWidth * 0.36f).coerceIn(240.dp, 300.dp) else 340.dp
         // Turning a tablet swaps the two-pane layout and the phone's lists: the open page carries over.
         if (wasWide != null && wasWide != wide) {
             if (!wide) { groupName = groupOf(sectionOf(sectionName)).name; phoneSection = sectionName }
@@ -346,8 +355,8 @@ fun SettingsScreen(repository: Repository, onOpenAddons: () -> Unit, onExit: () 
         if (wide && group != null) {
             Row(Modifier.fillMaxSize()) {
                 Column(
-                    Modifier.width(340.dp).fillMaxHeight().background(HarborColors.Surface)
-                        .verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 16.dp),
+                    Modifier.width(sidebar).fillMaxHeight().background(HarborColors.Surface).verticalScroll(rememberScrollState())
+                        .padding(start = if (snug) 8.dp else 12.dp, end = if (snug) 8.dp else 12.dp, top = 12.dp, bottom = 16.dp + LocalBarInset.current),
                 ) {
                     // Harbor's "← Back" out of Settings; the app's own rail is hidden here.
                     Row(
@@ -359,7 +368,7 @@ fun SettingsScreen(repository: Repository, onOpenAddons: () -> Unit, onExit: () 
                         Text("Back", color = HarborColors.InkMuted, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                     }
                     SettingsSearchField(query) { query = it }
-                    if (query.isNotBlank()) SearchResults(query) { open(groupOf(it), it) }
+                    if (query.isNotBlank()) SearchResults(query, slim = snug) { open(groupOf(it), it) }
                     else TabletRail(
                         repository,
                         onOpenAddons = onOpenAddons,
@@ -372,11 +381,14 @@ fun SettingsScreen(repository: Repository, onOpenAddons: () -> Unit, onExit: () 
                 // Harbor's page: the group's title, then the open sub-page, in a readable column.
                 Column(
                     Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState(), enabled = true)
-                        .padding(start = 56.dp, end = 40.dp, top = 28.dp, bottom = 48.dp),
+                        .padding(start = if (snug) 20.dp else 56.dp, end = if (snug) 20.dp else 40.dp, top = if (snug) 18.dp else 28.dp, bottom = 48.dp + LocalBarInset.current),
                 ) {
                     Column(Modifier.widthIn(max = 980.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
-                        Text(group.label, color = HarborColors.Ink, fontSize = 36.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.7).sp, lineHeight = 42.sp)
-                        SectionPage(section, repository, onOpenAddons)
+                        Text(
+                            group.label, color = HarborColors.Ink, fontSize = if (snug) 28.sp else 36.sp, fontWeight = FontWeight.SemiBold,
+                            letterSpacing = (-0.7).sp, lineHeight = if (snug) 34.sp else 42.sp,
+                        )
+                        androidx.compose.runtime.CompositionLocalProvider(LocalNarrowPage provides snug) { SectionPage(section, repository, onOpenAddons) }
                     }
                 }
             }
@@ -642,8 +654,9 @@ private fun SettingsRail(repository: Repository, onOpenAddons: () -> Unit, selec
     }
 }
 
+/** [slim]: in an upright tablet's sidebar, where there is room for a page's name and its group only. */
 @Composable
-private fun SearchResults(query: String, onOpen: (Section) -> Unit) {
+private fun SearchResults(query: String, slim: Boolean = false, onOpen: (Section) -> Unit) {
     val words = query.lowercase().split(' ').filter { it.isNotBlank() }
     // Only pages this device shows: on TV, searching "sub" found mpv's hidden pages and closed Harbor.
     val matches = Section.entries.filter { s ->
@@ -654,7 +667,7 @@ private fun SearchResults(query: String, onOpen: (Section) -> Unit) {
     if (!app.harbor.android.perf.Perf.isTv) {
         SettingsFlow(Modifier.padding(top = 10.dp)) {
             SettingsLabel(if (matches.isEmpty()) "No matches" else "Results")
-            matches.forEach { s -> PageRow(painterResource(s.icon), s.label, "${I18n.tr(groupOf(s).label)} · ${I18n.tr(s.sub)}", s.logo) { onOpen(s) } }
+            matches.forEach { s -> PageRow(painterResource(s.icon), s.label, I18n.tr(groupOf(s).label) + if (slim) "" else " · ${I18n.tr(s.sub)}", s.logo, slim) { onOpen(s) } }
         }
         return
     }
@@ -666,14 +679,14 @@ private fun SearchResults(query: String, onOpen: (Section) -> Unit) {
 
 /** A page in a list: its icon on a tile, its name, a line about it, and a chevron. */
 @Composable
-private fun PageRow(icon: androidx.compose.ui.graphics.painter.Painter, label: String, sub: String?, logo: Boolean = false, onClick: () -> Unit) {
-    CardRow(onClick, arrangement = Arrangement.spacedBy(14.dp)) {
+private fun PageRow(icon: androidx.compose.ui.graphics.painter.Painter, label: String, sub: String?, logo: Boolean = false, slim: Boolean = false, onClick: () -> Unit) {
+    CardRow(onClick, arrangement = Arrangement.spacedBy(if (slim) 10.dp else 14.dp)) {
         SettingsIconTile(icon, logo)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(label, color = HarborColors.Ink, fontSize = 16.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label, color = HarborColors.Ink, fontSize = if (slim) 15.sp else 16.5.sp, fontWeight = FontWeight.Medium, maxLines = if (slim) 2 else 1, overflow = TextOverflow.Ellipsis)
             if (!sub.isNullOrBlank()) Text(sub, color = HarborColors.InkSubtle, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(20.dp))
+        if (!slim) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -1743,8 +1756,8 @@ private fun SubtitlesSection(repository: Repository, settings: AppSettings, set:
         ToggleRow(
             "Move subtitles above player controls",
             "Lifts subtitles while the player controls are showing so the controls never cover them. Subtitles you have already placed higher stay where they are.",
-            prefs.subLiftAboveControls,
-        ) { v -> repository.updatePlayerPrefs { it.copy(subLiftAboveControls = v) } }
+            prefs.liftsSubtitles(app.harbor.android.perf.Perf.isTv),
+        ) { v -> repository.updatePlayerPrefs { it.copy(subRise = v) } }
         Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             HGhostButton(onClick = {
                 repository.updatePlayerPrefs { it.copy(subScale = 1f, subColor = 0xFFFFFFFF, subBackground = "shadow", subBottom = 0.08f) }
@@ -2091,7 +2104,7 @@ private fun ProvidersSection(repository: Repository) {
     )
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     // A phone: the status goes under the text, so the text keeps the width.
-    val narrow = LocalSettingsCards.current && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
+    val narrow = LocalSettingsCards.current && narrowPage()
     Text("Add TMDB for more catalogs and artwork. Other providers add the features listed below. You can use Harbor with Cinemeta without adding a key.", color = HarborColors.InkMuted, fontSize = 15.5.sp, lineHeight = 22.sp)
     run {
         Column {
@@ -2421,7 +2434,7 @@ private fun EssentialsPage(repository: Repository, settings: AppSettings, set: (
     }
     val metaTitle = "Metadata providers"
     val metaBody = "TMDB, Fanart, TVDB, OMDb and RPDB supply posters, artwork and ratings. Adding your own free keys makes artwork load faster and more completely."
-    if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600) Line(metaTitle, metaBody, metaCount, { open(Section.Metadata) }) { metaLogos() }
+    if (!narrowPage()) Line(metaTitle, metaBody, metaCount, { open(Section.Metadata) }) { metaLogos() }
     else {
         // A phone has no room beside the text: the logos and count go on their own line under it.
         CardRow({ open(Section.Metadata) }) {
@@ -2564,13 +2577,8 @@ private fun FontPairGrid(selected: String, custom: List<String>, onPick: (String
 /** "Upload a font": picks a TTF or OTF and copies it into the app. */
 @Composable
 private fun FontUploadButton(onAdded: (String) -> Unit) {
-    val context = LocalContext.current
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        val path = importFont(context, uri)
-        if (path == null) Toast.makeText(context, "That isn't a TTF or OTF font", Toast.LENGTH_SHORT).show() else onAdded(path)
-    }
-    HGhostButton(onClick = { picker.launch(arrayOf("font/ttf", "font/otf", "application/x-font-ttf", "application/x-font-otf", "application/octet-stream", "*/*")) }) {
+    val pick = rememberFontPicker { path -> path?.let(onAdded) }
+    HGhostButton(onClick = pick) {
         Icon(Icons.Rounded.Add, null, modifier = Modifier.size(18.dp))
         Text("Upload a font")
     }

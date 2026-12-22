@@ -168,6 +168,8 @@ internal fun HarborControls(
 ) {
     val density = androidx.compose.ui.platform.LocalDensity.current
     Box(Modifier.fillMaxSize().onSizeChanged { state.playerHeightDp = it.height / density.density }) {
+        // Subtitles that keep their place are dimmed under the controls, so both can be read.
+        if (!state.subtitlesLift) Box(Modifier.fillMaxSize().background(Color(0x66000000)))
         // Harbor's scrims: from-black/55 at the top, from-black/70 at the bottom.
         Box(
             Modifier.fillMaxWidth().height(130.dp).align(Alignment.TopCenter)

@@ -499,7 +499,8 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
 
     /** The font Harbor's style asks for (sub-font), and whether Harbor's Arabic face stands in for it. */
     @Volatile private var styleFont = "sans-serif"
-    @Volatile private var styleFontUploaded = false
+    /** A font you uploaded that has Arabic letters of its own: then nothing stands in for it. */
+    @Volatile private var styleFontHasArabic = false
     @Volatile private var arabicFont = false
     @Volatile private var styleScale = 1.0
     @Volatile private var assSizeFactor: Double? = null
@@ -528,10 +529,10 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
 
     /**
      * Arabic-script lines are drawn in Noto Sans Arabic (bundled, see subtitleFontsDir), words and
-     * spaces from one font, unless you uploaded a font of your own.
+     * spaces from one font, unless a font you uploaded has Arabic letters itself.
      */
     private fun rtlFont(on: Boolean) {
-        val use = on && !styleFontUploaded
+        val use = on && !styleFontHasArabic
         if (use == arabicFont) return
         arabicFont = use
         runCatching {
@@ -1003,9 +1004,10 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
         )
         // An uploaded font: libass finds it in the app's fonts folder (sub-fonts-dir, set at start) by its family name.
         val uploaded = style.subFont.removePrefix("file:").takeIf { style.subFont.startsWith("file:") }?.let { app.harbor.android.ui.fontFamilyName(java.io.File(it)) }
+        if (uploaded != null) loadNewFont(java.io.File(style.subFont.removePrefix("file:")).name)
         styleFont = uploaded ?: when (style.subFont) { "serif" -> "serif"; "mono" -> "monospace"; "condensed" -> "sans-serif-condensed"; else -> "sans-serif" }
-        styleFontUploaded = uploaded != null
-        if (styleFontUploaded) arabicFont = false
+        styleFontHasArabic = uploaded != null && app.harbor.android.ui.fontHasArabic(java.io.File(style.subFont.removePrefix("file:")))
+        if (styleFontHasArabic) arabicFont = false
         mpv.setPropertyString("sub-font", if (arabicFont) ARABIC_FONT else styleFont)
         assFontOnly = style.assOverride == "font"
         runCatching { mpv.setPropertyString("sub-ass-override", if (style.assStripStyles && style.assOverride == "force") "strip" else if (assFontOnly) "yes" else style.assOverride) }
@@ -1033,6 +1035,19 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
         }
         // sub-pos: 100 is the bottom of the picture; lifted above the controls while they show.
         moveSubtitlesNow(prefs, lift)
+    }
+
+    /** The fonts libass has read. It reads the folder once, when it starts, so one uploaded while playing isn't among them. */
+    private val fontsRead = File(context.filesDir, "fonts").list().orEmpty().toMutableSet()
+
+    /** Has libass start again, and read its folder, for a font added since: any change to embeddedfonts does that. */
+    private fun loadNewFont(name: String) {
+        if (!fontsRead.add(name)) return
+        runCatching {
+            val embedded = mpv.getPropertyBoolean("embeddedfonts") ?: true
+            mpv.setPropertyBoolean("embeddedfonts", !embedded)
+            mpv.setPropertyBoolean("embeddedfonts", embedded)
+        }
     }
 
     override fun moveSubtitles(prefs: PlayerPrefs, lift: Float) = later { moveSubtitlesNow(prefs, lift) }

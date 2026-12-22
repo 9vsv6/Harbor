@@ -116,6 +116,11 @@ fun HeroActions(
     val favourite = shelves.favorites.any { it.id == meta.id }
     val watched = meta.id in shelves.watched
     val rating = shelves.ratings[meta.id]
+    val reminders by repository.reminders.collectAsState()
+    val reminded = reminders.any { it.id == meta.id }
+    // A kids profile gets no notifications.
+    val canRemind = (isSeries || meta.type == "series") && app.harbor.android.data.KidsFilter.activeKid == null
+    var remindOpen by remember(meta.id) { mutableStateOf(false) }
     var rateOpen by remember { mutableStateOf(false) }
     var listOpen by remember { mutableStateOf(false) }
     var moreOpen by remember(meta.id) { mutableStateOf(false) }
@@ -133,6 +138,20 @@ fun HeroActions(
     val reviewTarget = reviews?.let { t ->
         androidx.compose.runtime.produceState(t, t) { value = app.harbor.android.data.HarborReviews.resolveTarget(repository, t) }.value
     }
+    // Tablets: Remind me is a button of its own, as on PC.
+    val reminderButton: @Composable () -> Unit = {
+        if (canRemind) Box {
+            RoundButton(painterResource(R.drawable.ui_remind), if (reminded) "Reminder on" else "Remind me", reminded) { remindOpen = !remindOpen }
+            // PC's panel: 300 wide, over the button.
+            androidx.compose.material3.DropdownMenu(
+                remindOpen, { remindOpen = false }, Modifier.width(300.dp),
+                shape = RoundedCornerShape(20.dp), containerColor = HarborColors.Elevated, tonalElevation = 0.dp, shadowElevation = 24.dp,
+                border = androidx.compose.foundation.BorderStroke(1.dp, HeroMenuEdge),
+            ) { ReminderPanel(repository, meta, poster) { remindOpen = false } }
+        }
+    }
+    // An upright tablet has the phone's row, with room for that button.
+    val remindAlone = wide || tabletLayout()
     if (!wide) {
         // PC's phone title page (mobile-detail/actions.tsx): Play across the row and ⋯ beside it, on one
         // level; everything else is in the ⋯ sheet.
@@ -162,6 +181,7 @@ fun HeroActions(
                 if (rating != null) Text("$rating", color = HarborColors.Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 else Icon(painterResource(R.drawable.ui_rate), null, tint = HarborColors.Ink, modifier = Modifier.size(20.dp))
             }
+            if (remindAlone) reminderButton()
             Box(
                 Modifier.size(48.dp).clip(CircleShape).background(HarborColors.Surface)
                     .border(1.dp, HarborColors.EdgeSoft, CircleShape)
@@ -193,9 +213,13 @@ fun HeroActions(
             HeroMenuItem("Add to list", icon = painterResource(R.drawable.ui_list), height = tall) { moreOpen = false; listOpen = true }
             HeroMenuItem(if (queued) "In your queue" else "Add to queue", queued, icon = rememberVectorPainter(if (queued) Icons.AutoMirrored.Rounded.PlaylistAddCheck else Icons.AutoMirrored.Rounded.PlaylistAdd), height = tall) { app.harbor.android.data.PlayQueue.toggle(meta) }
             if (!isSeries) HeroMenuItem(if (watched) "Marked watched" else "Mark watched", watched, icon = painterResource(if (watched) R.drawable.ui_mark_unwatched else R.drawable.ui_mark_watched), height = tall) { repository.toggleWatched(meta) }
+            if (canRemind && !remindAlone) HeroMenuItem(if (reminded) "Reminder on" else "Remind me", reminded, icon = painterResource(R.drawable.ui_remind), height = tall) { moreOpen = false; remindOpen = true }
             trailer?.let { HeroMenuItem("Watch trailer", icon = painterResource(R.drawable.ui_trailer), height = tall) { moreOpen = false; it() } }
             if (!isSeries) HeroMenuItem("Download for offline", icon = rememberVectorPainter(Icons.Rounded.Download), height = tall) { moreOpen = false; download() }
             HeroMenuItem("Send to a friend", icon = rememberVectorPainter(Icons.AutoMirrored.Rounded.Send), height = tall) { moreOpen = false; shareOpen = true }
+        }
+        if (remindOpen && !remindAlone) PhoneActionSheet(meta.name, onDismiss = { remindOpen = false }) {
+            ReminderPanel(repository, meta, poster) { remindOpen = false }
         }
     } else HeroActionLayout(onStage = { actionStage = it }, onShareHidden = { shareInMenu = it }, keepOverflow = hasTrakt, play = {
         Row(
@@ -268,7 +292,9 @@ fun HeroActions(
             Icon(Icons.AutoMirrored.Rounded.Send, I18n.tr("Send to a friend"), tint = HarborColors.InkMuted, modifier = Modifier.size(16.dp))
             Text("Send to a friend", color = HarborColors.InkMuted, fontSize = 14.sp, maxLines = 1)
         }
-    }, extra = extra)
+    }, extra = extra, reminder = {
+        reminderButton()
+    })
 
     if (rateOpen) RatingDialog(meta.name, poster, rating, onClose = { rateOpen = false }) { value ->
         repository.rate(meta, value)

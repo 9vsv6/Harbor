@@ -56,7 +56,7 @@ internal fun NotificationSettingsPage(repository: Repository) {
     }
 
     SettingsSection("On this device", "Android notifications from Harbor. Choose what it may tell you about.") {
-        if (!allowed && (refused || choices.any)) LinkRow("Notifications are blocked", "Allow them for Harbor in Android's settings.") { openSystemSettings(context) }
+        if (!allowed && (refused || choices.any)) LinkRow("Notifications are blocked", "Allow them for Harbor in Android's settings.") { openNotificationSettings(context) }
         ToggleRow("New episodes", "When an episode of a show in your library or Continue watching comes out.", choices.notifyEpisodes) { turn("episodes", it) }
         if (bell.account != null) {
             ToggleRow("Messages", "When someone sends you a message on Harbor.", choices.notifyMessages) { turn("messages", it) }
@@ -84,7 +84,7 @@ private fun NotificationSettings.with(name: String, on: Boolean) = when (name) {
     else -> copy(notifyUpdates = on)
 }
 
-private fun openSystemSettings(context: Context) {
+internal fun openNotificationSettings(context: Context) {
     runCatching {
         context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }

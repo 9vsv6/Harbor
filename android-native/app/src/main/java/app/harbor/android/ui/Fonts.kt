@@ -87,6 +87,45 @@ fun fontFamilyName(file: File): String? = runCatching {
     best
 }.getOrNull()
 
+private val arabicFonts = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+
+/** Whether a font file has Arabic letters (looks up beh in its cmap table); a file that can't be read has none. */
+fun fontHasArabic(file: File): Boolean = arabicFonts.getOrPut("${file.path}:${file.length()}") {
+    runCatching {
+        val b = java.nio.ByteBuffer.wrap(file.readBytes())
+        fun u16(at: Int) = b.getShort(at).toInt() and 0xFFFF
+        val cmap = (0 until u16(4)).map { 12 + it * 16 }.firstOrNull { rec -> String(ByteArray(4) { b.get(rec + it) }, Charsets.US_ASCII) == "cmap" }?.let { b.getInt(it + 8) } ?: return@runCatching false
+        val beh = 0x0628
+        (0 until u16(cmap + 2)).map { cmap + b.getInt(cmap + 4 + it * 8 + 4) }.any { t ->
+            when (u16(t)) {
+                4 -> {
+                    val segments = u16(t + 6) / 2
+                    val i = (0 until segments).firstOrNull { u16(t + 14 + it * 2) >= beh } ?: return@any false
+                    val start = u16(t + 16 + segments * 2 + i * 2)
+                    val delta = u16(t + 16 + segments * 4 + i * 2)
+                    val offsetAt = t + 16 + segments * 6 + i * 2
+                    val offset = u16(offsetAt)
+                    if (beh < start) false else if (offset == 0) (beh + delta) and 0xFFFF != 0 else u16(offsetAt + offset + (beh - start) * 2) != 0
+                }
+                12 -> (0 until b.getInt(t + 12)).any { g -> beh in b.getInt(t + 16 + g * 12)..b.getInt(t + 20 + g * 12) }
+                else -> false
+            }
+        }
+    }.getOrDefault(false)
+}
+
+/** Opens Android's file picker for a font; [onDone] gets the path of its copy in the app, or null when none was added. */
+@androidx.compose.runtime.Composable
+fun rememberFontPicker(onDone: (String?) -> Unit): () -> Unit {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        val path = uri?.let { importFont(context, it) }
+        if (uri != null && path == null) android.widget.Toast.makeText(context, app.harbor.android.i18n.I18n.tr("That isn't a TTF or OTF font"), android.widget.Toast.LENGTH_SHORT).show()
+        onDone(path)
+    }
+    return { picker.launch(arrayOf("font/ttf", "font/otf", "application/x-font-ttf", "application/x-font-otf", "application/octet-stream", "*/*")) }
+}
+
 /** Copies a picked font into the app and returns its path. */
 fun importFont(context: android.content.Context, uri: android.net.Uri): String? = runCatching {
     val name = context.contentResolver.query(uri, null, null, null, null)?.use { c ->

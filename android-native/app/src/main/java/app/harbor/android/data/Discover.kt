@@ -48,6 +48,8 @@ data class CalendarItem(
     val atMs: Long? = null,
     val overview: String? = null,
     val rating: Double = 0.0,
+    val season: Int? = null,
+    val episode: Int? = null,
 )
 
 /**
@@ -295,7 +297,7 @@ object Discover {
                         val (date, time, at) = v.episode?.let { aired[it] }?.let { whenOf(Instant.ofEpochSecond(it).toString()) }
                             ?: whenOf(v.released) ?: return@mapNotNull null
                         if (YearMonth.from(date) != month || (v.season ?: 0) == 0) return@mapNotNull null
-                        CalendarItem(date, meta.copy(videos = null), episodeLabel(v.season ?: 0, v.episode ?: 0, v.title), "episode", v.id, time, at, meta.description, meta.imdbRating?.toDoubleOrNull() ?: 0.0)
+                        CalendarItem(date, meta.copy(videos = null), episodeLabel(v.season ?: 0, v.episode ?: 0, v.title), "episode", v.id, time, at, meta.description, meta.imdbRating?.toDoubleOrNull() ?: 0.0, v.season, v.episode)
                     }
                 }
             }

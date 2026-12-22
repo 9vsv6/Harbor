@@ -81,6 +81,8 @@ class PlayerState {
      * subtitles under the seek bar on short screens and threw them far up on tall ones.
      */
     var controlsHeightDp by mutableFloatStateOf(0f)
+    /** Subtitles rise above the controls while they show (PlayerPrefs.liftsSubtitles). */
+    var subtitlesLift by mutableStateOf(true)
     /** The "Does this stream look right?" pill is up: hints move below it. */
     var streamCheckVisible by mutableStateOf(false)
     var playerHeightDp by mutableFloatStateOf(0f)
@@ -101,6 +103,8 @@ class PlayerState {
      * between the title and two lines of subtitles instead.
      */
     val middleLiftDp: Float get() {
+        // Subtitles that keep their place are under the controls, not in the middle's way.
+        if (!subtitlesLift) return 0f
         val h = playerHeightDp
         val bottom = controlsHeightDp
         if (tv || h <= 0f || bottom <= 0f) return 0f

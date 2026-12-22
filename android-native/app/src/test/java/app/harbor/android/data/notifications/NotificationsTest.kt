@@ -90,6 +90,27 @@ class NotificationsTest {
         assertTrue(EpisodeNews.step(log, setOf("tt1"), listOf(ep("old", now + day)), now + 5 * day).second.isEmpty())
     }
 
+    @Test fun aReminderTellsWhatAiredSinceItWasSetOnce() {
+        val reminder = Reminder("tt1", "Show", createdAt = now)
+        val released = listOf(ep("old", now - hour), ep("new", now + hour), ep("later", now + 9 * hour), ep("other", now + hour, "tt2"))
+        val (log, told) = ReminderNews.step(EpisodeNews.Log(), listOf(reminder), released, now + 2 * hour)
+        assertEquals(listOf("new"), told.map { it.id })
+        assertTrue(ReminderNews.step(log, listOf(reminder), released, now + 3 * hour).second.isEmpty())
+        // Removed and set again: only what airs from then on.
+        assertEquals(listOf("later"), ReminderNews.step(log, listOf(reminder.copy(createdAt = now + 4 * hour)), released, now + 10 * hour).second.map { it.id })
+    }
+
+    @Test fun aReminderTellsOnlyWhatWasAskedFor() {
+        fun e(season: Int, episode: Int) = ReminderNews.Episode("tt1:$season:$episode", season, episode, now)
+        val both = Reminder("tt1", "Show")
+        assertEquals(ReminderNews.News.Season(2), ReminderNews.of(both, listOf(e(2, 1), e(2, 2))))
+        assertEquals(ReminderNews.News.One(2, 3), ReminderNews.of(both, listOf(e(2, 3))))
+        assertEquals(ReminderNews.News.Several(2), ReminderNews.of(both, listOf(e(2, 3), e(2, 4))))
+        assertNull(ReminderNews.of(both.copy(episodes = false), listOf(e(2, 3))))
+        assertEquals(ReminderNews.News.One(2, 1), ReminderNews.of(both.copy(seasons = false), listOf(e(2, 1))))
+        assertNull(ReminderNews.of(both, emptyList()))
+    }
+
     @Test fun socialSourcesRememberTheirFirstAnswer() {
         val (first, none) = SocialNews.step(SocialNews.Log(), "social", listOf("1", "2"))
         assertTrue(none.isEmpty())
@@ -119,6 +140,9 @@ class NotificationsTest {
         assertEquals(setOf(NotificationCheck.Episodes, NotificationCheck.Updates), NotificationWork.wanted(all, signedIn = false, kids = false))
         assertTrue(NotificationWork.wanted(all, signedIn = true, kids = true).isEmpty())
         assertTrue(NotificationWork.wanted(NotificationSettings(), signedIn = true, kids = false).isEmpty())
+        // A reminder needs the episode check, whatever the settings say.
+        assertEquals(setOf(NotificationCheck.Episodes), NotificationWork.wanted(NotificationSettings(), signedIn = false, kids = false, reminders = true))
+        assertTrue(NotificationWork.wanted(NotificationSettings(), signedIn = false, kids = true, reminders = true).isEmpty())
     }
 
     @Test fun settingsAreOffAndSavedFlat() {

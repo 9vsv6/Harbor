@@ -122,8 +122,8 @@ data class PlayerPrefs(
     val subBackground: String = "shadow",
     /** Distance from the bottom of the picture, as a fraction of its height. */
     val subBottom: Float = 0.08f,
-    /** PC's subLiftAboveControls: subtitles rise above the controls while they show. */
-    val subLiftAboveControls: Boolean = true,
+    /** PC's subLiftAboveControls, once chosen here; until then see [liftsSubtitles]. */
+    val subRise: Boolean? = null,
     val autoSkipIntro: Boolean = false,
     val speed: Float = 1f,
     /** Ask "Still watching?" after this many episodes in a row; 0 turns it off. */
@@ -132,7 +132,13 @@ data class PlayerPrefs(
     val anime4kMode: String = "",
     /** Anime4K's heavier VL networks instead of M. */
     val anime4kHq: Boolean = false,
-)
+) {
+    /**
+     * Subtitles rise above the controls while they show. A TV does unless told otherwise, as Big Picture;
+     * on phones and tablets they keep their place and the controls dim them, so a line never moves as you read it.
+     */
+    fun liftsSubtitles(tv: Boolean): Boolean = subRise ?: tv
+}
 
 /**
  * App-wide state: the Stremio account, its addons, its library, resume points and
@@ -218,6 +224,9 @@ class Repository(private val context: Context) {
     /** Harbor's title-page actions: favourites, your own lists, ratings and "watched" marks. */
     private val _shelves = MutableStateFlow(Shelves())
     val shelves: StateFlow<Shelves> = _shelves.asStateFlow()
+    private val _reminders = MutableStateFlow<List<app.harbor.android.data.notifications.Reminder>>(emptyList())
+    /** "Remind me" on shows' pages, newest first; each profile has its own. */
+    val reminders: StateFlow<List<app.harbor.android.data.notifications.Reminder>> = _reminders.asStateFlow()
 
     private val _setupStep = MutableStateFlow(SetupProgress.COMPLETE)
     val setupStep: StateFlow<Int> = _setupStep.asStateFlow()
@@ -469,6 +478,7 @@ class Repository(private val context: Context) {
         _resume.value = prefs[keyResume]?.let { runCatching { Net.json.decodeFromString(resumeSerializer, it) }.getOrNull() } ?: emptyMap()
         _myList.value = prefs[keyMyList]?.let { runCatching { Net.json.decodeFromString(metaListSerializer, it) }.getOrNull() } ?: emptyList()
         _shelves.value = prefs[keyShelves]?.let { runCatching { Net.json.decodeFromString(Shelves.serializer(), it) }.getOrNull() } ?: Shelves()
+        _reminders.value = prefs[keyReminders]?.let { runCatching { Net.json.decodeFromString(reminderList, it) }.getOrNull() } ?: emptyList()
         _dismissed.value = prefs[keyDismissed]?.let { runCatching { Net.json.decodeFromString(stringSet, it) }.getOrNull() } ?: emptySet()
         _animeNext.value = prefs[stringPreferencesKey(profileKey("animeUpNext"))]?.let { runCatching { Net.json.decodeFromString(animeNextSerializer, it) }.getOrNull() } ?: emptyMap()
         _trackers.value = prefs[keyTrackers]?.let { runCatching { Net.json.decodeFromString(TrackerSettings.serializer(), it) }.getOrNull() } ?: TrackerSettings()
@@ -536,6 +546,8 @@ class Repository(private val context: Context) {
     private val keyResume get() = stringPreferencesKey(profileKey("resume"))
     private val keyMyList get() = stringPreferencesKey(profileKey("myList"))
     private val keyShelves get() = stringPreferencesKey(profileKey("shelves"))
+    private val keyReminders get() = stringPreferencesKey(profileKey("reminders"))
+    private val reminderList = kotlinx.serialization.builtins.ListSerializer(app.harbor.android.data.notifications.Reminder.serializer())
     private val keyDismissed get() = stringPreferencesKey(profileKey("cwDismissed"))
     private val keyPlayer get() = stringPreferencesKey(profileKey("player"))
     private val keyAutoPlay get() = booleanPreferencesKey(profileKey("autoPlay"))
@@ -1831,6 +1843,18 @@ class Repository(private val context: Context) {
     fun inMyList(id: String): Boolean = if (accounts.nuvioActive) accounts.inNuvioLibrary(id) else _myList.value.any { it.id == id }
 
     // ---- Favourites, lists, ratings and watched marks (Harbor's hero actions) ----
+
+    fun setReminder(reminder: app.harbor.android.data.notifications.Reminder) = editReminders { list -> listOf(reminder) + list.filterNot { it.id == reminder.id } }
+
+    fun removeReminder(id: String) = editReminders { list -> list.filterNot { it.id == id } }
+
+    private fun editReminders(change: (List<app.harbor.android.data.notifications.Reminder>) -> List<app.harbor.android.data.notifications.Reminder>) {
+        val next = change(_reminders.value)
+        _reminders.value = next
+        val key = keyReminders
+        pendingProfileWrites[key.name] = PendingProfileWrite { it[key] = Net.json.encodeToString(reminderList, next) }
+        scope.launch { flushProfileWrite(key.name) }
+    }
 
     private fun editShelves(change: (Shelves) -> Shelves) {
         val name = stageShelfWrite(change)
