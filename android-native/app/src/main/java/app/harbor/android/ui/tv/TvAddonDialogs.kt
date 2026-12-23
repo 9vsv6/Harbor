@@ -58,13 +58,13 @@ import kotlinx.coroutines.delay
 
 // Adding an addon on a television, in the look of Big Picture's dialogs (bp-confirm.tsx).
 
-/** A dialog's page: the screen dimmed, and one panel near the top, clear of the on-screen keyboard. */
+/** A dialog's page: the screen dimmed, and one panel near the top, clear of the on-screen keyboard; [centered] when nothing is typed. */
 @Composable
-private fun TvSheet(onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+private fun TvSheet(onClose: () -> Unit, centered: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     val unit = (LocalConfiguration.current.screenHeightDp / 540f).coerceIn(0.8f, 2.2f)
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         CompositionLocalProvider(LocalUnit provides unit) {
-            Box(Modifier.fillMaxSize().background(Void.copy(alpha = 0.78f)).padding(top = u(56f)), contentAlignment = Alignment.TopCenter) {
+            Box(Modifier.fillMaxSize().background(Void.copy(alpha = 0.78f)).padding(top = if (centered) 0.dp else u(56f)), contentAlignment = if (centered) Alignment.Center else Alignment.TopCenter) {
                 Column(
                     Modifier.width(u(430f)).clip(RoundedCornerShape(u(12f))).background(Panel).padding(u(23f)),
                     verticalArrangement = Arrangement.spacedBy(u(16f)), content = content,
@@ -144,6 +144,21 @@ internal fun TvAddByUrlDialog(initialUrl: String, onDismiss: () -> Unit, onSubmi
         }
     }
     LaunchedEffect(Unit) { (if (addonAddress(initialUrl) != null) next else field).takeWhenThere() }
+}
+
+/** bp-confirm: the ring rests on Cancel, which is the tinted one; removing is never the emphasised choice. */
+@Composable
+internal fun TvRemoveAddonDialog(manifest: Manifest, note: String, onDismiss: () -> Unit, onRemove: () -> Unit) {
+    val cancel = remember { FocusRequester() }
+    TvSheet(onDismiss, centered = true) {
+        SheetHeading("Remove ${manifest.name}?", null) { AddonLogo(manifest, 46) }
+        Text(note, color = HarborColors.InkMuted, fontSize = s(11f), lineHeight = s(16.5f))
+        Row(horizontalArrangement = Arrangement.spacedBy(u(9f))) {
+            SheetButton("Cancel", Modifier.weight(1f).focusRequester(cancel), tinted = true, onClick = onDismiss)
+            SheetButton("Remove", Modifier.weight(1f), onClick = onRemove)
+        }
+    }
+    LaunchedEffect(Unit) { cancel.takeWhenThere() }
 }
 
 @Composable

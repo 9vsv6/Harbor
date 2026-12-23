@@ -669,7 +669,7 @@ private fun DayCell(
             Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 events.take(shown).forEach { item ->
                     Box(Modifier.weight(1f).aspectRatio(2f / 3f).clip(RoundedCornerShape(3.dp)).background(HarborColors.Elevated.copy(alpha = 0.5f))) {
-                        item.meta.poster?.let { AsyncImage(it, item.meta.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                        TitlePoster(item.meta, item.meta.name, Modifier.fillMaxSize())
                     }
                 }
                 if (events.size < shown) repeat(shown - events.size) { Spacer(Modifier.weight(1f)) }
@@ -725,7 +725,7 @@ private fun CalendarChip(item: CalendarItem, large: Boolean, hideTypeTag: Boolea
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Box(Modifier.width(if (large) 28.dp else 20.dp).height(if (large) 40.dp else 28.dp).clip(RoundedCornerShape(3.dp)).background(HarborColors.Elevated.copy(alpha = 0.5f))) {
-            item.meta.poster?.let { AsyncImage(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+            TitlePoster(item.meta, null, Modifier.fillMaxSize())
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -782,7 +782,7 @@ private fun DayRow(item: CalendarItem, large: Boolean, hideTypeTag: Boolean, onC
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(Modifier.width(if (large) 78.dp else 52.dp).height(if (large) 117.dp else 78.dp).clip(RoundedCornerShape(6.dp)).background(HarborColors.Canvas.copy(alpha = 0.5f))) {
-            item.meta.poster?.let { AsyncImage(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+            TitlePoster(item.meta, null, Modifier.fillMaxSize())
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (!hideTypeTag || item.rating > 0) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -395,12 +395,7 @@ private fun TvAdventRow(
                             },
                     ) {
                         if (unlocked) {
-                            AsyncImage(
-                                model = meta.poster,
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
+                            app.harbor.android.ui.TitlePoster(meta, null, Modifier.fillMaxSize())
                             Box(
                                 Modifier
                                     .matchParentSize()

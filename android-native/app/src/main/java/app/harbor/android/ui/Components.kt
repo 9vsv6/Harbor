@@ -46,14 +46,9 @@ fun PosterCard(meta: Meta, width: Dp?, onClick: () -> Unit) {
                 .clip(PosterShape)
                 .background(HarborColors.Elevated),
         ) {
-            if (meta.poster != null) {
-                AsyncImage(
-                    model = meta.poster,
-                    contentDescription = meta.name,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
+            val poster = rememberTitlePoster(meta)
+            if (poster.pending || poster.url != null) TitlePoster(meta, meta.name, Modifier.fillMaxSize())
+            else {
                 Text(
                     meta.name,
                     modifier = Modifier.align(Alignment.Center).padding(8.dp),

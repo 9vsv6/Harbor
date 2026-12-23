@@ -495,12 +495,11 @@ private fun TopRankCard(meta: Meta, rank: Int, width: Dp, onClick: () -> Unit) {
                 Text("$rank", style = numeral.copy(color = HarborColors.InkMuted, drawStyle = rim), maxLines = 1, softWrap = false, modifier = masked)
             }
         }
-        val poster = rememberServiceArtwork(meta) ?: meta.poster
         Box(
             Modifier.align(Alignment.TopEnd).fillMaxWidth(0.6f).aspectRatio(2f / 3f)
                 .shadow(6.dp, RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated),
         ) {
-            poster?.let { AsyncImage(it, meta.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+            TitlePoster(meta, meta.name, Modifier.fillMaxSize())
         }
         Text(
             meta.name, color = HarborColors.InkSubtle, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Start,

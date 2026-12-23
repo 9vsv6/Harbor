@@ -183,7 +183,7 @@ private fun QueueRow(item: PlayQueue.Item, index: Int, count: Int, current: Bool
     ) {
         Text("${index + 1}", color = HarborColors.InkSubtle, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(16.dp))
         Box(Modifier.width(40.dp).height(60.dp).clip(RoundedCornerShape(6.dp)).background(HarborColors.Elevated).clickable(onClick = onOpen)) {
-            item.meta.poster?.let { AsyncImage(it, item.meta.name, contentScale = ContentScale.Crop, modifier = Modifier.size(40.dp, 60.dp)) }
+            TitlePoster(item.meta, item.meta.name, Modifier.size(40.dp, 60.dp))
         }
         Column(Modifier.weight(1f)) {
             Text(item.meta.name, color = HarborColors.Ink, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)

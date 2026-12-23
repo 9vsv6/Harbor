@@ -4,6 +4,7 @@ package app.harbor.android.ui
 
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.foundation.layout.heightIn
@@ -70,6 +71,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -1147,12 +1154,20 @@ internal fun TvConnecting(
     // Focus stays on this page: the sources underneath mustn't be reachable while one connects.
     // Not while a panel is open over it (the player's source list after a failure): the lock kept
     // focus here, so the panel's rows and its Close button couldn't be reached and OK did nothing.
+    // The page itself never takes focus, and Back is its own: Compose's Back moved focus from Cancel to
+    // the page and kept it there, so neither Back nor OK did anything while a slow source connected.
+    var backDown by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().background(app.harbor.android.ui.tv.Void)
+        .onPreviewKeyEvent { e ->
+            if (!interactive || e.key != Key.Back && e.key != Key.Escape) return@onPreviewKeyEvent false
+            if (e.type == KeyEventType.KeyDown) backDown = true
+            else if (backDown) { backDown = false; onCancel() }
+            true
+        }
         .focusProperties {
-            canFocus = interactive
             exit = { if (interactive) androidx.compose.ui.focus.FocusRequester.Cancel else androidx.compose.ui.focus.FocusRequester.Default }
         }.focusGroup()
-        .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {}) {
+        .pointerInput(Unit) { detectTapGestures { } }) {
         (meta?.background ?: meta?.poster)?.let { art ->
             AsyncImage(
                 art, null, contentScale = ContentScale.Crop,

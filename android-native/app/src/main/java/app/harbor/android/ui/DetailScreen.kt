@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.tv.fadesUnderTopBar
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.DropdownMenuItem
@@ -821,7 +822,7 @@ private fun DetailBody(
         androidx.compose.runtime.CompositionLocalProvider(
             androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides (if (tv) pageScroll else androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current),
         ) {
-        LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 110.dp), verticalArrangement = Arrangement.spacedBy(if (tv) 26.dp else 30.dp)) {
+        LazyColumn(if (tv) Modifier.fadesUnderTopBar(listState) else Modifier, state = listState, contentPadding = PaddingValues(bottom = 110.dp), verticalArrangement = Arrangement.spacedBy(if (tv) 26.dp else 30.dp)) {
             item(key = "hero") {
                 if (tv) app.harbor.android.ui.tv.TvHeroFocusRoot(listState) {
                     val uri = LocalUriHandler.current
@@ -1209,14 +1210,12 @@ private fun PhoneHero(
 ) {
     var trailersOpen by remember(meta.id) { mutableStateOf(false) }
     if (trailersOpen) TrailersDialog(repository, meta, next?.season) { trailersOpen = false }
-    val key = HarborDisplay.tmdbKey
     // A poster without text when TMDB has one: the logo sits on it, so a titled poster would show the name twice.
-    val textless by androidx.compose.runtime.produceState(Tmdb.cachedTextlessPoster(meta), meta.id, key) {
-        if (value == null && key != null) value = Tmdb.textlessPoster(key, meta)
-    }
+    val textless = if (tablet) ServiceArt(null, false) else rememberTextlessPoster(meta)
+    val titled = rememberTitlePoster(meta)
     Box(Modifier.fillMaxWidth().height(height)) {
-        if (tablet) TabletHeroArt(details?.backdrop ?: meta.background, meta.poster) else AsyncImage(
-            model = textless ?: meta.poster ?: details?.backdrop ?: meta.background,
+        if (tablet) TabletHeroArt(details?.backdrop ?: meta.background, titled.url) else AsyncImage(
+            model = if (textless.pending) null else textless.url ?: if (titled.pending) null else titled.url ?: details?.backdrop ?: meta.background,
             contentDescription = null,
             contentScale = ContentScale.Crop,
             alignment = Alignment.TopCenter,

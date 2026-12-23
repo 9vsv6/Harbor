@@ -35,7 +35,7 @@ internal fun LibraryLocalCard(
     val head = files.first()
     val movie = head.meta.type == "movie"
     var menu by remember { mutableStateOf(false) }
-    val candidates = listOfNotNull(HarborDisplay.posterFor(head.meta), head.meta.poster).distinct()
+    val candidates = app.harbor.android.ui.rememberTitlePoster(head.meta).let { if (it.pending) emptyList() else listOfNotNull(it.url, head.meta.poster).distinct() }
     var imageIndex by remember(candidates) { mutableIntStateOf(0) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp))

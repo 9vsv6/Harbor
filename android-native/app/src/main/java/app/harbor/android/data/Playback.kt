@@ -105,7 +105,7 @@ object Playback {
         val playable = { s: Stream -> s.playable(debrid != null || accounts.isNotEmpty(), localTorrent) }
         // Harbor's own core (the PC app's Rust ranking) when it's here; the Kotlin one otherwise.
         val core = HarborCore.rank(kept, addons, type, settings, (accounts.map { it.service } + listOfNotNull(debrid?.service)).distinct(), anime)
-        val ranked = if (core != null && core.order.isNotEmpty()) {
+        val best = if (core != null && core.order.isNotEmpty()) {
             // Indices from the core are checked: a bad one is skipped rather than crashing the sources list.
             val top = core.primary?.let { kept.getOrNull(it) }
             val scored = core.order.mapNotNull { kept.getOrNull(it) }
@@ -122,13 +122,16 @@ object Playback {
                 .sortedByDescending { it.second }
                 .map { it.first }
         }
+        // What this TV has no decoder for goes after what it plays, before what can't play at all.
+        val ranked = if (!StreamFit.constrainedTv) best
+            else best.sortedBy { if (!playable(it.stream)) 2 else if (!StreamFit.decodes(it.stream)) 1 else 0 }
         // The same order as the desktop on every device: Harbor's ranking, or your addons' own order.
         val ordered = if (settings.streamSort in Ranking.sourceSorts) Ranking.sourceOrder(ranked, settings.streamSort) else ranked
         if (settings.streamSort in Ranking.sourceSorts) return ordered
         if (preferred != null) return preferRemembered(ordered, preferred, debrid != null || accounts.isNotEmpty(), videoId, localTorrent)
         if (prefer == null) return ordered
-        val match = ordered.firstOrNull { it.addon.manifest.id == prefer.first && playable(it.stream) && (prefer.second == null || streamKey(it.stream) == prefer.second) }
-            ?: ordered.firstOrNull { it.addon.manifest.id == prefer.first && playable(it.stream) }.takeIf { prefer.second == null }
+        val match = ordered.firstOrNull { it.addon.manifest.id == prefer.first && playable(it.stream) && StreamFit.decodes(it.stream) && (prefer.second == null || streamKey(it.stream) == prefer.second) }
+            ?: ordered.firstOrNull { it.addon.manifest.id == prefer.first && playable(it.stream) && StreamFit.decodes(it.stream) }.takeIf { prefer.second == null }
             ?: return ordered
         return listOf(match) + (ordered - match)
     }
@@ -166,7 +169,7 @@ object Playback {
 
     /** Exact file from its serving addon, then its release lineage, before aggregator copies. */
     fun preferRemembered(ordered: List<RankedStream>, ref: SourceRef, debrid: Boolean, videoId: String? = ref.videoId, localTorrent: Boolean = false): List<RankedStream> {
-        val playable = ordered.filter { it.stream.playable(debrid, localTorrent) }
+        val playable = ordered.filter { it.stream.playable(debrid, localTorrent) && StreamFit.decodes(it.stream) }
         // Matching passes share the same parsed identity for each source.
         val refs = java.util.IdentityHashMap<RankedStream, SourceRef>()
         fun reference(item: RankedStream): SourceRef =
@@ -215,7 +218,7 @@ object Playback {
     fun preferSource(ordered: List<RankedStream>, ref: SourceRef, debrid: Boolean, localTorrent: Boolean = false): List<RankedStream> {
         val matched = preferRemembered(ordered, ref.copy(videoId = "previous"), debrid, videoId = null, localTorrent = localTorrent)
         if (matched !== ordered) return matched
-        val playable = ordered.filter { it.stream.playable(debrid, localTorrent) }
+        val playable = ordered.filter { it.stream.playable(debrid, localTorrent) && StreamFit.decodes(it.stream) }
         fun refs(s: RankedStream) = sourceRef(s.stream, s.addon.manifest.id)
         val matches = playable.filter { s ->
             val r = refs(s)

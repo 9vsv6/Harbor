@@ -134,10 +134,11 @@ data class PlayerPrefs(
     val anime4kHq: Boolean = false,
 ) {
     /**
-     * Subtitles rise above the controls while they show. A TV does unless told otherwise, as Big Picture;
-     * on phones and tablets they keep their place and the controls dim them, so a line never moves as you read it.
+     * Subtitles rise above the controls while they show, once you turn that on. Otherwise they keep their
+     * place on every device and the controls dim them, so a line never moves as you read it (the user's
+     * pick for TV too, unlike Big Picture).
      */
-    fun liftsSubtitles(tv: Boolean): Boolean = subRise ?: tv
+    val liftsSubtitles: Boolean get() = subRise ?: false
 }
 
 /**

@@ -47,7 +47,6 @@ import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -941,14 +940,45 @@ private fun InstalledDetail(addon: Addon, protected: Boolean, on: Boolean, onTog
         Text(versionAndHost(addon.manifest, addon.transportUrl), color = HarborColors.InkSubtle, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
     if (confirm) {
-        AlertDialog(
-            onDismissRequest = { confirm = false },
-            containerColor = HarborColors.Elevated,
-            title = { Text("Remove ${addon.manifest.name}?") },
-            text = { Text("You can undo right after. When signed in, it's removed from your Stremio account too.") },
-            confirmButton = { TextButton(onClick = { confirm = false; onRemove() }) { Text("Remove", color = Color(0xFFE57373)) } },
-            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
-        )
+        val close = { confirm = false }
+        val remove = { confirm = false; onRemove() }
+        if (app.harbor.android.perf.Perf.isTv) app.harbor.android.ui.tv.TvRemoveAddonDialog(addon.manifest, REMOVE_NOTE, close, remove)
+        else RemoveAddonSheet(addon, close, remove)
+    }
+}
+
+private const val REMOVE_NOTE = "You can undo right after. When signed in, it's removed from your Stremio account too."
+
+/** Phones and tablets: asks before an addon goes, in the install sheet's style. TV: TvRemoveAddonDialog. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun RemoveAddonSheet(addon: Addon, onDismiss: () -> Unit, onRemove: () -> Unit) {
+    androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = HarborColors.Surface,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp).padding(bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                AddonLogo(addon.manifest, 56)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Remove ${addon.manifest.name}?", color = HarborColors.Ink, fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    // The host only: the full link can hold a debrid key.
+                    Text(versionAndHost(addon.manifest, addon.transportUrl), color = HarborColors.InkSubtle, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Text(
+                REMOVE_NOTE, color = HarborColors.InkMuted, fontSize = 14.sp, lineHeight = 20.sp,
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(HarborColors.Elevated).padding(horizontal = 16.dp, vertical = 14.dp),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                HGhostButton(onClick = onDismiss, Modifier.weight(1f)) { Text("Cancel") }
+                HDangerButton(onClick = onRemove, Modifier.weight(1f)) { Text("Remove") }
+            }
+        }
     }
 }
 

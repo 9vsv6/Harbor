@@ -45,12 +45,19 @@ class PlayerEngineChoiceTest {
     }
 
     @Test
-    fun automaticSendsAnimeToMpv() {
+    fun automaticSendsAnimeToMpvExceptOnATv() {
         for (tv in listOf(false, true)) {
-            assertTrue(PlayerEngineChoice.startsOnMpv("auto", tv, shaders = false, anime = true))
+            assertEquals(!tv, PlayerEngineChoice.startsOnMpv("auto", tv, shaders = false, anime = true))
             assertFalse(PlayerEngineChoice.startsOnMpv("auto", tv, shaders = false, anime = false))
             assertFalse(PlayerEngineChoice.startsOnMpv("media3", tv, shaders = false, anime = true))
         }
+    }
+
+    @Test
+    fun aTvUsesMpvOnlyForShaders() {
+        assertTrue(PlayerEngineChoice.startsOnMpv("auto", true, shaders = true, anime = true))
+        assertFalse(PlayerEngineChoice.movesForStyled(true, listOf("x-ssa")))
+        assertTrue(PlayerEngineChoice.movesForStyled(false, listOf("x-ssa")))
     }
 
     @Test

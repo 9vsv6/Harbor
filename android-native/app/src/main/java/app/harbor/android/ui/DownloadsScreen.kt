@@ -165,7 +165,7 @@ fun DownloadsScreen(onBack: (() -> Unit)?, onBrowse: () -> Unit = {}, onPlay: (S
     // The remote starts on the page, as on the TV's other pages; it stayed in the menu.
     val first = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(Unit) { androidx.compose.runtime.withFrameNanos { }; runCatching { first.requestFocus() } }
-    LazyColumn(Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding(), contentPadding = PaddingValues(bottom = 110.dp)) {
+    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(bottom = 110.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = HarborColors.Ink) } else Spacer(Modifier.width(8.dp))
@@ -214,7 +214,7 @@ fun DownloadsScreen(onBack: (() -> Unit)?, onBrowse: () -> Unit = {}, onPlay: (S
         else if (shown.isEmpty()) item {
             EmptyState(
                 "No downloads yet",
-                "Tap the download button on a source to save it for offline play. Direct and debrid links can be saved; torrents and live playlists can't.",
+                "Press the download button on a source to save it for offline play. Direct and debrid links can be saved; torrents and live playlists can't.",
             )
         }
         items(shown, key = { it.item.downloadId }) { state ->

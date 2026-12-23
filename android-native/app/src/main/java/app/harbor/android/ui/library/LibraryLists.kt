@@ -161,8 +161,7 @@ internal fun LibraryListsTab(repository: Repository, onOpen: (Meta) -> Unit) {
                             if (covers.isEmpty()) Icon(Icons.Rounded.Layers, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(22.dp))
                             covers.forEachIndexed { i, meta ->
                                 val offset = i - (covers.size - 1) / 2f
-                                AsyncImage(HarborDisplay.posterFor(meta), null, contentScale = ContentScale.Crop,
-                                    modifier = Modifier.offset(x = (offset * 30).dp).graphicsLayer { rotationZ = offset * 7 }.width(70.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)).background(HarborColors.Elevated))
+                                app.harbor.android.ui.TitlePoster(meta, null, Modifier.offset(x = (offset * 30).dp).graphicsLayer { rotationZ = offset * 7 }.width(70.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)).background(HarborColors.Elevated))
                             }
                             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(64.dp).background(Brush.verticalGradient(listOf(Color.Transparent, HarborColors.Surface))))
                         }
@@ -320,7 +319,7 @@ private fun LibraryListDetail(
                                     val member = list.items.any { it.id == meta.id }
                                     Row(Modifier.fillMaxWidth().clickable(enabled = !member && list.items.size < MaxListItems) { repository.toggleInList(list.id, meta) }.padding(horizontal = 12.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        AsyncImage(HarborDisplay.posterFor(meta), null, contentScale = ContentScale.Crop, modifier = Modifier.width(36.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp)).background(HarborColors.Elevated))
+                                        app.harbor.android.ui.TitlePoster(meta, null, Modifier.width(36.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp)).background(HarborColors.Elevated))
                                         Column(Modifier.weight(1f)) {
                                             Text(meta.name, color = HarborColors.Ink, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             Text((if (meta.type == "movie") "Movie" else "Series") + (meta.year?.let { " · $it" } ?: ""), color = HarborColors.InkSubtle, fontSize = 11.5.sp)

@@ -36,6 +36,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -56,6 +57,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -111,9 +113,9 @@ internal fun TvPill(label: String, on: Boolean, count: Int? = null, icon: ImageV
 /** A wide card: the title's backdrop with its name over a fade (bp-result-card). */
 @Composable
 internal fun TvWideCard(meta: Meta, width: Dp, focus: FocusRequester? = null, onClick: () -> Unit) {
-    val service = app.harbor.android.ui.rememberServiceArtwork(meta, landscape = true)
-    var serviceFailed by remember(service) { mutableStateOf(false) }
-    val artwork = if (serviceFailed) meta.background ?: meta.poster else service ?: meta.background ?: meta.poster
+    val service = app.harbor.android.ui.rememberServiceArtworkState(meta, landscape = true)
+    var serviceFailed by remember(service.url) { mutableStateOf(false) }
+    val artwork = if (serviceFailed) meta.background ?: meta.poster else if (service.pending) null else service.url ?: meta.background ?: meta.poster
     // Back from the title it opened, the ring comes back to this card (as on Home) instead of the top of the page.
     val requester = focus ?: remember { FocusRequester() }
     LaunchedEffect(meta.id) {
@@ -168,6 +170,7 @@ private object TvSearchMemory {
     var results: List<Meta>? = null
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun TvSearch(repository: Repository, onOpen: (Meta) -> Unit) = withUnit {
     val context = LocalContext.current
@@ -256,8 +259,12 @@ fun TvSearch(repository: Repository, onOpen: (Meta) -> Unit) = withUnit {
         runCatching { field.requestFocus() }
     }
 
+    // The ring's card stops above the hints, clear of the fade under them.
+    val topPx = with(LocalDensity.current) { u(24f).toPx() }
+    val bottomPx = with(LocalDensity.current) { u(56f).toPx() }
+    val follow = remember(topPx, bottomPx) { tvPageScroll(topPx, bottomPx) }
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().padding(top = u(6f))) {
+        CompositionLocalProvider(LocalBringIntoViewSpec provides follow) { Column(Modifier.fillMaxSize().padding(top = u(6f))) {
             SearchField(query, typing, field) { typing = true }
             val shown = results
             if (typing) {
@@ -270,7 +277,7 @@ fun TvSearch(repository: Repository, onOpen: (Meta) -> Unit) = withUnit {
                     hints.forEach { h -> HintRow(h) { submit(h) } }
                 }
             } else if (shown == null) {
-                LazyColumn(contentPadding = PaddingValues(top = u(12f), bottom = u(50f)), verticalArrangement = Arrangement.spacedBy(u(10f))) {
+                LazyColumn(contentPadding = PaddingValues(top = u(12f), bottom = u(60f)), verticalArrangement = Arrangement.spacedBy(u(10f))) {
                     if (recent.isNotEmpty()) item {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u(6f))) {
                             Text("RECENT", color = HarborColors.InkSubtle, fontSize = s(6.5f), fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
@@ -300,7 +307,7 @@ fun TvSearch(repository: Repository, onOpen: (Meta) -> Unit) = withUnit {
                     Spacer(Modifier.weight(1f))
                     Text(if (loading) "SEARCHING" else "${shown.size} RESULTS", color = HarborColors.InkSubtle, fontSize = s(6.5f), fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
                 }
-                LazyColumn(contentPadding = PaddingValues(bottom = u(50f)), verticalArrangement = Arrangement.spacedBy(u(12f))) {
+                LazyColumn(contentPadding = PaddingValues(bottom = u(60f)), verticalArrangement = Arrangement.spacedBy(u(12f))) {
                     if (shown.isEmpty() && !loading) item {
                         Text(
                             if (searchFailed) "Couldn't search right now. Check the connection, then press Search again."
@@ -319,13 +326,18 @@ fun TvSearch(repository: Repository, onOpen: (Meta) -> Unit) = withUnit {
                     if (kind != SearchKind.Movies && series.isNotEmpty()) item { ResultRow("Series", series, ::open) }
                 }
             }
-        }
+        } }
         if (typing) TvKeyboard(
             Modifier.align(Alignment.BottomCenter).padding(bottom = u(26f)),
             onKey = { query += it },
             onBackspace = { query = query.dropLast(1) },
             onClear = { query = ""; submitted = "" },
             onDone = { submit(query) },
+        )
+        // A fade to the page colour under the hints, so a card's title never runs into them.
+        else Box(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(u(64f))
+                .background(Brush.verticalGradient(0f to HarborColors.Canvas.copy(alpha = 0f), 0.55f to HarborColors.Canvas.copy(alpha = 0.85f), 1f to HarborColors.Canvas)),
         )
         HintBar(Modifier.align(Alignment.BottomEnd), listOf("OK" to (if (typing) "Type" else "Select"), "Back" to "Back"))
     }
@@ -360,12 +372,15 @@ private suspend fun titleHints(repository: Repository, q: String): List<String> 
     return names.filter { it.isNotBlank() }.sortedBy { if (it.startsWith(q, ignoreCase = true)) 0 else 1 }.take(8)
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun ResultRow(title: String, metas: List<Meta>, open: (Meta) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(u(6f))) {
         SectionTitle(title, metas.size)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(u(10f)), contentPadding = PaddingValues(vertical = u(4f))) {
-            items(metas.take(30), key = { it.id }) { m -> TvWideCard(m, u(160f)) { open(m) } }
+        CompositionLocalProvider(LocalBringIntoViewSpec provides TvDefaultScroll) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(u(10f)), contentPadding = PaddingValues(vertical = u(4f))) {
+                items(metas.take(30), key = { it.id }) { m -> TvWideCard(m, u(160f)) { open(m) } }
+            }
         }
     }
 }

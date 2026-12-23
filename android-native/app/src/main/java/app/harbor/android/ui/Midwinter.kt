@@ -1020,12 +1020,7 @@ private fun FestivalAdvent(
                                         .clickable { selected = i }
                                         .semantics { contentDescription = "Door ${i + 1}: ${meta.name}" },
                                 ) {
-                                    AsyncImage(
-                                        model = meta.poster,
-                                        contentDescription = null,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
+                                    TitlePoster(meta, null, Modifier.fillMaxSize())
                                     Box(
                                         Modifier
                                             .matchParentSize()
@@ -1291,12 +1286,7 @@ private fun FestivalFilmCard(meta: Meta, modifier: Modifier, onOpen: (Meta) -> U
                 .clip(RoundedCornerShape(6.dp))
                 .background(XfSurface),
         ) {
-            AsyncImage(
-                model = meta.poster,
-                contentDescription = meta.name,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
+            TitlePoster(meta, meta.name, Modifier.fillMaxSize())
             meta.genres?.firstOrNull()?.let { genre ->
                 Box(
                     Modifier
@@ -1577,12 +1567,7 @@ private fun FestivalPostcards(postcards: List<Pair<String, Meta>>, layout: Festi
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        AsyncImage(
-                            model = meta.poster,
-                            contentDescription = meta.name,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.width(64.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(5.dp)),
-                        )
+                        TitlePoster(meta, meta.name, Modifier.width(64.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(5.dp)))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(place.uppercase(), color = XfGold, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
                             Text(meta.name, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -1680,12 +1665,7 @@ private fun FestivalSpecials(specials: List<Meta>, layout: FestivalLayout, onOpe
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        AsyncImage(
-                            model = meta.poster,
-                            contentDescription = meta.name,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.width(56.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(5.dp)),
-                        )
+                        TitlePoster(meta, meta.name, Modifier.width(56.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(5.dp)))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             meta.runtime?.let { Text(it, color = XfGold, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
                             Text(meta.name, color = HarborColors.Ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)

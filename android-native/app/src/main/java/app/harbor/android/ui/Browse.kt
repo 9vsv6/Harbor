@@ -372,7 +372,7 @@ private fun TabletHeroSlide(
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     Box(Modifier.fillMaxSize().clickable { onOpen(meta) }) {
         val canvas = HarborColors.Canvas
-        if (upright) TabletHeroArt(meta.background, meta.poster)
+        if (upright) TabletHeroArt(meta.background, rememberTitlePoster(meta).url)
         else {
             val art = meta.background ?: meta.poster
             AsyncImage(remember(art) { tabletHeroRequest(context, art) }, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -490,11 +490,9 @@ private fun PosterSlide(meta: Meta, onOpen: (Meta) -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     Box(Modifier.fillMaxSize().clickable { onOpen(meta) }) {
         // A poster without text when TMDB has one: the logo goes on top, so a titled poster would show it twice.
-        val key = HarborDisplay.tmdbKey
-        val textless by androidx.compose.runtime.produceState(app.harbor.android.data.Tmdb.cachedTextlessPoster(meta), meta.id, key) {
-            if (value == null && key != null) value = app.harbor.android.data.Tmdb.textlessPoster(key, meta)
-        }
-        val art = textless ?: meta.poster ?: meta.background
+        val textless = rememberTextlessPoster(meta)
+        val titled = rememberTitlePoster(meta)
+        val art = if (textless.pending) null else textless.url ?: if (titled.pending) null else titled.url ?: meta.background
         AsyncImage(
             remember(art) { art?.let { ImageRequest.Builder(context).data(it).size(720, 1080).precision(Precision.INEXACT).build() } },
             null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize(),
@@ -606,15 +604,24 @@ fun TitleArt(meta: Meta, maxHeight: Int, center: Boolean = false) {
     val languages = HarborDisplay.textLanguages
     val animeId = meta.id.substringBefore(':') in setOf("kitsu", "mal", "anilist")
     var local by remember(meta.id, languages) { mutableStateOf<app.harbor.android.data.TmdbDetails?>(null) }
-    if (animeId && tmdbKey != null && app.harbor.android.data.Tmdb.localizes) {
-        LaunchedEffect(meta.id, tmdbKey, languages) {
-            val imdb = app.harbor.android.data.AnimeInfo.imdbFor(meta.id) ?: return@LaunchedEffect
-            local = runCatching { app.harbor.android.data.Tmdb.details(tmdbKey, imdb, meta.type) }.getOrNull()
+    var looking by remember(meta.id, tmdbKey, languages) { mutableStateOf(animeId && tmdbKey != null && Tmdb.localizes) }
+    if (looking) LaunchedEffect(meta.id, tmdbKey, languages) {
+        try {
+            val imdb = AnimeInfo.imdbFor(meta.id) ?: return@LaunchedEffect
+            local = runCatching { Tmdb.details(tmdbKey!!, imdb, meta.type) }.getOrNull()
+        } finally {
+            looking = false
         }
     }
+    val wait = rememberArtWait(Triple(meta.id, tmdbKey, languages), looking, limitMs = 2_500, graceMs = 0)
     val name = local?.title?.takeIf { it.isNotBlank() } ?: meta.name
-    val logo = local?.logo ?: meta.logoUrl
+    val logo = local?.logo?.takeUnless { wait.late && meta.logoUrl != null } ?: meta.logoUrl
     var failed by remember(meta.id, logo) { mutableStateOf(false) }
+    // The logo in your language may be on its way: its space, rather than one logo and then another.
+    if (wait.waiting && logo != null) {
+        androidx.compose.foundation.layout.Spacer(Modifier.height(maxHeight.dp))
+        return
+    }
     if (logo != null && !failed) {
         val tone = rememberToneLogo(logo)
         AsyncImage(
@@ -686,39 +693,14 @@ fun Rail(title: String, list: List<Meta>, onOpen: (Meta) -> Unit, onSeeAll: (() 
 fun PosterTile(meta: Meta, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val display = HarborDisplay.settings
     val libraryStyle = LocalLibraryCardStyle.current
-    // An IMDb or TMDB title (library, history, an addon's catalog) in your title and poster languages,
-    // from TMDB, as PC's cards (poster.tsx useLocalizedPoster): only "tt" and "tmdb:" ids. Anime ids keep
-    // their addon's poster: mapped to IMDb, an anime season became its whole show (another season's
-    // poster, often in another language).
-    val tmdbKey = HarborDisplay.tmdbKey
-    val languages = HarborDisplay.textLanguages
-    val localizable = tmdbKey != null && Tmdb.localizesCards && (meta.id.startsWith("tt") || meta.id.startsWith("tmdb:"))
-    val imdb = remember(meta.id, meta.type) { CardIds.knownImdb(meta) }
-    var local by remember(meta.id, meta.type, tmdbKey, languages) {
-        mutableStateOf(imdb?.let { Tmdb.cachedLocal(it, meta.type) })
-    }
-    // PC shows no poster until the lookup answers, so a card never shows one poster and swaps to another.
-    var localizing by remember(meta.id, meta.type, tmdbKey, languages) { mutableStateOf(localizable && local == null) }
-    if (localizable && local == null) {
-        LaunchedEffect(meta.id, meta.type, tmdbKey, languages) {
-            try {
-                val id = imdb ?: CardEnrichment.imdbFor(meta, tmdbKey) ?: return@LaunchedEffect
-                local = Tmdb.localized(tmdbKey!!, id, meta.type)
-            } finally {
-                localizing = false
-            }
-        }
-    }
-    val ownPoster = local?.second ?: meta.poster
+    val local = rememberLocalCard(meta)
+    val ownPoster = local.poster ?: meta.poster
         ?: meta.id.substringBefore(':').takeIf { it.startsWith("tt") }?.let { "https://images.metahub.space/poster/medium/$it/img" }
-    val title = local?.first ?: meta.name
+    val title = local.title ?: meta.name
     // RPDB or your poster service first; otherwise the poster in your language. Nothing while either
     // is still being worked out (PC's posterPending / localizing).
     val service = rememberServiceArtworkState(meta)
-    // ...but only briefly: a slow lookup shows the title's own poster, then swaps when the answer comes.
-    var waitedOut by remember(meta.id) { mutableStateOf(false) }
-    if (localizing || service.pending) LaunchedEffect(meta.id) { kotlinx.coroutines.delay(350); waitedOut = true }
-    val waiting = (localizing || service.pending) && !waitedOut
+    val waiting = service.pending || service.url == null && local.pending
     val rpdb = if (waiting) null else service.url ?: ownPoster
     // RPDB has no poster for some titles: fall back to the addon's.
     var rpdbFailed by remember(rpdb) { mutableStateOf(false) }
@@ -739,10 +721,11 @@ fun PosterTile(meta: Meta, modifier: Modifier = Modifier, onClick: () -> Unit) {
         // The Elevated fill is the image's placeholder, so a loaded poster draws no hidden layer under it.
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(shape).let { if (poster == null) it.background(HarborColors.Elevated) else it }) {
             if (poster != null) {
+                val swap = rememberPosterSwap(meta.id, poster)
                 AsyncImage(
-                    poster,
+                    swap ?: poster,
                     title,
-                    placeholder = TilePlaceholder,
+                    placeholder = if (swap == null) TilePlaceholder else null,
                     error = if (poster == ownPoster) TilePlaceholder else null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
@@ -811,7 +794,7 @@ fun RankRail(title: String, list: List<Meta>, onOpen: (Meta) -> Unit) {
                         Modifier.align(Alignment.TopEnd).width(93.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp))
                             .background(HarborColors.Elevated),
                     ) {
-                        meta.poster?.let { AsyncImage(it, meta.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                        TitlePoster(meta, meta.name, Modifier.fillMaxSize())
                     }
                     Text(
                         meta.name,

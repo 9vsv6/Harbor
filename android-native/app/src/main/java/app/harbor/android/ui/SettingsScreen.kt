@@ -1756,7 +1756,7 @@ private fun SubtitlesSection(repository: Repository, settings: AppSettings, set:
         ToggleRow(
             "Move subtitles above player controls",
             "Lifts subtitles while the player controls are showing so the controls never cover them. Subtitles you have already placed higher stay where they are.",
-            prefs.liftsSubtitles(app.harbor.android.perf.Perf.isTv),
+            prefs.liftsSubtitles,
         ) { v -> repository.updatePlayerPrefs { it.copy(subRise = v) } }
         Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             HGhostButton(onClick = {

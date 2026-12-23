@@ -68,6 +68,8 @@ interface Engine {
     fun play()
     fun pause()
     val isPlaying: Boolean
+    /** The device lost its connection a moment ago and the engine is waiting for it, so the source isn't to blame. */
+    val waitingForConnection: Boolean get() = false
     /** Playing or about to (buffering with play on): Play/Pause pauses it rather than "playing" again. */
     val wantsPlay: Boolean get() = isPlaying
     val ended: Boolean

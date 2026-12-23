@@ -55,6 +55,27 @@ class StreamFitTest {
         }
     }
 
+    @Test fun aTvWithoutAnAv1DecoderLeavesAv1Aside() {
+        val av1 = Stream(name = "1080p", title = "[Trix] Spy x Family S01 (BD 1080p AV1)")
+        assertTrue(StreamFit.decodes(av1))
+        StreamFit.setForTest(screen = 1080, bps = 0, constrained = true, softwareAv1 = true)
+        try {
+            assertFalse(StreamFit.decodes(av1))
+            assertTrue(StreamFit.decodes(bluray1080))
+            assertTrue(StreamFit.decodes(Stream(name = "1080p", title = "Show 03 1080p HEVC 10bit")))
+            assertFalse(StreamFit.decodes(Stream(name = "1080p", title = "Show 03 1080p Hi10P")))
+            assertNotNull(StreamFit.tooHeavy(av1))
+        } finally { StreamFit.setForTest(screen = 0, bps = 0) }
+    }
+
+    @Test fun switchingByItselfTriesWhatTheTvPlaysFirst() {
+        val sources = listOf(remux4k, bluray1080, unsized)
+        assertEquals(sources, StreamFit.comfortableFirst(sources) { it })
+        StreamFit.setForTest(screen = 1080, bps = 0, constrained = true)
+        try { assertEquals(listOf(bluray1080, unsized, remux4k), StreamFit.comfortableFirst(sources) { it }) }
+        finally { StreamFit.setForTest(screen = 0, bps = 0) }
+    }
+
     @Test fun aStrongDeviceIsNeverStopped() {
         StreamFit.setForTest(screen = 1080, bps = 0, constrained = false)
         assertNull(StreamFit.tooHeavy(remux4k))

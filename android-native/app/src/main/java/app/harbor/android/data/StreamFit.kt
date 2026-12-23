@@ -24,6 +24,13 @@ object StreamFit {
     @Volatile var constrainedTv: Boolean = false
         private set
 
+    /**
+     * This TV has no AV1 decoder chip: 1080p AV1 then plays at a third of its speed on the processor
+     * alone. Such sources go after the ones the TV can decode, and are never picked by themselves.
+     */
+    @Volatile var av1InSoftware: Boolean = false
+        private set
+
     /** "Put first: Best quality" in Settings: you asked for 4K and HDR first, so no warning either. */
     @Volatile var allowHeavy: Boolean = false
 
@@ -45,13 +52,27 @@ object StreamFit {
             val am = app.getSystemService(android.app.ActivityManager::class.java)
             am.isLowRamDevice || !android.os.Process.is64Bit()
         }.getOrDefault(false)
+        av1InSoftware = constrainedTv && runCatching {
+            android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).codecInfos.none { codec ->
+                !codec.isEncoder && !codec.name.startsWith("OMX.google.", true) && !codec.name.startsWith("c2.android.", true) &&
+                    codec.supportedTypes.any { it.equals("video/av01", true) }
+            }
+        }.getOrDefault(false)
+    }
+
+    /** False for a source this TV can only decode in slow motion: AV1 (see [av1InSoftware]) and 10-bit H.264, which no TV chip plays. */
+    fun decodes(stream: Stream): Boolean {
+        if (!constrainedTv) return true
+        val t = Ranking.traits(stream)
+        return !(av1InSoftware && t.av1 || t.tenBitH264)
     }
 
     /**
      * Why this source may be too much for this TV (4K, Dolby Vision or HDR on a weak box); null when it's fine.
-     * Nothing is blocked: these go after the rest of the list, and the player warns as one starts.
+     * Nothing is blocked: the player warns as one starts, and moves to one by itself only after the rest.
      */
     fun tooHeavy(stream: Stream): String? {
+        if (!decodes(stream)) return "This TV has no decoder for ${if (Ranking.traits(stream).av1) "AV1" else "10-bit H.264"}, so this source will stutter. Pick another 1080p one."
         if (!constrainedTv || allowHeavy) return null
         val t = Ranking.traits(stream)
         val what = when {
@@ -62,6 +83,10 @@ object StreamFit {
         }
         return "$what on this TV: if it stutters or the TV freezes, pick a 1080p source."
     }
+
+    /** For a switch Harbor makes by itself: what this TV plays comfortably first, otherwise in the same order. */
+    fun <T> comfortableFirst(sources: List<T>, stream: (T) -> Stream): List<T> =
+        if (!constrainedTv) sources else sources.sortedBy { tooHeavy(stream(it)) != null }
 
     /** Media3's measured throughput after a stretch of playback; kept for the next source list. */
     fun remember(bitsPerSecond: Long, stalled: Boolean = false) {
@@ -74,7 +99,9 @@ object StreamFit {
     }
 
     /** For tests: a screen and a connection without a device. */
-    internal fun setForTest(screen: Int, bps: Long, constrained: Boolean = false) { screenHeight = screen; networkBps = bps; constrainedTv = constrained }
+    internal fun setForTest(screen: Int, bps: Long, constrained: Boolean = false, softwareAv1: Boolean = false) {
+        screenHeight = screen; networkBps = bps; constrainedTv = constrained; av1InSoftware = softwareAv1
+    }
 
     private val duration = Regex("""(\d{1,2})\s*h\s*[:\s]?\s*(\d{1,2})\s*m""", RegexOption.IGNORE_CASE)
 

@@ -190,6 +190,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     /** Anime4K's shaders are on the video now (not just chosen). */
     private var anime4kRunning = false
     private var secondaryDone = false
+    private var toldOffline = false
     /** When buffering started, for switching source on a stall; 0 when not buffering. */
     private var bufferingSince = 0L
     private var fitSavedAt = 0L
@@ -381,10 +382,10 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             combine(repository.playerPrefs, repository.settings) { p, s -> p to s }.collect { (p, s) -> engine.applySubtitleStyle(p, s, subtitleLift) }
         }
         // They glide above the controls and back, as PC's applySubPos: set in one go, they jumped at every pause.
-        lifecycleScope.launch { repository.playerPrefs.collect { state.subtitlesLift = it.liftsSubtitles(state.tv) } }
+        lifecycleScope.launch { repository.playerPrefs.collect { state.subtitlesLift = it.liftsSubtitles } }
         lifecycleScope.launch {
             combine(repository.playerPrefs, snapshotFlow { listOf(state.controlsVisible && !state.inPip, state.controlsHeightDp, state.tvScrubTopDp, state.playerHeightDp) }) { p, _ ->
-                p to (if (p.liftsSubtitles(state.tv)) state.subLift(p.subBottom) else 0f)
+                p to (if (p.liftsSubtitles) state.subLift(p.subBottom) else 0f)
             }.distinctUntilChanged().collectLatest { (p, target) ->
                 val from = subtitleLift
                 val began = android.os.SystemClock.uptimeMillis()
@@ -999,8 +1000,13 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
                 fitSavedAt = now
                 app.harbor.android.data.StreamFit.remember(bestBandwidth)
             }
+            // The connection itself went away: say that, and don't count it against the source.
+            val offline = state.buffering && engine.waitingForConnection
+            if (offline && !toldOffline) { state.hint = app.harbor.android.ui.OFFLINE_TITLE; state.hintIcon = 0 }
+            toldOffline = offline
+            if (offline && bufferingSince > 0) bufferingSince = now
             // A source too heavy for the connection stalls again and again: say so once, with what would play.
-            if (state.buffering && state.hasPlayed && (rebuffers >= 3 || bufferingSince in 1 until now - 6_000) && heavyToldFor != currentStreamKey) {
+            if (!offline && state.buffering && state.hasPlayed && (rebuffers >= 3 || bufferingSince in 1 until now - 6_000) && heavyToldFor != currentStreamKey) {
                 heavyToldFor = currentStreamKey
                 app.harbor.android.data.StreamFit.remember(bestBandwidth, stalled = true)
                 currentStream?.let { app.harbor.android.data.StreamFit.heavyReason(it, type) }?.let { state.hint = it; state.hintIcon = 0 }
@@ -1316,8 +1322,9 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         val text = engine.textTracks()
         // Automatic: styled (ASS/SSA) subtitles you're watching go to mpv in place, which draws them as made.
         // Only a selected track counts: a film that merely carries one among twenty others stays on Media3.
+        // On a TV they stay here, drawn plainly: smooth playback matters more.
         if (state.settings.engine == "auto" && engine is ExoEngine && !triedMpv && !fallbackPending &&
-            PlayerEngineChoice.styledSubtitles(text.filter { it.selected }.map { it.codec })
+            PlayerEngineChoice.movesForStyled(state.tv, text.filter { it.selected }.map { it.codec })
         ) {
             carriedStyled = styled(text).indexOfFirst { it.selected }
             carriedAudio = if (userPickedAudio) audio.indexOfFirst { it.selected } else null
@@ -3235,6 +3242,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         lifecycleScope.launch {
             val candidates = (state.sources ?: rankedHere(videoId).also { state.sources = it })
                 .filter { "${it.addon.manifest.id}|${Playback.streamKey(it.stream)}" !in stalledKeys }
+                .let { list -> app.harbor.android.data.StreamFit.comfortableFirst(list) { it.stream } }
             val debrid = repository.debrid.value
             for (candidate in candidates.take(3)) {
                 val ready = runCatching { Playback.redirected(Playback.resolve(candidate.stream, debrid, candidate.addon.manifest.id, repository.debridAccounts(), candidate.selection, state.settings), sourceAddons(candidate)) }.getOrNull() ?: continue
@@ -3920,6 +3928,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             lifecycleScope.launch {
                 val candidates = (state.sources ?: rankedHere(videoId).also { state.sources = it })
                     .filter { "${it.addon.manifest.id}|${Playback.streamKey(it.stream)}" !in stalledKeys }
+                    .let { list -> app.harbor.android.data.StreamFit.comfortableFirst(list) { it.stream } }
                     .sortedByDescending { app.harbor.android.data.Ranking.traits(it.stream).cached }
                 val debrid = repository.debrid.value
                 for (candidate in candidates.take(3)) {

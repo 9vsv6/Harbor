@@ -87,9 +87,12 @@ class ExoEngine internal constructor(
     private val trackSelector = DefaultTrackSelector(context).apply {
         if (setup.settings.audioPassthrough) parameters = buildUponParameters().setAllowInvalidateSelectionsOnRendererCapabilitiesChange(true).build()
     }
+    private val connectionDrop = ConnectionDrop()
+    private val connectionWatch = ConnectionWatch(context, connectionDrop)
+    override val waitingForConnection: Boolean get() = connectionDrop.waiting
     private val player: ExoPlayer = ExoPlayer.Builder(context, renderers)
         .setTrackSelector(trackSelector)
-        .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, http)))
+        .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, http)).setLoadErrorHandlingPolicy(DropTolerantLoads(connectionDrop)))
         .setLoadControl(streamLoadControl(context, setup.settings.bufferSize))
         .build()
     private val playerView = PlayerView(context).apply {
@@ -128,6 +131,10 @@ class ExoEngine internal constructor(
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                if (tv && !cantPlay && error.errorCode in DECODER_BUSY && decoderTries < DECODER_RETRY_MS.size) {
+                    main.postDelayed(askDecoderAgain, DECODER_RETRY_MS[decoderTries++])
+                    return
+                }
                 cantPlay = error.errorCode in UNPLAYABLE
                 refused = error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS
                 listener?.onError(
@@ -189,6 +196,10 @@ class ExoEngine internal constructor(
     private val main = Handler(Looper.getMainLooper())
     private var renderedFirstFrame = false
     private var waitingForFrame = false
+    // A TV with little memory free refuses its only video decoder for a moment (error -12), then gives it:
+    // going to mpv at once left a weak TV with a slideshow.
+    private var decoderTries = 0
+    private val askDecoderAgain = Runnable { player.prepare() }
     private val firstFrameTimeout = Runnable {
         waitingForFrame = false
         if (needsFirstFrame()) {
@@ -246,6 +257,8 @@ class ExoEngine internal constructor(
         externalSubtitles: List<ExternalSubtitleTrack>,
     ) {
         main.removeCallbacks(firstFrameTimeout)
+        main.removeCallbacks(askDecoderAgain)
+        decoderTries = 0
         waitingForFrame = false
         renderedFirstFrame = false
         toldUnsupported = false
@@ -418,13 +431,19 @@ class ExoEngine internal constructor(
         cancelSourcePreparation()
         sourceScope.cancel()
         output.release()
+        connectionWatch.close()
         main.removeCallbacks(firstFrameTimeout)
+        main.removeCallbacks(askDecoderAgain)
         // The view lets go first, so nothing in it touches the released player during teardown.
         playerView.player = null
         player.release()
         onReleased()
     }
 }
+
+/** The decoder exists but wasn't given, or was taken back: worth asking again after these pauses. */
+private val DECODER_BUSY = setOf(PlaybackException.ERROR_CODE_DECODER_INIT_FAILED, PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED)
+private val DECODER_RETRY_MS = longArrayOf(800, 1_800)
 
 /** Failures that come from the video itself: its container, its codecs, or this device's decoders for them. */
 private val UNPLAYABLE = setOf(

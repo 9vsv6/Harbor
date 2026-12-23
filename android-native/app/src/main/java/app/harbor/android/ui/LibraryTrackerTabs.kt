@@ -338,9 +338,9 @@ private fun TrackerPoster(
         } catch (e: CancellationException) { throw e } catch (_: Exception) { /* Keep the supplied title. */ }
     }
     val display = hydrated?.let { meta.copy(poster = it.poster ?: meta.poster) } ?: meta
-    val service = rememberServiceArtworkState(display)
+    val service = rememberTitlePoster(display)
     var serviceFailed by remember(service.url) { mutableStateOf(false) }
-    val poster = if (serviceFailed) display.poster else service.url ?: display.poster
+    val poster = if (serviceFailed) display.poster else service.url
     var imageFailed by remember(poster) { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
@@ -349,8 +349,8 @@ private fun TrackerPoster(
     Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).scale(scale).shadow(2.dp, RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp))
         .background(HarborColors.Elevated).hoverable(interaction).clickable { onOpen(display) }) {
         if (poster != null) AsyncImage(poster, meta.name, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
-            onError = { if (poster == service.url) serviceFailed = true else { failed = true; imageFailed = true } })
-        if (poster == null || imageFailed) Text(meta.name, color = HarborColors.InkMuted, fontSize = 12.sp,
+            onError = { if (poster == service.url && poster != display.poster) serviceFailed = true else { failed = true; imageFailed = true } })
+        if (poster == null && !service.pending || imageFailed) Text(meta.name, color = HarborColors.InkMuted, fontSize = 12.sp,
             modifier = Modifier.align(Alignment.Center).padding(8.dp), textAlign = TextAlign.Center)
         if (isPrivate) TrackerIcon(Icons.Rounded.Lock, "Private", Modifier.align(Alignment.TopStart).padding(8.dp), 28, 12)
         if (onRemove != null) Row(

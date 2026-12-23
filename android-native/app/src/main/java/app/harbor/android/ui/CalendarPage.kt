@@ -193,7 +193,7 @@ private fun ReleaseCard(item: CalendarItem, tag: Boolean, modifier: Modifier, on
     ) {
         Box(Modifier.width(56.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
             Text(item.meta.name.take(1).uppercase(), color = HarborColors.InkSubtle, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            item.meta.poster?.let { AsyncImage(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+            TitlePoster(item.meta, null, Modifier.fillMaxSize())
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(item.meta.name, color = HarborColors.Ink, fontSize = 15.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)

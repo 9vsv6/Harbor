@@ -88,8 +88,13 @@ class SharedRequests<K : Any, V : Any>(
     internal val size: Int get() = synchronized(lock) { entries.size }
 }
 
-/** Leave most of the shared HTTP dispatcher's capacity available to visible artwork. */
-internal val posterEnrichmentSlots = Semaphore(4)
+/**
+ * Leave most of the shared HTTP dispatcher's capacity available to visible artwork, but answer a
+ * screenful of cards quickly: each waits for its lookup before it loads a poster.
+ */
+internal val posterEnrichmentSlots by lazy {
+    Semaphore(if (app.harbor.android.perf.Perf.tier == app.harbor.android.perf.DeviceTier.LOW) 4 else 8)
+}
 
 /**
  * Card scores and award labels (IMDb, TMDB, Cinemeta, awards): their own queue, so a page of cards

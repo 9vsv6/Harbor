@@ -18,7 +18,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.unit.dp
 import app.harbor.android.Tab
@@ -95,6 +97,28 @@ internal fun TvPage(route: String?, content: @Composable () -> Unit) {
 }
 
 /**
+ * What scrolls up under the top bar fades out just below it, leaving the page's picture whole. Only the
+ * fading strip is drawn through a layer: one for the whole list is too much for a weak TV.
+ */
+internal fun Modifier.fadesUnderTopBar(list: androidx.compose.foundation.lazy.LazyListState): Modifier = drawWithContent {
+    if (!list.canScrollBackward || app.harbor.android.ui.HarborDisplay.settings.tvNavSide == "left") {
+        drawContent()
+        return@drawWithContent
+    }
+    val from = (TvInsets.BarHeight - 14.dp).toPx()
+    val until = (TvInsets.BarHeight + 22.dp).toPx()
+    clipRect(top = until) { this@drawWithContent.drawContent() }
+    val strip = androidx.compose.ui.geometry.Rect(0f, from, size.width, until)
+    drawContext.canvas.saveLayer(strip, androidx.compose.ui.graphics.Paint())
+    clipRect(top = from, bottom = until) { this@drawWithContent.drawContent() }
+    drawRect(
+        Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = from, endY = until),
+        topLeft = strip.topLeft, size = strip.size, blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+    )
+    drawContext.canvas.restore()
+}
+
+/**
  * The TV chrome: Big Picture's top bar over the page. Home runs full-bleed under the bar (its hero
  * owns the 56 dp gutter); every other page sits inside the 5% title-safe area, below the bar when
  * it shows. Back on Home moves focus up to the bar's active tab.
@@ -152,17 +176,11 @@ internal fun TvShell(
             // with the icons at 3 m even on the low-end profile).
             // Big Picture's home paints this fade inside its backdrop's layer (TvAmbient): one pass fewer.
             if (fullBleed && !home && route != SERVICE_ROUTE) {
-                // Big Picture's TOP_FADE: the backdrop still shows through under the bar. The title
-                // page scrolls its text up under the bar, so there the bar's band is near solid.
-                val detail = route == DETAIL_ROUTE
+                // Big Picture's TOP_FADE: the backdrop still shows through under the bar. The title page's
+                // own text fades out before it gets here (fadesUnderTopBar), so the picture needs no solid band.
                 Box(
-                    Modifier.fillMaxWidth().height(TvInsets.BarHeight + if (detail) 64.dp else 24.dp)
-                        .background(
-                            // Solid where the bar's icons are, so the title, scores and buttons scrolling up under
-                            // them no longer show through between the icons; then a short fade.
-                            if (detail) Brush.verticalGradient(0f to Color(0xFF0E0F11), 0.7f to Color(0xFA0E0F11), 1f to Color.Transparent)
-                            else Brush.verticalGradient(0f to Color(0xCC0E0F11), 1f to Color.Transparent),
-                        ),
+                    Modifier.fillMaxWidth().height(TvInsets.BarHeight + 24.dp)
+                        .background(Brush.verticalGradient(0f to Color(0xCC0E0F11), 1f to Color.Transparent)),
                 )
             }
             TvNavBar(

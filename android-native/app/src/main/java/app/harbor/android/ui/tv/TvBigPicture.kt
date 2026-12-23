@@ -374,11 +374,11 @@ private fun TvHomeSpotlight(
     // The top bar's fade (TvShell draws it on other pages) is painted inside the backdrop's layer.
     val topBar = HarborDisplay.settings.tvNavSide != "left"
     val barFade = if (topBar) TvInsets.BarHeight + 24.dp else null
-    if (service != null) ServiceAmbient(service, barFade) else TvAmbient(enriched, barFade)
+    if (service != null) ServiceAmbient(service, barFade) else TvAmbient(enriched.first, barFade, waiting = enriched.second)
     // The title and its words stay below the top bar, however tall the logo.
     val spotlight = Modifier.fillMaxWidth().height(railTop - u(26f)).padding(top = if (topBar) TvInsets.BarHeight else 0.dp)
     if (service != null) ServiceSpotlight(service, spotlight)
-    else Spotlight(enriched, spotlight)
+    else Spotlight(enriched.first, spotlight, waiting = enriched.second)
 }
 
 @Composable
@@ -390,8 +390,9 @@ private fun FollowActiveRow(activeRow: State<Int>, listState: LazyListState) {
 }
 
 @Composable
-private fun rememberEnriched(meta: Meta?, tmdbKey: String?, metaAddons: suspend () -> List<app.harbor.android.data.Addon>): Meta? {
+private fun rememberEnriched(meta: Meta?, tmdbKey: String?, metaAddons: suspend () -> List<app.harbor.android.data.Addon>): Pair<Meta?, Boolean> {
     var out by remember { mutableStateOf(meta) }
+    var looking by remember(meta?.id, HarborDisplay.textLanguages) { mutableStateOf(meta != null && TvEnrich.cached(meta.id) == null) }
     LaunchedEffect(meta?.id, HarborDisplay.textLanguages) {
         if (meta == null) { out = null; return@LaunchedEffect }
         // The copy changes on the frame focus lands; the details catch up a moment later.
@@ -399,19 +400,24 @@ private fun rememberEnriched(meta: Meta?, tmdbKey: String?, metaAddons: suspend 
         out = cached ?: meta
         if (cached != null) return@LaunchedEffect
         if (Perf.motion) delay(180) // LOW already settled the subject above.
-        out = TvEnrich.load(meta, tmdbKey, metaAddons)
+        try { out = TvEnrich.load(meta, tmdbKey, metaAddons) } finally { looking = false }
     }
-    return out
+    // The backdrop waits for the details' own, briefly; one that comes too late keeps the title's picture.
+    val wait = app.harbor.android.ui.rememberArtWait(meta?.id to HarborDisplay.textLanguages, looking, limitMs = 2_500, graceMs = 0)
+    val shown = if (wait.late && !meta?.background.isNullOrBlank()) remember(out, meta) { out?.copy(background = meta?.background, logo = meta?.logoUrl ?: out?.logo) } else out
+    return shown to wait.waiting
 }
 
 // ---- Ambient backdrop (bp-ambient-layers) ----
 
 @Composable
-internal fun TvAmbient(meta: Meta?, barFade: Dp? = null, headers: Map<String, String> = emptyMap()) {
+internal fun TvAmbient(meta: Meta?, barFade: Dp? = null, headers: Map<String, String> = emptyMap(), waiting: Boolean = false) {
     val context = LocalContext.current
     // The backdrop settles: scrubbing a row doesn't decode one image per card.
-    var art by remember { mutableStateOf(meta?.background) }
-    LaunchedEffect(meta?.background) {
+    // [waiting]: which backdrop it will be isn't known yet, so the one on screen stays.
+    var art by remember { mutableStateOf(meta?.background?.takeUnless { waiting }) }
+    LaunchedEffect(meta?.background, waiting) {
+        if (waiting) return@LaunchedEffect
         val next = meta?.background
         if (next == art) return@LaunchedEffect
         delay(if (art == null) 0 else 260)
@@ -474,7 +480,7 @@ internal fun TvAmbient(meta: Meta?, barFade: Dp? = null, headers: Map<String, St
 // ---- Spotlight (bp-spotlight) ----
 
 @Composable
-private fun Spotlight(meta: Meta?, modifier: Modifier) {
+private fun Spotlight(meta: Meta?, modifier: Modifier, waiting: Boolean) {
     Box(modifier) {
         if (meta == null) return@Box
         Column(
@@ -482,7 +488,7 @@ private fun Spotlight(meta: Meta?, modifier: Modifier) {
             verticalArrangement = Arrangement.Bottom,
         ) {
             // Measured last, in whatever height the facts and description leave.
-            Box(Modifier.weight(1f, fill = false)) { SpotlightTitle(meta) }
+            Box(Modifier.weight(1f, fill = false)) { SpotlightTitle(meta, waiting) }
             Spacer(Modifier.height(u(9f)))
             Row(horizontalArrangement = Arrangement.spacedBy(u(9f)), verticalAlignment = Alignment.CenterVertically) {
                 meta.imdbRating?.takeIf { it.isNotBlank() && !meta.id.startsWith("kitsu:") && !meta.id.startsWith("mal:") }?.let { ImdbBadge(it) }
@@ -507,9 +513,11 @@ private fun Spotlight(meta: Meta?, modifier: Modifier) {
 }
 
 @Composable
-private fun SpotlightTitle(meta: Meta) {
+private fun SpotlightTitle(meta: Meta, waiting: Boolean) {
     var failed by remember(meta.id, meta.logoUrl) { mutableStateOf(false) }
     val logo = meta.logoUrl
+    // The details may bring the logo in your language: not one, then another over it.
+    if (waiting && logo != null) return
     if (logo != null && !failed) {
         val tone = app.harbor.android.ui.rememberToneLogo(logo)
         AsyncImage(
@@ -722,24 +730,14 @@ internal fun PosterTile(meta: Meta, focus: FocusRequester?, onFocused: () -> Uni
     val context = LocalContext.current
     val restore = LocalHomeFocusRestore.current
     val requester = focus ?: remember { FocusRequester() }
-    // An IMDb title in your title and poster languages, as on phones (only when those aren't English).
-    // Anime (Kitsu, MAL, AniList ids) through the anime id map's IMDb id.
-    val tmdbKey = HarborDisplay.tmdbKey
-    val languages = HarborDisplay.textLanguages
-    val imdb = app.harbor.android.data.AnimeInfo.cachedImdb(meta.id)
-    var local by remember(meta.id, languages) { mutableStateOf(imdb?.let { Tmdb.cachedLocal(it, meta.type) }) }
-    if (tmdbKey != null && local == null && Tmdb.localizesCards) {
-        LaunchedEffect(meta.id, tmdbKey, languages) {
-            delay(200) // A held key passes over cards without looking each one up.
-            val id = imdb ?: app.harbor.android.data.AnimeInfo.imdbFor(meta.id) ?: return@LaunchedEffect
-            local = runCatching { Tmdb.localized(tmdbKey, id, meta.type) }.getOrNull()
-        }
-    }
-    val ownPoster = local?.second ?: meta.poster
-    val service = app.harbor.android.ui.rememberServiceArtwork(meta)
-    var serviceFailed by remember(service) { mutableStateOf(false) }
-    val poster = if (serviceFailed) ownPoster else service ?: ownPoster
-    val title = local?.first ?: meta.name
+    val local = app.harbor.android.ui.rememberLocalCard(meta, animeTitles = true)
+    val ownPoster = local.poster ?: meta.poster
+    val service = app.harbor.android.ui.rememberServiceArtworkState(meta)
+    var serviceFailed by remember(service.url) { mutableStateOf(false) }
+    // No picture until it is known which one: the title's own first, then another over it, loaded two.
+    val waiting = service.pending || (service.url == null || serviceFailed) && local.pending
+    val poster = if (waiting) null else if (serviceFailed) ownPoster else service.url ?: ownPoster
+    val title = local.title ?: meta.name
     var scoreHeight by remember(meta.id) { mutableIntStateOf(0) }
     LaunchedEffect(HarborDisplay.settings.tvScoreSources) {
         if (HarborDisplay.settings.tvScoreSources.isEmpty()) scoreHeight = 0
@@ -752,14 +750,15 @@ internal fun PosterTile(meta: Meta, focus: FocusRequester?, onFocused: () -> Uni
         background = if (poster == null) Panel else Color.Transparent,
     ) { focused ->
         val request = remember(poster) { poster?.let { ImageRequest.Builder(context).data(it).size(Perf.posterWidthPx, (Perf.posterWidthPx * 1.5f).toInt()).build() } }
+        val swap = app.harbor.android.ui.rememberPosterSwap(meta.id, poster) { size(Perf.posterWidthPx, (Perf.posterWidthPx * 1.5f).toInt()) }
         if (request != null) AsyncImage(
-            request, title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
+            swap ?: request, title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
             onError = { serviceFailed = true },
-            placeholder = PanelPainter, error = PanelPainter, fallback = PanelPainter,
+            placeholder = if (swap == null) PanelPainter else null, error = PanelPainter, fallback = PanelPainter,
         )
         CardTag(meta, Modifier.align(Alignment.TopStart))
         // The title shows on the focused card (or a card with no art), over a fade (bp-tile).
-        if (poster == null || focused && !HarborDisplay.settings.hidePosterTitles) {
+        if (poster == null && !waiting || focused && !HarborDisplay.settings.hidePosterTitles) {
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Void)))
             Text(
                 title, color = HarborColors.Ink, fontSize = s(9f), fontWeight = FontWeight.Bold, lineHeight = s(11f),
@@ -793,9 +792,9 @@ private fun CwTile(item: CwItem, focus: FocusRequester?, onFocused: () -> Unit, 
     // The card's art: the title's backdrop once the details know it.
     val artwork = app.harbor.android.ui.rememberContinueWatchingArtwork(item.meta)
     val title = app.harbor.android.ui.rememberContinueWatchingTitle(item.meta)
-    val service = app.harbor.android.ui.rememberServiceArtwork(artwork.meta, landscape = true)
-    var serviceFailed by remember(service) { mutableStateOf(false) }
-    val art = if (serviceFailed) artwork.image else service ?: artwork.image
+    val service = app.harbor.android.ui.rememberServiceArtworkState(artwork.meta, landscape = true)
+    var serviceFailed by remember(service.url) { mutableStateOf(false) }
+    val art = if (serviceFailed) artwork.image else if (service.pending) null else service.url ?: artwork.image
     val width = u(221f)
     // Allow for the focus lift so the same decode serves both focused and unfocused cards.
     val decodeWidth = with(LocalDensity.current) { (width * FOCUSED_TILE_SCALE).roundToPx() }.coerceIn(1, 640)
@@ -805,7 +804,7 @@ private fun CwTile(item: CwItem, focus: FocusRequester?, onFocused: () -> Unit, 
             art?.let { ImageRequest.Builder(context).data(it).size(decodeWidth, decodeHeight).precision(Precision.INEXACT).build() }
         }
         if (request != null) AsyncImage(request, null, contentScale = ContentScale.Crop, onError = {
-            if (art == service) serviceFailed = true else artwork.onError(it.result.request.data as? String)
+            if (art == service.url) serviceFailed = true else artwork.onError(it.result.request.data as? String)
         }, modifier = Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Void.copy(alpha = 0.92f))))
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(u(9f)), verticalArrangement = Arrangement.spacedBy(u(4f))) {

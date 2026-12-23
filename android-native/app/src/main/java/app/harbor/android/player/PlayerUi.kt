@@ -495,7 +495,7 @@ private fun SubtitleCues(state: PlayerState, prefs: PlayerPrefs, cues: List<UiCu
                 CueColumn(bottom, prefs, state.settings)
             }
             // Slides up just enough to clear the controls (often not at all), instead of jumping a fixed amount.
-            else -> BoxWithFraction(prefs.subBottom + androidx.compose.animation.core.animateFloatAsState(if (prefs.liftsSubtitles(state.tv)) state.subLift(prefs.subBottom) else 0f, label = "subLift").value) {
+            else -> BoxWithFraction(prefs.subBottom + androidx.compose.animation.core.animateFloatAsState(if (prefs.liftsSubtitles) state.subLift(prefs.subBottom) else 0f, label = "subLift").value) {
                 CueColumn(bottom, prefs, state.settings)
             }
         }
@@ -542,15 +542,19 @@ private fun BoxWithFraction(bottom: Float, content: @Composable () -> Unit) {
 
 @Composable
 fun SubtitleText(text: String, prefs: PlayerPrefs, style: app.harbor.android.data.AppSettings = app.harbor.android.data.AppSettings(), modifier: Modifier = Modifier) {
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     val base = TextStyle(
         color = Color(prefs.subColor.toInt()).copy(alpha = style.subOpacity.coerceIn(0.2f, 1f)),
         fontSize = (22 * prefs.subScale).sp,
         lineHeight = (28 * prefs.subScale).sp,
         fontWeight = if (style.subBold) FontWeight.Bold else FontWeight.Medium,
         fontFamily = subFontFamily(style.subFont),
+        // The line's own direction, not the app's: an Arabic one in an English app had its dash and full
+        // stop at the wrong ends. The side is then the screen's, whatever the line's direction.
+        textDirection = androidx.compose.ui.text.style.TextDirection.Content,
         textAlign = when (subHorizontal(style)) {
-            "left" -> TextAlign.Start
-            "right" -> TextAlign.End
+            "left" -> if (rtl) TextAlign.Right else TextAlign.Left
+            "right" -> if (rtl) TextAlign.Left else TextAlign.Right
             else -> TextAlign.Center
         },
     )

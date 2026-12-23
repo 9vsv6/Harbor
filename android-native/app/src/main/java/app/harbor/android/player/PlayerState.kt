@@ -82,7 +82,7 @@ class PlayerState {
      */
     var controlsHeightDp by mutableFloatStateOf(0f)
     /** Subtitles rise above the controls while they show (PlayerPrefs.liftsSubtitles). */
-    var subtitlesLift by mutableStateOf(true)
+    var subtitlesLift by mutableStateOf(false)
     /** The "Does this stream look right?" pill is up: hints move below it. */
     var streamCheckVisible by mutableStateOf(false)
     var playerHeightDp by mutableFloatStateOf(0f)
