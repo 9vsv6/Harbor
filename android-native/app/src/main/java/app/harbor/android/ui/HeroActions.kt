@@ -158,9 +158,18 @@ fun HeroActions(
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
         // Save keeps its label when there's room; on a narrow phone it's the icon and its menu.
         val narrow = maxWidth < 520.dp
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        // A small phone or large text: "Play S1:E1" doesn't fit beside the others (213 dp of them), so Play gets its own row.
+        val label = I18n.tr(playLabel)
+        val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+        val font = app.harbor.android.i18n.appFont()
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val labelWidth = remember(label, font, density) {
+            with(density) { measurer.measure(label, androidx.compose.ui.text.TextStyle(fontFamily = font, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold), maxLines = 1).size.width.toDp() }
+        }
+        val stacked = narrow && labelWidth + 60.dp > maxWidth - 213.dp
+        val playButton: @Composable (Modifier) -> Unit = { modifier ->
             Row(
-                Modifier.weight(1f).height(if (playDetail != null) 56.dp else 48.dp).clip(CircleShape).background(HarborColors.Ink).clickable(onClick = play),
+                modifier.height(if (playDetail != null) 56.dp else 48.dp).clip(CircleShape).background(HarborColors.Ink).clickable(onClick = play),
                 horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -171,7 +180,13 @@ fun HeroActions(
                     playDetail?.let { Text(it, color = HarborColors.Canvas.copy(alpha = 0.62f), fontSize = 12.sp, maxLines = 1) }
                 }
             }
-            LibrarySplitButton(repository, meta, listed, compact = narrow) { trackerVersion++ }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (stacked) playButton(Modifier.fillMaxWidth())
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (!stacked) playButton(Modifier.weight(1f))
+            // On its own row it keeps its label, shortened if a language needs more than there is.
+            Box(if (stacked) Modifier.weight(1f) else Modifier) { LibrarySplitButton(repository, meta, listed, compact = narrow && !stacked) { trackerVersion++ } }
             Box(
                 Modifier.size(48.dp).clip(CircleShape).background(if (rating != null) InkOn else Scrim)
                     .semantics { contentDescription = I18n.tr(if (reviews != null) "Rate and reviews" else "Rate this") }
@@ -191,6 +206,7 @@ fun HeroActions(
                 Icon(Icons.Rounded.MoreHoriz, null, tint = HarborColors.Ink, modifier = Modifier.size(20.dp))
                 if (favourite) Box(Modifier.align(Alignment.TopEnd).padding(top = 11.dp, end = 11.dp).size(6.dp).clip(CircleShape).background(HarborColors.Accent))
             }
+        }
         }
         }
         // Rating and reviews together (the user's pick): your own score, Harbor's rating and review, then everyone's.

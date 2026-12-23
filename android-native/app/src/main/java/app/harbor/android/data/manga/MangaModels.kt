@@ -274,15 +274,30 @@ fun resolveReaderChapters(
     }
 }
 
+/** A title that opens with its own chapter number: the word for chapter, if any, then the number on its own. */
+private val SAID_NUMBER = Regex("""^(?:(chapter|chap|ch|episode|ep|الفصل|فصل|الحلقة|cap[ií]tulo|cap|chapitre|kapitel|capitolo|глава|bölüm|rozdział|chương|第)[\s.:#-]*)?(\d+(?:\.\d+)?)(?![\p{L}\p{N}.%]| *[話话章화])""", RegexOption.IGNORE_CASE)
+
 fun chapterLabel(c: MangaChapter): String {
     val num = c.chapter?.takeIf { it.isNotBlank() }?.let { "Ch. $it" }
-    val title = c.title?.takeIf { it.isNotBlank() }
+    // "Chapter 29", "الفصل 29" or "29" after "Ch. 29" says the number twice: keep only what follows it.
+    val title = c.title?.takeIf { it.isNotBlank() }?.let { full ->
+        val said = c.chapter?.trim()?.toDoubleOrNull()?.let { n -> SAID_NUMBER.find(full.trim())?.takeIf { it.groupValues[2].toDoubleOrNull() == n } }
+            // "3 Years Later" is a title; "3 - Years Later" isn't.
+            ?.takeIf { it.groupValues[1].isNotEmpty() || full.trim().substring(it.range.last + 1).trimStart().let { rest -> rest.isEmpty() || rest[0] in "-–—:|·" } }
+        if (said == null) full else full.trim().substring(said.range.last + 1).trimStart(' ', '-', '–', '—', ':', '.', '·', '|').takeIf { rest -> rest.any { it.isLetterOrDigit() } }
+    }
     return when {
         num != null && title != null && !title.equals(num, ignoreCase = true) -> "$num · $title"
         num != null -> num
         title != null -> title
         else -> "Chapter"
     }
+}
+
+/** A label saved before [chapterLabel] stopped repeating the number: "Ch. 55 · 55" is "Ch. 55". */
+fun tidyChapterLabel(number: String?, label: String): String {
+    val head = "Ch. ${number?.takeIf { it.isNotBlank() } ?: return label} · "
+    return if (label.startsWith(head)) chapterLabel(MangaChapter("", chapter = number, title = label.removePrefix(head))) else label
 }
 
 /** "Page 7/20", or "Page 7" while the chapter's length isn't known, as after restoring a backup. */

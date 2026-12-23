@@ -4,6 +4,8 @@
 // manga.tsx (Collections/Library CTAs), collection-badge.tsx, and private-reading-toggle.tsx.
 package app.harbor.android.ui.manga
 
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusRequester
@@ -27,6 +29,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -121,19 +124,16 @@ fun MangaCoverImage(
     contentScale: ContentScale = ContentScale.Crop,
 ) {
     val context = LocalContext.current
-    if (url.isNullOrBlank()) {
-        Box(
-            modifier.background(HarborColors.Elevated),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                Icons.AutoMirrored.Rounded.MenuBook,
-                contentDescription = null,
-                tint = HarborColors.InkSubtle,
-                modifier = Modifier.size(28.dp),
-            )
-        }
-    } else {
+    // A source's covers can be megabytes each, or gone: the book stands in until one is there.
+    var shown by remember(url) { mutableStateOf(false) }
+    Box(modifier.background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
+        if (!shown) Icon(
+            Icons.AutoMirrored.Rounded.MenuBook,
+            contentDescription = null,
+            tint = HarborColors.InkSubtle,
+            modifier = Modifier.widthIn(max = 70.dp).fillMaxWidth(0.4f).aspectRatio(1f),
+        )
+        if (url.isNullOrBlank()) return@Box
         val request = remember(url, headers) {
             ImageRequest.Builder(context)
                 .data(url)
@@ -145,7 +145,8 @@ fun MangaCoverImage(
             model = request,
             contentDescription = contentDescription,
             contentScale = contentScale,
-            modifier = modifier.background(HarborColors.Elevated),
+            onSuccess = { shown = true },
+            modifier = Modifier.fillMaxSize(),
         )
     }
 }
@@ -190,7 +191,8 @@ fun MangaPosterCard(
 
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            // Square at the bottom: a round corner cut the first letter of the title's last line.
+            .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
             .clickable { onOpen(manga.id) },
     ) {
         Box(
@@ -479,12 +481,12 @@ fun MangaHeroBanner(
             // at the bottom right, by the dots. A tablet keeps them at the sides, clear of its wider margin.
             val prev: @Composable (Modifier) -> Unit = { m ->
                 Box(m.size(40.dp).clip(CircleShape).clickable { index = (index - 1 + featured.size) % featured.size }, contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.ChevronLeft, "Previous", tint = HarborColors.Ink.copy(alpha = 0.7f), modifier = Modifier.size(28.dp))
+                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Previous", tint = HarborColors.Ink.copy(alpha = 0.7f), modifier = Modifier.size(28.dp))
                 }
             }
             val next: @Composable (Modifier) -> Unit = { m ->
                 Box(m.size(40.dp).clip(CircleShape).clickable { index = (index + 1) % featured.size }, contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.ChevronRight, "Next", tint = HarborColors.Ink.copy(alpha = 0.7f), modifier = Modifier.size(28.dp))
+                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Next", tint = HarborColors.Ink.copy(alpha = 0.7f), modifier = Modifier.size(28.dp))
                 }
             }
             if (wide) {
@@ -606,7 +608,7 @@ private fun FannedMiniCovers(covers: List<String>) {
 private fun CollectionsCtaCard(covers: List<String>, modifier: Modifier, onClick: () -> Unit) {
     Row(
         modifier
-            .height(80.dp)
+            .heightIn(min = 80.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(HarborColors.Elevated.copy(alpha = 0.42f))
             .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(16.dp))
@@ -626,7 +628,7 @@ private fun CollectionsCtaCard(covers: List<String>, modifier: Modifier, onClick
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Icon(Icons.Rounded.ChevronRight, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(22.dp))
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(22.dp))
     }
 }
 
@@ -642,38 +644,41 @@ private fun UniversesCtaCard(modifier: Modifier, onClick: () -> Unit) {
     val universe = MANGA_UNIVERSES[idx]
     Box(
         modifier
-            .height(80.dp)
+            .heightIn(min = 80.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(HarborColors.Elevated.copy(alpha = 0.42f))
             .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(16.dp))
             .clickable(onClick = onClick),
     ) {
         // Right-side universe banner fading smoothly into card background (mirrors PC UniversesCta)
-        AsyncImage(
-            model = universe.backdrop,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .fillMaxWidth(0.58f)
-                .fillMaxHeight(),
+        Box(Modifier.matchParentSize()) {
+            AsyncImage(
+                model = universe.backdrop,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .fillMaxWidth(0.58f)
+                    .fillMaxHeight(),
+            )
+        }
+        val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+        // Solid up to where the picture starts (42 %), so its edge never shows.
+        val fade = listOf(
+            0.0f to HarborColors.Surface,
+            0.43f to HarborColors.Surface,
+            0.72f to HarborColors.Surface.copy(alpha = 0.62f),
+            1.0f to HarborColors.Surface.copy(alpha = 0.2f),
         )
         Box(
             Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.horizontalGradient(
-                        // Solid up to where the picture starts (42 %), so its edge never shows.
-                        0.0f to HarborColors.Surface,
-                        0.43f to HarborColors.Surface,
-                        0.72f to HarborColors.Surface.copy(alpha = 0.62f),
-                        1.0f to HarborColors.Surface.copy(alpha = 0.2f),
-                    ),
-                ),
+                .matchParentSize()
+                .background(Brush.horizontalGradient(*(if (rtl) fade.map { (1f - it.first) to it.second }.reversed() else fade).toTypedArray())),
         )
         Row(
             Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
+                .heightIn(min = 80.dp)
                 .padding(horizontal = 18.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -703,7 +708,7 @@ private fun UniversesCtaCard(modifier: Modifier, onClick: () -> Unit) {
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Icon(Icons.Rounded.ChevronRight, null, tint = HarborColors.Ink, modifier = Modifier.size(22.dp))
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = HarborColors.Ink, modifier = Modifier.size(22.dp))
         }
     }
 }
@@ -712,7 +717,7 @@ private fun UniversesCtaCard(modifier: Modifier, onClick: () -> Unit) {
 private fun LibraryCtaCard(covers: List<String>, modifier: Modifier, onClick: () -> Unit) {
     Row(
         modifier
-            .height(80.dp)
+            .heightIn(min = 80.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(HarborColors.Elevated.copy(alpha = 0.42f))
             .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(16.dp))
@@ -745,7 +750,7 @@ private fun LibraryCtaCard(covers: List<String>, modifier: Modifier, onClick: ()
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Icon(Icons.Rounded.ChevronRight, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(22.dp))
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(22.dp))
     }
 }
 
@@ -1535,6 +1540,7 @@ fun MangaEmptySourcesCard(onManageSources: () -> Unit) {
             "Install Tachiyomi/Mihon extensions, Harbor plugins, Mangayomi JS sources, custom HTML scrapers, or local CBZ folders.",
             color = HarborColors.InkMuted,
             fontSize = 13.5.sp,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
         Spacer(Modifier.height(4.dp))
         Row(

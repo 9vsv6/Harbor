@@ -409,9 +409,9 @@ private fun TrailerOverlay(
             }
         }
         if (!pip) {
-            if (cast != null && !failed) TrailerIconButton("Cast", onClick = { castOpen = true }, modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(end = 82.dp, top = 40.dp).size(44.dp)
+            if (cast != null && !failed) TrailerIconButton("Play on a TV", onClick = { castOpen = true }, modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(end = 82.dp, top = 40.dp).size(44.dp)
                 .clip(CircleShape).background(HarborColors.Canvas.copy(alpha = 0.9f))) {
-                Icon(if (castSession != null) Icons.Rounded.CastConnected else Icons.Rounded.Cast, "Cast", tint = if (castSession != null) HarborColors.Accent else HarborColors.Ink, modifier = Modifier.size(20.dp))
+                Icon(if (castSession != null) Icons.Rounded.CastConnected else Icons.Rounded.Cast, "Play on a TV", tint = if (castSession != null) HarborColors.Accent else HarborColors.Ink, modifier = Modifier.size(20.dp))
             }
             TrailerIconButton("Close ? Esc", onClick = dismiss, modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(end = 28.dp, top = 40.dp).size(44.dp).graphicsLayer { alpha = closeOpacity; scaleX = closeScale; scaleY = closeScale }.clip(CircleShape).background(HarborColors.Canvas.copy(alpha = 0.9f))) {
                 Icon(Icons.Rounded.Close, "Close trailer", tint = HarborColors.Ink, modifier = Modifier.size(18.dp))

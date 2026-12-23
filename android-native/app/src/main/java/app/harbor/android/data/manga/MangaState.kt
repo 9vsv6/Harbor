@@ -209,7 +209,7 @@ object MangaState {
     }
 
     /** Adds a restored library in one go; see [MihonRestore.merge]. False when it couldn't be saved, and then nothing changed. */
-    suspend fun addLibrary(incoming: MangaLibraryData): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable + kotlinx.coroutines.Dispatchers.IO) {
+    suspend fun addLibrary(incoming: MangaLibraryData): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable + progressFile) {
         val before = library()
         val merged = MihonRestore.merge(before, incoming)
         if (writeLibrary(merged)) {
@@ -253,6 +253,7 @@ object MangaState {
         bgFile = File(dir, "reader_background.jpg")
 
         _progress.value = load("progress.json", ListSerializer(MangaProgressEntry.serializer()), emptyList())
+            .map { it.copy(chapterLabel = tidyChapterLabel(it.chapterNumber, it.chapterLabel)) }
         _readChapters.value = load(
             "read_chapters.json",
             MapSerializer(String.serializer(), SetSerializer(String.serializer())),
@@ -308,11 +309,19 @@ object MangaState {
 
     // ---- Reading Progress & Read Chapters ----
 
+    /** One write at a time. Off the main thread: the reader saves on every page, and a long history is a big file. */
+    private val progressFile = Dispatchers.IO.limitedParallelism(1)
+    private val progressScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + progressFile)
+
+    private fun saveProgress() {
+        progressScope.launch { save("progress.json", ListSerializer(MangaProgressEntry.serializer()), _progress.value) }
+    }
+
     private fun saveProgressEntry(entry: MangaProgressEntry) {
         if (entry.id.isBlank() || entry.title.isBlank()) return
-        val next = (listOf(entry) + _progress.value.filterNot { it.id == entry.id }).take(60)
+        val next = (listOf(entry) + _progress.value.filterNot { it.id == entry.id }).take(MihonRestore.MAX_PROGRESS)
         _progress.value = next
-        save("progress.json", ListSerializer(MangaProgressEntry.serializer()), next)
+        saveProgress()
     }
 
     fun recordProgress(entry: MangaProgressEntry) {
@@ -351,7 +360,7 @@ object MangaState {
     fun removeProgress(mangaId: String) {
         val next = _progress.value.filterNot { it.id == mangaId }
         _progress.value = next
-        save("progress.json", ListSerializer(MangaProgressEntry.serializer()), next)
+        saveProgress()
     }
 
     fun markChapterRead(mangaId: String, chapterId: String) {

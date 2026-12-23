@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.Dp
 import app.harbor.android.data.Meta
 import app.harbor.android.data.plugins.FORMAT_ANDROID
 import app.harbor.android.data.plugins.PluginBrowse
+import app.harbor.android.data.plugins.PluginBrowse.withoutRepeats
 import app.harbor.android.data.plugins.Plugins
 import app.harbor.android.i18n.Text
 import app.harbor.android.ui.GridSource
@@ -98,6 +99,16 @@ fun TvPlugins(onOpen: (PluginBrowse.Item) -> Unit, onSettings: () -> Unit) = wit
     val installed = arrangement.sortPlugins(state.installed.filter { it.enabled && it.format == FORMAT_ANDROID }) { it.id }
     val current = installed.firstOrNull { it.id == arrangement.selected } ?: installed.firstOrNull()
     LaunchedEffect(current?.id) { current?.let { PluginBrowse.loadPlugin(context, it.id) } }
+    // Without a connection a plugin has no rows, and that empty answer was kept once it came back.
+    val offline = app.harbor.android.ui.rememberOffline()
+    var wasOffline by remember { mutableStateOf(false) }
+    LaunchedEffect(offline) {
+        if (offline) wasOffline = true
+        else if (wasOffline) {
+            wasOffline = false
+            current?.takeIf { byPlugin[it.id].isNullOrEmpty() }?.let { PluginBrowse.loadPlugin(context, it.id, force = true) }
+        }
+    }
 
     if (current == null || !state.prefs.enabled) {
         PluginsEmpty(paused = current != null, onSettings)
@@ -105,7 +116,7 @@ fun TvPlugins(onOpen: (PluginBrowse.Item) -> Unit, onSettings: () -> Unit) = wit
     }
 
     val loading = current.id in loadingIds
-    val rows = arrangement.sortRows(current.id, byPlugin[current.id].orEmpty())
+    val rows = arrangement.sortRows(current.id, byPlugin[current.id].orEmpty()).withoutRepeats()
     val shownRows = rows.filterNot { it.pluginId + "|" + it.key in arrangement.hidden }
 
     var asked by rememberSaveable { mutableStateOf("") }
@@ -193,7 +204,8 @@ fun TvPlugins(onOpen: (PluginBrowse.Item) -> Unit, onSettings: () -> Unit) = wit
                         noteBand(
                             when {
                                 loading -> null
-                                rows.isEmpty() -> "${current.name} didn't return any rows. Its site may be down: try Refresh."
+                                rows.isEmpty() && offline -> app.harbor.android.i18n.I18n.tr(app.harbor.android.ui.OFFLINE_TITLE) + ". " + app.harbor.android.i18n.I18n.tr(app.harbor.android.ui.OFFLINE_TEXT)
+                                rows.isEmpty() -> app.harbor.android.i18n.I18n.tr("{name} didn't return any rows. Its site may be down: try Refresh.").replace("{name}", current.name)
                                 else -> "Every row is hidden. Use Arrange to bring one back."
                             },
                         ),

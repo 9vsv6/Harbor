@@ -315,13 +315,15 @@ private fun androidx.compose.foundation.layout.ColumnScope.ProfileSideTab(profil
     }
 }
 
-/** The focused item's name, to its right, as a zero-size overlay so the bar never re-lays out. */
+/** The focused item's name, on the page's side of it (left in Arabic), as a zero-size overlay so the bar never re-lays out. */
 @Composable
 private fun SideHint(label: String, modifier: Modifier) {
     Box(
         modifier.layout { measurable, _ ->
             val p = measurable.measure(Constraints())
-            layout(0, 0) { p.place(10.dp.roundToPx(), -p.height / 2) }
+            // Mirrored by hand: placeRelative leaves a zero-width layout as it is.
+            val gap = 10.dp.roundToPx()
+            layout(0, 0) { p.place(if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) -p.width - gap else gap, -p.height / 2) }
         },
     ) {
         Text(

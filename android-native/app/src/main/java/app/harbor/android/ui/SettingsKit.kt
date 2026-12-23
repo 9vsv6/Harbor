@@ -425,7 +425,9 @@ private fun HarborButton(
             } else Modifier)
             .clip(ButtonShape).background(if (focused) HarborColors.Ink else background)
             .then(if (border != null && !focused) Modifier.border(1.dp, border, ButtonShape) else Modifier)
-            .clickable(source, if (tv) null else androidx.compose.foundation.LocalIndication.current, enabled = enabled, onClick = onClick).height(44.dp).padding(horizontal = padding),
+            .clickable(source, if (tv) null else androidx.compose.foundation.LocalIndication.current, enabled = enabled, onClick = onClick)
+            // Taller when a label needs two lines (large text, a long translation): a fixed height cut it.
+            .heightIn(min = 44.dp).padding(horizontal = padding, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {

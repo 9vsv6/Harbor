@@ -110,7 +110,10 @@ internal fun QueueDialog(
                 }
                 Icon(Icons.Rounded.Close, "Close", tint = HarborColors.InkSubtle, modifier = Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onClose).padding(8.dp))
             }
-            Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+            androidx.compose.foundation.layout.FlowRow(
+                Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 HGhostButton(onClick = { showHistory = !showHistory }) { Text(if (showHistory) "Queue" else "History") }
                 if (showHistory && history.isNotEmpty()) HGhostButton(onClick = { confirmHistory = true }) { Text("Clear history") }
                 if (!showHistory && items.isNotEmpty()) HButton(onClick = { onPlay(started) }) {
@@ -118,7 +121,6 @@ internal fun QueueDialog(
                     Text(if (started) "Resume" else "Play queue", modifier = Modifier.padding(start = 6.dp))
                 }
                 if (!showHistory && started) HGhostButton(onClick = { onPlay(false) }) { Text("From the start") }
-                Box(Modifier.weight(1f))
                 if (!showHistory && items.isNotEmpty()) HGhostButton(onClick = { confirmClear = true }) { Text("Clear") }
             }
             LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -126,6 +128,12 @@ internal fun QueueDialog(
                     Column(Modifier.padding(20.dp)) {
                         Text("No queue history yet", color = HarborColors.Ink)
                         Text("Completed and skipped queue items will appear here.", color = HarborColors.InkSubtle)
+                    }
+                }
+                if (!showHistory && items.isEmpty()) item {
+                    Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+                        Text("Nothing in the queue", color = HarborColors.Ink)
+                        Text("Add movies and episodes from their ⋯ menu.", color = HarborColors.InkSubtle, fontSize = 13.5.sp)
                     }
                 }
                 if (showHistory) itemsIndexed(history, key = { _, it -> it.item.id }) { _, entry ->

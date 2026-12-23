@@ -5,6 +5,8 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -184,6 +186,8 @@ private fun EbookProfileScreen(
                 client.remember(parsed.book)
                 client.change { it.copy(library = it.library + parsed.book.id) }
             }
+            // The page looks the same after an import: say where the book went.
+            android.widget.Toast.makeText(context, app.harbor.android.i18n.I18n.tr(if (uris.size == 1) "Book added to your shelf" else "Books added to your shelf"), android.widget.Toast.LENGTH_SHORT).show()
         }
     }
     val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -332,7 +336,7 @@ private fun EbookBackPill(label: String, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Icon(Icons.Rounded.ChevronLeft, null, tint = HarborColors.InkMuted, modifier = Modifier.size(18.dp))
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, null, tint = HarborColors.InkMuted, modifier = Modifier.size(18.dp))
         Text(label, color = HarborColors.InkMuted, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
     }
 }
@@ -621,7 +625,8 @@ private fun EbookCatalog(
                         EbookBackPill("Back") { onSubScreen("browse") }
                         Text("Shelf", color = HarborColors.Ink, fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
                         Text(
-                            if (savedShelf.isNotEmpty()) "${savedShelf.size} books saved to your shelf"
+                            if (savedShelf.size == 1) "1 book saved to your shelf"
+                            else if (savedShelf.isNotEmpty()) "${savedShelf.size} books saved to your shelf"
                             else "Books you add to your shelf will appear here.",
                             color = HarborColors.InkMuted,
                             fontSize = 13.5.sp,
@@ -987,7 +992,7 @@ private fun EbookToolButton(icon: androidx.compose.ui.graphics.vector.ImageVecto
 private fun EbookCollectionsCta(covers: List<String>, modifier: Modifier, onClick: () -> Unit) {
     Row(
         modifier
-            .height(80.dp)
+            .heightIn(min = 80.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(HarborColors.Elevated.copy(alpha = 0.42f))
             .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(16.dp))
@@ -1033,7 +1038,7 @@ private fun EbookCollectionsCta(covers: List<String>, modifier: Modifier, onClic
             Text("Collections", color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             Text("Shelves built from your installed source catalog", color = HarborColors.InkMuted, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Icon(Icons.Rounded.ChevronRight, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(22.dp))
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(22.dp))
     }
 }
 
@@ -1042,7 +1047,7 @@ private fun EbookCollectionsCta(covers: List<String>, modifier: Modifier, onClic
 private fun EbookShelfCta(covers: List<String>, savedCount: Int, modifier: Modifier, onClick: () -> Unit) {
     Row(
         modifier
-            .height(80.dp)
+            .heightIn(min = 80.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(HarborColors.Elevated.copy(alpha = 0.42f))
             .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(16.dp))
@@ -1082,14 +1087,14 @@ private fun EbookShelfCta(covers: List<String>, savedCount: Int, modifier: Modif
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text("Shelf", color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             Text(
-                if (savedCount > 0) "$savedCount books saved" else "Books you save will appear here",
+                if (savedCount == 1) "1 book saved" else if (savedCount > 0) "$savedCount books saved" else "Books you save will appear here",
                 color = HarborColors.InkMuted,
                 fontSize = 12.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Icon(Icons.Rounded.ChevronRight, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(22.dp))
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(22.dp))
     }
 }
 
@@ -1193,7 +1198,7 @@ internal fun Choice(label: String, value: String, options: List<String>, picture
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text("$label: ${choiceLabel(value)}", color = HarborColors.Ink, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+            Text("${app.harbor.android.i18n.I18n.tr(label)}: ${app.harbor.android.i18n.I18n.tr(choiceLabel(value))}", color = HarborColors.Ink, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
             Icon(Icons.Rounded.ExpandMore, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(16.dp))
         }
         DropdownMenu(expanded, { expanded = false }, containerColor = HarborColors.Raised) {

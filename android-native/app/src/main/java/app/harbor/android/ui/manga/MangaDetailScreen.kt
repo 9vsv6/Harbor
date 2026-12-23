@@ -104,6 +104,7 @@ fun MangaDetailScreen(
     onOpenManga: (String) -> Unit,
     onRead: (MangaSummary, List<MangaChapter>, Int, Int?, MangaCompletionContext?) -> Unit,
     onOpenDownloads: () -> Unit,
+    onManageSources: () -> Unit = {},
     repository: app.harbor.android.data.Repository? = null,
 ) {
     val scope = rememberCoroutineScope()
@@ -267,7 +268,7 @@ fun MangaDetailScreen(
                             )
                             val metaLine = listOfNotNull(
                                 detail?.author ?: muInfo?.authors?.firstOrNull()?.name,
-                                (detail?.status ?: muInfo?.status)?.let { app.harbor.android.i18n.I18n.tr(it) },
+                                (detail?.status ?: muInfo?.status)?.lineSequence()?.firstOrNull { it.isNotBlank() }?.trim()?.let { app.harbor.android.i18n.I18n.tr(it) },
                                 detail?.year?.toString() ?: muInfo?.year,
                             ).joinToString(" · ")
                             if (metaLine.isNotEmpty()) {
@@ -659,14 +660,19 @@ fun MangaDetailScreen(
             }
         } else if (filteredChapters.isEmpty()) {
             item {
-                Text(
-                    // A title from a backup can be here before its extension is.
-                    if (mangaId.startsWith("tachi_") && app.harbor.android.data.manga.MangaSources.routeById(mangaId) == null) "Install this manga's extension to read it."
-                    else "No chapters available from this source.",
-                    color = HarborColors.InkSubtle,
-                    fontSize = 14.sp,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp),
-                )
+                // A title from a backup can be here before its extension is; a universe, before any source.
+                val noExtension = mangaId.startsWith("tachi_") && app.harbor.android.data.manga.MangaSources.routeById(mangaId) == null
+                val noSource = !app.harbor.android.data.manga.MangaSources.hasAnySource()
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text(
+                        if (noExtension) "Install this manga's extension to read it."
+                        else if (noSource) "Add a manga source to read this."
+                        else "No chapters available from this source.",
+                        color = HarborColors.InkSubtle,
+                        fontSize = 14.sp,
+                    )
+                    if (noExtension || noSource) app.harbor.android.ui.HButton(onClick = onManageSources) { Text("Manage Sources & Extensions") }
+                }
             }
         } else {
             itemsIndexed(filteredChapters, key = { idx, c -> "${c.id}_$idx" }) { idx, ch ->

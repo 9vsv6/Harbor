@@ -518,11 +518,12 @@ private fun ExtensionRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (appIcon == null && iconUrl == null) Icon(
+        var noIcon by remember(iconUrl) { mutableStateOf(false) }
+        if (appIcon == null && (iconUrl == null || noIcon)) Icon(
             androidx.compose.ui.res.painterResource(app.harbor.android.R.drawable.set_puzzle), null, tint = HarborColors.InkMuted,
             modifier = Modifier.size(42.dp).clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated).padding(11.dp),
         ) else AsyncImage(
-            model = appIcon ?: iconUrl, contentDescription = null,
+            model = appIcon ?: iconUrl, contentDescription = null, onError = { noIcon = true },
             modifier = Modifier.size(42.dp).clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated),
         )
         Column(Modifier.weight(1f)) {
@@ -813,6 +814,9 @@ internal class GItem(
     val installable: Boolean = true,
 )
 
+/** Plugins count their versions 1, 2, 3…: a bare "52" beside a name says nothing. */
+private fun versionLabel(version: String) = if (version.isNotEmpty() && version.all { it.isDigit() }) "v$version" else version
+
 /** Is version [a] newer than [b] ("1.4.10" > "1.4.9")? */
 private fun isNewer(a: String, b: String): Boolean {
     fun parts(v: String): Pair<List<Int>, String?> {
@@ -911,7 +915,7 @@ internal fun GenericExtensionsList(
                 ExtensionHeader("Installed", action = if (updates.size > 1) "Update all" else null) { onUpdateAll(updates) }
             }
             items(inst, key = { "gi_${it.key}" }) { e ->
-                val detail = (if (e.newVersion != null) versionChange(e.version, e.newVersion) else e.version) + " \u2014 ${languageName(e.lang)}" + if (e.enabled) "" else " \u00b7 Off"
+                val detail = (if (e.newVersion != null) versionChange(e.version, e.newVersion) else versionLabel(e.version)) + " \u2014 ${languageName(e.lang)}" + if (e.enabled) "" else " \u00b7 Off"
                 ExtensionRow(
                     name = e.name, pkg = "", iconUrl = e.iconUrl, detail = detail, nsfw = e.nsfw, error = e.error,
                     busy = e.key in busyKeys, button = if (e.newVersion != null) "Update" else null, onButton = { onInstall(e) },
@@ -924,7 +928,7 @@ internal fun GenericExtensionsList(
             item(key = "gh_$lang") { ExtensionHeader(languageName(lang), lang = lang) }
             items(list, key = { "ga_${it.key}" }) { e ->
                 ExtensionRow(
-                    name = e.name, pkg = "", iconUrl = e.iconUrl, detail = e.version + if (e.installable) "" else " \u00b7 Turned off by its store", nsfw = e.nsfw, error = e.error,
+                    name = e.name, pkg = "", iconUrl = e.iconUrl, detail = versionLabel(e.version) + if (e.installable) "" else " \u00b7 Turned off by its store", nsfw = e.nsfw, error = e.error,
                     busy = e.key in busyKeys, button = if (e.installable) "Install" else null, onButton = { onInstall(e) }, menu = null,
                 )
             }

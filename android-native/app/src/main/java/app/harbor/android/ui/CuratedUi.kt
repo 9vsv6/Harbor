@@ -147,7 +147,7 @@ fun CuratedRow(list: CuratedList, onOpen: (Meta) -> Unit) {
     val open = LocalOpenList.current
     val items = remember(list.id) { list.head.take(list.rowCount.coerceAtMost(40)) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.padding(horizontal = 16.dp).clickable { open(list.id) }, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = 16.dp).clickable { open(list.id) }, verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f, fill = false)) {
                 Text(list.curator.uppercase(), color = HarborColors.InkSubtle, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.6.sp)
                 Text(list.title, color = HarborColors.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)

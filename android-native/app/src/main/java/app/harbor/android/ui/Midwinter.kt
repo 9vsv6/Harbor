@@ -1,5 +1,7 @@
 package app.harbor.android.ui
 
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -669,6 +671,14 @@ fun MidwinterScreen(repository: Repository, onBack: () -> Unit, onOpen: (Meta) -
             }
         }
 
+        // Once the page scrolls, its words fade out before they reach Back and the clock.
+        val scrolled by remember { androidx.compose.runtime.derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 60 } }
+        val shade by androidx.compose.animation.core.animateFloatAsState(if (scrolled) 1f else 0f, label = "top-shade")
+        Box(
+            Modifier.fillMaxWidth().graphicsLayer { alpha = shade }
+                .background(Brush.verticalGradient(0f to HarborColors.Canvas, 0.7f to HarborColors.Canvas.copy(alpha = 0.92f), 1f to Color.Transparent))
+                .statusBarsPadding().height(72.dp),
+        )
         // Floating Back button over the hero, matching DetailScreen.
         Row(
             Modifier
@@ -1178,7 +1188,7 @@ private fun FestivalNightPlanner(
                                 }
                                 .padding(6.dp),
                         ) {
-                            Icon(Icons.Rounded.ChevronLeft, "Previous", tint = if (safePlanIdx > 0) HarborColors.Ink else HarborColors.InkSubtle, modifier = Modifier.size(16.dp))
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Previous", tint = if (safePlanIdx > 0) HarborColors.Ink else HarborColors.InkSubtle, modifier = Modifier.size(16.dp))
                         }
                         Text("${safePlanIdx + 1} / ${plans.size}", color = HarborColors.InkMuted, fontSize = 12.sp)
                         Row(
@@ -1195,7 +1205,7 @@ private fun FestivalNightPlanner(
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Text("Next", color = HarborColors.Ink, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                            Icon(Icons.Rounded.ChevronRight, null, tint = HarborColors.Ink, modifier = Modifier.size(16.dp))
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = HarborColors.Ink, modifier = Modifier.size(16.dp))
                         }
                     }
                 } else {

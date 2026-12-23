@@ -304,8 +304,9 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
         val density = androidx.compose.ui.platform.LocalDensity.current
         val heroPx = with(density) {
             val config = androidx.compose.ui.platform.LocalConfiguration.current
-            // The hero's height: 10:9 of the width upright, HeroSidewaysShare of the screen sideways (see HeroCarousel).
-            val hero = if (config.screenWidthDp > config.screenHeightDp) config.screenHeightDp.dp * HeroSidewaysShare else config.screenWidthDp.dp * 0.9f
+            // Where the hero's picture ends: 9:10 of the width upright (a tablet's hero is shorter), HeroSidewaysShare of the screen sideways (see HeroCarousel).
+            val hero = if (config.screenWidthDp > config.screenHeightDp) config.screenHeightDp.dp * HeroSidewaysShare
+            else config.screenWidthDp.dp * (if (tabletLayout()) 0.6f else 0.9f)
             (hero - phoneTop).toPx()
         }
         val sidewaysPhone = phoneSideways()
@@ -328,7 +329,7 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
         // Midwinter December picks (PC christmas-home.tsx): loaded once from assets when in season and enabled.
         val midwinterContext = androidx.compose.ui.platform.LocalContext.current
         val midwinterPlacement = if (view == BrowseView.Home && !kids) MidwinterHome.placement() else null
-        val midwinterInBar = midwinterPlacement == "small" && !Perf.isTv && tabletLayout() && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 720
+        val midwinterInBar = midwinterPlacement == "small" && !Perf.isTv && sideRailLayout()
         val midwinterPicks by androidx.compose.runtime.produceState<List<Meta>>(emptyList(), midwinterPlacement) {
             value = if (midwinterPlacement != null) {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -403,7 +404,7 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
                                     )
                                 }
                                 if (spooktober == "small" && heroSlides.isNotEmpty()) {
-                                    val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 720 && tabletLayout()
+                                    val wide = sideRailLayout()
                                     SpooktoberEntry(
                                         compact = true,
                                         onDismiss = dismissSpooktober,
@@ -411,7 +412,7 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
                                             .wrapContentWidth(Alignment.End),
                                     )
                                 } else if (midwinterPlacement == "small" && heroSlides.isNotEmpty()) {
-                                    val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 720 && tabletLayout()
+                                    val wide = sideRailLayout()
                                     if (phoneHero) {
                                         // Phones: top-left on the same row and height as Search and Avatar.
                                         MidwinterEntry(
@@ -419,9 +420,7 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
                                             phoneBar = true,
                                             onDismiss = dismissMidwinter,
                                             modifier = Modifier
-                                                .align(Alignment.TopStart)
-                                                .padding(top = statusTop + 6.dp, start = 16.dp, end = 114.dp)
-                                                .wrapContentWidth(Alignment.Start),
+                                                .then(seasonalCorner(statusTop)),
                                         )
                                     } else {
                                         // Tablets show it in the top bar, beside the search field (MidwinterTopBar).
@@ -605,6 +604,18 @@ private fun typeLabel(type: String, view: BrowseView): String = when {
     view == BrowseView.Anime -> "Anime"
     type == "series" -> "Series"
     else -> "Movies"
+}
+
+/**
+ * Where a phone's Home puts Midwinter: top start, level with Search and your picture. Sideways the sections sit
+ * in the middle of that row, so on a small phone, where they reach the edge, it goes under the row at the end.
+ */
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.seasonalCorner(statusTop: androidx.compose.ui.unit.Dp): Modifier {
+    val screen = androidx.compose.ui.platform.LocalConfiguration.current
+    val underBar = screen.screenWidthDp > screen.screenHeightDp && screen.screenWidthDp < 760
+    return if (underBar) Modifier.align(Alignment.TopEnd).padding(top = statusTop + 60.dp, end = 16.dp).wrapContentWidth(Alignment.End)
+    else Modifier.align(Alignment.TopStart).padding(top = statusTop + 6.dp, start = 16.dp, end = 114.dp).wrapContentWidth(Alignment.Start)
 }
 
 private fun heroFor(view: BrowseView, rows: List<CatalogRow>): List<Meta> {

@@ -183,7 +183,7 @@ fun AddonsScreen(repository: Repository, onBack: () -> Unit) {
                     query = it
                     if (it.isNotBlank() && tab != AddonTab.Installed) tab = AddonTab.Browse
                 }
-                Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.padding(horizontal = 16.dp).padding(top = 6.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AddonTab.entries.forEach { entry ->
                         val label = if (entry == AddonTab.Installed) "Installed · ${installed.size}" else entry.label
                         Segment(label, entry == tab) { tab = entry }

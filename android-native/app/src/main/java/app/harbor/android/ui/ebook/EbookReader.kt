@@ -244,35 +244,67 @@ internal fun EbookReader(repository: Repository, client: EbookClient, book: Eboo
                 contentScale = androidx.compose.ui.layout.ContentScale.Crop,
             )
         }
+        // A phone held sideways: the four rows of controls left a third of the screen for the words, so they share two.
+        val short = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480
+        val marks: @Composable () -> Unit = {
+            TextButton(onClick = { panel = "Bookmarks" }) { Text("Bookmarks", color = colors.third, fontSize = 12.sp) }
+            TextButton(onClick = { panel = "Notes & highlights" }) { Text("Notes & highlights", color = colors.third, fontSize = 12.sp) }
+            TextButton(onClick = {
+                val passage = EbookPassage(
+                    UUID.randomUUID().toString(),
+                    book.id,
+                    chapter,
+                    progress,
+                    content?.text?.take(160) ?: chapters.getOrNull(chapter)?.title.orEmpty(),
+                    bookmark = true,
+                    chapterId = chapters.getOrNull(chapter)?.id.orEmpty(),
+                )
+                scope.launch {
+                    try { client.change { it.copy(passages = (listOf(passage) + it.passages).take(1300)) } }
+                    catch (cancel: CancellationException) { throw cancel }
+                    catch (failure: Exception) { error = failure.message }
+                }
+            }) { Text("Bookmark", color = colors.third, fontSize = 12.sp) }
+        }
+        val translateButton: @Composable () -> Unit = {
+            TextButton(enabled = !translating && !shownContent?.text.isNullOrBlank(), onClick = {
+                if (translated != null) showOriginal = !showOriginal
+                else {
+                    val requestedChapter = chapters.getOrNull(chapter)?.id
+                    val requestedContent = content
+                    manualTranslation = scope.launch {
+                    translating = true
+                    try {
+                        val result = EbookTranslation.translate(context, client.owner, requestedContent?.text.orEmpty(), chapters.getOrNull(chapter)?.title.orEmpty(), prefs)
+                        if (chapters.getOrNull(chapter)?.id == requestedChapter && content == requestedContent) { translated = result; showOriginal = false }
+                    } catch (cancel: CancellationException) {
+                        throw cancel
+                    } catch (failure: Exception) {
+                        error = failure.message
+                    } finally {
+                        translating = false
+                    }
+                    }
+                }
+            }) {
+                Text(
+                    if (translating) "Translating…" else if (translated == null) "Translate chapter" else if (showOriginal) "Show translation" else "Show original",
+                    fontSize = 11.sp,
+                    color = colors.third,
+                )
+            }
+        }
         Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().height(if (short) 48.dp else 56.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 ReaderIcon(Icons.Rounded.Close, "Close reader", colors.third) { close() }
                 ReaderIcon(Icons.AutoMirrored.Rounded.List, "Chapters", colors.third) { panel = "Chapters" }
                 Text(chapters.getOrNull(chapter)?.title ?: book.title, color = colors.third, fontSize = 13.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                if (short && !prefs.focusMode) marks()
                 ReaderIcon(Icons.Rounded.Search, "Search chapter", colors.third) { panel = "Search chapter" }
                 ReaderIcon(Icons.Rounded.Settings, "Reading settings", colors.third) { panel = "settings" }
             }
-            if (!prefs.focusMode) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                    TextButton(onClick = { panel = "Bookmarks" }) { Text("Bookmarks", color = colors.third, fontSize = 12.sp) }
-                    TextButton(onClick = { panel = "Notes & highlights" }) { Text("Notes & highlights", color = colors.third, fontSize = 12.sp) }
-                    TextButton(onClick = {
-                        val passage = EbookPassage(
-                            UUID.randomUUID().toString(),
-                            book.id,
-                            chapter,
-                            progress,
-                            content?.text?.take(160) ?: chapters.getOrNull(chapter)?.title.orEmpty(),
-                            bookmark = true,
-                            chapterId = chapters.getOrNull(chapter)?.id.orEmpty(),
-                        )
-                        scope.launch {
-                            try { client.change { it.copy(passages = (listOf(passage) + it.passages).take(1300)) } }
-                            catch (cancel: CancellationException) { throw cancel }
-                            catch (failure: Exception) { error = failure.message }
-                        }
-                    }) { Text("Bookmark", color = colors.third, fontSize = 12.sp) }
-                }
+            if (!prefs.focusMode && !short) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) { marks() }
             }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().graphicsLayer { alpha = prefs.brightness / 100f }) {
                 val isWideSpread = maxWidth >= 900.dp && prefs.mode == "book"
@@ -375,34 +407,9 @@ internal fun EbookReader(repository: Repository, client: EbookClient, book: Eboo
                 if (busy) CircularProgressIndicator(Modifier.align(Alignment.Center))
                 if (!busy && chapters.isEmpty()) Text("No readable chapters found.", color = colors.third, modifier = Modifier.align(Alignment.Center))
             }
-            if (shownContent != null && !prefs.focusMode) {
+            if (shownContent != null && !prefs.focusMode && (!short || speaking || narrationStart > 0)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(enabled = !translating && shownContent.text.isNotBlank(), onClick = {
-                        if (translated != null) showOriginal = !showOriginal
-                        else {
-                            val requestedChapter = chapters.getOrNull(chapter)?.id
-                            val requestedContent = content
-                            manualTranslation = scope.launch {
-                            translating = true
-                            try {
-                                val result = EbookTranslation.translate(context, client.owner, requestedContent?.text.orEmpty(), chapters.getOrNull(chapter)?.title.orEmpty(), prefs)
-                                if (chapters.getOrNull(chapter)?.id == requestedChapter && content == requestedContent) { translated = result; showOriginal = false }
-                            } catch (cancel: CancellationException) {
-                                throw cancel
-                            } catch (failure: Exception) {
-                                error = failure.message
-                            } finally {
-                                translating = false
-                            }
-                            }
-                        }
-                    }) {
-                        Text(
-                            if (translating) "Translating…" else if (translated == null) "Translate chapter" else if (showOriginal) "Show translation" else "Show original",
-                            fontSize = 11.sp,
-                            color = colors.third,
-                        )
-                    }
+                    if (!short) translateButton()
                     if (speaking || narrationStart > 0) {
                         Slider(
                             narrationStart.toFloat().coerceIn(0f, shownContent.text.length.coerceAtLeast(1).toFloat()),
@@ -458,10 +465,11 @@ internal fun EbookReader(repository: Repository, client: EbookClient, book: Eboo
                     }) { Text("Listen") }
                 }
             }
-            Row(Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().height(if (short) 48.dp else 58.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { if (chapter > 0) jump(chapter - 1) }, enabled = chapter > 0) { Icon(Icons.Rounded.SkipPrevious, "Previous chapter", tint = colors.third) }
                 IconButton(onClick = { turnPage(-1) }) { Icon(Icons.Rounded.ChevronLeft, "Previous page", tint = colors.third) }
                 Text("${chapter + 1} / ${chapters.size} · ${(progress * 100).toInt()}%", color = colors.third, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                if (short && shownContent != null && !prefs.focusMode) translateButton()
                 IconButton(
                     enabled = ttsReady && !shownContent?.text.isNullOrBlank(),
                     onClick = {

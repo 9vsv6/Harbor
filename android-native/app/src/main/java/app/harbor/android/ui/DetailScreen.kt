@@ -151,9 +151,16 @@ fun DetailScreen(
     var anime by remember { mutableStateOf<AnimeExtra?>(null) }
     var relatedKitsu by remember { mutableStateOf<Map<Int, Int>>(emptyMap()) }
 
+    // Opened without a connection, the page asks again when it comes back (it stayed without its story and episodes).
+    val offline = rememberOffline()
+    var wasOffline by remember { mutableStateOf(false) }
+    var retry by remember { mutableStateOf(0) }
+    var detailsRetry by remember { mutableStateOf(0) }
+    LaunchedEffect(offline) { if (offline) wasOffline = true else if (wasOffline) { wasOffline = false; retry++; if (details == null) detailsRetry++ } }
+
     // Simkl's community score, as Harbor's details badge ("Display Simkl Community Ratings").
     var simklScore by remember { mutableStateOf<Score?>(null) }
-    LaunchedEffect(meta?.id, HarborDisplay.settings.showSimklBadge) {
+    LaunchedEffect(meta?.id, HarborDisplay.settings.showSimklBadge, retry) {
         val imdb = meta?.id?.substringBefore(':')?.takeIf { it.startsWith("tt") }
         simklScore = if (imdb != null && HarborDisplay.settings.showSimklBadge) {
             app.harbor.android.data.Simkl.communityRating(imdb)?.let { (rating, _) -> Score("Simkl", "%.1f".format(Locale.US, rating)) }
@@ -275,7 +282,7 @@ fun DetailScreen(
     val barAfterPx = with(androidx.compose.ui.platform.LocalDensity.current) { (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.38f).roundToPx() }
     val scrolled by remember(barAfterPx) { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > barAfterPx } }
 
-    LaunchedEffect(addons, builtins, type, id) {
+    LaunchedEffect(addons, builtins, type, id, retry) {
         if (addons.isEmpty() || fetched) return@LaunchedEffect
         val loaded = AddonClient.meta(repository.metaAddons(), type, id)
         if (loaded != null) {
@@ -291,7 +298,7 @@ fun DetailScreen(
     }
 
     // TMDB with a key; without one (or when TMDB misses), Harbor's keyless sources.
-    LaunchedEffect(meta?.id, tmdbKey) {
+    LaunchedEffect(meta?.id, tmdbKey, detailsRetry) {
         val current = meta ?: return@LaunchedEffect
         val key = tmdbKey
         val own = current.id.substringBefore(':').takeIf { it.startsWith("tt") }
@@ -749,11 +756,13 @@ private fun DetailBody(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // TV: Harbor PC's Big Picture title page (ui/tv/TvDetail.kt) over the title's ambient backdrop.
         val tv = app.harbor.android.perf.Perf.isTv
-        val wide = maxWidth >= 720.dp && tabletLayout()
+        val wide = maxWidth >= 720.dp && sideRailLayout()
         val side = if (tv) app.harbor.android.ui.tv.TvInsets.Gutter else if (wide) 48.dp else 20.dp
         val heroHeight = if (wide) (maxHeight * 0.78f).coerceAtMost(680.dp) else (maxHeight * 0.68f).coerceIn(420.dp, 620.dp)
         // A phone held upright: the poster page (the user's pick); the sections below stay one page.
         val phonePage = !tv && !wide && maxWidth < maxHeight
+        // An upright tablet: the wide art (4:3) and room under it for the buttons.
+        val tabletPage = phonePage && tabletLayout()
         val cast = details?.cast?.takeIf { it.isNotEmpty() } ?: meta.castNames.map { CastMember(it, null, null) }
         val crew = crewOf(meta, details)
         val recommendations = details?.recommendations?.filterNot { HarborDisplay.settings.hideWatchedRecommendations && (it.id in HarborDisplay.watchedIds || it.id in hiddenRecommendations) }.orEmpty()
@@ -844,7 +853,7 @@ private fun DetailBody(
                         )
                     }
                     LaunchedEffect(Unit) { runCatching { tvPlay.requestFocus() } }
-                } else if (phonePage) PhoneHero(repository, meta, details, awards, scores, (maxWidth * 1.5f).coerceIn(460.dp, maxHeight * 0.84f), side, isSeries, next, play, holdText,
+                } else if (phonePage) PhoneHero(repository, meta, details, awards, scores, if (tabletPage) maxWidth * 0.94f else (maxWidth * 1.5f).coerceIn(460.dp, maxHeight * 0.84f), tabletPage, side, isSeries, next, play, holdText,
                     download = { onStreams(meta.id, meta.name) },
                     reviewTarget = app.harbor.android.data.HarborReviews.target(meta, meta.id.takeIf { it.matches(Regex("tt\\d+")) }, details?.tmdbId),
                     onOpenProfile = onOpenProfile,
@@ -1188,6 +1197,7 @@ private fun PhoneHero(
     awards: List<AwardEntry>,
     scores: List<Score>,
     height: Dp,
+    tablet: Boolean,
     side: Dp,
     isSeries: Boolean,
     next: Video?,
@@ -1205,16 +1215,17 @@ private fun PhoneHero(
         if (value == null && key != null) value = Tmdb.textlessPoster(key, meta)
     }
     Box(Modifier.fillMaxWidth().height(height)) {
-        AsyncImage(
+        if (tablet) TabletHeroArt(details?.backdrop ?: meta.background, meta.poster) else AsyncImage(
             model = textless ?: meta.poster ?: details?.backdrop ?: meta.background,
             contentDescription = null,
             contentScale = ContentScale.Crop,
             alignment = Alignment.TopCenter,
-            modifier = Modifier.fillMaxSize(),
+            // Ends just inside the shade, whose own last row is half a pixel: the poster showed there as a line.
+            modifier = Modifier.fillMaxSize().padding(bottom = 1.dp),
         )
-        Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+        if (!tablet) Box(Modifier.matchParentSize().background(Brush.verticalGradient(
             0f to Color(0x66000000), 0.16f to Color.Transparent, 0.42f to Color.Transparent,
-            0.66f to HarborColors.Canvas.copy(alpha = 0.82f), 1f to HarborColors.Canvas,
+            0.66f to HarborColors.Canvas.copy(alpha = 0.86f), 0.8f to HarborColors.Canvas.copy(alpha = 0.96f), 0.98f to HarborColors.Canvas,
         )))
         Column(
             Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = side, end = side, bottom = 8.dp),
@@ -1524,7 +1535,7 @@ private fun infoOf(meta: Meta, details: TmdbDetails?): List<Pair<String, String>
     details?.voteAverage?.takeIf { details.voteCount > 0 }?.let { "Rating" to "%.1f  ·  %,d votes".format(Locale.getDefault(), it, details.voteCount) },
     meta.releaseInfo?.takeIf { details == null }?.let { "Released" to it },
     meta.awards?.takeIf { it.isNotBlank() }?.let { "Awards" to it },
-    details?.officialSite?.takeIf { it.isNotBlank() }?.let { "Official site" to it.removePrefix("https://").removePrefix("http://").removeSuffix("/") },
+    details?.officialSite?.takeIf { it.isNotBlank() }?.let { "Official site" to it.substringAfter("://").removePrefix("www.").substringBefore('/') },
 )
 
 private fun money(amount: Long): String = java.text.NumberFormat.getCurrencyInstance(Locale.US).apply { maximumFractionDigits = 0 }.format(amount)
@@ -1625,7 +1636,12 @@ private fun AwardsSection(awards: List<AwardEntry>, side: Dp) {
     Column(Modifier.padding(horizontal = side), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Awards", color = HarborColors.Ink, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-            Text("  ·  $wins wins  ·  ${awards.size} total", color = HarborColors.InkMuted, fontSize = 15.sp)
+            // A film that only had nominations says so, rather than "0 wins".
+            val counts = listOfNotNull(
+                wins.takeIf { it > 0 }?.let { app.harbor.android.i18n.I18n.tr(if (it == 1) "1 win" else "$it wins") },
+                (awards.size - wins).takeIf { it > 0 }?.let { app.harbor.android.i18n.I18n.tr(if (it == 1) "1 nomination" else "$it nominations") },
+            )
+            Text(counts.joinToString("  ·  "), color = HarborColors.InkMuted, fontSize = 15.sp, modifier = Modifier.padding(start = 12.dp))
         }
         val openPage = LocalOpenPage.current
         (if (all) awards else awards.take(10)).forEach { award ->
@@ -1634,7 +1650,7 @@ private fun AwardsSection(awards: List<AwardEntry>, side: Dp) {
                 val key = app.harbor.android.data.AwardHistory.keyOf(award.type)
                 Row(
                     Modifier.fillMaxWidth().let { if (key != null) it.clip(RoundedCornerShape(8.dp)).clickable { openPage(PeopleRoutes.award(key)) } else it }
-                        .padding(vertical = 12.dp),
+                        .padding(vertical = 12.dp, horizontal = if (app.harbor.android.perf.Perf.isTv) 10.dp else 0.dp),
                     horizontalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
                     Text(
@@ -1647,7 +1663,7 @@ private fun AwardsSection(awards: List<AwardEntry>, side: Dp) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(award.category ?: award.awardName, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         Text(
-                            listOfNotNull(if (award.type != AwardType.Other) award.type.title else award.awardName.takeIf { it != award.category }, award.recipient, if (award.won) "Won" else "Nominated").joinToString("  ·  "),
+                            listOfNotNull(if (award.type != AwardType.Other) app.harbor.android.i18n.I18n.tr(award.type.title) else award.awardName.takeIf { it != award.category }, award.recipient, app.harbor.android.i18n.I18n.tr(if (award.won) "Won" else "Nominated")).joinToString("  ·  "),
                             color = HarborColors.InkMuted,
                             fontSize = 13.sp,
                             maxLines = 2,

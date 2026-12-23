@@ -214,7 +214,7 @@ private enum class Section(
     Downloads("Downloads", "Saving episodes ahead, playing saved files and cleaning up.", R.drawable.set_download, "downloads offline next episode delete after watching prefer saved", setOf("Downloads")),
     AnimeContent("Anime", "Where anime shows, how streams are found, and matching between anime sites.", R.drawable.nav_anime, "anime room hide imdb ids kitsu mal anilist anidb identity offline database repair validate scrobble targets mapping", setOf("Anime")),
     Manga("Manga", "Private reading, Mihon restore and page upscaling.", R.drawable.nav_manga, "manga reader tachiyomi mihon mangayomi plugins cbz upscale private restore backup"),
-    NavSections("Sections", "Which sections show in the bar, the side rail and your picture's menu.", R.drawable.set_layout_grid, "sections tabs navigation sidebar rail menu hide show anime manga ebooks plugins calendar collections downloads"),
+    NavSections("Sections", "Which sections show in the bar, the side rail and your picture's menu, and their order.", R.drawable.set_layout_grid, "sections order reorder arrange move bottom bar more library tabs navigation sidebar rail menu hide show anime manga ebooks plugins calendar collections downloads"),
     Theme("Theme & appearance", "Accent colour, poster size and corners.", R.drawable.set_theme_swatches, "accent colour color theme poster size corner radius card title size font size text under posters spooktober christmas midwinter banner seasonal", null),
     StreamBadges("Stream badges", "The format chips on stream rows, and which badges show.", R.drawable.set_badge_check, "badges format chips 4k hdr dolby vision codec audio atmos hide badge art"),
     BadgeRules("Badge rules", "Your own badges, matched against each stream.", R.drawable.set_badge_rules, "custom rules badge pattern regex release group remaps"),
@@ -532,7 +532,6 @@ private fun PhoneSectionPage(section: Section, repository: Repository, onOpenAdd
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 48.dp + LocalBarInset.current),
         verticalArrangement = Arrangement.spacedBy(22.dp),
     ) {
-        if (section !in SELF_TITLED && section.sub.isNotBlank()) Text(section.sub, color = HarborColors.InkMuted, fontSize = 15.sp, lineHeight = 21.sp, modifier = Modifier.padding(horizontal = 4.dp))
         SectionCards(section) { SectionBody(section, repository, settings, repository::updateSettings, onOpenAddons) }
     }
 }
@@ -690,12 +689,13 @@ private fun PageRow(icon: androidx.compose.ui.graphics.painter.Painter, label: S
     }
 }
 
-/** A tablet sub-page: its title and what it is, then its settings. */
-/** Pages ported whole from Harbor: they open with their own headings, as Harbor's do. */
+/** Tablets: pages ported whole from Harbor: they open with their own headings, as Harbor's do. */
 private val SELF_TITLED = setOf(
     Section.YourProfile, Section.HarborAccount, Section.Provider, Section.Nuvio,
     Section.Services, Section.HomeServers, Section.TorrentEngine, Section.SourcePreferences, Section.Sorting, Section.Picker,
     Section.HomeRows, Section.ContinueWatching, Section.PosterCards, Section.DetailPages, Section.LibraryContent, Section.Downloads, Section.AnimeContent, Section.AiSearchPage, Section.Theme, Section.StreamBadges, Section.BadgeRules, Section.BadgePacks,
+    Section.Profiles, Section.Manga, Section.NavSections,
+    Section.TrackTrakt, Section.TrackSimkl, Section.TrackAniList, Section.TrackMal, Section.TrackLetterboxd, Section.TrackPmdb, Section.TrackRefract,
     Section.Essentials, Section.MoreShaders, Section.Motion, Section.Support, Section.Licences,
     Section.Play, Section.Engine, Section.Audio, Section.OnScreen, Section.Intros, Section.UpNext, Section.Trailers,
     Section.Picture, Section.Network, Section.Shaders,
@@ -2695,6 +2695,8 @@ private fun NavSectionsPage(settings: AppSettings, set: ((AppSettings) -> AppSet
             set { s -> s.copy(mangaGroup = s.mangaGroup.copy(navHidden = if (v) s.navHidden - id else (s.navHidden + id).distinct())) }
         }
     }
+    HarborHeading("Order", "Drag your sections into the order you like. The first four sit in the bar and the rest open from its ••• button. Library can sit there too, or in your picture's menu. A tablet's side bar follows the same order.")
+    BarOrder(settings) { order -> set { s -> s.copy(mangaGroup = s.mangaGroup.copy(navOrder = order)) } }
 }
 
 /** Mirrors PC src/views/settings/shaders-panel/manga-upscale-card.tsx and storage-panel.tsx manga controls. */

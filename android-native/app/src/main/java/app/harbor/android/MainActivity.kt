@@ -65,6 +65,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -283,6 +284,14 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** Settings and the pages it opens: full width on a tablet, without the side rail or the floating search bar. */
+private val SettingsPages = setOf("profile", "pluginsettings", "addons")
+
+private val SideRailWidth = 64.dp
+
+/** The room a page leaves at its start for the side rail; 0 where there is none. */
+private val LocalRailWidth = androidx.compose.runtime.compositionLocalOf { 0.dp }
+
 /** Harbor's phone tabs, in its order. Profile opens Settings, as in the Tauri phone app. */
 internal enum class Tab(val route: String, val label: String, val icon: ImageVector, val glyph: Int) {
     Search("search", "Search", Icons.Rounded.Search, R.drawable.nav_search),
@@ -296,6 +305,10 @@ internal enum class Tab(val route: String, val label: String, val icon: ImageVec
 private fun HarborRoot(repository: Repository) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
+    // Android closed Harbor in the background and brings back the page it was on: only Home took the launch
+    // mark away, so any other page stayed behind it for the full ten seconds.
+    val elsewhere = entry?.destination?.route?.let { it != Tab.Home.route } == true
+    LaunchedEffect(elsewhere) { if (elsewhere) { kotlinx.coroutines.delay(250); app.harbor.android.ui.LaunchGate.open() } }
     val route = entry?.destination?.route
     val showBar = Tab.entries.any { it.route == route }
     // Home's view (Home, Movies, Shows, Anime), shared by its switcher and the tablet rail.
@@ -464,12 +477,12 @@ private fun HarborRoot(repository: Repository) {
         }
     } }
 
-    // Tablets get Harbor's desktop layout: a rail down the left instead of the floating tab bar.
+    // Tablets held sideways get Harbor's desktop layout: a rail down the left instead of the floating tab bar.
     // No background here: the window background (themes.xml) is already the Canvas colour.
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-    // The screen's width from its configuration: maxWidth is measured with the density the window
-    // started with, so after Display size changed in Android's settings a tablet kept the phone layout.
-    val wide = tv || (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp >= 720.dp && app.harbor.android.ui.tabletLayout())
+    // From the screen's configuration: maxWidth is measured with the density the window started
+    // with, so after Display size changed in Android's settings a tablet kept the phone layout.
+    val wide = app.harbor.android.ui.sideRailLayout()
     // Phones: Discover and Manga are top-level sections, so the tab bar stays with them.
     // PC: App.tsx sends a kids profile back to its own page from anywhere else.
     val kids = !tv && app.harbor.android.data.KidsFilter.activeKid != null
@@ -494,7 +507,7 @@ private fun HarborRoot(repository: Repository) {
             app.harbor.android.ui.PhoneSection.Shows -> BrowseView.Shows
             app.harbor.android.ui.PhoneSection.Anime -> BrowseView.Anime
             app.harbor.android.ui.PhoneSection.Discover -> null
-            app.harbor.android.ui.PhoneSection.Manga, app.harbor.android.ui.PhoneSection.Ebooks, app.harbor.android.ui.PhoneSection.Plugins, app.harbor.android.ui.PhoneSection.Live -> null
+            app.harbor.android.ui.PhoneSection.Manga, app.harbor.android.ui.PhoneSection.Ebooks, app.harbor.android.ui.PhoneSection.Plugins, app.harbor.android.ui.PhoneSection.Live, app.harbor.android.ui.PhoneSection.Library -> null
         }
         when {
             section == app.harbor.android.ui.PhoneSection.Manga && !tv ->
@@ -503,6 +516,7 @@ private fun HarborRoot(repository: Repository) {
                 nav.navigate("ebooks") { popUpTo(Tab.Home.route); launchSingleTop = true }
             section == app.harbor.android.ui.PhoneSection.Live ->
                 nav.navigate("live") { popUpTo(Tab.Home.route); launchSingleTop = true }
+            section == app.harbor.android.ui.PhoneSection.Library -> nav.selectTab(Tab.MyStuff)
             section == app.harbor.android.ui.PhoneSection.Plugins ->
                 nav.navigate("plugins") { popUpTo(Tab.Home.route); launchSingleTop = true }
             view == null -> nav.navigate("discover") { popUpTo(Tab.Home.route); launchSingleTop = true }
@@ -511,15 +525,10 @@ private fun HarborRoot(repository: Repository) {
             else -> { browseView = view; nav.selectTab(Tab.Home) }
         }
     }
-    Row(Modifier.fillMaxSize()) {
     // The app rail stays on every page except full-screen readers (PC setChromeHidden).
-    // Settings has its own sidebar in the rail's place, as on PC.
-    if (!tv && wide && !readerFullscreen && route != Tab.Profile.route) SideRail(route, browseView, onSelect = { nav.selectTab(it) }, onView = { v ->
-        browseView = v
-        if (route != Tab.Home.route) nav.selectTab(Tab.Home)
-    }, onPage = { nav.navigate(it) { popUpTo(Tab.Home.route); launchSingleTop = true } }, onOpenProfile = { myProfile = it })
+    val railWidth = if (!tv && wide && !readerFullscreen) SideRailWidth else 0.dp
     Scaffold(
-        modifier = Modifier.weight(1f),
+        modifier = Modifier.fillMaxSize(),
         containerColor = Color.Transparent,
         bottomBar = {
             // Hidden while the account menu or a full-screen reader is open, and in a tablet's Settings,
@@ -531,7 +540,16 @@ private fun HarborRoot(repository: Repository) {
         // The phone's floating bar sits over the page: pages run underneath it and leave this much
         // room at the end of their lists (LocalBarInset), so nothing stays hidden behind it.
         Box(Modifier.fillMaxSize()) {
+            // The rail lies under the pages, which leave its width free (tvPage). Settings has its own sidebar
+            // in the rail's place, as on PC, so it and the pages it opens are full width and fade in over the
+            // rail: no page changes its width while another fades in.
+            val shownPages by nav.visibleEntries.collectAsState()
+            if (railWidth > 0.dp && (route !in SettingsPages || shownPages.any { it.destination.route !in SettingsPages })) SideRail(route, browseView, onSelect = { nav.selectTab(it) }, onView = { v ->
+                browseView = v
+                if (route != Tab.Home.route) nav.selectTab(Tab.Home)
+            }, onPage = { nav.navigate(it) { popUpTo(Tab.Home.route); launchSingleTop = true } }, onOpenProfile = { myProfile = it })
             androidx.compose.runtime.CompositionLocalProvider(
+                LocalRailWidth provides railWidth,
                 app.harbor.android.ui.LocalBarInset provides padding.calculateBottomPadding() + if (radioBar) app.harbor.android.ui.live.RadioBarRoom else 0.dp,
                 app.harbor.android.ui.LocalRadioRoom provides if (radioBar) padding.calculateBottomPadding() + app.harbor.android.ui.live.RadioBarRoom else 0.dp,
                 app.harbor.android.ui.LocalOpenList provides { id: String -> nav.navigate("list/${enc(id)}") },
@@ -596,7 +614,7 @@ private fun HarborRoot(repository: Repository) {
                 }
                 // PC nav-items.tsx / view.tsx: ebooks is registered only for phones/tablets.
                 if (!tv) composable("ebooks") {
-                    Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxSize().padding(start = LocalRailWidth.current)) {
                         app.harbor.android.ui.ebook.EbookScreen(repository, onBack = { nav.popBackStack() }, onFullscreenChange = { readerFullscreen = it })
                         // Phones: Search and your picture float over the page, as on Home; not over an open book,
                         // nor over the source pages, which have their own buttons in that corner.
@@ -851,13 +869,19 @@ private fun HarborRoot(repository: Repository) {
                     val title = args?.getString("title").orEmpty()
                     // Played from the queue: the best source starts on its own, and the player knows which item it is.
                     val queueItem = args?.getString("queue").orEmpty().ifEmpty { null }
-                    StreamsScreen(repository, type, metaId, videoId, title, onBack = { nav.popBackStack() }, forceAutoPlay = queueItem != null) { ready ->
+                    StreamsScreen(repository, type, metaId, videoId, title, onBack = { nav.popBackStack() }, forceAutoPlay = queueItem != null, onOpenAddons = { nav.navigate("addons") }) { ready ->
                         context.startActivity(PlayerActivity.intent(context, ready, type, metaId, videoId, title).apply { queueItem?.let { putExtra(PlayerActivity.EXTRA_QUEUE_ITEM, it) } })
                     }
                 }
             }
             }
             }
+            // The search bar and Midwinter fade in with the page you go back to from Settings.
+            val floating = androidx.compose.animation.core.animateFloatAsState(
+                if (route in SettingsPages) 0f else 1f, if (route in SettingsPages) androidx.compose.animation.core.snap() else tween(700), label = "floating",
+            )
+            // What floats over the pages keeps clear of the rail too.
+            Box(Modifier.fillMaxSize().padding(start = if (route in SettingsPages) 0.dp else railWidth)) {
             if (radioBar) app.harbor.android.ui.live.RadioBar(
                 Modifier.align(Alignment.BottomCenter).widthIn(max = 640.dp).padding(horizontal = 16.dp).padding(bottom = padding.calculateBottomPadding() + 8.dp),
                 // Live TV isn't one of a kids profile's pages.
@@ -878,19 +902,14 @@ private fun HarborRoot(repository: Repository) {
             val gridPage = listOf("catalog/", "tmdbrow", "rowgrid/", "sharedlist/", "user-discovery").any { route?.startsWith(it) == true }
             // Nor over a page with its own buttons in that corner: Manga's Extensions page (its search and store sat
             // under it) and Plugins (its refresh did; it has its own search).
-            if (!tv && wide && !kids && !readerFullscreen && route != Tab.Profile.route && route != Tab.Search.route && route?.startsWith("streams") != true && route?.startsWith("pluginstreams") != true && !gridPage && route != "plugins" && route != "live" && app.harbor.android.ui.manga.MangaChrome.ownHeader == 0) {
-                // Portrait: page titles reach the middle of the narrower screen, so the bar moves to the right
-                // and narrows instead of covering them.
-                val portrait = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenHeightDp > it.screenWidthDp }
-                // Community has its own people search, and its Your profile button sits in that corner.
-                if (!(portrait && route?.startsWith("community") == true)) app.harbor.android.ui.TopSearchBar(
-                    if (portrait) Modifier.align(Alignment.TopEnd).padding(end = 16.dp) else Modifier.align(Alignment.TopCenter),
-                    widthFraction = if (portrait) 0.42f else 0.62f,
+            if (!tv && wide && !kids && !readerFullscreen && route !in SettingsPages && route != Tab.Search.route && route?.startsWith("streams") != true && route?.startsWith("pluginstreams") != true && !gridPage && route != "plugins" && route != "live" && app.harbor.android.ui.manga.MangaChrome.ownHeader == 0) {
+                app.harbor.android.ui.TopSearchBar(
+                    Modifier.align(Alignment.TopCenter).graphicsLayer { alpha = floating.value }, widthFraction = 0.62f,
                 ) { searchOpen = true }
             }
-            // The rail's width, then the same 16dp as the hero under it.
+            // The same 16dp as the hero under it.
             if (!tv && wide && !kids && route == Tab.Home.route && browseView == BrowseView.Home) app.harbor.android.ui.MidwinterTopBar(
-                repository, { route -> nav.navigate(route) { launchSingleTop = true } }, Modifier.align(Alignment.TopStart).padding(start = 16.dp),
+                repository, { route -> nav.navigate(route) { launchSingleTop = true } }, Modifier.align(Alignment.TopStart).graphicsLayer { alpha = floating.value }.padding(start = 16.dp),
             )
             // Harbor's queue button (PC queue-basket): on Home, title pages and My Stuff while something is queued.
             val queuePage = route == Tab.Home.route || route == Tab.MyStuff.route || route?.startsWith("detail") == true
@@ -926,7 +945,7 @@ private fun HarborRoot(repository: Repository) {
                             app.harbor.android.ui.SocialJump.pending.value = app.harbor.android.ui.SocialJump.Messages
                             nav.navigate("community") { popUpTo(Tab.Home.route); launchSingleTop = true }
                         } else null,
-                        app.harbor.android.ui.AccountItem("Library", R.drawable.nav_library) { nav.selectTab(Tab.MyStuff) },
+                        app.harbor.android.ui.AccountItem("Library", R.drawable.nav_library) { nav.selectTab(Tab.MyStuff) }.takeIf { !app.harbor.android.ui.BarSections.libraryInBar(app.harbor.android.ui.HarborDisplay.settings) },
                         // eBooks and Plugins aren't here: a phone has them in the bottom bar (or its More), a tablet in the rail.
                         app.harbor.android.ui.AccountItem("Downloads", R.drawable.nav_download, onClick = page("downloads")).takeIf { app.harbor.android.ui.HarborDisplay.settings.navShown("downloads") },
                         app.harbor.android.ui.AccountItem("Calendar", R.drawable.nav_calendar, onClick = page("calendar")).takeIf { app.harbor.android.ui.HarborDisplay.settings.navShown("calendar") },
@@ -1015,37 +1034,32 @@ private fun HarborRoot(repository: Repository) {
                     }
                 }
             }
+            }
         }
-    }
     }
     }
 }
 
 /**
- * The phone's tab bar, a floating pill: Home, Discover, Movies and Shows as icons, the open one a white
- * capsule with its name, then More for Anime, Manga, eBooks and Plugins. Search and your picture live in the top bar.
+ * The phone's tab bar, a floating pill: four sections as icons, the open one a white capsule with
+ * its name, then More for the others (Home, Discover, Movies and Shows come first unless you arranged them). Search and your picture live in the top bar.
  */
 @Composable
 private fun TabBar(route: String?, view: BrowseView, inTopBar: Boolean = false, onSelect: (app.harbor.android.ui.PhoneSection) -> Unit) {
     val settings = app.harbor.android.ui.HarborDisplay.settings
     val phoneOnly = !app.harbor.android.perf.Perf.isTv
-    // Home, Discover, Movies and Shows always sit in the bar; Anime, Manga, eBooks and Plugins (whichever
-    // are on; Plugins always) go behind "More" (the user's pick), unless only one is on: then it sits in the bar itself.
+    // The first four sections (Harbor's order, or yours from Settings > Sections) sit in the bar and the
+    // others that are on go behind "More", unless only one is left over: then it sits in the bar itself.
     val kids = phoneOnly && app.harbor.android.data.KidsFilter.activeKid != null
-    val extras = if (kids) emptyList() else buildList {
-        if (!settings.hideAnime) add(PhoneSection.Anime)
-        if (phoneOnly && settings.mangaEnabled) add(PhoneSection.Manga)
-        if (phoneOnly && settings.ebooksEnabled) add(PhoneSection.Ebooks)
-        if (settings.navShown("plugins")) add(PhoneSection.Plugins)
-        if (settings.navShown("live")) add(PhoneSection.Live)
-    }
-    val folded = extras.size > 1
-    val sections = listOfNotNull(PhoneSection.Home, PhoneSection.Discover.takeIf { !kids }, PhoneSection.Movies, PhoneSection.Shows) + (if (folded) emptyList() else extras)
+    val (sections, extras) = if (kids) listOf(PhoneSection.Home, PhoneSection.Movies, PhoneSection.Shows) to emptyList()
+    else app.harbor.android.ui.BarSections.split(app.harbor.android.ui.BarSections.shown(settings).filter { phoneOnly || (it != PhoneSection.Manga && it != PhoneSection.Ebooks) })
+    val folded = extras.isNotEmpty()
     val current = when {
         route == "discover" -> PhoneSection.Discover
         route == "manga" -> PhoneSection.Manga
         route == "ebooks" -> PhoneSection.Ebooks
         route == "live" -> PhoneSection.Live
+        route == Tab.MyStuff.route -> PhoneSection.Library
         route == "plugins" || route?.startsWith("plugintitle") == true -> PhoneSection.Plugins
         route != Tab.Home.route -> null
         view == BrowseView.Movies -> PhoneSection.Movies
@@ -1210,7 +1224,7 @@ private fun SideRail(route: String?, view: BrowseView, onSelect: (Tab) -> Unit, 
     val profile = repository.activeProfile.collectAsState().value
     var menu by androidx.compose.runtime.remember { mutableStateOf(false) }
     androidx.compose.foundation.layout.Column(
-        Modifier.width(64.dp).fillMaxSize().background(Color(0xFF0E0F11)).statusBarsPadding().navigationBarsPadding().padding(vertical = 12.dp),
+        Modifier.width(SideRailWidth).fillMaxHeight().background(Color(0xFF0E0F11)).statusBarsPadding().navigationBarsPadding().padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         // Every section shows at once: on a short screen the icons share the height (at most 40 dp each)
@@ -1229,34 +1243,33 @@ private fun SideRail(route: String?, view: BrowseView, onSelect: (Tab) -> Unit, 
         }
         Box(Modifier.height(10.dp))
         // Harbor's sidebar in PC's order (nav-items.tsx; search lives in the top bar): Home, Discover, Plugins,
-        // Movies, Shows, Anime, Calendar, Library, Collections, Downloads, then Settings.
+        // Movies, Shows, Anime, Calendar, Library, Collections, Downloads, then Settings; or in the order you chose for the bar.
         val homeView = route == Tab.Home.route
-        val pages = app.harbor.android.ui.ExtraPage.entries
-        @Composable fun page(p: app.harbor.android.ui.ExtraPage, on: Boolean = route == p.route) = RailIcon(p.glyph, p.label, on) { onPage(p.route) }
-        RailIcon(BrowseView.Home.glyph, "Home", homeView && view == BrowseView.Home) { onView(BrowseView.Home) }
         val kids = !app.harbor.android.perf.Perf.isTv && app.harbor.android.data.KidsFilter.activeKid != null
-        if (kids) listOf(BrowseView.Movies, BrowseView.Shows).forEach { v -> RailIcon(v.glyph, v.label, homeView && view == v) { onView(v) } }
-        else {
-        page(app.harbor.android.ui.ExtraPage.DiscoverPage)
-        // Plugins sits under Discover, as on PC, once a plugin is installed.
-        if (app.harbor.android.data.plugins.Plugins.state.collectAsState().value.installed.isNotEmpty() && app.harbor.android.ui.HarborDisplay.settings.navShown("plugins")) {
-            page(app.harbor.android.ui.ExtraPage.PluginsPage, route == "plugins" || route?.startsWith("plugintitle") == true)
-        }
-        BrowseView.entries.drop(1).filter { it != BrowseView.Anime || !app.harbor.android.ui.HarborDisplay.settings.hideAnime }.forEach { v ->
-            RailIcon(v.glyph, v.label, homeView && view == v) { onView(v) }
-        }
-        // Manga sits right after Anime on tablets (mirrors PC nav-items.tsx; never shown on TV).
-        if (!app.harbor.android.perf.Perf.isTv && app.harbor.android.ui.HarborDisplay.settings.mangaEnabled) {
-            RailIcon(R.drawable.nav_manga, "Manga", route == "manga") { onPage("manga") }
-        }
-        if (!app.harbor.android.perf.Perf.isTv && app.harbor.android.ui.HarborDisplay.settings.ebooksEnabled) RailIcon(R.drawable.nav_ebook, "eBooks", route == "ebooks") { onPage("ebooks") }
         val shown = app.harbor.android.ui.HarborDisplay.settings
-        if (shown.navShown("live")) page(app.harbor.android.ui.ExtraPage.LivePage)
-        if (shown.navShown("calendar")) page(app.harbor.android.ui.ExtraPage.CalendarPage)
-        RailIcon(Tab.MyStuff.glyph, "Library", route == Tab.MyStuff.route) { onSelect(Tab.MyStuff) }
-        if (shown.navShown("collections")) page(app.harbor.android.ui.ExtraPage.CollectionsPage)
-        if (shown.navShown("downloads")) page(app.harbor.android.ui.ExtraPage.DownloadsPage)
-        }
+        val phoneOnly = !app.harbor.android.perf.Perf.isTv
+        val plugins = app.harbor.android.data.plugins.Plugins.state.collectAsState().value.installed.isNotEmpty()
+        class Item(val id: String, val glyph: Int, val label: String, val on: Boolean, val open: () -> Unit)
+        fun page(p: app.harbor.android.ui.ExtraPage, on: Boolean = route == p.route) = Item(p.route, p.glyph, p.label, on) { onPage(p.route) }
+        fun view(id: String, v: BrowseView, label: String = v.label) = Item(id, v.glyph, label, homeView && view == v) { onView(v) }
+        val items = if (kids) listOf(view("home", BrowseView.Home, "Home"), view("movies", BrowseView.Movies), view("shows", BrowseView.Shows)) else listOfNotNull(
+            view("home", BrowseView.Home, "Home"),
+            page(app.harbor.android.ui.ExtraPage.DiscoverPage),
+            // Plugins sits under Discover, as on PC, once a plugin is installed.
+            page(app.harbor.android.ui.ExtraPage.PluginsPage, route == "plugins" || route?.startsWith("plugintitle") == true).takeIf { plugins && shown.navShown("plugins") },
+            view("movies", BrowseView.Movies),
+            view("shows", BrowseView.Shows),
+            view("anime", BrowseView.Anime).takeIf { !shown.hideAnime },
+            // Manga sits right after Anime on tablets (mirrors PC nav-items.tsx; never shown on TV).
+            Item("manga", R.drawable.nav_manga, "Manga", route == "manga") { onPage("manga") }.takeIf { phoneOnly && shown.mangaEnabled },
+            Item("ebook", R.drawable.nav_ebook, "eBooks", route == "ebooks") { onPage("ebooks") }.takeIf { phoneOnly && shown.ebooksEnabled },
+            page(app.harbor.android.ui.ExtraPage.LivePage).takeIf { shown.navShown("live") },
+            page(app.harbor.android.ui.ExtraPage.CalendarPage).takeIf { shown.navShown("calendar") },
+            Item("library", Tab.MyStuff.glyph, "Library", route == Tab.MyStuff.route) { onSelect(Tab.MyStuff) },
+            page(app.harbor.android.ui.ExtraPage.CollectionsPage).takeIf { shown.navShown("collections") },
+            page(app.harbor.android.ui.ExtraPage.DownloadsPage).takeIf { shown.navShown("downloads") },
+        )
+        app.harbor.android.ui.BarSections.rail(items, shown.navOrder) { it.id }.forEach { RailIcon(it.glyph, it.label, it.on, it.open) }
         // Settings closes the list, where Community was (Community moved into the picture's menu).
         RailIcon(R.drawable.nav_settings, "Settings", route == Tab.Profile.route) { onSelect(Tab.Profile) }
         }
@@ -1371,7 +1384,11 @@ private fun androidx.navigation.NavGraphBuilder.tvPage(
     route: String,
     arguments: List<androidx.navigation.NamedNavArgument> = emptyList(),
     content: @Composable (androidx.navigation.NavBackStackEntry) -> Unit,
-) = composable(route, arguments = arguments) { entry -> app.harbor.android.ui.tv.TvPage(route) { content(entry) } }
+) = composable(route, arguments = arguments) { entry ->
+    if (app.harbor.android.perf.Perf.isTv) app.harbor.android.ui.tv.TvPage(route) { content(entry) }
+    // The canvas behind a Settings page hides the rail lying under it.
+    else Box(if (route in SettingsPages) Modifier.fillMaxSize().background(HarborColors.Canvas) else Modifier.fillMaxSize().padding(start = LocalRailWidth.current)) { content(entry) }
+}
 
 /**
  * A phone held sideways has no tab bar at the bottom: the sections sit in the top bar (PhoneTopBar),

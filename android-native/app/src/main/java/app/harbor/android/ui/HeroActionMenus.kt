@@ -163,7 +163,7 @@ internal fun LibrarySplitButton(repository: Repository, meta: Meta, listed: Bool
                 if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = HarborColors.Ink, strokeWidth = 2.dp)
                 else Icon(if (listed) Icons.Rounded.Check else Icons.AutoMirrored.Rounded.PlaylistAdd, null, tint = HarborColors.Ink, modifier = Modifier.size(if (listed) 18.dp else 17.dp))
                 // Phones: the icon alone, so Play, Save, the star and ⋯ share one line.
-                if (!compact) Text(if (listed) "In library" else if (scope == "all") "Add to all trackers" else "Save to library", color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                if (!compact) Text(if (listed) "In library" else if (scope == "all") "Add to all trackers" else "Save to library", color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
             Box(Modifier.width(1.dp).height(24.dp).background(HarborColors.EdgeSoft))
             Box(Modifier.width(40.dp).fillMaxHeight().clickable(enabled = !busy) { open = !open }, contentAlignment = Alignment.Center) {

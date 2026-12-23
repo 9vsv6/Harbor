@@ -1,6 +1,7 @@
 package app.harbor.android.ui.ebook
 
 import android.content.Context
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -203,7 +204,7 @@ internal fun EbookSourceSettingsPage(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Icon(Icons.Rounded.ChevronLeft, null, tint = HarborColors.InkMuted, modifier = Modifier.size(21.dp))
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, null, tint = HarborColors.InkMuted, modifier = Modifier.size(21.dp))
                         Text("Back", color = HarborColors.InkMuted, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                     }
                     Spacer(Modifier.weight(1f))

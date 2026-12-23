@@ -16,7 +16,7 @@ internal fun savedSettings(value: String): AppSettings {
 private val settingsGroups = mapOf(
     "torrentGroup" to listOf("directTorrentStream", "playerP2pChip", "keepStreamDownloadsInBackground", "deferTorrentEngine", "streamCacheRetentionHours", "streamCacheMaxGb", "torrentUploadLimitKbps", "torrentDisableUpload"),
     "pictureGroup" to listOf("smartPicture", "smartPictureLook", "smartPictureStrength", "smartPictureSharpen", "smartPictureLineThinner"),
-    "mangaGroup" to listOf("mangaEnabled", "mangaUpscaleEnabled", "mangaUpscaleQuality", "mangaUpscaleAutoDownload", "mangaPreUpscaleDownloads", "mangaKeepUpscaledOnly", "ebooksEnabled", "sectionsPromptSeen", "navHidden"),
+    "mangaGroup" to listOf("mangaEnabled", "mangaUpscaleEnabled", "mangaUpscaleQuality", "mangaUpscaleAutoDownload", "mangaPreUpscaleDownloads", "mangaKeepUpscaledOnly", "ebooksEnabled", "sectionsPromptSeen", "navHidden", "navOrder"),
     "seasonalGroup" to listOf("christmasBanner", "christmasDismissed"),
     "screenGroup" to listOf("screensaver", "screensaverDelayMin"),
     "loadingGroup" to listOf("parallelConnections", "parallelConnectionCount", "streamDiskCache", "streamDiskCacheGb"),
@@ -554,7 +554,8 @@ data class AppSettings(
     val ebooksEnabled: Boolean get() = mangaGroup.ebooksEnabled
     val sectionsPromptSeen: Boolean get() = mangaGroup.sectionsPromptSeen
     val navHidden: List<String> get() = mangaGroup.navHidden
-    /** A section in the bar, rail and your picture's menu (PC nav ids: plugins, calendar, collections, downloads). */
+    val navOrder: List<String> get() = mangaGroup.navOrder
+    /** A section in the bar, rail and your picture's menu (PC nav ids: plugins, live, calendar, collections, downloads). */
     fun navShown(id: String): Boolean = id !in mangaGroup.navHidden
     val christmasBanner: String? get() = seasonalGroup.christmasBanner
     val christmasDismissed: Boolean get() = seasonalGroup.christmasDismissed
@@ -625,6 +626,12 @@ data class MangaSettings(
      * Manga and eBooks keep their own switches above.
      */
     val navHidden: List<String> = emptyList(),
+    /**
+     * The bottom bar's sections in the order you put them, by PC's nav ids; empty is Harbor's own order.
+     * Library is in your picture's menu unless it is named here.
+     * Not PC's navCustomization.order: only the first four fit in the bar, so arranging it mustn't move PC's sidebar.
+     */
+    val navOrder: List<String> = emptyList(),
 )
 
 /** Big Picture's screensaver (TV). */

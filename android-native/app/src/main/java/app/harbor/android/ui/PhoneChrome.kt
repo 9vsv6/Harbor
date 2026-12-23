@@ -42,18 +42,18 @@ import androidx.compose.ui.unit.sp
 import app.harbor.android.R
 import app.harbor.android.data.Profile
 
-/** The phone's sections, in the bottom bar's order. */
-enum class PhoneSection(val label: String, val glyph: Int) {
-    // The tablet rail's order (Home, Discover, Library, Movies, Shows, Anime), without Library: it's in your picture's menu.
-    Home("Home", R.drawable.nav_home),
-    Discover("Discover", R.drawable.nav_explore),
-    Movies("Movies", R.drawable.nav_movies),
-    Shows("Shows", R.drawable.nav_tv),
-    Anime("Anime", R.drawable.nav_anime),
-    Manga("Manga", R.drawable.nav_manga),
-    Ebooks("eBooks", R.drawable.nav_ebook),
-    Plugins("Plugins", R.drawable.set_puzzle),
-    Live("Live TV", R.drawable.nav_live),
+/** The phone's sections, in the bottom bar's order unless you arranged them (BarSections). [id] is PC's nav id. */
+enum class PhoneSection(val id: String, val label: String, val glyph: Int) {
+    Home("home", "Home", R.drawable.nav_home),
+    Discover("discover", "Discover", R.drawable.nav_explore),
+    Movies("movies", "Movies", R.drawable.nav_movies),
+    Shows("shows", "Shows", R.drawable.nav_tv),
+    Anime("anime", "Anime", R.drawable.nav_anime),
+    Manga("manga", "Manga", R.drawable.nav_manga),
+    Ebooks("ebook", "eBooks", R.drawable.nav_ebook),
+    Plugins("plugins", "Plugins", R.drawable.set_puzzle),
+    Live("live", "Live TV", R.drawable.nav_live),
+    Library("library", "Library", R.drawable.nav_library),
 }
 
 /** The top bar's height under the status bar. */

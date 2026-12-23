@@ -148,11 +148,14 @@ internal fun rememberDiscoverShelves(repository: Repository): Pair<List<Shelf>, 
             shelves.forEach { shelf -> discoverRows.cached(rowKey(shelf))?.let { put(shelf.id, it) } }
         }
     }
-    LaunchedEffect(sourceKey) {
+    // Shelves that failed without a connection are asked for again when it comes back.
+    val offline = rememberOffline()
+    LaunchedEffect(sourceKey, offline) {
         if (addons.isEmpty()) return@LaunchedEffect
+        if (!offline) loaded.filterValues { it.isEmpty() }.keys.toList().forEach { loaded.remove(it) }
         val slots = kotlinx.coroutines.sync.Semaphore(app.harbor.android.perf.Perf.rowConcurrency)
         coroutineScope {
-            shelves.map { shelf -> async {
+            shelves.filter { loaded[it.id].isNullOrEmpty() }.map { shelf -> async {
                 slots.acquire()
                 try {
                     loaded[shelf.id] = discoverRows.get(rowKey(shelf)) {
@@ -226,7 +229,13 @@ private fun ShelfRail(shelf: Shelf, metas: List<Meta>?, onOpen: (Meta) -> Unit) 
             shelf.kicker?.let { Text(it.uppercase(), color = HarborColors.InkSubtle, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.6.sp) }
             Text(shelf.title, color = HarborColors.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         }
-        if (metas == null) Box(Modifier.fillMaxWidth().height(186.dp))
+        // Posters' places while they load, as tall as the posters: an empty gap read as a broken row.
+        if (metas == null) LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), userScrollEnabled = false) {
+            items(6) {
+                Box(Modifier.padding(bottom = 28.dp).width(124.dp * HarborDisplay.settings.posterScale).aspectRatio(2f / 3f)
+                    .clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated.copy(alpha = 0.45f)))
+            }
+        }
         else LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(metas.distinctBy { it.id }.take(20), key = { it.type + it.id }) { meta ->
                 PosterTile(meta, Modifier.width(124.dp * HarborDisplay.settings.posterScale)) { onOpen(meta) }

@@ -308,7 +308,7 @@ private suspend fun liveMatches(q: String): List<Meta> = kotlinx.coroutines.coro
 /** A small poster for the live results: its own poster, or its name when there's none. */
 @Composable
 private fun LiveCard(meta: Meta, width: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
-    Column(Modifier.width(width).clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.width(width).clip(RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp)).clickable(onClick = onClick), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
             val poster = meta.poster ?: meta.id.takeIf { it.startsWith("tt") }?.let { "https://images.metahub.space/poster/small/$it/img" }
             var failed by remember(poster) { mutableStateOf(poster == null) }

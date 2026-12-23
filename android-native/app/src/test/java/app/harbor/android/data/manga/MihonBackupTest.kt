@@ -85,6 +85,18 @@ class MihonBackupTest {
         assertEquals(listOf(1L, 300L), MihonBackupReader.read(b.inputStream()).manga.single().categories)
     }
 
+    @Test fun savedTitlesWithoutACategoryGetTheirOwnList() {
+        val saved = Proto().apply {
+            msg(1) { num(1, 7); text(2, "/a"); text(3, "A") }
+            msg(1) { num(1, 7); text(2, "/b"); text(3, "B"); num(17, 0) }
+            msg(1) { num(1, 7); text(2, "/c"); text(3, "Only read"); num(100, 0) }
+        }
+        val plain = MihonBackupReader.read(saved.out.toByteArray().inputStream())
+        assertEquals(emptyList<String>(), MihonRestore.convert(plain, 10).lists.map { it.name })
+        val lists = MihonRestore.convert(plain.copy(categories = listOf(MihonCategory("Reading", 0))), 10).lists
+        assertEquals(listOf("Default" to listOf("A"), "Reading" to listOf("B")), lists.map { l -> l.name to l.items.map { it.title } })
+    }
+
     @Test fun missingSourcesAreNamed() {
         val b = MihonBackupReader.read(backup.inputStream())
         assertEquals(listOf("Source B"), MihonRestore.missingSources(b, setOf("tachi_77")))

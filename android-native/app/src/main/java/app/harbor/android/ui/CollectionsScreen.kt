@@ -32,6 +32,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -142,7 +143,11 @@ fun CollectionsScreen(repository: Repository, onBack: () -> Unit) {
         }
         val key = tmdbKey
         if (key == null) {
-            full("no-key") { EmptyState("Collections need a TMDB key", "Add your free TMDB key in Settings > Metadata providers to browse franchises.") }
+            full("no-key") {
+                LibraryEmpty(
+                    "Collections need a TMDB key", "Every movie franchise in one place, from TMDB. The key is free.", Icons.Rounded.Key,
+                ) { HButton(onClick = { SettingsJump.value = "Metadata"; open("profile") }) { Text("Add a TMDB key") } }
+            }
             return@LazyVerticalGrid
         }
         full("search") {

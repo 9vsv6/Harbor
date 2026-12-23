@@ -73,6 +73,8 @@ import app.harbor.android.data.manga.MangaState
 import app.harbor.android.data.manga.MangaTracker
 import app.harbor.android.data.manga.MangaTrackerHit
 import app.harbor.android.data.manga.MangaTrackerMatches
+import app.harbor.android.data.manga.TrackerBusy
+import app.harbor.android.data.manga.TrackerSignedOut
 import app.harbor.android.i18n.I18n
 import app.harbor.android.i18n.Text
 import app.harbor.android.ui.HarborColors
@@ -100,13 +102,18 @@ internal fun rememberMangaTracking(title: String?, trackers: TrackerSettings): L
         if (title.isNullOrBlank()) return@LaunchedEffect
         links.forEach { link ->
             launch {
-                try {
+                for (attempt in 1..3) try {
                     val found = MangaTrackerMatches.find(link.tracker, link.auth, title)
                     // One picked by hand while this was looking stays.
                     if (!link.known) link.hit = found
                     link.known = true
+                    break
+                } catch (busy: TrackerBusy) {
+                    delay(busy.waitSeconds * 1000L)
+                    if (link.known) break
                 } catch (_: IOException) {
                     // The button still opens the search.
+                    break
                 }
             }
         }
@@ -180,16 +187,22 @@ internal fun TrackerSheet(link: TrackerLink, title: String, names: List<String>,
 private fun TrackerSearch(link: TrackerLink, title: String, names: List<String>, modifier: Modifier, onNone: () -> Unit, onPick: (MangaTrackerHit) -> Unit) {
     var query by remember { mutableStateOf(title) }
     var hits by remember { mutableStateOf<List<MangaTrackerHit>?>(null) }
-    var failed by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf<IOException?>(null) }
+    // Seconds until a busy tracker is asked again; 0 while it isn't busy.
+    var wait by remember { mutableIntStateOf(0) }
     var again by remember { mutableIntStateOf(0) }
     LaunchedEffect(query, again) {
-        failed = false
+        failed = null
+        wait = 0
         hits = null
         if (query != title) delay(400)
-        try {
+        while (hits == null && failed == null) try {
             hits = MangaTrackerMatches.search(link.tracker, link.auth, query)
-        } catch (_: IOException) {
-            failed = true
+        } catch (busy: TrackerBusy) {
+            wait = busy.waitSeconds
+            while (wait > 0) { delay(1000); wait-- }
+        } catch (e: IOException) {
+            failed = e
         }
     }
     val saved = remember { MangaState.trackerMatch(link.tracker, title) }
@@ -215,14 +228,20 @@ private fun TrackerSearch(link: TrackerLink, title: String, names: List<String>,
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(top = 10.dp, bottom = 20.dp)) {
             val found = hits
             when {
-                failed -> item {
+                failed is TrackerSignedOut -> item {
+                    Text("${link.tracker.label} signed you out. Sign in again in Settings.", color = HarborColors.InkMuted, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 36.dp))
+                }
+                failed != null -> item {
                     Column(Modifier.fillMaxWidth().padding(vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("Couldn't reach ${link.tracker.label}", color = HarborColors.InkMuted, fontSize = 14.sp)
                         FormButton("Try again", false, true) { again++ }
                     }
                 }
                 found == null -> item {
-                    Box(Modifier.fillMaxWidth().height(140.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(26.dp), color = HarborColors.InkMuted, strokeWidth = 2.5.dp) }
+                    Column(Modifier.fillMaxWidth().height(140.dp), verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
+                        CircularProgressIndicator(Modifier.size(26.dp), color = HarborColors.InkMuted, strokeWidth = 2.5.dp)
+                        if (wait > 0) Text("${link.tracker.label} is busy. Trying again in ${wait}s", color = HarborColors.InkMuted, fontSize = 14.sp)
+                    }
                 }
                 found.isEmpty() -> item {
                     Text(if (query.isBlank()) "Search by another name" else "No matches", color = HarborColors.InkMuted, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 36.dp))

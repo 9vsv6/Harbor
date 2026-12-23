@@ -95,6 +95,8 @@ internal fun PhoneFirstLaunchSetup(repository: Repository, step: Int) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val compact = LocalConfiguration.current.screenWidthDp < 600 || !tabletLayout()
+    // A phone held sideways: a slim footer on one line and a wider card, or the page itself has no room left.
+    val short = LocalConfiguration.current.screenHeightDp < 480
     val current = step.coerceIn(0, DONE)
     fun go(next: Int) {
         if (busy) return
@@ -121,17 +123,18 @@ internal fun PhoneFirstLaunchSetup(repository: Repository, step: Int) {
 
     Box(
         Modifier.fillMaxSize().background(HarborColors.Canvas).safeDrawingPadding().imePadding()
-            .padding(if (compact) 10.dp else 24.dp),
+            .padding(if (short) 6.dp else if (compact) 10.dp else 24.dp),
         contentAlignment = Alignment.Center,
     ) {
         val shape = RoundedCornerShape(16.dp)
         Column(
-            Modifier.widthIn(max = 580.dp).fillMaxWidth()
-                .then(if (compact) Modifier.fillMaxHeight() else Modifier.heightIn(min = 440.dp))
+            Modifier.widthIn(max = if (short) 760.dp else 580.dp).fillMaxWidth()
+                .then(if (compact || short) Modifier.fillMaxHeight() else Modifier.heightIn(min = 440.dp))
                 .clip(shape).background(HarborColors.Elevated.copy(alpha = 0.95f)).border(1.dp, HarborColors.EdgeSoft, shape),
         ) {
-            Header(current, busy, onSkip = { go(current + 1) }, onClose = { go(SetupProgress.COMPLETE) })
-            Box(Modifier.weight(1f, fill = compact)) {
+            // Sideways, the first two pages have only the close button up there: it sits over the page instead.
+            if (!short || current >= TMDB) Header(current, busy, short, onSkip = { go(current + 1) }, onClose = { go(SetupProgress.COMPLETE) })
+            Box(Modifier.weight(1f, fill = compact || short)) {
                 AnimatedContent(
                     targetState = current,
                     transitionSpec = {
@@ -141,11 +144,11 @@ internal fun PhoneFirstLaunchSetup(repository: Repository, step: Int) {
                 ) { s ->
                     Column(
                         Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-                            .padding(horizontal = if (compact) 24.dp else 48.dp, vertical = if (compact) 22.dp else 32.dp),
+                            .padding(horizontal = if (compact) 24.dp else 48.dp, vertical = if (short) 12.dp else if (compact) 22.dp else 32.dp),
                     ) {
                         when (s) {
-                            LANGUAGE -> LanguageStep(repository)
-                            WELCOME -> WelcomeStep(compact)
+                            LANGUAGE -> LanguageStep(repository, if (short) 3 else 2)
+                            WELCOME -> WelcomeStep(compact && !short)
                             TMDB -> TmdbStep(repository)
                             LIBRARY -> LibraryStep(repository) { pane = "account" }
                             STREAMING -> StreamingStep(repository, compact) { pane = "sources" }
@@ -154,15 +157,16 @@ internal fun PhoneFirstLaunchSetup(repository: Repository, step: Int) {
                         }
                     }
                 }
+                if (short && current < TMDB) Box(Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 10.dp)) { CloseSetup(busy) { go(SetupProgress.COMPLETE) } }
             }
             error?.let { Text(it, color = HarborColors.InkMuted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp)) }
-            Footer(current, compact, busy, onJump = ::go, onBack = { go(current - 1) }, onNext = { go(current + 1) })
+            Footer(current, compact && !short, short, busy, onJump = ::go, onBack = { go(current - 1) }, onNext = { go(current + 1) })
         }
     }
 }
 
 @Composable
-private fun Footer(step: Int, compact: Boolean, busy: Boolean, onJump: (Int) -> Unit, onBack: () -> Unit, onNext: () -> Unit) {
+private fun Footer(step: Int, compact: Boolean, short: Boolean, busy: Boolean, onJump: (Int) -> Unit, onBack: () -> Unit, onNext: () -> Unit) {
     val back: @Composable () -> Unit = {
         if (step > LANGUAGE) Row(
             Modifier.height(44.dp).clip(RoundedCornerShape(50)).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(50))
@@ -201,7 +205,7 @@ private fun Footer(step: Int, compact: Boolean, busy: Boolean, onJump: (Int) -> 
         }
     } else {
         Row(
-            Modifier.fillMaxWidth().background(HarborColors.Canvas.copy(alpha = 0.4f)).padding(horizontal = 32.dp, vertical = 20.dp),
+            Modifier.fillMaxWidth().background(HarborColors.Canvas.copy(alpha = 0.4f)).padding(horizontal = if (short) 18.dp else 32.dp, vertical = if (short) 7.dp else 20.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { back() }
@@ -213,9 +217,11 @@ private fun Footer(step: Int, compact: Boolean, busy: Boolean, onJump: (Int) -> 
 
 /** The card's top line, always in view: which step this is, "Skip for now" and PC's close button. */
 @Composable
-private fun Header(step: Int, busy: Boolean, onSkip: () -> Unit, onClose: () -> Unit) {
+private fun Header(step: Int, busy: Boolean, short: Boolean, onSkip: () -> Unit, onClose: () -> Unit) {
     if (step >= DONE) return
-    Row(Modifier.fillMaxWidth().height(60.dp).padding(start = 24.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(if (short) 48.dp else 60.dp).padding(start = 24.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        // At a large text size only "Step 2" fits beside "Skip for now": that, rather than "Step 2 · Lib…".
+        var tight by remember(step) { mutableStateOf(false) }
         Text(
             when (step) {
                 TMDB -> I18n.tr("Step 1 · Metadata")
@@ -223,7 +229,8 @@ private fun Header(step: Int, busy: Boolean, onSkip: () -> Unit, onClose: () -> 
                 STREAMING -> I18n.tr("Step 3 · Streaming")
                 SUBTITLES -> I18n.tr("Step 4 · Subtitles")
                 else -> ""
-            }.uppercase(),
+            }.let { if (tight) it.substringBefore(" ·") else it }.uppercase(),
+            onTextLayout = { if (it.hasVisualOverflow) tight = true },
             color = HarborColors.InkSubtle, fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.8.sp, maxLines = 1,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
         )
@@ -233,11 +240,16 @@ private fun Header(step: Int, busy: Boolean, onSkip: () -> Unit, onClose: () -> 
             contentAlignment = Alignment.Center,
         ) { Text("Skip for now", color = HarborColors.InkMuted, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
         // Leaves setup with everything chosen so far; the last page has "Enter Harbor" for that, and no top line.
-        Box(
-            Modifier.padding(start = 4.dp).size(44.dp).clip(CircleShape).clickable(enabled = !busy, onClickLabel = I18n.tr("Skip setup"), onClick = onClose),
-            contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Rounded.Close, I18n.tr("Skip setup"), tint = HarborColors.InkSubtle, modifier = Modifier.size(18.dp)) }
+        CloseSetup(busy, onClose)
     }
+}
+
+@Composable
+private fun CloseSetup(busy: Boolean, onClose: () -> Unit) {
+    Box(
+        Modifier.padding(start = 4.dp).size(44.dp).clip(CircleShape).clickable(enabled = !busy, onClickLabel = I18n.tr("Skip setup"), onClick = onClose),
+        contentAlignment = Alignment.Center,
+    ) { Icon(Icons.Rounded.Close, I18n.tr("Skip setup"), tint = HarborColors.InkSubtle, modifier = Modifier.size(18.dp)) }
 }
 
 /**
@@ -314,7 +326,7 @@ private fun Wordmark(size: Int) {
 
 /** PC's language step: a greeting that cycles through every language, then a two-column choice. */
 @Composable
-private fun LanguageStep(repository: Repository) {
+private fun LanguageStep(repository: Repository, columns: Int) {
     val settings by repository.settings.collectAsState()
     val languages = UiLanguages.all
     var picked by remember { mutableStateOf(false) }
@@ -325,7 +337,12 @@ private fun LanguageStep(repository: Repository) {
         while (true) { delay(3000); drift = (drift + 1) % languages.size }
     }
     val greeting = languages[if (picked) active else drift]
-    AnimatedContent(greeting, transitionSpec = { fadeIn(tween(900)) togetherWith fadeOut(tween(900)) }, label = "greeting") { lang ->
+    // One height for every language: the taller scripts moved the whole page up and down as they came by.
+    val greetingHeight = with(androidx.compose.ui.platform.LocalDensity.current) { 50.sp.toDp() }
+    AnimatedContent(
+        greeting, Modifier.fillMaxWidth().height(greetingHeight), contentAlignment = Alignment.CenterStart,
+        transitionSpec = { fadeIn(tween(900)) togetherWith fadeOut(tween(900)) using androidx.compose.animation.SizeTransform(clip = false) }, label = "greeting",
+    ) { lang ->
         androidx.compose.material3.Text(
             lang.greeting, color = HarborColors.InkMuted, fontSize = 36.sp, lineHeight = 44.sp, fontWeight = FontWeight.Medium,
             fontFamily = if (lang.rtl) null else HarborFonts.display(HarborDisplay.settings.fontPair),
@@ -336,7 +353,7 @@ private fun LanguageStep(repository: Repository) {
     StepBody("Harbor's own menus and labels. Subtitle languages come later, and you can change both in Settings.")
     Spacer(Modifier.height(22.dp))
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        languages.chunked(2).forEach { row ->
+        languages.chunked(columns).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.height(IntrinsicSize.Min)) {
                 row.forEach { lang ->
                     val on = lang.code == settings.appLanguage
@@ -355,12 +372,12 @@ private fun LanguageStep(repository: Repository) {
                     ) {
                         Radio(on)
                         Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                            androidx.compose.material3.Text(lang.native, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            androidx.compose.material3.Text(lang.native, color = HarborColors.Ink, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
                             Text(lang.name, color = HarborColors.InkMuted, fontSize = 12.5.sp, lineHeight = 16.sp, maxLines = 2)
                         }
                     }
                 }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
@@ -423,10 +440,14 @@ private fun TmdbStep(repository: Repository) {
             }
         }
     }
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    // The logo and its name move to a second line together when large text leaves no room.
+    @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         StepTitle("Connect")
-        Image(painterResource(R.drawable.logo_tmdb), null, Modifier.padding(start = 14.dp, end = 8.dp).size(32.dp).clip(RoundedCornerShape(6.dp)))
-        StepTitle("TMDB")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Image(painterResource(R.drawable.logo_tmdb), null, Modifier.padding(end = 8.dp).size(32.dp).clip(RoundedCornerShape(6.dp)))
+            StepTitle("TMDB")
+        }
     }
     StepBody("Free, two-minute signup. Unlocks translated titles, richer artwork and details, Trending, In Theaters Now and Top Rated. Your key stays on this device.")
     Row(
@@ -651,6 +672,13 @@ private fun DoneStep(repository: Repository) {
         Text("Choose your sections", color = HarborColors.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(top = 22.dp).widthIn(max = 460.dp).fillMaxWidth())
         SectionsChooser(repository, Modifier.padding(top = 12.dp).widthIn(max = 460.dp).fillMaxWidth())
+        Text("Arrange your bar", color = HarborColors.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 26.dp).widthIn(max = 460.dp).fillMaxWidth())
+        Text("Drag your sections into the order you like, and Library out of your picture's menu if you want it in the bar. You can change this any time in Settings, under Sections.", color = HarborColors.InkMuted, fontSize = 13.sp, lineHeight = 19.sp,
+            modifier = Modifier.padding(top = 4.dp).widthIn(max = 460.dp).fillMaxWidth())
+        BarOrder(settings, Modifier.padding(top = 14.dp).widthIn(max = 460.dp)) { order ->
+            repository.updateSettings { it.copy(mangaGroup = it.mangaGroup.copy(navOrder = order)) }
+        }
     }
 }
 

@@ -175,7 +175,7 @@ private fun PickerTile(name: String, onClick: () -> Unit, picture: @Composable (
         Text(
             name, color = if (focused) HarborColors.Ink else HarborColors.InkMuted, fontSize = 15.sp,
             fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+            maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
         )
     }
 }

@@ -1,5 +1,7 @@
 package app.harbor.android.ui.ebook
 
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.asPaddingValues
@@ -413,15 +415,21 @@ internal fun EbookHeroShowcase(
             contentDescription = null,
             modifier = Modifier
                 .matchParentSize()
-                .graphicsLayer { alpha = 0.34f; scaleX = 1.04f; scaleY = 1.04f },
+                // Ends just inside the shade, whose own last row is half a pixel: the photo showed there as a line.
+                .padding(bottom = 1.dp)
+                .graphicsLayer { alpha = 0.34f; scaleX = 1.04f; scaleY = 1.04f; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f) },
             contentScale = ContentScale.Crop,
         )
 
         // Curved paper sweep (.ebook-hero-paper-shape) + bottom fade to canvas
-        Canvas(Modifier.matchParentSize()) {
+        // A phone has no room beside the text: there the sweep left a strip of the photo with a hard edge.
+        if (!wide) Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+            0f to canvasColor.copy(alpha = 0.6f), 0.3f to canvasColor.copy(alpha = 0.35f), 0.65f to canvasColor.copy(alpha = 0.7f), 0.98f to canvasColor,
+        )))
+        else Canvas(Modifier.matchParentSize()) {
             val w = size.width
             val h = size.height
-            val sweepX = if (wide) w * 0.72f else w * 0.88f
+            val sweepX = w * 0.72f
             val path = Path().apply {
                 moveTo(0f, 0f)
                 lineTo(sweepX, 0f)
@@ -463,7 +471,7 @@ internal fun EbookHeroShowcase(
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            if (nytMatch != null) "NYT BESTSELLER #${nytMatch.rank}" else "FEATURED BOOK",
+                            if (nytMatch != null) "NYT BESTSELLER #${nytMatch.rank}" else if (book == null) app.harbor.android.i18n.I18n.tr("Library").uppercase() else "FEATURED BOOK",
                             fontSize = 11.sp,
                             letterSpacing = 2.2.sp,
                             fontWeight = FontWeight.ExtraBold,
@@ -490,7 +498,7 @@ internal fun EbookHeroShowcase(
                         lineHeight = (size * 1.06f).sp,
                         fontFamily = HarborFonts.family("sentient"),
                         color = HarborColors.Ink,
-                        minLines = 2,
+                        minLines = if (book == null) 1 else 2,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -592,7 +600,7 @@ internal fun EbookHeroShowcase(
                     .clickable { index = (index - 1 + books.size) % books.size },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Rounded.ChevronLeft, "Previous", tint = HarborColors.Ink.copy(alpha = 0.7f), modifier = Modifier.size(28.dp))
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Previous", tint = HarborColors.Ink.copy(alpha = 0.7f), modifier = Modifier.size(28.dp))
             }
             if (wide) Box(
                 Modifier
@@ -603,7 +611,7 @@ internal fun EbookHeroShowcase(
                     .clickable { index = (index + 1) % books.size },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Rounded.ChevronRight, "Next", tint = HarborColors.Ink.copy(alpha = 0.7f), modifier = Modifier.size(28.dp))
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Next", tint = HarborColors.Ink.copy(alpha = 0.7f), modifier = Modifier.size(28.dp))
             }
             Row(
                 Modifier

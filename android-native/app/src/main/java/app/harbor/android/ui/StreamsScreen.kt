@@ -176,11 +176,13 @@ fun StreamsScreen(
     forceAutoPlay: Boolean = false,
     /** Harbor PC: a plugin's links fill this same page, each as its server answers. */
     plugin: PluginLinks? = null,
+    /** Opens Addons, from the page that says none of them has streams for this. */
+    onOpenAddons: (() -> Unit)? = null,
     onPlay: (Ready) -> Unit,
 ) {
     // The rows' DUB/SUB pill is only for anime (PC's isAnime).
     androidx.compose.runtime.CompositionLocalProvider(LocalAnimeStreams provides app.harbor.android.data.AnimeDetect.isAnimeId(metaId)) {
-        StreamsScreenBody(repository, type, metaId, videoId, title, onBack, forceAutoPlay, plugin, onPlay)
+        StreamsScreenBody(repository, type, metaId, videoId, title, onBack, forceAutoPlay, plugin, onOpenAddons, onPlay)
     }
 }
 
@@ -194,6 +196,7 @@ private fun StreamsScreenBody(
     onBack: () -> Unit,
     forceAutoPlay: Boolean,
     plugin: PluginLinks?,
+    onOpenAddons: (() -> Unit)?,
     onPlay: (Ready) -> Unit,
 ) {
     val addons by repository.addons.collectAsState()
@@ -472,7 +475,9 @@ private fun StreamsScreenBody(
             error?.let { message ->
                 item(key = "error") { Text(message, fontSize = 14.sp, color = Color(0xFFE57373)) }
             }
-            item(key = "mode") {
+            // Nothing came back: no kinds, addons or filters to choose between.
+            val nothing = all != null && all.isEmpty() && !loading
+            if (!nothing) item(key = "mode") {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
                     Row(Modifier.clip(RoundedCornerShape(50)).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(50)).padding(4.dp)) {
                         SourceMode.entries.forEach { entry ->
@@ -486,7 +491,7 @@ private fun StreamsScreenBody(
                 }
             }
             val condensed = settings.pickerLayout == "condensed"
-            if (!condensed) item(key = "addon") { AddonPicker(inMode, addonFilter) { addonFilter = it } }
+            if (!condensed && !nothing) item(key = "addon") { AddonPicker(inMode, addonFilter) { addonFilter = it } }
             item(key = "facets") {
                 // facet-menu-row.tsx: a filter shows when it has two values to choose between, or one is chosen.
                 val visible = facetRows.filter { it.options.size >= 2 || it.value != null }
@@ -508,6 +513,7 @@ private fun StreamsScreenBody(
                 all == null || (loading && shown.isEmpty()) -> item(key = "loading") { Loading() }
                 shown.isEmpty() -> item(key = "empty") {
                     val offline = rememberOffline()
+                    val noAddon = all.isEmpty() && !offline && plugin == null && addons.none { it.manifest.supports("stream", type, videoId) }
                     EmptyState(
                         if (offline && all.isEmpty()) OFFLINE_TITLE else "No sources found",
                         when {
@@ -515,9 +521,10 @@ private fun StreamsScreenBody(
                             all.isNotEmpty() && inMode.isEmpty() -> "None of the sources here are direct or debrid. Choose Both to see them."
                             all.isNotEmpty() -> "No source matches these filters."
                             offline -> OFFLINE_TEXT
-                            addons.none { it.manifest.supports("stream", type, videoId) } -> "None of your addons offers streams for this. Add a stream addon in Settings → Addons."
+                            addons.none { it.manifest.supports("stream", type, videoId) } -> "None of your addons offers streams for this. Add a stream addon to watch it."
                             else -> "Your stream addons found nothing for this title."
                         },
+                        action = if (noAddon && onOpenAddons != null) ({ HButton(onClick = onOpenAddons) { Text("Open Addons") } }) else null,
                     )
                 }
                 condensed -> item(key = "condensed") {

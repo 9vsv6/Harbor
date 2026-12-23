@@ -37,14 +37,20 @@ enum class MangaTracker(val key: String, val label: String) {
         (if (this == ANILIST) trackers.anilist else trackers.mal)?.takeIf { !it.accessToken.isNullOrBlank() }
 
     suspend fun save(auth: TrackerAuth, id: Int, status: String, progress: Int): Boolean =
-        if (this == ANILIST) AniListMangaLists.saveEntry(auth, id, status = status, progress = progress)
-        else MalMangaLists.saveEntry(auth, id, status = status, progress = progress)
+        (if (this == ANILIST) AniListMangaLists.saveEntry(auth, id, status = status, progress = progress)
+        else MalMangaLists.saveEntry(auth, id, status = status, progress = progress)).also { MangaTrackerMatches.forget() }
 }
 
 /** An entry a tracker offered, with every name it knows it by. */
 data class MangaTrackerHit(val item: MangaTrackerListItem, val names: List<String>, val format: String?) {
     val isNovel: Boolean get() = format == "Novel" || format == "Light novel"
 }
+
+/** The tracker takes no more requests for [waitSeconds]; AniList allows 30 a minute for everything on one connection. */
+class TrackerBusy(val waitSeconds: Int) : IOException("Tracker is limiting requests")
+
+/** The tracker no longer accepts the saved sign-in. */
+class TrackerSignedOut : IOException("Tracker refused the sign-in")
 
 object MangaTrackerMatches {
     /** Saved for a manga the reader chose not to sync. */
@@ -62,12 +68,30 @@ object MangaTrackerMatches {
     suspend fun find(tracker: MangaTracker, auth: TrackerAuth, title: String): MangaTrackerHit? =
         when (val saved = MangaState.trackerMatch(tracker, title)) {
             NONE -> null
-            null -> pick(title, search(tracker, auth, title))
+            null -> pick(title, search(tracker, auth, title, fresh = true))
             else -> byId(tracker, auth, saved)
         }
 
-    suspend fun search(tracker: MangaTracker, auth: TrackerAuth, name: String): List<MangaTrackerHit> {
+    /** The last searches, so opening the search doesn't ask again for what the page just looked up. */
+    private class Answer(val hits: List<MangaTrackerHit>, val at: Long)
+    private val answers = java.util.concurrent.ConcurrentHashMap<String, Answer>()
+
+    /** An answer up to two minutes old will do unless [fresh]: the page asks anew, since reading moves the chapter. */
+    suspend fun search(tracker: MangaTracker, auth: TrackerAuth, name: String, fresh: Boolean = false): List<MangaTrackerHit> {
         val q = stripColorTag(name).trim()
+        val key = "${tracker.key}:${auth.accessToken.hashCode()}:$q"
+        val now = System.currentTimeMillis()
+        if (!fresh) answers[key]?.takeIf { now - it.at < 120_000 }?.let { return it.hits }
+        return ask(tracker, auth, q).also {
+            answers.values.removeIf { a -> now - a.at >= 120_000 }
+            answers[key] = Answer(it, now)
+        }
+    }
+
+    /** An entry was changed: what the searches said about it is out of date. */
+    fun forget() = answers.clear()
+
+    private suspend fun ask(tracker: MangaTracker, auth: TrackerAuth, q: String): List<MangaTrackerHit> {
         return when {
             q.isEmpty() -> emptyList()
             tracker == MangaTracker.ANILIST -> aniList(auth, "\$q: String", "search: \$q") { put("q", q) }
@@ -158,8 +182,18 @@ object MangaTrackerMatches {
     private suspend fun mal(auth: TrackerAuth, path: String): JsonObject =
         ask(Request.Builder().url("https://api.myanimelist.net/v2/$path").header("Authorization", "Bearer ${auth.accessToken}").build())
 
+    /** What a refusal means. AniList answers a sign-in it doesn't accept with 400 "Invalid token". */
+    internal fun failure(code: Int, body: String, retryAfter: String?): IOException = when {
+        code == 429 -> TrackerBusy((retryAfter?.trim()?.toIntOrNull() ?: 60).coerceIn(1, 120))
+        code == 401 || (code == 400 && body.contains("invalid token", ignoreCase = true)) -> TrackerSignedOut()
+        else -> IOException("Tracker answered $code")
+    }
+
     private suspend fun ask(request: Request): JsonObject = withContext(Dispatchers.IO) {
-        val text = Net.client.newCall(request).await { if (it.isSuccessful) it.body?.string().orEmpty() else throw IOException("Tracker answered ${it.code}") }
+        val text = Net.client.newCall(request).await {
+            val body = it.body?.string().orEmpty()
+            if (it.isSuccessful) body else throw failure(it.code, body, it.header("Retry-After"))
+        }
         try {
             Net.json.parseToJsonElement(text).jsonObject
         } catch (e: CancellationException) {

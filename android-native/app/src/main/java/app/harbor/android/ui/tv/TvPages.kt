@@ -641,7 +641,7 @@ fun TvLibrary(repository: Repository, onOpen: (Meta) -> Unit) = withUnit {
             }
         }
         Row(Modifier.padding(top = u(6f), bottom = u(8f)), horizontalArrangement = Arrangement.spacedBy(u(5f))) {
-            TvPill("All · ${sort.label}", true, icon = Icons.Rounded.Sort) { sort = LibSort.entries[(sort.ordinal + 1) % LibSort.entries.size] }
+            TvPill(app.harbor.android.i18n.I18n.tr("All") + " · " + app.harbor.android.i18n.I18n.tr(sort.label), true, icon = Icons.Rounded.Sort) { sort = LibSort.entries[(sort.ordinal + 1) % LibSort.entries.size] }
             TvPill("Refresh", false, icon = Icons.Rounded.Refresh) { RemoteTabCache.remove(remoteCacheKey); reload++; scope.launch { repository.refresh() } }
         }
         if (groups.isEmpty()) Text(

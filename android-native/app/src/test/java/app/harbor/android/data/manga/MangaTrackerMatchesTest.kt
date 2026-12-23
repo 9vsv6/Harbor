@@ -43,4 +43,14 @@ class MangaTrackerMatchesTest {
         assertNotEquals(MangaTrackerMatches.key(MangaTracker.ANILIST, "جنة الوحوش"), MangaTrackerMatches.key(MangaTracker.ANILIST, "البداية بعد النهاية"))
         assertEquals(MangaTrackerMatches.key(MangaTracker.MAL, "Monster Paradise "), MangaTrackerMatches.key(MangaTracker.MAL, "monster paradise"))
     }
+
+    @Test
+    fun refusalsSayWhatWentWrong() {
+        assertEquals(37, (MangaTrackerMatches.failure(429, "", "37") as TrackerBusy).waitSeconds)
+        assertEquals(60, (MangaTrackerMatches.failure(429, "", null) as TrackerBusy).waitSeconds)
+        assertEquals(true, MangaTrackerMatches.failure(400, """{"errors":[{"message":"Invalid token","status":400}]}""", null) is TrackerSignedOut)
+        assertEquals(true, MangaTrackerMatches.failure(401, "", null) is TrackerSignedOut)
+        assertEquals(false, MangaTrackerMatches.failure(400, """{"errors":[{"message":"Syntax error"}]}""", null) is TrackerSignedOut)
+        assertEquals(false, MangaTrackerMatches.failure(500, "", null) is TrackerBusy)
+    }
 }

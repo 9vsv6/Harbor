@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import app.harbor.android.R
 import app.harbor.android.data.Stream
 import app.harbor.android.data.plugins.PluginBrowse
+import app.harbor.android.data.plugins.PluginBrowse.withoutRepeats
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import kotlinx.coroutines.launch
@@ -135,8 +136,18 @@ fun PluginsScreen(onBack: (() -> Unit)?, onOpen: (PluginBrowse.Item) -> Unit, on
     // The plugin you were last on, or the first: only that one is asked for its rows.
     val current = installed.firstOrNull { it.id == arrangement.selected } ?: installed.firstOrNull()
     LaunchedEffect(current?.id) { current?.let { PluginBrowse.loadPlugin(context, it.id) } }
+    // Without a connection a plugin has no rows, and that empty answer was kept once it came back.
+    val offline = rememberOffline()
+    var wasOffline by remember { mutableStateOf(false) }
+    LaunchedEffect(offline) {
+        if (offline) wasOffline = true
+        else if (wasOffline) {
+            wasOffline = false
+            current?.takeIf { byPlugin[it.id].isNullOrEmpty() }?.let { PluginBrowse.loadPlugin(context, it.id, force = true) }
+        }
+    }
     val loading = current?.id in loadingIds
-    val rows = current?.let { arrangement.sortRows(it.id, byPlugin[it.id].orEmpty()) }.orEmpty()
+    val rows = current?.let { arrangement.sortRows(it.id, byPlugin[it.id].orEmpty()).withoutRepeats() }.orEmpty()
     val shownRows = rows.filterNot { it.pluginId + "|" + it.key in arrangement.hidden }
 
     var query by rememberSaveable { mutableStateOf("") }
@@ -153,7 +164,10 @@ fun PluginsScreen(onBack: (() -> Unit)?, onOpen: (PluginBrowse.Item) -> Unit, on
     val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
     val side = if (wide) 24.dp else 16.dp
 
-    LazyColumn(Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding(), contentPadding = PaddingValues(top = topInset, bottom = 32.dp + LocalBarInset.current)) {
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    // A phone's Search and picture float where the plugins stay as the page scrolls: those end before them then.
+    val beside by remember { androidx.compose.runtime.derivedStateOf { list.firstVisibleItemIndex > 0 } }
+    LazyColumn(Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding(), state = list, contentPadding = PaddingValues(top = topInset, bottom = 32.dp + LocalBarInset.current)) {
         item(key = "head") {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = HarborColors.Ink) }
@@ -184,7 +198,7 @@ fun PluginsScreen(onBack: (() -> Unit)?, onOpen: (PluginBrowse.Item) -> Unit, on
         // Your plugins along the top, kept in view as the page scrolls: pick one to see its rows.
         stickyHeader(key = "tabs") {
             LazyRow(
-                Modifier.fillMaxWidth().background(HarborColors.Canvas),
+                Modifier.fillMaxWidth().background(HarborColors.Canvas).padding(end = if (beside && topInset > 0.dp) 112.dp else 0.dp),
                 contentPadding = PaddingValues(horizontal = side, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -230,7 +244,8 @@ fun PluginsScreen(onBack: (() -> Unit)?, onOpen: (PluginBrowse.Item) -> Unit, on
         }
         when {
             rows.isEmpty() && loading -> item(key = "skeleton") { ShelfSkeleton(side, null) }
-            rows.isEmpty() -> item(key = "none") { Note("${current?.name.orEmpty()} didn't return any rows. Its site may be down: try Refresh.", side) }
+            rows.isEmpty() && offline -> item(key = "offline") { EmptyState(OFFLINE_TITLE, OFFLINE_TEXT) }
+            rows.isEmpty() -> item(key = "none") { Note(app.harbor.android.i18n.I18n.tr("{name} didn't return any rows. Its site may be down: try Refresh.").replace("{name}", current?.name.orEmpty()), side) }
             shownRows.isEmpty() -> item(key = "hidden") { Note("Every row is hidden. Use Arrange to bring one back.", side) }
         }
         current?.let { c -> if (shownRows.isNotEmpty()) item(key = "g:${c.id}") { GroupHeader(c.icon, c.name, "${shownRows.size}", side) } }

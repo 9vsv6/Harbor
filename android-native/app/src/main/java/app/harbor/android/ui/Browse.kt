@@ -217,8 +217,9 @@ fun HeroCarousel(
         }
     }
     // Phones get Harbor's mobile card (16:13); tablets a wide desktop-style hero.
-    val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 720 && tabletLayout()
+    val wide = sideRailLayout()
     val landscape = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
+    val tabletUpright = !Perf.isTv && !landscape && tabletLayout()
     val screenHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
     val context = androidx.compose.ui.platform.LocalContext.current
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
@@ -243,12 +244,12 @@ fun HeroCarousel(
             // (10:9 of a sideways phone is taller than the screen).
             if (fullBleed && landscape) Modifier.fillMaxWidth().height(screenHeight * HeroSidewaysShare).background(HarborColors.Surface)
             // A phone held upright: the title's poster, tall and edge to edge (the user's pick).
-            else if (fullBleed) Modifier.fillMaxWidth().aspectRatio(3f / 4f).background(HarborColors.Surface)
+            // A tablet held upright: about half the screen (3:4 of its width filled nearly all of it).
+            else if (fullBleed) Modifier.fillMaxWidth().aspectRatio(if (tabletUpright) HeroTabletAspect else 3f / 4f).background(if (tabletUpright) HarborColors.Canvas else HarborColors.Surface)
             // A tablet held sideways: full width, half the screen tall (21:9 of its width filled the screen).
             // A tablet: Harbor PC's hero, a rounded stage about half the screen tall (PC's is 560 px).
-            // Held upright that stage is nearly square and cut the sides off the art: 5:4, with the whole art on top.
             else if (wide) Modifier.padding(horizontal = 16.dp).fillMaxWidth()
-                .then(if (!landscape) Modifier.aspectRatio(5f / 4f) else Modifier.height((screenHeight * 0.5f).coerceIn(380.dp, 560.dp)))
+                .height((screenHeight * 0.5f).coerceIn(380.dp, 560.dp))
                 .clip(WideHeroShape).background(HarborColors.Canvas)
             else Modifier.padding(horizontal = 16.dp).fillMaxWidth().aspectRatio(16f / 13f)
                 .clip(HeroShape).background(HarborColors.Surface)
@@ -257,16 +258,25 @@ fun HeroCarousel(
             // Two full-size slides are drawn while they fade; without motion the slide switches at once.
             val slide: @Composable (Int) -> Unit = { i ->
                 val meta = slides[i.coerceIn(0, slides.lastIndex)]
-                if (wide && !fullBleed) WideHeroSlide(i, meta, !landscape, badge, inMyList, onPlay, onOpen, listVersion, { onToggleList(meta); listVersion++ }) { on -> trailerOn = on }
+                if ((wide && !fullBleed) || (fullBleed && tabletUpright)) TabletHeroSlide(i, meta, tabletUpright, badge, inMyList, onPlay, onOpen, listVersion, { onToggleList(meta); listVersion++ }) { on -> trailerOn = on }
                 else if (fullBleed && !landscape) PosterSlide(meta, onOpen) else Box(Modifier.fillMaxSize().clickable { onOpen(meta) }) {
                     val art = meta.background ?: meta.poster
-                    AsyncImage(remember(art) { heroRequest(context, art) }, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    // Sideways on a phone the art is as wide as the screen: 960 px of it was blurred. It ends just inside
+                    // the shade, whose own last row is half a pixel: the art showed there as a line.
+                    val sideways = fullBleed && landscape
+                    AsyncImage(remember(art, sideways) { if (sideways) tabletHeroRequest(context, art) else heroRequest(context, art) }, null, contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize().padding(bottom = if (sideways) 1.dp else 0.dp))
                     // Harbor's hero trailer: the slide holds still while it plays.
                     HeroTrailer(meta, HarborDisplay.settings.heroTrailers, startDelayMs = 1_500, loop = false) { on -> trailerOn = on }
                     // Edge to edge, the art fades into the page below it.
                     Box(Modifier.fillMaxSize().let { if (!Perf.gradientScrims) it.background(HeroScrimFlat) else it.background(if (fullBleed) HeroScrimBleed else HeroScrim) })
+                    // …and darkens on the side the words are on, as a tablet's does: signs and lights in the art ran through the logo.
+                    if (sideways && Perf.gradientScrims) {
+                        val side = listOf(0f to HarborColors.Canvas.copy(alpha = 0.88f), 0.28f to HarborColors.Canvas.copy(alpha = 0.6f), 0.6f to Color.Transparent)
+                        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(*(if (rtl) side.map { (1f - it.first) to it.second }.reversed() else side).toTypedArray())))
+                    }
                     // Sideways on a phone the screen is short: smaller title art and buttons.
-                    val compact = fullBleed && landscape
+                    val compact = sideways
                     Column(
                         Modifier.align(Alignment.BottomStart).padding(horizontal = 20.dp, vertical = if (compact) 14.dp else 20.dp),
                         verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp),
@@ -341,15 +351,14 @@ fun HeroCarousel(
 }
 
 /**
- * A tablet's hero slide, Harbor PC's (hero.tsx): the art behind, fading to the page from the start
- * edge and the bottom, and on it the rank badge, logo, overview, Year / IMDb / Runtime, Play and
- * Save to library.
+ * A tablet's hero slide, Harbor PC's (hero.tsx): the art, and on it the rank badge, logo, facts with the
+ * IMDb score, overview, Play and Save to library. Both ways of holding it show the same: sideways the
+ * text stands at the start edge, upright it is centred under the art.
  */
 @Composable
-private fun WideHeroSlide(
+private fun TabletHeroSlide(
     i: Int,
     meta: Meta,
-    /** The tablet is held upright: the art is shown whole across the top and the text stands at the bottom. */
     upright: Boolean,
     badge: (index: Int, meta: Meta) -> String,
     inMyList: (Meta) -> Boolean,
@@ -362,49 +371,52 @@ private fun WideHeroSlide(
     val context = androidx.compose.ui.platform.LocalContext.current
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     Box(Modifier.fillMaxSize().clickable { onOpen(meta) }) {
-        val art = meta.background ?: meta.poster
         val canvas = HarborColors.Canvas
-        Box(if (upright) Modifier.fillMaxWidth().aspectRatio(16f / 9f) else Modifier.fillMaxSize()) {
-            AsyncImage(remember(art) { heroRequest(context, art, wide = true) }, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        if (upright) TabletHeroArt(meta.background, meta.poster)
+        else {
+            val art = meta.background ?: meta.poster
+            AsyncImage(remember(art) { tabletHeroRequest(context, art) }, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             HeroTrailer(meta, HarborDisplay.settings.heroTrailers, startDelayMs = 1_500, loop = false, onPlaying = onTrailer)
-            if (upright) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 0.75f to canvas.copy(alpha = 0.75f), 0.97f to canvas)))
-        }
-        if (upright && Perf.gradientScrims) {
-            val side = listOf(0f to canvas.copy(alpha = 0.8f), 0.4f to canvas.copy(alpha = 0.45f), 0.8f to Color.Transparent)
-            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(*(if (rtl) side.map { (1f - it.first) to it.second }.reversed() else side).toTypedArray())))
-        } else if (upright) {
-            Box(Modifier.fillMaxSize().background(HeroScrimFlat))
-        } else if (Perf.gradientScrims) {
-            val side = listOf(0f to canvas, 0.5f to canvas.copy(alpha = 0.85f), 1f to Color.Transparent)
-            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(*(if (rtl) side.map { (1f - it.first) to it.second }.reversed() else side).toTypedArray())))
-            Box(Modifier.fillMaxWidth().fillMaxHeight(0.4f).align(Alignment.BottomCenter)
-                .background(Brush.verticalGradient(0f to Color.Transparent, 0.5f to canvas.copy(alpha = 0.7f), 1f to canvas)))
-        } else {
-            Box(Modifier.fillMaxSize().background(HeroScrimFlat))
-        }
-        Column(Modifier.align(if (upright) Alignment.BottomStart else Alignment.CenterStart).padding(horizontal = if (upright) 28.dp else 44.dp).widthIn(max = 672.dp)) {
-            Row(
-                Modifier.background(canvas.copy(alpha = 0.85f), RoundedCornerShape(6.dp)).padding(horizontal = 10.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(Icons.Rounded.TrendingUp, null, tint = HarborColors.Accent, modifier = Modifier.size(12.dp))
-                Text(badge(i, meta), color = HarborColors.Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            if (Perf.gradientScrims) {
+                val side = listOf(0f to canvas, 0.5f to canvas.copy(alpha = 0.85f), 1f to Color.Transparent)
+                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(*(if (rtl) side.map { (1f - it.first) to it.second }.reversed() else side).toTypedArray())))
+                Box(Modifier.fillMaxWidth().fillMaxHeight(0.4f).align(Alignment.BottomCenter)
+                    .background(Brush.verticalGradient(0f to Color.Transparent, 0.5f to canvas.copy(alpha = 0.7f), 1f to canvas)))
+            } else {
+                Box(Modifier.fillMaxSize().background(HeroScrimFlat))
             }
-            Spacer(Modifier.height(20.dp))
-            Box(Modifier.widthIn(max = 620.dp)) { TitleArt(meta, maxHeight = 110) }
+        }
+        Column(
+            Modifier.align(if (upright) Alignment.BottomCenter else Alignment.CenterStart)
+                .padding(horizontal = if (upright) 28.dp else 44.dp).padding(bottom = if (upright) 8.dp else 0.dp).widthIn(max = 672.dp),
+            horizontalAlignment = if (upright) Alignment.CenterHorizontally else Alignment.Start,
+        ) {
+            // Upright the text stands on the art, where the badge landed on faces: there the rank is one of the facts.
+            if (!upright) {
+                Row(
+                    Modifier.background(canvas.copy(alpha = 0.85f), RoundedCornerShape(6.dp)).padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(Icons.Rounded.TrendingUp, null, tint = HarborColors.Accent, modifier = Modifier.size(12.dp))
+                    Text(badge(i, meta), color = HarborColors.Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Spacer(Modifier.height(14.dp))
+            }
+            Box(Modifier.widthIn(max = if (upright) 460.dp else 620.dp), contentAlignment = if (upright) Alignment.Center else Alignment.CenterStart) { TitleArt(meta, maxHeight = if (upright) 72 else 88, center = upright) }
+            Spacer(Modifier.height(14.dp))
+            HeroFacts(meta, oneLine = !upright, rank = if (upright) badge(i, meta) else null)
             meta.description?.takeIf { it.isNotBlank() }?.let {
-                Spacer(Modifier.height(20.dp))
-                Text(it, color = HarborColors.InkMuted, fontSize = 15.sp, lineHeight = 24.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 576.dp))
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    it, color = HarborColors.InkMuted, fontSize = 15.sp, lineHeight = 23.sp, maxLines = if (upright) 2 else 3, overflow = TextOverflow.Ellipsis,
+                    // The story's own direction: an Arabic one kept its full stop at the wrong end.
+                    style = androidx.compose.material3.LocalTextStyle.current.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Content),
+                    textAlign = if (upright) androidx.compose.ui.text.style.TextAlign.Center else if (rtl) androidx.compose.ui.text.style.TextAlign.Right else androidx.compose.ui.text.style.TextAlign.Left,
+                    modifier = Modifier.widthIn(max = 576.dp),
+                )
             }
-            Spacer(Modifier.height(20.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
-                meta.releaseInfo?.takeIf { it.isNotBlank() }?.let { HeroStat("Year", it) }
-                meta.imdbRating?.takeIf { it.isNotBlank() }?.let { ImdbBadge(it) }
-                meta.runtime?.takeIf { it.isNotBlank() }?.let { HeroStat("Runtime", it) }
-            }
-            Spacer(Modifier.height(30.dp))
+            Spacer(Modifier.height(18.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
                     Modifier.height(48.dp).clip(RoundedCornerShape(50)).background(HarborColors.Ink).clickable { onPlay(meta) }.padding(horizontal = 28.dp),
@@ -428,15 +440,45 @@ private fun WideHeroSlide(
     }
 }
 
+/** Type · genre · year, then [rank] / status / IMDb / language: under each other and centred, or [oneLine] on a sideways tablet. */
 @Composable
-private fun HeroStat(label: String, value: String) {
-    Text(
-        androidx.compose.ui.text.buildAnnotatedString {
-            withStyle(androidx.compose.ui.text.SpanStyle(color = HarborColors.InkSubtle)) { append(app.harbor.android.i18n.I18n.tr(label) + ": ") }
-            withStyle(androidx.compose.ui.text.SpanStyle(color = HarborColors.Ink)) { append(value) }
-        },
-        fontSize = 14.sp,
-    )
+private fun HeroFacts(meta: Meta, oneLine: Boolean = false, rank: String? = null) {
+    val facts: @Composable () -> Unit = {
+        val type = if (meta.type == "series") "Series" else if (meta.type == "movie") "Movie" else null
+        val line = listOfNotNull(type?.let { app.harbor.android.i18n.I18n.tr(it) }, meta.genres?.firstOrNull()?.let { app.harbor.android.i18n.I18n.tr(it) }, meta.year).joinToString("  •  ")
+        if (line.isNotEmpty()) Text(line, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            val status = when (meta.status?.lowercase()) {
+                null, "" -> null
+                "continuing", "returning series", "in production", "ongoing" -> "ONGOING"
+                "ended", "canceled", "cancelled" -> "ENDED"
+                else -> meta.status.uppercase()
+            }
+            var first = true
+            val dot: @Composable () -> Unit = { if (!first) Box(Modifier.size(4.dp).clip(CircleShape).background(Color(0x99FFFFFF))); first = false }
+            rank?.let {
+                dot()
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Rounded.TrendingUp, null, tint = HarborColors.Accent, modifier = Modifier.size(14.dp))
+                    Text(it, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            status?.let {
+                dot()
+                Box(Modifier.border(1.dp, Color(0x99FFFFFF), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 3.dp)) {
+                    Text(it, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
+                }
+            }
+            val anime = meta.id.substringBefore(':') in AnimeIdPrefixes
+            val harbor by androidx.compose.runtime.produceState<String?>(null, meta.id) {
+                if (!anime) value = app.harbor.android.data.CardIds.knownImdb(meta)?.let { app.harbor.android.data.HarborImdb.title(it) }
+            }
+            (harbor ?: meta.imdbRating?.takeIf { it.isNotBlank() })?.let { dot(); ImdbBadge(it) }
+            meta.originalLanguage?.takeIf { it.isNotBlank() }?.let { dot(); Text(it.uppercase(), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+        }
+    }
+    if (oneLine) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) { facts() }
+    else Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) { facts() }
 }
 
 /**
@@ -464,31 +506,7 @@ private fun PosterSlide(meta: Meta, onOpen: (Meta) -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             TitleArt(meta, maxHeight = 84, center = true)
-            val type = if (meta.type == "series") "Series" else if (meta.type == "movie") "Movie" else null
-            val line = listOfNotNull(type?.let { app.harbor.android.i18n.I18n.tr(it) }, meta.genres?.firstOrNull(), meta.year).joinToString("  •  ")
-            if (line.isNotEmpty()) Text(line, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                val status = when (meta.status?.lowercase()) {
-                    null, "" -> null
-                    "continuing", "returning series", "in production", "ongoing" -> "ONGOING"
-                    "ended", "canceled", "cancelled" -> "ENDED"
-                    else -> meta.status.uppercase()
-                }
-                var first = true
-                val dot: @Composable () -> Unit = { if (!first) Box(Modifier.size(4.dp).clip(CircleShape).background(Color(0x99FFFFFF))); first = false }
-                status?.let {
-                    dot()
-                    Box(Modifier.border(1.dp, Color(0x99FFFFFF), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 3.dp)) {
-                        Text(it, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
-                    }
-                }
-                val anime = meta.id.substringBefore(':') in AnimeIdPrefixes
-                val harbor by androidx.compose.runtime.produceState<String?>(null, meta.id) {
-                    if (!anime) value = app.harbor.android.data.CardIds.knownImdb(meta)?.let { app.harbor.android.data.HarborImdb.title(it) }
-                }
-                (harbor ?: meta.imdbRating?.takeIf { it.isNotBlank() })?.let { dot(); ImdbBadge(it) }
-                meta.originalLanguage?.takeIf { it.isNotBlank() }?.let { dot(); Text(it.uppercase(), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
-            }
+            HeroFacts(meta)
             Box(
                 Modifier.padding(top = 2.dp).height(48.dp).widthIn(min = 180.dp).clip(RoundedCornerShape(50)).background(Color.White)
                     .clickable { onOpen(meta) }.padding(horizontal = 32.dp),
@@ -500,7 +518,7 @@ private fun PosterSlide(meta: Meta, onOpen: (Meta) -> Unit) {
 
 private val PosterScrim = Brush.verticalGradient(
     0f to Color(0x59000000), 0.14f to Color.Transparent, 0.45f to Color.Transparent,
-    0.72f to HarborColors.Canvas.copy(alpha = 0.78f), 1f to HarborColors.Canvas,
+    0.72f to HarborColors.Canvas.copy(alpha = 0.82f), 0.85f to HarborColors.Canvas.copy(alpha = 0.95f), 0.98f to HarborColors.Canvas,
 )
 
 // Shapes, brushes and painters shared by every hero/tile instead of allocated per item per composition.
@@ -509,6 +527,13 @@ private val WideHeroShape = RoundedCornerShape(16.dp)
 
 /** How much of a sideways phone's height the hero takes. */
 internal const val HeroSidewaysShare = 0.72f
+
+/** An upright tablet's hero, width to height. */
+private const val HeroTabletAspect = 1.1f
+private val TabletHeroScrim = Brush.verticalGradient(
+    0f to Color(0x59000000), 0.16f to Color.Transparent, 0.45f to Color.Transparent,
+    0.8f to HarborColors.Canvas.copy(alpha = 0.72f), 1f to HarborColors.Canvas,
+)
 private val HeroScrim = Brush.verticalGradient(0f to Color(0x0D000000), 0.5f to Color(0x73000000), 1f to Color(0xF2000000))
 private val HeroScrimFlat = Color(0x8C000000)
 private val HeroScrimBleed = Brush.verticalGradient(0f to Color(0x33000000), 0.45f to Color(0x40000000), 0.78f to HarborColors.Canvas.copy(alpha = 0.85f), 1f to HarborColors.Canvas)
@@ -521,8 +546,31 @@ private val posterShapes = java.util.concurrent.ConcurrentHashMap<Int, RoundedCo
 private fun posterShape(radius: Int) = posterShapes.getOrPut(radius) { RoundedCornerShape(radius.dp) }
 
 /** Backdrops sit under heavy scrims, so ~960x540 is enough; full-size decodes cost memory on TV boxes. */
-private fun heroRequest(context: android.content.Context, url: String?, wide: Boolean = false): ImageRequest? =
-    url?.let { ImageRequest.Builder(context).data(it).size(if (wide) 1280 else 960, if (wide) 720 else 540).precision(Precision.INEXACT).build() }
+private fun heroRequest(context: android.content.Context, url: String?): ImageRequest? =
+    url?.let { ImageRequest.Builder(context).data(it).size(960, 540).precision(Precision.INEXACT).build() }
+
+/** An upright tablet's hero art, on Home and a title's page: the wide art across the top, 4:3, fading into
+ * the page. Not the poster: those are 780 px wide at most, which blurs on a screen twice that. */
+@Composable
+internal fun TabletHeroArt(background: String?, poster: String?) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var failed by remember(background) { mutableStateOf(false) }
+    val art = background?.takeIf { !failed } ?: poster
+    Box(Modifier.fillMaxWidth().aspectRatio(4f / 3f)) {
+        AsyncImage(
+            remember(art) { tabletHeroRequest(context, art) }, null, contentScale = ContentScale.Crop,
+            onError = { failed = true }, modifier = Modifier.fillMaxSize(),
+        )
+        Box(Modifier.fillMaxSize().background(TabletHeroScrim))
+    }
+}
+
+/** A tablet hero's art, nearly sharp to the pixel: TMDB's full size instead of the 1280 px the rows use. */
+private fun tabletHeroRequest(context: android.content.Context, url: String?): ImageRequest? = url?.let {
+    val low = Perf.tier == app.harbor.android.perf.DeviceTier.LOW
+    val full = if (low) it else it.replace(Regex("(image\\.tmdb\\.org/t/p)/w\\d+/"), "$1/original/")
+    ImageRequest.Builder(context).data(full).size(if (low) 1280 else 1920, if (low) 720 else 1080).precision(Precision.INEXACT).build()
+}
 
 @Composable
 private fun GlassCircle(icon: ImageVector, description: String, tint: Color, onClick: () -> Unit) {

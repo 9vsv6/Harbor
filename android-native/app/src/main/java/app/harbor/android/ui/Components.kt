@@ -102,7 +102,7 @@ fun Loading(modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun EmptyState(title: String, body: String, modifier: Modifier = Modifier) {
+fun EmptyState(title: String, body: String, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
     Column(
         modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 64.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -110,5 +110,6 @@ fun EmptyState(title: String, body: String, modifier: Modifier = Modifier) {
     ) {
         Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = HarborColors.Ink)
         Text(body, fontSize = 13.5.sp, color = HarborColors.InkMuted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        action?.let { Box(Modifier.padding(top = 8.dp)) { it() } }
     }
 }

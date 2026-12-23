@@ -214,7 +214,7 @@ fun ServicePage(serviceKey: String, onBack: (() -> Unit)?, onOpen: (Meta) -> Uni
     val settings = HarborDisplay.settings
     val tmdbKey = HarborDisplay.tmdbKey
     val region = settings.region.ifEmpty { java.util.Locale.getDefault().country.ifEmpty { "US" } }.uppercase()
-    val wide = tabletLayout() && LocalConfiguration.current.screenWidthDp >= 720
+    val wide = sideRailLayout()
     val side = if (wide) 48.dp else 16.dp
     var categoryId by rememberSaveable(serviceKey) { mutableStateOf("all") }
     val category = Categories.first { it.id == categoryId }

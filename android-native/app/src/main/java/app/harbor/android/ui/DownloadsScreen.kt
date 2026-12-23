@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -63,7 +64,7 @@ internal fun bytes(n: Long): String = when {
     n >= 1L shl 30 -> "%.1f GB".format(n / (1L shl 30).toDouble())
     n >= 1L shl 20 -> "%.0f MB".format(n / (1L shl 20).toDouble())
     else -> "${n / 1024} KB"
-}
+}.let { if (app.harbor.android.i18n.I18n.code == "ar") "\u2066$it\u2069" else it } // Kept in order inside Arabic text: it read "MB 3".
 
 /** Harbor's Downloads page: every saved title with its progress, filtered as Harbor's tabs. */
 @Composable
@@ -161,6 +162,9 @@ fun DownloadsScreen(onBack: (() -> Unit)?, onBrowse: () -> Unit = {}, onPlay: (S
         )
         return
     }
+    // The remote starts on the page, as on the TV's other pages; it stayed in the menu.
+    val first = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { androidx.compose.runtime.withFrameNanos { }; runCatching { first.requestFocus() } }
     LazyColumn(Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding(), contentPadding = PaddingValues(bottom = 110.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -169,9 +173,9 @@ fun DownloadsScreen(onBack: (() -> Unit)?, onBrowse: () -> Unit = {}, onPlay: (S
                     Text("Downloads", color = HarborColors.Ink, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
                     Text(
                         listOfNotNull(
-                            if (states.size == 1) "1 item" else "${states.size} items",
-                            active.takeIf { it > 0 }?.let { "$it downloading" },
-                            saved.takeIf { it > 0 }?.let { "${bytes(it)} saved" },
+                            app.harbor.android.i18n.I18n.tr(if (states.size == 1) "1 item" else "${states.size} items"),
+                            active.takeIf { it > 0 }?.let { app.harbor.android.i18n.I18n.tr("$it downloading") },
+                            saved.takeIf { it > 0 }?.let(::savedSize),
                         ).joinToString("  ·  "),
                         color = HarborColors.InkSubtle,
                         fontSize = 13.sp,
@@ -181,33 +185,27 @@ fun DownloadsScreen(onBack: (() -> Unit)?, onBrowse: () -> Unit = {}, onPlay: (S
         }
         item {
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 8.dp)) {
-                items(DownloadFilter.entries) { f ->
-                    Text(
-                        f.label,
-                        color = if (f == filter) HarborColors.Canvas else HarborColors.Ink,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.clip(RoundedCornerShape(50)).background(if (f == filter) HarborColors.Ink else HarborColors.Elevated)
-                            .clickable { filter = f }.padding(horizontal = 14.dp, vertical = 8.dp),
-                    )
-                }
+                items(DownloadFilter.entries) { f -> app.harbor.android.ui.tv.TvPill(f.label, f == filter, focus = if (f == DownloadFilter.All) first else null) { filter = f } }
             }
         }
         // Nothing to select until there is a download.
         if (states.isNotEmpty() || selecting) item(key = "batch-actions") {
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { androidx.compose.material3.TextButton(onClick = { selecting = !selecting; selected = emptySet() }) { Text(if (selecting) "Done (${selected.size} selected)" else "Select downloads") } }
+                item { app.harbor.android.ui.tv.TvPill(if (selecting) app.harbor.android.i18n.I18n.tr("Done") + " (${selected.size})" else "Select downloads", selecting, icon = if (selecting) Icons.Rounded.Check else null) { selecting = !selecting; selected = emptySet() } }
                 if (selecting) {
-                    item { androidx.compose.material3.TextButton(onClick = { selected = shown.map { it.item.downloadId }.toSet() }) { Text("Select all shown") } }
-                    item { androidx.compose.material3.TextButton(enabled = selected.isNotEmpty(), onClick = {
-                        val shows = states.filter { it.item.downloadId in selected }.map { it.item.metaId }.toSet()
-                        selected = shown.filter { it.item.metaId in shows }.map { it.item.downloadId }.toSet()
-                    }) { Text("Select series") } }
-                    item { androidx.compose.material3.TextButton(enabled = !retrying && states.any { it.failed && !it.item.deletePending && it.item.downloadId in selected }, onClick = {
-                        retry(states.filter { it.failed && !it.item.deletePending && it.item.downloadId in selected }.map { it.item })
-                    }) { Text(if (retrying) "Retrying…" else "Retry failed") } }
-                    item { androidx.compose.material3.TextButton(enabled = selected.isNotEmpty() && !retrying, onClick = { confirmDelete = true }) { Text("Delete / cancel selected") } }
-                    item { androidx.compose.material3.TextButton(onClick = { selected = emptySet() }) { Text("Clear selection") } }
+                    item { app.harbor.android.ui.tv.TvPill("Select all shown", false) { selected = shown.map { it.item.downloadId }.toSet() } }
+                    if (selected.isNotEmpty()) item {
+                        app.harbor.android.ui.tv.TvPill("Select series", false) {
+                            val shows = states.filter { it.item.downloadId in selected }.map { it.item.metaId }.toSet()
+                            selected = shown.filter { it.item.metaId in shows }.map { it.item.downloadId }.toSet()
+                        }
+                    }
+                    val failed = states.filter { it.failed && !it.item.deletePending && it.item.downloadId in selected }
+                    if (retrying || failed.isNotEmpty()) item { app.harbor.android.ui.tv.TvPill(if (retrying) "Retrying…" else "Retry failed", false) { if (!retrying) retry(failed.map { it.item }) } }
+                    if (selected.isNotEmpty() && !retrying) {
+                        item { app.harbor.android.ui.tv.TvPill("Delete / cancel selected", false) { confirmDelete = true } }
+                        item { app.harbor.android.ui.tv.TvPill("Clear selection", false) { selected = emptySet() } }
+                    }
                 }
             }
             batchStatus?.let { Text(it, color = HarborColors.InkMuted, modifier = Modifier.padding(horizontal = 16.dp)) }
@@ -226,10 +224,13 @@ fun DownloadsScreen(onBack: (() -> Unit)?, onBrowse: () -> Unit = {}, onPlay: (S
     }
 }
 
+/** "3 MB saved", in the app's language. */
+internal fun savedSize(size: Long): String = app.harbor.android.i18n.I18n.tr("{size} saved").replace("{size}", bytes(size))
+
 @Composable
 private fun DownloadRow(state: DownloadState, selecting: Boolean, selected: Boolean, onSelect: () -> Unit, onPlay: () -> Unit, onDelete: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(enabled = selecting || state.finished, onClick = if (selecting) onSelect else onPlay).padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp).clip(RoundedCornerShape(12.dp)).clickable(enabled = selecting || state.finished, onClick = if (selecting) onSelect else onPlay).padding(horizontal = 10.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -241,7 +242,7 @@ private fun DownloadRow(state: DownloadState, selecting: Boolean, selected: Bool
             Text(state.item.title, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
                 when {
-                    state.finished -> "Saved  ·  ${bytes(state.total)}"
+                    state.finished -> app.harbor.android.i18n.I18n.tr("Saved") + "  ·  ${bytes(state.total)}"
                     state.failed -> state.issue ?: "Couldn't download"
                     state.paused -> state.issue ?: "Paused  ·  waiting for the network"
                     state.total > 0 -> "${bytes(state.done)} of ${bytes(state.total)}  ·  ${(state.progress * 100).toInt()}%"

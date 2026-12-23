@@ -1,7 +1,7 @@
 package app.harbor.android.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
@@ -25,24 +25,24 @@ fun PlaybackBehaviour(settings: AppSettings, set: ((AppSettings) -> AppSettings)
     RowText("Long seek", "The jump of the Long seek back and Long seek forward shortcuts.")
     StepField("Back", settings.seekBackLongSec, 0.1f, 600f, true) { v -> set { it.copy(seekBackLongSec = v) } }
     StepField("Forward", settings.seekForwardLongSec, 0.1f, 600f, true) { v -> set { it.copy(seekForwardLongSec = v) } }
-    RowText("Slow speed", "The speed the Toggle slow speed shortcut switches to from normal speed.")
-    StepField("Slow speed", settings.slowSpeed, 0.1f, 0.99f) { v -> set { it.copy(slowSpeed = v) } }
+    StepField("Slow speed", settings.slowSpeed, 0.1f, 0.99f, body = "The speed the Toggle slow speed shortcut switches to from normal speed.") { v -> set { it.copy(slowSpeed = v) } }
     RowText("Speed step", "How much the Speed down and Speed up shortcuts change the speed per press.")
     StepField("Down step", settings.speedDownStep, 0.01f, 1f) { v -> set { it.copy(speedDownStep = v) } }
     StepField("Up step", settings.speedUpStep, 0.01f, 1f) { v -> set { it.copy(speedUpStep = v) } }
 }
 
 @Composable
-private fun StepField(label: String, value: Float, min: Float, max: Float, seconds: Boolean = false, save: (Float) -> Unit) {
+private fun StepField(label: String, value: Float, min: Float, max: Float, seconds: Boolean = false, body: String? = null, save: (Float) -> Unit) {
     var draft by remember(value) { mutableStateOf(PlaybackSteps.label(value)) }
     var editing by remember { mutableStateOf(false) }
     val parsed = if (seconds) PlaybackSteps.seek(draft) else PlaybackSteps.parse(draft, min, max)
-    RowText(label, "$min–$max${if (seconds) " s" else "x"}")
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    CardRow(vertical = 10.dp) {
+        RowText(label, body ?: "${PlaybackSteps.label(min)}–${PlaybackSteps.label(max)}${if (seconds) " s" else "×"}", Modifier.weight(1f).padding(end = 12.dp))
         if (editing) {
-            HTextField(draft, { draft = it }, Modifier.width(140.dp), singleLine = true,
+            HTextField(draft, { draft = it }, Modifier.width(92.dp), singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+            Spacer(Modifier.width(8.dp))
             HButton(onClick = { parsed?.let(save); editing = false }, enabled = parsed != null) { Text("Apply") }
-        } else HButton(onClick = { editing = true }) { Text(PlaybackSteps.label(value)) }
+        } else HGhostButton(onClick = { editing = true }) { Text("${PlaybackSteps.label(value)}${if (seconds) " s" else "×"}") }
     }
 }

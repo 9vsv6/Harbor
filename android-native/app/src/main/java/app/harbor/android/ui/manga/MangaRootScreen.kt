@@ -260,6 +260,7 @@ fun MangaRootScreen(
                         mode = MangaScreenMode.Reader(summary, chapters, idx, startPage ?: 0, m.mangaId, completionContext)
                     },
                     onOpenDownloads = { mode = MangaScreenMode.Downloads },
+                    onManageSources = { mode = MangaScreenMode.Sources },
                 )
             }
             MangaScreenMode.Library -> {
@@ -311,7 +312,8 @@ fun MangaRootScreen(
                 val barInset = LocalBarInset.current
                 val hPad = if (wide) 32.dp else 16.dp
                 Box(Modifier.fillMaxSize()) {
-                    val topRoom = if (wide) 0.dp else androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + app.harbor.android.ui.PhoneSectionBarHeight
+                    // Sideways on a tablet the banner runs under the search bar; without one the cards start below the bar.
+                    val topRoom = if (wide) (if (query.isBlank() && popularItems.isNotEmpty()) 0.dp else 84.dp) else androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + app.harbor.android.ui.PhoneSectionBarHeight
                     LazyColumn(
                         Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(top = topRoom, bottom = barInset + 32.dp),

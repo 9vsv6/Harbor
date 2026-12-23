@@ -125,8 +125,8 @@ internal fun DownloadsPage(
                     Text(
                         if (states.isEmpty()) "Saved movies and episodes for offline use"
                         else listOfNotNull(
-                            if (states.size == 1) "1 item" else "${states.size} items",
-                            counts.getValue(DownloadFilter.Active).takeIf { it > 0 }?.let { "$it downloading" },
+                            app.harbor.android.i18n.I18n.tr(if (states.size == 1) "1 item" else "${states.size} items"),
+                            counts.getValue(DownloadFilter.Active).takeIf { it > 0 }?.let { app.harbor.android.i18n.I18n.tr("$it downloading") },
                         ).joinToString("  ·  "),
                         color = HarborColors.InkSubtle, fontSize = 13.5.sp,
                     )
@@ -171,7 +171,7 @@ internal fun DownloadsPage(
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(group.title, color = HarborColors.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             val size = group.items.filter { it.finished }.sumOf { it.total }
-                            Text(listOfNotNull("${group.items.size} episodes", size.takeIf { it > 0 }?.let { "${bytes(it)} saved" }).joinToString("  ·  "), color = HarborColors.InkMuted, fontSize = 13.5.sp)
+                            Text(listOfNotNull(app.harbor.android.i18n.I18n.tr("${group.items.size} episodes"), size.takeIf { it > 0 }?.let(::savedSize)).joinToString("  ·  "), color = HarborColors.InkMuted, fontSize = 13.5.sp)
                         }
                     }
                     group.items.forEach { state ->
@@ -194,7 +194,7 @@ private fun StorageCard(saved: Long) {
         verticalArrangement = Arrangement.spacedBy(11.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("${bytes(saved)} saved", color = HarborColors.Ink, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text(savedSize(saved), color = HarborColors.Ink, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             free?.let { Text("${bytes(it)} free", color = HarborColors.InkMuted, fontSize = 14.sp) }
         }
         val share = free?.let { saved.toFloat() / (saved + it).coerceAtLeast(1) } ?: 0f
@@ -316,7 +316,7 @@ private fun DownloadItemRow(
             Text(name, color = HarborColors.Ink, fontSize = if (inShow) 15.sp else 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
                 when {
-                    state.finished -> "Saved  ·  ${bytes(state.total)}"
+                    state.finished -> app.harbor.android.i18n.I18n.tr("Saved") + "  ·  ${bytes(state.total)}"
                     state.failed -> state.issue ?: "Couldn't download"
                     state.paused -> state.issue ?: "Paused  ·  waiting for the network"
                     state.total > 0 -> "${bytes(state.done)} of ${bytes(state.total)}  ·  ${(state.progress * 100).toInt()}%"

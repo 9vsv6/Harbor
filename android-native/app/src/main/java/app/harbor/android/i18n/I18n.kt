@@ -87,6 +87,19 @@ object I18n {
         val number = count.find(key)?.value ?: return null
         return table["{n}" + key.substring(number.length)]?.replace("{n}", number)
     }
+    private val seasonNumber = Regex("""^season (\d+)$""")
+    private val pageNumber = Regex("""^page (\d+)$""")
+    private val counter = Regex("""^(.+) (\(\d+\))$""")
+    private val playEpisode = Regex("""^play (s\d+:e\d+)$""")
+
+    /** "Season 2", "Page 3", "Lists (5)" and "Play S1:E4": the words come from the table, the numbers stay. */
+    private fun numbered(key: String): String? =
+        if (key.startsWith("season ")) seasonNumber.find(key)?.let { m -> table["season {n}"]?.replace("{n}", m.groupValues[1]) }
+        else if (key.startsWith("page ")) pageNumber.find(key)?.let { m -> table["page"]?.let { "$it ${m.groupValues[1]}" } }
+        else if (key.startsWith("play s")) playEpisode.find(key)?.let { m -> table["play"]?.let { "$it ${m.groupValues[1].uppercase(java.util.Locale.ROOT)}" } }
+        else if (key.endsWith(")")) counter.find(key)?.let { m -> table[m.groupValues[1]]?.let { "$it ${m.groupValues[2]}" } }
+        else null
+
     private val spaces = Regex("""\s+""")
 
     /** A language's table read ahead by [preload], for [load] to take instead of reading it again. */
@@ -122,9 +135,11 @@ object I18n {
     fun tr(text: String): String {
         if (table.isEmpty() || text.length < 2 || text in ownNames) return text
         val key = text.replace("...", "…").replace(spaces, " ").trim().lowercase()
-        val found = table[key] ?: counted(key) ?: return text
+        val found = table[key] ?: counted(key) ?: numbered(key) ?: return text
         val caps = text.any { it.isLetter() } && text.none { it.isLowerCase() } && text.count { it.isLetter() } > 1
-        return if (caps) found.uppercase(java.util.Locale.forLanguageTag(code)) else found
+        val shown = if (caps) found.uppercase(java.util.Locale.forLanguageTag(code)) else found
+        // "Sign in to " runs on into the name after it.
+        return if (text.last() == ' ') "$shown " else shown
     }
 }
 

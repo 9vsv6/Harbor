@@ -172,8 +172,8 @@ fun MangaLibraryScreen(
                                         modifier = Modifier.size(18.dp).clickable { MangaState.deleteList(list.id) },
                                     )
                                 }
-                                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    list.items.forEach { it ->
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    items(list.items, key = { it.id }) {
                                         MangaPosterCard(
                                             MangaSummary(it.id, it.title, cover = it.cover),
                                             onOpen = onOpenManga,
@@ -427,7 +427,7 @@ fun MangaCollectionsScreen(
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(col.titles, key = { it }) { title ->
                             Column(
-                                Modifier.width(coverWidth).clip(RoundedCornerShape(12.dp)).clickable { onOpenManga(makePortableMangaId(title)) },
+                                Modifier.width(coverWidth).clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)).clickable { onOpenManga(makePortableMangaId(title)) },
                                 verticalArrangement = Arrangement.spacedBy(7.dp),
                             ) {
                                 MangaCoverImage(collectionCover(title), null, Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp)))

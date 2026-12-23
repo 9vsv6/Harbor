@@ -109,7 +109,11 @@ internal fun GenreTileFace(genre: String, fontSize: androidx.compose.ui.unit.Tex
     val to = Color(palette.to)
     val ink = Color(palette.ink)
     var art by remember(genre) { mutableStateOf<List<String>>(emptyList()) }
-    LaunchedEffect(genre) { art = GenreArt.sample(genre) }
+    LaunchedEffect(genre) {
+        art = GenreArt.sample(genre)
+        // No answer (no connection, say): asked again now and then while the tile is on screen.
+        while (art.isEmpty()) { kotlinx.coroutines.delay(10_000); art = GenreArt.sample(genre) }
+    }
     Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(from, to)))) {
         if (art.isNotEmpty()) {
             Row(Modifier.fillMaxSize()) {

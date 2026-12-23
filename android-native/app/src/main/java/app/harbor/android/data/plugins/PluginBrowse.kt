@@ -113,6 +113,9 @@ object PluginBrowse {
     val loadingIds: StateFlow<Set<String>> = _loadingIds.asStateFlow()
     private val gate = Semaphore(6)
 
+    /** Without rows that hold just what an earlier one does: some sources answer every category with the same titles. */
+    fun List<Row>.withoutRepeats(): List<Row> = distinctBy { row -> row.apiName to row.items.map { it.url } }
+
     private fun enabled() = Plugins.state.value.installed.filter { it.enabled && it.format == FORMAT_ANDROID }
 
     /**

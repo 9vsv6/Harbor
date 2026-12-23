@@ -15,11 +15,15 @@ data class MangaLibraryData(
  * source number and address in both, and nothing has to be searched for.
  */
 object MihonRestore {
-    const val MAX_PROGRESS = 60
+    /** Titles kept in the reading history, completed ones included. */
+    const val MAX_PROGRESS = 1000
     const val MAX_BOOKMARKS = 300
 
     /** Mihon's "Local source": files on the other device. */
     private const val LOCAL_SOURCE = 0L
+
+    /** Mihon's tab for saved titles without a category. The backup doesn't list it. */
+    private const val DEFAULT_CATEGORY = "Default"
 
     private fun MihonManga.providerId() = "tachi_$source"
     private fun MihonManga.id() = MangaSources.tagId(providerId(), url)
@@ -39,16 +43,19 @@ object MihonRestore {
         val titles = restorable(backup)
         val library = titles.filter { it.inLibrary }
         fun added(m: MihonManga) = if (m.addedAt in 1..now) m.addedAt else now
+        fun list(id: String, name: String, items: List<MihonManga>) = MangaCustomList(
+            id = "ml_mihon_${now.toString(36)}_$id",
+            name = name,
+            items = items.map { MangaCustomListItem(it.id(), it.title, it.cover, added(it)) },
+            createdAt = now,
+        )
+        val orders = backup.categories.mapTo(HashSet()) { it.order }
+        // Only beside other categories: without any, the favorites already are that list.
+        val uncategorized = if (orders.isEmpty()) emptyList() else library.filter { m -> m.categories.none { it in orders } }
         return MangaLibraryData(
             favorites = library.map { MangaFavorite(it.id(), it.title, cover = it.cover, sourceId = it.providerId(), addedAt = added(it)) },
-            lists = backup.categories.mapIndexed { i, category ->
-                MangaCustomList(
-                    id = "ml_mihon_${now.toString(36)}_$i",
-                    name = category.name.trim(),
-                    items = library.filter { category.order in it.categories }.map { MangaCustomListItem(it.id(), it.title, it.cover, added(it)) },
-                    createdAt = now,
-                )
-            },
+            lists = listOfNotNull(uncategorized.takeIf { it.isNotEmpty() }?.let { list("default", DEFAULT_CATEGORY, it) }) +
+                backup.categories.mapIndexed { i, category -> list("$i", category.name.trim(), library.filter { category.order in it.categories }) },
             readChapters = titles.mapNotNull { m ->
                 m.chapters.filter { it.read }.map { m.chapterId(it) }.toSet().takeIf { it.isNotEmpty() }?.let { m.id() to it }
             }.toMap(),
