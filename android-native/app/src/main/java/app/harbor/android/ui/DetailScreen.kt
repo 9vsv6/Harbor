@@ -136,7 +136,7 @@ fun DetailScreen(
     // few seconds) instead of showing the addon's English ones and swapping them a moment later.
     var detailsSettled by remember { mutableStateOf(details != null) }
     LaunchedEffect(id) {
-        kotlinx.coroutines.delay(2_500)
+        kotlinx.coroutines.delay(4_000)
         detailsSettled = true
     }
     var awards by remember { mutableStateOf<List<AwardEntry>>(emptyList()) }

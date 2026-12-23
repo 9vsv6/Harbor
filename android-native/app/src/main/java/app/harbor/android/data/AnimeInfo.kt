@@ -80,13 +80,17 @@ object AnimeInfo {
     private val roles = mapOf("MAIN" to "Main", "SUPPORTING" to "Supporting", "BACKGROUND" to "Background")
 
     /** The ids every anime site uses for a title (relations.yuna.moe), by one of them. */
-    data class Ids(val anilist: Int?, val mal: Int?, val kitsu: Int?, val imdb: String?, val tvdb: Int? = null)
+    data class Ids(
+        val anilist: Int?, val mal: Int?, val kitsu: Int?, val imdb: String?, val tvdb: Int? = null,
+        /** The TMDB title, and which of its seasons this anime is (0 for specials). */
+        val tmdb: Int? = null, val tmdbSeason: Int? = null, val media: String? = null,
+    )
 
     private val idCache = java.util.Collections.synchronizedMap(mutableMapOf<String, Ids?>())
     /** A catalog of anime cards asks for many at once: a few at a time. */
     private val idGate = kotlinx.coroutines.sync.Semaphore(4)
 
-    private fun isAnimeId(metaId: String) = metaId.substringBefore(':') in setOf("kitsu", "mal", "anilist")
+    fun isAnimeId(metaId: String) = metaId.substringBefore(':') in setOf("kitsu", "mal", "anilist")
 
     private fun idKey(metaId: String): String? {
         val source = when (metaId.substringBefore(':')) { "kitsu" -> "kitsu"; "mal" -> "myanimelist"; "anilist" -> "anilist"; else -> return null }
@@ -108,12 +112,22 @@ object AnimeInfo {
         return idGate.withPermit { ids(metaId) }?.imdb?.takeIf { it.startsWith("tt") }
     }
 
+    /** As [ids], a few at a time, for a page of cards. */
+    suspend fun cardIds(metaId: String): Ids? = idGate.withPermit { ids(metaId) }
+
+    /** Null when the id map didn't answer; an anime it doesn't know has no ids in it. */
     suspend fun ids(metaId: String): Ids? {
         val source = when (metaId.substringBefore(':')) { "kitsu" -> "kitsu"; "mal" -> "myanimelist"; "anilist" -> "anilist"; else -> return null }
         val id = metaId.substringAfter(':').substringBefore(':').toIntOrNull() ?: return null
         val key = "$source:$id"
         idCache[key]?.let { return it }
-        val ids = runCatching { Net.json.parseToJsonElement(Net.get("$IDS?source=$source&id=$id")).jsonObject }.getOrNull()?.toIds()
+        val ids = try {
+            (Net.json.parseToJsonElement(Net.get("$IDS?source=$source&id=$id")) as? JsonObject)?.toIds() ?: Ids(null, null, null, null)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e is Net.HttpError && e.code == 404) Ids(null, null, null, null) else null
+        }
         if (ids != null) idCache[key] = ids
         return ids
     }
@@ -136,6 +150,9 @@ object AnimeInfo {
         kitsu = this["kitsu"]?.jsonPrimitive?.intOrNull,
         imdb = this["imdb"]?.jsonPrimitive?.contentOrNull,
         tvdb = this["thetvdb"]?.jsonPrimitive?.intOrNull,
+        tmdb = (this["themoviedb"] as? kotlinx.serialization.json.JsonPrimitive)?.intOrNull,
+        tmdbSeason = (this["themoviedb-season"] as? kotlinx.serialization.json.JsonPrimitive)?.intOrNull,
+        media = string("media"),
     )
 
     private val extraCache = mutableMapOf<Int, AnimeExtra?>()

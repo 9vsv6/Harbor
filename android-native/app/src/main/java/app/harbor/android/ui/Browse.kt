@@ -403,13 +403,15 @@ private fun TabletHeroSlide(
                 }
                 Spacer(Modifier.height(14.dp))
             }
-            Box(Modifier.widthIn(max = if (upright) 460.dp else 620.dp), contentAlignment = if (upright) Alignment.Center else Alignment.CenterStart) { TitleArt(meta, maxHeight = if (upright) 72 else 88, center = upright) }
+            val words = rememberHeroText(meta)
+            Box(Modifier.widthIn(max = if (upright) 460.dp else 620.dp), contentAlignment = if (upright) Alignment.Center else Alignment.CenterStart) { TitleArt(meta, maxHeight = if (upright) 72 else 88, center = upright, text = words) }
             Spacer(Modifier.height(14.dp))
             HeroFacts(meta, oneLine = !upright, rank = if (upright) badge(i, meta) else null)
-            meta.description?.takeIf { it.isNotBlank() }?.let {
+            words.description?.takeIf { it.isNotBlank() }?.let {
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    it, color = HarborColors.InkMuted, fontSize = 15.sp, lineHeight = 23.sp, maxLines = if (upright) 2 else 3, overflow = TextOverflow.Ellipsis,
+                    // Only its space while your language is looked up.
+                    it, color = if (words.waiting) Color.Transparent else HarborColors.InkMuted, fontSize = 15.sp, lineHeight = 23.sp, maxLines = if (upright) 2 else 3, overflow = TextOverflow.Ellipsis,
                     // The story's own direction: an Arabic one kept its full stop at the wrong end.
                     style = androidx.compose.material3.LocalTextStyle.current.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Content),
                     textAlign = if (upright) androidx.compose.ui.text.style.TextAlign.Center else if (rtl) androidx.compose.ui.text.style.TextAlign.Right else androidx.compose.ui.text.style.TextAlign.Left,
@@ -598,30 +600,18 @@ internal fun rememberContinueWatchingTitle(meta: Meta): String {
 
 /** The title's logo when it has one, else its name in large type. */
 @Composable
-fun TitleArt(meta: Meta, maxHeight: Int, center: Boolean = false) {
-    // Anime (Kitsu, MAL, AniList) in another language: TMDB's logo and title through the anime id map.
-    val tmdbKey = HarborDisplay.tmdbKey
-    val languages = HarborDisplay.textLanguages
-    val animeId = meta.id.substringBefore(':') in setOf("kitsu", "mal", "anilist")
-    var local by remember(meta.id, languages) { mutableStateOf<app.harbor.android.data.TmdbDetails?>(null) }
-    var looking by remember(meta.id, tmdbKey, languages) { mutableStateOf(animeId && tmdbKey != null && Tmdb.localizes) }
-    if (looking) LaunchedEffect(meta.id, tmdbKey, languages) {
-        try {
-            val imdb = AnimeInfo.imdbFor(meta.id) ?: return@LaunchedEffect
-            local = runCatching { Tmdb.details(tmdbKey!!, imdb, meta.type) }.getOrNull()
-        } finally {
-            looking = false
-        }
-    }
-    val wait = rememberArtWait(Triple(meta.id, tmdbKey, languages), looking, limitMs = 2_500, graceMs = 0)
-    val name = local?.title?.takeIf { it.isNotBlank() } ?: meta.name
-    val logo = local?.logo?.takeUnless { wait.late && meta.logoUrl != null } ?: meta.logoUrl
-    var failed by remember(meta.id, logo) { mutableStateOf(false) }
-    // The logo in your language may be on its way: its space, rather than one logo and then another.
-    if (wait.waiting && logo != null) {
-        androidx.compose.foundation.layout.Spacer(Modifier.height(maxHeight.dp))
+fun TitleArt(meta: Meta, maxHeight: Int, center: Boolean = false) = TitleArt(meta, maxHeight, center, rememberHeroText(meta))
+
+@Composable
+internal fun TitleArt(meta: Meta, maxHeight: Int, center: Boolean, text: HeroText) {
+    // Its space until the logo in your language is known; the name shows only for a title without one.
+    if (text.waiting) {
+        Spacer(Modifier.height(maxHeight.dp))
         return
     }
+    val name = text.name
+    val logo = text.logo
+    var failed by remember(meta.id, logo) { mutableStateOf(false) }
     if (logo != null && !failed) {
         val tone = rememberToneLogo(logo)
         AsyncImage(

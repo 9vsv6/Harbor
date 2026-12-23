@@ -102,6 +102,8 @@ import app.harbor.android.ui.ImdbBadge
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.size.Precision
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 
 // Harbor PC's Big Picture (src/views/big-picture: bp-home, bp-spotlight, bp-rail, bp-row, bp-tile,
@@ -178,41 +180,52 @@ internal object TvEnrich {
 
     fun clearCache() = cache.clear()
 
-    suspend fun load(meta: Meta, tmdbKey: String?, metaAddons: suspend () -> List<app.harbor.android.data.Addon>): Meta {
+    suspend fun load(meta: Meta, tmdbKey: String?, metaAddons: suspend () -> List<app.harbor.android.data.Addon>): Meta = coroutineScope {
         val cacheKey = key(meta.id)
-        cache[cacheKey]?.let { return it }
+        cache[cacheKey]?.let { return@coroutineScope it }
         // Library items can carry blank art ("" from Stremio): blank is missing, so it gets looked up.
         var out = meta.copy(background = meta.background?.takeIf { it.isNotBlank() }, logo = meta.logo?.takeIf { it.isNotBlank() })
         val imdb = meta.id.substringBefore(':').takeIf { it.startsWith("tt") }
-        if (out.description.isNullOrBlank() || out.background == null || out.genres.isNullOrEmpty()) {
-            runCatching { app.harbor.android.data.AddonClient.meta(metaAddons(), meta.type, imdb ?: meta.id) }.getOrNull()?.let { full ->
-                out = out.copy(
-                    description = out.description?.takeIf { it.isNotBlank() } ?: full.description,
-                    background = out.background ?: full.background?.takeIf { it.isNotBlank() },
-                    logo = out.logo ?: full.logo?.takeIf { it.isNotBlank() },
-                    genres = out.genres?.takeIf { it.isNotEmpty() } ?: full.genres,
-                    runtime = out.runtime ?: full.runtime,
-                    imdbRating = out.imdbRating ?: full.imdbRating,
-                    releaseInfo = out.releaseInfo ?: full.releaseInfo,
-                )
-            }
-        }
+        val ofTmdb = meta.id.startsWith("tmdb:")
+        // An answer that never came isn't kept: the title would stay in the wrong language for the session.
+        var failed = false
+        suspend fun <T> ask(block: suspend () -> T?): T? = try { block() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { failed = true; null }
+        // All at once: the spotlight's words wait for the slowest.
+        val missing = out.description.isNullOrBlank() || out.background == null || out.genres.isNullOrEmpty() || !ofTmdb && out.logoUrl == null
+        val addon = if (!missing) null else async { ask { app.harbor.android.data.AddonClient.meta(metaAddons(), meta.type, imdb ?: meta.id) } }
         // Anime in another language: TMDB's text through the anime id map's IMDb id.
-        val textImdb = imdb ?: if (tmdbKey != null && Tmdb.localizes) app.harbor.android.data.AnimeInfo.imdbFor(meta.id) else null
-        if (tmdbKey != null && textImdb != null) {
-            runCatching { Tmdb.details(tmdbKey, textImdb, meta.type) }.getOrNull()?.let { d ->
-                out = out.copy(
-                    name = d.title?.takeIf { it.isNotBlank() } ?: out.name,
-                    description = d.overview?.takeIf { it.isNotBlank() } ?: out.description,
-                    background = d.backdrop ?: out.background,
-                    logo = d.logo ?: out.logo,
-                    genres = d.genres.takeIf { it.isNotEmpty() } ?: out.genres,
-                    runtime = d.runtimeMinutes?.let { "$it min" } ?: out.runtime,
-                )
+        val details = if (tmdbKey == null || imdb == null && !(Tmdb.localizes && app.harbor.android.data.AnimeInfo.isAnimeId(meta.id))) null else async {
+            ask {
+                val id = imdb ?: (app.harbor.android.data.AnimeInfo.cardIds(meta.id) ?: error("The anime id map didn't answer")).imdb?.takeIf { it.startsWith("tt") }
+                id?.let { Tmdb.details(tmdbKey, it, meta.type) }
             }
         }
-        cache[cacheKey] = out
-        return out
+        // TMDB's rows come translated, but without their logos.
+        val logo = if (tmdbKey == null || !ofTmdb || out.logo != null) null else async { ask { Tmdb.logo(tmdbKey, meta) } }
+        addon?.await()?.let { full ->
+            out = out.copy(
+                description = out.description?.takeIf { it.isNotBlank() } ?: full.description,
+                background = out.background ?: full.background?.takeIf { it.isNotBlank() },
+                logo = out.logo ?: full.logo?.takeIf { it.isNotBlank() },
+                genres = out.genres?.takeIf { it.isNotEmpty() } ?: full.genres,
+                runtime = out.runtime ?: full.runtime,
+                imdbRating = out.imdbRating ?: full.imdbRating,
+                releaseInfo = out.releaseInfo ?: full.releaseInfo,
+            )
+        }
+        details?.await()?.let { d ->
+            out = out.copy(
+                name = d.title?.takeIf { it.isNotBlank() } ?: out.name,
+                description = d.overview?.takeIf { it.isNotBlank() } ?: out.description,
+                background = d.backdrop ?: out.background,
+                logo = d.logo ?: out.logo,
+                genres = d.genres.takeIf { it.isNotEmpty() } ?: out.genres,
+                runtime = d.runtimeMinutes?.let { "$it min" } ?: out.runtime,
+            )
+        }
+        logo?.await()?.let { out = out.copy(logo = it) }
+        if (!failed) cache[cacheKey] = out
+        out
     }
 }
 
@@ -402,9 +415,15 @@ private fun rememberEnriched(meta: Meta?, tmdbKey: String?, metaAddons: suspend 
         if (Perf.motion) delay(180) // LOW already settled the subject above.
         try { out = TvEnrich.load(meta, tmdbKey, metaAddons) } finally { looking = false }
     }
-    // The backdrop waits for the details' own, briefly; one that comes too late keeps the title's picture.
-    val wait = app.harbor.android.ui.rememberArtWait(meta?.id to HarborDisplay.textLanguages, looking, limitMs = 2_500, graceMs = 0)
-    val shown = if (wait.late && !meta?.background.isNullOrBlank()) remember(out, meta) { out?.copy(background = meta?.background, logo = meta?.logoUrl ?: out?.logo) } else out
+    // The backdrop, logo and words wait for the details; ones that come too late leave the title's own up.
+    val wait = app.harbor.android.ui.rememberArtWait(meta?.id to HarborDisplay.textLanguages, looking)
+    val shown = if (wait.late && meta != null) remember(out, meta) {
+        out?.copy(
+            name = meta.name, logo = meta.logoUrl,
+            background = meta.background?.takeIf { it.isNotBlank() } ?: out?.background,
+            description = meta.description?.takeIf { it.isNotBlank() } ?: out?.description,
+        )
+    } else out
     return shown to wait.waiting
 }
 
@@ -482,13 +501,14 @@ internal fun TvAmbient(meta: Meta?, barFade: Dp? = null, headers: Map<String, St
 @Composable
 private fun Spotlight(meta: Meta?, modifier: Modifier, waiting: Boolean) {
     Box(modifier) {
-        if (meta == null) return@Box
+        // Nothing until the logo and the story in your language are known: no name or English text first.
+        if (meta == null || waiting) return@Box
         Column(
             Modifier.align(Alignment.BottomStart).padding(horizontal = TvInsets.Gutter),
             verticalArrangement = Arrangement.Bottom,
         ) {
             // Measured last, in whatever height the facts and description leave.
-            Box(Modifier.weight(1f, fill = false)) { SpotlightTitle(meta, waiting) }
+            Box(Modifier.weight(1f, fill = false)) { SpotlightTitle(meta) }
             Spacer(Modifier.height(u(9f)))
             Row(horizontalArrangement = Arrangement.spacedBy(u(9f)), verticalAlignment = Alignment.CenterVertically) {
                 meta.imdbRating?.takeIf { it.isNotBlank() && !meta.id.startsWith("kitsu:") && !meta.id.startsWith("mal:") }?.let { ImdbBadge(it) }
@@ -513,11 +533,9 @@ private fun Spotlight(meta: Meta?, modifier: Modifier, waiting: Boolean) {
 }
 
 @Composable
-private fun SpotlightTitle(meta: Meta, waiting: Boolean) {
+private fun SpotlightTitle(meta: Meta) {
     var failed by remember(meta.id, meta.logoUrl) { mutableStateOf(false) }
     val logo = meta.logoUrl
-    // The details may bring the logo in your language: not one, then another over it.
-    if (waiting && logo != null) return
     if (logo != null && !failed) {
         val tone = app.harbor.android.ui.rememberToneLogo(logo)
         AsyncImage(

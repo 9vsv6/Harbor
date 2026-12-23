@@ -65,9 +65,8 @@ internal data class LocalCard(val title: String?, val poster: String?, val pendi
 
 /**
  * An IMDb or TMDB title (library, history, an addon's catalog) in your title and poster languages, from
- * TMDB, as PC's cards (poster.tsx useLocalizedPoster): only "tt" and "tmdb:" ids. Anime ids keep their
- * addon's poster: mapped to IMDb, an anime season became its whole show (another season's poster, often
- * in another language). With [animeTitles] they still take their name from there.
+ * TMDB, as PC's cards (poster.tsx useLocalizedPoster). Anime (Kitsu, MAL, AniList) take a poster too,
+ * their own season's; their name only with [animeTitles], as TMDB names the whole show.
  */
 @Composable
 internal fun rememberLocalCard(meta: Meta, animeTitles: Boolean = false): LocalCard {
@@ -79,17 +78,18 @@ internal fun rememberLocalCard(meta: Meta, animeTitles: Boolean = false): LocalC
         prefix == "tmdb" -> meta.id
         else -> null
     }
-    val wanted = key != null && Tmdb.localizesCards && (direct != null || animeTitles)
+    val anime = AnimeInfo.isAnimeId(meta.id)
+    val id = direct ?: if (anime) meta.id.split(':').take(2).joinToString(":") else null
+    val wanted = key != null && id != null && Tmdb.localizesCards && (!anime || animeTitles || Tmdb.picksPosters)
     var local by remember(meta.id, meta.type, key, languages) {
-        mutableStateOf((direct ?: AnimeInfo.cachedImdb(meta.id)?.takeIf { animeTitles })?.let { Tmdb.cachedLocal(it, meta.type) })
+        mutableStateOf(id?.let { Tmdb.cachedLocal(it, meta.type) })
     }
-    var looking by remember(meta.id, meta.type, key, languages) { mutableStateOf(wanted && direct != null && local == null) }
+    var looking by remember(meta.id, meta.type, key, languages) { mutableStateOf(wanted && local == null) }
     if (wanted && local == null) {
         LaunchedEffect(meta.id, meta.type, key, languages) {
             try {
                 if (Perf.isTv) delay(200) // A held key passes over cards without looking each one up.
-                val id = direct ?: AnimeInfo.imdbFor(meta.id) ?: return@LaunchedEffect
-                local = Tmdb.localized(key!!, id, meta.type)
+                local = Tmdb.localized(key!!, id!!, meta.type)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -100,7 +100,7 @@ internal fun rememberLocalCard(meta: Meta, animeTitles: Boolean = false): LocalC
         }
     }
     val wait = rememberArtWait(Triple(meta.id, key, languages), looking)
-    return LocalCard(local?.first, local?.second?.takeIf { direct != null && !wait.late }, wait.waiting)
+    return LocalCard(local?.first?.takeIf { !anime || animeTitles }, local?.second?.takeIf { !wait.late }, wait.waiting)
 }
 
 /**
@@ -124,6 +124,40 @@ internal fun TitlePoster(meta: Meta, contentDescription: String?, modifier: Modi
     AsyncImage(
         rememberPosterSwap(meta.id, if (failed) meta.poster else poster) ?: if (failed) meta.poster else poster, contentDescription,
         contentScale = ContentScale.Crop, onError = { if (poster != null && poster != meta.poster) failed = true }, modifier = modifier,
+    )
+}
+
+/** A hero's words in your languages; [waiting] while they are looked up, when nothing is shown in their place. */
+internal class HeroText(val name: String, val logo: String?, val description: String?, val waiting: Boolean)
+
+/** An IMDb title or anime in another language: its logo, name and story from TMDB. TMDB's own rows come translated. */
+@Composable
+internal fun rememberHeroText(meta: Meta): HeroText {
+    val key = HarborDisplay.tmdbKey
+    val languages = HarborDisplay.textLanguages
+    val wanted = key != null && Tmdb.localizes && (meta.id.startsWith("tt") || AnimeInfo.isAnimeId(meta.id))
+    var local by remember(meta.id, key, languages) {
+        mutableStateOf(if (wanted) AnimeInfo.cachedImdb(meta.id)?.let { Tmdb.cachedDetails(it, meta.type) } else null)
+    }
+    var looking by remember(meta.id, key, languages) { mutableStateOf(wanted && local == null) }
+    if (looking) LaunchedEffect(meta.id, key, languages) {
+        try {
+            local = AnimeInfo.imdbFor(meta.id)?.let { Tmdb.details(key!!, it, meta.type) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // The title keeps its own words.
+        } finally {
+            looking = false
+        }
+    }
+    val wait = rememberArtWait(Triple(meta.id, key, languages), looking)
+    val details = local.takeUnless { wait.late }
+    return HeroText(
+        details?.title?.takeIf { it.isNotBlank() } ?: meta.name,
+        details?.logo ?: meta.logoUrl,
+        details?.overview?.takeIf { it.isNotBlank() } ?: meta.description,
+        wait.waiting,
     )
 }
 

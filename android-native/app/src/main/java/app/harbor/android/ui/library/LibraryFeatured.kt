@@ -93,8 +93,9 @@ internal fun LibraryFeaturedHero(repository: Repository, metas: List<Meta>, tab:
                     AsyncImage(meta.background ?: meta.poster, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(HarborColors.Canvas.copy(alpha = 0.95f), HarborColors.Canvas.copy(alpha = 0.5f), Color.Transparent))))
                     Column(Modifier.align(Alignment.CenterStart).padding(if (tablet) 56.dp else 20.dp).fillMaxWidth(if (tablet) 0.85f else 1f), verticalArrangement = Arrangement.spacedBy(if (tablet) 24.dp else 12.dp)) {
-                        TitleArt(meta, if (tablet) 112 else 54)
-                        if (tablet && !meta.description.isNullOrBlank()) Text(meta.description.orEmpty(), color = HarborColors.InkMuted, fontSize = 16.sp, lineHeight = 26.sp, maxLines = 3, modifier = Modifier.widthIn(max = 576.dp))
+                        val words = app.harbor.android.ui.rememberHeroText(meta)
+                        TitleArt(meta, if (tablet) 112 else 54, false, words)
+                        if (tablet && !words.description.isNullOrBlank()) Text(words.description, color = if (words.waiting) Color.Transparent else HarborColors.InkMuted, fontSize = 16.sp, lineHeight = 26.sp, maxLines = 3, modifier = Modifier.widthIn(max = 576.dp))
                         MetaLine(meta)
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             LibraryHeroAction("Play", Icons.Rounded.PlayArrow, primary = true) { onOpen(meta) }

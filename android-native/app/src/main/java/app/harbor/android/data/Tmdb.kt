@@ -377,13 +377,13 @@ object Tmdb {
         return (if (parts[1] == "movie") "/movie/" else "/tv/") + parts[2]
     }
 
-    /** The title's logo in the device language, else English, else any. */
+    /** The title's logo in the poster language, else English; null leaves its name. */
     suspend fun logo(key: String, meta: Meta): String? {
         val path = tmdbPath(meta) ?: return null
         val lang = posterBase
         val images = get(key, "$path/images", mapOf("include_image_language" to imageLanguages(lang)))
         val logos = (images["logos"] as? JsonArray).orEmpty().map { it.jsonObject }
-        val best = logos.firstOrNull { it.string("iso_639_1") == lang } ?: logos.firstOrNull { it.string("iso_639_1") == "en" } ?: logos.firstOrNull()
+        val best = logos.firstOrNull { it.string("iso_639_1") == lang } ?: logos.firstOrNull { it.string("iso_639_1") == "en" }
         return best?.string("file_path")?.let { "$IMAGES/w500$it" }
     }
 
@@ -490,7 +490,7 @@ object Tmdb {
     val localizesCards: Boolean get() = titleLang == null || base(titleLang!!) != "en" || picksPosters
 
     /** Whether posters are picked by language: any but English, or the ones without text. */
-    private val picksPosters: Boolean get() = posterBase != "en" || textlessPosters()
+    val picksPosters: Boolean get() = posterBase != "en" || textlessPosters()
     private fun textlessPosters() = imageLanguage == "null"
 
     /** Library list search and local-tab/identify-modal.tsx use TMDB's complete result page. */
@@ -599,7 +599,8 @@ object Tmdb {
     /**
      * An IMDb or "tmdb:" title (a library item, an addon's catalog) in your title and poster languages,
      * as Harbor PC's cards show them. A TMDB id takes one request; an IMDb id is found first, then its
-     * posters. Null parts keep the addon's own title or poster.
+     * posters. An anime (Kitsu, MAL, AniList) is found through the anime id map, and a later season
+     * takes that season's poster first. Null parts keep the addon's own title or poster.
      */
     suspend fun localized(key: String, id: String, type: String): Pair<String?, String?> {
         val title = titleLang
@@ -609,11 +610,14 @@ object Tmdb {
         val tl = if (title == null) "en-US" else title.takeIf { base(it) != "en" }
         val pl = poster.takeIf { picksPosters }
         val kind = if (type == "movie") "movie" else "tv"
-        val tmdbId = id.takeIf { it.startsWith("tmdb:") }?.substringAfterLast(':')?.toIntOrNull()
-        if (tmdbId == null && !id.startsWith("tt")) return null to null
+        val ownId = id.takeIf { it.startsWith("tmdb:") }?.substringAfterLast(':')?.toIntOrNull()
+        val anime = AnimeInfo.isAnimeId(id)
+        if (ownId == null && !anime && !id.startsWith("tt")) return null to null
         CardLocalStore.get(cacheKey)?.let { return it }
         return localRequests.get(cacheKey) {
             if (tl == null && pl == null) return@get null to null
+            if (anime) return@get localizedAnime(key, id, type, cacheKey, tl, pl)
+            val tmdbId = ownId
             posterEnrichmentSlots.withPermit {
                 // Kept on disk (as PC keeps its TMDB lookups) only when TMDB answered, so a dropped
                 // connection is asked again next time instead of hiding the poster for days.
@@ -651,6 +655,51 @@ object Tmdb {
             }
         } ?: (null to null)
     }
+
+    /** [localized] for an anime: null when the id map or TMDB didn't answer, so it is asked again. */
+    private suspend fun localizedAnime(key: String, id: String, type: String, cacheKey: String, tl: String?, pl: String?): Pair<String?, String?>? {
+        val ids = AnimeInfo.cardIds(id) ?: AnimeInfo.cardIds(id) ?: return null
+        val season = ids.tmdbSeason
+        val kind = if (season != null || ids.media.equals("TV", true)) "tv" else if (ids.media.equals("MOVIE", true) || type == "movie") "movie" else null
+        val direct = ids.tmdb?.takeIf { kind != null }
+        if (direct == null && ids.imdb?.startsWith("tt") != true) return (null to null).also { CardLocalStore.put(cacheKey, it) }
+        return posterEnrichmentSlots.withPermit {
+            // A request that fails twice throws: nothing is kept, and the card has its own poster this time.
+            suspend fun ask(path: String, params: Map<String, String> = emptyMap(), lang: String = language): JsonObject =
+                try { get(key, path, params, lang) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {
+                    kotlinx.coroutines.delay(600)
+                    get(key, path, params, lang)
+                }
+            val images = mapOf("include_image_language" to "$posterBase,en,null")
+            var where = kind to direct
+            if (direct == null) {
+                val found = ask("/find/${ids.imdb}", mapOf("external_source" to "imdb_id"))
+                where = listOf("movie", "tv").sortedBy { if (it == "movie") type != "movie" else type == "movie" }.firstNotNullOfOrNull { k ->
+                    found["${k}_results"].arrayOrNull?.firstOrNull().objectOrNull?.get("id")?.jsonPrimitive?.intOrNull?.let { k to it }
+                } ?: (null to null)
+            }
+            val (k, n) = where
+            if (k == null || n == null) return@withPermit null to null
+            val show = ask("/$k/$n", if (pl != null) images + ("append_to_response" to "images") else emptyMap(), tl ?: language)
+            val poster = if (pl == null) null else {
+                val shows = show["images"].objectOrNull
+                val wanted = if (textlessPosters()) null else posterBase
+                if (season == null || season == 1) posterOf(shows, wanted) ?: posterOf(shows, "en")
+                else {
+                    // Its own season's; the whole show's stands in only when it is in your language.
+                    val own = runCatching { ask("/tv/$n/season/$season/images", images) }.getOrElse { if (it is Net.HttpError && it.code == 404) null else throw it }
+                    posterOf(own, wanted) ?: (if (season > 0) posterOf(shows, wanted) else null) ?: posterOf(own, "en")
+                }
+            }
+            val title = tl?.let { if (titleLang == null) show.string("original_title") ?: show.string("original_name") else show.string("title") ?: show.string("name") }
+            title?.takeIf { it.isNotBlank() } to poster
+        }?.also { CardLocalStore.put(cacheKey, it) }
+    }
+
+    /** The first poster in exactly this language; null means one without text. */
+    private fun posterOf(images: JsonObject?, wanted: String?): String? = images?.get("posters").arrayOrNull.orEmpty().mapNotNull { it.objectOrNull }
+        .firstOrNull { (it["iso_639_1"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull == wanted }
+        ?.string("file_path")?.let { "$IMAGES/w342$it" }
 
     /**
      * A poster in your poster language, else English, else one without text; null keeps the addon's
@@ -743,7 +792,7 @@ object Tmdb {
         fun pictures(name: String, size: String) =
             (images?.get(name) as? JsonArray).orEmpty().mapNotNull { it.jsonObject.string("file_path") }.distinct().take(30).map { "$IMAGES/$size$it" }
         val logos = (images?.get("logos") as? JsonArray).orEmpty().map { it.jsonObject }
-        val logo = (logos.firstOrNull { it.string("iso_639_1") == lang } ?: logos.firstOrNull { it.string("iso_639_1") == "en" } ?: logos.firstOrNull())
+        val logo = (logos.firstOrNull { it.string("iso_639_1") == lang } ?: logos.firstOrNull { it.string("iso_639_1") == "en" })
             ?.string("file_path")?.let { "$IMAGES/w500$it" }
         // Series use the whole run's cast and crew (aggregate_credits), as Harbor does.
         val credits = d["credits"].objectOrNull
@@ -995,7 +1044,7 @@ object Tmdb {
             mapOf("append_to_response" to "credits,images", "include_image_language" to imageLanguages(lang)),
         )
         val logos = (details["images"].objectOrNull?.get("logos") as? JsonArray).orEmpty().map { it.jsonObject }
-        val logo = (logos.firstOrNull { it.string("iso_639_1") == lang } ?: logos.firstOrNull { it.string("iso_639_1") == "en" } ?: logos.firstOrNull())
+        val logo = (logos.firstOrNull { it.string("iso_639_1") == lang } ?: logos.firstOrNull { it.string("iso_639_1") == "en" })
             ?.string("file_path")?.let { "$IMAGES/w500$it" }
         val cast = (details["credits"].objectOrNull?.get("cast") as? JsonArray).orEmpty().take(20).map { it.jsonObject }.map {
             CastMember(it.string("name").orEmpty(), it.string("character")?.takeIf { c -> c.isNotBlank() }, it.string("profile_path")?.let { p -> "$IMAGES/w185$p" }, it["id"]?.jsonPrimitive?.intOrNull)
