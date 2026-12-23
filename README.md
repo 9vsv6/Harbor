@@ -19,11 +19,12 @@ A native Android app with Harbor's look, a native player, Harbor's stream rankin
 [![Kotlin][badge-kotlin]][kotlin] &nbsp;
 [![Jetpack Compose][badge-compose]][compose] &nbsp;
 [![Rust core][badge-rust]][rust] &nbsp;
-[![Platforms][badge-platforms]][releases]
+[![Platforms][badge-platforms]][releases] &nbsp;
+[![Discord][badge-discord]][discord]
 
 <br/>
 
-[Why Harbor for Android](#why-harbor-for-android) &middot; [Screenshots](#screenshots) &middot; [Features](#feature-tour) &middot; [Install](#install) &middot; [Configuration](#configuration) &middot; [Build from source](#build-from-source) &middot; [FAQ](#faq) &middot; [License](#license)
+[Why Harbor for Android](#why-harbor-for-android) &middot; [Screenshots](#screenshots) &middot; [Features](#feature-tour) &middot; [Install](#install) &middot; [Configuration](#configuration) &middot; [Build from source](#build-from-source) &middot; [FAQ](#faq) &middot; [Discord][discord] &middot; [License](#license)
 
 </div>
 
@@ -286,6 +287,8 @@ Contributions are very welcome, whether that is code, a bug report, or a transla
 
 Found a bug? Open an [issue][issues] with steps to reproduce, or use **Settings > Help & about > Report a problem** in the app.
 
+Questions, help or ideas? Join the [Discord server][discord].
+
 <p align="right"><a href="#readme-top">&#9650; back to top</a></p>
 
 ## Disclaimer
@@ -334,6 +337,7 @@ Harbor for Android includes GPL components (FFmpeg, Jellyfin's decoder, NewPipeE
 
 [releases]: https://github.com/9vsv6/Harbor/releases
 [issues]: https://github.com/9vsv6/Harbor/issues
+[discord]: https://discord.gg/sWYxWXfNnB
 [license]: ./LICENSE
 [kotlin]: https://kotlinlang.org/
 [compose]: https://developer.android.com/compose
@@ -347,4 +351,5 @@ Harbor for Android includes GPL components (FFmpeg, Jellyfin's decoder, NewPipeE
 [badge-kotlin]: https://img.shields.io/badge/Kotlin-2.2-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white&labelColor=1a1a1a
 [badge-compose]: https://img.shields.io/badge/Jetpack%20Compose-UI-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white&labelColor=1a1a1a
 [badge-rust]: https://img.shields.io/badge/core-Rust-DEA584?style=for-the-badge&logo=rust&logoColor=white&labelColor=1a1a1a
+[badge-discord]: https://img.shields.io/badge/Discord-join-5865F2?style=for-the-badge&logo=discord&logoColor=white&labelColor=1a1a1a
 [badge-platforms]: https://img.shields.io/badge/Phone%20%C2%B7%20Tablet%20%C2%B7%20Android%20TV-8a8a8a?style=for-the-badge&labelColor=1a1a1a

@@ -391,7 +391,7 @@ fun HarborAccountPage(repository: Repository, onOpenStremio: () -> Unit) {
                     Text("Release notes, help from other people using Harbor, and somewhere to send bugs.", color = HarborColors.InkMuted, fontSize = 15.sp, lineHeight = 21.sp)
                 }
                 val uri = LocalUriHandler.current
-                HGhostButton(onClick = { uri.openUri("https://discord.gg/harbor") }) { Text("Join") }
+                HGhostButton(onClick = { uri.openUri("https://discord.gg/sWYxWXfNnB") }) { Text("Join") }
             }
         }
         ProfileSyncStatusSection(repository)
