@@ -659,6 +659,7 @@ internal fun LocalProfileAccess(repository: Repository, profile: Profile) {
                 HGhostButton(onClick = { import = !import }) { Text("Import from primary profile") }
                 if (import) {
                     Text("Selected data replaces this profile's local data. Tracker imports include sign-ins.", color = HarborColors.InkMuted)
+                    Text("Trakt needs its own sign-in on each device and profile.", color = HarborColors.InkMuted)
                     listOf("settings" to "Settings", "trackers" to "Trackers", "library" to "My Library", "progress" to "Watch progress").forEach { (key, label) ->
                         ToggleRow(label, "", key in selected) { selected = if (it) selected + key else selected - key }
                     }

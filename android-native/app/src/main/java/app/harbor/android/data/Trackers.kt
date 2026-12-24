@@ -556,7 +556,8 @@ object Simkl {
         send(request(auth, "/users/settings").post("{}".toRequestBody(jsonType)).build())
         false
     } catch (e: Net.HttpError) {
-        e.code == 401 || e.code == 403
+        // A 403 is Simkl (or its firewall) turning the request away, not the sign-in.
+        e.code == 401
     } catch (c: kotlinx.coroutines.CancellationException) {
         throw c
     } catch (_: Exception) {

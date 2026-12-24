@@ -482,7 +482,7 @@ class Repository(private val context: Context) {
         _reminders.value = prefs[keyReminders]?.let { runCatching { Net.json.decodeFromString(reminderList, it) }.getOrNull() } ?: emptyList()
         _dismissed.value = prefs[keyDismissed]?.let { runCatching { Net.json.decodeFromString(stringSet, it) }.getOrNull() } ?: emptySet()
         _animeNext.value = prefs[stringPreferencesKey(profileKey("animeUpNext"))]?.let { runCatching { Net.json.decodeFromString(animeNextSerializer, it) }.getOrNull() } ?: emptyMap()
-        _trackers.value = prefs[keyTrackers]?.let { runCatching { Net.json.decodeFromString(TrackerSettings.serializer(), it) }.getOrNull() } ?: TrackerSettings()
+        _trackers.value = TrackerCopies.read(prefs[keyTrackers])
         _traktCw.value = emptyList()
         _traktWatchlist.value = emptyList()
         // Trakt/Simkl watched history belongs to the profile's tracker accounts (PC keys it by owner).
@@ -625,14 +625,21 @@ class Repository(private val context: Context) {
      */
     suspend fun <T> withMal(block: suspend (TrackerAuth) -> T): T {
         val saved = _trackers.value.mal?.takeIf { it.accessToken != null } ?: error("Sign in to MyAnimeList in Settings → MyAnimeList.")
-        val auth = runCatching { Mal.fresh(saved) }.getOrDefault(saved)
-        if (auth != saved) updateTrackers { if (it.mal?.accessToken == saved.accessToken) it.copy(mal = auth) else it }
+        // Leaving the page must not stop a renewal halfway, as with Trakt.
+        val auth = kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+            runCatching { Mal.fresh(saved) }.getOrDefault(saved).also { auth ->
+                if (auth != saved) updateTrackers { if (it.mal?.accessToken == saved.accessToken) it.copy(mal = auth) else it }
+            }
+        }
         return try { block(auth) } catch (e: Net.HttpError) {
             if (e.code != 401) throw e
-            val renewed = renew(e, auth, { Mal.fresh(it, force = true) }, { spent ->
-                updateTrackers { if (it.mal?.accessToken == spent.accessToken) it.copy(mal = null) else it }
-            }, "Your MyAnimeList sign-in has expired. Connect MyAnimeList again in Settings → MyAnimeList.")
-            updateTrackers { if (it.mal?.accessToken == auth.accessToken) it.copy(mal = renewed) else it }
+            val renewed = kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                renew(e, auth, { Mal.fresh(it, force = true) }, { spent ->
+                    updateTrackers { if (it.mal?.accessToken == spent.accessToken) it.copy(mal = null) else it }
+                }, "Your MyAnimeList sign-in has expired. Connect MyAnimeList again in Settings → MyAnimeList.").also { renewed ->
+                    updateTrackers { if (it.mal?.accessToken == auth.accessToken) it.copy(mal = renewed) else it }
+                }
+            }
             block(renewed)
         }
     }
@@ -708,15 +715,18 @@ class Repository(private val context: Context) {
         val profile = keyTrackers
         val initial = _trackers.value
         initial.mal?.takeIf { it.accessToken != null }?.let { mal ->
-            val fresh = runCatching { Mal.fresh(mal) }.getOrDefault(mal)
-            if (profile != keyTrackers || _trackers.value.mal != mal) return
-            if (fresh != mal) updateTrackers { it.copy(mal = fresh) }
+            // As Trakt's below: once renewed, the old key is spent, so the new one must be kept.
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                val fresh = runCatching { Mal.fresh(mal) }.getOrDefault(mal)
+                if (fresh != mal && profile == keyTrackers) updateTrackers { if (it.mal?.accessToken == mal.accessToken) it.copy(mal = fresh) else it }
+            }
+            if (profile != keyTrackers) return
         }
         val trakt = initial.trakt?.takeIf { it.accessToken != null } ?: return
         if (profile != keyTrackers || _trackers.value.trakt != trakt) return
         val fresh = kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
             runCatching { Trakt.fresh(trakt) }
-                .onFailure { if (it is Net.HttpError && it.code in setOf(400, 401, 403) && profile == keyTrackers) traktSignedOut(trakt) }
+                .onFailure { if (TrackerPolicy.keyRefused(it) && profile == keyTrackers) traktSignedOut(trakt) }
                 .getOrDefault(trakt).also { fresh ->
                     // Trakt's refresh token works once: the renewed sign-in must be kept, or Trakt is lost
                     // for good. It goes to the profile still holding the old token.
@@ -1383,7 +1393,14 @@ class Repository(private val context: Context) {
         context.store.edit { prefs -> names.forEach { name ->
             val from = stringPreferencesKey(profileKeyFor(source, name))
             val to = stringPreferencesKey(profileKeyFor(target, name))
-            prefs[from]?.let { prefs[to] = it } ?: prefs.remove(to)
+            val value = prefs[from]
+            when {
+                name == "trackers" -> if (value != null) {
+                    prefs[to] = TrackerCopies.write(TrackerCopies.merge(TrackerCopies.read(prefs[to]), TrackerCopies.forAnother(TrackerCopies.read(value))))
+                }
+                value != null -> prefs[to] = value
+                else -> prefs.remove(to)
+            }
         } }
         if (profileId == target) loadProfile(context.store.data.first())
     }
@@ -2273,13 +2290,17 @@ class Repository(private val context: Context) {
     /**
      * Everything Harbor keeps (settings, profiles, lists, progress, sign-ins) as JSON, for
      * Harbor-style Backup & restore. It holds account keys, so the file is private to you.
+     * [forAnother]: for a device used beside this one, so the tracker sign-ins go as [TrackerCopies.forAnother].
      */
-    suspend fun exportBackup(): String {
+    suspend fun exportBackup(forAnother: Boolean = false): String {
         val prefs = context.store.data.first().asMap()
         val entries = buildJsonObject {
             for ((key, value) in prefs) {
                 when (value) {
-                    is String -> put(key.name, buildJsonObject { put("t", "s"); put("v", value) })
+                    is String -> put(key.name, buildJsonObject {
+                        put("t", "s")
+                        put("v", if (forAnother && TrackerCopies.isKey(key.name)) TrackerCopies.write(TrackerCopies.forAnother(TrackerCopies.read(value))) else value)
+                    })
                     is Boolean -> put(key.name, buildJsonObject { put("t", "b"); put("v", value) })
                 }
             }
@@ -2355,12 +2376,19 @@ class Repository(private val context: Context) {
         }
         pendingProfileWrites.clear()
         context.store.edit { prefs ->
+            // This device's own tracker sign-ins outlive the replacement (TrackerCopies.merge).
+            val own = prefs.asMap().entries.filter { TrackerCopies.isKey(it.key.name) }.associate { it.key.name to it.value as? String }
             prefs.clear()
             for ((name, value) in values) {
                 when (value) {
                     is String -> prefs[stringPreferencesKey(name)] = value
                     is Boolean -> prefs[booleanPreferencesKey(name)] = value
                 }
+            }
+            for ((name, mine) in own) {
+                val key = stringPreferencesKey(name)
+                // The first profile always exists; another one's sign-ins stay only if the profile came along.
+                if (name == "trackers" || prefs[key] != null) prefs[key] = TrackerCopies.write(TrackerCopies.merge(TrackerCopies.read(mine), TrackerCopies.read(prefs[key])))
             }
         }
         loadAll()

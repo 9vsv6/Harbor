@@ -81,6 +81,7 @@ fun SendToTvDialog(repository: Repository, link: TvLink?, onClose: () -> Unit) {
             Text("Send to a TV", color = HarborColors.Ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             if (done) {
                 Text("Your TV has your setup now: your sign-ins, settings, lists and progress.", color = HarborColors.InkMuted, fontSize = 14.sp)
+                if (repository.trackers.value.trakt?.accessToken != null) Text("Trakt needs its own sign-in on each device and profile.", color = HarborColors.InkMuted, fontSize = 14.sp)
                 DialogButton("Close", primary = true, modifier = Modifier.fillMaxWidth(), onClick = onClose)
                 return@Column
             }
@@ -132,7 +133,7 @@ fun SendToTvDialog(repository: Repository, link: TvLink?, onClose: () -> Unit) {
                     busy = true
                     message = null
                     scope.launch {
-                        runCatching { PhoneSetup.send(host, port, code, repository.exportBackup()) }
+                        runCatching { PhoneSetup.send(host, port, code, repository.exportBackup(forAnother = true)) }
                             .onSuccess { done = true }
                             .onFailure { message = it.message ?: "Couldn't send it." }
                         busy = false

@@ -61,16 +61,23 @@ object TrackerPolicy {
     enum class Renewal { Renewed, SignOut, KeepAndRethrow }
 
     /**
-     * As PC (trakt/client.ts, mal/auth.ts): only the tracker refusing the refresh token (HTTP 400,
-     * 401 or 403 from its token endpoint), or a sign-in with no way to renew, ends the connection.
-     * A timeout, an offline phone or a server error keeps it, and the original failure is reported.
+     * As PC (trakt/client.ts, mal/auth.ts): only the tracker refusing the refresh token ([keyRefused]),
+     * or a sign-in with no way to renew, ends the connection.
+     * A timeout, an offline phone, a blocked request or a server error keeps it, and the original failure is reported.
      * `refreshError` is what the renewal threw (null when it returned); `changed` whether it gave new tokens.
      */
     fun afterRefused(refreshError: Throwable?, changed: Boolean): Renewal = when {
         refreshError == null -> if (changed) Renewal.Renewed else Renewal.SignOut
-        refreshError is Net.HttpError && refreshError.code in setOf(400, 401, 403) -> Renewal.SignOut
+        keyRefused(refreshError) -> Renewal.SignOut
         else -> Renewal.KeepAndRethrow
     }
+
+    /**
+     * Whether a token endpoint said the key itself is no good: a 400 or 401. A 403, or a web page
+     * instead of an answer, is a firewall, a rate limit or a Wi-Fi sign-in page: the key may still work.
+     */
+    fun keyRefused(error: Throwable): Boolean =
+        error is Net.HttpError && error.code in setOf(400, 401) && !error.body.trimStart().startsWith("<")
 
     /**
      * Trakt's sign-ins last 24 hours since March 2025 (3 months before). Renewing days ahead, as the

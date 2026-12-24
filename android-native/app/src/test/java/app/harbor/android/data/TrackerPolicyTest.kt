@@ -157,6 +157,9 @@ class TrackerPolicyTest {
         // Offline, a timeout or a server hiccup keeps the sign-in.
         assertEquals(TrackerPolicy.Renewal.KeepAndRethrow, TrackerPolicy.afterRefused(java.net.SocketTimeoutException(), changed = false))
         assertEquals(TrackerPolicy.Renewal.KeepAndRethrow, TrackerPolicy.afterRefused(Net.HttpError(502, ""), changed = false))
+        // A firewall or a Wi-Fi sign-in page says nothing about the key.
+        assertEquals(TrackerPolicy.Renewal.KeepAndRethrow, TrackerPolicy.afterRefused(Net.HttpError(403, "blocked"), changed = false))
+        assertEquals(TrackerPolicy.Renewal.KeepAndRethrow, TrackerPolicy.afterRefused(Net.HttpError(400, "<html>"), changed = false))
         assertEquals(TrackerPolicy.Renewal.KeepAndRethrow, TrackerPolicy.afterRefused(Net.HttpError(429, ""), changed = false))
     }
 

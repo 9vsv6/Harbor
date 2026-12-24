@@ -262,6 +262,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json-okio:1.7.3")
+    // Not used by Harbor: Mihon gives it to its extensions, and those that read protobuf crash without it.
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-protobuf:1.7.3")
     // OkHttp 5: Mihon extensions on tachiyomix 1.6 use its CompressionInterceptor / Gzip and the
     // Brotli + Zstd decoders from the host app.
     implementation("com.squareup.okhttp3:okhttp:5.4.0")

@@ -29,6 +29,7 @@ class HarborImport(private val repository: Repository, private val context: Cont
     private fun parsed(key: String): JsonElement? = raw(key)?.let {
         runCatching { requireJsonLimits(it); Net.json.parseToJsonElement(it) }.getOrNull()
     }
+    private var traktLeftOut = false
     private fun count(what: String, n: Int = 1) { if (n > 0) done[what] = (done[what] ?: 0) + n }
 
     suspend fun run(): String {
@@ -55,8 +56,9 @@ class HarborImport(private val repository: Repository, private val context: Cont
             importProfile(hid, linked = p?.bool("settingsLinked") != false)
         }
         repository.switchProfile(original)
-        if (done.isEmpty()) return "Nothing in that Harbor backup to bring over"
-        return "From Harbor: " + done.entries.joinToString(", ") { (k, v) -> if (k == "settings") "settings" else "$v $k" }
+        val trakt = "Trakt needs its own sign-in on each device and profile."
+        if (done.isEmpty()) return if (traktLeftOut) trakt else "Nothing in that Harbor backup to bring over"
+        return "From Harbor: " + done.entries.joinToString(", ") { (k, v) -> if (k == "settings") "settings" else "$v $k" } + if (traktLeftOut) ". $trakt" else ""
     }
 
     /** One Harbor profile into the active profile here. */
@@ -336,10 +338,8 @@ class HarborImport(private val repository: Repository, private val context: Cont
         fun session(base: String) = listOfNotNull(hid?.let { "$base.$it" }, base).firstNotNullOfOrNull { parsed(it) as? JsonObject }
         var connected = 0
         session("harbor.trakt.session.v1")?.let { t ->
-            val token = t.str("accessToken") ?: return@let
-            val expires = ((t.num("createdAt") ?: 0.0) + (t.num("expiresIn") ?: 0.0)).toLong() * 1000
-            repository.updateTrackers { it.copy(trakt = TrackerAuth(HARBOR_TRAKT, null, token, t.str("refreshToken"), expires, t.str("username"))) }
-            connected++
+            // Trakt's renewal key works once: sharing it would sign out the desktop or this device within a day.
+            if (t.str("accessToken") != null && repository.trackers.value.trakt?.accessToken == null) traktLeftOut = true
         }
         session("harbor.simkl.session.v1")?.let { t ->
             val token = t.str("accessToken") ?: return@let
@@ -351,10 +351,11 @@ class HarborImport(private val repository: Repository, private val context: Cont
             repository.updateTrackers { it.copy(anilist = TrackerAuth(HARBOR_ANILIST, null, token, null, t.num("expiresAt")?.toLong() ?: 0, t.str("userName"))) }
             connected++
         }
-        // MyAnimeList's token works until it expires (about a month); renewing it needs Harbor's server.
+        // MyAnimeList's token works until it expires (about a month); its renewal key stays with the desktop.
         session("harbor.mal.session.v1")?.let { t ->
             val token = t.str("accessToken") ?: return@let
-            repository.updateTrackers { it.copy(mal = TrackerAuth(HARBOR_MAL, null, token, t.str("refreshToken"), t.num("expiresAt")?.toLong() ?: 0, t.str("userName"))) }
+            val incoming = TrackerAuth(HARBOR_MAL, null, token, null, t.num("expiresAt")?.toLong() ?: 0, t.str("userName"))
+            repository.updateTrackers { TrackerCopies.merge(it, TrackerSettings(mal = incoming)) }
             connected++
         }
         session("harbor.letterboxd.session.v1")?.let { t ->
