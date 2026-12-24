@@ -54,6 +54,9 @@ enum class PhoneSection(val id: String, val label: String, val glyph: Int) {
     Plugins("plugins", "Plugins", R.drawable.set_puzzle),
     Live("live", "Live TV", R.drawable.nav_live),
     Library("library", "Library", R.drawable.nav_library),
+    Calendar("calendar", "Calendar", R.drawable.nav_calendar),
+    Collections("collections", "Collections", R.drawable.nav_collections),
+    Downloads("downloads", "Downloads", R.drawable.nav_download),
 }
 
 /** The top bar's height under the status bar. */
@@ -109,7 +112,9 @@ fun PhoneTopBar(solid: Boolean, modifier: Modifier = Modifier) {
                     contentAlignment = Alignment.Center,
                 ) { ProfileAvatar(profile, if (tablet) 38.dp else 30.dp) }
                 // Outside the round tap area, which would cut its corner off.
-                UnreadBadge(app.harbor.android.data.notifications.NotificationCenter.state.collectAsState().value.waiting, Modifier.align(Alignment.TopEnd))
+                val waiting = app.harbor.android.data.notifications.NotificationCenter.state.collectAsState().value.waiting
+                UnreadBadge(waiting, Modifier.align(Alignment.TopEnd))
+                if (waiting <= 0 && SettingsNews.waiting()) NewDot(Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 4.dp))
             }
         }
     }
@@ -147,7 +152,7 @@ fun ServiceTiles(tiles: List<ServiceTile>, modifier: Modifier = Modifier) {
 
 
 /** One row of the account menu. */
-class AccountItem(val label: String, val glyph: Int, val count: Int = 0, val onClick: () -> Unit)
+class AccountItem(val label: String, val glyph: Int, val count: Int = 0, val isNew: Boolean = false, val onClick: () -> Unit)
 
 /**
  * The menu that drops from your picture in the top bar: who's watching (with Switch), then Library,
@@ -193,6 +198,7 @@ fun AccountMenu(profile: Profile?, items: List<AccountItem>, onSwitch: () -> Uni
                 ) {
                     Icon(painterResource(item.glyph), null, tint = HarborColors.InkMuted, modifier = Modifier.size(21.dp))
                     Text(item.label, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f))
+                    if (item.isNew) NewTag()
                     UnreadBadge(item.count)
                 }
             }

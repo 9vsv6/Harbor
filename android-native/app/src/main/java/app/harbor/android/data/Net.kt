@@ -20,6 +20,16 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
+/**
+ * For scopes that outlive a page: a request lost to the network (no connection, a name that can't be
+ * looked up, a server's error) ends its own task instead of closing Harbor. Anything else is a bug, and
+ * still crashes with its report.
+ */
+val BackgroundFailures = kotlinx.coroutines.CoroutineExceptionHandler { _, e ->
+    if (e is IOException) runCatching { android.util.Log.w("Harbor", "Background request failed: ${e.javaClass.simpleName}") }
+    else Thread.currentThread().let { it.uncaughtExceptionHandler?.uncaughtException(it, e) }
+}
+
 /** One HTTP client and JSON configuration for every network call in the app. */
 object Net {
     const val USER_AGENT = "Harbor/0.1 (Android)"

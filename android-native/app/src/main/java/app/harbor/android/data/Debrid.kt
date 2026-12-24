@@ -36,7 +36,7 @@ data class DebridAccount(val service: DebridService, val apiKey: String)
  * so it doesn't fill the account's download slots.
  */
 object Debrid {
-    private val libraryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val libraryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + BackgroundFailures)
     private val listings = DebridLibraryCache(libraryScope, ::fetchLibrary)
     private val libraryDetails = DebridLibraryCache(libraryScope, { key: Pair<DebridAccount, LibraryEntry> -> fetchLibraryFiles(key.first, key.second) })
 

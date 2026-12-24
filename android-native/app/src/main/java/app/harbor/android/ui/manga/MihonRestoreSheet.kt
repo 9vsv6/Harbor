@@ -78,7 +78,7 @@ internal fun MihonRestoreRow(
             Icon(Icons.Rounded.SettingsBackupRestore, null, tint = HarborColors.Accent, modifier = Modifier.size(21.dp))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            app.harbor.android.ui.NewTitle(title) { Text(title, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
             Text(body, color = HarborColors.InkMuted, fontSize = 12.5.sp, lineHeight = 17.sp)
         }
         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(20.dp))

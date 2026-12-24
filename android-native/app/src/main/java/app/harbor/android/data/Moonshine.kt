@@ -105,7 +105,7 @@ object MoonshineModels {
 
     private val _state = MutableStateFlow(State())
     val state = _state.asStateFlow()
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + BackgroundFailures)
     private var job: Job? = null
     private var root: File? = null
     private const val MARKER = "harbor-moonshine.json"

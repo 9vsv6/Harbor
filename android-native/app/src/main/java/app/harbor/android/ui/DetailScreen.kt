@@ -871,7 +871,9 @@ private fun DetailBody(
                     seasons, counts, season,
                     onSeason = { season = it; seasonPrefs.edit().putInt(meta.id, it).apply() },
                     // The phone's list (TMDB air dates over placeholder ones), not the addon's raw dates.
-                    episodes = remember(shownVideos, season) { shownVideos.filter { it.season == season }.sortedBy { it.episode ?: 0 } },
+                    episodes = remember(shownVideos, season, HarborDisplay.settings.episodesNewestFirst) {
+                        shownVideos.filter { it.season == season }.sortedBy { it.episode ?: 0 }.let { if (HarborDisplay.settings.episodesNewestFirst) it.reversed() else it }
+                    },
                     backdrop = details?.backdrop ?: meta.background,
                     rating = { video ->
                         aired(video).let { (s, e) ->
@@ -880,7 +882,7 @@ private fun DetailBody(
                     },
                     onPlay = { video -> onStreams(video.id, "${meta.name} · ${episodeLabel(video)}") },
                     reviewMeta = meta,
-                    page = episodePage, onPage = selectPage,
+                    page = episodePage, onPage = selectPage, next = next,
                 )
             }
             if (tv && isSeries && seasons.isNotEmpty()) item(key = "tv-episode-heatmap") {

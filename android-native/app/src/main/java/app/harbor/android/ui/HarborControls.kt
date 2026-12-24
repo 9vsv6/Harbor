@@ -74,7 +74,7 @@ private val Tile = RoundedCornerShape(10.dp)
 fun HarborHeading(title: String, subtitle: String? = null) {
     if (LocalSettingsCards.current) {
         Column(Modifier.flowHeading().fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(title, color = HarborColors.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp)
+            NewTitle(title) { Text(title, color = HarborColors.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp) }
             subtitle?.let { Text(it, color = HarborColors.InkMuted, fontSize = 14.sp, lineHeight = 20.sp) }
         }
         return

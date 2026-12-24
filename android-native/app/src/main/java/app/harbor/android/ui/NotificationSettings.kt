@@ -55,7 +55,7 @@ internal fun NotificationSettingsPage(repository: Repository) {
         }
     }
 
-    SettingsSection("On this device", "Android notifications from Harbor. Choose what it may tell you about.") {
+    SettingsSection("Android notifications", "Android notifications from Harbor. Choose what it may tell you about.") {
         if (!allowed && (refused || choices.any)) LinkRow("Notifications are blocked", "Allow them for Harbor in Android's settings.") { openNotificationSettings(context) }
         ToggleRow("New episodes", "When an episode of a show in your library or Continue watching comes out.", choices.notifyEpisodes) { turn("episodes", it) }
         if (bell.account != null) {
@@ -65,7 +65,7 @@ internal fun NotificationSettingsPage(repository: Repository) {
         ToggleRow("App updates", "When a new version of Harbor is out.", choices.notifyUpdates) { turn("updates", it) }
     }
     if (bell.account != null) {
-        SettingsSection("In Harbor", "Choose what your notifications list. What you turn off doesn't count on your picture.") {
+        SettingsSection("Inside Harbor", "Choose what your notifications list. What you turn off doesn't count on your picture.") {
             if (bell.syncFailed) SyncFailed()
         }
         BellCategories.shown.groupBy { it.group }.forEach { (group, categories) ->

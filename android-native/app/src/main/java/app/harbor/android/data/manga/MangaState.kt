@@ -542,7 +542,7 @@ object MangaState {
     }
 
     /** Downloads outlive the screen that started them (PC queues them app-wide in manga-downloads.ts). */
-    private val downloadScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+    private val downloadScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO + app.harbor.android.data.BackgroundFailures)
 
     /** Starts a chapter download that keeps running after the user leaves the detail page. */
     fun startChapterDownload(mangaId: String, mangaTitle: String, mangaCover: String?, chapter: MangaChapter) {

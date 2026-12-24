@@ -11,7 +11,7 @@ import kotlinx.coroutines.launch
  * reports playback progress, watched state, and transcode stop calls back to enabled media servers.
  */
 object MediaServerProgressSync {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + app.harbor.android.data.BackgroundFailures)
 
     private fun parseIdentity(metaId: String, season: Int?, episode: Int?): MediaIdentity? {
         val tmdb = Regex("^tmdb:(?:movie|tv):(\\d+)$").matchEntire(metaId)?.groupValues?.get(1)?.toIntOrNull()

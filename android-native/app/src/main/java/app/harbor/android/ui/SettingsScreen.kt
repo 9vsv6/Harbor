@@ -214,7 +214,7 @@ private enum class Section(
     Downloads("Downloads", "Saving episodes ahead, playing saved files and cleaning up.", R.drawable.set_download, "downloads offline next episode delete after watching prefer saved", setOf("Downloads")),
     AnimeContent("Anime", "Where anime shows, how streams are found, and matching between anime sites.", R.drawable.nav_anime, "anime room hide imdb ids kitsu mal anilist anidb identity offline database repair validate scrobble targets mapping", setOf("Anime")),
     Manga("Manga", "Private reading, Mihon restore and page upscaling.", R.drawable.nav_manga, "manga reader tachiyomi mihon mangayomi plugins cbz upscale private restore backup"),
-    NavSections("Sections", "Which sections show in the bar, the side rail and your picture's menu, and their order.", R.drawable.set_layout_grid, "sections order reorder arrange move bottom bar more library tabs navigation sidebar rail menu hide show anime manga ebooks plugins calendar collections downloads"),
+    NavSections("Customize navigation", "Choose which pages show in the navigation, and their order.", R.drawable.set_layout_grid, "customize navigation sections order reorder arrange move bottom bar more library tabs navigation sidebar rail menu hide show anime manga ebooks plugins calendar collections downloads"),
     Theme("Theme & appearance", "Accent colour, poster size and corners.", R.drawable.set_theme_swatches, "accent colour color theme poster size corner radius card title size font size text under posters spooktober christmas midwinter banner seasonal", null),
     StreamBadges("Stream badges", "The format chips on stream rows, and which badges show.", R.drawable.set_badge_check, "badges format chips 4k hdr dolby vision codec audio atmos hide badge art"),
     BadgeRules("Badge rules", "Your own badges, matched against each stream.", R.drawable.set_badge_rules, "custom rules badge pattern regex release group remaps"),
@@ -222,8 +222,8 @@ private enum class Section(
     Storage("Storage", "Caches, watch positions on this device, and resetting settings.", R.drawable.set_hard_drive, "cache images shaders manga watch positions reset"),
     Backup("Updates & backup", "Updates, and a copy of your setup.", R.drawable.set_arrow_up_circle, "backup restore export import file updates"),
     Notifications("Notifications", "New episodes, messages, community and app updates.", R.drawable.set_bell, "notifications bell alerts new episodes messages friend requests updates push"),
-    SyncBadges("Sync badges", "The badge that shows when something syncs.", R.drawable.set_refresh_cw, "sync indicator badge position anilist myanimelist harbor profile"),
-    About("About", "This build and reporting a problem.", R.drawable.set_info, "version report bug github"),
+    SyncBadges("Sync status badges", "The small badge that appears when your progress or profile syncs.", R.drawable.set_refresh_cw, "sync indicator badge position anilist myanimelist harbor profile"),
+    About("About", "This build and reporting a problem.", R.drawable.set_info, "version report bug github discord community server"),
     Support("Support", "Who keeps Harbor running, and where to give instead.", R.drawable.set_heart, "support donate elfhosted stremio charity"),
     InstalledPlugins("Installed plugins", "The plugins you installed: turn them on or off, or remove them.", R.drawable.set_puzzle, "plugins installed extensions cloudstream providers enable disable remove"),
     PluginRepos("Plugin repositories", "Add plugin repositories and install their plugins.", R.drawable.set_package, "plugins repositories repo add install cloudstream extensions cs3 manifest"),
@@ -268,6 +268,10 @@ private enum class Group(val label: String, val section: String, @androidx.annot
 /** The groups with pages on this device (TV has no Notifications). */
 private val shownGroups get() = Group.entries.filter { it.children.isNotEmpty() }
 
+/** Has something new in it that wasn't opened yet; TV keeps Big Picture's plain lists. */
+private val Section.isNew get() = !app.harbor.android.perf.Perf.isTv && SettingsNews.unseen(name).isNotEmpty()
+private val Group.isNew get() = shown.any { it.isNew }
+
 /** A page by its saved name; pages come and go between versions. */
 private fun sectionOf(name: String) = Section.entries.firstOrNull { it.name == name } ?: Section.Profiles
 
@@ -307,6 +311,7 @@ fun SettingsScreen(repository: Repository, onOpenAddons: () -> Unit, onExit: () 
     var openBands by rememberSaveable { mutableStateOf(setOf(Group.Account.name)) }
     val accountsShared by repository.accounts.shared.collectAsState()
     shownProvider = accountsShared.provider
+    SettingsNews.follow()
 
     BoxWithConstraints(Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding()) {
         // Tablets get Harbor's desktop layout either way up: the sidebar on the left, the open page beside it.
@@ -342,6 +347,9 @@ fun SettingsScreen(repository: Repository, onOpenAddons: () -> Unit, onExit: () 
             jump?.let { name -> Section.entries.firstOrNull { it.name == name }?.let { open(groupOf(it), it) } }
             SettingsJump.value = null
         }
+        // Kept out here so Back from a page returns to the same place in the list it was opened from.
+        val listScroll = rememberScrollState()
+        val groupScroll = androidx.compose.runtime.saveable.rememberSaveable(groupName, saver = ScrollState.Saver) { ScrollState(0) }
         BackHandler(enabled = query.isNotEmpty() || (!wide && group != null)) {
             when {
                 query.isNotEmpty() -> query = ""
@@ -396,7 +404,8 @@ fun SettingsScreen(repository: Repository, onOpenAddons: () -> Unit, onExit: () 
             Column(Modifier.fillMaxSize()) {
                 // The rail is hidden here on tablets, so the way out is this Back.
                 SettingsHeader("Settings", onExit.takeIf { tabletLayout() && !app.harbor.android.perf.Perf.isTv }, query) { query = it }
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 40.dp + LocalBarInset.current)) {
+                val resultScroll = rememberScrollState()
+                Column(Modifier.fillMaxSize().verticalScroll(if (query.isNotBlank()) resultScroll else listScroll).padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 40.dp + LocalBarInset.current)) {
                     if (query.isNotBlank()) SearchResults(query) { open(groupOf(it), it) }
                     else SettingsRail(repository, onOpenAddons, selected = null, selectedSection = null, onOpen = { g, s -> open(g, s) })
                 }
@@ -413,7 +422,7 @@ fun SettingsScreen(repository: Repository, onOpenAddons: () -> Unit, onExit: () 
                         SearchResults(query) { open(groupOf(it), it) }
                     }
                     // A group of several pages: its pages with their icons (trackers with their logos), as the tablet's sidebar.
-                    page == null && group.shown.size > 1 -> PhoneGroupList(repository, group) { phoneSection = it.name }
+                    page == null && group.shown.size > 1 -> PhoneGroupList(repository, group, groupScroll) { phoneSection = it.name }
                     page != null -> PhoneSectionPage(page, repository, onOpenAddons)
                     else -> GroupContent(group, repository, onOpenAddons, target, horizontal = 16.dp) { target = null }
                 }
@@ -475,7 +484,9 @@ private fun TabletRail(repository: Repository, onOpenAddons: () -> Unit, current
                         ) {
                             if (s.logo) androidx.compose.foundation.Image(painterResource(s.icon), null, Modifier.size(20.dp).clip(RoundedCornerShape(5.dp)))
                             else Icon(painterResource(s.icon), null, tint = if (on) HarborColors.Ink else HarborColors.InkMuted, modifier = Modifier.size(20.dp))
-                            Text(s.label, color = if (on) HarborColors.Ink else HarborColors.InkMuted, fontSize = 15.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium)
+                            WithNewTag(s.isNew) {
+                                Text(s.label, color = if (on) HarborColors.Ink else HarborColors.InkMuted, fontSize = 15.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium)
+                            }
                         }
                     }
                 }
@@ -486,10 +497,10 @@ private fun TabletRail(repository: Repository, onOpenAddons: () -> Unit, current
 
 /** Phones: a group's pages, each with its icon (a tracker with its logo), its line, and a chevron. */
 @Composable
-private fun PhoneGroupList(repository: Repository, group: Group, onOpen: (Section) -> Unit) {
+private fun PhoneGroupList(repository: Repository, group: Group, scroll: ScrollState, onOpen: (Section) -> Unit) {
     val profile by repository.activeProfile.collectAsState()
     val harbor by repository.accounts.harbor.collectAsState()
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 40.dp + LocalBarInset.current), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 40.dp + LocalBarInset.current), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (group == Group.Account) Row(
             Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -503,9 +514,9 @@ private fun PhoneGroupList(repository: Repository, group: Group, onOpen: (Sectio
         }
         if (!app.harbor.android.perf.Perf.isTv) SettingsFlow {
             val (services, pages) = group.shown.partition { it.logo && it != Section.Stremio }
-            pages.forEach { s -> PageRow(painterResource(s.icon), s.label, s.sub, s.logo) { onOpen(s) } }
+            pages.forEach { s -> PageRow(painterResource(s.icon), s.label, s.sub, s.logo, isNew = s.isNew) { onOpen(s) } }
             if (services.isNotEmpty()) SettingsLabel("Trackers")
-            services.forEach { s -> PageRow(painterResource(s.icon), s.label, s.sub, s.logo) { onOpen(s) } }
+            services.forEach { s -> PageRow(painterResource(s.icon), s.label, s.sub, s.logo, isNew = s.isNew) { onOpen(s) } }
         } else group.shown.forEach { s ->
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { onOpen(s) }.padding(horizontal = 12.dp, vertical = 13.dp),
@@ -559,6 +570,7 @@ private fun BandHeader(g: Group, on: Boolean, caret: Boolean?, onClick: () -> Un
     ) {
         Icon(painterResource(g.icon), null, tint = HarborColors.Ink, modifier = Modifier.size(20.dp))
         Text(g.label, color = HarborColors.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        if (g.isNew) NewTag()
         if (caret != null) Icon(
             if (caret) Icons.Rounded.KeyboardArrowDown else Icons.AutoMirrored.Rounded.KeyboardArrowRight, null,
             tint = HarborColors.InkSubtle, modifier = Modifier.size(20.dp),
@@ -600,7 +612,7 @@ private fun SettingsRail(repository: Repository, onOpenAddons: () -> Unit, selec
             SettingsLabel("Settings")
             shownGroups.forEach { g ->
                 val pages = g.shown
-                PageRow(painterResource(g.icon), g.label, if (pages.size > 1) pages.joinToString(", ") { I18n.tr(it.label) } else pages.firstOrNull()?.sub) { onOpen(g, null) }
+                PageRow(painterResource(g.icon), g.label, if (pages.size > 1) pages.joinToString(", ") { I18n.tr(it.label) } else pages.firstOrNull()?.sub, isNew = g.isNew) { onOpen(g, null) }
             }
         }
         return
@@ -666,7 +678,7 @@ private fun SearchResults(query: String, slim: Boolean = false, onOpen: (Section
     if (!app.harbor.android.perf.Perf.isTv) {
         SettingsFlow(Modifier.padding(top = 10.dp)) {
             SettingsLabel(if (matches.isEmpty()) "No matches" else "Results")
-            matches.forEach { s -> PageRow(painterResource(s.icon), s.label, I18n.tr(groupOf(s).label) + if (slim) "" else " · ${I18n.tr(s.sub)}", s.logo, slim) { onOpen(s) } }
+            matches.forEach { s -> PageRow(painterResource(s.icon), s.label, I18n.tr(groupOf(s).label) + if (slim) "" else " · ${I18n.tr(s.sub)}", s.logo, slim, s.isNew) { onOpen(s) } }
         }
         return
     }
@@ -678,11 +690,13 @@ private fun SearchResults(query: String, slim: Boolean = false, onOpen: (Section
 
 /** A page in a list: its icon on a tile, its name, a line about it, and a chevron. */
 @Composable
-private fun PageRow(icon: androidx.compose.ui.graphics.painter.Painter, label: String, sub: String?, logo: Boolean = false, slim: Boolean = false, onClick: () -> Unit) {
+private fun PageRow(icon: androidx.compose.ui.graphics.painter.Painter, label: String, sub: String?, logo: Boolean = false, slim: Boolean = false, isNew: Boolean = false, onClick: () -> Unit) {
     CardRow(onClick, arrangement = Arrangement.spacedBy(if (slim) 10.dp else 14.dp)) {
         SettingsIconTile(icon, logo)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(label, color = HarborColors.Ink, fontSize = if (slim) 15.sp else 16.5.sp, fontWeight = FontWeight.Medium, maxLines = if (slim) 2 else 1, overflow = TextOverflow.Ellipsis)
+            WithNewTag(isNew) {
+                Text(label, color = HarborColors.Ink, fontSize = if (slim) 15.sp else 16.5.sp, fontWeight = FontWeight.Medium, maxLines = if (slim) 2 else 1, overflow = TextOverflow.Ellipsis)
+            }
             if (!sub.isNullOrBlank()) Text(sub, color = HarborColors.InkSubtle, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (!slim) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(20.dp))
@@ -720,7 +734,14 @@ private val OWN_DESIGN = setOf(Section.Provider)
 /** Phones and tablets: a page's settings in cards. */
 @Composable
 private fun SectionCards(section: Section, content: @Composable () -> Unit) {
-    if (app.harbor.android.perf.Perf.isTv || section in OWN_DESIGN) content() else SettingsFlow(content = content)
+    if (app.harbor.android.perf.Perf.isTv) return content()
+    // Opening the page is seeing it: the lists drop their tag, the setting keeps its own until you leave.
+    val context = LocalContext.current
+    val fresh = remember(section) { SettingsNews.unseen(section.name).mapTo(HashSet()) { it.title } }
+    LaunchedEffect(section) { SettingsNews.markSeen(context, section.name) }
+    androidx.compose.runtime.CompositionLocalProvider(LocalNewTitles provides fresh) {
+        if (section in OWN_DESIGN) content() else SettingsFlow(content = content)
+    }
 }
 
 /**
@@ -762,6 +783,26 @@ private fun GroupContent(
             }
         }
     }
+}
+
+/** A page's title, for the TV's own settings; null when there is no such page. */
+internal fun settingsPageTitle(name: String): String? = Section.entries.firstOrNull { it.name == name }?.label
+
+/** One page's settings alone: the TV opens its sign-in forms this way, in Big Picture's frame. */
+@Composable
+internal fun SettingsPage(repository: Repository, name: String, onOpenAddons: () -> Unit, onOpen: (String) -> Unit) {
+    val settings by repository.settings.collectAsState()
+    val section = Section.entries.firstOrNull { it.name == name } ?: return
+    androidx.compose.runtime.CompositionLocalProvider(LocalOpenSection provides { onOpen(it.name) }) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { SectionBody(section, repository, settings, repository::updateSettings, onOpenAddons) }
+    }
+}
+
+/** Posters and artwork, in memory and on disk. */
+internal suspend fun clearImageCache(context: android.content.Context) {
+    context.imageLoader.memoryCache?.clear()
+    // Deleting hundreds of MB of posters takes a while: not on the screen's thread.
+    withContext(Dispatchers.IO) { context.imageLoader.diskCache?.clear() }
 }
 
 @Composable
@@ -1071,7 +1112,7 @@ private fun PlayerSection(repository: Repository, settings: AppSettings, set: ((
         ToggleRow("Ask to resume or start over", "Shows \"Resumed at\" with a Start over button when a video picks up where you left it.", settings.resumeNotice) { v -> set { it.copy(resumeNotice = v) } }
         HarborHeading("Unreleased episodes", "Playing an episode before its listed release date.")
         ToggleRow("Allow playing unreleased episodes", "On by default: Continue Watching lets you play the next episode even when its release date is still in the future. Turn this off to block Play until it airs.", settings.cwPlayUnreleased) { v -> set { it.copy(cwPlayUnreleased = v) } }
-        ToggleRow("Try future-dated episodes", "Look for a source even when the listed release date is in the future. The countdown remains visible.", settings.allowFutureEpisodes) { on -> set { it.copy(allowFutureEpisodes = on) } }
+        ToggleRow("Look for sources before the release date", "Look for a source even when the listed release date is in the future. The countdown remains visible.", settings.allowFutureEpisodes) { on -> set { it.copy(allowFutureEpisodes = on) } }
         HarborHeading("Sources", "Which source plays, and what happens when it struggles.")
         ToggleRow("Auto-skip stalled streams", "Moves to the next source when a stream keeps buffering.", settings.autoNextStreamOnStall) { v -> set { it.copy(autoNextStreamOnStall = v) } }
         if (settings.autoNextStreamOnStall) {
@@ -1090,7 +1131,7 @@ private fun PlayerSection(repository: Repository, settings: AppSettings, set: ((
             ),
             settings.engine,
         ) { v -> set { it.copy(engine = v) } }
-        ToggleRow("Switch engine on playback error", app.harbor.android.player.PlayerEngineChoice.SWITCH_ON_ERROR, settings.switchEngineOnError) { on -> set { it.copy(switchEngineOnError = on) } }
+        ToggleRow("Try the other player if a video fails", app.harbor.android.player.PlayerEngineChoice.SWITCH_ON_ERROR, settings.switchEngineOnError) { on -> set { it.copy(switchEngineOnError = on) } }
     }
     // ---- Aspect ----
     Part("Aspect") {
@@ -1135,7 +1176,7 @@ private fun PlayerSection(repository: Repository, settings: AppSettings, set: ((
     }
     // ---- On screen ----
     Part("On screen") {
-        HarborHeading("On the player", null)
+        HarborHeading("Player buttons and info", null)
         if (!app.harbor.android.perf.Perf.isTv) ToggleRow("Use title artwork in the player", "Show the movie or show logo when available.", settings.playerTitleArtwork) { on -> set { it.copy(playerTitleArtwork = on) } }
         ToggleRow("Show stream quality under the title", "The source's quality, such as 4K or 1080p, next to the title.", settings.qualityInPlayer) { v -> set { it.copy(qualityInPlayer = v) } }
         ToggleRow("Volume pop-up while watching", "Shows the volume and brightness level while you swipe the edges.", settings.volumePopup) { v -> set { it.copy(volumePopup = v) } }
@@ -1305,7 +1346,7 @@ private fun PlayerSection(repository: Repository, settings: AppSettings, set: ((
         ) { v -> set { it.copy(bufferSize = v) } }
         val loading = settings.loadingGroup
         var confirmParallel by remember { mutableStateOf(false) }
-        ToggleRow("Parallel connections", "Loads a video over several connections at once, for sources that limit the speed of each one. Some services allow only a few.", loading.parallelConnections) { on ->
+        ToggleRow("Load over several connections", "Loads a video over several connections at once, for sources that limit the speed of each one. Some services allow only a few.", loading.parallelConnections) { on ->
             if (on) confirmParallel = true else set { it.copy(loadingGroup = it.loadingGroup.copy(parallelConnections = false)) }
         }
         if (confirmParallel) androidx.compose.material3.AlertDialog(
@@ -1834,7 +1875,7 @@ private fun StreamingSection(repository: Repository, settings: AppSettings, set:
             settings.safetyFilter,
         ) { v -> set { it.copy(safetyFilter = v) } }
         val open = LocalOpenSection.current
-        LinkRow("P2P sources", "Turn torrents on or off in Torrent engine.") { open(Section.TorrentEngine) }
+        LinkRow("Torrent (P2P) sources", "Turn torrents on or off in Torrent engine.") { open(Section.TorrentEngine) }
         HarborHeading("Addon wait time", "How long to wait for a slow addon before showing the rest.")
         PillChoice(listOf(10 to "10 s", 20 to "20 s", 30 to "30 s", 60 to "60 s"), settings.addonTimeoutSec) { v -> set { it.copy(addonTimeoutSec = v) } }
     }
@@ -1878,7 +1919,7 @@ private fun StreamingSection(repository: Repository, settings: AppSettings, set:
             settings.pickerRefreshNextToBack,
         ) { v -> set { it.copy(pickerRefreshNextToBack = v) } }
         ToggleRow("Show release name", "Show release filenames in the picker.", settings.showFilename) { v -> set { it.copy(showFilename = v) } }
-        ToggleRow("Full source descriptions", "Show complete addon descriptions on TV and in the player's source list. Phones and tablets show a few lines, with Show more.", settings.pickerFullDescription) { v -> set { it.copy(pickerFullDescription = v) } }
+        ToggleRow("Show full source descriptions", "Show complete addon descriptions on TV and in the player's source list. Phones and tablets show a few lines, with Show more.", settings.pickerFullDescription) { v -> set { it.copy(pickerFullDescription = v) } }
     }
 }
 
@@ -1905,7 +1946,7 @@ private fun LibrarySection(repository: Repository, settings: AppSettings, set: (
     // ---- Home ----
     Part("Home") {
         HarborHeading("Home hero", "The featured banner at the top of Home.")
-        ToggleRow("Cycle the hero", "Moves to the next featured title every few seconds.", settings.heroAutoRotate) { v -> set { it.copy(heroAutoRotate = v) } }
+        ToggleRow("Rotate the featured title", "Moves to the next featured title every few seconds.", settings.heroAutoRotate) { v -> set { it.copy(heroAutoRotate = v) } }
         HarborHeading("Rows", "What Home's rows show.")
         ToggleRow("Top 10 ribbon", "The Top 10 Today row with big numbers.", settings.showTop10) { v -> set { it.copy(showTop10 = v) } }
         ToggleRow("New Episodes row", "The last two weeks of episodes from the shows you follow.", settings.newEpisodesRow) { v -> set { it.copy(newEpisodesRow = v) } }
@@ -1933,15 +1974,15 @@ private fun LibrarySection(repository: Repository, settings: AppSettings, set: (
     // ---- Cards ----
     Part("Cards") {
         HarborHeading("On the poster", "What a poster card shows.")
-        ToggleRow("Score badges", "The scores in the corner of each poster.", settings.showRatingBadge) { v -> set { it.copy(showRatingBadge = v) } }
-        ToggleRow("In cinema and New badges", "Marks movies now in theaters, and titles from this year.", settings.showCardBadges) { v -> set { it.copy(showCardBadges = v, awardOnCards = it.awardOnCards ?: it.showCardBadges) } }
-        ToggleRow("Award tab on cards", "The top award a title won, such as OSCAR or 4 EMMYS (from Wikidata).", settings.awardOnCards ?: settings.showCardBadges) { v -> set { it.copy(awardOnCards = v) } }
+        ToggleRow("Ratings on posters", "The scores in the corner of each poster.", settings.showRatingBadge) { v -> set { it.copy(showRatingBadge = v) } }
+        ToggleRow("“In cinemas” and “New” labels", "Marks movies now in theaters, and titles from this year.", settings.showCardBadges) { v -> set { it.copy(showCardBadges = v, awardOnCards = it.awardOnCards ?: it.showCardBadges) } }
+        ToggleRow("Award label on posters", "The top award a title won, such as OSCAR or 4 EMMYS (from Wikidata).", settings.awardOnCards ?: settings.showCardBadges) { v -> set { it.copy(awardOnCards = v) } }
         ToggleRow("Show DUB badge on anime cards", "Anime with an English dub airing now (from AniSchedule).", settings.showDubBadge) { v -> set { it.copy(showDubBadge = v) } }
         ToggleRow("Watched badge", "A check on the posters of titles you have watched.", settings.watchedBadge) { v -> set { it.copy(watchedBadge = v) } }
         ToggleRow("Watchlist bookmark", "A bookmark on the posters of titles in your list.", settings.watchlistBookmark) { v -> set { it.copy(watchlistBookmark = v) } }
         ToggleRow("Hide titles under posters", "Cleaner grid when your poster service already prints the title on the artwork.", settings.hidePosterTitles) { v -> set { it.copy(hidePosterTitles = v) } }
         HarborHeading("Scores", "Which scores a poster shows (at most three on phones and tablets, as on PC).")
-        ToggleRow("Scale score badges", "Shrink the score strip when several ratings are enabled.", settings.tvScaleScoreBadges) { v -> set { it.copy(tvScaleScoreBadges = v) } }
+        ToggleRow("Shrink ratings when there are several", "Shrink the score strip when several ratings are enabled.", settings.tvScaleScoreBadges) { v -> set { it.copy(tvScaleScoreBadges = v) } }
         MultiChipRow(app.harbor.android.data.TvScores.sources, settings.tvScoreSources) { v -> set { it.copy(tvScoreSources = v.toSet()) } }
     }
     // ---- Detail pages ----
@@ -1950,7 +1991,7 @@ private fun LibrarySection(repository: Repository, settings: AppSettings, set: (
         ToggleRow("Show full descriptions", "Opens with the whole synopsis instead of the first lines.", settings.fullDescriptions) { v -> set { it.copy(fullDescriptions = v) } }
         ToggleRow("Remember your place on show pages", "Reopens a show on the season you last looked at.", settings.rememberSeason) { v -> set { it.copy(rememberSeason = v) } }
         ToggleRow("Show Letterboxd reviews on movie pages", "Letterboxd's average and its popular reviews, under the film's details.", settings.showLetterboxdDetail) { v -> set { it.copy(showLetterboxdDetail = v) } }
-        HarborHeading("Which order", "How episodes are numbered on show pages, from TVDB (needs your TVDB key). Playback, watched marks and trackers keep the aired episodes.")
+        HarborHeading("Episode numbering", "How episodes are numbered on show pages, from TVDB (needs your TVDB key). Playback, watched marks and trackers keep the aired episodes.")
         HarborSelect(listOf("aired" to "Aired", "official" to "Official", "dvd" to "DVD", "absolute" to "Absolute", "alternate" to "Alternate"), settings.tvdbSeasonType) { v -> set { it.copy(tvdbSeasonType = v) } }
         ToggleRow(
             "Season explorer",
@@ -2025,14 +2066,14 @@ private fun LibrarySection(repository: Repository, settings: AppSettings, set: (
     // ---- Downloads ----
     Part("Downloads") {
         HarborHeading("Downloads", "Files you saved for offline play.")
-        ToggleRow("Prefer completed downloads", "Use a saved file before looking for online sources, including queue and next-episode playback.", settings.preferOfflineDownloads) { on -> set { it.copy(preferOfflineDownloads = on) } }
+        ToggleRow("Play the downloaded file when there is one", "Use a saved file before looking for online sources, including queue and next-episode playback.", settings.preferOfflineDownloads) { on -> set { it.copy(preferOfflineDownloads = on) } }
         ToggleRow("Automatically download the next episode", "While watching, prepare the next episode using your current source preferences. Uses storage and your connection.", settings.autoDownloadNext) { on -> set { it.copy(autoDownloadNext = on) } }
         ToggleRow("Delete after I finish watching", "Frees the space once a downloaded movie or episode is watched.", settings.deleteAfterWatching) { v -> set { it.copy(deleteAfterWatching = v) } }
     }
     // ---- Anime ----
     Part("Anime") {
         HarborHeading("Anime", "Where anime shows, and how its streams are found.")
-        // Phones and tablets turn the whole section off under Appearance, Sections.
+        // Phones and tablets turn the whole section off under Appearance, Customize navigation.
         if (app.harbor.android.perf.Perf.isTv) ToggleRow("Hide anime", "Removes the Anime view and anime rows.", settings.hideAnime) { v -> set { it.copy(hideAnime = v) } }
         ToggleRow("Keep anime in the Anime room only", "Anime stays in the Anime view, out of Home, Movies and Shows.", settings.animeRoomOnly) { v -> set { it.copy(animeRoomOnly = v) } }
         ToggleRow(
@@ -2218,9 +2259,7 @@ private fun StorageSection(repository: Repository, set: ((AppSettings) -> AppSet
     val cacheScope = rememberCoroutineScope()
     run {
         ActionRow("Image cache", "Posters and artwork. They download again as needed.", "Clear") {
-            context.imageLoader.memoryCache?.clear()
-            // Deleting hundreds of MB of posters takes a while: not on the screen's thread.
-            cacheScope.launch { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { context.imageLoader.diskCache?.clear() }; say("Image cache cleared") }
+            cacheScope.launch { clearImageCache(context); say("Image cache cleared") }
         }
         ActionRow("Anime4K shaders", "They download again the next time Anime4K is on.", "Remove") {
             cacheScope.launch { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { File(context.filesDir, "anime4k").deleteRecursively() }; say("Anime4K shaders removed") }
@@ -2236,7 +2275,7 @@ private fun StorageSection(repository: Repository, set: ((AppSettings) -> AppSet
                 say("Cleared upscaled page cache")
             }
         }
-        ActionRow("Watch positions on this device", "For this profile. Stremio's and Trakt's stay.", "Clear") {
+        ActionRow("Saved watch positions", "For this profile. Stremio's and Trakt's stay.", "Clear") {
             repository.clearResumeHistory()
             say("Watch positions cleared")
         }
@@ -2360,6 +2399,9 @@ private fun AboutSection() {
         "Version ${version ?: "?"}. Harbor's Android app, built natively, with the PC app's own core (${core ?: "not loaded"}) ranking your sources.",
     ) {
         HGhostButton(onClick = { uriHandler.openUri("https://github.com/9vsv6/Harbor/tree/android") }) { Text("Source code") }
+    }
+    SettingsSection("Harbor for Android on Discord", "Release notes, help from other people using Harbor, and somewhere to send bugs.") {
+        HGhostButton(onClick = { uriHandler.openUri("https://discord.gg/sWYxWXfNnB") }) { Text("Join") }
     }
     SettingsSection("Report a bug", "Something broken? Open an issue on GitHub with what you did and what happened.") {
         HButton(onClick = { uriHandler.openUri("https://github.com/9vsv6/Harbor/issues/new") }) { Text("Report a problem") }
@@ -2625,8 +2667,8 @@ internal fun SetupSettingsPage(repository: Repository, page: String, onBack: () 
 private fun AnimeIdentityRows(settings: AppSettings, set: ((AppSettings) -> AppSettings) -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val state by app.harbor.android.data.AnimeIdentity.state.collectAsState()
-    HarborHeading("Anime identity (experimental)", "An offline map of which Kitsu, MyAnimeList, AniList, AniDB and Simkl entries are the same anime, from the anime-offline-database (ODbL). About 6 MB to download, checked before use, refreshed weekly while on.")
-    ToggleRow("Use the offline anime identity database", "Off by default. Turning it on downloads the dataset.", settings.animeIdentityEnabled) { on ->
+    HarborHeading("Anime matching (experimental)", "An offline map of which Kitsu, MyAnimeList, AniList, AniDB and Simkl entries are the same anime, from the anime-offline-database (ODbL). About 6 MB to download, checked before use, refreshed weekly while on.")
+    ToggleRow("Match anime between sites offline", "Off by default. Turning it on downloads the dataset.", settings.animeIdentityEnabled) { on ->
         set { it.copy(animeIdentityEnabled = on) }
         if (on) app.harbor.android.data.AnimeIdentity.refreshIfStale(context)
     }
@@ -2647,8 +2689,8 @@ private fun AnimeIdentityRows(settings: AppSettings, set: ((AppSettings) -> AppS
             if (state.installed) HGhostButton(onClick = { app.harbor.android.data.AnimeIdentity.remove(context) }) { Text("Delete") }
         }
     }
-    ToggleRow("Repair Continue Watching identities", "Joins cards that name the same anime through different sites, using only verified matches.", settings.animeIdentityRepairEnabled) { v -> set { it.copy(animeIdentityRepairEnabled = v) } }
-    ToggleRow("Validate tracker scrobble targets", "Before AniList or MyAnimeList records an episode, checks the title against the offline database and skips it when they disagree.", settings.animeIdentityLiveScrobbleEnabled) { v -> set { it.copy(animeIdentityLiveScrobbleEnabled = v) } }
+    ToggleRow("Merge duplicate anime in Continue Watching", "Joins cards that name the same anime through different sites, using only verified matches.", settings.animeIdentityRepairEnabled) { v -> set { it.copy(animeIdentityRepairEnabled = v) } }
+    ToggleRow("Check the anime before updating trackers", "Before AniList or MyAnimeList records an episode, checks the title against the offline database and skips it when they disagree.", settings.animeIdentityLiveScrobbleEnabled) { v -> set { it.copy(animeIdentityLiveScrobbleEnabled = v) } }
 }
 
 
@@ -2671,32 +2713,13 @@ private fun LeadingToggle(leading: @Composable () -> Unit, title: String, body: 
 }
 
 /**
- * Harbor PC hides sidebar tabs from its sidebar's edit mode (chrome/nav-edit.tsx); on phones and
- * tablets they're switches here. Saved as PC's ids, so profile sync carries them both ways.
+ * Harbor PC hides and moves sidebar tabs in its sidebar's edit mode (chrome/nav-edit.tsx); on phones and
+ * tablets that is this list. The hidden ones are saved as PC's ids, so profile sync carries them both ways.
  */
 @Composable
 private fun NavSectionsPage(settings: AppSettings, set: ((AppSettings) -> AppSettings) -> Unit) {
-    HarborHeading("Sections", "Turn sections on or off. Hidden ones leave the bottom bar, the side rail and your picture's menu; nothing in them is deleted.")
-    ToggleRow("Anime", "The Anime view, seasonal rows and anime tracking.", !settings.hideAnime) { v -> set { it.copy(hideAnime = !v) } }
-    ToggleRow("Manga", "Read manga from your sources and Mihon extensions.", settings.mangaEnabled) { v ->
-        set { it.copy(mangaGroup = it.mangaGroup.copy(mangaEnabled = v)) }
-    }
-    ToggleRow("eBooks", "Read eBooks, PDFs and light novels.", settings.ebooksEnabled) { v ->
-        set { it.copy(mangaGroup = it.mangaGroup.copy(ebooksEnabled = v)) }
-    }
-    listOf(
-        Triple("plugins", "Plugins", "Your installed plugins' pages. Shows once a plugin is installed."),
-        Triple("live", "Live TV", "Your own IPTV playlists, with a TV guide."),
-        Triple("calendar", "Calendar", "Upcoming episodes and releases."),
-        Triple("collections", "Collections", "Film series and themed collections."),
-        Triple("downloads", "Downloads", "What you saved to watch offline."),
-    ).forEach { (id, label, sub) ->
-        ToggleRow(label, sub, settings.navShown(id)) { v ->
-            set { s -> s.copy(mangaGroup = s.mangaGroup.copy(navHidden = if (v) s.navHidden - id else (s.navHidden + id).distinct())) }
-        }
-    }
-    HarborHeading("Order", "Drag your sections into the order you like. The first four sit in the bar and the rest open from its ••• button. Library can sit there too, or in your picture's menu. A tablet's side bar follows the same order.")
-    BarOrder(settings) { order -> set { s -> s.copy(mangaGroup = s.mangaGroup.copy(navOrder = order)) } }
+    HarborHeading("Customize navigation", if (sideRailLayout()) "Drag to reorder. Tap the eye to show or hide a page. Your side bar follows this order." else "Drag to reorder. Tap the eye to show or hide a page.")
+    BarOrder(settings, onChange = set)
 }
 
 /** Mirrors PC src/views/settings/shaders-panel/manga-upscale-card.tsx and storage-panel.tsx manga controls. */
@@ -2713,7 +2736,7 @@ private fun MangaSettingsPage(settings: AppSettings, set: ((AppSettings) -> AppS
 
     HarborHeading("Manga", "Reading privacy, bringing a library over, and page upscaling.")
     val open = LocalOpenSection.current
-    LinkRow("Show or hide the Manga and eBooks tabs", "Under Appearance, Sections.") { open(Section.NavSections) }
+    LinkRow("Show or hide the Manga and eBooks tabs", "Under Appearance, Customize navigation.") { open(Section.NavSections) }
     ToggleRow("Private reading", "Pause reading history, chapter read marks, and AniList/MyAnimeList chapter sync.", readerPrefs.privateReading) { v ->
         app.harbor.android.data.manga.MangaState.setPrivateReading(v)
     }
@@ -2779,13 +2802,13 @@ private fun MangaSettingsPage(settings: AppSettings, set: ((AppSettings) -> AppS
             }
         }
     }
-    ToggleRow("Pre-upscale downloaded chapters", "Automatically queue newly downloaded chapters for background upscaling.", settings.mangaPreUpscaleDownloads) { v ->
+    ToggleRow("Upscale chapters after downloading", "Automatically queue newly downloaded chapters for background upscaling.", settings.mangaPreUpscaleDownloads) { v ->
         set { it.copy(mangaGroup = it.mangaGroup.copy(mangaPreUpscaleDownloads = v)) }
     }
-    ToggleRow("Keep upscaled copy only", "After verifying an enhanced individual page, remove the original file to save storage.", settings.mangaKeepUpscaledOnly) { v ->
+    ToggleRow("Delete the original pages after upscaling", "After verifying an enhanced individual page, remove the original file to save storage.", settings.mangaKeepUpscaledOnly) { v ->
         set { it.copy(mangaGroup = it.mangaGroup.copy(mangaKeepUpscaledOnly = v)) }
     }
-    ToggleRow("Auto-download MangaJaNai models", "When a page needs a height model you have not downloaded (64 MB), fetch it automatically.", settings.mangaUpscaleAutoDownload) { v ->
+    ToggleRow("Download upscaling models automatically", "When a page needs a height model you have not downloaded (64 MB), fetch it automatically.", settings.mangaUpscaleAutoDownload) { v ->
         set { it.copy(mangaGroup = it.mangaGroup.copy(mangaUpscaleAutoDownload = v)) }
     }
 
@@ -2837,7 +2860,7 @@ private fun MangaSettingsPage(settings: AppSettings, set: ((AppSettings) -> AppS
 /** Every "something synced" badge in one place: PC repeats these on each tracker's page. */
 @Composable
 private fun SyncBadgesPage(settings: AppSettings, set: ((AppSettings) -> AppSettings) -> Unit) {
-    HarborHeading("Show a badge for", "Small badges that appear when your progress or profile syncs.")
+    HarborHeading("Show a badge when these sync", "Small badges that appear when your progress or profile syncs.")
     ToggleRow("Harbor account", "When your profiles or settings sync to your Harbor account.", settings.profileSyncIndicator) { v -> set { it.copy(profileSyncIndicator = v) } }
     ToggleRow("AniList", "Over the player, when an episode syncs.", settings.anilistSyncIndicator) { v -> set { it.copy(anilistSyncIndicator = v) } }
     ToggleRow("MyAnimeList", "Over the player, when an episode syncs.", settings.malSyncIndicator) { v -> set { it.copy(malSyncIndicator = v) } }
@@ -2850,5 +2873,5 @@ private fun SyncBadgesPage(settings: AppSettings, set: ((AppSettings) -> AppSett
 /** On a tracker's page: the way to its badge's switch. */
 @Composable
 internal fun SyncBadgesLink() = SettingsGroup {
-    LinkRow("Sync badges", "Choose which syncs show a badge, and where.") { SettingsJump.value = Section.SyncBadges.name }
+    LinkRow("Sync status badges", "Choose which syncs show a badge, and where.") { SettingsJump.value = Section.SyncBadges.name }
 }

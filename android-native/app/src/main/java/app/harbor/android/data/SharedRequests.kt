@@ -20,7 +20,7 @@ class SharedRequests<K : Any, V : Any>(
     private val max: Int,
     private val ttlMs: Long,
     private val clock: () -> Long = System::currentTimeMillis,
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + BackgroundFailures),
     private val cancelWhenUnused: Boolean = false,
 ) {
     private class Entry<V>(val at: Long, val value: V)

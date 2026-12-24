@@ -666,19 +666,16 @@ private fun DoneStep(repository: Repository) {
             modifier = Modifier.padding(top = 12.dp).widthIn(max = 420.dp),
         )
         // PC chooses its optional sections in the installer; here they're picked before entering Harbor.
-        LaunchedEffect(Unit) {
-            if (!settings.sectionsPromptSeen) repository.updateSettings { it.copy(mangaGroup = it.mangaGroup.copy(sectionsPromptSeen = true)) }
-        }
         Text("Choose your sections", color = HarborColors.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(top = 22.dp).widthIn(max = 460.dp).fillMaxWidth())
-        SectionsChooser(repository, Modifier.padding(top = 12.dp).widthIn(max = 460.dp).fillMaxWidth())
-        Text("Arrange your bar", color = HarborColors.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(top = 26.dp).widthIn(max = 460.dp).fillMaxWidth())
-        Text("Drag your sections into the order you like, and Library out of your picture's menu if you want it in the bar. You can change this any time in Settings, under Sections.", color = HarborColors.InkMuted, fontSize = 13.sp, lineHeight = 19.sp,
+        Text("Drag to reorder. Tap the eye to show or hide a page. You can change this any time in Settings, under Customize navigation.", color = HarborColors.InkMuted, fontSize = 13.sp, lineHeight = 19.sp,
             modifier = Modifier.padding(top = 4.dp).widthIn(max = 460.dp).fillMaxWidth())
-        BarOrder(settings, Modifier.padding(top = 14.dp).widthIn(max = 460.dp)) { order ->
-            repository.updateSettings { it.copy(mangaGroup = it.mangaGroup.copy(navOrder = order)) }
-        }
+        BarOrder(settings, Modifier.padding(top = 14.dp).widthIn(max = 460.dp), underManga = {
+            app.harbor.android.ui.manga.MihonRestoreRow(
+                title = "Restore from Mihon or another app",
+                body = "Bring your manga from Mihon, Tachiyomi, Komikku and other apps that save .tachibk backups.",
+            )
+        }, onChange = repository::updateSettings)
     }
 }
 

@@ -20,7 +20,7 @@ import kotlinx.coroutines.launch
 enum class MediaServerHealthStatus { Checking, Active, Inactive }
 
 object MediaServerHealth {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + app.harbor.android.data.BackgroundFailures)
     private val _health = MutableStateFlow<Map<String, MediaServerHealthStatus>>(emptyMap())
     val health: StateFlow<Map<String, MediaServerHealthStatus>> = _health.asStateFlow()
     private val inflight = ConcurrentHashMap<String, Boolean>()

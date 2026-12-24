@@ -26,7 +26,7 @@ open class SpeechModel(val BYTES: Long, val SHA256: String, private val filename
         val inUse: Boolean = false, val error: String? = null)
     private val _state = MutableStateFlow(State())
     val state = _state.asStateFlow()
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + BackgroundFailures)
     private var destination: File? = null
     private var job: Job? = null
 

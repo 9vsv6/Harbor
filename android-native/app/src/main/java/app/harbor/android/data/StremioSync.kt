@@ -29,7 +29,7 @@ object StremioSync {
     private const val STUB_MAX_MS = 150_000L
     private const val CREDITS_RATIO = 0.9
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + BackgroundFailures)
     private val lock = Mutex()
     private var prefs: android.content.SharedPreferences? = null
 

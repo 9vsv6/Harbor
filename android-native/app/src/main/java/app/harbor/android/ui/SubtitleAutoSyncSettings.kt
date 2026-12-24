@@ -28,7 +28,7 @@ fun SubtitleAutoSyncSettings(repository: Repository) {
     ToggleRow("Smart resync with speech recognition", "Transcribe brief speech samples on your device to synchronize difficult subtitles. Harbor uses an installed model matching your audio track and asks before downloading a missing one.", settings.subtitleAutoSyncAsr) {
         repository.updateSettings { s -> s.copy(subtitleAutoSyncAsr = it) }
     }
-    if (settings.subtitleAutoSyncAsr) ToggleRow("Always use the speech model", "Skip the quick speech-timing check and match the words right away. Slower, more accurate.", settings.autoSyncAlwaysSpeech) {
+    if (settings.subtitleAutoSyncAsr) ToggleRow("Always sync by listening to the speech", "Skip the quick speech-timing check and match the words right away. Slower, more accurate.", settings.autoSyncAlwaysSpeech) {
         repository.updateSettings { s -> s.copy(autoSyncAlwaysSpeech = it) }
     }
     AutoSyncModelsPanel(repository = repository)

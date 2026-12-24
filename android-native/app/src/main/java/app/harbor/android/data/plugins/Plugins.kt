@@ -1,5 +1,6 @@
 package app.harbor.android.data.plugins
 
+import app.harbor.android.data.BackgroundFailures
 import android.content.Context
 import android.util.Log
 import app.harbor.android.data.Addon
@@ -41,7 +42,7 @@ import java.net.URI
  */
 object Plugins {
     private const val TAG = "HarborPlugins"
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + BackgroundFailures)
     private val lock = Mutex()
     private lateinit var app: Context
 

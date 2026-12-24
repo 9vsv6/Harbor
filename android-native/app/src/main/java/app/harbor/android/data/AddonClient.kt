@@ -52,7 +52,7 @@ object AddonClient {
     private val manifestClient by lazy { Net.client.newBuilder().callTimeout(45, java.util.concurrent.TimeUnit.SECONDS).build() }
 
     private val manifestRequests = ManifestRequests(
-        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO),
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO + BackgroundFailures),
         fetch = { url ->
             val request = okhttp3.Request.Builder().url(url).header("User-Agent", Net.USER_AGENT)
                 .header("Accept", "application/json").build()

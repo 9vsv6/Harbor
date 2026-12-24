@@ -16,7 +16,7 @@ internal fun savedSettings(value: String): AppSettings {
 private val settingsGroups = mapOf(
     "torrentGroup" to listOf("directTorrentStream", "playerP2pChip", "keepStreamDownloadsInBackground", "deferTorrentEngine", "streamCacheRetentionHours", "streamCacheMaxGb", "torrentUploadLimitKbps", "torrentDisableUpload"),
     "pictureGroup" to listOf("smartPicture", "smartPictureLook", "smartPictureStrength", "smartPictureSharpen", "smartPictureLineThinner"),
-    "mangaGroup" to listOf("mangaEnabled", "mangaUpscaleEnabled", "mangaUpscaleQuality", "mangaUpscaleAutoDownload", "mangaPreUpscaleDownloads", "mangaKeepUpscaledOnly", "ebooksEnabled", "sectionsPromptSeen", "navHidden", "navOrder"),
+    "mangaGroup" to listOf("mangaEnabled", "mangaUpscaleEnabled", "mangaUpscaleQuality", "mangaUpscaleAutoDownload", "mangaPreUpscaleDownloads", "mangaKeepUpscaledOnly", "ebooksEnabled", "navHidden", "navOrder"),
     "seasonalGroup" to listOf("christmasBanner", "christmasDismissed"),
     "screenGroup" to listOf("screensaver", "screensaverDelayMin"),
     "loadingGroup" to listOf("parallelConnections", "parallelConnectionCount", "streamDiskCache", "streamDiskCacheGb"),
@@ -552,7 +552,6 @@ data class AppSettings(
     val mangaPreUpscaleDownloads: Boolean get() = mangaGroup.mangaPreUpscaleDownloads
     val mangaKeepUpscaledOnly: Boolean get() = mangaGroup.mangaKeepUpscaledOnly
     val ebooksEnabled: Boolean get() = mangaGroup.ebooksEnabled
-    val sectionsPromptSeen: Boolean get() = mangaGroup.sectionsPromptSeen
     val navHidden: List<String> get() = mangaGroup.navHidden
     val navOrder: List<String> get() = mangaGroup.navOrder
     /** A section in the bar, rail and your picture's menu (PC nav ids: plugins, live, calendar, collections, downloads). */
@@ -619,16 +618,14 @@ data class MangaSettings(
     val mangaKeepUpscaledOnly: Boolean = true,
     // ---- Optional sections (PC install features: ebook, manga; Anime uses hideAnime) ----
     val ebooksEnabled: Boolean = true,
-    /** The one-time "Choose your sections" pop-up (and setup's Done page) has been answered. */
-    val sectionsPromptSeen: Boolean = false,
     /**
-     * Sections turned off in Settings > Sections, by PC's nav ids (PC navCustomization.hidden). Anime,
+     * Sections turned off in Settings > Customize navigation, by PC's nav ids (PC navCustomization.hidden). Anime,
      * Manga and eBooks keep their own switches above.
      */
     val navHidden: List<String> = emptyList(),
     /**
-     * The bottom bar's sections in the order you put them, by PC's nav ids; empty is Harbor's own order.
-     * Library is in your picture's menu unless it is named here.
+     * Your sections in the order you put them, by PC's nav ids; empty is Harbor's own order. After "menu" come
+     * the ones in your picture's menu (ui/BarOrder.kt).
      * Not PC's navCustomization.order: only the first four fit in the bar, so arranging it mustn't move PC's sidebar.
      */
     val navOrder: List<String> = emptyList(),

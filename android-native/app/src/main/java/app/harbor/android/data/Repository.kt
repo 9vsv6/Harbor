@@ -146,7 +146,7 @@ data class PlayerPrefs(
  * My List. Resume points and My List stay on the device.
  */
 class Repository(private val context: Context) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + BackgroundFailures)
     /** For work that must outlive a screen (queuing a season's downloads). */
     val appScope: CoroutineScope get() = scope
     private class PendingProfileWrite(val apply: (androidx.datastore.preferences.core.MutablePreferences) -> Unit)
@@ -1586,7 +1586,7 @@ class Repository(private val context: Context) {
         if (before.shareWatchPresence && !next.shareWatchPresence) profilePresence.update()
         if (before.traktInContinueWatching != next.traktInContinueWatching) scope.launch { refreshTrackers() }
         if (before.pmdbInContinueWatching != next.pmdbInContinueWatching) scope.launch { accounts.refreshPmdb() }
-        if (before.nuvioAddonMode != next.nuvioAddonMode) scope.launch { refresh() }
+        if (before.nuvioAddonMode != next.nuvioAddonMode) scope.launch { runCatching { refresh() } }
         // These writes run on several threads and can land out of order: each saves what's current, so
         // the last to land is never an older value. (After a profile switch, what this change produced.)
         val key = keySettings
@@ -1714,7 +1714,8 @@ class Repository(private val context: Context) {
                 override fun onAvailable(network: android.net.Network) {
                     scope.launch {
                         if (_builtins.value.size < AddonClient.builtins.size) loadBuiltins()
-                        if (_addons.value.isEmpty()) refresh()
+                        // "Available" can come before names can be looked up.
+                        if (_addons.value.isEmpty()) runCatching { refresh() }
                     }
                     // pending-sync.ts armOnlineFlush: watches missed while offline go as soon as the connection is back.
                     scope.launch { kotlinx.coroutines.delay(3_000); runCatching { flushPendingWatches() } }

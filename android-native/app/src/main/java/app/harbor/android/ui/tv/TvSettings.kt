@@ -95,31 +95,37 @@ import kotlinx.coroutines.launch
 // Harbor PC's Big Picture settings (bp-settings.tsx, bp-settings-catalog.ts, bp-settings-parts.tsx,
 // bp-settings-pane.tsx) and its Accounts and TMDB page with phone setup (bp-connect.tsx).
 
-private enum class Cat(val label: String) { Picture("Picture"), Language("Language"), Subtitles("Subtitles"), Playback("Playback"), Audio("Audio"), Sources("Sources"), Home("Home"), Services("Your services"), Setup("Setup"), More("More") }
+// Big Picture's categories, and one each for what the desktop keeps on its own settings pages.
+private enum class Cat(val label: String) {
+    Picture("Screen and look"), Language("Language"), Subtitles("Subtitles"), Playback("Playback"), Next("Skipping and next episode"), Audio("Audio"),
+    Sources("Sources"), Torrents("Torrents (P2P)"), Home("Home and menu"), Titles("Movie and show pages"), Services("Your services"), Setup("Setup"), Keys("API keys"), System("System and storage"),
+}
 
-private class Opt(val value: String, val label: String)
+internal class Opt(val value: String, val label: String)
 
-private sealed interface Control {
+internal sealed interface Control {
     val id: String
     class Options(override val id: String, val label: String, val value: String, val options: List<Opt>, val letter: Boolean = false, val detail: String? = null) : Control
     class Multi(override val id: String, val label: String, val items: List<Triple<String, String, Int>>, val logos: Boolean = false, val ranked: Boolean = true, val detail: String? = null) : Control
     class Push(override val id: String, val label: String, val detail: String) : Control
-    class Action(override val id: String, val label: String) : Control
+    /** [confirm]: OK twice, for what can't be undone. */
+    class Action(override val id: String, val label: String, val confirm: Boolean = false, val detail: String? = null) : Control
+    class Heading(override val id: String, val label: String, val detail: String? = null) : Control
 }
 
 private val SubSizes = listOf("24", "32", "44", "60")
 private val Overscans = listOf(0f, 0.02f, 0.035f, 0.05f)
 private fun overscanLabel(v: Float) = if (v <= 0f) "Off" else "${(v * 1000).toInt() / 10.0}%".replace(".0%", "%")
-private fun onOff(on: Boolean) = if (on) "on" else "off"
-private val OnOff = listOf(Opt("on", "On"), Opt("off", "Off"))
-private fun langName(code: String) = if (code == "original") "Original audio" else Languages.all.firstOrNull { it.code.equals(code, true) }?.name ?: app.harbor.android.player.languageName(code)
+internal fun onOff(on: Boolean) = if (on) "on" else "off"
+internal val OnOff = listOf(Opt("on", "On"), Opt("off", "Off"))
+internal fun langName(code: String) = if (code == "original") "Original audio" else Languages.all.firstOrNull { it.code.equals(code, true) }?.name ?: app.harbor.android.player.languageName(code)
 private val SubtitleColors = listOf(
     0xFFFFFFFF to "White", 0xFF000000 to "Black", 0xFFFF3B30 to "Red", 0xFFFF9500 to "Orange", 0xFFFFCC00 to "Yellow",
     0xFF34C759 to "Green", 0xFF5AC8FA to "Cyan", 0xFF007AFF to "Blue", 0xFFAF52DE to "Purple", 0xFFFF2D92 to "Pink",
 )
 private fun colorOptions(current: Long) = SubtitleColors.map { Opt(it.first.toString(), it.second) } +
     if (SubtitleColors.none { it.first == current }) listOf(Opt(current.toString(), "Custom")) else emptyList()
-private fun secondsOptions(values: List<Int>, current: Int, zero: String = "Off") = (values + current).distinct().sorted().map {
+internal fun secondsOptions(values: List<Int>, current: Int, zero: String = "Off") = (values + current).distinct().sorted().map {
     Opt(it.toString(), if (it == 0) zero else "$it s")
 }
 private fun filterItems(options: List<Pair<String, String>>, selected: Set<String>) =
@@ -135,8 +141,8 @@ private fun <T> toggle(values: Set<T>, value: T) = if (value in values) values -
  * Settings on a television: Big Picture's two columns. The left lists the categories (their current
  * values under each name); OK opens one and the left becomes its choices, each a row of cells. The
  * right shows what the category looks like: a frame for the edge margin, a sample subtitle, or a
- * summary. Setup opens Accounts and TMDB, with the QR code to finish setup from a phone. "More"
- * opens every setting.
+ * summary. Setup opens Accounts and TMDB, with the QR code to finish setup from a phone, and
+ * the sign-ins that are forms of their own.
  */
 @Composable
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -152,13 +158,22 @@ fun TvSettings(repository: Repository, onOpenAddons: () -> Unit, onExit: () -> U
     var depth by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(1) }
     var active by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(Cat.Picture) }
     var pane by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    // The row that opened a page of its own: Back returns to it, not to the top of the category.
+    var opened by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     val unit = (LocalConfiguration.current.screenHeightDp / 540f).coerceIn(0.8f, 2.2f)
     val connected = listOfNotNull(tmdb?.let { "TMDB" }, account?.let { "Stremio" }, harbor?.let { "Harbor" })
 
-    if (pane == "all") {
-        BackHandler { pane = null }
-        app.harbor.android.ui.SettingsScreen(repository, onOpenAddons = onOpenAddons, onExit = { pane = null })
-        return
+    // Another screen asked for a page ("Add a TMDB key", "Connect Trakt").
+    val jump by app.harbor.android.ui.SettingsJump.collectAsState()
+    LaunchedEffect(jump) {
+        val page = jump ?: return@LaunchedEffect
+        app.harbor.android.ui.SettingsJump.value = null
+        val tracker = TvTrackers.firstOrNull { "Track${it.name}" == page }
+        when {
+            page == "Metadata" -> { active = Cat.Keys; depth = 2; pane = null }
+            tracker != null -> pane = "tracker:${tracker.name}"
+            app.harbor.android.ui.settingsPageTitle(page) != null -> pane = "page:$page"
+        }
     }
     CompositionLocalProvider(LocalUnit provides unit) {
         if (pane == "connect") {
@@ -170,6 +185,33 @@ fun TvSettings(repository: Repository, onOpenAddons: () -> Unit, onExit: () -> U
         if (trackerPane != null) {
             BackHandler { pane = null }
             TvTrackerPage(repository, trackerPane, onSendFromPhone = { pane = "connect" }) { pane = null }
+            return@CompositionLocalProvider
+        }
+        val page = pane?.takeIf { it.startsWith("page:") }?.removePrefix("page:")
+        if (page != null) {
+            BackHandler { pane = null }
+            val margin = with(androidx.compose.ui.platform.LocalDensity.current) { u(70f).toPx() }
+            // What the ring is on keeps some room above and below, so a field's note shows with it.
+            CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides remember(margin) { tvPageScroll(margin, margin) }) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = u(8f), bottom = u(40f)), verticalArrangement = Arrangement.spacedBy(u(12f))) {
+                // The ring starts on the page's first control: from Back, one step down.
+                val back = remember { FocusRequester() }
+                val focus = androidx.compose.ui.platform.LocalFocusManager.current
+                LaunchedEffect(page) {
+                    withFrameNanos { }; withFrameNanos { }
+                    if (runCatching { back.requestFocus() }.isSuccess) focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Down)
+                }
+                Button("Settings", icon = true, focus = back) { pane = null }
+                Column(Modifier.widthIn(max = u(620f)), verticalArrangement = Arrangement.spacedBy(u(12f))) {
+                    // The others open with a heading of their own.
+                    if (page == "Profiles" || page == "YourProfile") Text(
+                        app.harbor.android.ui.settingsPageTitle(page).orEmpty(), color = HarborColors.Ink, fontSize = s(22f), fontWeight = FontWeight.SemiBold,
+                        fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+                    )
+                    app.harbor.android.ui.SettingsPage(repository, page, onOpenAddons) { pane = "page:$it" }
+                }
+            }
+            }
             return@CompositionLocalProvider
         }
         if (pane == "whisper") {
@@ -188,39 +230,65 @@ fun TvSettings(repository: Repository, onOpenAddons: () -> Unit, onExit: () -> U
             }
             return@CompositionLocalProvider
         }
-        BackHandler(enabled = depth == 2) { depth = 1 }
+        BackHandler(enabled = depth == 2) { opened = null; depth = 1 }
         val subLangs = (listOf(prefs.subLanguage) + settings.subtitleFallbacks).filter { it.isNotEmpty() }.distinct()
         val subPx = nearest(SubSizes, (prefs.subScale * 46f))
         // Worked out once per change of settings, not again for every row on every focus move.
-        val summaries = remember(settings, prefs, autoPlay, connected) { Cat.entries.associateWith { c ->
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val version = remember { app.harbor.android.data.AppUpdate.installedVersion(context) }
+        val providerKeys by repository.providerKeys.collectAsState()
+        val omdb by repository.omdbKey.collectAsState()
+        val rpdb by repository.rpdbKey.collectAsState()
+        val shared by repository.accounts.shared.collectAsState()
+        val keys = remember(providerKeys, tmdb, omdb, rpdb, settings.seekrApiKey) { tvKeys(repository, settings, providerKeys, tmdb, omdb, rpdb) }
+        val summaries = remember(settings, prefs, autoPlay, connected, keys) { Cat.entries.associateWith { c ->
             when (c) {
                 Cat.Picture -> overscanLabel(settings.tvOverscan)
                 Cat.Language -> app.harbor.android.i18n.UiLanguages.of(settings.appLanguage).native
                 Cat.Subtitles -> listOfNotNull(subLangs.firstOrNull()?.let(::langName) ?: "Off", "${subPx}px").joinToString(" / ")
+                Cat.Next -> if (settings.autoPlayNextEpisode) "Next episode plays by itself" else "Next episode waits for you"
+                Cat.Torrents -> if (settings.torrentsDisabled || !settings.directTorrentStream) "Off" else "On"
+                Cat.Titles -> if (settings.hideSpoilers) "Spoilers hidden" else "Spoilers shown"
+                Cat.Keys -> "${keys.count { it.value != null }} saved"
+                Cat.System -> "Harbor $version"
                 Cat.Playback -> if (autoPlay) "Instant play" else "Pick a source"
                 Cat.Audio -> if (settings.audioPassthrough) "Passthrough on" else "Passthrough off"
                 Cat.Sources -> if (settings.streamFilter.active) "Filters on" else "All resolutions and codecs"
                 Cat.Home -> if (settings.heroAutoRotate) "Harbor" else "Still hero"
                 Cat.Services -> "${StreamingServices.enabled(settings).size} on"
                 Cat.Setup -> connected.joinToString(", ").ifEmpty { "Nothing connected" }
-                Cat.More -> "Every setting"
             }
         } }
         val summary: (Cat) -> String = { summaries.getValue(it) }
-        val context = androidx.compose.ui.platform.LocalContext.current
         val scope = androidx.compose.runtime.rememberCoroutineScope()
         val update = app.harbor.android.data.AppUpdate.status
-        val version = remember { app.harbor.android.data.AppUpdate.installedVersion(context) }
         val identity by app.harbor.android.data.AnimeIdentity.state.collectAsState()
         // Only once a category is open: on the list, every focus move would build options nobody sees.
-        val controls = if (depth != 2) emptyList() else remember(active, settings, prefs, autoPlay, connected, update, identity, trackers) {
+        val controls = if (depth != 2) emptyList() else remember(active, settings, prefs, autoPlay, connected, update, identity, trackers, keys, shared.provider) {
             controlsFor(active, settings, prefs, autoPlay, connected) + (if (active == Cat.Subtitles && settings.subtitleAutoSync) listOf(
-                Control.Push("whisper", "Speech models", "Moonshine, Whisper Tiny and Silero")) else emptyList()) + (if (active == Cat.Setup) listOfNotNull(
-                Control.Push("updates", "Updates", updateLine(version, update)),
-            ) else emptyList()) + (if (active == Cat.Setup) trackerControls(trackers) else emptyList()) +
-                if (active == Cat.Home) homeExtras(settings, identity) else emptyList()
+                Control.Push("whisper", "Speech models", "Moonshine, Whisper Tiny and Silero")) else emptyList()) + when (active) {
+                Cat.Subtitles -> subtitleSourceControls(settings)
+                Cat.Setup -> accountPages(shared.provider) + Control.Heading("trackersHeading", "Trackers") + trackerControls(trackers) + moreTrackerPages
+                Cat.Home -> homeExtras(settings, identity)
+                Cat.Keys -> keys.map { Control.Push("key:${it.id}", it.name, app.harbor.android.i18n.I18n.tr(if (it.value != null) "Saved" else "Not set") + "  ·  " + app.harbor.android.i18n.I18n.tr(it.body)) }
+                Cat.System -> listOf<Control>(Control.Push("updates", "Updates", updateLine(version, update))) + storageControls()
+                else -> emptyList()
+            }
         }
         val firstFocus = remember { FocusRequester() }
+        // What a dialog is typing into: a key, or the track words.
+        var typing by remember { mutableStateOf<String?>(null) }
+        val typed = typing
+        if (typed == "skipWords") TvTextDialog(
+            "Never auto-select tracks containing", "Tracks whose name contains one of these words are skipped.", "commentary, descriptive", settings.skipTrackWords.joinToString(", "), secret = false,
+            onDismiss = { typing = null },
+        ) { text -> repository.updateSettings { it.copy(skipTrackWords = text.orEmpty().split(',').map(String::trim).filter(String::isNotEmpty).distinct()) } }
+        else keys.firstOrNull { it.id == typed }?.let { key ->
+            TvTextDialog(key.name, app.harbor.android.i18n.I18n.tr(key.body) + "\n" + key.site, key.label, key.value.orEmpty(), secret = true, onDismiss = { typing = null }, onSave = key.save)
+        }
+        // An action that asks for a second OK.
+        var confirming by remember(active, depth) { mutableStateOf<String?>(null) }
+        LaunchedEffect(confirming) { if (confirming != null) { kotlinx.coroutines.delay(4000); confirming = null } }
         var paneReady by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { withFrameNanos { }; withFrameNanos { }; paneReady = true }
         val categoriesScroll = rememberLazyListState()
@@ -242,16 +310,15 @@ fun TvSettings(repository: Repository, onOpenAddons: () -> Unit, onExit: () -> U
                             onFocus = { if (depth == 1) active = c },
                         ) {
                             active = c
-                            when (c) {
-                                Cat.More -> pane = "all"
-                                else -> depth = 2
-                            }
+                            opened = null
+                            depth = 2
                         }
                     }
                 } else {
                     if (active == Cat.Subtitles) item(key = "sample") { SubtitleSample(prefs, settings) }
+                    val start = controls.indexOfFirst { it.id == opened }.coerceAtLeast(0)
                     itemsIndexed(controls, key = { _, it -> it.id }) { i, control ->
-                        val f = if (i == 0) firstFocus else null
+                        val f = if (i == start) firstFocus else null
                         // Back at the first setting, the page shows its top again (the preview, the first title)
                         // instead of the next Up leaving for the top bar with the top still hidden.
                         Box(if (i == 0) Modifier.onFocusChanged { if (it.hasFocus) scope.launch { optionsScroll.animateScrollToItem(0) } } else Modifier) {
@@ -260,10 +327,15 @@ fun TvSettings(repository: Repository, onOpenAddons: () -> Unit, onExit: () -> U
                                 // Turning the anime identity database on downloads it, as on phones.
                                 if (control.id == "animeIdentity" && it == "on") app.harbor.android.data.AnimeIdentity.refreshIfStale(context)
                                 commit(repository, control.id, it)
+                                if (control.id.startsWith("p2p")) scope.launch { tellTorrentEngine(control.id, it, repository.settings.value) }
                             }
+                            is Control.Heading -> HeadingRow(control)
                             is Control.Multi -> MultiRow(control, f) { commit(repository, control.id, it) }
                             is Control.Push -> PushRow(control.label, control.detail, f) {
+                                opened = control.id
                                 when (control.id) {
+                                    "text:skipWords" -> typing = "skipWords"
+                                    "cat:Keys" -> { opened = null; active = Cat.Keys }
                                     "behaviour" -> pane = "behaviour"
                                     "addons" -> onOpenAddons()
                                     "plugins" -> openPage("pluginsettings")
@@ -275,13 +347,22 @@ fun TvSettings(repository: Repository, onOpenAddons: () -> Unit, onExit: () -> U
                                     "animeIdentityDownload" ->
                                         if (identity.busy) app.harbor.android.data.AnimeIdentity.cancel()
                                         else app.harbor.android.data.AnimeIdentity.download(context)
-                                    else -> pane = control.id
+                                    else -> if (control.id.startsWith("key:")) typing = control.id.removePrefix("key:") else pane = control.id
                                 }
                             }
-                            is Control.Action -> ActionRow(control.label, f) {
+                            is Control.Action -> ActionRow(if (confirming == control.id) "Press OK again to confirm" else control.label, control.detail, f) {
+                                if (control.confirm && confirming != control.id) { confirming = control.id; return@ActionRow }
+                                confirming = null
+                                fun say(text: String) = android.widget.Toast.makeText(context, app.harbor.android.i18n.I18n.tr(text), android.widget.Toast.LENGTH_SHORT).show()
                                 when (control.id) {
-                                    "addons" -> onOpenAddons()
-                                    "all" -> pane = "all"
+                                    "clearImages" -> scope.launch {
+                                        app.harbor.android.ui.clearImageCache(context)
+                                        say("Image cache cleared")
+                                    }
+                                    "p2pRestart" -> scope.launch { app.harbor.android.data.TorrentEngine.restart(); say("Torrent engine restarted") }
+                                    "p2pClear" -> scope.launch { app.harbor.android.data.TorrentEngine.hardReset(); say("Torrent engine restarted") }
+                                    "clearPositions" -> { commit(repository, control.id, ""); say("Watch positions cleared") }
+                                    "resetSettings" -> { commit(repository, control.id, ""); say("Settings reset") }
                                     "screensaverPreview" -> TvScreensaver.preview()
                                     "setupAgain" -> scope.launch { repository.setSetupStep(0) }
                                     "animeIdentityDelete" -> app.harbor.android.data.AnimeIdentity.remove(context)
@@ -297,12 +378,16 @@ fun TvSettings(repository: Repository, onOpenAddons: () -> Unit, onExit: () -> U
             // The side pane (a picture, a subtitle sample) arrives a frame after the list, so a TV box
             // shows the menu at once instead of building the whole page in one long frame.
             if (!wide) {
-                if (paneReady) SettingsPane(active, settings, prefs, autoPlay, connected, Modifier.weight(1f))
+                if (paneReady) SettingsPane(active, settings, prefs, autoPlay, connected, keys, version, Modifier.weight(1f))
                 else Spacer(Modifier.weight(1f))
             }
         }
-        LaunchedEffect(depth) {
-            if (depth == 1) categoriesScroll.scrollToItem(active.ordinal) else optionsScroll.scrollToItem(0)
+        LaunchedEffect(depth, active.takeIf { depth == 2 }) {
+            if (depth == 1) categoriesScroll.scrollToItem(active.ordinal) else {
+                val row = controls.indexOfFirst { it.id == opened }
+                // A few rows above it too, so it isn't the first thing under the top bar.
+                optionsScroll.scrollToItem((row - 3).coerceAtLeast(0))
+            }
             // The focused category or first option may have been off screen on the previous page.
             withFrameNanos { }
             runCatching { firstFocus.requestFocus() }
@@ -331,7 +416,7 @@ private fun controlsFor(cat: Cat, s: AppSettings, p: app.harbor.android.data.Pla
     ) + (if (s.screensaver) listOf(
         Control.Options("screensaverDelay", "Start after", s.screensaverDelayMin.toString(), listOf(1, 3, 5, 10, 15).map { Opt(it.toString(), "$it min") }),
         Control.Action("screensaverPreview", "Preview screensaver"),
-    ) else emptyList())
+    ) else emptyList()) + lookControls(s)
     Cat.Language -> listOf(
         Control.Options("appLanguage", "App language", s.appLanguage, app.harbor.android.i18n.UiLanguages.all.map { Opt(it.code, it.native) }),
         Control.Multi(
@@ -347,7 +432,7 @@ private fun controlsFor(cat: Cat, s: AppSettings, p: app.harbor.android.data.Pla
             listOf(Opt("", "Device"), Opt("original", "Original title")) + Languages.all.map { Opt(it.code, it.name) },
         ),
         Control.Options("posterLanguage", "Poster language", s.imageLanguage, listOf(Opt("", "Device"), Opt("null", "No text")) + Languages.all.map { Opt(it.code, it.name) }),
-    )
+    ) + discoveryLanguageControls(s)
     Cat.Subtitles -> {
         val chosen = (listOf(p.subLanguage) + s.subtitleFallbacks).filter { it.isNotEmpty() }.distinct()
         val common = Languages.all.take(24).map { it.code }
@@ -363,7 +448,7 @@ private fun controlsFor(cat: Cat, s: AppSettings, p: app.harbor.android.data.Pla
             Control.Options("chooseSubs", "Choose subtitles before playback", onOff(s.chooseSubsBeforePlayback), OnOff),
             Control.Options("hideSdh", "Hide sound effects and speaker names", onOff(s.hideSdh), OnOff),
             Control.Options("subDot", "Subtitle indicator dot", onOff(s.subIndicatorDot), OnOff),
-        ) + subtitleLook(s, p) + subtitleTiming(s)
+        ) + Control.Heading("subLookHeading", "Subtitle style") + subtitleLook(s, p) + Control.Heading("subTimingHeading", "Subtitle timing") + subtitleTiming(s)
     }
     else -> otherControls(cat, s, p, autoPlay, connected)
 }
@@ -402,7 +487,7 @@ private fun subtitleTiming(s: AppSettings): List<Control> = buildList {
         if (s.subtitleAutoSync) {
             add(Control.Options("autoSyncApply", "Apply corrections automatically", onOff(s.autoSyncApplyCorrections), OnOff))
             add(Control.Options("autoSyncAsr", "Smart resync with speech recognition", onOff(s.subtitleAutoSyncAsr), OnOff))
-            if (s.subtitleAutoSyncAsr) add(Control.Options("autoSyncAlwaysSpeech", "Always use the speech model", onOff(s.autoSyncAlwaysSpeech), OnOff))
+            if (s.subtitleAutoSyncAsr) add(Control.Options("autoSyncAlwaysSpeech", "Always sync by listening to the speech", onOff(s.autoSyncAlwaysSpeech), OnOff))
         }
         add(Control.Options("syncIndicator", "Show sync indicator", onOff(s.subSyncIndicator), OnOff))
 }
@@ -410,32 +495,31 @@ private fun subtitleTiming(s: AppSettings): List<Control> = buildList {
 private fun otherControls(cat: Cat, s: AppSettings, p: app.harbor.android.data.PlayerPrefs, autoPlay: Boolean, connected: List<String>): List<Control> = when (cat) {
     Cat.Playback -> listOf(
         Control.Options("engine", "Player engine", s.engine, listOf(Opt("auto", "Automatic"), Opt("mpv", "mpv"), Opt("media3", "Android (Media3)")), detail = app.harbor.android.player.PlayerEngineChoice.AUTOMATIC_DESCRIPTION_TV),
-        Control.Options("switchEngine", "Switch engine on playback error", onOff(s.switchEngineOnError), OnOff, detail = app.harbor.android.player.PlayerEngineChoice.SWITCH_ON_ERROR),
-        Control.Options("skipIntro", "Skip intros", onOff(p.autoSkipIntro), OnOff),
-        Control.Options("autoNext", "Auto-play next episode", onOff(s.autoPlayNextEpisode), OnOff),
+        Control.Options("switchEngine", "Try the other player if a video fails", onOff(s.switchEngineOnError), OnOff, detail = app.harbor.android.player.PlayerEngineChoice.SWITCH_ON_ERROR),
         Control.Options("instantPlay", "Instant play", onOff(autoPlay), OnOff),
-        Control.Options("rememberAudio", "Remember audio track for each title", onOff(s.rememberAudioTracks), OnOff),
-        Control.Options("preferDownloads", "Prefer completed downloads", onOff(s.preferOfflineDownloads), OnOff),
-        Control.Options("downloadNext", "Automatically download next episode", onOff(s.autoDownloadNext), OnOff),
-        Control.Options("futureEpisodes", "Try future-dated episodes", onOff(s.allowFutureEpisodes), OnOff),
-        Control.Options("titleArtwork", "Use title artwork in player", onOff(s.playerTitleArtwork), OnOff),
-        Control.Options("hideWatchedEnd", "Hide watched recommendations", onOff(s.hideWatchedRecommendations), OnOff),
-        Control.Options("airingEnd", "More Like This on still-airing series", onOff(s.moreLikeThisOnAiringSeries), OnOff),
-        Control.Options("seekPreviews", "Thumbnail preview while seeking", onOff(s.seekPreviews), OnOff),
-        Control.Options("topMatch", "Use TMDB for Top Match in search", onOff(s.searchTmdbTopMatch), OnOff),
         Control.Options("resume", "Resume where you left off", onOff(s.resumePlayback), OnOff),
         Control.Options("resumeNotice", "Show resume notice and Start over", onOff(s.resumeNotice), OnOff),
-        Control.Push("behaviour", "Behavior", "Seek step, Long seek, Slow speed and Speed step"),
-        Control.Options("skipRecap", "Skip recaps", onOff(s.autoSkipRecap), OnOff),
-        Control.Options("skipOutro", "Skip credits", onOff(s.autoSkipOutro), OnOff),
-        Control.Options("nextLead", "Show next episode before the end", s.nextEpisodeLeadSec.toString(), secondsOptions(listOf(0, 15, 30, 45, 60), s.nextEpisodeLeadSec, "Auto / at credits")),
-        Control.Options("stillWatching", "Ask if you are still watching", p.stillWatchingAfter.toString(), (listOf(0, 2, 3, 5, 10) + p.stillWatchingAfter).distinct().sorted().map { Opt(it.toString(), if (it == 0) "Off" else "$it episodes") }),
-    )
+        Control.Options("rememberAudio", "Remember audio track for each title", onOff(s.rememberAudioTracks), OnOff),
+        Control.Options("futureEpisodes", "Look for sources before the release date", onOff(s.allowFutureEpisodes), OnOff),
+        Control.Heading("playerHeading", "Player"),
+    ) + pictureControls(s, p) + listOf(
+        Control.Push("behaviour", "Seek and speed steps", "Seek step, Long seek, Slow speed and Speed step"),
+        Control.Options("seekPreviews", "Thumbnail preview while seeking", onOff(s.seekPreviews), OnOff),
+        Control.Options("titleArtwork", "Use title artwork in player", onOff(s.playerTitleArtwork), OnOff),
+    ) + onScreenControls(s) + listOf(
+        Control.Heading("downloadsHeading", "Downloads"),
+        Control.Options("preferDownloads", "Play the downloaded file when there is one", onOff(s.preferOfflineDownloads), OnOff),
+        Control.Options("downloadNext", "Automatically download next episode", onOff(s.autoDownloadNext), OnOff),
+        Control.Options("deleteWatched", "Delete after I finish watching", onOff(s.deleteAfterWatching), OnOff),
+    ) + connectionControls(s) + mpvPictureControls(s)
+    Cat.Next -> nextControls(s, p)
+    Cat.Torrents -> torrentControls(s)
+    Cat.Titles -> titlePageControls(s)
     Cat.Audio -> listOf(
         Control.Options("audioPassthrough", "Audio passthrough", onOff(s.audioPassthrough), OnOff, detail = app.harbor.android.player.AudioPassthrough.DESCRIPTION),
-    ) + if (s.audioPassthrough) listOf(
+    ) + (if (s.audioPassthrough) listOf(
         Control.Multi("passthroughFormats", "Passthrough formats", app.harbor.android.player.AudioPassthrough.formats.map { (key, label) -> Triple(key, label, if (key in s.audioPassthroughFormats) 1 else 0) }, ranked = false, detail = app.harbor.android.player.AudioPassthrough.PROCESSING_NOTE),
-    ) else emptyList()
+    ) else emptyList()) + mpvAudioControls(s)
     Cat.Sources -> listOf(
         Control.Options("switchStalled", "Automatically switch stalled sources", onOff(s.autoNextStreamOnStall), OnOff),
     ) + (if (s.autoNextStreamOnStall) listOf(Control.Options("stallWait", "Buffering time before switching", s.stallSec.toString(), secondsOptions(listOf(5, 10, 15, 30), s.stallSec))) else emptyList()) + listOf(
@@ -448,28 +532,22 @@ private fun otherControls(cat: Cat, s: AppSettings, p: app.harbor.android.data.P
         Control.Options("filterHdr", "HDR sources only", onOff(s.streamFilter.requireHdr), OnOff),
         Control.Options("filterSize", "Maximum file size", s.streamFilter.maxSizeGb.toString(), (listOf(0, 2, 5, 10, 20, 40) + s.streamFilter.maxSizeGb).distinct().sorted().map { Opt(it.toString(), if (it == 0) "Any" else "$it GB") }),
         Control.Options("safetyFilter", "Stream safety filter", s.safetyFilter, listOf(Opt("off", "Off"), Opt("balanced", "Balanced"), Opt("strict", "Strict"))),
-        Control.Options("showFilename", "Show release name", onOff(s.showFilename), OnOff),
         Control.Action("resetFilters", "Reset source filters"),
-    )
-    Cat.Home -> listOf(
-        Control.Options("scaleTvScores", "Scale TV score badges", onOff(s.tvScaleScoreBadges), OnOff, detail = "Shrink the score stack when several ratings are enabled."),
-        Control.Multi("tvScores", "TV · Scores", app.harbor.android.data.TvScores.sources.map { (key, label) -> Triple(key, label, if (key in s.tvScoreSources) 1 else 0) }, ranked = false),
-        Control.Options("cardTags", "Show tags on cards", onOff(s.showCardBadges), OnOff),
+    ) + sourceListControls(s)
+    Cat.Home -> homeRowControls(s) + continueControls(s) + listOf(
+        Control.Heading("cardsHeading", "Poster cards"),
+        Control.Options("scaleTvScores", "Shrink ratings when there are several", onOff(s.tvScaleScoreBadges), OnOff, detail = "Shrink the score stack when several ratings are enabled."),
+        Control.Multi("tvScores", "Ratings on posters", app.harbor.android.data.TvScores.sources.map { (key, label) -> Triple(key, label, if (key in s.tvScoreSources) 1 else 0) }, ranked = false),
+        Control.Options("cardTags", "“In cinemas” and “New” labels", onOff(s.showCardBadges), OnOff),
         Control.Options("hidePosterTitles", "Hide titles under posters", onOff(s.hidePosterTitles), OnOff),
-        Control.Options("heroRotate", "Rotate the top title", onOff(s.heroAutoRotate), OnOff),
-        Control.Options("hideWatched", "Hide watched in catalogs", onOff(s.hideWatched), OnOff),
-        Control.Options("cwAdvanceNext", "Continue watching · Move to the next episode", onOff(s.cwAdvanceNext), OnOff),
-        Control.Options("cwHideCaughtUp", "Continue watching · Remove shows once you're caught up", onOff(s.cwHideCaughtUp), OnOff),
-        Control.Options("cwEnd", "Continue watching · When the latest episode ends", s.cwEnd, listOf(Opt("hide", "Hide"), Opt("timer", "Timer"))),
-        Control.Options("cwPlayUnreleased", "Continue watching · Allow playing unreleased episodes", onOff(s.cwPlayUnreleased), OnOff),
-        Control.Options("top10", "Top 10 row", onOff(s.showTop10), OnOff),
+        Control.Heading("menuHeading", "Menu and Library"),
+        Control.Options("navSide", "Menu position", s.tvNavSide, listOf(Opt("top", "Top bar"), Opt("left", "Left side"))),
+        Control.Options("navPlugins", "Menu · Plugins", onOff(s.navShown("plugins")), OnOff),
+        Control.Options("navLive", "Menu · Live TV", onOff(s.navShown("live")), OnOff),
         Control.Options("libraryTab:watchlist", "Show tabs · Watchlist", onOff("watchlist" !in s.libraryHiddenTabs), OnOff),
         Control.Options("libraryTab:history", "Show tabs · History", onOff("history" !in s.libraryHiddenTabs), OnOff),
         Control.Options("libraryTab:favorites", "Show tabs · Favorites", onOff("favorites" !in s.libraryHiddenTabs), OnOff),
-        Control.Options("navPlugins", "Menu · Plugins", onOff(s.navShown("plugins")), OnOff),
-        Control.Options("navLive", "Menu · Live TV", onOff(s.navShown("live")), OnOff),
-        Control.Options("navSide", "Menu position", s.tvNavSide, listOf(Opt("top", "Top bar"), Opt("left", "Left side"))),
-    )
+    ) + searchControls(s)
     Cat.Services -> listOf(
         Control.Multi("service", "Turn off what you do not have", StreamingServices.all.map { svc -> Triple(svc.key, svc.name, if (StreamingServices.isOn(s, svc)) 1 else 0) }, logos = true),
     )
@@ -477,16 +555,13 @@ private fun otherControls(cat: Cat, s: AppSettings, p: app.harbor.android.data.P
         Control.Push("connect", "Accounts and TMDB", if (connected.isNotEmpty()) "Connected: ${connected.joinToString(", ")}" else "Nothing connected yet. Scan a code with your phone."),
         Control.Push("addons", "Addons", "Install, sort and remove your addons"),
         Control.Push("plugins", "Plugins", "Add repositories, install plugins, turn them on or off"),
-        Control.Action("all", "Every setting"),
-        Control.Action("setupAgain", "Run setup again"),
     )
-    Cat.More -> emptyList()
     else -> emptyList()
 }
 
 /**
- * The end of Home: the phone's "Which order" (Settings → Detail pages) and "Anime identity
- * (experimental)" (Settings → Home → Continue Watching), with the phone's texts.
+ * The end of Home: the Christmas banner and the phone's Anime page with "Anime matching
+ * (experimental)", with the phone's texts.
  */
 private fun homeExtras(s: AppSettings, identity: app.harbor.android.data.AnimeIdentity.State): List<Control> = buildList {
     if (app.harbor.android.data.Midwinter.inSeason()) {
@@ -496,13 +571,11 @@ private fun homeExtras(s: AppSettings, identity: app.harbor.android.data.AnimeId
             detail = "Hide the banner, keep it small in the top-right corner of the hero, or show the full banner below the hero. Hiding the banner also hides the Christmas Picks row on Home.",
         ))
     }
+    add(Control.Heading("animeHeading", "Anime"))
+    add(Control.Options("hideAnime", "Hide anime", onOff(s.hideAnime), OnOff, detail = "Removes the Anime view and anime rows."))
+    if (!s.hideAnime) add(Control.Options("animeRoomOnly", "Keep anime in the Anime room only", onOff(s.animeRoomOnly), OnOff, detail = "Anime stays in the Anime view, out of Home, Movies and Shows."))
     add(Control.Options(
-        "tvdbSeasonType", "Which order", s.tvdbSeasonType,
-        listOf(Opt("aired", "Aired"), Opt("official", "Official"), Opt("dvd", "DVD"), Opt("absolute", "Absolute"), Opt("alternate", "Alternate")),
-        detail = "How episodes are numbered on show pages, from TVDB (needs your TVDB key). Playback, watched marks and trackers keep the aired episodes.",
-    ))
-    add(Control.Options(
-        "animeIdentity", "Anime identity (experimental)", onOff(s.animeIdentityEnabled), OnOff,
+        "animeIdentity", "Anime matching (experimental)", onOff(s.animeIdentityEnabled), OnOff,
         detail = "Use the offline anime identity database. An offline map of which Kitsu, MyAnimeList, AniList, AniDB and Simkl entries are the same anime, from the anime-offline-database (ODbL). About 6 MB to download, checked before use, refreshed weekly while on. Off by default. Turning it on downloads the dataset.",
     ))
     if (!s.animeIdentityEnabled) return@buildList
@@ -513,13 +586,14 @@ private fun homeExtras(s: AppSettings, identity: app.harbor.android.data.AnimeId
     } + (identity.error?.let { " · $it" } ?: "")
     add(Control.Push("animeIdentityDownload", if (identity.busy) "Cancel" else if (identity.installed) "Check for update" else "Download", status))
     if (identity.installed && !identity.busy) add(Control.Action("animeIdentityDelete", "Delete"))
-    add(Control.Options("animeIdentityRepair", "Repair Continue Watching identities", onOff(s.animeIdentityRepairEnabled), OnOff,
+    add(Control.Options("animeIdentityRepair", "Merge duplicate anime in Continue Watching", onOff(s.animeIdentityRepairEnabled), OnOff,
         detail = "Joins cards that name the same anime through different sites, using only verified matches."))
-    add(Control.Options("animeIdentityScrobble", "Validate tracker scrobble targets", onOff(s.animeIdentityLiveScrobbleEnabled), OnOff,
+    add(Control.Options("animeIdentityScrobble", "Check the anime before updating trackers", onOff(s.animeIdentityLiveScrobbleEnabled), OnOff,
         detail = "Before AniList or MyAnimeList records an episode, checks the title against the offline database and skips it when they disagree."))
 }
 
 private fun commit(repository: Repository, id: String, value: String) {
+    if (commitMore(repository, id, value)) return
     if (id.startsWith("libraryTab:")) {
         val tab = id.substringAfter(':')
         repository.updateSettings { it.copy(libraryHiddenTabs = if (value == "on") it.libraryHiddenTabs - tab else it.libraryHiddenTabs + tab) }
@@ -810,8 +884,21 @@ private fun PushRow(label: String, detail: String, focus: FocusRequester?, onCli
     }
 }
 
+/** Names the rows that follow, in a category with more than one subject. */
 @Composable
-private fun ActionRow(label: String, focus: FocusRequester?, onClick: () -> Unit) {
+private fun HeadingRow(control: Control.Heading) {
+    Column(Modifier.padding(top = u(14f))) {
+        Text(
+            control.label, color = HarborColors.Ink, fontSize = s(13f), fontWeight = FontWeight.SemiBold,
+            fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+        )
+        control.detail?.let { Text(it, color = HarborColors.InkSubtle, fontSize = s(7.5f)) }
+    }
+}
+
+@Composable
+private fun ActionRow(label: String, detail: String?, focus: FocusRequester?, onClick: () -> Unit) = Column {
+    detail?.let { Text(it, color = HarborColors.InkSubtle, fontSize = s(7.5f), modifier = Modifier.padding(bottom = u(4f))) }
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     Box(
@@ -832,6 +919,8 @@ private fun SettingsPane(
     p: app.harbor.android.data.PlayerPrefs,
     autoPlay: Boolean,
     connected: List<String>,
+    keys: List<TvKey>,
+    version: String,
     modifier: Modifier,
 ) {
     // Big Picture's preview still (bp-settings-pane.tsx's STILL), the same on every TV.
@@ -874,13 +963,9 @@ private fun SettingsPane(
                     )
                     Cat.Playback -> listOf(
                         "Player engine" to app.harbor.android.player.PlayerEngineChoice.label(s.engine),
-                        "Skip intros" to if (p.autoSkipIntro) "On" else "Off",
-                        "Auto-play next episode" to if (s.autoPlayNextEpisode) "On" else "Off",
                         "Instant play" to if (autoPlay) "On" else "Off",
                         "Resume playback" to if (s.resumePlayback) "On" else "Off",
                         "Skip back / forward" to "${app.harbor.android.data.PlaybackSteps.label(s.seekBackSec)} s / ${app.harbor.android.data.PlaybackSteps.label(s.seekForwardSec)} s",
-                        "Skip recaps" to if (s.autoSkipRecap) "On" else "Off",
-                        "Skip credits" to if (s.autoSkipOutro) "On" else "Off",
                     )
                     Cat.Audio -> listOf(
                         "Audio passthrough" to if (s.audioPassthrough) "On" else "Off",
@@ -895,7 +980,7 @@ private fun SettingsPane(
                         "Maximum file size" to if (s.streamFilter.maxSizeGb == 0) "Any" else "${s.streamFilter.maxSizeGb} GB",
                     )
                     Cat.Home -> listOf(
-                        "Rotate the top title" to if (s.heroAutoRotate) "On" else "Off",
+                        "Rotate the featured title" to if (s.heroAutoRotate) "On" else "Off",
                         "Hide watched in catalogs" to if (s.hideWatched) "On" else "Off",
                         "Top 10 row" to if (s.showTop10) "On" else "Off",
                         "Menu position" to if (s.tvNavSide == "left") "Left side" else "Top bar",
@@ -906,7 +991,27 @@ private fun SettingsPane(
                         "Stremio" to if ("Stremio" in connected) "Signed in" else "Signed out",
                         "Setup" to connected.joinToString(", ").ifEmpty { "Nothing connected" },
                     )
-                    else -> listOf("Every setting" to "Phone and tablet layout")
+                    Cat.Next -> listOf(
+                        "Show the Skip button" to if (s.showSkipButton) "On" else "Off",
+                        "Auto-skip intros" to if (p.autoSkipIntro) "On" else "Off",
+                        "Auto-skip recaps" to if (s.autoSkipRecap) "On" else "Off",
+                        "Auto-skip credit outros" to if (s.autoSkipOutro) "On" else "Off",
+                        "Auto-play next episode" to if (s.autoPlayNextEpisode) "On" else "Off",
+                    )
+                    Cat.Torrents -> listOf(
+                        "Local P2P streaming" to if (s.directTorrentStream && !s.torrentsDisabled) "On" else "Off",
+                        "Disable uploading (leech-only)" to if (s.torrentDisableUpload) "On" else "Off",
+                        "Cache size limit" to if (s.streamCacheMaxGb == 0) "Unlimited" else "${s.streamCacheMaxGb} GB",
+                    )
+                    Cat.Titles -> listOf(
+                        "Episode order" to if (s.episodesNewestFirst) "Newest first" else "Oldest first",
+                        "Hide spoilers" to if (s.hideSpoilers) "On" else "Off",
+                        "Show IMDb rating on episodes" to if (s.showEpisodeRating) "On" else "Off",
+                        "Trailer quality" to if (s.trailerQuality == "auto") "Auto" else s.trailerQuality,
+                    )
+                    Cat.Keys -> keys.filter { it.value != null }.map { it.name to "Saved" }.ifEmpty { listOf("API keys" to "Not set") }.take(12)
+                    Cat.System -> listOf("Updates" to "Harbor $version", "Storage" to "Clear the image cache", "Setup" to "Run setup again")
+                    else -> emptyList()
                 }
                 rows.forEach { (label, value) ->
                     Row(Modifier.fillMaxWidth().padding(vertical = u(4f))) {

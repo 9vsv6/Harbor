@@ -645,7 +645,7 @@ class ProfileSyncAdapters(
 
     // ---- 8. nav (PC Settings.navCustomization) ----
 
-    /** The PC tab ids Android's Settings > Sections can hide, besides Anime, Manga and eBooks. */
+    /** The PC tab ids Android's Settings > Sections hides on PC too, besides Anime, Manga and eBooks. */
     private val NAV_SWITCHES = listOf("plugins", "live", "calendar", "collections", "downloads")
 
     private fun navAdapter(): SectionAdapter = SectionAdapter(
@@ -678,7 +678,8 @@ class ProfileSyncAdapters(
                     mangaGroup = if (hidden == null) prev.mangaGroup else prev.mangaGroup.copy(
                         mangaEnabled = "manga" !in hidden,
                         ebooksEnabled = "ebook" !in hidden,
-                        navHidden = NAV_SWITCHES.filter { it in hidden },
+                        // The others are hidden on this device only.
+                        navHidden = prev.mangaGroup.navHidden.filter { it !in NAV_SWITCHES } + NAV_SWITCHES.filter { it in hidden },
                     ),
                     libraryHiddenTabs = libHidden ?: prev.libraryHiddenTabs,
                 )

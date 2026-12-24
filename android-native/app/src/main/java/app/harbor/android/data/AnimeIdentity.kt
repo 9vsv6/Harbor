@@ -45,7 +45,7 @@ object AnimeIdentity {
 
     private val _state = MutableStateFlow(State())
     val state = _state.asStateFlow()
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + BackgroundFailures)
     private var job: Job? = null
     private var db: SQLiteDatabase? = null
     private val cache = mutableMapOf<String, Map<String, String>>()

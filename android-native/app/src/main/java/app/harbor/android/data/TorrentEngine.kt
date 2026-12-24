@@ -34,7 +34,7 @@ object TorrentEngine {
     private const val TAG = "TorrentEngine"
     private val configured = AtomicBoolean(false)
     /** Adds and late removals outlive the screen that asked for them. */
-    private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + BackgroundFailures)
     /** Resolves under way per torrent, so a cancelled one doesn't remove a torrent another is opening. */
     private val inFlight = ConcurrentHashMap<String, Int>()
 

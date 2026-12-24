@@ -28,7 +28,7 @@ object SimklCards {
     /** spec ("imdb:tt…") → score; a title Simkl has no score for is cached as NaN. */
     private val cache = ConcurrentHashMap<String, Double>()
     private val pending = LinkedHashMap<String, MutableList<CompletableDeferred<Double?>>>()
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + BackgroundFailures)
     private var scheduled = false
 
     fun cached(imdb: String): Double? = cache["imdb:${imdb.lowercase()}"]?.takeUnless { it.isNaN() }

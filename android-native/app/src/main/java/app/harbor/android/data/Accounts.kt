@@ -65,7 +65,7 @@ data class AccountsShared(
  * account, PMDB and the Nuvio profile slot belong to the active profile; the rest is the device's.
  */
 class Accounts(private val repository: Repository) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + BackgroundFailures)
 
     private val _shared = MutableStateFlow(AccountsShared())
     val shared: StateFlow<AccountsShared> = _shared.asStateFlow()
@@ -170,7 +170,7 @@ class Accounts(private val repository: Repository) {
         scope.launch { repository.editStore { it[keyShared] = Net.json.encodeToString(AccountsShared.serializer(), _shared.value) } }
         repository.syncKidsFilter()
         if (before.provider != next.provider) scope.launch {
-            repository.refresh()
+            runCatching { repository.refresh() }
             refreshNuvio()
         }
     }
@@ -316,7 +316,7 @@ class Accounts(private val repository: Repository) {
         scope.launch {
             repository.editStore { it[key] = slot.toString() }
             if (nuvioActive) {
-                repository.refresh()
+                runCatching { repository.refresh() }
                 refreshNuvio()
             }
         }

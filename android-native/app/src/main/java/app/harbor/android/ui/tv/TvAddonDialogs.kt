@@ -19,7 +19,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -29,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +43,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,6 +60,7 @@ import app.harbor.android.ui.HarborDisplay
 import app.harbor.android.ui.HarborFonts
 import app.harbor.android.ui.resourceLabel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 // Adding an addon on a television, in the look of Big Picture's dialogs (bp-confirm.tsx).
 
@@ -144,6 +150,47 @@ internal fun TvAddByUrlDialog(initialUrl: String, onDismiss: () -> Unit, onSubmi
         }
     }
     LaunchedEffect(Unit) { (if (addonAddress(initialUrl) != null) next else field).takeWhenThere() }
+}
+
+/** One line of text for a setting, typed with the remote: a [secret] key, or words. Saving checks a key first. */
+@Composable
+internal fun TvTextDialog(title: String, body: String, label: String, value: String, secret: Boolean, onDismiss: () -> Unit, onSave: suspend (String?) -> Unit) {
+    var text by remember { mutableStateOf(value) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val field = remember { FocusRequester() }
+    val scope = rememberCoroutineScope()
+    fun save(next: String?) {
+        if (busy) return
+        busy = true
+        error = null
+        scope.launch {
+            try { onSave(next); onDismiss() }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { error = e.message ?: "Couldn't save it" }
+            finally { busy = false }
+        }
+    }
+    TvSheet(onDismiss) {
+        SheetHeading(title, null) {
+            Box(Modifier.size(u(38f)).clip(RoundedCornerShape(u(10f))).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
+                Icon(if (secret) Icons.Rounded.Key else Icons.Rounded.Edit, null, tint = HarborColors.Accent, modifier = Modifier.size(u(19f)))
+            }
+        }
+        Text(body, color = HarborColors.InkMuted, fontSize = s(11f), lineHeight = s(16.5f))
+        HTextField(
+            text, { text = it }, Modifier.fillMaxWidth().focusRequester(field), singleLine = true,
+            visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
+            keyboardOptions = KeyboardOptions(keyboardType = if (secret) KeyboardType.Password else KeyboardType.Text), label = { Text(label, maxLines = 1) },
+        )
+        error?.let { Text(it, color = Color(0xFFEF4444), fontSize = s(10.5f), lineHeight = s(15f)) }
+        Row(horizontalArrangement = Arrangement.spacedBy(u(9f))) {
+            SheetButton("Cancel", Modifier.weight(1f), onClick = onDismiss)
+            if (value.isNotEmpty()) SheetButton("Remove", Modifier.weight(1f), enabled = !busy) { save(null) }
+            SheetButton(if (busy) "Checking…" else "Save", Modifier.weight(1f), tinted = true, enabled = !busy && text.isNotBlank() && text != value) { save(text.trim()) }
+        }
+    }
+    LaunchedEffect(Unit) { field.takeWhenThere() }
 }
 
 /** bp-confirm: the ring rests on Cancel, which is the tinted one; removing is never the emphasised choice. */

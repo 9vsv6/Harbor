@@ -1714,6 +1714,7 @@ internal fun ManageMediaServersDialog(
 
 @Composable
 private fun ServerInputField(placeholder: String, value: String, secret: Boolean = false, onChange: (String) -> Unit) {
+    val typing = rememberTvTyping()
     Box(
         Modifier
             .fillMaxWidth()
@@ -1721,6 +1722,7 @@ private fun ServerInputField(placeholder: String, value: String, secret: Boolean
             .clip(RoundedCornerShape(10.dp))
             .background(HarborColors.Surface)
             .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(10.dp))
+            .tvFieldRing(RoundedCornerShape(10.dp))
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
@@ -1729,10 +1731,11 @@ private fun ServerInputField(placeholder: String, value: String, secret: Boolean
             value = value,
             onValueChange = onChange,
             singleLine = true,
+            readOnly = !typing.active,
             visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
             textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 13.sp),
             cursorBrush = SolidColor(HarborColors.Accent),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().then(typing.modifier),
         )
     }
 }

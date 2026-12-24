@@ -188,8 +188,9 @@ private fun SignInField(
     actions: KeyboardActions = KeyboardActions.Default, transformation: VisualTransformation = VisualTransformation.None, trailing: (@Composable () -> Unit)? = null,
 ) {
     val shape = RoundedCornerShape(14.dp)
+    val typing = rememberTvTyping()
     Row(
-        Modifier.fillMaxWidth().height(52.dp).clip(shape).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, shape)
+        Modifier.fillMaxWidth().height(52.dp).clip(shape).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, shape).tvFieldRing(shape)
             .padding(start = 16.dp, end = if (trailing != null) 4.dp else 16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -197,9 +198,9 @@ private fun SignInField(
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             if (value.isEmpty()) Text(label, color = HarborColors.InkSubtle, fontSize = 15.sp)
             BasicTextField(
-                value, onChange, singleLine = true, visualTransformation = transformation, keyboardOptions = options, keyboardActions = actions,
+                value, onChange, singleLine = true, readOnly = !typing.active, visualTransformation = transformation, keyboardOptions = options, keyboardActions = actions,
                 textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 15.sp, textDirection = TextDirection.Content),
-                cursorBrush = SolidColor(HarborColors.Accent), modifier = Modifier.fillMaxWidth().semantics { contentDescription = I18n.tr(label) },
+                cursorBrush = SolidColor(HarborColors.Accent), modifier = Modifier.fillMaxWidth().then(typing.modifier).semantics { contentDescription = I18n.tr(label) },
             )
         }
         trailing?.invoke()

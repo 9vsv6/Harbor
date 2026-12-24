@@ -153,6 +153,8 @@ class ProfileSyncEngine(
             revs.setRev(doc.key, doc.rev)
             // Stamped with the SERVER value so replace sections match and merge sections re-push.
             revs.markSent(doc.key, serialize(doc.value))
+            // Empty here and empty there: a queued edit has nothing left to say.
+            if (sections.isStructurallyEmpty(doc.value) && sections.isStructurallyEmpty(safeRead(adapter, profileId))) queue.dropFromQueue(doc.key)
             applied += doc.key
         }
         return applied
@@ -239,6 +241,10 @@ class ProfileSyncEngine(
         val applied = applyDocs(state.docs, firstPull)
         settleRoster(state.docs)
         markHydrationAfterPull(state.docs, applied)
+        // Edits of a profile that is gone can never be sent.
+        queue.queueEntries().map { it.key }.filter { key ->
+            sections.parseDocKey(key)?.let { resolveProfileId(it.scope, it.section) == null } == true
+        }.forEach(queue::dropFromQueue)
         revs.bindAccount(account)
         revs.markPulledNow()
         if (firstPull) rosterSection.setRosterFirstPull(false)
@@ -293,8 +299,13 @@ class ProfileSyncEngine(
                 queue.dropFromQueue(key)
                 continue
             }
-            // Hold structurally empty reads rather than dropping or pushing an empty wipe.
-            if (value == null || sections.isStructurallyEmpty(value)) continue
+            // Hold structurally empty reads rather than dropping or pushing an empty wipe. But where the
+            // account has nothing either, there is nothing to save: changing a Library group that isn't
+            // pinned to Home queued "pinned" and "collrows", both empty, and they stayed "2 pending" for good.
+            if (value == null || sections.isStructurallyEmpty(value)) {
+                if (baseRev == 0L) queue.dropFromQueue(key)
+                continue
+            }
             val serialized = serialize(value)
             if (revs.matchesSent(key, serialized)) {
                 queue.dropFromQueue(key)

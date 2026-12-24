@@ -29,7 +29,7 @@ object TorboxCloud {
     data class File(val id: Long, val name: String, val size: Long)
     data class Item(val kind: Kind, val id: Long, val name: String, val size: Long, val files: List<File>, val hash: String? = null)
 
-    private val listings = DebridLibraryCache(CoroutineScope(SupervisorJob() + Dispatchers.IO), ::fetchList)
+    private val listings = DebridLibraryCache(CoroutineScope(SupervisorJob() + Dispatchers.IO + BackgroundFailures), ::fetchList)
 
     /** File extensions the players can open (src/lib/media-file.ts); playback still depends on the codecs. */
     private val video = Regex(

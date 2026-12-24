@@ -270,7 +270,11 @@ fun TvEpisodes(
     reviewMeta: Meta? = null,
     page: Int = 0,
     onPage: (Int) -> Unit = {},
+    /** The episode you're up to: later ones are spoilers. */
+    next: app.harbor.android.data.Video? = null,
 ) {
+    fun place(v: app.harbor.android.data.Video) = (v.season ?: 0) * 10_000 + (v.episode ?: 0)
+    val upTo = next?.let(::place) ?: 0
     var picker by remember { mutableStateOf(false) }
     var reviewVideo by remember { mutableStateOf<app.harbor.android.data.Video?>(null) }
     val repository = (androidx.compose.ui.platform.LocalContext.current.applicationContext as app.harbor.android.HarborApp).repository
@@ -305,7 +309,7 @@ fun TvEpisodes(
             ) {
                 items(app.harbor.android.data.EpisodePages.slice(episodes, page), key = { it.id }) { ep ->
                     Column {
-                        EpisodeCard(ep, backdrop, rating(ep)) { if (app.harbor.android.ui.HarborDisplay.settings.allowFutureEpisodes || !app.harbor.android.data.ReleaseCountdowns.upcoming(ep.released)) onPlay(ep) }
+                        EpisodeCard(ep, backdrop, rating(ep), HarborDisplay.settings.hideSpoilers && (ep.season ?: 0) > 0 && place(ep) > upTo) { if (app.harbor.android.ui.HarborDisplay.settings.allowFutureEpisodes || !app.harbor.android.data.ReleaseCountdowns.upcoming(ep.released)) onPlay(ep) }
                         if (reviewMeta != null) androidx.compose.material3.TextButton(onClick = { reviewVideo = ep }) { Text("Episode reviews") }
                     }
                 }
@@ -319,7 +323,8 @@ fun TvEpisodes(
 }
 
 @Composable
-private fun EpisodeCard(ep: app.harbor.android.data.Video, backdrop: String?, rating: String?, onClick: () -> Unit) {
+private fun EpisodeCard(ep: app.harbor.android.data.Video, backdrop: String?, rating: String?, spoiler: Boolean, onClick: () -> Unit) {
+    val display = HarborDisplay.settings
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     val shape = RoundedCornerShape(u(8f))
@@ -330,11 +335,11 @@ private fun EpisodeCard(ep: app.harbor.android.data.Video, backdrop: String?, ra
             .clickable(enabled = available, interactionSource = source, indication = null, onClick = onClick),
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(HarborColors.Elevated)) {
-            (ep.thumbnail ?: backdrop)?.let { AsyncImage(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+            (ep.thumbnail?.takeUnless { spoiler && display.spoilerThumbnails } ?: backdrop)?.let { AsyncImage(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
             if (focused) Box(Modifier.fillMaxSize().background(Void.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {
                 Icon(Icons.Rounded.PlayArrow, "Play", tint = HarborColors.Ink, modifier = Modifier.size(u(16f)))
             }
-            rating?.let {
+            rating?.takeIf { display.showEpisodeRating }?.let {
                 Row(
                     Modifier.align(Alignment.BottomStart).padding(u(5f)).clip(RoundedCornerShape(50)).background(Void.copy(alpha = 0.8f))
                         .padding(horizontal = u(3f), vertical = u(1.5f)),
@@ -351,11 +356,11 @@ private fun EpisodeCard(ep: app.harbor.android.data.Video, backdrop: String?, ra
         }
         Column(Modifier.padding(u(8f)), verticalArrangement = Arrangement.spacedBy(u(2f))) {
             Text("EPISODE ${ep.episode ?: ""}", color = HarborColors.InkSubtle, fontSize = s(6f), fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, maxLines = 1)
-            Text(ep.label, color = HarborColors.Ink, fontSize = s(9.5f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, style = ContentText)
+            if (!(spoiler && display.spoilerTitles)) Text(ep.label, color = HarborColors.Ink, fontSize = s(9.5f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, style = ContentText)
             shortDate(ep.released)?.let { Text(it, color = HarborColors.InkSubtle, fontSize = s(7f), fontWeight = FontWeight.Medium, maxLines = 1) }
             if (upcoming) Text(if (available) "Upcoming · Try source" else "Upcoming", color = HarborColors.InkMuted, fontSize = s(7f))
             Text(
-                ep.overview.orEmpty(), color = HarborColors.InkMuted, fontSize = s(7f), lineHeight = s(10f), maxLines = 2, minLines = 2,
+                ep.overview.orEmpty().takeIf { display.showEpisodeDescription && !(spoiler && display.spoilerDescriptions) }.orEmpty(), color = HarborColors.InkMuted, fontSize = s(7f), lineHeight = s(10f), maxLines = 2, minLines = 2,
                 overflow = TextOverflow.Ellipsis, style = ContentText,
             )
         }

@@ -375,29 +375,39 @@ fun HarborAccountPage(repository: Repository, onOpenStremio: () -> Unit) {
     val current = session
     if (current == null) {
         if (formMode != null) HarborAuthForm(repository, formMode!!, onRecovery = { reveal = it }, onClose = { formMode = null })
-        else SignedOutHero(onSignIn = { formMode = it }, onOpenStremio)
+        else {
+            SignedOutHero(onSignIn = { formMode = it }, onOpenStremio)
+            if (!app.harbor.android.perf.Perf.isTv) DiscordRow()
+        }
     } else {
         val settings by repository.settings.collectAsState()
         SettingsSection("Harbor account", "Your handle across Harbor.") {
             HarborIdentityCard(repository, current.user)
             HGhostButton(onClick = { profileOpen = true }) { Text("Your profile") }
-            Row(
-                Modifier.fillMaxWidth().padding(top = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Harbor on Discord", color = HarborColors.Ink, fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
-                    Text("Release notes, help from other people using Harbor, and somewhere to send bugs.", color = HarborColors.InkMuted, fontSize = 15.sp, lineHeight = 21.sp)
-                }
-                val uri = LocalUriHandler.current
-                HGhostButton(onClick = { uri.openUri("https://discord.gg/sWYxWXfNnB") }) { Text("Join") }
-            }
+            DiscordRow()
         }
         ProfileSyncStatusSection(repository)
         if (!app.harbor.android.perf.Perf.isTv) SyncBadgesLink()
     }
     reveal?.let { code -> RecoveryReveal(code) { reveal = null } }
+}
+
+/** The official Harbor's Discord. This Android version has its own, in Help & about. */
+@Composable
+private fun DiscordRow() {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Harbor on Discord", color = HarborColors.Ink, fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
+            Text("Release notes, help from other people using Harbor, and somewhere to send bugs.", color = HarborColors.InkMuted, fontSize = 15.sp, lineHeight = 21.sp)
+            Text("This is the official Harbor's Discord. The one for this Android version is in Help & about.", Modifier.padding(top = 6.dp), color = HarborColors.InkSubtle, fontSize = 14.sp, lineHeight = 20.sp)
+        }
+        val uri = LocalUriHandler.current
+        HGhostButton(onClick = { uri.openUri("https://discord.gg/harbor") }) { Text("Join") }
+    }
 }
 
 private fun syncAgo(at: Long, now: Long): String {

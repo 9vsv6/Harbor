@@ -283,7 +283,7 @@ fun RowRule() {
 fun RowText(title: String, body: String?, modifier: Modifier = Modifier) {
     // Innermost, so a row's own weight wins over it.
     Column(modifier.then(rememberFlowSlot(FlowKind.Start)), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text(title, color = HarborColors.Ink, fontSize = 16.5.sp, fontWeight = FontWeight.Medium, lineHeight = 24.sp)
+        NewTitle(title) { Text(title, color = HarborColors.Ink, fontSize = 16.5.sp, fontWeight = FontWeight.Medium, lineHeight = 24.sp) }
         body?.let { Text(it, color = HarborColors.InkMuted, fontSize = 15.sp, lineHeight = 21.sp) }
     }
 }
