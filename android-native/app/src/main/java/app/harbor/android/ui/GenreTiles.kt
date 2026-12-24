@@ -79,10 +79,15 @@ object GenreArt {
     private val claimed = mutableSetOf<String>()
 
     suspend fun sample(genre: String): List<String> = cache[genre] ?: runCatching {
-        val json = Net.json.parseToJsonElement(Net.get("https://v3-cinemeta.strem.io/catalog/movie/top/genre=${android.net.Uri.encode(genre)}.json")).jsonObject
-        val metas = (json["metas"] as? JsonArray).orEmpty().mapNotNull { runCatching { Net.json.decodeFromJsonElement(Meta.serializer(), it) }.getOrNull() }
-        synchronized(claimed) {
-            metas.filter { it.background != null && it.id !in claimed }.take(3).onEach { claimed += it.id }.mapNotNull { it.background }
+        val body = Net.get("https://v3-cinemeta.strem.io/catalog/movie/top/genre=${android.net.Uri.encode(genre)}.json")
+        // A hundred titles a genre, for every tile on screen at once: never on the thread that draws.
+        kotlinx.coroutines.withContext(Net.parseDispatcher) {
+            val films = (Net.json.parseToJsonElement(body).jsonObject["metas"] as? JsonArray).orEmpty().mapNotNull { film ->
+                val o = film as? kotlinx.serialization.json.JsonObject ?: return@mapNotNull null
+                fun text(key: String) = (o[key] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content
+                (text("id") ?: return@mapNotNull null) to (text("background") ?: return@mapNotNull null)
+            }
+            synchronized(claimed) { films.filter { it.first !in claimed }.take(3).onEach { claimed += it.first }.map { it.second } }
         }
     }.getOrDefault(emptyList()).also { if (it.isNotEmpty()) cache[genre] = it }
 

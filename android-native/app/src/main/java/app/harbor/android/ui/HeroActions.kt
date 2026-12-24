@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -452,8 +451,8 @@ internal fun AddToListDialog(repository: Repository, meta: Meta, onClose: () -> 
 private val BpOn = Color(0xFF414244)
 
 /**
- * Big Picture's actions: a solid Play, then square icon buttons with a thin edge. The focused one
- * turns white and comes forward; its name shows under the row (BP_ACTION_HINT).
+ * The TV title page's actions: a solid Play, then what you use most by name (your library, watched),
+ * and everything else under More. The focused one turns white and comes forward.
  */
 @Composable
 fun TvHeroActions(
@@ -478,8 +477,11 @@ fun TvHeroActions(
     val rating = shelves.ratings[meta.id]
     var rateOpen by remember { mutableStateOf(false) }
     var listOpen by remember { mutableStateOf(false) }
-    var hint by remember { mutableStateOf("") }
     var moreOpen by remember(meta.id) { mutableStateOf(false) }
+    var libraryOpen by remember(meta.id) { mutableStateOf(false) }
+    val moreFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    val libraryFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    var opener by remember { mutableStateOf(moreFocus) }
     val settings by repository.settings.collectAsState()
     val saveScope = app.harbor.android.data.libraryScope(settings.libraryAddScope)
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -487,64 +489,66 @@ fun TvHeroActions(
     var saving by remember(meta.id) { mutableStateOf(false) }
     val poster = meta.poster ?: details?.posters?.firstOrNull()
     val h = app.harbor.android.ui.tv.u(33f)
-    Column {
-        Row(horizontalArrangement = Arrangement.spacedBy(app.harbor.android.ui.tv.u(4f)), verticalAlignment = Alignment.CenterVertically) {
-            BpAction(h, playLabel = playLabel, progress = progress, requester = playFocus, onFocus = { hint = "" }, onClick = play)
-            // The phone's split button: saving goes through the library action (and your trackers, as
-            // chosen); once saved, OK opens the library menu: the removals and each tracker's status.
-            BpAction(h, icon = rememberVectorPainter(if (listed) Icons.Rounded.Check else Icons.Rounded.Add), label = if (listed) "In library" else "Save to library", active = listed, onFocus = { hint = it }) {
-                if (listed) moreOpen = true
-                else if (!saving) {
-                    saving = true
-                    coroutine.launch {
-                        try { app.harbor.android.i18n.I18n.toast(context, heroSummary(app.harbor.android.data.HeroTrackerActions.membership(repository, meta, true, saveScope)), android.widget.Toast.LENGTH_LONG).show() }
-                        catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                        catch (_: Exception) { app.harbor.android.i18n.I18n.toast(context, I18n.tr("The action could not be completed."), android.widget.Toast.LENGTH_LONG).show() }
-                        finally { saving = false }
-                    }
+    Row(horizontalArrangement = Arrangement.spacedBy(app.harbor.android.ui.tv.u(6f)), verticalAlignment = Alignment.CenterVertically) {
+        BpAction(h, playLabel, painterResource(R.drawable.ui_play_filled), solid = true, progress = progress, requester = playFocus, onClick = play)
+        // Saving goes through the library action (and your trackers, as chosen); once saved, OK opens
+        // the library menu: the removals and each tracker's status.
+        BpAction(h, if (listed) "In library" else "Save to library", rememberVectorPainter(if (listed) Icons.Rounded.Check else Icons.Rounded.Add), active = listed, requester = libraryFocus) {
+            if (listed) { opener = libraryFocus; libraryOpen = true }
+            else if (!saving) {
+                saving = true
+                coroutine.launch {
+                    try { app.harbor.android.i18n.I18n.toast(context, heroSummary(app.harbor.android.data.HeroTrackerActions.membership(repository, meta, true, saveScope)), android.widget.Toast.LENGTH_LONG).show() }
+                    catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (_: Exception) { app.harbor.android.i18n.I18n.toast(context, I18n.tr("The action could not be completed."), android.widget.Toast.LENGTH_LONG).show() }
+                    finally { saving = false }
                 }
             }
-            BpAction(h, icon = painterResource(if (favourite) R.drawable.ui_unfavorite else R.drawable.ui_favorite), label = if (favourite) "Remove from favorites" else "Add to favorites", active = favourite, onFocus = { hint = it }) { repository.toggleFavorite(meta) }
-            BpAction(h, icon = painterResource(R.drawable.ui_rate), badge = rating?.toString(), label = if (rating != null) "Your rating: $rating" else "Rate this", active = rating != null, onFocus = { hint = it }) { rateOpen = true }
-            BpAction(h, icon = painterResource(R.drawable.ui_list), label = "Add to list", onFocus = { hint = it }) { listOpen = true }
-            if (!isSeries) BpAction(h, icon = painterResource(if (watched) R.drawable.ui_mark_unwatched else R.drawable.ui_mark_watched), label = if (watched) "Marked watched" else "Mark watched", active = watched, onFocus = { hint = it }) { repository.toggleWatched(meta) }
-            val queued = queue.any { it.meta.id == meta.id && it.season == null }
-            BpAction(h, icon = rememberVectorPainter(if (queued) Icons.AutoMirrored.Rounded.PlaylistAddCheck else Icons.AutoMirrored.Rounded.PlaylistAdd), label = if (queued) "In your queue" else "Add to queue", active = queued, onFocus = { hint = it }) {
-                app.harbor.android.data.PlayQueue.toggle(meta)
-            }
-            trailer?.let { BpAction(h, icon = painterResource(R.drawable.ui_trailer), label = "Watch trailer", onFocus = { l -> hint = l }, onClick = it) }
-            if (!isSeries) BpAction(h, icon = rememberVectorPainter(Icons.Rounded.Download), label = "Download", onFocus = { hint = it }, onClick = download)
         }
-        TvActionHint { hint }
+        if (!isSeries) BpAction(h, if (watched) "Watched" else "Mark watched", painterResource(if (watched) R.drawable.ui_mark_unwatched else R.drawable.ui_mark_watched), active = watched) { repository.toggleWatched(meta) }
+        BpAction(h, "More", rememberVectorPainter(Icons.Rounded.MoreHoriz), requester = moreFocus) { opener = moreFocus; moreOpen = true }
+    }
+    if (moreOpen) {
+        val queued = queue.any { it.meta.id == meta.id && it.season == null }
+        // What opens a window of its own closes this one first; the switches stay, showing their new state.
+        fun away(action: () -> Unit): () -> Unit = { moreOpen = false; action() }
+        app.harbor.android.ui.tv.TvTitleMenu(
+            meta.name,
+            buildList {
+                trailer?.let { add(app.harbor.android.ui.tv.TvMenuItem("Watch trailer", R.drawable.ui_trailer, onClick = away(it))) }
+                add(app.harbor.android.ui.tv.TvMenuItem("Favorites", if (favourite) R.drawable.ui_unfavorite else R.drawable.ui_favorite, picked = favourite) { repository.toggleFavorite(meta) })
+                add(app.harbor.android.ui.tv.TvMenuItem("Rate this", R.drawable.ui_rate, detail = rating?.let { "$it / 10" }, onClick = away { rateOpen = true }))
+                add(app.harbor.android.ui.tv.TvMenuItem("Add to list", R.drawable.ui_list, onClick = away { listOpen = true }))
+                add(app.harbor.android.ui.tv.TvMenuItem("Play queue", R.drawable.set_list_video, picked = queued) { app.harbor.android.data.PlayQueue.toggle(meta) })
+                if (!isSeries) add(app.harbor.android.ui.tv.TvMenuItem("Download", R.drawable.set_download, onClick = away(download)))
+                add(app.harbor.android.ui.tv.TvMenuItem("Library and trackers", R.drawable.set_library, onClick = away { libraryOpen = true }))
+            },
+        ) { moreOpen = false }
+    }
+    // A window that closes leaves the ring nowhere on some TVs: it goes back to the button that opened it.
+    var opened by remember(meta.id) { mutableStateOf(false) }
+    val anyOpen = moreOpen || libraryOpen || rateOpen || listOpen
+    androidx.compose.runtime.LaunchedEffect(anyOpen) {
+        if (anyOpen) opened = true
+        else if (opened) { opened = false; androidx.compose.runtime.withFrameNanos { }; runCatching { opener.requestFocus() } }
     }
     if (rateOpen) RatingDialog(meta.name, poster, rating, onClose = { rateOpen = false }) { value ->
         repository.rate(meta, value)
         rateOpen = false
     }
     if (listOpen) AddToListDialog(repository, meta) { listOpen = false }
-    if (moreOpen) app.harbor.android.ui.tv.TvMoreActionsDialog(repository, meta) { moreOpen = false }
-}
-
-@Composable
-private fun TvActionHint(text: () -> String) {
-    // Focus hints restart only this text, not the action builder's library scans.
-    Text(
-        text(), color = HarborColors.InkSubtle, fontSize = app.harbor.android.ui.tv.s(9f), fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp,
-        maxLines = 1, modifier = Modifier.padding(top = app.harbor.android.ui.tv.u(5f)).height(app.harbor.android.ui.tv.u(12f)),
-    )
+    if (libraryOpen) app.harbor.android.ui.tv.TvMoreActionsDialog(repository, meta) { libraryOpen = false }
 }
 
 @Composable
 private fun BpAction(
     height: androidx.compose.ui.unit.Dp,
-    icon: Painter? = null,
-    label: String = "",
-    playLabel: String? = null,
-    badge: String? = null,
+    label: String,
+    icon: Painter,
+    solid: Boolean = false,
     active: Boolean = false,
     progress: Float = 0f,
     requester: androidx.compose.ui.focus.FocusRequester? = null,
-    onFocus: (String) -> Unit,
     onClick: () -> Unit,
 ) {
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
@@ -555,8 +559,7 @@ private fun BpAction(
             targetScale, androidx.compose.animation.core.tween(160), label = "bpAction",
         ).value
     } else targetScale
-    val shape = RoundedCornerShape(app.harbor.android.ui.tv.u(4f))
-    val solid = playLabel != null
+    val shape = RoundedCornerShape(app.harbor.android.ui.tv.u(5f))
     val fill = when {
         focused -> HarborColors.Ink
         solid || active -> BpOn
@@ -564,29 +567,22 @@ private fun BpAction(
     }
     val ink = if (focused) HarborColors.Canvas else HarborColors.Ink
     Box(
-        Modifier.height(height).then(if (solid) Modifier.widthIn(min = height) else Modifier.width(height))
+        Modifier.height(height)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
-            .onFocusChanged { if (it.isFocused) onFocus(label) }
             .clip(shape).background(fill)
             .then(if (!solid && !active && !focused) Modifier.border(1.dp, HarborColors.Ink.copy(alpha = 0.18f), shape) else Modifier)
             .clickable(interactionSource = source, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        if (solid) {
-            Row(Modifier.padding(horizontal = app.harbor.android.ui.tv.u(11f)), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(app.harbor.android.ui.tv.u(4f))) {
-                Icon(painterResource(R.drawable.ui_play_filled), null, tint = ink, modifier = Modifier.size(app.harbor.android.ui.tv.u(9f)))
-                Text(playLabel!!, color = ink, fontSize = app.harbor.android.ui.tv.s(10.5f), fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Row(Modifier.padding(horizontal = app.harbor.android.ui.tv.u(11f)), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(app.harbor.android.ui.tv.u(5f))) {
+            Icon(icon, null, tint = ink, modifier = Modifier.size(app.harbor.android.ui.tv.u(if (solid) 9f else 12f)))
+            Text(label, color = ink, fontSize = app.harbor.android.ui.tv.s(10.5f), fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
+        if (progress > 0.01f && progress < 0.97f) {
+            Box(Modifier.align(Alignment.BottomStart).padding(horizontal = app.harbor.android.ui.tv.u(9f), vertical = app.harbor.android.ui.tv.u(3.5f)).fillMaxWidth().height(1.5.dp).background(Color(0x730E0F11))) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(progress).background(HarborColors.Accent))
             }
-            if (progress > 0.01f && progress < 0.97f) {
-                Box(Modifier.align(Alignment.BottomStart).padding(horizontal = app.harbor.android.ui.tv.u(9f), vertical = app.harbor.android.ui.tv.u(3.5f)).fillMaxWidth().height(1.5.dp).background(Color(0x730E0F11))) {
-                    Box(Modifier.fillMaxHeight().fillMaxWidth(progress).background(HarborColors.Accent))
-                }
-            }
-        } else if (badge != null) {
-            Text(badge, color = ink, fontSize = app.harbor.android.ui.tv.s(9.5f), fontWeight = FontWeight.Bold)
-        } else if (icon != null) {
-            Icon(icon, label, tint = ink, modifier = Modifier.size(app.harbor.android.ui.tv.u(13f)))
         }
     }
 }

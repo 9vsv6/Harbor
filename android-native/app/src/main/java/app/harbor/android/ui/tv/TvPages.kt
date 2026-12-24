@@ -247,7 +247,7 @@ fun TvSearch(repository: Repository, onOpen: (Meta) -> Unit) = withUnit {
         onOpen(meta)
     }
     BackHandler(enabled = typing) { typing = false }
-    // Closing the keyboard puts the ring back on the field, not the top bar.
+    // Closing the keyboard puts the ring back on the field, not the side bar.
     // (Unless a result is getting the ring back after Back.)
     LaunchedEffect(typing) {
         if (typing) return@LaunchedEffect

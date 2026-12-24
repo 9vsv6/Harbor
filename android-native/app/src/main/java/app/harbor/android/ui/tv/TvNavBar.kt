@@ -1,5 +1,23 @@
 package app.harbor.android.ui.tv
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.runtime.key
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
+import app.harbor.android.i18n.NameText
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
@@ -9,7 +27,6 @@ import android.view.KeyEvent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -23,10 +40,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -40,6 +54,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
@@ -52,7 +67,6 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.nativeKeyCode
@@ -64,7 +78,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.harbor.android.HarborApp
@@ -76,7 +89,6 @@ import app.harbor.android.ui.ExtraPage
 import app.harbor.android.ui.HarborColors
 import app.harbor.android.ui.HarborDisplay
 import app.harbor.android.ui.HarborIndication
-import app.harbor.android.ui.ProfileAvatar
 import kotlinx.coroutines.delay
 
 /** Big Picture's ten-foot sizes on a 960x540 dp TV (bp-spec.md sections 1-2). */
@@ -86,16 +98,20 @@ object TvInsets {
     val SafeY get() = (HarborDisplay.settings.tvOverscan.coerceIn(0f, 0.05f) * 540).dp
     /** Content gutter: max(design gutter 56, SafeX + 8). */
     val Gutter get() = maxOf(56.dp, SafeX + 8.dp)
-    /** The nav bar's 64 dp row under the top safe inset. Home's hero copy starts below this. */
-    val BarHeight get() = 64.dp + SafeY
+    /** Where the closed side bar ends. */
+    val RailEdge get() = SafeX + RailWidth
 }
 
-private val TabSize = 40.dp
-private val TabShape = RoundedCornerShape(7.dp)
+/** The side bar: its icons alone while you browse, its names too while the ring is on it. */
+private val RailWidth = 56.dp
+private val PanelWidth = 226.dp
+private val RowHeight = 40.dp
+private val RowShape = RoundedCornerShape(10.dp)
+private val RailColor = Color(0xFF0E0F11)
 private val Danger = Color(0xFFE5484D)
 
 /**
- * Where the bar's focus goes when it is entered: always the active item. [focusActive] is how
+ * Where the side bar's focus goes when it is entered: always the active item. [focusActive] is how
  * Back on Home hands focus to the bar.
  */
 class TvNavState {
@@ -120,114 +136,47 @@ fun rememberTvNavState() = remember { TvNavState() }
 
 private class NavItem(val key: String, val label: String, val glyph: Int, val on: Boolean, val onClick: () -> Unit)
 
-/**
- * Big Picture's top bar: Harbor's mark, one focus row of icon tabs (with the profile and the gear at
- * its end) and the non-focusable status. The focused tab is a solid Ink chip with its label under it.
- * Activation reuses SideRail's calls in MainActivity: [onSelect], [onView] and [onPage].
- */
-@OptIn(ExperimentalComposeUiApi::class)
-@Composable
-internal fun TvNavBar(
-    route: String?,
-    view: BrowseView,
-    state: TvNavState,
-    onSelect: (Tab) -> Unit,
-    onView: (BrowseView) -> Unit,
-    onPage: (String) -> Unit,
-    onProfile: () -> Unit,
-    onExitDown: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val repository = (LocalContext.current.applicationContext as HarborApp).repository
-    val profile = repository.activeProfile.collectAsState().value
-    val (items, gear) = navItems(route, view, onSelect, onView, onPage)
-    state.activeKey = (items + gear).firstOrNull { it.on }?.key ?: TvNavState.KEY_HOME
+/** The side bar's items: the everyday ones, those under More, and the gear at its foot. */
+private class NavItems(val main: List<NavItem>, val more: List<NavItem>, val gear: NavItem)
 
-    var rowFocused by remember { mutableStateOf(false) }
-    val focusManager = LocalFocusManager.current
-
-    Row(
-        modifier.fillMaxWidth().padding(start = TvInsets.Gutter, end = TvInsets.Gutter, top = TvInsets.SafeY).height(64.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Icon(painterResource(R.drawable.harbor_mark), "Harbor", tint = HarborColors.Ink, modifier = Modifier.size(26.dp))
-        // Big Picture's wordmark beside the mark, in the display face.
-        Text(
-            "Harbor", color = HarborColors.Ink, fontSize = 21.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.4).sp, maxLines = 1,
-            fontFamily = app.harbor.android.ui.HarborFonts.display(HarborDisplay.settings.fontPair),
-        )
-        Spacer(Modifier.width(8.dp))
-        // The single focus row: entering it from content always lands on the active item; Down leaves for content.
-        Row(
-            Modifier.weight(1f)
-                .onFocusChanged { rowFocused = it.hasFocus }
-                .focusProperties { enter = { state.active() } }
-                .focusGroup()
-                .onPreviewKeyEvent { e ->
-                    if (e.type != KeyEventType.KeyDown || e.key.nativeKeyCode != KeyEvent.KEYCODE_DPAD_DOWN) return@onPreviewKeyEvent false
-                    if (!focusManager.moveFocus(FocusDirection.Down)) onExitDown()
-                    true
-                },
-            verticalAlignment = Alignment.CenterVertically,
-            // Tight enough that the last tab's name still fits with every section on.
-            horizontalArrangement = Arrangement.spacedBy(1.5.dp),
-        ) {
-            items.forEach { TvTab(it, rowFocused, state.requester(it.key)) }
-            Spacer(Modifier.weight(1f))
-            Box(Modifier.width(1.dp).height(24.dp).background(HarborColors.Ink.copy(alpha = 0.18f)))
-            // The avatar: the profile chooser (Who's watching) when there is more than one profile.
-            ProfileTab(profile, state.requester("avatar"), onProfile)
-            TvTab(gear, rowFocused, state.requester(gear.key))
-        }
-        Spacer(Modifier.width(8.dp))
-        NetworkGlyph()
-        Clock()
-    }
-}
-
-/** The menu's items, shared by the top bar and the left side bar, and the gear that ends them. */
-@Composable
 private fun navItems(
     route: String?,
     view: BrowseView,
     onSelect: (Tab) -> Unit,
     onView: (BrowseView) -> Unit,
     onPage: (String) -> Unit,
-): Pair<List<NavItem>, NavItem> {
+): NavItems {
     val homeView = route == Tab.Home.route
-    val pages = ExtraPage.entries
-    val items = buildList {
-        add(NavItem(TvNavState.KEY_HOME, "Home", BrowseView.Home.glyph, homeView && view == BrowseView.Home) { onView(BrowseView.Home) })
-        add(NavItem(ExtraPage.DiscoverPage.route, "Discover", ExtraPage.DiscoverPage.glyph, route == ExtraPage.DiscoverPage.route) { onPage(ExtraPage.DiscoverPage.route) })
-        if (!HarborDisplay.settings.hideAnime) add(NavItem("anime", "Anime", BrowseView.Anime.glyph, homeView && view == BrowseView.Anime) { onView(BrowseView.Anime) })
-        add(NavItem("shows", "Shows", BrowseView.Shows.glyph, homeView && view == BrowseView.Shows) { onView(BrowseView.Shows) })
-        add(NavItem("movies", "Movies", BrowseView.Movies.glyph, homeView && view == BrowseView.Movies) { onView(BrowseView.Movies) })
-        if (HarborDisplay.settings.navShown("live")) add(NavItem(ExtraPage.LivePage.route, "Live TV", ExtraPage.LivePage.glyph, route == ExtraPage.LivePage.route) { onPage(ExtraPage.LivePage.route) })
-        add(NavItem(Tab.Search.route, "Search", Tab.Search.glyph, route == Tab.Search.route) { onSelect(Tab.Search) })
-        add(NavItem(Tab.MyStuff.route, "Library", Tab.MyStuff.glyph, route == Tab.MyStuff.route) { onSelect(Tab.MyStuff) })
-        add(NavItem(ExtraPage.CollectionsPage.route, "Collections", ExtraPage.CollectionsPage.glyph, route == ExtraPage.CollectionsPage.route) { onPage(ExtraPage.CollectionsPage.route) })
-        // Android-only: with the tablet search panel gone on TV, the bar is Downloads' only way in.
-        // (Calendar stays on Discover's header.)
-        add(NavItem(ExtraPage.DownloadsPage.route, "Downloads", ExtraPage.DownloadsPage.glyph, route == ExtraPage.DownloadsPage.route) { onPage(ExtraPage.DownloadsPage.route) })
-        // As the phone's bar: shown unless turned off (Settings → Home → Menu · Plugins), so a TV can
-        // reach the page, and its setup, before anything is installed.
-        if (HarborDisplay.settings.navShown("plugins")) {
-            val p = pages[4]
-            add(NavItem(p.route, p.label, p.glyph, route == p.route || route?.startsWith("plugintitle") == true) { onPage(p.route) })
-        }
-    }
-    val gear = NavItem(Tab.Profile.route, "Settings", Tab.Profile.glyph, route == Tab.Profile.route) { onSelect(Tab.Profile) }
-    return items to gear
+    fun view(key: String, label: String, v: BrowseView) = NavItem(key, label, v.glyph, homeView && view == v) { onView(v) }
+    fun tab(label: String, t: Tab) = NavItem(t.route, label, t.glyph, route == t.route) { onSelect(t) }
+    fun page(p: ExtraPage) = NavItem(p.route, p.label, p.glyph, route == p.route || (p == ExtraPage.PluginsPage && route?.startsWith("plugintitle") == true)) { onPage(p.route) }
+    return NavItems(
+        main = buildList {
+            add(view(TvNavState.KEY_HOME, "Home", BrowseView.Home))
+            add(tab("Search", Tab.Search))
+            add(page(ExtraPage.DiscoverPage))
+            add(view("movies", "Movies", BrowseView.Movies))
+            add(view("shows", "Shows", BrowseView.Shows))
+            if (!HarborDisplay.settings.hideAnime) add(view("anime", "Anime", BrowseView.Anime))
+            add(tab("Library", Tab.MyStuff))
+        },
+        more = buildList {
+            if (HarborDisplay.settings.navShown("live")) add(page(ExtraPage.LivePage))
+            add(page(ExtraPage.CollectionsPage))
+            add(page(ExtraPage.CalendarPage))
+            add(page(ExtraPage.DownloadsPage))
+            // As the phone's bar: shown unless turned off (Settings → Home → Menu · Plugins), so a TV can
+            // reach the page, and its setup, before anything is installed.
+            if (HarborDisplay.settings.navShown("plugins")) add(page(ExtraPage.PluginsPage))
+        },
+        gear = tab("Settings", Tab.Profile),
+    )
 }
 
-/** The left side bar's width (Settings → Home → Menu position → Left side). */
-val TvSideWidth = 76.dp
-
 /**
- * The menu down the left side, for those who prefer it to Big Picture's top bar: Harbor's mark, the
- * same items as icons, then the profile and the gear at the foot. Right leaves for the page; the
- * focused item shows its name beside it.
+ * The TV's menu, down the left side. While you browse it is a slim column of icons; with the ring on it,
+ * it opens over the page (which never moves) and names every item. OK opens an item; Right, or OK on
+ * the page you are on, goes back to the page. The pages used less wait under More.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -239,171 +188,146 @@ internal fun TvSideBar(
     onView: (BrowseView) -> Unit,
     onPage: (String) -> Unit,
     onProfile: () -> Unit,
-    onExitRight: () -> Unit,
+    onExit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val repository = (LocalContext.current.applicationContext as HarborApp).repository
     val profile = repository.activeProfile.collectAsState().value
-    val (items, gear) = navItems(route, view, onSelect, onView, onPage)
-    state.activeKey = (items + gear).firstOrNull { it.on }?.key ?: TvNavState.KEY_HOME
-    var focused by remember { mutableStateOf(false) }
-    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    // The same items until something about them changes, so their rows can be skipped.
+    val select by rememberUpdatedState(onSelect)
+    val pickView by rememberUpdatedState(onView)
+    val pickPage by rememberUpdatedState(onPage)
+    val settings = HarborDisplay.settings
+    val items = remember(route, view, settings) { navItems(route, view, { select(it) }, { pickView(it) }, { pickPage(it) }) }
+    var held by remember { mutableStateOf(false) }
+    // Picking a page folds the bar at once. The page usually takes the ring; one with nothing to select
+    // leaves it here, on the slim bar, until the next press opens it again.
+    var picked by remember { mutableStateOf(false) }
+    val open = held && !picked
+    var more by remember { mutableStateOf(false) }
+    val inMore = items.more.any { it.on }
+    state.activeKey = when {
+        inMore && !more -> KEY_MORE
+        else -> (items.main + items.more + items.gear).firstOrNull { it.on }?.key ?: TvNavState.KEY_HOME
+    }
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val focusManager = LocalFocusManager.current
-    androidx.compose.foundation.layout.Column(
-        modifier.width(TvSideWidth + TvInsets.SafeX).fillMaxHeight().background(Color(0xFF0E0F11))
-            .padding(start = TvInsets.SafeX, top = TvInsets.SafeY + 14.dp, bottom = TvInsets.SafeY + 10.dp)
-            .onFocusChanged { focused = it.hasFocus }
-            .focusProperties { enter = { state.active() } }
+    val firstMore = items.more.firstOrNull()?.key
+    // Opening More moves to its first page: on a short screen they start below the fold.
+    LaunchedEffect(more) {
+        if (!more || firstMore == null) return@LaunchedEffect
+        repeat(2) { withFrameNanos { } }
+        runCatching { state.requester(firstMore).requestFocus() }
+    }
+    BackHandler(enabled = open && more) {
+        runCatching { state.requester(KEY_MORE).requestFocus() }
+        more = false
+    }
+    val width = TvInsets.SafeX + if (open) PanelWidth else RailWidth
+    // Perf.motion is fixed for the process, so this branch never changes between compositions.
+    val shown = if (Perf.motion) animateDpAsState(width, tween(if (open) 200 else 160), label = "tvSide") else rememberUpdatedState(width)
+    val online = rememberOnline()
+
+    @Composable
+    fun Item(item: NavItem) = SideRow(item.label, item.on, open, state.requester(item.key), { tint -> Icon(painterResource(item.glyph), null, tint = tint, modifier = Modifier.size(22.dp)) }) {
+        if (item.on) onExit() else { picked = true; item.onClick() }
+    }
+
+    if (open) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)))
+    Column(
+        // Read while laying out: the bar slides without its rows being built or measured again each frame.
+        modifier.fillMaxHeight().clipToBounds().background(RailColor).layout { measurable, constraints ->
+            val inner = measurable.measure(constraints.copy(minWidth = width.roundToPx(), maxWidth = width.roundToPx()))
+            layout(shown.value.roundToPx(), inner.height) { inner.placeRelative(0, 0) }
+        }
+            .padding(start = TvInsets.SafeX, top = TvInsets.SafeY + 4.dp, bottom = TvInsets.SafeY + 4.dp)
+            .onFocusChanged { held = it.hasFocus; if (!it.hasFocus) { more = false; picked = false } }
+            .focusProperties {
+                enter = { state.active() }
+                // Up from the first item and Down from the last stay here; the page is to the side.
+                exit = { if (it == FocusDirection.Up || it == FocusDirection.Down) FocusRequester.Cancel else FocusRequester.Default }
+            }
             .focusGroup()
             .onPreviewKeyEvent { e ->
+                if (e.type == KeyEventType.KeyDown) picked = false
                 if (e.type != KeyEventType.KeyDown || e.key.nativeKeyCode != (if (rtl) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT)) return@onPreviewKeyEvent false
-                if (!focusManager.moveFocus(if (rtl) FocusDirection.Left else FocusDirection.Right)) onExitRight()
+                if (!focusManager.moveFocus(if (rtl) FocusDirection.Left else FocusDirection.Right)) onExit()
                 true
-            },
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+            }
+            .padding(horizontal = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Icon(painterResource(R.drawable.harbor_mark), "Harbor", tint = HarborColors.Ink, modifier = Modifier.size(28.dp))
-        Spacer(Modifier.height(6.dp))
-        // Every item shows at once: on a short screen they share the height (44 dp at most), as the tablet rail.
-        items.forEach { SideTab(it, focused, state.requester(it.key)) }
-        Box(Modifier.padding(vertical = 2.dp).width(24.dp).height(1.dp).background(HarborColors.Ink.copy(alpha = 0.18f)))
-        ProfileSideTab(profile, state.requester("avatar"), onProfile)
-        SideTab(gear, focused, state.requester(gear.key))
+        Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(44.dp), contentAlignment = Alignment.Center) {
+                Icon(painterResource(R.drawable.harbor_mark), "Harbor", tint = HarborColors.Ink, modifier = Modifier.size(26.dp))
+            }
+            if (open) {
+                NameText(
+                    "Harbor", color = HarborColors.Ink, fontSize = 19.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.4).sp, maxLines = 1, softWrap = false,
+                    fontFamily = app.harbor.android.ui.HarborFonts.display(HarborDisplay.settings.fontPair), modifier = Modifier.padding(start = 6.dp).weight(1f),
+                )
+                Clock()
+                Spacer(Modifier.width(10.dp))
+            }
+        }
+        // On a short screen, or with More open, this part scrolls; the profile and the gear stay put.
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            items.main.forEach { key(it.key) { Item(it) } }
+            if (items.more.isNotEmpty()) SideRow(
+                "More", inMore && !more, open, state.requester(KEY_MORE),
+                { tint -> Icon(if (more) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.MoreHoriz, null, tint = tint, modifier = Modifier.size(22.dp)) },
+            ) { more = !more }
+            if (more) items.more.forEach { key(it.key) { Item(it) } }
+        }
+        if (!online) Row(Modifier.fillMaxWidth().height(26.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(44.dp), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.WifiOff, "Offline", tint = Danger, modifier = Modifier.size(18.dp)) }
+            if (open) Text("Offline", color = Danger, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 6.dp))
+        }
+        SideRow(profile?.name ?: "Profile", false, open, state.requester("avatar"), { TvNavAvatar(profile, 28.dp) }, named = profile != null, onClick = onProfile)
+        Item(items.gear)
     }
 }
 
-@Composable
-private fun androidx.compose.foundation.layout.ColumnScope.SideTab(item: NavItem, barFocused: Boolean, requester: FocusRequester) {
-    val source = remember { MutableInteractionSource() }
-    val focused by source.collectIsFocusedAsState()
-    val fill = when {
-        focused -> HarborColors.Ink
-        item.on && barFocused -> HarborColors.Ink.copy(alpha = 0.22f).compositeOver(HarborColors.Canvas)
-        item.on -> HarborColors.Ink.copy(alpha = 0.10f)
-        else -> Color.Transparent
-    }
-    val tint = when {
-        focused -> HarborColors.Canvas
-        item.on -> HarborColors.Accent
-        else -> HarborColors.Ink.copy(alpha = 0.55f)
-    }
-    Box(Modifier.weight(1f, fill = false)) {
-        Box(
-            Modifier.sizeIn(maxWidth = 44.dp, maxHeight = 44.dp).aspectRatio(1f, matchHeightConstraintsFirst = true)
-                .focusRequester(requester).clip(RoundedCornerShape(10.dp)).background(fill)
-                .clickable(interactionSource = source, indication = HarborIndication, onClick = item.onClick),
-            contentAlignment = Alignment.Center,
-        ) { Icon(painterResource(item.glyph), item.label, tint = tint, modifier = Modifier.size(24.dp)) }
-        if (focused) SideHint(item.label, Modifier.align(Alignment.CenterEnd))
-    }
-}
+private const val KEY_MORE = "more"
 
+/** One line of the side bar: its picture in the slim column, and its name beside it while the bar is open. */
 @Composable
-private fun androidx.compose.foundation.layout.ColumnScope.ProfileSideTab(profile: app.harbor.android.data.Profile?, requester: FocusRequester, onClick: () -> Unit) {
-    val source = remember { MutableInteractionSource() }
-    val focused by source.collectIsFocusedAsState()
-    Box(Modifier.weight(1f, fill = false)) {
-        Box(
-            Modifier.sizeIn(maxWidth = 44.dp, maxHeight = 44.dp).aspectRatio(1f, matchHeightConstraintsFirst = true)
-                .focusRequester(requester).clip(CircleShape)
-                .background(if (focused) HarborColors.Ink else Color.Transparent)
-                .clickable(interactionSource = source, indication = HarborIndication, onClick = onClick),
-            contentAlignment = Alignment.Center,
-        ) { TvNavAvatar(profile, 34.dp) }
-        if (focused) SideHint(profile?.name ?: "Profile", Modifier.align(Alignment.CenterEnd))
-    }
-}
-
-/** The focused item's name, on the page's side of it (left in Arabic), as a zero-size overlay so the bar never re-lays out. */
-@Composable
-private fun SideHint(label: String, modifier: Modifier) {
-    Box(
-        modifier.layout { measurable, _ ->
-            val p = measurable.measure(Constraints())
-            // Mirrored by hand: placeRelative leaves a zero-width layout as it is.
-            val gap = 10.dp.roundToPx()
-            layout(0, 0) { p.place(if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) -p.width - gap else gap, -p.height / 2) }
-        },
-    ) {
-        Text(
-            label, color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
-            modifier = Modifier.clip(RoundedCornerShape(50)).background(HarborColors.Elevated)
-                .border(1.dp, HarborColors.Ink.copy(alpha = 0.18f), RoundedCornerShape(50))
-                .padding(horizontal = 10.dp, vertical = 3.dp),
-        )
-    }
-}
-
-@Composable
-private fun TvTab(item: NavItem, rowFocused: Boolean, requester: FocusRequester) {
+private fun SideRow(
+    label: String,
+    on: Boolean,
+    open: Boolean,
+    requester: FocusRequester,
+    icon: @Composable (tint: Color) -> Unit,
+    /** A person's name: never translated. */
+    named: Boolean = false,
+    onClick: () -> Unit,
+) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     val target = when {
         focused -> HarborColors.Ink
-        item.on && rowFocused -> HarborColors.Ink.copy(alpha = 0.22f).compositeOver(HarborColors.Canvas)
-        item.on -> HarborColors.Ink.copy(alpha = 0.08f)
+        on -> HarborColors.Ink.copy(alpha = 0.12f)
         else -> Color.Transparent
     }
-    // Perf.motion is fixed for the process, so this branch never changes between compositions.
-    val fill = if (Perf.motion) animateColorAsState(target, tween(120), label = "tvTab").value else target
+    val fill = if (Perf.motion) animateColorAsState(target, tween(120), label = "tvSideRow").value else target
     val tint = when {
         focused -> HarborColors.Canvas
-        item.on -> HarborColors.Ink
-        else -> HarborColors.Ink.copy(alpha = 0.46f)
+        on -> HarborColors.Accent
+        else -> HarborColors.Ink.copy(alpha = 0.62f)
     }
-    Box {
-        // The active tab carries its name inside the pill, as Big Picture's bar does at full width.
-        Row(
-            Modifier.height(TabSize).then(if (item.on) Modifier.widthIn(min = TabSize) else Modifier.width(TabSize))
-                .focusRequester(requester).clip(TabShape).background(fill)
-                .clickable(interactionSource = source, indication = HarborIndication, onClick = item.onClick)
-                .padding(horizontal = if (item.on) 10.dp else 0.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-        ) {
-            Icon(painterResource(item.glyph), item.label, tint = tint, modifier = Modifier.size(24.dp))
-            if (item.on) Text(item.label, color = tint, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        }
-        if (focused && !item.on) FocusHint(item.label, Modifier.align(Alignment.BottomCenter))
-    }
-}
-
-@Composable
-private fun ProfileTab(profile: app.harbor.android.data.Profile?, requester: FocusRequester, onClick: () -> Unit) {
-    val source = remember { MutableInteractionSource() }
-    val focused by source.collectIsFocusedAsState()
-    Box {
-        Box(
-            Modifier.size(TabSize).focusRequester(requester).clip(CircleShape)
-                .background(if (focused) HarborColors.Ink else Color.Transparent)
-                .clickable(interactionSource = source, indication = HarborIndication, onClick = onClick),
-            contentAlignment = Alignment.Center,
-        ) { TvNavAvatar(profile, 32.dp) }
-        if (focused) FocusHint(profile?.name ?: "Profile", Modifier.align(Alignment.BottomCenter))
-    }
-}
-
-/** The focused tab's label, under it, as a zero-size overlay so the row never re-lays out. */
-@Composable
-private fun FocusHint(label: String, modifier: Modifier) {
-    Box(
-        modifier.layout { measurable, _ ->
-            val p = measurable.measure(Constraints())
-            layout(0, 0) { p.place(-p.width / 2, 6.dp.roundToPx()) }
-        },
+    Row(
+        Modifier.fillMaxWidth().height(RowHeight).focusRequester(requester).clip(RowShape).background(fill)
+            .semantics { selected = on; contentDescription = app.harbor.android.i18n.I18n.tr(label) }
+            .clickable(interactionSource = source, indication = HarborIndication, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            label,
-            color = HarborColors.Ink,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            softWrap = false,
-            modifier = Modifier.clip(RoundedCornerShape(50)).background(HarborColors.Elevated)
-                .border(1.dp, HarborColors.Ink.copy(alpha = 0.18f), RoundedCornerShape(50))
-                .padding(horizontal = 10.dp, vertical = 3.dp),
-        )
+        Box(Modifier.width(44.dp), contentAlignment = Alignment.Center) { icon(tint) }
+        if (open) {
+            val ink = if (focused) HarborColors.Canvas else if (on) HarborColors.Ink else HarborColors.Ink.copy(alpha = 0.82f)
+            val line = Modifier.padding(start = 6.dp, end = 10.dp)
+            if (named) NameText(label, color = ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = line)
+            else Text(label, color = ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = line)
+        }
     }
 }
 
@@ -424,8 +348,9 @@ private fun Clock() {
 private fun time(context: Context): String =
     java.text.SimpleDateFormat(if (DateFormat.is24HourFormat(context)) "H:mm" else "h:mm a", java.util.Locale.getDefault()).format(java.util.Date())
 
+/** Whether the TV is on the network. */
 @Composable
-private fun NetworkGlyph() {
+private fun rememberOnline(): Boolean {
     val context = LocalContext.current
     val cm = remember { context.getSystemService(ConnectivityManager::class.java) }
     var online by remember {
@@ -439,8 +364,7 @@ private fun NetworkGlyph() {
         val registered = cm != null && runCatching { cm.registerDefaultNetworkCallback(callback) }.isSuccess
         onDispose { if (registered) runCatching { cm?.unregisterNetworkCallback(callback) } }
     }
-    if (online) Icon(painterResource(R.drawable.set_wifi), "Online", tint = HarborColors.Ink.copy(alpha = 0.6f), modifier = Modifier.size(18.dp))
-    else Icon(Icons.Rounded.WifiOff, "Offline", tint = Danger, modifier = Modifier.size(18.dp))
+    return online
 }
 
 /**

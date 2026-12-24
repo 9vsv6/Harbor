@@ -38,6 +38,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -59,7 +60,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.harbor.android.i18n.I18n
 import app.harbor.android.i18n.Text
@@ -132,6 +132,7 @@ internal fun TvBandPage(bands: List<TvBand>) {
         val top = tvPageTop()
         TvHeading(active.eyebrow, active.title, active.blurb, Modifier.padding(top = top))
         val listState = rememberLazyListState()
+        val drawn = rememberRowsIn(bands, Unit)
         LaunchedEffect(activeIndex) {
             if (Perf.motion) listState.animateScrollToItem(activeIndex) else listState.scrollToItem(activeIndex)
         }
@@ -143,7 +144,7 @@ internal fun TvBandPage(bands: List<TvBand>) {
                 contentPadding = PaddingValues(bottom = maxHeight),
                 modifier = Modifier.fillMaxSize().padding(top = top + u(75f)),
             ) {
-                itemsIndexed(bands, key = { _, b -> b.key }) { index, band ->
+                itemsIndexed(drawn, key = { _, b -> b.key }) { index, band ->
                     val alpha by animateFloatAsState(
                         if (index < activeIndex) 0f else if (index > activeIndex) 0.42f else 1f,
                         tween(if (Perf.motion) 160 else 0), label = "bandfade",
@@ -169,6 +170,21 @@ internal fun TvBandPage(bands: List<TvBand>) {
         TvFloor()
         HintBar(Modifier.align(Alignment.BottomEnd), listOf("OK" to "Select", "Back" to "Back"))
     }
+}
+
+/**
+ * A new page's rows, let in one a frame: the first is up at once, instead of the whole screen's cards
+ * being built in a single long frame. A page you come back to has all of them, to find its place.
+ */
+@Composable
+internal fun <T> rememberRowsIn(rows: List<T>, page: Any?): List<T> {
+    var all by rememberSaveable(page) { mutableStateOf(false) }
+    var count by remember(page) { mutableIntStateOf(1) }
+    if (!all) LaunchedEffect(page) {
+        repeat(4) { withFrameNanos { }; count++ }
+        all = true
+    }
+    return if (all) rows else remember(rows, count) { rows.take(count) }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -204,10 +220,9 @@ private fun TvBandRow(band: TvBand, takeFocus: Boolean, onFocusTaken: () -> Unit
     }
 }
 
-/** Where a page's own content starts: under the top bar, or at the safe edge when there's none over it. */
+/** Where a page's own content starts. */
 @Composable
-internal fun tvPageTop(bar: Boolean = true): Dp =
-    if (bar && HarborDisplay.settings.tvNavSide != "left") TvInsets.BarHeight + u(2f) else TvInsets.SafeY + u(8f)
+internal fun tvPageTop(): Dp = TvInsets.SafeY + u(8f)
 
 /** A page's heading (bp-discover's hero): a small label, the title in the display font, a line under it. */
 @Composable
@@ -303,8 +318,6 @@ internal fun TvGridPage(
     keys: List<String>,
     state: LazyGridState,
     tint: Color? = null,
-    /** The top bar is over this page. */
-    bar: Boolean = false,
     /** Shown in place of the grid while it's empty. */
     empty: @Composable () -> Unit,
     cell: @Composable (index: Int, width: Dp, focus: FocusRequester, onFocused: () -> Unit) -> Unit,
@@ -323,7 +336,7 @@ internal fun TvGridPage(
         val gap = u(18f)
         val width = (maxWidth - TvInsets.Gutter * 2 - gap * 5) / 6
         Column {
-            TvHeading(eyebrow, title, blurb, Modifier.padding(top = tvPageTop(bar) + if (bar) 0.dp else u(6f)))
+            TvHeading(eyebrow, title, blurb, Modifier.padding(top = tvPageTop() + u(6f)))
             Spacer(Modifier.height(u(8f)))
             if (keys.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { empty() }
             else {

@@ -310,7 +310,7 @@ private fun PluginGridPage(source: GridSource, plugin: String, onOpen: (PluginBr
             TvPluginsMemory.gridPage = page
         }
     }
-    TvGridPage(plugin, source.title, if (busy) "Loading more..." else "${items.size} titles", items.map { it.key }, state, bar = true, empty = {}) { i, width, focus, onFocused ->
+    TvGridPage(plugin, source.title, if (busy) "Loading more..." else "${items.size} titles", items.map { it.key }, state, empty = {}) { i, width, focus, onFocused ->
         PluginTile(items[i], width, focus, onFocused) { onOpen(items[i]) }
     }
 }

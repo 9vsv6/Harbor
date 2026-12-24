@@ -123,8 +123,13 @@ object AddonClient {
     suspend fun catalog(addon: Addon, catalog: CatalogDef, extra: Map<String, String> = emptyMap(), filterKids: Boolean = true): List<Meta> {
         val body = fetch(path(addon, "catalog", catalog.type, catalog.id, extra))
         return withContext(Net.parseDispatcher) {
+            // Cinemeta lists every episode of every show in a row: most of the row's size, which a TV box then
+            // read, compared and saved for nothing. The title's own entry brings them when it's opened.
+            fun lean(o: JsonObject) = if (app.harbor.android.perf.Perf.isTv && "videos" in o &&
+                addon.manifest.supports("meta", o.string("type") ?: catalog.type, o.string("id").orEmpty())
+            ) JsonObject(o - "videos") else o
             val raw = body["metas"].arrayOrNull?.mapNotNull {
-                runCatching { Net.json.decodeFromJsonElement(Meta.serializer(), it) }.getOrNull()
+                runCatching { Net.json.decodeFromJsonElement(Meta.serializer(), if (it is JsonObject) lean(it) else it) }.getOrNull()
             } ?: emptyList()
             if (filterKids) KidsFilter.filterMetas(raw) else raw
         }

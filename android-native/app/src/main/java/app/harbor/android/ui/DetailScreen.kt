@@ -1,6 +1,5 @@
 package app.harbor.android.ui
 
-import app.harbor.android.ui.tv.fadesUnderTopBar
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.DropdownMenuItem
@@ -823,7 +822,7 @@ private fun DetailBody(
         androidx.compose.runtime.CompositionLocalProvider(
             androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides (if (tv) pageScroll else androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current),
         ) {
-        LazyColumn(if (tv) Modifier.fadesUnderTopBar(listState) else Modifier, state = listState, contentPadding = PaddingValues(bottom = 110.dp), verticalArrangement = Arrangement.spacedBy(if (tv) 26.dp else 30.dp)) {
+        LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 110.dp), verticalArrangement = Arrangement.spacedBy(if (tv) 26.dp else 30.dp)) {
             item(key = "hero") {
                 if (tv) app.harbor.android.ui.tv.TvHeroFocusRoot(listState) {
                     val uri = LocalUriHandler.current

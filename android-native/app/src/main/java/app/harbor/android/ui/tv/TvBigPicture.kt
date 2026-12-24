@@ -262,7 +262,7 @@ fun TvBigPictureHome(
         }
     }
     // Up asks the row above for the ring by hand: it has scrolled out of the rail, so the focus search
-    // would pass over it to the top bar.
+    // would pass over it.
     var focusRowAbove by remember { mutableStateOf<String?>(null) }
     val onFocusMeta: (Meta) -> Unit = remember(subject, band) { { subject.value = it; band.value = null } }
     val onFocusService: (TvService) -> Unit = remember(band) { { band.value = it } }
@@ -286,11 +286,12 @@ fun TvBigPictureHome(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val unit = (maxHeight.value / 540f).coerceIn(0.8f, 2.2f)
         CompositionLocalProvider(LocalUnit provides unit) {
-            val railTop = u(246f)
+            val railTop = u(214f)
             TvHomeSpotlight(subject, band, seed, tmdbKey, metaAddons, railTop)
-            // The rail: rows below the spotlight, scrolled by the remote alone.
-            val listState = rememberLazyListState()
+            // The rail: rows below the spotlight, scrolled by the remote alone. Each section has its own, so one opens at its top.
+            val listState = androidx.compose.runtime.saveable.rememberSaveable(viewKey?.toString(), saver = LazyListState.Saver) { LazyListState() }
             FollowActiveRow(activeRow, listState)
+            val drawn = rememberRowsIn(shown, viewKey?.toString())
             CompositionLocalProvider(LocalBringIntoViewSpec provides NoScroll) {
                 LazyColumn(
                     state = listState,
@@ -299,7 +300,7 @@ fun TvBigPictureHome(
                     contentPadding = PaddingValues(bottom = maxHeight),
                     modifier = Modifier.fillMaxSize().padding(top = railTop).onPreviewKeyEvent { untouched = false; false },
                 ) {
-                    itemsIndexed(shown, key = { _, row -> row.key }) { index, row ->
+                    itemsIndexed(drawn, key = { _, row -> row.key }) { index, row ->
                         val position by remember(index, activeRow) {
                             derivedStateOf(structuralEqualityPolicy()) { index.compareTo(activeRow.value) }
                         }
@@ -348,8 +349,9 @@ fun TvBigPictureHome(
             HintBar(Modifier.align(Alignment.BottomEnd))
         }
     }
-    // Home opens on the first card (bp-home's seed), unless a title opened from here takes it back.
-    LaunchedEffect(Unit) {
+    // Home opens on the first card (bp-home's seed), unless a title opened from here takes it back. So does
+    // each section: with its rows already in memory it opens within this same page.
+    LaunchedEffect(viewKey) {
         // Back from a title opened elsewhere (a "More like this" pick): no card here claims it, so the
         // first card takes focus after all rather than leaving Home with no ring.
         val pending = TvReturnFocus.target
@@ -358,7 +360,10 @@ fun TvBigPictureHome(
             if (TvReturnFocus.target != pending) return@LaunchedEffect
             TvReturnFocus.clearIf(pending)
         }
-        if (runCatching { firstFocus.requestFocus() }.isSuccess) untouched = true
+        repeat(20) {
+            if (runCatching { firstFocus.requestFocus() }.isSuccess) { untouched = true; return@LaunchedEffect }
+            withFrameNanos { }
+        }
     }
 }
 
@@ -385,12 +390,9 @@ private fun TvHomeSpotlight(
         SideEffect { if (subject.value == null) subject.value = seed }
     }
     val enriched = rememberEnriched(current, tmdbKey, metaAddons)
-    // The top bar's fade (TvShell draws it on other pages) is painted inside the backdrop's layer.
-    val topBar = HarborDisplay.settings.tvNavSide != "left"
-    val barFade = if (topBar) TvInsets.BarHeight + 24.dp else null
-    if (service != null) ServiceAmbient(service, barFade) else TvAmbient(enriched.first, barFade, waiting = enriched.second)
-    // The title and its words stay below the top bar, however tall the logo.
-    val spotlight = Modifier.fillMaxWidth().height(railTop - u(26f)).padding(top = if (topBar) TvInsets.BarHeight else 0.dp)
+    if (service != null) ServiceAmbient(service) else TvAmbient(enriched.first, waiting = enriched.second)
+    // The title and its words stay inside the safe edge, however tall the logo.
+    val spotlight = Modifier.fillMaxWidth().height(railTop - u(22f)).padding(top = TvInsets.SafeY)
     if (service != null) ServiceSpotlight(service, spotlight)
     else Spotlight(enriched.first, spotlight, waiting = enriched.second)
 }
@@ -431,7 +433,7 @@ private fun rememberEnriched(meta: Meta?, tmdbKey: String?, metaAddons: suspend 
 // ---- Ambient backdrop (bp-ambient-layers) ----
 
 @Composable
-internal fun TvAmbient(meta: Meta?, barFade: Dp? = null, headers: Map<String, String> = emptyMap(), waiting: Boolean = false) {
+internal fun TvAmbient(meta: Meta?, headers: Map<String, String> = emptyMap(), waiting: Boolean = false) {
     val context = LocalContext.current
     // The backdrop settles: scrubbing a row doesn't decode one image per card.
     // [waiting]: which backdrop it will be isn't known yet, so the one on screen stays.
@@ -458,7 +460,7 @@ internal fun TvAmbient(meta: Meta?, barFade: Dp? = null, headers: Map<String, St
             if (Perf.motion) Crossfade(art, animationSpec = tween(520), label = "ambient") { layer(it) } else layer(art)
         }
         // The art fading in from its left edge (ENVELOPE), scrim-side, the page fade at the bottom, the
-        // top fade, the void behind the copy and the top bar's fade.
+        // top fade and the void behind the copy.
         Box(
             Modifier.fillMaxSize().then(LowTierLayer).drawWithCache {
                 val artLeft = size.width * 0.24f
@@ -479,9 +481,8 @@ internal fun TvAmbient(meta: Meta?, barFade: Dp? = null, headers: Map<String, St
                     0f to Void, 0.38f to Void.copy(alpha = 0.55f), 0.7f to Color.Transparent,
                     center = Offset(size.width * 0.08f, size.height * 0.38f), radius = size.width * 0.75f,
                 )
-                val bar = barFade?.toPx()?.let { h -> h to Brush.verticalGradient(0f to Color(0xCC0E0F11), 1f to Color.Transparent, endY = h) }
                 val rtl = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
-                shading("ambient $barFade") {
+                shading("ambient") {
                     // The art and the words swap sides in Arabic, so the shading between them does too.
                     scale(if (rtl) -1f else 1f, 1f) {
                         drawRect(envelope, topLeft = Offset(artLeft, 0f), size = Size(size.width - artLeft, size.height))
@@ -490,7 +491,6 @@ internal fun TvAmbient(meta: Meta?, barFade: Dp? = null, headers: Map<String, St
                     }
                     drawRect(floor)
                     drawRect(top)
-                    bar?.let { (h, brush) -> drawRect(brush, size = Size(size.width, h)) }
                 }
             },
         )
@@ -893,7 +893,7 @@ private fun leftLabel(ms: Long): String {
 // ---- Hint bar (bp-hint-bar) ----
 
 @Composable
-internal fun HintBar(modifier: Modifier, hints: List<Pair<String, String>> = listOf("OK" to "Select", "Back" to "Nav")) {
+internal fun HintBar(modifier: Modifier, hints: List<Pair<String, String>> = listOf("OK" to "Select", "Back" to "Menu")) {
     Row(
         modifier.padding(end = TvInsets.Gutter, bottom = u(12f)),
         horizontalArrangement = Arrangement.spacedBy(u(14f)),
@@ -922,7 +922,7 @@ internal val NoScroll = object : BringIntoViewSpec {
 
 /**
  * A page that scrolls by itself (the title page): it moves only when the focused item would sit
- * under the top bar or the hint bar, instead of Android TV's default of pinning focus 30 % down.
+ * under the hint bar, instead of Android TV's default of pinning focus 30 % down.
  */
 @OptIn(ExperimentalFoundationApi::class)
 internal fun tvPageScroll(topPx: Float, bottomPx: Float) = object : BringIntoViewSpec {
@@ -1057,7 +1057,7 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSmall(picture:
 
 /** The page behind the streaming band: the service's colour washing in from the right, over the void. */
 @Composable
-private fun ServiceAmbient(service: TvService, barFade: Dp?) {
+private fun ServiceAmbient(service: TvService) {
     Box(
         Modifier.fillMaxSize().background(Void).drawWithCache {
             val wash = Brush.radialGradient(
@@ -1065,12 +1065,10 @@ private fun ServiceAmbient(service: TvService, barFade: Dp?) {
                 center = Offset(size.width * 0.82f, size.height * 0.3f), radius = size.width * 0.7f,
             )
             val floor = Brush.verticalGradient(0.5f to Color.Transparent, 1f to HarborColors.Canvas, endY = size.height)
-            val bar = barFade?.toPx()?.let { h -> h to Brush.verticalGradient(0f to Color(0xCC0E0F11), 1f to Color.Transparent, endY = h) }
             // The wash is white, tinted as it's drawn, so every service shares one picture.
             val tinted = smallPicture("service wash") { drawRect(wash) }
-            val still = smallPicture("service floor $barFade") {
+            val still = smallPicture("service floor") {
                 drawRect(floor)
-                bar?.let { (h, brush) -> drawRect(brush, size = Size(size.width, h)) }
             }
             onDrawBehind { drawSmall(tinted, service.tint); drawSmall(still) }
         },

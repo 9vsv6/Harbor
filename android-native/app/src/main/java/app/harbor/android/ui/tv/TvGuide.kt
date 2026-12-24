@@ -154,7 +154,7 @@ internal fun TvGuide(
         BoxWithConstraints(
             modifier.fillMaxWidth(),
         ) {
-            val colW = u(160f) + TvInsets.SafeX
+            val colW = u(160f) + TvInsets.Gutter - 8.dp
             val rulerH = u(30f)
             val rowH = u(56f)
             val slotW = u(114f)
@@ -196,7 +196,8 @@ internal fun TvGuide(
                         if (next < limit + REACH) { anchor = next; show(guideCellAt(programs(row), next)) }
                     }
                     KeyEvent.KEYCODE_DPAD_LEFT -> {
-                        if (onStar) return true
+                        // Left of the star is the side bar; holding Left stops here.
+                        if (onStar) return repeat > 0
                         val previous = if (repeat >= 4) at - (if (repeat >= 10) 4 else 1) * GUIDE_SLOT else cell.start - 1
                         // The star is at the left of the hour the guide opens on; holding Left goes on into what has passed.
                         if (repeat == 0 && cell.start <= home && viewFrom <= home && view == home) { onStar = true; return true }
@@ -252,7 +253,7 @@ internal fun TvGuide(
 private fun Ruler(view: Long, span: Long, now: Long, msPerDp: Float, cell: GuideCell?, colW: androidx.compose.ui.unit.Dp, height: androidx.compose.ui.unit.Dp) {
     val context = LocalContext.current
     Row(Modifier.fillMaxWidth().height(height)) {
-        Column(Modifier.width(colW).fillMaxHeight().padding(start = TvInsets.SafeX, end = u(8f)), verticalArrangement = Arrangement.Center) {
+        Column(Modifier.width(colW).fillMaxHeight().padding(start = TvInsets.Gutter - 8.dp, end = u(8f)), verticalArrangement = Arrangement.Center) {
             val p = cell?.program
             Text(p?.title ?: dayName(now, now), color = HarborColors.Ink, fontSize = s(9f), lineHeight = s(11f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
@@ -306,7 +307,7 @@ private fun Lane(
     LaunchedEffect(viewPx) { if (low || !Perf.motion) slide.snapTo(viewPx) else slide.animateTo(viewPx, tween(160)) }
     Row(Modifier.height(rowH)) {
         Row(
-            Modifier.width(colW).fillMaxHeight().background(if (playing) Color(0xFF2A2B2F) else Panel.copy(alpha = 0.72f)).padding(start = TvInsets.SafeX, end = u(2f)),
+            Modifier.width(colW).fillMaxHeight().background(if (playing) Color(0xFF2A2B2F) else Panel.copy(alpha = 0.72f)).padding(start = TvInsets.Gutter - 8.dp, end = u(2f)),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u(4f)),
         ) {
             Text("${index + 1}", color = HarborColors.InkSubtle, fontSize = s(7.5f), fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.width(u(16f)))

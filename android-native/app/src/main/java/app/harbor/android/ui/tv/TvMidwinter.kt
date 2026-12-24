@@ -145,7 +145,7 @@ fun TvMidwinterScreen(
             CompositionLocalProvider(LocalBringIntoViewSpec provides pageScroll) {
                 LazyColumn(
                     state = listState,
-                    contentPadding = PaddingValues(top = TvInsets.BarHeight + u(10f), bottom = u(72f)),
+                    contentPadding = PaddingValues(top = TvInsets.SafeY + 64.dp + u(10f), bottom = u(72f)),
                     verticalArrangement = Arrangement.spacedBy(u(22f)),
                 ) {
                     item(key = "midwinter-hero") {

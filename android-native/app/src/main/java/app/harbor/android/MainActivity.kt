@@ -1191,7 +1191,7 @@ private fun MorePanel(
     }
 }
 
-/** TV: Big Picture's top bar around the pages (ui/tv/TvShell.kt). Phone and tablet: the pages as they are. */
+/** TV: the side bar beside the pages (ui/tv/TvShell.kt). Phone and tablet: the pages as they are. */
 @Composable
 private fun TvChrome(
     tv: Boolean,

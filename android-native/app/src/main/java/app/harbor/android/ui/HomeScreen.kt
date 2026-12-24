@@ -211,8 +211,14 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
             failed[view] = fallback.isEmpty() && !cached
         }
         fresh?.takeIf { it.isNotEmpty() }?.let {
-            rows[view] = it
-            HomeCache.write(context, cacheKey, it)
+            // Usually nothing has changed since last time: the rows on screen then stay as they are, neither
+            // compared on the thread that draws nor saved again.
+            val before = rows[view]
+            val same = cached && kotlinx.coroutines.withContext(app.harbor.android.data.Net.parseDispatcher) { before == it }
+            if (!same) {
+                rows[view] = it
+                HomeCache.write(context, cacheKey, it)
+            }
             HomeRefresh.mark(refreshKey)
         }
         // Nothing loaded and nothing saved (offline on a first launch): say so instead of a spinner
@@ -221,6 +227,13 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
             rows[view] = emptyList()
             failed[view] = true
         }
+    }
+
+    // TV: the other sections' saved rows are read while you look at this one, so the menu opens them at once.
+    if (Perf.isTv) LaunchedEffect(activeCacheKeys, rows[view] != null) {
+        if (rows[view] == null) return@LaunchedEffect
+        kotlinx.coroutines.delay(2_500)
+        BrowseView.entries.forEach { if (it != view) HomeCache.load(context, HomeCache.key(it, tmdbKey != null, settings) + kidCacheScope) }
     }
 
     // Letterboxd, Simkl and MyAnimeList rows, loaded beside the catalogs.

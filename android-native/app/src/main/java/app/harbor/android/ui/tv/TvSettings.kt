@@ -80,6 +80,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.stateDescription
+import app.harbor.android.R
 import app.harbor.android.data.AppSettings
 import app.harbor.android.data.Languages
 import app.harbor.android.data.PhoneSetup
@@ -96,9 +99,12 @@ import kotlinx.coroutines.launch
 // bp-settings-pane.tsx) and its Accounts and TMDB page with phone setup (bp-connect.tsx).
 
 // Big Picture's categories, and one each for what the desktop keeps on its own settings pages.
-private enum class Cat(val label: String) {
-    Picture("Screen and look"), Language("Language"), Subtitles("Subtitles"), Playback("Playback"), Next("Skipping and next episode"), Audio("Audio"),
-    Sources("Sources"), Torrents("Torrents (P2P)"), Home("Home and menu"), Titles("Movie and show pages"), Services("Your services"), Setup("Setup"), Keys("API keys"), System("System and storage"),
+private enum class Cat(val label: String, val glyph: Int) {
+    Picture("Screen and look", R.drawable.set_tv), Language("Language", R.drawable.set_languages), Subtitles("Subtitles", R.drawable.set_subtitle_style),
+    Playback("Playback", R.drawable.set_play), Next("Skipping and next episode", R.drawable.set_skip_forward), Audio("Audio", R.drawable.set_volume2),
+    Sources("Sources", R.drawable.set_source_preferences), Torrents("Torrents (P2P)", R.drawable.set_torrent_engine), Home("Home and menu", R.drawable.set_house),
+    Titles("Movie and show pages", R.drawable.set_clapperboard), Services("Your services", R.drawable.set_layout_grid), Setup("Setup", R.drawable.set_account_setup),
+    Keys("API keys", R.drawable.set_key_round), System("System and storage", R.drawable.set_hard_drive),
 }
 
 internal class Opt(val value: String, val label: String)
@@ -302,11 +308,11 @@ fun TvSettings(repository: Repository, onOpenAddons: () -> Unit, onExit: () -> U
             val density = androidx.compose.ui.platform.LocalDensity.current
             val margin = with(density) { u(70f).toPx() }
             CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides remember(margin) { tvPageScroll(margin, margin) }) {
-            LazyColumn((if (wide) Modifier.weight(1f) else Modifier.width(u(258f))).fillMaxHeight(), state = if (depth == 1) categoriesScroll else optionsScroll, verticalArrangement = Arrangement.spacedBy(u(5f)), contentPadding = PaddingValues(bottom = u(40f))) {
+            LazyColumn((if (wide) Modifier.weight(1f) else Modifier.width(u(290f))).fillMaxHeight(), state = if (depth == 1) categoriesScroll else optionsScroll, verticalArrangement = Arrangement.spacedBy(u(5f)), contentPadding = PaddingValues(bottom = u(40f))) {
                 if (depth == 1) {
                     itemsIndexed(Cat.entries) { i, c ->
                         CategoryRow(
-                            c.label, summary(c), focus = if (c == active) firstFocus else null,
+                            c.label, summary(c), c.glyph, focus = if (c == active) firstFocus else null,
                             onFocus = { if (depth == 1) active = c },
                         ) {
                             active = c
@@ -320,7 +326,7 @@ fun TvSettings(repository: Repository, onOpenAddons: () -> Unit, onExit: () -> U
                     itemsIndexed(controls, key = { _, it -> it.id }) { i, control ->
                         val f = if (i == start) firstFocus else null
                         // Back at the first setting, the page shows its top again (the preview, the first title)
-                        // instead of the next Up leaving for the top bar with the top still hidden.
+                        // instead of stopping with the top still hidden.
                         Box(if (i == 0) Modifier.onFocusChanged { if (it.hasFocus) scope.launch { optionsScroll.animateScrollToItem(0) } } else Modifier) {
                         when (control) {
                             is Control.Options -> OptionRow(control, f) {
@@ -385,7 +391,7 @@ fun TvSettings(repository: Repository, onOpenAddons: () -> Unit, onExit: () -> U
         LaunchedEffect(depth, active.takeIf { depth == 2 }) {
             if (depth == 1) categoriesScroll.scrollToItem(active.ordinal) else {
                 val row = controls.indexOfFirst { it.id == opened }
-                // A few rows above it too, so it isn't the first thing under the top bar.
+                // A few rows above it too, so it isn't the first thing on the page.
                 optionsScroll.scrollToItem((row - 3).coerceAtLeast(0))
             }
             // The focused category or first option may have been off screen on the previous page.
@@ -541,7 +547,6 @@ private fun otherControls(cat: Cat, s: AppSettings, p: app.harbor.android.data.P
         Control.Options("cardTags", "“In cinemas” and “New” labels", onOff(s.showCardBadges), OnOff),
         Control.Options("hidePosterTitles", "Hide titles under posters", onOff(s.hidePosterTitles), OnOff),
         Control.Heading("menuHeading", "Menu and Library"),
-        Control.Options("navSide", "Menu position", s.tvNavSide, listOf(Opt("top", "Top bar"), Opt("left", "Left side"))),
         Control.Options("navPlugins", "Menu · Plugins", onOff(s.navShown("plugins")), OnOff),
         Control.Options("navLive", "Menu · Live TV", onOff(s.navShown("live")), OnOff),
         Control.Options("libraryTab:watchlist", "Show tabs · Watchlist", onOff("watchlist" !in s.libraryHiddenTabs), OnOff),
@@ -696,7 +701,6 @@ private fun commit(repository: Repository, id: String, value: String) {
         "cwEnd" -> repository.updateSettings { it.copy(cwEnd = value) }
         "cwPlayUnreleased" -> repository.updateSettings { it.copy(cwPlayUnreleased = value == "on") }
         "top10" -> repository.updateSettings { it.copy(showTop10 = value == "on") }
-        "navSide" -> repository.updateSettings { it.copy(tvNavSide = value) }
         "navPlugins" -> repository.updateSettings { s -> s.copy(mangaGroup = s.mangaGroup.copy(navHidden = if (value == "on") s.navHidden - "plugins" else (s.navHidden + "plugins").distinct())) }
         "navLive" -> repository.updateSettings { s -> s.copy(mangaGroup = s.mangaGroup.copy(navHidden = if (value == "on") s.navHidden - "live" else (s.navHidden + "live").distinct())) }
         "christmasBanner" -> repository.updateSettings { it.copy(seasonalGroup = it.seasonalGroup.copy(christmasBanner = value)) }
@@ -713,7 +717,7 @@ private fun commit(repository: Repository, id: String, value: String) {
 
 // ---- Rows (bp-settings-parts.tsx) ----
 
-/** A shared settings page inside a pane: the ring starts on its first control, not left up on the top bar. */
+/** A shared settings page inside a pane: the ring starts on its first control, not left on the side bar. */
 @Composable
 private fun FocusedOnOpen(content: @Composable () -> Unit) {
     val entry = remember { FocusRequester() }
@@ -722,23 +726,27 @@ private fun FocusedOnOpen(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun CategoryRow(label: String, summary: String, focus: FocusRequester?, onFocus: () -> Unit, onClick: () -> Unit) {
+private fun CategoryRow(label: String, summary: String, glyph: Int, focus: FocusRequester?, onFocus: () -> Unit, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     val ink = if (focused) HarborColors.Canvas else HarborColors.Ink
     Row(
-        Modifier.fillMaxWidth().height(u(33f)).then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
+        Modifier.fillMaxWidth().height(u(44f)).then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
             .onFocusChanged { if (it.isFocused) onFocus() }
-            .clip(RoundedCornerShape(u(5f))).background(if (focused) HarborColors.Ink else Color.Transparent)
+            .clip(RoundedCornerShape(u(7f))).background(if (focused) HarborColors.Ink else Color.Transparent)
             .clickable(interactionSource = source, indication = null, onClick = onClick)
-            .padding(horizontal = u(11f)),
+            .padding(horizontal = u(9f)),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(u(10f)),
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(label, color = ink, fontSize = s(10.5f), fontWeight = FontWeight.Bold, maxLines = 1)
-            Text(summary, color = ink.copy(alpha = 0.65f), fontSize = s(7.5f), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Box(Modifier.size(u(28f)).clip(RoundedCornerShape(u(7f))).background(if (focused) HarborColors.Canvas.copy(alpha = 0.10f) else Panel), contentAlignment = Alignment.Center) {
+            Icon(androidx.compose.ui.res.painterResource(glyph), null, tint = ink, modifier = Modifier.size(u(15f)))
         }
-        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = ink.copy(alpha = 0.55f), modifier = Modifier.size(u(10f)))
+        Column(Modifier.weight(1f)) {
+            Text(label, color = ink, fontSize = s(11.5f), fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(summary, color = ink.copy(alpha = 0.65f), fontSize = s(8.5f), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = ink.copy(alpha = 0.55f), modifier = Modifier.size(u(12f)))
     }
 }
 
@@ -768,17 +776,17 @@ private fun SubtitleSample(prefs: app.harbor.android.data.PlayerPrefs, settings:
 
 @Composable
 private fun ControlLabel(text: String) {
-    Text(text.uppercase(), color = HarborColors.InkSubtle, fontSize = s(6.5f), fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp, modifier = Modifier.padding(top = u(4f), bottom = u(3f)))
+    Text(text, color = HarborColors.Ink, fontSize = s(10.5f), fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = u(7f), bottom = u(3f)))
 }
 
 /** A cell: the choice in force sits on the --bp-on plate, the focused one turns white. */
 @Composable
-private fun Cell(text: String, on: Boolean, focus: FocusRequester?, modifier: Modifier = Modifier, fontSize: Float = 8.5f, onClick: () -> Unit, content: (@Composable (focused: Boolean) -> Unit)? = null) {
+private fun Cell(text: String, on: Boolean, focus: FocusRequester?, modifier: Modifier = Modifier, fontSize: Float = 9.5f, onClick: () -> Unit, content: (@Composable (focused: Boolean) -> Unit)? = null) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     val shape = RoundedCornerShape(u(5f))
     Box(
-        modifier.height(u(28f)).then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
+        modifier.height(u(32f)).then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
             .semantics { selected = on }
             .clip(shape).background(
                 when {
@@ -800,19 +808,52 @@ private fun Cell(text: String, on: Boolean, focus: FocusRequester?, modifier: Mo
     }
 }
 
+/** How wide a setting's row gets: a switch stays near its name instead of across the room from it. */
+private val RowWidth @Composable get() = u(470f)
+
+/** On or off: the name, what it does, and a switch. OK turns it. */
+@Composable
+private fun SwitchRow(control: Control.Options, focus: FocusRequester?, onPick: (String) -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    val on = control.value == "on"
+    val ink = if (focused) HarborColors.Canvas else HarborColors.Ink
+    val shape = RoundedCornerShape(u(7f))
+    Row(
+        Modifier.widthIn(max = RowWidth).fillMaxWidth().heightIn(min = u(38f)).then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
+            .semantics { stateDescription = app.harbor.android.i18n.I18n.tr(if (on) "On" else "Off") }
+            .clip(shape).background(if (focused) HarborColors.Ink else Panel)
+            .clickable(interactionSource = source, indication = null) { onPick(onOff(!on)) }
+            .padding(horizontal = u(12f), vertical = u(8f)),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(u(14f)),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(u(1f))) {
+            Text(control.label, color = ink, fontSize = s(10.5f), fontWeight = FontWeight.Bold)
+            control.detail?.let { Text(it, color = ink.copy(alpha = 0.65f), fontSize = s(8.5f), lineHeight = s(12f)) }
+        }
+        Text(if (on) "On" else "Off", color = ink.copy(alpha = if (on) 1f else 0.6f), fontSize = s(9.5f), fontWeight = FontWeight.SemiBold)
+        val track = if (on) (if (focused) HarborColors.Canvas else HarborColors.Accent) else ink.copy(alpha = 0.25f)
+        Box(Modifier.width(u(26f)).height(u(15f)).clip(CircleShape).background(track).padding(u(2f)), contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart) {
+            Box(Modifier.size(u(11f)).clip(CircleShape).background(if (focused) HarborColors.Ink else if (on) HarborColors.Canvas else HarborColors.Ink))
+        }
+    }
+}
+
 @Composable
 private fun OptionRow(control: Control.Options, focus: FocusRequester?, onPick: (String) -> Unit) {
+    if (control.options === OnOff) { SwitchRow(control, focus, onPick); return }
     Column {
         ControlLabel(control.label)
-        control.detail?.let { Text(it, color = HarborColors.InkSubtle, fontSize = s(7.5f), modifier = Modifier.padding(bottom = u(4f))) }
+        control.detail?.let { Text(it, color = HarborColors.InkSubtle, fontSize = s(8.5f), lineHeight = s(12f), modifier = Modifier.widthIn(max = RowWidth).padding(bottom = u(5f))) }
         val start = control.options.indexOfFirst { it.value == control.value }.coerceAtLeast(0)
         val scroll = rememberLazyListState(initialFirstVisibleItemIndex = start)
         val fit = control.options.size <= 4
         if (fit) {
             // A few choices (On / Off, sizes) stay a comfortable width instead of stretching across the TV.
-            Row(Modifier.widthIn(max = u(340f)), horizontalArrangement = Arrangement.spacedBy(u(5f))) {
+            Row(Modifier.widthIn(max = u(400f)), horizontalArrangement = Arrangement.spacedBy(u(5f))) {
                 control.options.forEachIndexed { i, o ->
-                    val size = if (control.letter) 8f + i * 2.5f else 8.5f
+                    val size = if (control.letter) 8f + i * 2.5f else 9.5f
                     Cell(if (control.letter) "A" else o.label, o.value == control.value, if (i == start) focus else null, Modifier.weight(1f), size, onClick = { onPick(o.value) })
                 }
             }
@@ -828,7 +869,7 @@ private fun OptionRow(control: Control.Options, focus: FocusRequester?, onPick: 
 private fun MultiRow(control: Control.Multi, focus: FocusRequester?, onToggle: (String) -> Unit) {
     Column {
         ControlLabel(control.label)
-        control.detail?.let { Text(it, color = HarborColors.InkSubtle, fontSize = s(7.5f), modifier = Modifier.padding(bottom = u(4f))) }
+        control.detail?.let { Text(it, color = HarborColors.InkSubtle, fontSize = s(8.5f), lineHeight = s(12f), modifier = Modifier.widthIn(max = RowWidth).padding(bottom = u(5f))) }
         if (control.logos) {
             // Services: a grid of their marks, six across, so every one is a press away.
             Column(verticalArrangement = Arrangement.spacedBy(u(5f))) {
@@ -850,7 +891,7 @@ private fun MultiRow(control: Control.Multi, focus: FocusRequester?, onToggle: (
                 itemsIndexed(control.items) { i, (key, name, rank) ->
                     Cell(name, rank > 0, if (i == 0) focus else null, onClick = { onToggle(key) }) { focused ->
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u(4f))) {
-                            Text(name, color = if (focused) HarborColors.Canvas else if (rank > 0) HarborColors.Ink else HarborColors.InkSubtle, fontSize = s(8.5f), fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text(name, color = if (focused) HarborColors.Canvas else if (rank > 0) HarborColors.Ink else HarborColors.InkSubtle, fontSize = s(9.5f), fontWeight = FontWeight.SemiBold, maxLines = 1)
                             if (rank > 0) Box(Modifier.size(u(11f)).clip(CircleShape).background(Void), contentAlignment = Alignment.Center) {
                                 if (control.ranked) Text("$rank", color = HarborColors.Ink, fontSize = s(6.5f), fontWeight = FontWeight.Bold)
                                 else Icon(Icons.Rounded.Check, null, tint = HarborColors.Ink, modifier = Modifier.size(u(8f)))
@@ -868,20 +909,20 @@ private fun PushRow(label: String, detail: String, focus: FocusRequester?, onCli
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     val ink = if (focused) HarborColors.Canvas else HarborColors.Ink
-    val shape = RoundedCornerShape(u(5f))
+    val shape = RoundedCornerShape(u(7f))
     Row(
-        Modifier.fillMaxWidth().then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
+        Modifier.widthIn(max = RowWidth).fillMaxWidth().heightIn(min = u(38f)).then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
             .clip(shape).background(if (focused) HarborColors.Ink else Panel)
             .then(if (!focused) Modifier.border(1.dp, HarborColors.Ink.copy(alpha = 0.11f), shape) else Modifier)
             .clickable(interactionSource = source, indication = null, onClick = onClick)
-            .padding(horizontal = u(11f), vertical = u(7f)),
+            .padding(horizontal = u(12f), vertical = u(8f)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(label, color = ink, fontSize = s(10f), fontWeight = FontWeight.Bold, maxLines = 1)
-            Text(detail, color = ink.copy(alpha = 0.65f), fontSize = s(7.5f), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label, color = ink, fontSize = s(10.5f), fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(detail, color = ink.copy(alpha = 0.65f), fontSize = s(8.5f), fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = ink.copy(alpha = 0.55f), modifier = Modifier.size(u(10f)))
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = ink.copy(alpha = 0.55f), modifier = Modifier.size(u(12f)))
     }
 }
 
@@ -893,22 +934,22 @@ private fun HeadingRow(control: Control.Heading) {
             control.label, color = HarborColors.Ink, fontSize = s(13f), fontWeight = FontWeight.SemiBold,
             fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
         )
-        control.detail?.let { Text(it, color = HarborColors.InkSubtle, fontSize = s(7.5f)) }
+        control.detail?.let { Text(it, color = HarborColors.InkSubtle, fontSize = s(8.5f)) }
     }
 }
 
 @Composable
 private fun ActionRow(label: String, detail: String?, focus: FocusRequester?, onClick: () -> Unit) = Column {
-    detail?.let { Text(it, color = HarborColors.InkSubtle, fontSize = s(7.5f), modifier = Modifier.padding(bottom = u(4f))) }
+    detail?.let { Text(it, color = HarborColors.InkSubtle, fontSize = s(8.5f), lineHeight = s(12f), modifier = Modifier.widthIn(max = RowWidth).padding(bottom = u(5f))) }
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     Box(
-        Modifier.fillMaxWidth().height(u(30f)).then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
+        Modifier.widthIn(max = RowWidth).fillMaxWidth().height(u(34f)).then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
             .clip(RoundedCornerShape(u(5f))).background(if (focused) HarborColors.Ink else Color.Transparent)
             .then(if (!focused) Modifier.border(1.dp, HarborColors.Ink.copy(alpha = 0.18f), RoundedCornerShape(u(5f))) else Modifier)
             .clickable(interactionSource = source, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Text(label, color = if (focused) HarborColors.Canvas else HarborColors.Ink, fontSize = s(10f), fontWeight = FontWeight.Bold) }
+    ) { Text(label, color = if (focused) HarborColors.Canvas else HarborColors.Ink, fontSize = s(10.5f), fontWeight = FontWeight.Bold) }
 }
 
 // ---- The preview pane (bp-settings-pane.tsx) ----
@@ -984,7 +1025,6 @@ private fun SettingsPane(
                         "Rotate the featured title" to if (s.heroAutoRotate) "On" else "Off",
                         "Hide watched in catalogs" to if (s.hideWatched) "On" else "Off",
                         "Top 10 row" to if (s.showTop10) "On" else "Off",
-                        "Menu position" to if (s.tvNavSide == "left") "Left side" else "Top bar",
                     )
                     Cat.Services -> StreamingServices.enabled(s).map { it.name to "On" }.take(10)
                     Cat.Setup -> listOf(
@@ -1015,9 +1055,9 @@ private fun SettingsPane(
                     else -> emptyList()
                 }
                 rows.forEach { (label, value) ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = u(4f))) {
-                        Text(label, color = HarborColors.InkSubtle, fontSize = s(8.5f), modifier = Modifier.weight(1f))
-                        Text(value, color = HarborColors.Ink, fontSize = s(8.5f), fontWeight = FontWeight.SemiBold)
+                    Row(Modifier.fillMaxWidth().padding(vertical = u(5f))) {
+                        Text(label, color = HarborColors.InkSubtle, fontSize = s(9.5f), modifier = Modifier.weight(1f))
+                        Text(value, color = HarborColors.Ink, fontSize = s(9.5f), fontWeight = FontWeight.SemiBold)
                     }
                 }
             }

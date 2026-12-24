@@ -311,7 +311,7 @@ fun TvEpisodes(
                 items(app.harbor.android.data.EpisodePages.slice(episodes, page), key = { it.id }) { ep ->
                     Column {
                         EpisodeCard(ep, backdrop, rating(ep), HarborDisplay.settings.hideSpoilers && (ep.season ?: 0) > 0 && place(ep) > upTo) { if (app.harbor.android.ui.HarborDisplay.settings.allowFutureEpisodes || !app.harbor.android.data.ReleaseCountdowns.upcoming(ep.released)) onPlay(ep) }
-                        if (reviewMeta != null) androidx.compose.material3.TextButton(onClick = { reviewVideo = ep }) { Text("Episode reviews") }
+                        if (reviewMeta != null) EpisodeReviewsButton { reviewVideo = ep }
                     }
                 }
             }
@@ -321,6 +321,18 @@ fun TvEpisodes(
         onSeason(it)
         picker = false
     }
+}
+
+/** Under an episode's card: its reviews. */
+@Composable
+private fun EpisodeReviewsButton(onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    Box(
+        Modifier.padding(top = u(6f)).height(u(24f)).clip(RoundedCornerShape(u(5f))).background(if (focused) HarborColors.Ink else Panel)
+            .clickable(interactionSource = source, indication = null, onClick = onClick).padding(horizontal = u(10f)),
+        contentAlignment = Alignment.Center,
+    ) { Text("Episode reviews", color = if (focused) HarborColors.Canvas else HarborColors.InkMuted, fontSize = s(8.5f), fontWeight = FontWeight.SemiBold, maxLines = 1) }
 }
 
 @Composable
@@ -403,7 +415,7 @@ private fun SeasonPicker(seasons: List<Int>, counts: Map<Int, Int>, current: Int
 }
 
 @Composable
-private fun PickerRow(modifier: Modifier, label: String, detail: String?, picked: Boolean, centered: Boolean = false, onClick: () -> Unit) {
+private fun PickerRow(modifier: Modifier, label: String, detail: String?, picked: Boolean, centered: Boolean = false, glyph: Int? = null, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     Row(
@@ -414,6 +426,7 @@ private fun PickerRow(modifier: Modifier, label: String, detail: String?, picked
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = if (centered) Arrangement.Center else Arrangement.spacedBy(u(8f)),
     ) {
+        glyph?.let { Icon(androidx.compose.ui.res.painterResource(it), null, tint = if (focused) HarborColors.Canvas else HarborColors.InkMuted, modifier = Modifier.size(u(14f))) }
         Text(
             label, color = if (focused) HarborColors.Canvas else HarborColors.Ink, fontSize = s(10.5f), fontWeight = FontWeight.Bold, maxLines = 1,
             modifier = if (centered) Modifier else Modifier.weight(1f),
@@ -563,6 +576,35 @@ fun TvMoreActionsDialog(repository: app.harbor.android.data.Repository, meta: Me
     }
     // A removal asked for twice: the question goes away on its own after a few seconds.
     LaunchedEffect(confirmAll) { if (confirmAll) { kotlinx.coroutines.delay(5000); confirmAll = false } }
+    // The dialog composes in its own window a frame later: ask until the row is there.
+    LaunchedEffect(Unit) { repeat(15) { kotlinx.coroutines.delay(40); if (runCatching { first.requestFocus() }.isSuccess) return@LaunchedEffect } }
+}
+
+/** One line of a title's More menu. */
+internal class TvMenuItem(val label: String, val glyph: Int, val picked: Boolean = false, val detail: String? = null, val onClick: () -> Unit)
+
+/** The title page's More: every action that isn't on the page itself, by name. */
+@Composable
+internal fun TvTitleMenu(title: String, items: List<TvMenuItem>, onClose: () -> Unit) {
+    val first = remember { FocusRequester() }
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(Modifier.fillMaxSize().background(Void.copy(alpha = 0.78f)), contentAlignment = Alignment.Center) {
+            Column(
+                Modifier.width(u(300f)).heightIn(max = u(460f)).clip(RoundedCornerShape(u(12f))).background(Panel).padding(u(20f)),
+                verticalArrangement = Arrangement.spacedBy(u(12f)),
+            ) {
+                NameText(
+                    title, color = HarborColors.Ink, fontSize = s(16f), fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp,
+                    fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+                Column(Modifier.weight(1f, fill = false).verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(u(5f))) {
+                    items.forEachIndexed { i, item ->
+                        PickerRow(if (i == 0) Modifier.focusRequester(first) else Modifier, item.label, item.detail, item.picked, glyph = item.glyph, onClick = item.onClick)
+                    }
+                }
+            }
+        }
+    }
     // The dialog composes in its own window a frame later: ask until the row is there.
     LaunchedEffect(Unit) { repeat(15) { kotlinx.coroutines.delay(40); if (runCatching { first.requestFocus() }.isSuccess) return@LaunchedEffect } }
 }
