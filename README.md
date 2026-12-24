@@ -240,7 +240,6 @@ Download the latest APK from the [Releases page][releases].
 Harbor needs Android 8.0 or newer. Android asks once to allow installs from your browser or file manager. After that, Harbor finds new versions by itself, or you can check in **Settings > Updates**.
 
 > [!NOTE]
-> **On Android 9** (many TVs and TV boxes), Harbor 1.0.24 and older can't install updates from inside the app. Download the newest APK and install it over the app you have, once. Don't uninstall: your accounts and settings stay.
 
 **Out of the box, Harbor lets you browse Cinemeta's metadata catalog.** Playback requires your own media or a configured source you are authorized to access. Adding a free **TMDB key** in Settings is optional and unlocks richer rows. Your installed Stremio addons come in automatically when you sign in.
 
