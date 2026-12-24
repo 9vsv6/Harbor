@@ -65,6 +65,7 @@ object Net {
         // Several addons often share a host (one addon configured twice, a proxy); OkHttp's
         // default of 5 per host would queue the rest behind them.
         .dispatcher(Dispatcher().apply { maxRequests = 64; maxRequestsPerHost = 16 })
+        .addInterceptor(app.harbor.android.data.manga.tachiyomi.ExtensionPages)
         .build()
 
     val httpsClient by lazy { client.newBuilder().followSslRedirects(false).build() }

@@ -1,0 +1,18 @@
+{
+  "name": "harbor-lnreader-host",
+  "private": true,
+  "description": "Builds app/src/main/assets/ebook/lnreader.js: npm install && npm run build",
+  "scripts": {
+    "build": "esbuild host.js --bundle --minify --format=iife --target=es2020 --legal-comments=inline --charset=ascii --banner:js=\"/* Built from android-native/lnreader-host. Bundles cheerio, htmlparser2, dayjs, core-js and noble-ciphers (MIT) and their dependencies. */\" --outfile=../app/src/main/assets/ebook/lnreader.js"
+  },
+  "dependencies": {
+    "@noble/ciphers": "2.2.0",
+    "cheerio": "1.1.2",
+    "core-js": "3.47.0",
+    "dayjs": "1.11.19",
+    "htmlparser2": "10.0.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.27.2"
+  }
+}

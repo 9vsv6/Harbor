@@ -35,8 +35,10 @@ object EbookPluginWorker {
             val code = file.readText()
             val hash = MessageDigest.getInstance("SHA-256").digest(code.toByteArray()).joinToString("") { "%02x".format(it) }
             require(hash == config.str("hash")) { "Extension file changed; reinstall it from its repository" }
-            context.assets.open("ebook/plugin-sandbox.js").bufferedReader().use { it.readText() } to code
+            val sandbox = if (config.str("format").isNotEmpty()) "" else context.assets.open("ebook/plugin-sandbox.js").bufferedReader().use { it.readText() }
+            sandbox to code
         }
+        if (config.str("format").isNotEmpty()) return EbookScripts.call(context, source, config, plugin, method, arguments)
         return withTimeout(180_000) {
             withContext(Dispatchers.Main) {
                 suspendCancellableCoroutine { continuation ->

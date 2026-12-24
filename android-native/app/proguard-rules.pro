@@ -86,3 +86,6 @@
 # pdfbox-android (eBook PDF text) only uses the JPEG 2000 decoder when a PDF has JPX images, and that
 # optional library isn't bundled; such images are skipped instead of failing the release build.
 -dontwarn com.gemalto.jp2.**
+
+# Called only by manga extensions, and by its own native code.
+-keep class app.cash.quickjs.** { *; }

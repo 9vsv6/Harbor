@@ -264,6 +264,10 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json-okio:1.7.3")
     // Not used by Harbor: Mihon gives it to its extensions, and those that read protobuf crash without it.
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-protobuf:1.7.3")
+    // The JavaScript engine Mihon gives its extensions (app.cash.quickjs), in the build they compile against.
+    implementation("com.github.zhanghai.quickjs-java:quickjs-android:547f5b1597")
+    // Runs Mangayomi's extensions: unlike the one above, it also finishes async work.
+    implementation("wang.harlon.quickjs:wrapper-android:3.2.3")
     // OkHttp 5: Mihon extensions on tachiyomix 1.6 use its CompressionInterceptor / Gzip and the
     // Brotli + Zstd decoders from the host app.
     implementation("com.squareup.okhttp3:okhttp:5.4.0")

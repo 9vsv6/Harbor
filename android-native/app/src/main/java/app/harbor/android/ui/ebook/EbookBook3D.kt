@@ -170,8 +170,10 @@ internal fun Book3DCard(
                 .clip(coverShape)
                 .background(BoardDark),
         ) {
-            if (book.cover != null) {
-                AsyncImage(book.cover, displayTitle, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            // A cover its site no longer has shows the title, as a book without one does.
+            var coverFailed by remember(book.cover) { mutableStateOf(false) }
+            if (book.cover != null && !coverFailed) {
+                AsyncImage(book.cover, displayTitle, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, onError = { coverFailed = true })
             } else {
                 Box(
                     Modifier
@@ -335,8 +337,10 @@ internal fun DetailBook3DCover(
                 .clip(coverShape)
                 .background(HarborColors.Elevated),
         ) {
-            if (book.cover != null) {
-                AsyncImage(book.cover, displayTitle, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            // A cover its site no longer has shows the title, as a book without one does.
+            var coverFailed by remember(book.cover) { mutableStateOf(false) }
+            if (book.cover != null && !coverFailed) {
+                AsyncImage(book.cover, displayTitle, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, onError = { coverFailed = true })
             } else {
                 Text(
                     displayTitle,

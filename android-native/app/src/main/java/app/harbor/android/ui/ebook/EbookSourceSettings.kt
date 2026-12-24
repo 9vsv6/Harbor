@@ -475,9 +475,11 @@ private fun ErrorLine(text: String) {
 // ---------------- Library ----------------
 
 @Composable
-private fun LetterIcon(name: String) {
+private fun LetterIcon(name: String, icon: String = "") {
+    var loaded by remember(icon) { mutableStateOf(false) }
     Box(Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
-        Text(initials(name), color = HarborColors.InkMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        if (icon.startsWith("http")) AsyncImage(icon, null, contentScale = ContentScale.Fit, onSuccess = { loaded = true }, modifier = Modifier.fillMaxSize())
+        if (!loaded) Text(initials(name), color = HarborColors.InkMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -485,10 +487,10 @@ private fun LetterIcon(name: String) {
 private fun InstalledSourceRow(source: EbookSource, onToggle: () -> Unit, onRemove: () -> Unit) {
     val config = remember(source.config) { configOf(source) }
     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        LetterIcon(source.name)
+        LetterIcon(source.name, config.text("icon"))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             NameText(source.name, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("${config.text("lang")} · v${config.text("version")}", color = HarborColors.InkMuted, fontSize = 12.5.sp)
+            Text(extensionLine(config), color = HarborColors.InkMuted, fontSize = 12.5.sp)
         }
         SourceSwitch(source.enabled, "Enable ${source.name}", onToggle)
         SourceIconButton(Icons.Rounded.DeleteOutline, app.harbor.android.i18n.I18n.with("Remove {name}", source.name), danger = true, onClick = onRemove)
@@ -797,6 +799,7 @@ private fun Extensions(
                 SourceInput(url, { url = it }, "https://example.com/ebooks.json", Modifier.weight(1f), onDone = ::add)
                 SourceButton("Add", primary = true, icon = Icons.Rounded.Add, busy = busy, enabled = url.isNotBlank(), onClick = ::add)
             }
+            Text("Works with Harbor, Mangayomi and LNReader repositories.", color = HarborColors.InkSubtle, fontSize = 12.5.sp)
             error?.let { Text(it, color = Danger, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
         }
         if (state.repoUrls.isEmpty()) {
@@ -817,7 +820,7 @@ private fun RepoCard(url: String, state: EbookState, onAdd: (EbookSource) -> Uni
         phase = "loading"
         phase = try { plugins = EbookExtensions.browse(url); "ready" } catch (cancel: CancellationException) { throw cancel } catch (_: Exception) { "error" }
     }
-    val host = remember(url) { runCatching { java.net.URI(url).host }.getOrNull() ?: url }
+    val host = remember(url) { repositoryName(url) }
     Column(Modifier.fillMaxWidth().bottomRule()) {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Inventory2, null, tint = HarborColors.InkMuted, modifier = Modifier.size(18.dp)) }
@@ -870,7 +873,7 @@ private fun RepoCard(url: String, state: EbookState, onAdd: (EbookSource) -> Uni
                 Rule()
                 val list = plugins.orEmpty()
                 if (list.isEmpty()) Text("This repository lists no eBook extensions.", color = HarborColors.InkMuted, fontSize = 13.5.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                else list.forEachIndexed { i, item ->
+                else ExtensionList(list, { item -> state.sources.any { it.id == "plugin:${item.text("id")}" } }) { i, item ->
                     if (i > 0) Rule()
                     PluginRow(item, url, state.sources.firstOrNull { it.id == "plugin:${item.text("id")}" }, context, onAdd, onRemove)
                 }
@@ -886,12 +889,12 @@ private fun PluginRow(item: JsonObject, repoUrl: String, installed: EbookSource?
     val scope = rememberCoroutineScope()
     val name = item.text("name")
     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        LetterIcon(name)
+        LetterIcon(name, item.text("icon"))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             NameText(name, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 buildAnnotatedString {
-                    append("${item.text("lang")} · v${item.text("version")}")
+                    append(extensionLine(item))
                     error?.let { withStyle(SpanStyle(color = Danger)) { append(" · $it") } }
                 },
                 color = HarborColors.InkMuted, fontSize = 12.5.sp,

@@ -135,10 +135,13 @@ fun MangaCoverImage(
             modifier = Modifier.widthIn(max = 70.dp).fillMaxWidth(0.4f).aspectRatio(1f),
         )
         if (url.isNullOrBlank()) return@Box
-        val request = remember(url, headers) {
+        // Some sites give their covers to browsers only, others to anything but a browser: a refused one is asked for the other way once.
+        var asBrowser by remember(url) { mutableStateOf(false) }
+        val request = remember(url, headers, asBrowser) {
             ImageRequest.Builder(context)
                 .data(url)
                 .crossfade(true)
+                .apply { if (asBrowser) setHeader("User-Agent", BROWSER_AGENT) }
                 .apply { headers?.forEach { (k, v) -> addHeader(k, v) } }
                 .build()
         }
@@ -147,10 +150,13 @@ fun MangaCoverImage(
             contentDescription = contentDescription,
             contentScale = contentScale,
             onSuccess = { shown = true },
+            onError = { if (headers.isNullOrEmpty() && (it.result.throwable as? coil.network.HttpException)?.response?.code == 403) asBrowser = true },
             modifier = Modifier.fillMaxSize(),
         )
     }
 }
+
+private const val BROWSER_AGENT = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
 
 /** Mirrors PC src/views/manga/collection-badge.tsx */
 @Composable
@@ -1267,37 +1273,8 @@ fun MangaBrowseHeader(
                     source = sources.firstOrNull { it.id == activeSourceId },
                     onClick = { sourceMenu = true },
                 )
-                DropdownMenu(
-                    expanded = sourceMenu,
-                    onDismissRequest = { sourceMenu = false },
-                    containerColor = HarborColors.Raised,
-                ) {
-                    DropdownMenuItem(
-                        text = {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("All Sources", color = HarborColors.Ink, modifier = Modifier.weight(1f))
-                                if (activeSourceId == MangaSources.ALL_SOURCE_ID) {
-                                    Icon(Icons.Rounded.Check, null, tint = HarborColors.Accent, modifier = Modifier.size(15.dp))
-                                }
-                            }
-                        },
-                        onClick = { onSelectSource(MangaSources.ALL_SOURCE_ID); sourceMenu = false },
-                    )
-                    sources.forEach { s ->
-                        DropdownMenuItem(
-                            text = {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    SourcePicture(s, 26.dp)
-                                    NameText(s.name, color = HarborColors.Ink, modifier = Modifier.weight(1f, fill = false))
-                                    LanguageMark(s.lang, 21.dp)
-                                    if (s.id == activeSourceId) {
-                                        Icon(Icons.Rounded.Check, null, tint = HarborColors.Accent, modifier = Modifier.size(15.dp))
-                                    }
-                                }
-                            },
-                            onClick = { onSelectSource(s.id); sourceMenu = false },
-                        )
-                    }
+                if (sourceMenu) SourcePickerSheet("Sources", "All Sources", Icons.Rounded.Public, sources, activeSourceId.takeIf { it != MangaSources.ALL_SOURCE_ID }, onClose = { sourceMenu = false }) {
+                    onSelectSource(it ?: MangaSources.ALL_SOURCE_ID)
                 }
             }
 
@@ -1312,45 +1289,8 @@ fun MangaBrowseHeader(
                     source = sources.firstOrNull { it.id == extensionFilterId },
                     onClick = { extMenu = true },
                 )
-                DropdownMenu(
-                    expanded = extMenu,
-                    onDismissRequest = { extMenu = false },
-                    containerColor = HarborColors.Raised,
-                ) {
-                    DropdownMenuItem(
-                        text = {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Icon(Icons.Rounded.Star, null, tint = StarAmber, modifier = Modifier.size(15.dp))
-                                Text("Library", color = HarborColors.Ink)
-                            }
-                        },
-                        onClick = { extMenu = false; onOpenLibrary() },
-                    )
-                    DropdownMenuItem(
-                        text = {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("All Extensions", color = HarborColors.Ink, modifier = Modifier.weight(1f))
-                                if (extensionFilterId.isEmpty()) {
-                                    Icon(Icons.Rounded.Check, null, tint = HarborColors.Accent, modifier = Modifier.size(15.dp))
-                                }
-                            }
-                        },
-                        onClick = { onSelectExtension(""); extMenu = false },
-                    )
-                    sources.forEach { s ->
-                        DropdownMenuItem(
-                            text = {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    SourcePicture(s, 26.dp)
-                                    NameText(s.name, color = HarborColors.Ink, modifier = Modifier.weight(1f))
-                                    if (s.id == extensionFilterId) {
-                                        Icon(Icons.Rounded.Check, null, tint = HarborColors.Accent, modifier = Modifier.size(15.dp))
-                                    }
-                                }
-                            },
-                            onClick = { onSelectExtension(s.id); extMenu = false },
-                        )
-                    }
+                if (extMenu) SourcePickerSheet("Extensions", "All Extensions", Icons.Rounded.Layers, sources, extensionFilterId.ifEmpty { null }, onLibrary = onOpenLibrary, onClose = { extMenu = false }) {
+                    onSelectExtension(it.orEmpty())
                 }
             }
             if (!narrowControls) tools()
@@ -1370,7 +1310,7 @@ fun MangaBrowseHeader(
 
 /** A source's own picture: its installed extension's icon, else the one its store or site gives. */
 @Composable
-private fun SourcePicture(source: app.harbor.android.data.manga.MangaSource, size: androidx.compose.ui.unit.Dp) {
+internal fun SourcePicture(source: app.harbor.android.data.manga.MangaSource, size: androidx.compose.ui.unit.Dp) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val picture: Any? = remember(source.id) {
         app.harbor.android.data.manga.tachiyomi.TachiyomiLoader.providers.value.filterIsInstance<app.harbor.android.data.manga.tachiyomi.TachiyomiMangaProvider>().firstOrNull { it.id == source.id }

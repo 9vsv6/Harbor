@@ -32,6 +32,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.protobuf.ProtoBuf
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.addSingleton
@@ -73,10 +75,16 @@ object TachiyomiLoader {
     @Volatile
     private var initialized = false
 
+    /** The extensions' HTTP client: a browser's user agent, cookies and the Cloudflare check. */
+    @Volatile
+    var client: OkHttpClient? = null
+        private set
+
     fun init(app: Application) {
         if (initialized) return
         initialized = true
         val networkHelper = NetworkHelper(app)
+        client = networkHelper.client
         // Explicit class keys: the reified addSingleton<T>() reads T from an anonymous subclass's generic
         // signature, which R8 strips in release builds, so every binding landed under Object and
         // extensions failed with "no binding registered for class android.app.Application".
@@ -85,6 +93,7 @@ object TachiyomiLoader {
         Injekt.addSingleton(ExplicitType(NetworkHelper::class.java), networkHelper)
         Injekt.addSingleton(ExplicitType(OkHttpClient::class.java), networkHelper.client)
         Injekt.addSingleton(ExplicitType(Json::class.java), Net.json)
+        Injekt.addSingleton(ExplicitType(ProtoBuf::class.java), ProtoBuf)
         TachiyomiRepoManager.init(app)
         reload(app)
     }
@@ -171,6 +180,7 @@ object TachiyomiLoader {
 
         return try {
             val classLoader = PathClassLoader(appInfo.sourceDir, appInfo.nativeLibraryDir, context.classLoader)
+            ExtensionFailures.watch(classLoader)
             val sources = mutableListOf<CatalogueSource>()
             for (rawClass in classNames) {
                 val fqcn = if (rawClass.startsWith(".")) pkgName + rawClass else rawClass
@@ -324,7 +334,18 @@ class TachiyomiMangaProvider(
             val img = page.imageUrl ?: runCatching {
                 (source as? HttpSource)?.getImageUrl(page)
             }.getOrNull()
-            img?.takeIf { it.isNotBlank() }?.let { MangaPage(url = it, headers = hdrs) }
+            img?.takeIf { it.isNotBlank() }?.let { url ->
+                (source as? HttpSource)?.let { http ->
+                    page.imageUrl = url
+                    try {
+                        // Looked up by the address OkHttp makes of it, which may be spelled differently.
+                        ExtensionPages.remember(url.toHttpUrl().toString(), http.client, http.imageRequest(page))
+                    } catch (t: Throwable) {
+                        Log.w("TachiyomiLoader", "No page request from ${extension.pkgName}", t)
+                    }
+                }
+                MangaPage(url = url, headers = hdrs)
+            }
         }
     }
 

@@ -245,7 +245,7 @@ private fun LanguageSheet(languages: List<Pair<String, String>>, chosen: String,
 }
 
 @Composable
-private fun Pill(label: String, on: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, arrow: Boolean = false, mark: (@Composable () -> Unit)? = null) {
+internal fun Pill(label: String, on: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, arrow: Boolean = false, mark: (@Composable () -> Unit)? = null) {
     val ink = if (on) HarborColors.Canvas else HarborColors.InkMuted
     Row(
         modifier.height(38.dp).clip(CircleShape).background(if (on) HarborColors.Ink else HarborColors.Elevated).border(1.dp, if (on) Color.Transparent else HarborColors.EdgeSoft, CircleShape)
@@ -260,7 +260,7 @@ private fun Pill(label: String, on: Boolean, onClick: () -> Unit, modifier: Modi
 
 /** Above the extensions: their language and the ones installed or not on the left, NSFW ones on the right. */
 @Composable
-internal fun ExtensionPills(languages: List<Pair<String, String>>, lang: String, onLang: (String) -> Unit, show: String, onShow: (String) -> Unit, nsfw: Boolean, onNsfw: (Boolean) -> Unit) {
+internal fun ExtensionPills(languages: List<Pair<String, String>>, lang: String, onLang: (String) -> Unit, show: String, onShow: (String) -> Unit, nsfw: Boolean? = null, onNsfw: (Boolean) -> Unit = {}) {
     var picking by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     val shows = listOf("all" to "All", "installed" to "Installed", "available" to "Not installed")
@@ -272,7 +272,7 @@ internal fun ExtensionPills(languages: List<Pair<String, String>>, lang: String,
                 DropdownMenu(menu, { menu = false }, containerColor = HarborColors.Elevated) { shows.forEach { (key, label) -> PickRow(label, key == show) { menu = false; onShow(key) } } }
             }
         }
-        Pill("NSFW", nsfw, { onNsfw(!nsfw) }, mark = if (!nsfw) null else ({ Icon(Icons.Rounded.Check, null, tint = HarborColors.Canvas, modifier = Modifier.size(16.dp)) }))
+        if (nsfw != null) Pill("NSFW", nsfw, { onNsfw(!nsfw) }, mark = if (!nsfw) null else ({ Icon(Icons.Rounded.Check, null, tint = HarborColors.Canvas, modifier = Modifier.size(16.dp)) }))
     }
     if (picking) LanguageSheet(languages, lang, { picking = false }) { picking = false; onLang(it) }
 }

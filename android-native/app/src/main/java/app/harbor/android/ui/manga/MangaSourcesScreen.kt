@@ -845,7 +845,7 @@ internal fun normLang(code: String?): String = code.orEmpty().trim().lowercase()
 private fun <T> newestById(items: List<T>, id: (T) -> String, version: (T) -> String): List<T> =
     items.groupBy(id).values.map { same -> same.reduce { best, next -> if (isNewer(version(next), version(best))) next else best } }
 
-private fun languageChoices(langs: List<String>) = listOf("any" to "All languages") + langs.map { it to languageName(it) }
+internal fun languageChoices(langs: List<String>) = listOf("any" to "All languages") + langs.map { it to languageName(it) }
 
 /** Whether NSFW extensions are listed, kept for every tab: off until you turn it on. */
 @Composable

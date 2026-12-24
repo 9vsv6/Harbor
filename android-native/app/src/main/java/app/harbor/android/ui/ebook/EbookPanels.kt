@@ -554,7 +554,7 @@ internal fun EbookSources(
                         }
                         SourcesHeader("Repositories")
                         state.repoUrls.forEach { repo ->
-                            SourceRow(Icons.Rounded.Storefront, repo.substringAfter("://").substringBefore('/'), repo, null, !extensionBusy) {
+                            SourceRow(Icons.Rounded.Storefront, repositoryName(repo), repo, null, !extensionBusy) {
                                 IconButton(onClick = { repositoryUrl = repo }, enabled = !extensionBusy) { Icon(Icons.Rounded.Search, "Browse repo", tint = HarborColors.InkMuted) }
                                 IconButton(onClick = { onRemoveRepo(repo) }, enabled = !extensionBusy) { Icon(Icons.Rounded.DeleteOutline, "Remove repo", tint = HarborColors.InkMuted) }
                             }
@@ -577,11 +577,13 @@ internal fun EbookSources(
                                 }
                             }
                         }
-                        manifests.forEach { manifest ->
+                        Text("Works with Harbor, Mangayomi and LNReader repositories.", color = HarborColors.InkSubtle, fontSize = 12.5.sp)
+                        fun installed(manifest: JsonObject) = state.sources.firstOrNull { it.id == "plugin:${(manifest["id"] as? JsonPrimitive)?.content}" }
+                        ExtensionList(manifests, { installed(it) != null }) { _, manifest ->
                             val name = (manifest["name"] as? JsonPrimitive)?.content.orEmpty()
-                            val version = (manifest["version"] as? JsonPrimitive)?.content.orEmpty()
-                            SourceRow(Icons.Rounded.Extension, name, version, "Install", !extensionBusy, logo = pluginIcon(manifest), onButton = {
-                                extensionScope.launch {
+                            val present = installed(manifest)
+                            SourceRow(Icons.Rounded.Extension, name, extensionLine(manifest), if (present == null) "Install" else "Remove", !extensionBusy, logo = pluginIcon(manifest), onButton = {
+                                if (present != null) onRemove(present) else extensionScope.launch {
                                     extensionBusy = true
                                     try {
                                         onAdd(EbookExtensions.install(extensionContext, manifest, repositoryUrl.trim()))

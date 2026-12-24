@@ -6,6 +6,8 @@ import android.content.Context
 import android.util.Base64
 import android.util.Log
 import app.harbor.android.data.Net
+import app.harbor.android.data.manga.tachiyomi.ExtensionPages
+import app.harbor.android.data.manga.tachiyomi.TachiyomiLoader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -38,6 +40,9 @@ import org.mozilla.javascript.ScriptableObject
 import java.io.File
 import java.net.URI
 import java.security.MessageDigest
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 // ---- Harbor Manga Plugins (mirrors src/lib/manga/plugins/types.ts, repo.ts, repos.ts, store.ts) ----
 
@@ -207,48 +212,6 @@ var module = { exports: {} };
 var exports = module.exports;
 """
 
-private const val MANGAYOMI_PRELUDE = """
-function Client() {}
-Client.prototype.get = function(url, headers) {
-  var hdrs = headers ? JSON.stringify(headers) : "";
-  var res = JSON.parse(__bridge.http(String(url), "GET", hdrs, null, "text"));
-  return { statusCode: res.status, body: res.body, headers: res.headers };
-};
-Client.prototype.post = function(url, headers, body) {
-  var hdrs = headers ? JSON.stringify(headers) : "";
-  var bodyStr = typeof body === "string" ? body : (body ? JSON.stringify(body) : "");
-  var res = JSON.parse(__bridge.http(String(url), "POST", hdrs, bodyStr, "text"));
-  return { statusCode: res.status, body: res.body, headers: res.headers };
-};
-function Document(html, baseUrl) {
-  this._html = String(html || "");
-  this._baseUrl = baseUrl || "";
-}
-Document.prototype.select = function(css) {
-  var list = JSON.parse(__bridge.selectHtml(this._html, String(css), this._baseUrl));
-  var base = this._baseUrl;
-  return list.map(function(n) {
-    return {
-      text: n.text,
-      ownText: n.ownText,
-      innerHtml: n.html,
-      outerHtml: n.outerHtml,
-      attr: function(k) { return (n.attrs && n.attrs[k]) || ""; },
-      getHref: function() { return (n.attrs && n.attrs.href) || ""; },
-      getSrc: function() { return (n.attrs && (n.attrs["data-src"] || n.attrs.src)) || ""; },
-      select: function(sub) { return new Document(n.outerHtml, base).select(sub); },
-      selectFirst: function(sub) { var r = new Document(n.outerHtml, base).select(sub); return r.length ? r[0] : null; }
-    };
-  });
-};
-Document.prototype.selectFirst = function(css) {
-  var r = this.select(css);
-  return r.length ? r[0] : null;
-};
-function MProvider() {}
-MProvider.prototype.source = {};
-"""
-
 private fun runRhinoCall(
     preamble: String,
     sourceCode: String,
@@ -273,29 +236,24 @@ private fun runRhinoCall(
     }
 }
 
-class HarborPluginProvider(val plugin: InstalledHarborPlugin) : MangaProvider {
-    override val id: String = plugin.id
-    override val name: String = plugin.name
-    override val lang: String = plugin.lang
-    override val nsfw: Boolean = plugin.nsfw
-    override val baseUrl: String = plugin.baseUrl
-    override val iconUrl: String? = plugin.icon
+/** A source whose script answers in the shape of Harbor PC's manga plugins (plugins/types.ts). */
+abstract class ScriptMangaProvider : MangaProvider {
+    protected abstract suspend fun invokeJson(method: String, argsJson: String): JsonElement?
 
-    private fun invokeJson(method: String, argsJson: String): JsonElement? {
-        val js = """
-            (function() {
-              var p = __harborProvider || (module && module.exports && (module.exports.default || module.exports));
-              if (!p || typeof p[$method] !== "function") return null;
-              var args = $argsJson;
-              var r = p[$method].apply(p, args);
-              return JSON.stringify(r);
-            })();
-        """.trimIndent()
-        val raw = runRhinoCall(HARBOR_PLUGIN_SHIM, plugin.source, js) ?: return null
-        return runCatching { Net.json.parseToJsonElement(raw) }.getOrNull()
-    }
+    /** When a chapter came out, as the chapter list shows it. */
+    protected open fun published(raw: String?): String? = raw
 
-    private fun parseSummaries(el: JsonElement?): List<MangaSummary> {
+    protected open fun page(url: String, headers: Map<String, String>?): MangaPage = MangaPage(url = url, headers = headers)
+
+    /** The cover's address, once it can be loaded with the [headers] its script gave. */
+    protected open fun cover(url: String?, headers: Map<String, String>?): String? = url
+
+    private fun coverOf(o: JsonObject): String? = cover(o["cover"]?.jsonPrimitive?.contentOrNull, headersOf(o))
+
+    private fun headersOf(o: JsonObject): Map<String, String>? =
+        (o["headers"] as? JsonObject)?.mapNotNull { (k, v) -> v.jsonPrimitive.contentOrNull?.let { k to it } }?.toMap()
+
+    protected fun parseSummaries(el: JsonElement?): List<MangaSummary> {
         val arr = el as? JsonArray ?: return emptyList()
         return arr.mapNotNull { item ->
             val o = item as? JsonObject ?: return@mapNotNull null
@@ -305,7 +263,7 @@ class HarborPluginProvider(val plugin: InstalledHarborPlugin) : MangaProvider {
                 id = mid,
                 title = title,
                 altTitle = o["altTitle"]?.jsonPrimitive?.contentOrNull,
-                cover = o["cover"]?.jsonPrimitive?.contentOrNull,
+                cover = coverOf(o),
                 year = o["year"]?.jsonPrimitive?.intOrNull,
                 status = o["status"]?.jsonPrimitive?.contentOrNull,
                 description = o["description"]?.jsonPrimitive?.contentOrNull,
@@ -316,32 +274,32 @@ class HarborPluginProvider(val plugin: InstalledHarborPlugin) : MangaProvider {
     }
 
     override suspend fun popular(offset: Int, tagId: String?): List<MangaSummary> = withContext(Dispatchers.IO) {
-        parseSummaries(invokeJson("\"popular\"", "[$offset, ${tagId?.let { JsonPrimitive(it) } ?: "null"}]"))
+        parseSummaries(invokeJson("popular", "[$offset, ${tagId?.let { JsonPrimitive(it) } ?: "null"}]"))
     }
 
     override suspend fun search(query: String, offset: Int, tagId: String?): List<MangaSummary> = withContext(Dispatchers.IO) {
-        parseSummaries(invokeJson("\"search\"", "[${JsonPrimitive(query)}, $offset, ${tagId?.let { JsonPrimitive(it) } ?: "null"}]"))
+        parseSummaries(invokeJson("search", "[${JsonPrimitive(query)}, $offset, ${tagId?.let { JsonPrimitive(it) } ?: "null"}]"))
     }
 
     override suspend fun detail(id: String): MangaSummary? = withContext(Dispatchers.IO) {
-        val o = invokeJson("\"detail\"", "[${JsonPrimitive(id)}]") as? JsonObject ?: return@withContext null
+        val o = invokeJson("detail", "[${JsonPrimitive(id)}]") as? JsonObject ?: return@withContext null
         val mid = o["id"]?.jsonPrimitive?.contentOrNull ?: id
         val title = o["title"]?.jsonPrimitive?.contentOrNull ?: return@withContext null
         MangaSummary(
             id = mid,
             title = title,
             altTitle = o["altTitle"]?.jsonPrimitive?.contentOrNull,
-            cover = o["cover"]?.jsonPrimitive?.contentOrNull,
+            cover = coverOf(o),
             year = o["year"]?.jsonPrimitive?.intOrNull,
             status = o["status"]?.jsonPrimitive?.contentOrNull,
             description = o["description"]?.jsonPrimitive?.contentOrNull,
             author = o["author"]?.jsonPrimitive?.contentOrNull,
-            sourceId = this@HarborPluginProvider.id,
+            sourceId = this@ScriptMangaProvider.id,
         )
     }
 
     override suspend fun chapters(id: String, refresh: Boolean): List<MangaChapter> = withContext(Dispatchers.IO) {
-        val arr = invokeJson("\"chapters\"", "[${JsonPrimitive(id)}]") as? JsonArray ?: return@withContext emptyList()
+        val arr = invokeJson("chapters", "[${JsonPrimitive(id)}]") as? JsonArray ?: return@withContext emptyList()
         arr.mapNotNull { item ->
             val o = item as? JsonObject ?: return@mapNotNull null
             val cid = o["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
@@ -353,24 +311,21 @@ class HarborPluginProvider(val plugin: InstalledHarborPlugin) : MangaProvider {
                 pages = o["pages"]?.jsonPrimitive?.intOrNull ?: 0,
                 language = o["language"]?.jsonPrimitive?.contentOrNull ?: lang,
                 group = o["group"]?.jsonPrimitive?.contentOrNull,
-                publishAt = o["publishAt"]?.jsonPrimitive?.contentOrNull,
+                publishAt = published(o["publishAt"]?.jsonPrimitive?.contentOrNull),
             )
         }
     }
 
     override suspend fun pageUrls(chapterId: String): List<MangaPage> = withContext(Dispatchers.IO) {
-        val arr = invokeJson("\"pages\"", "[${JsonPrimitive(chapterId)}]") as? JsonArray
-            ?: invokeJson("\"pageUrls\"", "[${JsonPrimitive(chapterId)}]") as? JsonArray
+        val arr = invokeJson("pages", "[${JsonPrimitive(chapterId)}]") as? JsonArray
+            ?: invokeJson("pageUrls", "[${JsonPrimitive(chapterId)}]") as? JsonArray
             ?: return@withContext emptyList()
         arr.mapNotNull { item ->
             when (item) {
-                is JsonPrimitive -> item.contentOrNull?.takeIf { it.startsWith("http") }?.let { MangaPage(url = it) }
+                is JsonPrimitive -> item.contentOrNull?.takeIf { it.startsWith("http") }?.let { page(it, null) }
                 is JsonObject -> {
                     val u = (item["url"] ?: item["imageUrl"] ?: item["src"])?.jsonPrimitive?.contentOrNull
-                    val hdrs = (item["headers"] as? JsonObject)?.mapNotNull { (k, v) ->
-                        v.jsonPrimitive.contentOrNull?.let { k to it }
-                    }?.toMap()
-                    u?.takeIf { it.startsWith("http") }?.let { MangaPage(url = it, headers = hdrs) }
+                    u?.takeIf { it.startsWith("http") }?.let { page(it, headersOf(item)) }
                 }
                 else -> null
             }
@@ -378,7 +333,30 @@ class HarborPluginProvider(val plugin: InstalledHarborPlugin) : MangaProvider {
     }
 }
 
-class MangayomiJsProvider(val record: InstalledMangayomiSource) : MangaProvider {
+class HarborPluginProvider(val plugin: InstalledHarborPlugin) : ScriptMangaProvider() {
+    override val id: String = plugin.id
+    override val name: String = plugin.name
+    override val lang: String = plugin.lang
+    override val nsfw: Boolean = plugin.nsfw
+    override val baseUrl: String = plugin.baseUrl
+    override val iconUrl: String? = plugin.icon
+
+    override suspend fun invokeJson(method: String, argsJson: String): JsonElement? {
+        val js = """
+            (function() {
+              var p = __harborProvider || (module && module.exports && (module.exports.default || module.exports));
+              if (!p || typeof p["$method"] !== "function") return null;
+              var args = $argsJson;
+              var r = p["$method"].apply(p, args);
+              return JSON.stringify(r);
+            })();
+        """.trimIndent()
+        val raw = runRhinoCall(HARBOR_PLUGIN_SHIM, plugin.source, js) ?: return null
+        return runCatching { Net.json.parseToJsonElement(raw) }.getOrNull()
+    }
+}
+
+class MangayomiJsProvider(val record: InstalledMangayomiSource) : ScriptMangaProvider() {
     override val id: String = record.id
     override val name: String = record.name
     override val lang: String = record.lang
@@ -386,117 +364,51 @@ class MangayomiJsProvider(val record: InstalledMangayomiSource) : MangaProvider 
     override val baseUrl: String = record.baseUrl
     override val iconUrl: String? = record.iconUrl
 
-    private fun preludeWithMeta(): String = MANGAYOMI_PRELUDE + """
-        var __mySourceMeta = {
-          id: ${JsonPrimitive(record.id)},
-          name: ${JsonPrimitive(record.name)},
-          lang: ${JsonPrimitive(record.lang)},
-          baseUrl: ${JsonPrimitive(record.baseUrl)},
-          apiUrl: ${JsonPrimitive(record.apiUrl)},
-          isNsfw: ${record.isNsfw}
-        };
-    """.trimIndent()
-
-    private fun invoke(method: String, argsJs: String): JsonElement? {
-        val js = """
-            (function() {
-              var inst = null;
-              if (typeof DefaultExtension === "function") inst = new DefaultExtension();
-              else if (typeof extension !== "undefined") inst = extension;
-              if (!inst) return null;
-              inst.source = __mySourceMeta;
-              if (typeof inst[$method] !== "function") return null;
-              var res = inst[$method].apply(inst, $argsJs);
-              return JSON.stringify(res);
-            })();
-        """.trimIndent()
-        val raw = runRhinoCall(preludeWithMeta(), record.source, js) ?: return null
-        return runCatching { Net.json.parseToJsonElement(raw) }.getOrNull()
-    }
-
-    private fun parseList(el: JsonElement?): List<MangaSummary> {
-        val list = when (el) {
-            is JsonObject -> (el["list"] as? JsonArray).orEmpty()
-            is JsonArray -> el
-            else -> emptyList()
-        }
-        return list.mapNotNull { item ->
-            val o = item as? JsonObject ?: return@mapNotNull null
-            val link = (o["link"] ?: o["url"])?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            val title = (o["name"] ?: o["title"])?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            val cover = (o["imageUrl"] ?: o["cover"])?.jsonPrimitive?.contentOrNull
-            MangaSummary(
-                id = link,
-                title = title,
-                cover = cover,
-                sourceId = id,
-            )
-        }
-    }
-
-    override suspend fun popular(offset: Int, tagId: String?): List<MangaSummary> = withContext(Dispatchers.IO) {
-        val page = (offset / 24) + 1
-        parseList(invoke("\"getPopular\"", "[$page]"))
+    override suspend fun invokeJson(method: String, argsJson: String): JsonElement? = try {
+        MangayomiRuntime.call(record, method, argsJson)
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w("MangaJsRuntime", "$method failed in ${record.name} ${record.version}: ${e.message?.replace(ADDRESS, "<address>") ?: e.javaClass.simpleName}")
+        throw e
     }
 
     override val hasLatest: Boolean get() = true
 
-    override suspend fun latest(offset: Int): List<MangaSummary> = withContext(Dispatchers.IO) {
-        val page = (offset / 24) + 1
-        parseList(invoke("\"getLatestUpdates\"", "[$page]")).ifEmpty { popular(offset, null) }
+    override suspend fun latest(offset: Int): List<MangaSummary> = parseSummaries(invokeJson("latest", "[$offset]")).ifEmpty { popular(offset, null) }
+
+    /** Mangayomi gives milliseconds. */
+    override fun published(raw: String?): String? {
+        val ms = raw?.toDoubleOrNull()?.toLong() ?: return raw
+        return if (ms <= 0) null else SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(ms))
     }
 
-    override suspend fun search(query: String, offset: Int, tagId: String?): List<MangaSummary> = withContext(Dispatchers.IO) {
-        val page = (offset / 24) + 1
-        parseList(invoke("\"search\"", "[${JsonPrimitive(query)}, $page, []]"))
+    /** Through the client that holds the site's cookies, as the scripts' own requests go. */
+    override fun page(url: String, headers: Map<String, String>?): MangaPage {
+        remember(url, headers)
+        return super.page(url, headers)
     }
 
-    override suspend fun detail(id: String): MangaSummary? = withContext(Dispatchers.IO) {
-        val o = invoke("\"getDetail\"", "[${JsonPrimitive(id)}]") as? JsonObject ?: return@withContext null
-        MangaSummary(
-            id = id,
-            title = (o["name"] ?: o["title"])?.jsonPrimitive?.contentOrNull ?: id,
-            cover = (o["imageUrl"] ?: o["cover"])?.jsonPrimitive?.contentOrNull,
-            description = o["description"]?.jsonPrimitive?.contentOrNull,
-            author = o["author"]?.jsonPrimitive?.contentOrNull,
-            status = o["status"]?.jsonPrimitive?.contentOrNull,
-            sourceId = this@MangayomiJsProvider.id,
-        )
+    override fun cover(url: String?, headers: Map<String, String>?): String? {
+        if (url?.startsWith("http") == true) remember(url, headers)
+        return url
     }
 
-    override suspend fun chapters(id: String, refresh: Boolean): List<MangaChapter> = withContext(Dispatchers.IO) {
-        val o = invoke("\"getDetail\"", "[${JsonPrimitive(id)}]") as? JsonObject ?: return@withContext emptyList()
-        val arr = (o["chapters"] as? JsonArray).orEmpty()
-        arr.mapNotNull { item ->
-            val co = item as? JsonObject ?: return@mapNotNull null
-            val link = (co["url"] ?: co["link"])?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            val name = (co["name"] ?: co["title"])?.jsonPrimitive?.contentOrNull.orEmpty()
-            MangaChapter(
-                id = link,
-                chapter = Regex("(\\d+(?:\\.\\d+)?)").find(name)?.value,
-                title = name.ifBlank { null },
-                language = lang,
-                group = co["scanlator"]?.jsonPrimitive?.contentOrNull,
-                publishAt = co["dateUpload"]?.jsonPrimitive?.contentOrNull,
-            )
-        }
-    }
-
-    override suspend fun pageUrls(chapterId: String): List<MangaPage> = withContext(Dispatchers.IO) {
-        val arr = invoke("\"getPageList\"", "[${JsonPrimitive(chapterId)}]") as? JsonArray ?: return@withContext emptyList()
-        arr.mapNotNull { item ->
-            when (item) {
-                is JsonPrimitive -> item.contentOrNull?.takeIf { it.startsWith("http") }?.let { MangaPage(url = it) }
-                is JsonObject -> {
-                    val u = (item["url"] ?: item["imageUrl"])?.jsonPrimitive?.contentOrNull
-                    val hdrs = (item["headers"] as? JsonObject)?.mapNotNull { (k, v) ->
-                        v.jsonPrimitive.contentOrNull?.let { k to it }
-                    }?.toMap()
-                    u?.takeIf { it.startsWith("http") }?.let { MangaPage(url = it, headers = hdrs) }
-                }
-                else -> null
+    private fun remember(url: String, headers: Map<String, String>?) {
+        TachiyomiLoader.client?.let { client ->
+            runCatching {
+                val request = Request.Builder().url(url).apply { headers?.forEach { (k, v) -> header(k, v) } }.build()
+                ExtensionPages.remember(request.url.toString(), client, request)
             }
         }
+    }
+
+    companion object {
+        /** How many titles Harbor counts as one page of a source. */
+        const val PAGE = 24
+
+        /** Kept out of the log: an address can carry a key. */
+        private val ADDRESS = Regex("""\w+://\S+""")
     }
 }
 
@@ -519,6 +431,7 @@ object MangaPluginStore {
     val mangayomiRepos: StateFlow<List<String>> = _mangayomiRepos.asStateFlow()
 
     fun init(context: Context) {
+        MangayomiRuntime.init(context)
         dir = File(context.filesDir, "manga_plugins").apply { mkdirs() }
         _pluginRepos.value = readJson("plugin_repos.json", ListSerializer(String.serializer()))
         _plugins.value = readJson("plugins.json", ListSerializer(InstalledHarborPlugin.serializer()))

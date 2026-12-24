@@ -63,7 +63,9 @@ object EbookExtensions {
     suspend fun browse(url: String): List<JsonObject> {
         val result = request(url).jsonObject
         require(result.str("ok") == "true") { "Repository HTTP ${result.str("status")}" }
-        val body = Net.json.parseToJsonElement(result.str("body")).jsonObject
+        val store = Net.json.parseToJsonElement(result.str("body"))
+        if (store is JsonArray) return EbookScripts.manifests(store).ifEmpty { EbookScripts.novelStoreBeside(url, store)?.let { browse(it) }.orEmpty() }
+        val body = store.jsonObject
         val ebookRepo = body.str("type") in setOf("ebook", "novel") || body.str("mediaType") in setOf("ebook", "novel")
         return (body["plugins"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.filter {
             (ebookRepo || it.str("type") in setOf("ebook", "novel") || it.str("mediaType") in setOf("ebook", "novel")) &&
@@ -224,8 +226,10 @@ object EbookExtensions {
     }
 
     private suspend fun executeRequest(url: String, options: JsonObject, allowCachedClearance: Boolean): JsonObject = withContext(Dispatchers.IO) {
-        var current = url
-        val original = URI(url)
+        // Browsers escape the spaces and letters a script leaves in an address; so must Harbor.
+        var current = EbookScripts.address(url)
+        val original = URI(current)
+        val largest = options.str("maxMb").toIntOrNull() ?: 8
         var method = options.str("method").ifBlank { "GET" }.uppercase()
         val timeout = (options.str("timeoutMs").toLongOrNull() ?: 20_000L).coerceIn(1_000L, 120_000L)
         val client = Net.client.newBuilder().callTimeout(timeout, java.util.concurrent.TimeUnit.MILLISECONDS).readTimeout(timeout, java.util.concurrent.TimeUnit.MILLISECONDS).followRedirects(false).followSslRedirects(false).dns { host ->
@@ -244,6 +248,8 @@ object EbookExtensions {
                 request.header("Cookie", clearance.cookie)
             }
             (options["headers"] as? JsonObject)?.forEach { (key, value) ->
+                // OkHttp asks for gzip and unpacks it only when nothing here names an encoding.
+                if (key.equals("accept-encoding", ignoreCase = true)) return@forEach
                 if (URI(current).host == original.host || key.lowercase() !in setOf("authorization", "cookie", "referer")) {
                     request.header(key, value.jsonPrimitive.content)
                 }
@@ -259,7 +265,8 @@ object EbookExtensions {
             }
             val payload = options.str("body")
             if (method !in setOf("GET", "HEAD")) {
-                request.method(method, payload.toRequestBody(null))
+                val binary = options.str("bodyBase64")
+                request.method(method, if (binary.isEmpty()) payload.toRequestBody(null) else android.util.Base64.decode(binary, android.util.Base64.DEFAULT).toRequestBody(null))
             } else request.method(method, null)
             val result = client.newCall(request.build()).await { response ->
                 val data = response.body?.byteStream()?.use { input ->
@@ -268,20 +275,22 @@ object EbookExtensions {
                     while (true) {
                         val count = input.read(buffer)
                         if (count < 0) break
-                        require(output.size() + count <= 8 * 1024 * 1024) { "Extension response exceeds 8 MB" }
+                        require(output.size() + count <= largest * 1024 * 1024) { "Extension response exceeds $largest MB" }
                         output.write(buffer, 0, count)
                     }
                     output.toByteArray()
                 } ?: ByteArray(0)
                 val responseBody = if (options.str("responseType") == "base64") {
                     android.util.Base64.encodeToString(data, android.util.Base64.NO_WRAP)
-                } else data.toString(Charsets.UTF_8)
+                } else data.toString(options.str("charset").takeIf(String::isNotBlank)?.let { runCatching { charset(it) }.getOrNull() } ?: Charsets.UTF_8)
                 buildJsonObject {
                     put("status", response.code)
                     put("ok", response.isSuccessful)
                     put("url", current)
                     put("location", response.header("Location"))
                     put("body", responseBody)
+                    // Not text: a script that reads bytes needs them as they came.
+                    if (options.str("bytes") == "true" && '\uFFFD' in responseBody) put("bytes", android.util.Base64.encodeToString(data, android.util.Base64.NO_WRAP))
                     put("headers", buildJsonObject {
                         response.headers.names().forEach { name -> put(name.lowercase(), response.header(name).orEmpty()) }
                     })
@@ -292,7 +301,7 @@ object EbookExtensions {
             if (code in 300..399 && location.isNotBlank() && options.str("redirect") != "manual") {
                 require(options.str("redirect") != "error") { "Extension request redirected" }
                 if (code == 303 || (code in setOf(301, 302) && method == "POST")) method = "GET"
-                current = URI(current).resolve(location).toString()
+                current = URI(current).resolve(EbookScripts.address(location)).toString()
             } else return@withContext result
         }
         error("Too many extension redirects")

@@ -2,6 +2,8 @@ package app.harbor.android.data
 
 import android.content.Context
 import android.os.Build
+import android.util.Log
+import app.harbor.android.data.manga.tachiyomi.ExtensionFailures
 import java.io.File
 
 /**
@@ -16,6 +18,13 @@ object CrashReport {
         File(app.filesDir, "last-crash.txt").delete()
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            // Work a manga extension started by itself: it fails alone. The main thread can't go on after an error.
+            val alone = thread !== app.mainLooper.thread && error !is OutOfMemoryError &&
+                runCatching { ExtensionFailures.caused(error) }.getOrDefault(false)
+            if (alone) {
+                Log.w("TachiyomiLoader", "An extension's background work failed", error)
+                return@setDefaultUncaughtExceptionHandler
+            }
             runCatching { File(app.filesDir, FILE).writeText(describe(app, thread, error)) }
             previous?.uncaughtException(thread, error)
         }

@@ -54,6 +54,10 @@ class EbookClient(private val context: Context, private val repository: Reposito
         }.drop((page - 1) * 32).take(32)
         if (source?.kind == "plugin") {
             val method = if (query.isBlank()) "popular" else "search"
+            if (EbookScripts.isScript(source)) {
+                val args = buildJsonArray { if (query.isNotBlank()) add(JsonPrimitive(query)); add(JsonPrimitive(page)) }
+                return EbookPluginWorker.call(context, source, method, args).jsonArray.mapNotNull { pluginBook(source, it) }
+            }
             val tags = try {
                 EbookPluginWorker.call(context, source, "tags", JsonArray(emptyList())) as? JsonArray
             } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
@@ -209,14 +213,20 @@ class EbookClient(private val context: Context, private val repository: Reposito
         val source = repository.ebooks.value.sources.firstOrNull { it.id == book.providerId && it.enabled } ?: return book
         if (source.kind == "html") return EbookHtmlSource.detail(context, source, book)
         val result = EbookPluginWorker.call(context, source, "detail", buildJsonArray { add(JsonPrimitive(book.sourceItemId)) })
-        val detail = pluginBook(source, result) ?: return book
-        return detail.copy(id = book.id, anilistId = detail.anilistId ?: book.anilistId, cover = detail.cover ?: book.cover)
+        // Some novel pages leave out what the list already showed.
+        val named = (result as? JsonObject)?.takeIf { it.str("title").isBlank() }?.let { JsonObject(it + ("title" to JsonPrimitive(book.title))) } ?: result
+        val detail = pluginBook(source, named) ?: return book
+        return detail.copy(id = book.id, anilistId = detail.anilistId ?: book.anilistId, cover = detail.cover ?: book.cover, description = detail.description.ifBlank { book.description })
     }
     suspend fun chapters(book: Ebook): List<EbookChapter> = if (book.localFile == null && book.hasReadingSource) {
         val source = repository.ebooks.value.sources.firstOrNull { it.id == book.providerId && it.enabled } ?: error("This source was removed or disabled")
         val cache = cacheFile(book, "chapters:${source.config}")
         try {
-            val result = if (source.kind == "plugin") pluginChapters(EbookPluginWorker.call(context, source, "chapters", buildJsonArray { add(JsonPrimitive(book.sourceItemId)) }))
+            val result = if (EbookScripts.isScript(source)) {
+                val known = withContext(Dispatchers.IO) { runCatching { Net.json.decodeFromString(kotlinx.serialization.builtins.ListSerializer(EbookChapter.serializer()), cache.readText()) }.getOrDefault(emptyList()) }
+                val answer = EbookPluginWorker.call(context, source, "chapters", buildJsonArray { add(JsonPrimitive(book.sourceItemId)); known.forEach { add(JsonPrimitive(it.id)) } }).jsonObject
+                known.take(answer.str("keep").toIntOrNull() ?: 0) + pluginChapters(answer["chapters"] ?: JsonNull)
+            } else if (source.kind == "plugin") pluginChapters(EbookPluginWorker.call(context, source, "chapters", buildJsonArray { add(JsonPrimitive(book.sourceItemId)) }))
                 else EbookHtmlSource.chapters(context, source, book.sourceItemId)
             writeCache(cache, Net.json.encodeToString(kotlinx.serialization.builtins.ListSerializer(EbookChapter.serializer()), result))
             result
@@ -235,18 +245,20 @@ class EbookClient(private val context: Context, private val repository: Reposito
             val cache = cacheFile(book, "${source.config}:${chapter.id}")
             val saved = withContext(Dispatchers.IO) { if (cache.isFile) runCatching { Net.json.decodeFromString(EbookContent.serializer(), cache.readText()) }.getOrNull() else null }
             if (saved != null) return saved
+            var imageHeaders: JsonObject? = null
             val content = if (source.kind == "plugin") {
-                val result = try { EbookPluginWorker.call(context, source, "content", buildJsonArray { add(JsonPrimitive(chapter.id)) }) }
+                val result = try { EbookPluginWorker.call(context, source, "content", buildJsonArray { add(JsonPrimitive(chapter.id)); if (EbookScripts.isScript(source)) add(JsonPrimitive(chapter.title)) }) }
                 catch (failure: IllegalStateException) {
                     if (!failure.message.orEmpty().startsWith("no method: content")) throw failure
                     buildJsonObject { put("images", EbookPluginWorker.call(context, source, "pageUrls", buildJsonArray { add(JsonPrimitive(chapter.id)) })) }
                 }
                 if (result is JsonPrimitive) EbookContent(result.content) else {
                     val item = result.jsonObject
+                    imageHeaders = item["imageHeaders"] as? JsonObject
                     EbookContent(item.str("text").ifBlank { item.str("content").ifBlank { item.str("body") } }, item.strings("images"))
                 }
             } else EbookHtmlSource.content(context, source, chapter.id)
-            val readable = content.copy(images = inlineImages(content.images))
+            val readable = content.copy(images = inlineImages(content.images, imageHeaders))
             writeCache(cache, Net.json.encodeToString(EbookContent.serializer(), readable))
             return readable
         }
@@ -276,11 +288,11 @@ class EbookClient(private val context: Context, private val repository: Reposito
         else item.str("id").takeIf(String::isNotBlank)?.let { id -> listOf(EbookChapter(id, listOf(label, item.str("title").ifBlank { "Chapter ${item.str("chapter")}" }).filter(String::isNotBlank).joinToString(" · "))) } ?: emptyList()
     }
 
-    private suspend fun inlineImages(images: List<String>): List<String> {
+    private suspend fun inlineImages(images: List<String>, headers: JsonObject? = null): List<String> {
         var total = 0
         return images.take(200).mapNotNull { url ->
             if (url.startsWith("data:image/")) return@mapNotNull url
-            val response = EbookExtensions.request(url, buildJsonObject { put("responseType", "base64") }).jsonObject
+            val response = EbookExtensions.request(url, buildJsonObject { put("responseType", "base64"); headers?.let { put("headers", it) } }).jsonObject
             val type = response["headers"]?.jsonObject?.str("content-type")?.substringBefore(';').orEmpty()
             if (type !in setOf("image/jpeg", "image/png", "image/webp", "image/gif") || response.str("ok") != "true") return@mapNotNull null
             val data = response.str("body")

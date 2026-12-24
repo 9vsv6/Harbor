@@ -147,6 +147,10 @@ object MangaSources {
         }
     }
 
+    /** The sources in the order they're asked together; only the first several are, so each extension comes before another's second language. */
+    fun askedTogether(): List<MangaProvider> =
+        onePerExtensionFirst(filteredProviders(), app.harbor.android.i18n.I18n.code, { it.name }, { it.lang })
+
     fun listSources(): List<MangaSource> {
         val out = mutableListOf<MangaSource>()
         TachiyomiLoader.providers.value.forEach { p ->
@@ -239,7 +243,7 @@ object MangaApi {
     private suspend fun listed(sourceId: String, only: (MangaProvider) -> Boolean = { true }, ask: suspend (MangaProvider) -> List<MangaSummary>): List<MangaSummary> =
         withContext(Dispatchers.IO) {
             if (sourceId == MangaSources.ALL_SOURCE_ID) {
-                val providers = MangaSources.filteredProviders().filter(only).take(8)
+                val providers = MangaSources.askedTogether().filter(only).take(8)
                 val results = coroutineScope {
                     providers.map { p ->
                         async {
@@ -275,7 +279,7 @@ object MangaApi {
         withContext(Dispatchers.IO) {
             if (query.isBlank() && tagId == null) return@withContext popular(sourceId, offset)
             if (sourceId == MangaSources.ALL_SOURCE_ID) {
-                val providers = MangaSources.filteredProviders().take(12)
+                val providers = MangaSources.askedTogether().take(12)
                 val results = coroutineScope {
                     providers.map { p ->
                         async {
@@ -310,7 +314,7 @@ object MangaApi {
 
     suspend fun searchGrouped(query: String): List<SearchGroup> = withContext(Dispatchers.IO) {
         if (query.isBlank()) return@withContext emptyList()
-        val providers = MangaSources.filteredProviders().take(12)
+        val providers = MangaSources.askedTogether().take(12)
         coroutineScope {
             providers.map { p ->
                 async {
@@ -367,7 +371,7 @@ object MangaApi {
                 status = loaded.status ?: seed.status,
                 sourceId = provider.id,
             )
-            loaded != null -> loaded.copy(id = id, sourceId = provider.id)
+            loaded != null -> loaded.copy(id = id, title = loaded.title.ifBlank { orig }, sourceId = provider.id)
             else -> seed
         }
         if (merged != null) detailCache[id] = CacheEntry(now, merged)
@@ -424,4 +428,16 @@ object MangaApi {
         }
         return out
     }
+}
+
+/** Every extension's best language first (yours, then English), then their second ones, and so on. */
+internal fun <T> onePerExtensionFirst(sources: List<T>, language: String, name: (T) -> String, lang: (T) -> String): List<T> {
+    fun rank(s: T) = when (lang(s).lowercase().substringBefore('-')) {
+        language.lowercase().substringBefore('-') -> 0
+        "all", "multi" -> 1
+        "en" -> 2
+        else -> 3
+    }
+    val groups = sources.groupBy(name).values.map { it.sortedBy(::rank) }
+    return (0 until (groups.maxOfOrNull { it.size } ?: 0)).flatMap { i -> groups.mapNotNull { it.getOrNull(i) } }
 }
