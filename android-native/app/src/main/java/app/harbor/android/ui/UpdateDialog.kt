@@ -39,14 +39,15 @@ fun UpdatePrompt() {
     val release = when (status) {
         is AppUpdate.Status.Available -> status.release
         is AppUpdate.Status.Downloading -> status.release
+        is AppUpdate.Status.Failed -> status.release
         else -> null
     } ?: return
     if (AppUpdate.dismissed == release.version) return
-    UpdateDialog(release, status as? AppUpdate.Status.Downloading) { AppUpdate.dismissed = release.version }
+    UpdateDialog(release, status as? AppUpdate.Status.Downloading, (status as? AppUpdate.Status.Failed)?.message) { AppUpdate.dismissed = release.version }
 }
 
 @Composable
-fun UpdateDialog(release: AppUpdate.Release, downloading: AppUpdate.Status.Downloading?, onLater: () -> Unit) {
+fun UpdateDialog(release: AppUpdate.Release, downloading: AppUpdate.Status.Downloading?, failed: String? = null, onLater: () -> Unit) {
     val context = LocalContext.current
     val focus = remember { FocusRequester() }
     Dialog(onDismissRequest = { if (downloading == null) onLater() }) {
@@ -76,11 +77,12 @@ fun UpdateDialog(release: AppUpdate.Release, downloading: AppUpdate.Status.Downl
                 )
                 Text("Downloading… ${(downloading.fraction * 100).toInt()}%", color = HarborColors.InkMuted, fontSize = 12.5.sp)
             } else {
+                if (failed != null) Text(failed, color = androidx.compose.ui.graphics.Color(0xFFFF8A80), fontSize = 13.5.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     HButton(onClick = {
                         if (AppUpdate.canInstall(context)) AppUpdate.downloadAndInstall(context, release)
                         else app.harbor.android.i18n.I18n.toast(context, "Allow Harbor to install apps, then press Update again.", android.widget.Toast.LENGTH_LONG).show()
-                    }, modifier = Modifier.focusRequester(focus)) { Text("Update") }
+                    }, modifier = Modifier.focusRequester(focus)) { Text(if (failed != null) "Try again" else "Update") }
                     HGhostButton(onClick = onLater) { Text("Later") }
                 }
                 // A TV remote starts on Update.
@@ -91,8 +93,9 @@ fun UpdateDialog(release: AppUpdate.Release, downloading: AppUpdate.Status.Downl
 }
 
 /** GitHub's Markdown notes as plain text: headings and bold marks dropped, bullets kept. */
-private fun releaseNotesText(markdown: String): String = markdown.lines()
-    .map { line -> line.trimEnd().removePrefix("## ").removePrefix("### ").replace("**", "").replace("`", "").let { if (it.startsWith("- ")) "•  " + it.drop(2) else it } }
+internal fun releaseNotesText(markdown: String): String = markdown.lines()
+    .filter { it.trim() != "---" }
+    .map { line -> line.trimEnd().replace(Regex("^#{1,6} "), "").replace("**", "").replace("`", "").let { if (it.startsWith("- ")) "•  " + it.drop(2) else it } }
     .joinToString("\n")
     .replace(Regex("\n{3,}"), "\n\n")
     .trim()

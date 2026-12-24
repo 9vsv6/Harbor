@@ -44,11 +44,15 @@ object AppUpdate {
         data object UpToDate : Status
         data class Available(val release: Release) : Status
         data class Downloading(val release: Release, val fraction: Float) : Status
-        data class Failed(val message: String) : Status
+        /** [release] is set when its download or install failed, so the pop-up can say so and offer it again. */
+        data class Failed(val message: String, val release: Release? = null) : Status
     }
 
     /** What the update pop-up and Settings show. */
     var status by mutableStateOf<Status>(Status.Idle)
+
+    /** The release being installed, for Android's answer. */
+    private var installing: Release? = null
 
     /** The version you chose "Later" for, this session: the pop-up stays away until a newer one. */
     var dismissed by mutableStateOf<String?>(null)
@@ -143,6 +147,7 @@ object AppUpdate {
     fun downloadAndInstall(context: Context, release: Release) {
         if (status is Status.Downloading) return
         status = Status.Downloading(release, 0f)
+        installing = release
         val app = context.applicationContext
         scope.launch {
             runCatching {
@@ -156,14 +161,22 @@ object AppUpdate {
                 }
             }.onFailure {
                 Log.w(TAG, "Update failed (${it.javaClass.simpleName})")
-                status = Status.Failed(it.message?.takeIf { m -> m.startsWith("This download") } ?: "The update didn't download. Try again.")
+                status = Status.Failed(it.message?.takeIf { m -> m.startsWith("This download") } ?: "The update didn't download. Try again.", release)
             }
         }
     }
 
+    /** Android 9 reads a downloaded APK's signers only when GET_SIGNATURES is asked for too. */
+    @Suppress("DEPRECATION")
+    internal fun signerFlags(sdk: Int): Int = when {
+        sdk < 28 -> PackageManager.GET_SIGNATURES
+        sdk == 28 -> PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES
+        else -> PackageManager.GET_SIGNING_CERTIFICATES
+    }
+
     @Suppress("DEPRECATION")
     private fun verify(context: Context, apk: File, release: Release) {
-        val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
+        val flags = signerFlags(Build.VERSION.SDK_INT)
         val info = context.packageManager.getPackageArchiveInfo(apk.path, flags)
         val installed = context.packageManager.getPackageInfo(context.packageName, flags)
         if (info == null || info.packageName != context.packageName ||
@@ -269,7 +282,7 @@ object AppUpdate {
                 else -> {
                     val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
                     Log.w(TAG, "Install failed ($code): $message")
-                    if (code != PackageInstaller.STATUS_FAILURE_ABORTED) status = Status.Failed("Android didn't install the update${message?.let { ": $it" }.orEmpty()}")
+                    if (code != PackageInstaller.STATUS_FAILURE_ABORTED) status = Status.Failed("Android didn't install the update${message?.let { ": $it" }.orEmpty()}", installing)
                 }
             }
         }
