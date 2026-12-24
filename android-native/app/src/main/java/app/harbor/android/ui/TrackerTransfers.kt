@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.Download

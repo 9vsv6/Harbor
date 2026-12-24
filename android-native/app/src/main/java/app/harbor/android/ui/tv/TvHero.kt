@@ -24,7 +24,8 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -244,7 +245,7 @@ private fun TvTitle(meta: Meta) {
             modifier = Modifier.heightIn(max = 92.dp).widthIn(max = 300.dp),
         )
     } else {
-        Text(
+        NameText(
             meta.name,
             color = HarborColors.Ink,
             fontSize = 32.sp,

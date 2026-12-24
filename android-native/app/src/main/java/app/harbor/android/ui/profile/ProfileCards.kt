@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.harbor.android.data.*
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import app.harbor.android.ui.HarborColors
 import coil.compose.AsyncImage
@@ -78,7 +79,7 @@ internal fun ProfileAsideMedia(raw: JsonObject) {
                 modifier = Modifier.height(240.dp), contentScale = ContentScale.Fit, filterQuality = androidx.compose.ui.graphics.FilterQuality.None)
         }
         FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(name, color = HarborColors.Ink, fontSize = 13.sp, modifier = Modifier.fillMaxWidth(), fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+            NameText(name, color = HarborColors.Ink, fontSize = 13.sp, modifier = Modifier.fillMaxWidth(), fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
             listOf("body" to "3D", "player" to "Flat", "combo" to "Combo", "head" to "Head", "avatar" to "Face").forEach { (path, label) ->
                 FilterChip(selected = pose == path, onClick = { pose = path; failed = false }, label = { Text(label, fontSize = 11.5.sp) })
             }
@@ -112,7 +113,7 @@ internal fun ProfilePublishedService(service: String, data: JsonObject, owner: B
                     if (account in listOf("vip", "vip_plus")) Text(if (account == "vip_plus") "VIP+" else "VIP", color = HarborColors.Accent, fontSize = 9.5.sp,
                         modifier = Modifier.background(HarborColors.Accent.copy(alpha = .15f), RoundedCornerShape(2.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
                 }
-                Text(name, color = HarborColors.Ink, fontFamily = app.harbor.android.ui.HarborFonts.display(app.harbor.android.ui.HarborDisplay.settings.fontPair),
+                NameText(name, color = HarborColors.Ink, fontFamily = app.harbor.android.ui.HarborFonts.display(app.harbor.android.ui.HarborDisplay.settings.fontPair),
                     fontSize = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val lastWatched = if (service == "Simkl") data.record("stats").text("lastWatchedAt") else ""
                 if (lastWatched.isNotBlank()) Text("Last watched ${profileTimeAgo(lastWatched)}", color = HarborColors.InkSubtle, fontSize = 12.5.sp)
@@ -206,7 +207,7 @@ internal fun RatingPoster(r: HarborProfile.Rating, onOpenMeta: ((Meta) -> Unit)?
                 Text(profileRatingScore(r.score), color = androidx.compose.ui.graphics.Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
         }
-        Text(r.title, color = HarborColors.InkMuted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        NameText(r.title, color = HarborColors.InkMuted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -617,8 +618,8 @@ private fun ProfilePublishedServiceTv(service: String, data: JsonObject, owner: 
             if (service == "Simkl") ProfileAvatar(data.profileText("avatar"), name, 54.dp)
             else ProfileSocialIcons.icon("letterboxd")?.let { Icon(it, null, tint = ProfileSocialIcons.tint("letterboxd") ?: HarborColors.Ink, modifier = Modifier.size(54.dp)) }
             Column(Modifier.weight(1f)) {
-                Text(if (owner) "Connected" else "On $service", color = HarborColors.Accent, fontSize = 10.5.sp, letterSpacing = 1.4.sp)
-                Text(name, color = HarborColors.Ink, fontSize = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (owner) "Connected" else app.harbor.android.i18n.I18n.with("On {name}", service), color = HarborColors.Accent, fontSize = 10.5.sp, letterSpacing = 1.4.sp)
+                NameText(name, color = HarborColors.Ink, fontSize = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (username != name && username.isNotBlank()) Text("@$username", color = HarborColors.InkSubtle, fontSize = 12.5.sp)
                 val account = data.profileText("accountType")
                 if (account in listOf("vip", "vip_plus")) Text(if (account == "vip_plus") "VIP+" else "VIP", color = HarborColors.Accent, fontSize = 9.5.sp)

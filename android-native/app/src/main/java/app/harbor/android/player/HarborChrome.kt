@@ -100,7 +100,8 @@ import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -1812,7 +1813,7 @@ private fun ColumnScope.XrayPanel(state: PlayerState) {
                                         if (person.photo != null) AsyncImage(person.photo, person.name, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
                                         else Text(person.name.take(1), color = Muted, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
                                     }
-                                    Text(person.name, color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp))
+                                    NameText(person.name, color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp))
                                     person.character?.let { Text(it, color = Subtle, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                                 }
                             }

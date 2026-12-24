@@ -46,11 +46,12 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material.icons.outlined.VideoLibrary
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -729,7 +730,7 @@ private fun CalendarChip(item: CalendarItem, large: Boolean, hideTypeTag: Boolea
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(item.meta.name, color = HarborColors.Ink, fontSize = 11.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                NameText(item.meta.name, color = HarborColors.Ink, fontSize = 11.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 if (!hideTypeTag) TypeTagLabel(item, 8.5f)
             }
             val sub = listOfNotNull(item.label.takeIf { item.kind == "episode" || item.kind == "anime" }, item.time).joinToString(" · ") + (countdown(item.atMs) ?: "")
@@ -789,7 +790,7 @@ private fun DayRow(item: CalendarItem, large: Boolean, hideTypeTag: Boolean, onC
                 if (!hideTypeTag) TypeTagLabel(item, 9.5f)
                 if (item.rating > 0) Text("★ ${"%.1f".format(item.rating)}", color = HarborColors.InkMuted, fontSize = 11.sp)
             }
-            Text(item.meta.name, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, lineHeight = 17.sp)
+            NameText(item.meta.name, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, lineHeight = 17.sp)
             if (item.kind == "episode" || item.kind == "anime") Text(item.label, color = HarborColors.InkMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             item.time?.let { time ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {

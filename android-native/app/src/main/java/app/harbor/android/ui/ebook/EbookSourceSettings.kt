@@ -54,7 +54,8 @@ import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -486,11 +487,11 @@ private fun InstalledSourceRow(source: EbookSource, onToggle: () -> Unit, onRemo
     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         LetterIcon(source.name)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(source.name, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            NameText(source.name, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("${config.text("lang")} · v${config.text("version")}", color = HarborColors.InkMuted, fontSize = 12.5.sp)
         }
         SourceSwitch(source.enabled, "Enable ${source.name}", onToggle)
-        SourceIconButton(Icons.Rounded.DeleteOutline, "Remove ${source.name}", danger = true, onClick = onRemove)
+        SourceIconButton(Icons.Rounded.DeleteOutline, app.harbor.android.i18n.I18n.with("Remove {name}", source.name), danger = true, onClick = onRemove)
     }
 }
 
@@ -505,11 +506,11 @@ private fun SourceRow(source: EbookSource, onRemove: () -> Unit) {
             }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(source.name, color = HarborColors.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            NameText(source.name, color = HarborColors.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(source.location, color = HarborColors.InkSubtle, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text(if (source.kind == "local") "Folder" else "Site", color = HarborColors.InkMuted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-        SourceIconButton(Icons.Rounded.DeleteOutline, "Remove ${source.name}", danger = true, onClick = onRemove)
+        SourceIconButton(Icons.Rounded.DeleteOutline, app.harbor.android.i18n.I18n.with("Remove {name}", source.name), danger = true, onClick = onRemove)
     }
 }
 
@@ -887,7 +888,7 @@ private fun PluginRow(item: JsonObject, repoUrl: String, installed: EbookSource?
     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         LetterIcon(name)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(name, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            NameText(name, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 buildAnnotatedString {
                     append("${item.text("lang")} · v${item.text("version")}")

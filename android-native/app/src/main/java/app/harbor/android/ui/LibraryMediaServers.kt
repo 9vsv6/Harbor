@@ -55,7 +55,7 @@ import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.WifiFind
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -120,6 +120,7 @@ import app.harbor.android.data.mediaserver.metaIdForTitle
 import app.harbor.android.data.mediaserver.normalizeServerOrigin
 import app.harbor.android.data.mediaserver.serverPosterUrl
 import app.harbor.android.i18n.I18n
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import app.harbor.android.player.ExternalSubtitleTrack
 import app.harbor.android.player.PlayerActivity
@@ -297,7 +298,7 @@ internal fun MediaServersTabContent(
         val conn = connectionById[item.connectionId]
         val token = conn?.let { MediaServerStore.token(context, it) }
         if (conn == null || token == null) {
-            Toast.makeText(context, "This server connection is no longer available.", Toast.LENGTH_SHORT).show()
+            app.harbor.android.i18n.I18n.toast(context, "This server connection is no longer available.", Toast.LENGTH_SHORT).show()
             return
         }
         val key = "${item.connectionId}:${item.id}:${versionId ?: item.versions.firstOrNull()?.id.orEmpty()}"
@@ -350,7 +351,7 @@ internal fun MediaServersTabContent(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Toast.makeText(context, e.message ?: "Could not start playback.", Toast.LENGTH_SHORT).show()
+                app.harbor.android.i18n.I18n.toast(context, e.message ?: "Could not start playback.", Toast.LENGTH_SHORT).show()
             } finally {
                 if (playingKey == key) playingKey = null
             }
@@ -361,7 +362,7 @@ internal fun MediaServersTabContent(
         val conn = connectionById[item.connectionId]
         val token = conn?.let { MediaServerStore.token(context, it) }
         if (conn == null || token == null) {
-            Toast.makeText(context, "This server connection is no longer available.", Toast.LENGTH_SHORT).show()
+            app.harbor.android.i18n.I18n.toast(context, "This server connection is no longer available.", Toast.LENGTH_SHORT).show()
             return
         }
         scope.launch {
@@ -391,11 +392,11 @@ internal fun MediaServersTabContent(
                         sourceName = conn.name,
                     )
                 }
-                Toast.makeText(context, "Downloading $displayTitle", Toast.LENGTH_SHORT).show()
+                app.harbor.android.i18n.I18n.toast(context, "Downloading $displayTitle", Toast.LENGTH_SHORT).show()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Toast.makeText(context, e.message ?: "Could not start download.", Toast.LENGTH_SHORT).show()
+                app.harbor.android.i18n.I18n.toast(context, e.message ?: "Could not start download.", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -405,7 +406,7 @@ internal fun MediaServersTabContent(
         if (title.kind == "series") {
             val episodes = dedupePhysicalEpisodeItems(physical.filter { it.kind == MediaKind.Episode })
             if (episodes.isEmpty()) {
-                Toast.makeText(context, "No playable episodes indexed for ${title.fallbackTitle}.", Toast.LENGTH_SHORT).show()
+                app.harbor.android.i18n.I18n.toast(context, "No playable episodes indexed for ${title.fallbackTitle}.", Toast.LENGTH_SHORT).show()
                 return
             }
             episodePickerTitle = title
@@ -414,7 +415,7 @@ internal fun MediaServersTabContent(
         val movies = physical.filter { it.kind == MediaKind.Movie && it.versions.isNotEmpty() }
         val allCopies = movies.flatMap { item -> item.versions.map { item to it } }
         when {
-            allCopies.isEmpty() -> Toast.makeText(context, "No playable media versions found.", Toast.LENGTH_SHORT).show()
+            allCopies.isEmpty() -> app.harbor.android.i18n.I18n.toast(context, "No playable media versions found.", Toast.LENGTH_SHORT).show()
             allCopies.size == 1 -> {
                 if (forDownload) downloadItem(title, allCopies.first().first, allCopies.first().second.id)
                 else playItem(title, allCopies.first().first, allCopies.first().second.id)
@@ -441,7 +442,7 @@ internal fun MediaServersTabContent(
                 }
             }
             if (hadError != null) {
-                Toast.makeText(context, hadError, Toast.LENGTH_SHORT).show()
+                app.harbor.android.i18n.I18n.toast(context, hadError, Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -460,7 +461,7 @@ internal fun MediaServersTabContent(
                         throw e
                     } catch (e: Exception) {
                         MediaServerHealth.markInactive(conn.id)
-                        Toast.makeText(context, e.message ?: "Sync failed.", Toast.LENGTH_SHORT).show()
+                        app.harbor.android.i18n.I18n.toast(context, e.message ?: "Sync failed.", Toast.LENGTH_SHORT).show()
                     }
                 }
             },
@@ -488,7 +489,7 @@ internal fun MediaServersTabContent(
                         )
                     }
                     identifyTarget = null
-                    Toast.makeText(context, "Updated match for ${target.fallbackTitle}", Toast.LENGTH_SHORT).show()
+                    app.harbor.android.i18n.I18n.toast(context, "Updated match for ${target.fallbackTitle}", Toast.LENGTH_SHORT).show()
                 }
             },
         )
@@ -859,7 +860,7 @@ private fun ServerTitleCard(
             if (meta.poster != null) {
                 AsyncImage(meta.poster, meta.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             } else {
-                Text(
+                NameText(
                     meta.name,
                     color = HarborColors.InkMuted,
                     fontSize = 12.sp,
@@ -915,7 +916,7 @@ private fun ServerTitleCard(
             }
         }
         Column(Modifier.clickable(onClick = onActivate), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(meta.name, color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            NameText(meta.name, color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val sub = buildString {
                 meta.releaseInfo?.let { append(it) }
                 val extra = when {
@@ -1051,7 +1052,7 @@ private fun ServerIdentifyDialog(
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("movie" to "Movie", "series" to "Series").forEach { (id, label) ->
+                listOf("movie" to "Movie", "series" to app.harbor.android.i18n.I18n.sense("Series", "one")).forEach { (id, label) ->
                     val active = kind == id
                     Text(
                         label,
@@ -1149,7 +1150,7 @@ private fun ServerIdentifyDialog(
                             }
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(candidate.name, color = HarborColors.Ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                    NameText(candidate.name, color = HarborColors.Ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                                     candidate.year?.let { y -> Text(y, color = HarborColors.InkSubtle, fontSize = 12.sp) }
                                     if (pickingId == candidate.id) CircularProgressIndicator(Modifier.size(12.dp), color = HarborColors.Accent, strokeWidth = 1.6.dp)
                                 }
@@ -1385,7 +1386,7 @@ internal fun ManageMediaServersDialog(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Box(Modifier.size(10.dp).clip(CircleShape).background(providerAccent(conn.provider)))
                             Column(Modifier.weight(1f)) {
-                                Text(conn.name, color = HarborColors.Ink, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                NameText(conn.name, color = HarborColors.Ink, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text("${conn.provider.label} · ${conn.origin}", color = HarborColors.InkSubtle, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             Switch(
@@ -1514,7 +1515,7 @@ internal fun ManageMediaServersDialog(
                             ) {
                                 Box(Modifier.size(8.dp).clip(CircleShape).background(providerAccent(srv.provider)))
                                 Column(Modifier.weight(1f)) {
-                                    Text(srv.name, color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    NameText(srv.name, color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text("${srv.provider.label} · ${srv.origin}", color = HarborColors.InkSubtle, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 Text("Use", color = HarborColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -1612,7 +1613,7 @@ internal fun ManageMediaServersDialog(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Column(Modifier.weight(1f)) {
-                                        Text(candidate.name, color = HarborColors.Ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                                        NameText(candidate.name, color = HarborColors.Ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
                                         Text(candidate.origin, color = HarborColors.InkSubtle, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                     Text("Connect", color = HarborColors.Accent, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)

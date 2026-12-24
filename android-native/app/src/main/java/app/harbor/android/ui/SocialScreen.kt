@@ -34,7 +34,7 @@ import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -65,6 +65,7 @@ import app.harbor.android.data.HarborPeople
 import app.harbor.android.data.HarborSession
 import app.harbor.android.data.Repository
 import app.harbor.android.ui.profile.ProfileOverlay
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
@@ -242,7 +243,7 @@ private fun FriendsTab(repository: Repository, harbor: HarborSession, onOpen: (S
     fun act(block: suspend (String) -> Unit) {
         scope.launch {
             catchingSocial { repository.accounts.withHarbor { s -> block(s.token) } }.onSuccess { reload++ }
-                .onFailure { Toast.makeText(context, it.message ?: "Something went wrong.", Toast.LENGTH_SHORT).show() }
+                .onFailure { app.harbor.android.i18n.I18n.toast(context, it.message ?: "Something went wrong.", Toast.LENGTH_SHORT).show() }
         }
     }
     val list = friends.orEmpty().sortedBy { it.name.lowercase() }
@@ -293,7 +294,7 @@ private fun FriendRow(avatar: String?, name: String, line: String, presence: Str
     ) {
         Avatar(avatar, name, 40.dp, presence = presence)
         Column(Modifier.weight(1f)) {
-            Text(name, color = HarborColors.Ink, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            NameText(name, color = HarborColors.Ink, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(line, color = HarborColors.InkSubtle, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { actions() }
@@ -432,7 +433,7 @@ private fun ChatView(repository: Repository, conversationId: String, name: Strin
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back to conversations", tint = HarborColors.InkMuted) }
             Avatar(null, name, 32.dp)
-            Text(name, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            NameText(name, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(HarborColors.EdgeSoft))
         LazyColumn(Modifier.weight(1f).padding(horizontal = 12.dp), state = listState, verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(vertical = 12.dp)) {
@@ -508,7 +509,7 @@ private fun ChatView(repository: Repository, conversationId: String, name: Strin
                 Modifier.weight(1f).heightIn(min = 40.dp, max = 140.dp).clip(RoundedCornerShape(20.dp)).background(HarborColors.Elevated)
                     .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(20.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
             ) {
-                if (draft.isEmpty()) Text("Message $name", color = HarborColors.InkSubtle, fontSize = 13.5.sp)
+                if (draft.isEmpty()) Text(app.harbor.android.i18n.I18n.with("Message {name}", name), color = HarborColors.InkSubtle, fontSize = 13.5.sp)
                 BasicTextField(draft, { draft = it.take(2000) }, textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 13.5.sp), cursorBrush = SolidColor(HarborColors.Accent), modifier = Modifier.fillMaxWidth())
             }
             Box(
@@ -523,7 +524,7 @@ private fun ChatView(repository: Repository, conversationId: String, name: Strin
                                     if (draft == submittedDraft) draft = ""
                                     sent?.let { messages = HarborPeople.mergeMessages(messages, listOf(it)) }
                                 }
-                                .onFailure { Toast.makeText(context, it.message ?: "Couldn't send the message.", Toast.LENGTH_SHORT).show() }
+                                .onFailure { app.harbor.android.i18n.I18n.toast(context, it.message ?: "Couldn't send the message.", Toast.LENGTH_SHORT).show() }
                             sending = false
                         }
                     },
@@ -558,13 +559,13 @@ private fun InvitesTab(repository: Repository, harbor: HarborSession) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(inv.from?.name ?: "Someone", color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         Text(inv.title?.let { "Invited you to watch $it" } ?: "Invited you to a watch party", color = HarborColors.InkMuted, fontSize = 12.5.sp)
-                        Text("Room ${inv.roomCode}", color = HarborColors.InkSubtle, fontSize = 11.5.sp)
+                        Text(app.harbor.android.i18n.I18n.with("Room {name}", inv.roomCode.toString()), color = HarborColors.InkSubtle, fontSize = 11.5.sp)
                         Text("Join the party from Harbor on PC.", color = HarborColors.InkSubtle, fontSize = 11.sp)
                     }
                     Pill(null, "Decline", color = HarborColors.InkMuted) {
                         scope.launch {
                             catchingSocial { repository.accounts.withHarbor { s -> HarborPeople.declineInvite(inv.id, s.token) } }.onSuccess { reload++ }
-                                .onFailure { Toast.makeText(context, app.harbor.android.i18n.I18n.tr("That invitation could not be handled."), Toast.LENGTH_SHORT).show() }
+                                .onFailure { app.harbor.android.i18n.I18n.toast(context, app.harbor.android.i18n.I18n.tr("That invitation could not be handled."), Toast.LENGTH_SHORT).show() }
                         }
                     }
                 }

@@ -7,6 +7,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.outlined.ClosedCaption
 import androidx.compose.material.icons.outlined.LiveTv
+import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.ui.semantics.contentDescription
@@ -21,7 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -45,7 +46,7 @@ import app.harbor.android.i18n.UiLanguages
 import app.harbor.android.perf.Perf
 import kotlinx.coroutines.launch
 
-private val SetupTitles = listOf("Welcome to Harbor", "Choose your language", "Bring your library", "Artwork and details", "Choose your sources", "Audio and subtitles", "You're ready")
+private val SetupTitles = listOf("Welcome to Harbor", "Choose your language", "Bring your library", "Artwork and details", "Choose your sources", "How you watch", "Audio and subtitles", "You're ready")
 
 @Composable
 internal fun FirstLaunchSetup(repository: Repository, step: Int) {
@@ -57,7 +58,6 @@ internal fun FirstLaunchSetup(repository: Repository, step: Int) {
     val tmdb by repository.tmdbKey.collectAsState()
     val account by repository.account.collectAsState()
     val nuvio by repository.accounts.nuvio.collectAsState()
-    val autoPlay by repository.autoPlay.collectAsState()
     var pane by rememberSaveable { mutableStateOf<String?>(null) }
     var picker by rememberSaveable { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -146,9 +146,12 @@ internal fun FirstLaunchSetup(repository: Repository, step: Int) {
                                     }
                                     SetupBody("Addons provide the sources Harbor can play. Connect a debrid service if your addons use one.")
                                     HGhostButton(onClick = { pane = "sources" }) { Text("Addons and streaming services") }
-                                    ToggleRow("Instant play", "Pick the best available source automatically. Turn this off to choose a source each time.", autoPlay, repository::setAutoPlay)
                                 }
                                 5 -> {
+                                    SetupBody("Pick one of each. You can change them any time in Settings.")
+                                    SetupPlaybackChoices(repository)
+                                }
+                                6 -> {
                                     SetupBody("Harbor uses these preferences when playback starts.")
                                     SetupBody("Preferred audio")
                                     LanguageRail(
@@ -159,7 +162,7 @@ internal fun FirstLaunchSetup(repository: Repository, step: Int) {
                                     LanguageRail(listOf("" to "Off"), prefs.subLanguage, settings.appLanguage, onAll = { picker = "sub" }) { pickLanguage("sub", it) }
                                     ToggleRow("Remember audio-track choices", "Use your last audio choice when you play this title again.", settings.rememberAudioTracks) { value -> repository.updateSettings { it.copy(rememberAudioTracks = value) } }
                                 }
-                                6 -> {
+                                7 -> {
                                     val services = app.harbor.android.data.StreamingServices.enabled(settings).size
                                     if (tmdb != null) ConnectedRow("TMDB connected, with $services streaming services on.")
                                     SetupBody("Your choices are saved. Find everything in Settings whenever you want to change them.")
@@ -195,7 +198,7 @@ internal fun FirstLaunchSetup(repository: Repository, step: Int) {
     }
 }
 
-private val StepNames = listOf("Welcome", "Language", "Library", "Metadata", "Sources", "Subtitles", "Done")
+private val StepNames = listOf("Welcome", "Language", "Library", "Metadata", "Sources", "Playback", "Subtitles", "Done")
 
 /** Harbor PC's welcome: the mark and the wordmark, large. */
 @Composable
@@ -240,7 +243,8 @@ private fun StepIcon(step: Int, modifier: Modifier) {
         2 -> Icon(Icons.Outlined.VideoLibrary, null, tint = HarborColors.Accent, modifier = modifier)
         3 -> androidx.compose.foundation.Image(painterResource(R.drawable.logo_tmdb), "TMDB", modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(7.dp)))
         4 -> Icon(Icons.Outlined.LiveTv, null, tint = HarborColors.Accent, modifier = modifier)
-        5 -> Icon(Icons.Outlined.ClosedCaption, null, tint = HarborColors.Accent, modifier = modifier)
+        5 -> Icon(Icons.Outlined.PlayCircle, null, tint = HarborColors.Accent, modifier = modifier)
+        6 -> Icon(Icons.Outlined.ClosedCaption, null, tint = HarborColors.Accent, modifier = modifier)
         else -> Icon(Icons.Rounded.CheckCircle, null, tint = HarborColors.Accent, modifier = modifier)
     }
 }

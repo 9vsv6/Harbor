@@ -36,7 +36,8 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -178,6 +179,7 @@ fun MangaLibraryScreen(
                                             MangaSummary(it.id, it.title, cover = it.cover),
                                             onOpen = onOpenManga,
                                             modifier = Modifier.width(104.dp),
+                                            inRow = true,
                                         )
                                     }
                                 }
@@ -208,7 +210,7 @@ fun MangaLibraryScreen(
                             ) {
                                 Icon(Icons.Rounded.Bookmark, null, tint = HarborColors.Accent, modifier = Modifier.size(20.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text(bm.name, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                    NameText(bm.name, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                                     Text("${bm.title} · ${app.harbor.android.data.manga.mangaPageLabel(bm.page, bm.totalPages)}", color = HarborColors.InkMuted, fontSize = 12.sp)
                                 }
                                 Icon(
@@ -244,7 +246,7 @@ fun MangaLibraryScreen(
                             ) {
                                 MangaCoverImage(entry.cover, entry.title, Modifier.width(46.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)))
                                 Column(Modifier.weight(1f)) {
-                                    Text(entry.title, color = HarborColors.Ink, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    NameText(entry.title, color = HarborColors.Ink, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     val subtitle = when {
                                         entry.titleStatus == MangaTitleStatus.COMPLETED ->
                                             if (entry.chapterLabel.isNotBlank()) "${entry.chapterLabel} · Completed" else "Completed"
@@ -322,7 +324,7 @@ fun MangaLibraryScreen(
                             FilterPill("Clean duplicates", active = false) {
                                 scope.launch {
                                     val n = app.harbor.android.data.manga.upscale.MangaUpscaleQueue.cleanUpDuplicateOriginals()
-                                    android.widget.Toast.makeText(
+                                    app.harbor.android.i18n.I18n.toast(
                                         context,
                                         if (n > 0) "Removed $n duplicate original page(s)" else "No duplicate originals found",
                                         android.widget.Toast.LENGTH_SHORT,
@@ -380,7 +382,7 @@ fun MangaLibraryScreen(
                                         }
                                     }
                                     Column(Modifier.padding(8.dp)) {
-                                        Text(pg.mangaTitle, color = HarborColors.Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        NameText(pg.mangaTitle, color = HarborColors.Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Text("${pg.chapterLabel} · p${pg.pageNumber}", color = HarborColors.InkSubtle, fontSize = 11.sp, maxLines = 1)
                                     }
                                 }
@@ -431,7 +433,7 @@ fun MangaCollectionsScreen(
                                 verticalArrangement = Arrangement.spacedBy(7.dp),
                             ) {
                                 MangaCoverImage(collectionCover(title), null, Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp)))
-                                Text(title, color = HarborColors.Ink, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                NameText(title, color = HarborColors.Ink, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -476,7 +478,7 @@ fun MangaUniversesScreen(
                             .fillMaxSize()
                             .background(Brush.verticalGradient(listOf(Color(0x33000000), Color(0xD90B0B0D)))),
                     )
-                    Text(
+                    NameText(
                         u.name,
                         color = HarborColors.Ink,
                         fontSize = 15.sp,
@@ -553,7 +555,7 @@ fun MangaDownloadsScreen(
                     ) {
                         Icon(Icons.Rounded.Download, null, tint = HarborColors.Accent)
                         Column(Modifier.weight(1f)) {
-                            Text(task.mangaTitle, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            NameText(task.mangaTitle, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                             Text("${task.chapterLabel} · ${task.done}/${task.total} pages", color = HarborColors.InkMuted, fontSize = 12.sp)
                         }
                     }
@@ -572,7 +574,7 @@ fun MangaDownloadsScreen(
                     ) {
                         MangaCoverImage(dl.mangaCover, dl.mangaTitle, Modifier.width(44.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)))
                         Column(Modifier.weight(1f)) {
-                            Text(dl.mangaTitle, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            NameText(dl.mangaTitle, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
                                 "${dl.chapterLabel} · ${dl.totalPages} pages · ${String.format("%.1f", dl.sizeBytes / (1024.0 * 1024.0))} MB",
                                 color = HarborColors.InkMuted,

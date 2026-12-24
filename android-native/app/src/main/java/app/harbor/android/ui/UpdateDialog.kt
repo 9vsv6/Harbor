@@ -79,7 +79,7 @@ fun UpdateDialog(release: AppUpdate.Release, downloading: AppUpdate.Status.Downl
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     HButton(onClick = {
                         if (AppUpdate.canInstall(context)) AppUpdate.downloadAndInstall(context, release)
-                        else android.widget.Toast.makeText(context, "Allow Harbor to install apps, then press Update again.", android.widget.Toast.LENGTH_LONG).show()
+                        else app.harbor.android.i18n.I18n.toast(context, "Allow Harbor to install apps, then press Update again.", android.widget.Toast.LENGTH_LONG).show()
                     }, modifier = Modifier.focusRequester(focus)) { Text("Update") }
                     HGhostButton(onClick = onLater) { Text("Later") }
                 }

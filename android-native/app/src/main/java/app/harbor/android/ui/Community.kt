@@ -70,7 +70,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -298,7 +298,7 @@ private fun DetailTraktComments(
 private fun CommentControl(label: String, selected: Boolean = false, onClick: () -> Unit) {
     Text(label, color = if (selected) HarborColors.Canvas else HarborColors.InkMuted, fontSize = 12.sp, fontWeight = FontWeight.Medium,
         modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (selected) HarborColors.Ink else Color.White.copy(alpha = 0.06f))
-            .then(if (label == "My") Modifier.semantics { this.selected = selected; contentDescription = "My comments" } else Modifier)
+            .then(if (label == "My") Modifier.semantics { this.selected = selected; contentDescription = app.harbor.android.i18n.I18n.tr("My comments") } else Modifier)
             .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp))
 }
 

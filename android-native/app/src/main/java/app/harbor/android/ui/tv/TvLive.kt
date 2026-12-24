@@ -38,7 +38,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -76,6 +76,7 @@ import app.harbor.android.data.iptv.PlaylistForm
 import app.harbor.android.data.iptv.PlaylistKind
 import app.harbor.android.data.iptv.PlaylistSource
 import app.harbor.android.i18n.I18n
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import app.harbor.android.data.radio.Radio
 import app.harbor.android.player.LivePlayerActivity
@@ -272,7 +273,7 @@ private fun SourceChip(name: String, channels: Int, focus: FocusRequester, modif
     ) {
         Plate(name, 21f)
         Column(Modifier.widthIn(max = u(110f))) {
-            Text(name, color = if (focused) HarborColors.Canvas else HarborColors.Ink, fontSize = s(9f), lineHeight = s(11f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            NameText(name, color = if (focused) HarborColors.Canvas else HarborColors.Ink, fontSize = s(9f), lineHeight = s(11f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 if (channels > 0) trf("{n} channels", "n" to count(channels)) else "Live TV source",
                 color = if (focused) HarborColors.Canvas.copy(alpha = 0.65f) else HarborColors.InkSubtle, fontSize = s(7f), lineHeight = s(9f), maxLines = 1,

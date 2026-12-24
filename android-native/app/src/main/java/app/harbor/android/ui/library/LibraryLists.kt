@@ -27,7 +27,7 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -50,6 +50,7 @@ import app.harbor.android.data.Meta
 import app.harbor.android.data.ProfileAccount
 import app.harbor.android.data.Repository
 import app.harbor.android.data.UserList
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import app.harbor.android.ui.sharedlist.ListShareDialog
 import app.harbor.android.ui.sharedlist.SharedListsApi
@@ -84,11 +85,11 @@ internal fun LibraryListsTab(repository: Repository, onOpen: (Meta) -> Unit) {
         if (sharingBusyId != null) return
         val handle = harbor?.user?.handle ?: harbor?.user?.username
         if (handle.isNullOrBlank()) {
-            Toast.makeText(context, "Sign in to your Harbor account to share lists.", Toast.LENGTH_SHORT).show()
+            app.harbor.android.i18n.I18n.toast(context, "Sign in to your Harbor account to share lists.", Toast.LENGTH_SHORT).show()
             return
         }
         if (list.items.isEmpty()) {
-            Toast.makeText(context, "Add at least one title to share this list.", Toast.LENGTH_SHORT).show()
+            app.harbor.android.i18n.I18n.toast(context, "Add at least one title to share this list.", Toast.LENGTH_SHORT).show()
             return
         }
         sharingBusyId = list.id
@@ -100,7 +101,7 @@ internal fun LibraryListsTab(repository: Repository, onOpen: (Meta) -> Unit) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Toast.makeText(context, e.message ?: "Could not share this list.", Toast.LENGTH_SHORT).show()
+                app.harbor.android.i18n.I18n.toast(context, e.message ?: "Could not share this list.", Toast.LENGTH_SHORT).show()
             } finally {
                 sharingBusyId = null
             }
@@ -321,8 +322,8 @@ private fun LibraryListDetail(
                                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                         app.harbor.android.ui.TitlePoster(meta, null, Modifier.width(36.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp)).background(HarborColors.Elevated))
                                         Column(Modifier.weight(1f)) {
-                                            Text(meta.name, color = HarborColors.Ink, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            Text((if (meta.type == "movie") "Movie" else "Series") + (meta.year?.let { " · $it" } ?: ""), color = HarborColors.InkSubtle, fontSize = 11.5.sp)
+                                            NameText(meta.name, color = HarborColors.Ink, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(app.harbor.android.i18n.I18n.sense(if (meta.type == "movie") "Movie" else "Series", "one") + (meta.year?.let { " · $it" } ?: ""), color = HarborColors.InkSubtle, fontSize = 11.5.sp)
                                         }
                                         Icon(if (member) Icons.Rounded.Check else Icons.Rounded.Add, if (member) "In list" else "Add to list", tint = if (member) HarborColors.Accent else HarborColors.InkMuted, modifier = Modifier.size(32.dp).padding(8.dp))
                                     }

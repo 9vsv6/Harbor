@@ -31,9 +31,6 @@ internal object ServiceLogos {
         "SUBDL" to provider("subdl.png"),
         "Subsource" to provider("subsource.png"),
         "Wyzie" to provider("wyzie.png"),
-        "OpenRouter" to provider("openrouter.png"),
-        "Groq" to provider("groq.png"),
-        "Jina" to provider("jina.png"),
         "Plex" to provider("plex.png"),
         "Jellyfin" to provider("jellyfin.png"),
         "Emby" to provider("emby.png"),
@@ -63,7 +60,7 @@ internal object ServiceLogos {
     )
 
     /** Marks drawn for a light page: they get a white tile, as on PC. */
-    private val onWhite = setOf("IntroDB", "Jina", "OpenRouter", "OpenSubtitles", "Debrid-Link")
+    private val onWhite = setOf("IntroDB", "OpenSubtitles", "Debrid-Link")
 
     fun of(name: String): Any? = logos[name]
     fun needsWhite(name: String) = name in onWhite

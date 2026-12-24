@@ -42,7 +42,7 @@ import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -75,6 +75,7 @@ import app.harbor.android.data.iptv.LiveTv
 import app.harbor.android.data.iptv.NetworkRail
 import app.harbor.android.data.iptv.NowItem
 import app.harbor.android.i18n.I18n
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import app.harbor.android.ui.HarborColors
 import app.harbor.android.ui.LocalBarInset
@@ -115,7 +116,7 @@ internal fun ChannelGrid(
                         ) {
                             Box(Modifier.fillMaxWidth().height(84.dp).background(HarborColors.Surface.copy(alpha = 0.7f)).padding(12.dp), contentAlignment = Alignment.Center) { ChannelLogo(n.logo, Modifier.fillMaxSize(), 26.dp) }
                             Box(Modifier.weight(1f).padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
-                                Text(n.name, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                NameText(n.name, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -163,7 +164,7 @@ private fun ChannelCard(
                 val current = item.now.current
                 if (current != null) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(current.title, color = HarborColors.InkMuted, fontSize = 12.5.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        NameText(current.title, color = HarborColors.InkMuted, fontSize = 12.5.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         timeLeft(current.endMs, now)?.let { Text(it, color = HarborColors.InkSubtle, fontSize = 10.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
                     }
                     item.now.progress?.let { LiveProgress(it, Modifier.padding(top = 2.dp)) }

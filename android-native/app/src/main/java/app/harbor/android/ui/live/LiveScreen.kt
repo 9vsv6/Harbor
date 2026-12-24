@@ -34,7 +34,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -65,6 +65,7 @@ import app.harbor.android.data.iptv.LiveTv
 import app.harbor.android.data.iptv.PlaylistKind
 import app.harbor.android.data.radio.Radio
 import app.harbor.android.i18n.I18n
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import app.harbor.android.player.LivePlayerActivity
 import app.harbor.android.player.RadioPlayer
@@ -257,7 +258,7 @@ internal fun SourceButton(name: String, channels: Int?, modifier: Modifier, onCl
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Box(Modifier.size(8.dp).clip(CircleShape).background(LiveRed))
-        Text(name, color = HarborColors.Ink, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        NameText(name, color = HarborColors.Ink, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         channels?.let {
             Text(
                 count(it), color = HarborColors.InkMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,

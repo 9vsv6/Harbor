@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -49,7 +50,7 @@ fun PosterCard(meta: Meta, width: Dp?, onClick: () -> Unit) {
             val poster = rememberTitlePoster(meta)
             if (poster.pending || poster.url != null) TitlePoster(meta, meta.name, Modifier.fillMaxSize())
             else {
-                Text(
+                NameText(
                     meta.name,
                     modifier = Modifier.align(Alignment.Center).padding(8.dp),
                     style = MaterialTheme.typography.labelMedium,
@@ -57,11 +58,12 @@ fun PosterCard(meta: Meta, width: Dp?, onClick: () -> Unit) {
                 )
             }
         }
-        Text(
+        NameText(
             meta.name,
             modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp),
             fontSize = 12.5.sp * HarborDisplay.settings.cardTitleScale,
             color = HarborColors.InkMuted,
+            minLines = 2,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )

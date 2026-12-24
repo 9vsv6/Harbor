@@ -474,6 +474,7 @@ fun MangaRootScreen(
                                                     onOpen = { id -> mode = MangaScreenMode.Detail(id) },
                                                     modifier = Modifier.width(128.dp),
                                                     showStar = true,
+                                                    inRow = true,
                                                 )
                                             }
                                         }

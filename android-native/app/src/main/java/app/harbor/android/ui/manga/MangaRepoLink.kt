@@ -36,7 +36,7 @@ fun MangaRepoLinkPrompt() {
         title = { Text("Add extension repository?", color = HarborColors.Ink) },
         text = {
             Text(
-                "Harbor will list the manga extensions from this repository. Only add repositories you trust.\n\n$link",
+                app.harbor.android.i18n.I18n.tr("Harbor will list the manga extensions from this repository. Only add repositories you trust.") + "\n\n$link",
                 color = HarborColors.InkMuted,
             )
         },
@@ -45,8 +45,8 @@ fun MangaRepoLinkPrompt() {
                 busy = true
                 scope.launch {
                     TachiyomiRepoManager.addRepo(link)
-                        .onSuccess { Toast.makeText(context, "Added ${it.name}. Install its extensions in Manga › Manage sources.", Toast.LENGTH_LONG).show() }
-                        .onFailure { Toast.makeText(context, it.message ?: "Couldn't add the repository", Toast.LENGTH_LONG).show() }
+                        .onSuccess { app.harbor.android.i18n.I18n.toast(context, "Added ${it.name}. Install its extensions in Manga › Manage sources.", Toast.LENGTH_LONG).show() }
+                        .onFailure { app.harbor.android.i18n.I18n.toast(context, it.message ?: "Couldn't add the repository", Toast.LENGTH_LONG).show() }
                     MangaRepoLink.pending.value = null
                 }
             }) { Text(if (busy) "Adding…" else "Add", color = HarborColors.Accent) }

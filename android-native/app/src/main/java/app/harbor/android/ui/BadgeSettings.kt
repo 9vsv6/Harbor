@@ -37,7 +37,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import app.harbor.android.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -81,7 +81,7 @@ import java.io.File
 
 private const val MAX_UPLOAD_BYTES = 260_000
 
-private fun toast(context: android.content.Context, text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+private fun toast(context: android.content.Context, text: String) = app.harbor.android.i18n.I18n.toast(context, text, Toast.LENGTH_SHORT).show()
 
 private fun importMessage(r: BadgeImportResult) =
     if (r.remapped == 0 && r.rules == 0) "Nothing usable in that file" else "${r.remapped} badges remapped, ${r.rules} rules added"
@@ -510,7 +510,7 @@ private fun PackCard(pack: BadgePack, busy: Boolean, installed: Boolean, modifie
                     modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(HarborColors.Raised).padding(horizontal = 8.dp, vertical = 2.dp),
                 )
             }
-            Text("by ${pack.author} · ${pack.count}", color = HarborColors.InkMuted, fontSize = 15.sp)
+            Text(app.harbor.android.i18n.I18n.with("by {name}", pack.author.toString()) + " · ${pack.count}", color = HarborColors.InkMuted, fontSize = 15.sp)
         }
         // A picture that can't load leaves the strip; with none left the strip goes too.
         val failed = remember(pack.id) { androidx.compose.runtime.mutableStateListOf<String>() }

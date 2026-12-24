@@ -42,7 +42,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -439,7 +440,7 @@ private fun MoreRow(title: String, metas: List<Meta>, side: Dp, wide: Boolean, o
         RowTitle(title, side)
         val width = (if (wide) 150.dp else 124.dp) * HarborDisplay.settings.posterScale
         LazyRow(state = state, contentPadding = PaddingValues(horizontal = side), horizontalArrangement = Arrangement.spacedBy(if (wide) 20.dp else 12.dp)) {
-            items(metas, key = { it.id }, contentType = { "poster" }) { meta -> PosterTile(meta, Modifier.width(width)) { onOpen(meta) } }
+            items(metas, key = { it.id }, contentType = { "poster" }) { meta -> PosterTile(meta, Modifier.width(width), inRow = true) { onOpen(meta) } }
         }
     }
 }
@@ -501,7 +502,7 @@ private fun TopRankCard(meta: Meta, rank: Int, width: Dp, onClick: () -> Unit) {
         ) {
             TitlePoster(meta, meta.name, Modifier.fillMaxSize())
         }
-        Text(
+        NameText(
             meta.name, color = HarborColors.InkSubtle, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Start,
             modifier = Modifier.align(Alignment.TopEnd).padding(top = width * 0.93f).fillMaxWidth(0.63f),
         )

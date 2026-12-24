@@ -56,7 +56,7 @@ import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -126,6 +126,7 @@ import app.harbor.android.data.manga.MalMangaLists
 import app.harbor.android.data.manga.MangaTrackerListItem
 import app.harbor.android.data.manga.MangaTrackerListRail
 import app.harbor.android.i18n.I18n
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import coil.compose.AsyncImage
 import java.time.Duration
@@ -311,7 +312,7 @@ private fun LazyGridScope.trackerPosters(
         items(group, key = { "$prefix:${it.meta.id}" }) { entry ->
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 TrackerPoster(entry.meta, repository, onOpen, onRemove = onRemove?.let { { it(entry) } }, removeLabel = removeLabel, confirmRemove = true)
-                Text(entry.meta.name, color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                NameText(entry.meta.name, color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clickable { onOpen(entry.meta) })
                 entry.meta.releaseInfo?.let { Text(it, color = HarborColors.InkSubtle, fontSize = 11.5.sp, maxLines = 1) }
             }
@@ -350,7 +351,7 @@ private fun TrackerPoster(
         .background(HarborColors.Elevated).hoverable(interaction).clickable { onOpen(display) }) {
         if (poster != null) AsyncImage(poster, meta.name, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
             onError = { if (poster == service.url && poster != display.poster) serviceFailed = true else { failed = true; imageFailed = true } })
-        if (poster == null && !service.pending || imageFailed) Text(meta.name, color = HarborColors.InkMuted, fontSize = 12.sp,
+        if (poster == null && !service.pending || imageFailed) NameText(meta.name, color = HarborColors.InkMuted, fontSize = 12.sp,
             modifier = Modifier.align(Alignment.Center).padding(8.dp), textAlign = TextAlign.Center)
         if (isPrivate) TrackerIcon(Icons.Rounded.Lock, "Private", Modifier.align(Alignment.TopStart).padding(8.dp), 28, 12)
         if (onRemove != null) Row(
@@ -763,7 +764,7 @@ private fun TrackerMangaTab(
                         }
                     }
                 }
-                Text(item.title, color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                NameText(item.title, color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 TrackerMenu(
                     options = statusOptions,
                     value = item.status,
@@ -817,7 +818,7 @@ private fun TrackerAnimeCard(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         TrackerPoster(entry.meta, repository, onOpen, entry.isPrivate, busy, onRemove, "Remove from ${if (anilist) "AniList" else "MyAnimeList"}")
-        Text(entry.meta.name, color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        NameText(entry.meta.name, color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.clickable { onOpen(entry.meta) })
         TrackerMenu(statuses, entry.status, busy, onStatus, if (anilist) entry.isPrivate else null, onPrivate)
         Row(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(8.dp)).background(HarborColors.Elevated.copy(alpha = 0.5f))

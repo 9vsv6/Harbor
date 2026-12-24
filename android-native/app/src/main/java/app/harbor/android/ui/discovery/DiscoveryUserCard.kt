@@ -26,7 +26,7 @@ import androidx.compose.material.icons.rounded.PersonRemove
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -214,7 +214,7 @@ private fun PersonCard(
         summary?.slogan?.trim()?.takeIf { it.isNotEmpty() }
             ?: summary?.description?.let(::plainBio)
     }
-    val country = summary?.location?.let { code -> CountryLookup[code.uppercase()] ?: code }?.takeIf { it.isNotBlank() }
+    val country = summary?.location?.let { code -> CountryLookup[code.uppercase()]?.let { app.harbor.android.i18n.I18n.country(code.uppercase(), it) } ?: code }?.takeIf { it.isNotBlank() }
     // Offline is most people, and the grey dot says it.
     val place = listOfNotNull(presenceLabel(summary?.presence), country).joinToString(" \u00B7 ") { I18n.tr(it) }.takeIf { it.isNotEmpty() }
     val joined = if (summary?.showJoinDate ?: user.showJoinDate) joinedMonth(summary?.memberSince ?: user.memberSince) else null

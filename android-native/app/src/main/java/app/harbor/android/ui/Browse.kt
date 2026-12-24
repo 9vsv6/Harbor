@@ -36,6 +36,10 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.material.icons.outlined.Tv
+import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
@@ -51,7 +55,9 @@ import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
+import app.harbor.android.i18n.I18n
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
@@ -447,7 +453,7 @@ private fun TabletHeroSlide(
 private fun HeroFacts(meta: Meta, oneLine: Boolean = false, rank: String? = null) {
     val facts: @Composable () -> Unit = {
         val type = if (meta.type == "series") "Series" else if (meta.type == "movie") "Movie" else null
-        val line = listOfNotNull(type?.let { app.harbor.android.i18n.I18n.tr(it) }, meta.genres?.firstOrNull()?.let { app.harbor.android.i18n.I18n.tr(it) }, meta.year).joinToString("  •  ")
+        val line = listOfNotNull(type?.let { app.harbor.android.i18n.I18n.sense(it, "one") }, meta.genres?.firstOrNull()?.let { app.harbor.android.i18n.I18n.tr(it) }, meta.year).joinToString("  •  ")
         if (line.isNotEmpty()) Text(line, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             val status = when (meta.status?.lowercase()) {
@@ -540,6 +546,33 @@ private val HeroScrimBleed = Brush.verticalGradient(0f to Color(0x33000000), 0.4
 private val PillShape = RoundedCornerShape(50)
 private val CwShape = RoundedCornerShape(16.dp)
 private val CwScrim = Brush.verticalGradient(0f to Color(0x26000000), 0.5f to Color(0x0D000000), 1f to Color(0xBF000000))
+/** A title nobody has a poster for: what it is, and its name when the tile has none underneath. TV shows the name, as PC does. */
+@Composable
+private fun NoPoster(meta: Meta, title: String, modifier: Modifier) {
+    if (Perf.isTv) {
+        Box(modifier, contentAlignment = Alignment.Center) { NameText(title, color = HarborColors.InkMuted, fontSize = 12.sp, modifier = Modifier.padding(8.dp)) }
+        return
+    }
+    Column(
+        modifier.background(Brush.verticalGradient(listOf(HarborColors.Elevated, HarborColors.Surface))).padding(10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+    ) {
+        Icon(if (meta.type == "movie") Icons.Outlined.Movie else Icons.Outlined.Tv, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(30.dp))
+        if (HarborDisplay.settings.hidePosterTitles) {
+            NameText(title, color = HarborColors.InkMuted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun LoadingPulse(modifier: Modifier) {
+    val glow = androidx.compose.animation.core.rememberInfiniteTransition(label = "poster").animateFloat(
+        0f, 0.07f, androidx.compose.animation.core.infiniteRepeatable(tween(850), androidx.compose.animation.core.RepeatMode.Reverse), label = "poster",
+    )
+    // Read while drawing: the pulse redraws the tile without composing it again.
+    Box(modifier.drawBehind { drawRect(Color.White.copy(alpha = glow.value)) })
+}
+
 private val TilePlaceholder = androidx.compose.ui.graphics.painter.ColorPainter(HarborColors.Elevated)
 internal val AnimeIdPrefixes = setOf("kitsu", "mal", "anilist")
 private val posterShapes = java.util.concurrent.ConcurrentHashMap<Int, RoundedCornerShape>()
@@ -625,7 +658,7 @@ internal fun TitleArt(meta: Meta, maxHeight: Int, center: Boolean, text: HeroTex
             modifier = Modifier.heightIn(max = maxHeight.dp).fillMaxWidth(0.74f),
         )
     } else {
-        Text(name, color = Color.White, fontSize = 30.sp, lineHeight = 31.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis,
+        NameText(name, color = Color.White, fontSize = 30.sp, lineHeight = 31.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis,
             textAlign = if (center) androidx.compose.ui.text.style.TextAlign.Center else null)
     }
 }
@@ -674,13 +707,21 @@ fun Rail(title: String, list: List<Meta>, onOpen: (Meta) -> Unit, onSeeAll: (() 
         RailHeader(title, onSeeAll)
         LazyRow(state = rememberRowStart(metas.firstOrNull()?.let { it.type + it.id }), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             val width = 124.dp * HarborDisplay.settings.posterScale
-            items(metas, key = { it.type + it.id }, contentType = { "poster" }) { meta -> PosterTile(meta, Modifier.width(width)) { onOpen(meta) } }
+            items(metas, key = { it.type + it.id }, contentType = { "poster" }) { meta -> PosterTile(meta, Modifier.width(width), inRow = true) { onOpen(meta) } }
         }
     }
 }
 
 @Composable
-fun PosterTile(meta: Meta, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun PosterTile(
+    meta: Meta,
+    modifier: Modifier = Modifier,
+    /** On a row that scrolls sideways: room for two lines of title on every card, so the row's height never changes. */
+    inRow: Boolean = false,
+    /** A soft pulse while the poster loads, so it doesn't look like a title without one. */
+    pulse: Boolean = false,
+    onClick: () -> Unit,
+) {
     val display = HarborDisplay.settings
     val libraryStyle = LocalLibraryCardStyle.current
     val local = rememberLocalCard(meta)
@@ -697,6 +738,7 @@ fun PosterTile(meta: Meta, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val poster = if (rpdbFailed) ownPoster else rpdb
     // The title's own poster didn't load either (a dead link): its name on the tile instead of a blank card.
     var posterFailed by remember(poster) { mutableStateOf(false) }
+    var posterLoaded by remember(poster) { mutableStateOf(!pulse) }
     // Only the tiles whose answer changes redraw when My List or Watched changes, not every poster on screen.
     val inMyList by remember(meta.id) { derivedStateOf { meta.id in HarborDisplay.myListIds } }
     val watched by remember(meta.id) { derivedStateOf { meta.id in HarborDisplay.watchedIds } }
@@ -719,12 +761,12 @@ fun PosterTile(meta: Meta, modifier: Modifier = Modifier, onClick: () -> Unit) {
                     error = if (poster == ownPoster) TilePlaceholder else null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
+                    onSuccess = if (pulse) ({ posterLoaded = true }) else null,
                     onError = { if (poster != ownPoster) rpdbFailed = true else posterFailed = true },
                 )
-                if (posterFailed) Text(title, color = HarborColors.InkMuted, fontSize = 12.sp, modifier = Modifier.align(Alignment.Center).padding(8.dp))
-            } else if (!waiting) {
-                Text(title, color = HarborColors.InkMuted, fontSize = 12.sp, modifier = Modifier.align(Alignment.Center).padding(8.dp))
             }
+            if (posterFailed || poster == null && !waiting) NoPoster(meta, title, Modifier.matchParentSize())
+            else if (!posterLoaded) LoadingPulse(Modifier.matchParentSize())
             // Harbor's score strip at the bottom end (card-score-stack.tsx), on every poster as on PC.
             if (Perf.isTv) app.harbor.android.ui.tv.TvScoreBadges(meta, Modifier.align(Alignment.BottomEnd).padding(6.dp))
             else CardScoreStrip(meta, Modifier.align(Alignment.BottomEnd).padding(6.dp))
@@ -745,12 +787,13 @@ fun PosterTile(meta: Meta, modifier: Modifier = Modifier, onClick: () -> Unit) {
                 ) { Icon(Icons.Rounded.Check, "Watched", tint = HarborColors.Accent, modifier = Modifier.size(13.dp)) }
             }
         }
-        if (!display.hidePosterTitles) Text(
+        if (!display.hidePosterTitles) NameText(
             title,
             color = if (libraryStyle) HarborColors.Ink else HarborColors.InkMuted,
             fontSize = (if (libraryStyle) 13.sp else 12.5.sp) * display.cardTitleScale,
             lineHeight = 16.sp * display.cardTitleScale,
             fontWeight = FontWeight.Medium,
+            minLines = if (inRow) 2 else 1,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = if (libraryStyle) 8.dp else 6.dp),
@@ -786,7 +829,7 @@ fun RankRail(title: String, list: List<Meta>, onOpen: (Meta) -> Unit) {
                     ) {
                         TitlePoster(meta, meta.name, Modifier.fillMaxSize())
                     }
-                    Text(
+                    NameText(
                         meta.name,
                         color = HarborColors.InkMuted,
                         fontSize = 12.sp,
@@ -890,7 +933,7 @@ private fun CwCard(item: CwItem, onOpen: () -> Unit, onDismiss: () -> Unit) {
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Rounded.Close, "Remove from Continue watching", tint = Color(0xE6FFFFFF), modifier = Modifier.size(17.dp)) }
         }
-        Text(
+        NameText(
             title,
             color = HarborColors.InkMuted,
             fontSize = 13.sp,
@@ -950,15 +993,23 @@ private fun CardBadges(meta: Meta, modifier: Modifier) {
     Column(modifier.padding(7.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (dub) Text("DUB", color = HarborColors.Canvas, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.2.sp, modifier = Modifier.background(HarborColors.Accent.copy(alpha = 0.92f), BadgeShape).padding(horizontal = 6.dp, vertical = 2.dp))
         label?.let { BadgePill(it, if (it == "In cinema") "🎟" else null) }
-        if (showAward) award?.let { BadgePill(it, "🏆", award = true) }
+        if (showAward) award?.let { BadgePill(awardInWords(it), "🏆", award = true) }
     }
 }
 
 private val BadgeShape = RoundedCornerShape(6.dp)
 
 /** PC's card pill: the page colour at 95 %, a soft edge, small spaced capitals. */
+/** "6 OSCARS" with the award's name in the app's language. */
+private fun awardInWords(label: String): String {
+    val count = label.substringBefore(' ', "").takeIf { it.toIntOrNull() != null } ?: return I18n.tr(label)
+    return "$count ${I18n.tr(label.substringAfter(' '))}"
+}
+
 @Composable
 private fun BadgePill(text: String, glyph: String?, award: Boolean = false) {
+    // "GOLDEN GLOBE" fits a phone's poster only when it's set closer.
+    val long = text.length > 9
     Row(
         Modifier.background(HarborColors.Canvas.copy(alpha = 0.95f), BadgeShape).border(1.dp, HarborColors.EdgeSoft.copy(alpha = 0.6f), BadgeShape)
             .padding(horizontal = 6.dp, vertical = 2.dp),
@@ -967,8 +1018,8 @@ private fun BadgePill(text: String, glyph: String?, award: Boolean = false) {
     ) {
         glyph?.let { Text(it, fontSize = 9.sp) }
         Text(
-            text.uppercase(), color = HarborColors.Ink, fontSize = if (award) 9.sp else 9.5.sp,
-            fontWeight = if (award) FontWeight.Bold else FontWeight.SemiBold, letterSpacing = 1.sp,
+            text.uppercase(), color = HarborColors.Ink, fontSize = if (long) 8.sp else if (award) 9.sp else 9.5.sp,
+            fontWeight = if (award) FontWeight.Bold else FontWeight.SemiBold, letterSpacing = if (long) 0.2.sp else 1.sp,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
     }
@@ -981,7 +1032,7 @@ fun copyCwDiagnostics(repository: app.harbor.android.data.Repository): () -> Uni
     return {
         val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
         clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Harbor CW snapshot", repository.cwSnapshot()))
-        android.widget.Toast.makeText(context, app.harbor.android.i18n.I18n.tr("Copied CW diagnostics"), android.widget.Toast.LENGTH_SHORT).show()
+        app.harbor.android.i18n.I18n.toast(context, app.harbor.android.i18n.I18n.tr("Copied CW diagnostics"), android.widget.Toast.LENGTH_SHORT).show()
     }
 }
 

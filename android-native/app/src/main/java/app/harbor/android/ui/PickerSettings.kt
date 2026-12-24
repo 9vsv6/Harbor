@@ -24,7 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -99,40 +99,30 @@ private fun PickerLayoutPreview(layout: String, modifier: Modifier) {
                 .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp)).padding(10.dp),
             contentAlignment = Alignment.Center,
         ) {
-            if (layout == "condensed") Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (layout == "condensed") Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Box(
+                    Modifier.fillMaxWidth().height(62.dp).clip(RoundedCornerShape(8.dp))
+                        .background(Brush.verticalGradient(listOf(Color(0xFF3A4A5C), Color(0xFF1C2230)))).padding(8.dp),
+                    contentAlignment = Alignment.BottomStart,
+                ) { Text("Sample Title", color = HarborColors.Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(HarborColors.Canvas.copy(alpha = 0.7f)).padding(10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(HarborColors.Ink).padding(vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
                 ) {
-                    Box(
-                        Modifier.width(110.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp))
-                            .background(Brush.linearGradient(listOf(Color(0xFF3A4A5C), Color(0xFF1C2230)))),
-                    ) { Column(Modifier.align(Alignment.TopEnd).padding(4.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) { FormatBadge(BadgeKind.P1080, 10.dp); FormatBadge(BadgeKind.WebDl, 10.dp) } }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Sample.Title.1080p.WEB-DL.AVC.mp4", color = HarborColors.Ink, fontSize = 8.5.sp, lineHeight = 12.sp, fontFamily = FontFamily.Monospace)
-                        Text("1.4 GB  ·  H.264", color = HarborColors.InkMuted, fontSize = 7.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
-                        Row(
-                            Modifier.clip(RoundedCornerShape(50)).background(HarborColors.Ink).padding(horizontal = 12.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Icon(Icons.Rounded.PlayArrow, null, tint = HarborColors.Canvas, modifier = Modifier.size(10.dp))
-                            Text("Play", color = HarborColors.Canvas, fontSize = 8.sp, fontWeight = FontWeight.SemiBold)
+                    Icon(Icons.Rounded.PlayArrow, null, tint = HarborColors.Canvas, modifier = Modifier.size(11.dp))
+                    Text(app.harbor.android.i18n.I18n.tr("Play") + " 1080p", color = HarborColors.Canvas, fontSize = 8.5.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(HarborColors.Surface).padding(2.dp)) {
+                    listOf("1080p", "720p").forEachIndexed { i, label ->
+                        Box(Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).background(if (i == 0) HarborColors.Ink else Color.Transparent).padding(vertical = 3.dp), contentAlignment = Alignment.Center) {
+                            Text(label, color = if (i == 0) HarborColors.Canvas else HarborColors.InkMuted, fontSize = 8.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(Triple(BadgeKind.P1080, "1080p", "1.4 GB"), Triple(BadgeKind.P720, "720p", "768 MB")).forEachIndexed { i, (kind, label, size) ->
-                        Row(
-                            Modifier.clip(RoundedCornerShape(6.dp)).background(if (i == 0) HarborColors.Ink.copy(alpha = 0.05f) else Color.Transparent)
-                                .border(1.dp, if (i == 0) HarborColors.Ink.copy(alpha = 0.35f) else HarborColors.EdgeSoft, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            FormatBadge(kind, 18.dp)
-                            Column {
-                                Text(label, color = HarborColors.InkMuted, fontSize = 8.sp, fontWeight = FontWeight.SemiBold)
-                                Text(size, color = HarborColors.InkSubtle, fontSize = 7.5.sp)
-                            }
-                        }
+                listOf("1080p" to "WEB-DL · H.264", "720p" to "WEB-DL · H.264").forEach { (tier, facts) ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(tier, color = HarborColors.Ink, fontSize = 8.sp, lineHeight = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(30.dp))
+                        Text(facts, color = HarborColors.InkMuted, fontSize = 8.sp, lineHeight = 10.sp)
                     }
                 }
             } else Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -145,7 +135,7 @@ private fun PickerLayoutPreview(layout: String, modifier: Modifier) {
                             Text("S", color = HarborColors.InkMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text("Source $q", color = HarborColors.Ink, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                            Text("${app.harbor.android.i18n.I18n.tr("Source")} $q", color = HarborColors.Ink, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                             Text(file, color = HarborColors.InkMuted, fontSize = 8.5.sp, maxLines = 1)
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { FormatBadge(kind, 12.dp); FormatBadge(BadgeKind.WebDl, 12.dp) }
                         }

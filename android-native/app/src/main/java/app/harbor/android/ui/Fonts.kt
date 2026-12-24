@@ -120,7 +120,7 @@ fun rememberFontPicker(onDone: (String?) -> Unit): () -> Unit {
     val context = androidx.compose.ui.platform.LocalContext.current
     val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
         val path = uri?.let { importFont(context, it) }
-        if (uri != null && path == null) android.widget.Toast.makeText(context, app.harbor.android.i18n.I18n.tr("That isn't a TTF or OTF font"), android.widget.Toast.LENGTH_SHORT).show()
+        if (uri != null && path == null) app.harbor.android.i18n.I18n.toast(context, app.harbor.android.i18n.I18n.tr("That isn't a TTF or OTF font"), android.widget.Toast.LENGTH_SHORT).show()
         onDone(path)
     }
     return { picker.launch(arrayOf("font/ttf", "font/otf", "application/x-font-ttf", "application/x-font-otf", "application/octet-stream", "*/*")) }

@@ -66,7 +66,7 @@ fun CrashPrompt() {
                 }) { Text("Share") }
                 HGhostButton(onClick = {
                     clipboard.setText(AnnotatedString(text))
-                    Toast.makeText(context, "Report copied", Toast.LENGTH_SHORT).show()
+                    app.harbor.android.i18n.I18n.toast(context, "Report copied", Toast.LENGTH_SHORT).show()
                 }) { Text("Copy") }
                 HGhostButton(onClick = ::close) { Text("Close") }
             }

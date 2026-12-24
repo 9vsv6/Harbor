@@ -43,7 +43,7 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.layout.onSizeChanged
@@ -497,9 +497,9 @@ fun TvHeroActions(
                 else if (!saving) {
                     saving = true
                     coroutine.launch {
-                        try { android.widget.Toast.makeText(context, heroSummary(app.harbor.android.data.HeroTrackerActions.membership(repository, meta, true, saveScope)), android.widget.Toast.LENGTH_LONG).show() }
+                        try { app.harbor.android.i18n.I18n.toast(context, heroSummary(app.harbor.android.data.HeroTrackerActions.membership(repository, meta, true, saveScope)), android.widget.Toast.LENGTH_LONG).show() }
                         catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                        catch (_: Exception) { android.widget.Toast.makeText(context, I18n.tr("The action could not be completed."), android.widget.Toast.LENGTH_LONG).show() }
+                        catch (_: Exception) { app.harbor.android.i18n.I18n.toast(context, I18n.tr("The action could not be completed."), android.widget.Toast.LENGTH_LONG).show() }
                         finally { saving = false }
                     }
                 }

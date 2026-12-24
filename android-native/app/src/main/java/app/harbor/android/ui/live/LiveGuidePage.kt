@@ -35,7 +35,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -74,6 +74,7 @@ import app.harbor.android.data.iptv.IptvLogic
 import app.harbor.android.data.iptv.LiveGuide
 import app.harbor.android.data.iptv.LiveTv
 import app.harbor.android.i18n.I18n
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import app.harbor.android.ui.HarborColors
 import app.harbor.android.ui.LocalBarInset
@@ -239,7 +240,7 @@ private fun GuideRow(
                         Column(Modifier.weight(1f).padding(horizontal = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) { ChannelNames(ch, playing, 13.5f) }
                     } else Column(Modifier.weight(1f).padding(end = 2.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (!ch.logo.isNullOrBlank()) ChannelLogo(ch.logo, Modifier.size(52.dp, 24.dp), 18.dp)
-                        Text(
+                        NameText(
                             ch.name, color = if (playing) HarborColors.Accent else HarborColors.Ink, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold,
                             maxLines = if (ch.logo.isNullOrBlank()) 3 else 2, overflow = TextOverflow.Ellipsis,
                         )
@@ -270,7 +271,7 @@ private fun GuideRow(
 
 @Composable
 private fun ChannelNames(ch: IptvChannel, playing: Boolean, size: Float) {
-    Text(ch.name, color = HarborColors.Ink, fontSize = size.sp, lineHeight = (size + 3).sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    NameText(ch.name, color = HarborColors.Ink, fontSize = size.sp, lineHeight = (size + 3).sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
     if (playing) Text("Now playing", color = HarborColors.Accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     else ch.group?.let { Text(it, color = HarborColors.InkSubtle, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
 }
@@ -295,7 +296,7 @@ private fun Block(p: EpgProgram, size: GuideSize, now: Long, replay: Boolean, fr
                 .fillMaxSize().padding(horizontal = if (size.wide) 12.dp else 9.dp, vertical = if (size.wide) 9.dp else 7.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Text(p.title, color = HarborColors.Ink, fontSize = if (size.wide) 13.5.sp else 12.5.sp, lineHeight = if (size.wide) 17.sp else 15.sp, fontWeight = FontWeight.SemiBold, maxLines = if (size.wide || width < 90.dp) 1 else 2, overflow = TextOverflow.Ellipsis)
+            NameText(p.title, color = HarborColors.Ink, fontSize = if (size.wide) 13.5.sp else 12.5.sp, lineHeight = if (size.wide) 17.sp else 15.sp, fontWeight = FontWeight.SemiBold, maxLines = if (size.wide || width < 90.dp) 1 else 2, overflow = TextOverflow.Ellipsis)
             if (size.wide && width > 130.dp && !p.description.isNullOrBlank()) Text(p.description, color = HarborColors.InkMuted, fontSize = 11.5.sp, lineHeight = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (width > 76.dp) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text(
@@ -329,7 +330,7 @@ internal fun MatchEpgDialog(ch: IptvChannel, guide: LiveGuide, onClose: () -> Un
             Row(Modifier.padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Match EPG channel", color = HarborColors.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                    Text(ch.name, color = HarborColors.InkMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    NameText(ch.name, color = HarborColors.InkMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (ch.id in overrides) Text(
                     "Clear match", color = HarborColors.InkMuted, fontSize = 13.sp, fontWeight = FontWeight.Medium,

@@ -34,7 +34,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.CollectionsBookmark
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.material3.IconButton
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
@@ -158,7 +158,7 @@ fun CuratedRow(list: CuratedList, onOpen: (Meta) -> Unit) {
             items(items, key = { it.imdb }) { item ->
                 val meta = Curated.meta(list, item)
                 Box(Modifier.width(124.dp * HarborDisplay.settings.posterScale)) {
-                    PosterTile(meta) { onOpen(meta) }
+                    PosterTile(meta, inRow = true) { onOpen(meta) }
                     Curated.badge(list, item)?.let { RankChip(it, Modifier.align(Alignment.TopEnd).padding(6.dp)) }
                 }
             }

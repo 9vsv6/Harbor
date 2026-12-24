@@ -25,7 +25,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -127,7 +128,7 @@ fun TvDetailHero(
                     modifier = Modifier.heightIn(max = u(62f)).widthIn(max = u(235f)),
                 )
             } else {
-                Text(
+                NameText(
                     meta.name, color = HarborColors.Ink, fontSize = s(30f), lineHeight = s(32f), letterSpacing = (-0.6).sp,
                     fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = u(260f)),
                 )
@@ -195,7 +196,7 @@ fun TvCrewRow(cells: List<Pair<String, String>>) {
                     verticalArrangement = Arrangement.spacedBy(u(2f)),
                 ) {
                     Text(label.uppercase(), color = HarborColors.InkSubtle, fontSize = s(6.5f), fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, maxLines = 1)
-                    Text(name, color = HarborColors.Ink, fontSize = s(9.5f), fontWeight = FontWeight.SemiBold, maxLines = 2, style = ContentText)
+                    NameText(name, color = HarborColors.Ink, fontSize = s(9.5f), fontWeight = FontWeight.SemiBold, maxLines = 2, style = ContentText)
                 }
             }
         } }
@@ -221,7 +222,7 @@ fun TvCastRow(cast: List<CastMember>) {
                             else Icon(Icons.Rounded.Person, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(u(16f)))
                         }
                         Column(Modifier.padding(u(6f)), verticalArrangement = Arrangement.spacedBy(u(1f))) {
-                            Text(person.name, color = HarborColors.Ink, fontSize = s(8.5f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            NameText(person.name, color = HarborColors.Ink, fontSize = s(8.5f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             person.character?.takeIf { it.isNotBlank() }?.let {
                                 Text(it, color = HarborColors.InkSubtle, fontSize = s(7.5f), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
@@ -368,7 +369,7 @@ private fun EpisodeCard(ep: app.harbor.android.data.Video, backdrop: String?, ra
 }
 
 private fun shortDate(iso: String?): String? = iso?.take(10)?.let {
-    runCatching { java.time.LocalDate.parse(it).format(java.time.format.DateTimeFormatter.ofPattern("MMM d, yyyy", java.util.Locale.getDefault())) }.getOrNull()
+    runCatching { java.time.LocalDate.parse(it).format(java.time.format.DateTimeFormatter.ofPattern("MMM d, yyyy", app.harbor.android.i18n.I18n.locale)) }.getOrNull()
 }
 
 /** Big Picture's Seasons picker: one row per season with its count, a tick on the open one, and Close. */
@@ -448,7 +449,7 @@ fun TvWatchOnRow(providers: List<app.harbor.android.data.WatchProvider>, onOpen:
                     ) {
                         val mark = app.harbor.android.data.ServiceLogos.logo(p.name) ?: p.logo
                         mark?.let { AsyncImage(it, null, contentScale = ContentScale.Fit, colorFilter = if (app.harbor.android.data.ServiceLogos.darkMark(p.name)) androidx.compose.ui.graphics.ColorFilter.tint(HarborColors.Ink) else null, modifier = Modifier.size(u(14f)).clip(RoundedCornerShape(u(3f)))) }
-                        Text(p.name, color = HarborColors.Ink, fontSize = s(9f), fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        NameText(p.name, color = HarborColors.Ink, fontSize = s(9f), fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }
                 }
             }
@@ -533,7 +534,7 @@ fun TvMoreActionsDialog(repository: app.harbor.android.data.Repository, meta: Me
                 Modifier.width(u(300f)).heightIn(max = u(440f)).clip(RoundedCornerShape(u(12f))).background(Panel).padding(u(23f)),
                 verticalArrangement = Arrangement.spacedBy(u(10f)),
             ) {
-                Text(
+                NameText(
                     meta.name, color = HarborColors.Ink, fontSize = s(16f), fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp,
                     fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair), maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )

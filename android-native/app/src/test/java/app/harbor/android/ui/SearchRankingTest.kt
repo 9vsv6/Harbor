@@ -37,6 +37,16 @@ class SearchRankingTest {
         assertEquals(listOf(exact, prefix, top, substring), rankSearchResults(listOf(substring, prefix, exact), "the office", top))
     }
 
+    @Test fun theTitleAsTypedLeadsOneThatDiffersInPunctuation() {
+        val shout = Meta("shout", "anime", "Home!")
+        val home = Meta("home", "movie", "Home")
+        val alone = Meta("alone", "movie", "Home Alone")
+
+        assertEquals(listOf(home, shout, alone), rankSearchResults(listOf(shout, alone, home), "home"))
+        assertEquals(listOf(shout, home, alone), rankSearchResults(listOf(home, alone, shout), "home!"))
+        assertEquals(listOf(shout, home, alone), rankSearchResults(listOf(home, alone, shout), "home", shout))
+    }
+
     @Test fun punctuationOnlyQueryKeepsSourceOrder() {
         val results = listOf(Meta("first", "movie", "Zulu"), Meta("second", "series", "Alpha"))
 

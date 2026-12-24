@@ -10,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.*
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -490,7 +491,7 @@ internal fun EbookReader(repository: Repository, client: EbookClient, book: Eboo
     } else panel?.let { name ->
         AlertDialog(
             onDismissRequest = { panel = null },
-            title = { Text(name) },
+            title = { NameText(name) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     when (name) {

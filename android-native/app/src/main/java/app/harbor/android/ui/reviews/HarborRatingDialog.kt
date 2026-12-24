@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.harbor.android.data.HarborReviews
 import app.harbor.android.data.Repository
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import app.harbor.android.ui.HarborColors
 import app.harbor.android.ui.HTextField
@@ -68,7 +69,7 @@ private fun RatingContent(repository: Repository, target: HarborReviews.Target, 
             }
             Column(Modifier.weight(1f)) {
                 Text("YOUR RATING", color = HarborColors.InkSubtle, fontSize = 11.sp, letterSpacing = 1.4.sp)
-                Text(target.title, color = HarborColors.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                NameText(target.title, color = HarborColors.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             }
             IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Close rating", tint = HarborColors.InkSubtle) }
         }

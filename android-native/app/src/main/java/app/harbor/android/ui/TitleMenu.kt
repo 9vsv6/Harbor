@@ -15,7 +15,7 @@ import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.BookmarkRemove
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,9 +83,9 @@ fun TitleMenuSheet(repository: Repository, meta: Meta, onOpen: (Meta) -> Unit, o
         if (saving) return
         saving = true
         coroutine.launch {
-            try { Toast.makeText(context, heroSummary(HeroTrackerActions.membership(repository, meta, !listed, "library")), Toast.LENGTH_LONG).show() }
+            try { app.harbor.android.i18n.I18n.toast(context, heroSummary(HeroTrackerActions.membership(repository, meta, !listed, "library")), Toast.LENGTH_LONG).show() }
             catch (e: CancellationException) { throw e }
-            catch (_: Exception) { Toast.makeText(context, I18n.tr("The action could not be completed."), Toast.LENGTH_LONG).show() }
+            catch (_: Exception) { app.harbor.android.i18n.I18n.toast(context, I18n.tr("The action could not be completed."), Toast.LENGTH_LONG).show() }
             onClose()
         }
     }
@@ -119,7 +119,7 @@ internal fun DropShowDialog(repository: Repository, meta: Meta, onClose: () -> U
             try {
                 val outcomes = DropShow.drop(repository, meta)
                 if (outcomes.all { it.reason == null }) {
-                    Toast.makeText(context, heroText("Dropped {title}", "title" to meta.name), Toast.LENGTH_LONG).show()
+                    app.harbor.android.i18n.I18n.toast(context, heroText("Dropped {title}", "title" to meta.name), Toast.LENGTH_LONG).show()
                     onClose()
                 } else error = heroSummary(outcomes).replace(" · ", "\n")
             } catch (e: CancellationException) { throw e }

@@ -10,6 +10,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 
 @Composable
@@ -18,6 +19,6 @@ internal fun PlayerTitle(state: PlayerState, modifier: Modifier = Modifier) {
     var failed by remember(logo) { mutableStateOf(false) }
     if (logo != null && !failed) AsyncImage(logo, state.title, contentScale = ContentScale.Fit,
         onError = { failed = true }, modifier = modifier.heightIn(max = 50.dp).widthIn(max = 230.dp))
-    else Text(state.title, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold,
+    else NameText(state.title, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold,
         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
 }

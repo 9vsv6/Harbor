@@ -53,7 +53,7 @@ import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import app.harbor.android.i18n.I18n
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
@@ -319,7 +319,7 @@ private fun Header(tab: LibTab, tabs: List<LibTab>, hidden: Set<String>, onToggl
                 Text("SHOW TABS", color = HarborColors.InkSubtle, fontSize = 10.5.sp, letterSpacing = 1.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
                 tabs.filter { it != LibTab.Library }.forEach { t ->
                     DropdownMenuItem(
-                        text = { Text(t.label, fontSize = 13.sp) },
+                        text = { Text(app.harbor.android.i18n.I18n.sense(t.label, "watched"), fontSize = 13.sp) },
                         leadingIcon = {
                             Box(Modifier.size(18.dp).clip(RoundedCornerShape(4.dp)).background(if (t.id !in hidden) HarborColors.Accent else HarborColors.Canvas).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(4.dp)), contentAlignment = Alignment.Center) {
                                 if (t.id !in hidden) Icon(Icons.Rounded.Check, null, tint = HarborColors.Canvas, modifier = Modifier.size(12.dp))
@@ -363,7 +363,7 @@ private fun Header(tab: LibTab, tabs: List<LibTab>, hidden: Set<String>, onToggl
                     val icon = tabIcon(t)
                     if (t == LibTab.TorBox || t.ordinal >= LibTab.Trakt.ordinal) Image(icon, null, Modifier.size(14.dp).clip(RoundedCornerShape(3.dp)))
                     else Icon(icon, null, tint = if (on) HarborColors.Ink else HarborColors.InkMuted, modifier = Modifier.size(14.dp))
-                    Text(t.label, color = if (on) HarborColors.Ink else HarborColors.InkMuted, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                    Text(app.harbor.android.i18n.I18n.sense(t.label, "watched"), color = if (on) HarborColors.Ink else HarborColors.InkMuted, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Box(Modifier.padding(horizontal = 12.dp).height(2.dp).fillMaxWidth().clip(CircleShape).background(if (on) HarborColors.Ink else Color.Transparent))
             }
@@ -700,7 +700,7 @@ private fun EntriesTab(
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (_: Exception) {
-                    android.widget.Toast.makeText(context, "Could not save the list change.", android.widget.Toast.LENGTH_SHORT).show()
+                    app.harbor.android.i18n.I18n.toast(context, "Could not save the list change.", android.widget.Toast.LENGTH_SHORT).show()
                 }
             }
         }

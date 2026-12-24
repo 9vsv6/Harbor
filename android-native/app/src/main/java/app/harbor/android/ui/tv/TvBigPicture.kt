@@ -43,7 +43,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -548,7 +549,7 @@ private fun SpotlightTitle(meta: Meta) {
             modifier = Modifier.heightIn(max = u(88f)).widthIn(max = u(215f)),
         )
     } else {
-        Text(
+        NameText(
             meta.name,
             color = HarborColors.Ink,
             fontSize = s(27f),
@@ -778,7 +779,7 @@ internal fun PosterTile(meta: Meta, focus: FocusRequester?, onFocused: () -> Uni
         // The title shows on the focused card (or a card with no art), over a fade (bp-tile).
         if (poster == null && !waiting || focused && !HarborDisplay.settings.hidePosterTitles) {
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Void)))
-            Text(
+            NameText(
                 title, color = HarborColors.Ink, fontSize = s(9f), fontWeight = FontWeight.Bold, lineHeight = s(11f),
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.align(Alignment.BottomStart).padding(bottom = with(density) { scoreHeight.toDp() }).padding(horizontal = u(6f), vertical = u(5f)),
@@ -836,7 +837,7 @@ private fun CwTile(item: CwItem, focus: FocusRequester?, onFocused: () -> Unit, 
                     modifier = Modifier.heightIn(max = u(24f)).fillMaxWidth(0.76f),
                 )
             } else {
-                Text(title, color = HarborColors.Ink, fontSize = s(11.5f), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                NameText(title, color = HarborColors.Ink, fontSize = s(11.5f), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Row(
                 Modifier.clip(RoundedCornerShape(u(4f))).background(Color(0xB30E0F11)).padding(horizontal = u(6f), vertical = u(2.5f)),
@@ -900,8 +901,9 @@ internal fun HintBar(modifier: Modifier, hints: List<Pair<String, String>> = lis
     ) {
         hints.forEach { (key, label) ->
             Row(horizontalArrangement = Arrangement.spacedBy(u(5f)), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    key, color = HarborColors.Ink, fontSize = s(10f), fontWeight = FontWeight.Bold,
+                // OK is the name on the remote's button.
+                NameText(
+                    if (key == "OK") key else app.harbor.android.i18n.I18n.tr(key), color = HarborColors.Ink, fontSize = s(10f), fontWeight = FontWeight.Bold,
                     modifier = Modifier.clip(RoundedCornerShape(u(3f))).background(Edge2).padding(horizontal = u(5f), vertical = u(1.5f)),
                 )
                 Text(label, color = HarborColors.InkMuted, fontSize = s(10f), fontWeight = FontWeight.Medium)

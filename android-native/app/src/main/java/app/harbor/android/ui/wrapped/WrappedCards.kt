@@ -32,7 +32,7 @@ import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.Tv
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -53,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.harbor.android.i18n.I18n
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import app.harbor.android.ui.HarborColors
 import app.harbor.android.ui.HarborDisplay
@@ -288,7 +289,7 @@ fun TopTitlesCard(stats: WrappedStats, onOpen: (TopTitle) -> Unit) {
                             Text(title.title.take(1), color = HarborColors.InkSubtle, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
-                    Text(
+                    NameText(
                         title.title,
                         color = HarborColors.Ink,
                         fontSize = 14.5.sp,
@@ -345,7 +346,7 @@ fun ActorsCard(stats: WrappedStats) {
                                 }
                             }
                             Column(Modifier.weight(1f)) {
-                                Text(actor.name, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                NameText(actor.name, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text("${actor.count} titles", color = HarborColors.InkMuted, fontSize = 12.sp)
                             }
                         }
@@ -494,5 +495,5 @@ fun WrappedEmpty() {
 }
 
 private fun prettyDate(iso: String): String = runCatching {
-    LocalDate.parse(iso).format(DateTimeFormatter.ofPattern("MMM d", Locale.getDefault()))
+    LocalDate.parse(iso).format(DateTimeFormatter.ofPattern("MMM d", app.harbor.android.i18n.I18n.locale))
 }.getOrDefault(iso)

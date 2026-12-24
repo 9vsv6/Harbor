@@ -15,7 +15,7 @@ import androidx.compose.material.icons.automirrored.rounded.StarHalf
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -65,7 +65,7 @@ private fun TrackerRatingStars(score: Double?, enabled: Boolean, onRate: (Int?) 
                         val selected = score == value.toDouble()
                         val label = if (selected) I18n.tr("Clear rating") else "$value/10"
                         Box(Modifier.weight(1f).fillMaxHeight()
-                            .semantics { contentDescription = label; this.selected = selected }
+                            .semantics { contentDescription = app.harbor.android.i18n.I18n.tr(label); this.selected = selected }
                             .clickable(enabled = enabled, role = Role.Button) { onRate(if (selected) null else value) })
                     }
                 }
@@ -115,7 +115,7 @@ internal fun TrackerRatingPicker(
                 current = score?.toDouble()
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) {
-                Toast.makeText(context, I18n.tr("The action could not be completed."), Toast.LENGTH_LONG).show()
+                app.harbor.android.i18n.I18n.toast(context, I18n.tr("The action could not be completed."), Toast.LENGTH_LONG).show()
             } finally {
                 busy = false
                 onBusyChange(false)

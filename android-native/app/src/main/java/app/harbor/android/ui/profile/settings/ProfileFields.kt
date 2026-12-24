@@ -62,14 +62,14 @@ internal fun ProfileLocationPicker(value: String, enabled: Boolean, onChange: (S
                 .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(6.dp)).clickable(enabled = enabled) { open = !open }.padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 SettingsCountryFlag(value)
-                Text(settingsCountries.firstOrNull { it.first == value }?.second ?: "No location", Modifier.weight(1f), color = HarborColors.Ink, fontSize = 14.sp)
+                Text(settingsCountries.firstOrNull { it.first == value }?.let { app.harbor.android.i18n.I18n.country(it.first, it.second) } ?: "No location", Modifier.weight(1f), color = HarborColors.Ink, fontSize = 14.sp)
                 SettingsIcon(if (open) "Up" else "Down")
             }
             DropdownMenu(open, { open = false }, Modifier.width(anchorWidth).heightIn(max = 256.dp).background(HarborColors.Elevated)) {
                 DropdownMenuItem(text = { Text("No location", color = HarborColors.InkMuted, fontSize = 13.5.sp) },
                     leadingIcon = { SettingsIcon("Globe") }, onClick = { onChange(""); open = false })
                 settingsCountries.forEach { (code, name) ->
-                    DropdownMenuItem(text = { Text(name, color = if (code == value) HarborColors.Ink else HarborColors.InkMuted, fontSize = 13.5.sp) },
+                    DropdownMenuItem(text = { Text(app.harbor.android.i18n.I18n.country(code, name), color = if (code == value) HarborColors.Ink else HarborColors.InkMuted, fontSize = 13.5.sp) },
                         leadingIcon = { SettingsCountryFlag(code) }, onClick = { onChange(code); open = false })
                 }
             }

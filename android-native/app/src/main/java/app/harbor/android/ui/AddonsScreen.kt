@@ -48,10 +48,11 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -287,7 +288,7 @@ private fun SearchField(query: String, onChange: (String) -> Unit) {
 private fun AddByUrlButton(modifier: Modifier = Modifier, onClick: () -> Unit) {
     Row(
         modifier.height(40.dp).clip(RoundedCornerShape(50)).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(50))
-            .clickable(onClick = onClick).semantics { contentDescription = "Add by URL" }.padding(horizontal = 14.dp),
+            .clickable(onClick = onClick).semantics { contentDescription = app.harbor.android.i18n.I18n.tr("Add by URL") }.padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         Icon(Icons.Rounded.Link, null, tint = HarborColors.Ink, modifier = Modifier.size(17.dp))
@@ -367,7 +368,7 @@ private fun HeroAddon(addon: CatalogAddon, installed: Boolean, onOpen: () -> Uni
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 AddonLogo(addon.manifest, 48)
                 Column {
-                    Text(addon.manifest.name, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                    NameText(addon.manifest.name, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
                     Stars(addon.stars)
                 }
             }
@@ -398,7 +399,7 @@ private fun AddonRail(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         AddonLogo(addon.manifest, 40)
                         Column(Modifier.weight(1f)) {
-                            Text(addon.manifest.name, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            NameText(addon.manifest.name, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Stars(addon.stars)
                         }
                     }
@@ -498,7 +499,7 @@ private fun ListCard(addon: CatalogAddon, installed: Boolean, onOpen: () -> Unit
     ) {
         AddonLogo(addon.manifest, 48)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(addon.manifest.name, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            NameText(addon.manifest.name, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Stars(addon.stars)
                 Text(resourceSummary(addon.manifest), color = HarborColors.InkSubtle, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -573,7 +574,7 @@ private fun InstalledPane(
                 Box(Modifier.graphicsLayer { alpha = if (on) 1f else 0.45f }) { AddonLogo(addon.manifest, 36) }
                 Column(Modifier.weight(1f).graphicsLayer { alpha = if (on) 1f else 0.55f }) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(addon.manifest.name, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        NameText(addon.manifest.name, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         origin(addon)
                     }
                     Text(
@@ -599,7 +600,7 @@ private fun InstalledPane(
                     androidx.compose.material3.Switch(
                         checked = on,
                         onCheckedChange = { onToggle(addon, it) },
-                        modifier = Modifier.semantics { contentDescription = if (on) "Turn ${addon.manifest.name} off" else "Turn ${addon.manifest.name} on" },
+                        modifier = Modifier.semantics { contentDescription = app.harbor.android.i18n.I18n.with(if (on) "Turn {name} off" else "Turn {name} on", addon.manifest.name) },
                         colors = androidx.compose.material3.SwitchDefaults.colors(
                             checkedThumbColor = Color.White, checkedTrackColor = HarborColors.Accent, checkedBorderColor = HarborColors.Accent,
                             uncheckedThumbColor = Color.White, uncheckedTrackColor = HarborColors.Elevated, uncheckedBorderColor = HarborColors.EdgeSoft,
@@ -651,7 +652,7 @@ private fun InstalledCard(
             Box(Modifier.graphicsLayer { alpha = if (on) 1f else 0.45f }) { AddonLogo(m, 46) }
             Column(Modifier.weight(1f).graphicsLayer { alpha = if (on) 1f else 0.6f }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(m.name, color = HarborColors.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    NameText(m.name, color = HarborColors.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     origin()
                 }
                 Text(
@@ -693,7 +694,7 @@ private fun AddonSwitch(name: String, on: Boolean, onToggle: (Boolean) -> Unit) 
     androidx.compose.material3.Switch(
         checked = on,
         onCheckedChange = onToggle,
-        modifier = Modifier.semantics { contentDescription = if (on) "Turn $name off" else "Turn $name on" },
+        modifier = Modifier.semantics { contentDescription = app.harbor.android.i18n.I18n.with(if (on) "Turn {name} off" else "Turn {name} on", name) },
         colors = androidx.compose.material3.SwitchDefaults.colors(
             checkedThumbColor = Color.White, checkedTrackColor = HarborColors.Accent, checkedBorderColor = HarborColors.Accent,
             uncheckedThumbColor = Color.White, uncheckedTrackColor = HarborColors.Elevated, uncheckedBorderColor = HarborColors.EdgeSoft,
@@ -734,7 +735,7 @@ private fun AddonPage(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     AddonLogo(manifest, 76)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(manifest.name, color = Color.White, fontSize = 23.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        NameText(manifest.name, color = Color.White, fontSize = 23.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Stars(stars)
                             Text(versionAndHost(manifest, url), color = Color(0xB3FFFFFF), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -839,8 +840,8 @@ private fun DetailFrame(manifest: Manifest, background: String?, onBack: () -> U
             Row(Modifier.align(Alignment.BottomStart).padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 AddonLogo(manifest, 64)
                 Column {
-                    Text(manifest.name, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Version ${manifest.version}", color = Color(0xCCFFFFFF), fontSize = 13.sp)
+                    NameText(manifest.name, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+                    Text(app.harbor.android.i18n.I18n.with("Version {name}", manifest.version.toString()), color = Color(0xCCFFFFFF), fontSize = 13.sp)
                 }
             }
         }

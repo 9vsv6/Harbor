@@ -444,14 +444,14 @@ internal class PlaybackMediaSession(
             .addCustomAction(
                 PlaybackStateCompat.CustomAction.Builder(
                     CUSTOM_ACTION_REWIND_10,
-                    "Back 10s",
+                    app.harbor.android.i18n.I18n.tr("Back 10s"),
                     android.R.drawable.ic_media_rew,
                 ).build(),
             )
             .addCustomAction(
                 PlaybackStateCompat.CustomAction.Builder(
                     CUSTOM_ACTION_FORWARD_10,
-                    "Forward 10s",
+                    app.harbor.android.i18n.I18n.tr("Forward 10s"),
                     android.R.drawable.ic_media_ff,
                 ).build(),
             )
@@ -489,10 +489,10 @@ internal class PlaybackMediaSession(
         if (manager.getNotificationChannel(CHANNEL_ID) != null) return
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Playback controls",
+            app.harbor.android.i18n.I18n.tr("Playback controls"),
             NotificationManager.IMPORTANCE_LOW,
         ).apply {
-            description = "Media controls while playing video"
+            description = app.harbor.android.i18n.I18n.tr("Media controls while playing video")
             setShowBadge(false)
             setSound(null, null)
             enableVibration(false)
@@ -526,21 +526,21 @@ internal class PlaybackMediaSession(
         val compactIndices = mutableListOf<Int>()
         var index = 0
         if (snapshot.hasPrevious) {
-            builder.addAction(android.R.drawable.ic_media_previous, "Previous", actionPendingIntent(ACTION_PREVIOUS, 1))
+            builder.addAction(android.R.drawable.ic_media_previous, app.harbor.android.i18n.I18n.tr("Previous"), actionPendingIntent(ACTION_PREVIOUS, 1))
             index++
         }
-        builder.addAction(android.R.drawable.ic_media_rew, "Back 10s", actionPendingIntent(ACTION_REWIND, 2))
+        builder.addAction(android.R.drawable.ic_media_rew, app.harbor.android.i18n.I18n.tr("Back 10s"), actionPendingIntent(ACTION_REWIND, 2))
         compactIndices += index++
         builder.addAction(
             if (snapshot.playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
-            if (snapshot.playing) "Pause" else "Play",
+            app.harbor.android.i18n.I18n.tr(if (snapshot.playing) "Pause" else "Play"),
             actionPendingIntent(ACTION_TOGGLE_PLAY, 3),
         )
         compactIndices += index++
-        builder.addAction(android.R.drawable.ic_media_ff, "Forward 10s", actionPendingIntent(ACTION_FORWARD, 4))
+        builder.addAction(android.R.drawable.ic_media_ff, app.harbor.android.i18n.I18n.tr("Forward 10s"), actionPendingIntent(ACTION_FORWARD, 4))
         compactIndices += index++
         if (snapshot.hasNext) {
-            builder.addAction(android.R.drawable.ic_media_next, "Next", actionPendingIntent(ACTION_NEXT, 5))
+            builder.addAction(android.R.drawable.ic_media_next, app.harbor.android.i18n.I18n.tr("Next"), actionPendingIntent(ACTION_NEXT, 5))
         }
 
         builder.setStyle(

@@ -172,7 +172,7 @@ private fun ProfileIdentity(p: HarborProfile.Summary, badges: List<HarborProfile
                 color = heroPresenceColor(p), fontSize = 13.sp)
             if (p.location.isNotBlank()) ProfileLocation(p.location)
         }
-        if (p.showJoinDate) profileJoinedDate(p.memberSince)?.let { Text("Joined $it", color = HarborColors.InkSubtle, fontSize = 11.5.sp) }
+        if (p.showJoinDate) profileJoinedDate(p.memberSince)?.let { Text(app.harbor.android.i18n.I18n.with("Joined {name}", it), color = HarborColors.InkSubtle, fontSize = 11.5.sp) }
         // PC watch-now-card.tsx's live state, repeated in the hero for the phone/tablet profile.
         p.watching?.takeIf { !app.harbor.android.perf.Perf.isTv && !it.title.isNullOrBlank() }?.let { watching ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -201,7 +201,7 @@ private fun ProfileWatchTime(value: String) {
 @Composable
 private fun ProfileLocation(value: String) {
     val code = value.uppercase(Locale.ROOT)
-    val country = if (code in Locale.getISOCountries()) Locale.Builder().setRegion(code).build().getDisplayCountry(Locale.getDefault()) else value
+    val country = if (code in Locale.getISOCountries()) app.harbor.android.i18n.I18n.country(code) else value
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (code in ProfileFlagCountries) AsyncImage("file:///android_asset/profile-flags/${code.lowercase(Locale.ROOT)}.svg", null,
             contentScale = ContentScale.Crop, modifier = Modifier.size(18.dp, 12.dp).clip(RoundedCornerShape(2.dp)))
@@ -216,7 +216,7 @@ internal fun profileJoinedDate(value: String): String? = runCatching {
     val instant = Instant.parse(if (value.length == 10) "${value}T00:00:00Z" else value)
     if (instant.toEpochMilli() <= 0) return null
     instant.atZone(ZoneId.systemDefault()).toLocalDate()
-        .format(DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.LONG).withLocale(Locale.getDefault()))
+        .format(DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.LONG).withLocale(app.harbor.android.i18n.I18n.locale))
 }.getOrNull()
 
 @Composable

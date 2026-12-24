@@ -29,7 +29,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -61,6 +61,7 @@ import app.harbor.android.data.plugins.FORMAT_ANDROID
 import app.harbor.android.data.plugins.PluginBrowse
 import app.harbor.android.data.plugins.PluginBrowse.withoutRepeats
 import app.harbor.android.data.plugins.Plugins
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import app.harbor.android.ui.GridSource
 import app.harbor.android.ui.HarborColors
@@ -365,7 +366,7 @@ fun TvPluginTitle(key: String, onLinks: (label: String, data: String) -> Unit) =
                 Modifier.height(u(if (episodes.isEmpty()) 330f else 262f)).padding(horizontal = TvInsets.Gutter),
                 verticalArrangement = Arrangement.spacedBy(u(8f), Alignment.Bottom),
             ) {
-                Text(
+                NameText(
                     name, color = HarborColors.Ink, fontSize = s(30f), lineHeight = s(34f), fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair), modifier = Modifier.widthIn(max = u(480f)),
                 )

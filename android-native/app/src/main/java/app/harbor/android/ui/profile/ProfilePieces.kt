@@ -177,7 +177,7 @@ internal fun ProfileError(message: String?) {
 }
 
 internal fun profileDate(value: String): String = runCatching {
-    LocalDate.parse(value.take(10)).format(DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault()))
+    LocalDate.parse(value.take(10)).format(DateTimeFormatter.ofPattern("MMM d, yyyy", app.harbor.android.i18n.I18n.locale))
 }.getOrDefault(value.take(10))
 
 internal fun watchTime(counts: HarborProfile.Counts): String {

@@ -56,8 +56,9 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.material3.IconButton
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
@@ -404,7 +405,7 @@ private fun TrailerOverlay(
                 }
             } else Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 28.dp)) {
                 if (logo != null) AsyncImage(logo, title, modifier = Modifier.graphicsLayer { alpha = pulse }.widthIn(max = cardWidth * 0.6f).heightIn(max = if (compact) 48.dp else 128.dp))
-                else Text(title, modifier = Modifier.graphicsLayer { alpha = pulse }, fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair), color = Color.White, fontSize = if (compact) 24.sp else 56.sp, maxLines = 2)
+                else NameText(title, modifier = Modifier.graphicsLayer { alpha = pulse }, fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair), color = Color.White, fontSize = if (compact) 24.sp else 56.sp, maxLines = 2)
                 Text("LOADING TRAILER", color = Color.White.copy(alpha = 0.45f), fontSize = 11.sp, letterSpacing = 3.52.sp)
             }
         }

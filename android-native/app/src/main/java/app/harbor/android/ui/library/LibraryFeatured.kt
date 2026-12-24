@@ -16,7 +16,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -119,7 +119,7 @@ internal fun LibraryFeaturedHero(repository: Repository, metas: List<Meta>, tab:
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
                 slides.indices.forEach { index ->
                     val width by animateDpAsState(if (pager.currentPage == index) 48.dp else 24.dp, tween(300), label = "library hero dot")
-                    Box(Modifier.height(24.dp).width(width).semantics { contentDescription = "Slide ${index + 1}"; selected = pager.currentPage == index }.clickable { scope.launch { pager.animateScrollToPage(index, animationSpec = tween(720, easing = ease)) } }, contentAlignment = Alignment.Center) {
+                    Box(Modifier.height(24.dp).width(width).semantics { contentDescription = app.harbor.android.i18n.I18n.tr("Slide ${index + 1}"); selected = pager.currentPage == index }.clickable { scope.launch { pager.animateScrollToPage(index, animationSpec = tween(720, easing = ease)) } }, contentAlignment = Alignment.Center) {
                         Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(if (pager.currentPage == index) HarborColors.Ink else HarborColors.InkMuted.copy(alpha = 0.7f)))
                     }
                 }

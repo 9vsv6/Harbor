@@ -94,7 +94,7 @@ import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.Layers
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import app.harbor.android.i18n.I18n
@@ -208,8 +208,7 @@ private enum class Section(
     ContinueWatching("Continue watching", "What happens to a show's card when you finish an episode.", R.drawable.set_clock, "continue watching next episode advance caught up timer countdown latest episode ends trakt provider progress clear", setOf("Continue watching")),
     PosterCards("Poster cards", "What a poster card shows.", R.drawable.set_layout_grid, "poster card badge rating award dub watched check watchlist bookmark titles", setOf("Cards")),
     DetailPages("Detail pages", "Show pages, spoilers, episode cards and community.", R.drawable.set_file_text, "episodes spoilers order tvdb aired official dvd absolute alternate numbering description card size trakt comments letterboxd reviews community show pages full descriptions remember season imdb keyless free data season explorer tvdb posters synopses", setOf("Detail pages")),
-    Metadata("Metadata providers", "Where titles, artwork and scores come from.", R.drawable.set_database, "tmdb omdb tvdb thetvdb mdblist fanart rpdb custom posters ratings keys metadata providers"),
-    AiSearchPage("Search", "AI search: describe what you want to watch.", R.drawable.set_discovery_search, "ai search openrouter groq model jina natural language", setOf("Search")),
+    Metadata("Metadata providers", "Where titles, artwork and scores come from.", R.drawable.set_database, "tmdb omdb tvdb thetvdb mdblist fanart rpdb custom posters ratings keys metadata providers search top match"),
     LibraryContent("Library", "Which tabs your Library shows.", R.drawable.set_saved_library, "library tabs show hide", setOf("Library")),
     Downloads("Downloads", "Saving episodes ahead, playing saved files and cleaning up.", R.drawable.set_download, "downloads offline next episode delete after watching prefer saved", setOf("Downloads")),
     AnimeContent("Anime", "Where anime shows, how streams are found, and matching between anime sites.", R.drawable.nav_anime, "anime room hide imdb ids kitsu mal anilist anidb identity offline database repair validate scrobble targets mapping", setOf("Anime")),
@@ -252,7 +251,7 @@ private enum class Group(val label: String, val section: String, @androidx.annot
     ),
     HomeLibrary(
         "Home & library", "Content", R.drawable.set_library,
-        listOf(Section.HomeRows, Section.ContinueWatching, Section.PosterCards, Section.DetailPages, Section.LibraryContent, Section.Downloads, Section.AnimeContent, Section.Manga, Section.AiSearchPage, Section.Metadata)
+        listOf(Section.HomeRows, Section.ContinueWatching, Section.PosterCards, Section.DetailPages, Section.LibraryContent, Section.Downloads, Section.AnimeContent, Section.Manga, Section.Metadata)
             .filterNot { app.harbor.android.perf.Perf.isTv && it == Section.Manga },
     ),
     Plugins("Plugins", "Plugins", R.drawable.set_puzzle, listOf(Section.InstalledPlugins, Section.PluginRepos)),
@@ -707,7 +706,7 @@ private fun PageRow(icon: androidx.compose.ui.graphics.painter.Painter, label: S
 private val SELF_TITLED = setOf(
     Section.YourProfile, Section.HarborAccount, Section.Provider, Section.Nuvio,
     Section.Services, Section.HomeServers, Section.TorrentEngine, Section.SourcePreferences, Section.Sorting, Section.Picker,
-    Section.HomeRows, Section.ContinueWatching, Section.PosterCards, Section.DetailPages, Section.LibraryContent, Section.Downloads, Section.AnimeContent, Section.AiSearchPage, Section.Theme, Section.StreamBadges, Section.BadgeRules, Section.BadgePacks,
+    Section.HomeRows, Section.ContinueWatching, Section.PosterCards, Section.DetailPages, Section.LibraryContent, Section.Downloads, Section.AnimeContent, Section.Theme, Section.StreamBadges, Section.BadgeRules, Section.BadgePacks,
     Section.Profiles, Section.Manga, Section.NavSections,
     Section.TrackTrakt, Section.TrackSimkl, Section.TrackAniList, Section.TrackMal, Section.TrackLetterboxd, Section.TrackPmdb, Section.TrackRefract,
     Section.Essentials, Section.MoreShaders, Section.Motion, Section.Support, Section.Licences,
@@ -843,7 +842,7 @@ private fun SectionBody(
                 StreamFiltersSection(settings, set)
             }
             Section.TorrentEngine -> TorrentEnginePage(settings, set)
-            Section.HomeRows, Section.ContinueWatching, Section.DetailPages, Section.PosterCards, Section.AiSearchPage, Section.LibraryContent,
+            Section.HomeRows, Section.ContinueWatching, Section.DetailPages, Section.PosterCards, Section.LibraryContent,
             Section.Downloads, Section.AnimeContent -> LibrarySection(repository, settings, set)
             Section.Theme -> AppearanceSection(settings, set)
             Section.StreamBadges -> StreamBadgesPage(settings, set)
@@ -855,7 +854,7 @@ private fun SectionBody(
             Section.Support -> SupportPage()
             Section.Licences -> LicencesPage()
             Section.InstalledPlugins, Section.PluginRepos -> Unit // PluginExtensionsScreen, a page of its own
-            Section.Metadata -> ProvidersSection(repository)
+            Section.Metadata -> ProvidersSection(repository, settings, set)
             Section.Storage -> StorageSection(repository, set)
             Section.Manga -> MangaSettingsPage(settings, set)
             Section.NavSections -> NavSectionsPage(settings, set)
@@ -1572,7 +1571,7 @@ private fun LanguageSection(repository: Repository, settings: AppSettings, set: 
         HarborSelect(listOf("" to "Same as the device", "null" to "No text (textless)") + languages, settings.imageLanguage) { v -> set { it.copy(imageLanguage = v) } }
         HarborHeading("Region & language", "Your country, for what's in cinemas, release dates and where to watch.")
         HarborSelect(
-            listOf("" to "Same as the device") + java.util.Locale.getISOCountries().map { c -> c to "${Lang("", "", "", c).flag}  ${java.util.Locale("", c).displayCountry}" }.sortedBy { it.second.drop(4) },
+            listOf("" to "Same as the device") + app.harbor.android.i18n.I18n.countries().map { (c, name) -> c to "${Lang("", "", "", c).flag}  $name" },
             settings.region,
         ) { v -> set { it.copy(region = v) } }
     }
@@ -1904,7 +1903,7 @@ private fun StreamingSection(repository: Repository, settings: AppSettings, set:
     }
     // ---- Picker ----
     Part("Picker") {
-        HarborHeading("Picker layout", "Condensed shows a top pick, quality tiles, and a drawer. Stremio is a flat list grouped by addon, no scoring.")
+        HarborHeading("Picker layout", "Condensed opens on the best source, with the other qualities and every source below it. Stremio is a flat list grouped by addon, no scoring.")
         PickerLayoutSetting(settings.pickerLayout) { v -> set { it.copy(pickerLayout = v) } }
         HarborHeading("Source mode", null)
         RowText(
@@ -2014,51 +2013,13 @@ private fun LibrarySection(repository: Repository, settings: AppSettings, set: (
         RowText("Episode card size", "Bigger cards show larger artwork.")
         PillChoice(listOf(0 to "Default", 1 to "Large", 2 to "Extra large"), settings.episodeCardSize) { v -> set { it.copy(episodeCardSize = v) } }
     }
-    // ---- Search (AI) ----
-    Part("Search") {
-        val keys by repository.providerKeys.collectAsState()
-        val uri = LocalUriHandler.current
-        val scope = rememberCoroutineScope()
-        HarborHeading("Top Match", "The first result in Search.")
-        ToggleRow(
-            "Use TMDB for Top Match in search",
-            "Use your saved TMDB key to pick the Top Match. If there's no key, or this is off, Harbor uses your metadata addons' search results.",
-            settings.searchTmdbTopMatch,
-        ) { v -> set { it.copy(searchTmdbTopMatch = v) } }
-        HarborHeading("AI Search", "Describe what you want to watch in your own words; a language model names the titles.")
-        RowText("AI search provider", null)
-        PillChoice(listOf("openrouter" to "OpenRouter", "groq" to "Groq"), settings.aiProvider) { v ->
-            set { it.copy(aiProvider = v, aiModel = (if (v == "groq") app.harbor.android.data.AiSearch.groqModels else app.harbor.android.data.AiSearch.openRouterModels).first().id) }
-        }
-        val groq = settings.aiProvider == "groq"
-        ProviderKeyBlock(
-            if (groq) "G" else "O", if (groq) Color(0xFFF55036) else Color(0xFF8B9CF7), if (groq) "Groq" else "OpenRouter",
-            if (groq) "Fast open models, free with a Groq account." else "Hundreds of models; the ones marked free cost nothing.",
-            true, null,
-            if (groq) "Groq API key" else "OpenRouter API key",
-            keys[if (groq) ProviderKey.GROQ else ProviderKey.OPENROUTER],
-            { v -> scope.launch { repository.setProviderKey(if (groq) ProviderKey.GROQ else ProviderKey.OPENROUTER, v) } },
-            "AI search needs your own key.", if (groq) "Get a key at console.groq.com" else "Get a key at openrouter.ai",
-        ) { uri.openUri(if (groq) "https://console.groq.com/keys" else "https://openrouter.ai/keys") }
-        RowText("Model", null)
-        HarborSelect(
-            (if (groq) app.harbor.android.data.AiSearch.groqModels else app.harbor.android.data.AiSearch.openRouterModels).map { it.id to (it.label + if (it.free) "  ·  free" else "") },
-            settings.aiModel,
-        ) { v -> set { it.copy(aiModel = v) } }
-        ToggleRow("Use live web context (Jina Reader)", "Looks the question up on the web first, for recent titles and people's filmographies.", settings.aiWebContext) { v -> set { it.copy(aiWebContext = v) } }
-        if (settings.aiWebContext) ProviderKeyBlock(
-            "J", Color(0xFFE0E0E0), "Jina", "Optional: a key raises Jina Reader's rate limit.",
-            true, null, "Jina API key", keys[ProviderKey.JINA], { v -> scope.launch { repository.setProviderKey(ProviderKey.JINA, v) } },
-            "Works without a key at a lower limit.", "jina.ai",
-        ) { uri.openUri("https://jina.ai/reader") }
-    }
     // ---- Library ----
     Part("Library") {
         val trackers by repository.trackers.collectAsState()
         val pmdb by repository.accounts.pmdb.collectAsState()
         HarborHeading("Show tabs", null)
         app.harbor.android.data.LibraryTabs.available(trackers, settings, pmdb != null).forEach { (id, label) ->
-            ToggleRow(label, null, id !in settings.libraryHiddenTabs) { shown ->
+            ToggleRow(app.harbor.android.i18n.I18n.sense(label, "watched"), null, id !in settings.libraryHiddenTabs) { shown ->
                 set { it.copy(libraryHiddenTabs = if (shown) it.libraryHiddenTabs - id else it.libraryHiddenTabs + id) }
             }
         }
@@ -2111,7 +2072,7 @@ private fun ProviderLogo(logo: String?) {
  * adds, Saved or Not set, and Manage or Add key, which opens the key field under it.
  */
 @Composable
-private fun ProvidersSection(repository: Repository) {
+private fun ProvidersSection(repository: Repository, settings: AppSettings, set: ((AppSettings) -> AppSettings) -> Unit) {
     val keys by repository.providerKeys.collectAsState()
     val providers = listOf(
         Provider(
@@ -2191,6 +2152,12 @@ private fun ProvidersSection(repository: Repository) {
             }
         }
     }
+    HarborHeading("Top Match", "The first result in Search.")
+    ToggleRow(
+        "Use TMDB for Top Match in search",
+        "Use your saved TMDB key to pick the Top Match. If there's no key, or this is off, Harbor uses your metadata addons' search results.",
+        settings.searchTmdbTopMatch,
+    ) { v -> set { it.copy(searchTmdbTopMatch = v) } }
 }
 
 // ---------------- Appearance ----------------
@@ -2254,7 +2221,7 @@ private fun AppearanceSection(settings: AppSettings, set: ((AppSettings) -> AppS
 @Composable
 private fun StorageSection(repository: Repository, set: ((AppSettings) -> AppSettings) -> Unit) {
     val context = LocalContext.current
-    fun say(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+    fun say(text: String) = app.harbor.android.i18n.I18n.toast(context, text, Toast.LENGTH_SHORT).show()
     HarborHeading("Caches", "What Harbor keeps on this device. Clearing frees space; it all comes back as needed.")
     val cacheScope = rememberCoroutineScope()
     run {
@@ -2305,7 +2272,7 @@ private fun BackupSection(repository: Repository) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val uri = LocalUriHandler.current
-    fun say(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+    fun say(text: String) = app.harbor.android.i18n.I18n.toast(context, text, Toast.LENGTH_SHORT).show()
     val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() }
 
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { target ->
@@ -2771,7 +2738,7 @@ private fun MangaSettingsPage(settings: AppSettings, set: ((AppSettings) -> AppS
             HButton(onClick = {
                 scope.launch {
                     app.harbor.android.data.manga.upscale.MangaUpscaleEngine.downloadFastModel().onFailure {
-                        Toast.makeText(context, it.message ?: "Download failed", Toast.LENGTH_LONG).show()
+                        app.harbor.android.i18n.I18n.toast(context, it.message ?: "Download failed", Toast.LENGTH_LONG).show()
                     }
                 }
             }) { Text("Download") }
@@ -2848,7 +2815,7 @@ private fun MangaSettingsPage(settings: AppSettings, set: ((AppSettings) -> AppS
                 HGhostButton(onClick = {
                     scope.launch {
                         app.harbor.android.data.manga.upscale.MangaUpscaleEngine.downloadBestModel(h).onFailure {
-                            Toast.makeText(context, it.message ?: "Download failed", Toast.LENGTH_LONG).show()
+                            app.harbor.android.i18n.I18n.toast(context, it.message ?: "Download failed", Toast.LENGTH_LONG).show()
                         }
                     }
                 }) { Text("Download") }

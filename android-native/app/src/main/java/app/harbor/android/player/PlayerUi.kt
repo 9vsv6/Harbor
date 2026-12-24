@@ -67,11 +67,12 @@ import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
@@ -959,7 +960,7 @@ internal fun EpisodesPanel(state: PlayerState, actions: PlayerActions) {
                 }
                 Column(Modifier.weight(1f)) {
                     Text(episodeCode(video), color = HarborColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    Text(video.label, color = Color.White, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    NameText(video.title ?: video.name ?: app.harbor.android.i18n.I18n.tr(video.label), color = Color.White, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     app.harbor.android.ui.EpisodeReleaseCountdown(video.released)
                     if (playing) Text("Playing", color = Color(0xCCFFFFFF), fontSize = 12.sp)
                 }
@@ -1085,7 +1086,7 @@ private fun languageCode(lang: String): String = runCatching { Locale(lang).lang
 fun languageName(lang: String): String {
     // Looked up once per language: Android's language names come from ICU's data tables, which
     // cost a TV box tens of milliseconds a name (Settings and the track menus ask on every move).
-    val shown = Locale.getDefault()
+    val shown = app.harbor.android.i18n.I18n.locale
     return languageNames.getOrPut("${shown.toLanguageTag()}|$lang") {
         val locale = Locale.forLanguageTag(lang).takeIf { it.language.isNotEmpty() } ?: Locale(lang)
         locale.getDisplayLanguage(shown).takeIf { it.isNotBlank() && it != lang }?.replaceFirstChar { it.titlecase() }
@@ -1101,7 +1102,7 @@ private fun CastingScreen(device: String, state: PlayerState, actions: PlayerAct
     Box(Modifier.fillMaxSize().background(Color(0xF0101114)), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
             Text("Casting to $device", color = HarborColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            Text(state.title, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+            NameText(state.title, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
             state.episodeLine?.let { Text(it, color = Color(0xCCFFFFFF), fontSize = 14.sp) }
             Row(horizontalArrangement = Arrangement.spacedBy(36.dp), verticalAlignment = Alignment.CenterVertically) {
                 RoundIcon(seekIcon(state.settings.seekBackSec, forward = false), "Back ${app.harbor.android.data.PlaybackSteps.label(state.settings.seekBackSec)} seconds") {

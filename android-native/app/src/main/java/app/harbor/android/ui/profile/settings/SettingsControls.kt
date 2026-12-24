@@ -133,7 +133,7 @@ internal fun SettingsToggle(title: String, description: String, value: Boolean, 
         val offset by animateDpAsState(if (value) 20.dp else 0.dp, tween(200), label = "profile switch")
         // PC: disabled:opacity-50 on the switch.
         Box(Modifier.size(44.dp, 24.dp).alpha(if (enabled) 1f else 0.5f).background(if (value) HarborColors.Accent else HarborColors.Raised, CircleShape)
-            .semantics { contentDescription = title }
+            .semantics { contentDescription = app.harbor.android.i18n.I18n.tr(title) }
             .toggleable(value = value, enabled = enabled, role = Role.Switch, onValueChange = onChange).padding(2.dp)) {
             Box(Modifier.offset(x = offset).size(20.dp).background(Color.White, CircleShape))
         }

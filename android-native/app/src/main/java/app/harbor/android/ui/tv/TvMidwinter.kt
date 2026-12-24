@@ -32,7 +32,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -66,6 +66,7 @@ import app.harbor.android.data.Midwinter
 import app.harbor.android.data.MidwinterData
 import app.harbor.android.data.Repository
 import app.harbor.android.i18n.I18n
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import app.harbor.android.ui.EmptyState
 import app.harbor.android.ui.HarborColors
@@ -284,7 +285,7 @@ private fun TvMidwinterHero(
         }
         if (pick != null) {
             Text("TODAY'S PICK", color = XfGold, fontSize = s(7.5f), fontWeight = FontWeight.SemiBold, letterSpacing = s(1.4f))
-            Text(pick.name, color = HarborColors.Ink, fontFamily = FontFamily.Serif, fontSize = s(24f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            NameText(pick.name, color = HarborColors.Ink, fontFamily = FontFamily.Serif, fontSize = s(24f), maxLines = 2, overflow = TextOverflow.Ellipsis)
             val facts = listOfNotNull(pick.releaseInfo, pick.runtime, pick.imdbRating?.let { "IMDb $it" }).joinToString(" · ")
             if (facts.isNotEmpty()) {
                 Text(facts, color = HarborColors.InkMuted, fontSize = s(10f), fontWeight = FontWeight.Medium)

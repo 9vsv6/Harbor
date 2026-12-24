@@ -42,8 +42,9 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.material3.OutlinedTextField
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -172,7 +173,7 @@ private fun PickerTile(name: String, onClick: () -> Unit, picture: @Composable (
             Modifier.size(100.dp).border(3.dp, if (focused) HarborColors.Ink else Color.Transparent, CircleShape).padding(6.dp),
             contentAlignment = Alignment.Center,
         ) { picture() }
-        Text(
+        NameText(
             name, color = if (focused) HarborColors.Ink else HarborColors.InkMuted, fontSize = 15.sp,
             fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
@@ -210,7 +211,7 @@ fun ProfilesCard(repository: Repository, canAdd: Boolean = true) {
                 ) {
                     ProfileAvatar(profile, 42.dp)
                     Column(Modifier.weight(1f)) {
-                        Text(profile.name, color = HarborColors.Ink, fontSize = 16.5.sp, fontWeight = FontWeight.Medium)
+                        NameText(profile.name, color = HarborColors.Ink, fontSize = 16.5.sp, fontWeight = FontWeight.Medium)
                         if (current) Text("Watching now", color = HarborColors.InkMuted, fontSize = 14.sp)
                     }
                     HLinkButton(onClick = { editing = profile }) { Text("Edit") }
@@ -340,7 +341,7 @@ private val AccountProfileColors = listOf(0xFF7DD3FC, 0xFF60A5FA, 0xFFA78BFA, 0x
 internal fun AccountAvatarRing(profile: Profile, size: Dp, onClick: (() -> Unit)? = null) {
     Box(
         Modifier.size(size).border(3.dp, Color(profile.color), CircleShape).padding(3.dp)
-            .then(if (onClick != null) Modifier.clip(CircleShape).semantics { contentDescription = "Change your picture" }.clickable(onClick = onClick) else Modifier),
+            .then(if (onClick != null) Modifier.clip(CircleShape).semantics { contentDescription = app.harbor.android.i18n.I18n.tr("Change your picture") }.clickable(onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.size(size - 6.dp).clip(CircleShape).background(Color(profile.avatarBackground ?: profile.color))) {
@@ -451,7 +452,7 @@ private fun PhoneWhosWatching(repository: Repository) {
                                 }
                             }
                         }
-                        Text(profile.name, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        NameText(profile.name, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (profile.id == shared.primaryProfileId) Text("PRIMARY", color = Color(profile.color), fontSize = 9.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
                         else if (profile.kid != null) Text("KIDS", color = Color(0xFF42AECB), fontSize = 9.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
                     }
@@ -551,7 +552,7 @@ private fun PhoneNuvioWhosWatching(repository: Repository) {
                                 }
                             }
                         }
-                        Text(p.name, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        NameText(p.name, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (p.profileIndex == 1) Text("PRIMARY", color = Color(color), fontSize = 9.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
                         else if (isKid) Text("KIDS", color = Color(0xFF42AECB), fontSize = 9.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
                     }
@@ -628,7 +629,7 @@ private fun PhoneProfilesCard(repository: Repository, canAdd: Boolean) {
                                     contentAlignment = Alignment.Center,
                                 ) { Icon(Icons.Rounded.Lock, "PIN", tint = HarborColors.Ink, modifier = Modifier.size(12.dp)) }
                             }
-                            Text(profile.name, color = HarborColors.Ink, fontSize = 16.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            NameText(profile.name, color = HarborColors.Ink, fontSize = 16.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Box(Modifier.height(22.dp), contentAlignment = Alignment.Center) {
                                 if (current || profile.id == shared.primaryProfileId) Row(Modifier.clip(RoundedCornerShape(6.dp)).background(if (current) HarborColors.Accent.copy(alpha = 0.15f) else HarborColors.Elevated).padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     if (current) Icon(Icons.Rounded.Check, null, tint = HarborColors.Accent, modifier = Modifier.size(13.dp))
@@ -697,7 +698,7 @@ internal fun LocalProfileEditor(repository: Repository, profile: Profile?, onDis
     }
     Dialog(onDismissRequest = { if (!busy) onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.safeDrawingPadding().imePadding().padding(16.dp).widthIn(max = 680.dp).fillMaxWidth().heightIn(max = 800.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Canvas).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp)).verticalScroll(formScroll).padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            Text(if (profile == null) "New profile" else "Edit ${profile.name}", color = HarborColors.Ink, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.CenterHorizontally))
+            Text(if (profile == null) "New profile" else app.harbor.android.i18n.I18n.with("Edit {name}", profile.name), color = HarborColors.Ink, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.CenterHorizontally))
             if (!allowed) {
                 Text("Only the primary profile can edit other profiles.", color = HarborColors.InkMuted, fontSize = 14.sp)
                 HGhostButton(onClick = onDismiss) { Text("Back") }
@@ -854,7 +855,7 @@ internal fun AccountColorPicker(selected: Long, onPick: (Long) -> Unit) {
                         onPick(android.graphics.Color.HSVToColor(next).toLong() and 0xFFFFFFFFL)
                     },
                     valueRange = range,
-                    modifier = Modifier.semantics { contentDescription = title },
+                    modifier = Modifier.semantics { contentDescription = app.harbor.android.i18n.I18n.tr(title) },
                     colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = HarborColors.Ink, activeTrackColor = HarborColors.Accent, inactiveTrackColor = HarborColors.EdgeSoft),
                 )
             }

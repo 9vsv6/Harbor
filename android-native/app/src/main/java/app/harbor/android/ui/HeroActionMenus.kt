@@ -149,10 +149,10 @@ internal fun LibrarySplitButton(repository: Repository, meta: Meta, listed: Bool
         coroutine.launch {
             try {
                 val result = HeroTrackerActions.membership(repository, meta, adding, actionScope)
-                Toast.makeText(context, heroSummary(result), Toast.LENGTH_LONG).show()
+                app.harbor.android.i18n.I18n.toast(context, heroSummary(result), Toast.LENGTH_LONG).show()
                 onUpdated()
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { Toast.makeText(context, I18n.tr("The action could not be completed."), Toast.LENGTH_LONG).show() }
+            catch (_: Exception) { app.harbor.android.i18n.I18n.toast(context, I18n.tr("The action could not be completed."), Toast.LENGTH_LONG).show() }
             finally { busy = false }
         }
     }
@@ -305,7 +305,7 @@ internal fun HeroTrackerControls(
                     coroutine.launch {
                         try { guard(); repository.withTrakt { Trakt.markWatched(it, meta.id, meta.type) }; onUpdated() }
                         catch (e: CancellationException) { throw e }
-                        catch (_: Exception) { Toast.makeText(context, I18n.tr("The action could not be completed."), Toast.LENGTH_LONG).show() }
+                        catch (_: Exception) { app.harbor.android.i18n.I18n.toast(context, I18n.tr("The action could not be completed."), Toast.LENGTH_LONG).show() }
                     }
                 }
             }
@@ -354,7 +354,7 @@ private fun HeroTrackerControl(
         coroutine.launch {
             try { action(current.first, current.second) }
             catch (e: CancellationException) { throw e }
-            catch (_: Exception) { Toast.makeText(context, I18n.tr("The action could not be completed."), Toast.LENGTH_LONG).show() }
+            catch (_: Exception) { app.harbor.android.i18n.I18n.toast(context, I18n.tr("The action could not be completed."), Toast.LENGTH_LONG).show() }
             finally { busy = false }
         }
     }
@@ -391,7 +391,7 @@ private fun HeroTrackerControl(
         else -> R.drawable.logo_publicmetadb
     }
     val statusLabel = current.status?.let { status -> I18n.tr(statuses.firstOrNull { it.first == status }?.second ?: status) }
-    val title = label?.invoke(current) ?: if (statusLabel == null) I18n.tr(if (provider == "MyAnimeList") "Add to MAL" else "Add to $provider")
+    val title = label?.invoke(current) ?: if (statusLabel == null) I18n.with("Add to {name}", if (provider == "MyAnimeList") "MAL" else provider)
         else if (asMenu) "$provider · $statusLabel" else statusLabel
     // PC's rows: under the button a menu of its own, in the ⋯ sheet set in under the tracker's name.
     val row: @Composable (String, Boolean, Boolean, androidx.compose.ui.graphics.vector.ImageVector?, () -> Unit) -> Unit = { name, active, danger, icon, onClick ->

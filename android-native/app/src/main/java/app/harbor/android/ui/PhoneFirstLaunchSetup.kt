@@ -31,7 +31,7 @@ import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,7 +77,7 @@ import kotlinx.coroutines.launch
  * (components/onboarding.tsx): one rounded card, the step's label, "Skip for now" and the close button
  * across its top, and a footer with "Back", the progress dots and the white pill button. TV keeps its own setup.
  *
- * Steps, in PC's order: language, welcome, TMDB, library, streaming, subtitles, done.
+ * Steps, in PC's order: language, welcome, TMDB, library, streaming, playback (Android's own), subtitles, done.
  */
 
 private const val LANGUAGE = 0
@@ -85,8 +85,9 @@ private const val WELCOME = 1
 private const val TMDB = 2
 private const val LIBRARY = 3
 private const val STREAMING = 4
-private const val SUBTITLES = 5
-private const val DONE = 6
+private const val PLAYBACK = 5
+private const val SUBTITLES = 6
+private const val DONE = 7
 
 @Composable
 internal fun PhoneFirstLaunchSetup(repository: Repository, step: Int) {
@@ -152,6 +153,7 @@ internal fun PhoneFirstLaunchSetup(repository: Repository, step: Int) {
                             TMDB -> TmdbStep(repository)
                             LIBRARY -> LibraryStep(repository) { pane = "account" }
                             STREAMING -> StreamingStep(repository, compact) { pane = "sources" }
+                            PLAYBACK -> PlaybackStep(repository)
                             SUBTITLES -> SubtitlesStep(repository)
                             else -> DoneStep(repository)
                         }
@@ -227,7 +229,8 @@ private fun Header(step: Int, busy: Boolean, short: Boolean, onSkip: () -> Unit,
                 TMDB -> I18n.tr("Step 1 · Metadata")
                 LIBRARY -> I18n.tr("Step 2 · Library")
                 STREAMING -> I18n.tr("Step 3 · Streaming")
-                SUBTITLES -> I18n.tr("Step 4 · Subtitles")
+                PLAYBACK -> I18n.tr("Step 4 · Playback")
+                SUBTITLES -> I18n.tr("Step 5 · Subtitles")
                 else -> ""
             }.let { if (tight) it.substringBefore(" ·") else it }.uppercase(),
             onTextLayout = { if (it.hasVisualOverflow) tight = true },
@@ -582,11 +585,10 @@ private fun SignInTile(onClick: () -> Unit, logo: @Composable RowScope.() -> Uni
     }
 }
 
-/** PC's streaming step: every service's logo, on or off. Addons and Instant play sit below it. */
+/** PC's streaming step: every service's logo, on or off. Addons sit below it. */
 @Composable
 private fun StreamingStep(repository: Repository, compact: Boolean, onSources: () -> Unit) {
     val settings by repository.settings.collectAsState()
-    val autoPlay by repository.autoPlay.collectAsState()
     StepTitle("Pick what you actually use")
     StepBody("Harbor pulls the most popular titles each service has right now. Toggle off anything you don't subscribe to.")
     Spacer(Modifier.height(22.dp))
@@ -627,8 +629,15 @@ private fun StreamingStep(repository: Repository, compact: Boolean, onSources: (
         color = HarborColors.InkSubtle, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 22.dp, bottom = 10.dp),
     )
     HGhostButton(onClick = onSources) { Text("Addons and streaming services") }
-    Spacer(Modifier.height(10.dp))
-    ToggleRow("Instant play", "Pick the best available source automatically. Turn this off to choose a source each time.", autoPlay, repository::setAutoPlay)
+}
+
+/** What Play does and how the sources look, each beside a small picture. */
+@Composable
+private fun PlaybackStep(repository: Repository) {
+    StepTitle("How you watch")
+    StepBody("Pick one of each. You can change them any time in Settings.")
+    Spacer(Modifier.height(22.dp))
+    SetupPlaybackChoices(repository)
 }
 
 /** PC's subtitle step: the languages Harbor looks for, in order. */

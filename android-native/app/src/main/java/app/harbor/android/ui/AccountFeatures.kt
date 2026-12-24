@@ -20,7 +20,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
@@ -42,6 +42,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.harbor.android.R
 import app.harbor.android.data.*
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -281,7 +282,7 @@ internal fun CloudProfilesCard(repository: Repository, picker: Boolean = false) 
                                         contentAlignment = Alignment.Center,
                                     ) { Icon(Icons.Rounded.Lock, "PIN", tint = HarborColors.Ink, modifier = Modifier.size(12.dp)) }
                                 }
-                                Text(p.name, color = HarborColors.Ink, fontSize = 16.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                NameText(p.name, color = HarborColors.Ink, fontSize = 16.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Box(Modifier.height(22.dp), contentAlignment = Alignment.Center) {
                                     if (current || p.profileIndex == 1) Row(
                                         Modifier.clip(RoundedCornerShape(6.dp))
@@ -389,7 +390,7 @@ internal fun NuvioProfileEditor(repository: Repository, profile: NuvioProfile?, 
     Dialog(onDismissRequest = { if (!busy && !transferBusy) onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.safeDrawingPadding().imePadding().padding(16.dp).widthIn(max = 680.dp).fillMaxWidth().heightIn(max = 800.dp)
             .clip(RoundedCornerShape(12.dp)).background(HarborColors.Canvas).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            Text(if (profile == null) "New profile" else "Edit ${profile.name}", color = HarborColors.Ink, fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
+            Text(if (profile == null) "New profile" else app.harbor.android.i18n.I18n.with("Edit {name}", profile.name), color = HarborColors.Ink, fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
             AccountAvatarRing(Profile("nuvio-$slot", name, color, avatar), 76.dp)
             HTextField(name, { if (!busy) name = it.take(32) }, Modifier.fillMaxWidth(), label = { Text("Display name") }, singleLine = true)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -647,7 +648,7 @@ internal fun LocalProfileAccess(repository: Repository, profile: Profile) {
             RowText("Primary profile", "It manages profiles and can't be deleted. Hand primary to another profile to delete this one.")
             HGhostButton(onClick = { transfer = !transfer }) { Text("Transfer to another profile") }
             if (transfer) profiles.filter { it.id != current.id && it.kid == null }.forEach { target ->
-                HLinkButton(onClick = { repository.transferPrimary(target.id); transfer = false }) { Text(target.name) }
+                HLinkButton(onClick = { repository.transferPrimary(target.id); transfer = false }) { NameText(target.name) }
             }
         } else {
             SettingsLabel("Stremio account")

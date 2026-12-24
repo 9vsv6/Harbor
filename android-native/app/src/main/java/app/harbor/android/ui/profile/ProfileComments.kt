@@ -198,7 +198,7 @@ internal fun ProfileComments(actor: ProfileAccount, handle: String, myHandle: St
         }
     }
     deleting?.let { c -> AlertDialog(onDismissRequest = { deleting = null }, title = { Text("Delete comment") },
-        text = { Text("Delete the comment by @${c.authorHandle}? This cannot be undone.\n\n${c.body.take(160)}") },
+        text = { Text(app.harbor.android.i18n.I18n.tr("Delete the comment by @${c.authorHandle}? This cannot be undone.") + "\n\n${c.body.take(160)}") },
         confirmButton = { TextButton(onClick = {
             deleting = null
             if (owner && myHandle != null && c.id !in pending) {

@@ -23,7 +23,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
@@ -253,7 +253,7 @@ fun UpscaleQualityPickerButton(
                     onClick = {
                         expanded = false
                         onPick(q)
-                        Toast.makeText(context, "Added to upscaling queue", Toast.LENGTH_SHORT).show()
+                        app.harbor.android.i18n.I18n.toast(context, "Added to upscaling queue", Toast.LENGTH_SHORT).show()
                     },
                 )
             }

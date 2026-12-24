@@ -31,7 +31,7 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +58,7 @@ import app.harbor.android.data.ebook.Ebook
 import app.harbor.android.data.ebook.EbookMetadata
 import app.harbor.android.data.ebook.EbookNytBook
 import app.harbor.android.data.ebook.EbookNytSnapshot
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import app.harbor.android.ui.HarborColors
 import app.harbor.android.ui.HarborFonts
@@ -492,7 +493,7 @@ internal fun EbookHeroShowcase(
                     val column = heroWidth - if (wide) (52 + 48 + 44 + 210).dp else (24 + 20 + 18 + 118).dp
                     val longest = title.split(' ').maxOf { it.length }.coerceAtLeast(1)
                     val size = minOf(if (wide) 44f else 30f, column.value / (longest * 0.58f)).coerceAtLeast(18f)
-                    Text(
+                    NameText(
                         title,
                         fontSize = size.sp,
                         lineHeight = (size * 1.06f).sp,

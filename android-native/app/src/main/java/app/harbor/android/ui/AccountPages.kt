@@ -31,7 +31,8 @@ import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.DeviceHub
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -1413,7 +1414,7 @@ fun NuvioProfilesSection(repository: Repository) {
                             Icon(Icons.Rounded.Lock, "PIN", tint = HarborColors.Ink, modifier = Modifier.size(13.dp))
                         }
                     }
-                    Text(p.name, color = if (on) HarborColors.Ink else HarborColors.InkMuted, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                    NameText(p.name, color = if (on) HarborColors.Ink else HarborColors.InkMuted, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                     val tags = listOfNotNull("Primary".takeIf { p.profileIndex == 1 }, "Kids".takeIf { p.isKids }, "Primary addons".takeIf { p.usesPrimaryAddons && p.profileIndex != 1 })
                     if (tags.isNotEmpty()) Text(tags.joinToString(" · "), color = HarborColors.InkSubtle, fontSize = 12.sp)
                 }

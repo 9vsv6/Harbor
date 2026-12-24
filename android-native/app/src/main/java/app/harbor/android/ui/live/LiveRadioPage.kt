@@ -48,7 +48,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -86,6 +86,7 @@ import app.harbor.android.data.radio.RadioPageOf
 import app.harbor.android.data.radio.RadioStation
 import app.harbor.android.data.radio.RadioTopic
 import app.harbor.android.i18n.I18n
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import app.harbor.android.player.RadioNow
 import app.harbor.android.player.RadioPlayer
@@ -340,7 +341,7 @@ private fun StationCard(s: RadioStation, on: RadioNow?, saved: Boolean, onEdit: 
                 Box(Modifier.align(Alignment.TopEnd).padding(5.dp)) { StarButton(saved, plate = true, size = 30.dp, icon = 17.dp) { Radio.toggle(s) } }
             }
             Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(s.name, color = HarborColors.Ink, fontSize = 14.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                NameText(s.name, color = HarborColors.Ink, fontSize = 14.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     if (on?.failed == true) "Isn't responding" else on?.song ?: s.about ?: "Radio", color = if (on?.failed == true) LiveRed else HarborColors.InkSubtle,
                     fontSize = 12.5.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -380,7 +381,7 @@ internal fun RadioBar(modifier: Modifier, onOpen: (() -> Unit)?) {
     ) {
         Box(Modifier.size(42.dp).clip(RoundedCornerShape(10.dp)).background(HarborColors.Canvas.copy(alpha = 0.6f))) { NowArt(now, 4.dp, 20.dp) }
         Column(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(s.name, color = HarborColors.Ink, fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            NameText(s.name, color = HarborColors.Ink, fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 if (now.failed) "Isn't responding" else now.song ?: s.about ?: "Radio", color = if (now.failed) LiveRed else HarborColors.InkMuted,
                 fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,

@@ -50,7 +50,7 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Tv
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -95,6 +95,7 @@ import app.harbor.android.data.MidwinterRow
 import app.harbor.android.data.MidwinterSpotlight
 import app.harbor.android.data.Repository
 import app.harbor.android.i18n.I18n
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import app.harbor.android.perf.Perf
 import coil.compose.AsyncImage
@@ -798,7 +799,7 @@ private fun FestivalHero(
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = 1.4.sp,
                 )
-                Text(
+                NameText(
                     active.name,
                     color = HarborColors.Ink,
                     fontFamily = FontFamily.Serif,
@@ -877,7 +878,7 @@ private fun FestivalHero(
                                 .clip(RoundedCornerShape(4.dp))
                                 .graphicsLayer { alpha = if (isSelected) 1f else 0.65f },
                         )
-                        Text(
+                        NameText(
                             opt.name,
                             color = if (isSelected) HarborColors.Ink else HarborColors.InkMuted,
                             fontSize = 10.sp,
@@ -1018,7 +1019,7 @@ private fun FestivalAdvent(
                                             shape = doorShape,
                                         )
                                         .clickable { selected = i }
-                                        .semantics { contentDescription = "Door ${i + 1}: ${meta.name}" },
+                                        .semantics { contentDescription = app.harbor.android.i18n.I18n.tr("Door ${i + 1}") + ": ${meta.name}" },
                                 ) {
                                     TitlePoster(meta, null, Modifier.fillMaxSize())
                                     Box(
@@ -1043,7 +1044,7 @@ private fun FestivalAdvent(
                                     )
                                 }
                             } else {
-                                val lockedDesc = "Opens on ${dateLabel(i)}"
+                                val lockedDesc = app.harbor.android.i18n.I18n.tr("Opens on ${dateLabel(i)}")
                                 Box(
                                     Modifier
                                         .weight(1f)
@@ -1300,7 +1301,7 @@ private fun FestivalFilmCard(meta: Meta, modifier: Modifier, onOpen: (Meta) -> U
                 }
             }
         }
-        Text(meta.name, color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        NameText(meta.name, color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         val sub = listOfNotNull(meta.releaseInfo, meta.runtime).joinToString(" · ")
         if (sub.isNotEmpty()) Text(sub, color = HarborColors.InkMuted, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         meta.imdbRating?.let { rating ->
@@ -1414,7 +1415,7 @@ private fun FestivalCreators(
                                         modifier = Modifier.size(42.dp).clip(RoundedCornerShape(4.dp)),
                                     )
                                 }
-                                Text(
+                                NameText(
                                     p.name,
                                     color = if (selected) HarborColors.Canvas else HarborColors.Ink,
                                     fontSize = 12.sp,
@@ -1450,7 +1451,7 @@ private fun FestivalCreators(
                                 modifier = Modifier.size(32.dp).clip(CircleShape),
                             )
                         }
-                        Text(
+                        NameText(
                             p.name,
                             color = if (selected) HarborColors.Canvas else HarborColors.Ink,
                             fontSize = 12.5.sp,
@@ -1475,7 +1476,7 @@ private fun FestivalCreators(
             }
             Column(Modifier.align(Alignment.BottomStart).padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("BEHIND THE CHRISTMAS CLASSICS", color = XfGold, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp)
-                Text(person.name, color = HarborColors.Ink, fontFamily = FontFamily.Serif, fontSize = 24.sp)
+                NameText(person.name, color = HarborColors.Ink, fontFamily = FontFamily.Serif, fontSize = 24.sp)
                 if (lead != null) {
                     Text(listOfNotNull(lead.name, lead.releaseInfo).joinToString(" · "), color = HarborColors.InkMuted, fontSize = 12.5.sp)
                 }
@@ -1570,7 +1571,7 @@ private fun FestivalPostcards(postcards: List<Pair<String, Meta>>, layout: Festi
                         TitlePoster(meta, meta.name, Modifier.width(64.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(5.dp)))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(place.uppercase(), color = XfGold, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
-                            Text(meta.name, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            NameText(meta.name, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             val facts = listOfNotNull(meta.releaseInfo, meta.runtime).joinToString(" · ")
                             if (facts.isNotEmpty()) Text(facts, color = HarborColors.InkMuted, fontSize = 11.5.sp)
                         }
@@ -1630,7 +1631,7 @@ private fun FestivalAfterDark(meta: Meta, layout: FestivalLayout, onOpen: (Meta)
         Column(Modifier.align(Alignment.CenterStart).padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Rounded.NightsStay, null, tint = XfGold, modifier = Modifier.size(24.dp))
             Text("Dark Christmas", color = HarborColors.Ink, fontFamily = FontFamily.Serif, fontSize = 26.sp)
-            Text(listOfNotNull(meta.name, meta.releaseInfo).joinToString(" · "), color = HarborColors.InkMuted, fontSize = 13.5.sp)
+            NameText(listOfNotNull(meta.name, meta.releaseInfo).joinToString(" · "), color = HarborColors.InkMuted, fontSize = 13.5.sp)
             Box(
                 Modifier
                     .padding(top = 4.dp)
@@ -1668,7 +1669,7 @@ private fun FestivalSpecials(specials: List<Meta>, layout: FestivalLayout, onOpe
                         TitlePoster(meta, meta.name, Modifier.width(56.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(5.dp)))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             meta.runtime?.let { Text(it, color = XfGold, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
-                            Text(meta.name, color = HarborColors.Ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            NameText(meta.name, color = HarborColors.Ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             val facts = listOfNotNull(meta.releaseInfo, meta.imdbRating?.let { "IMDb $it" }).joinToString(" · ")
                             if (facts.isNotEmpty()) Text(facts, color = HarborColors.InkMuted, fontSize = 11.5.sp)
                         }
@@ -1708,7 +1709,7 @@ private fun FestivalReadingShelf(
                             .clip(RoundedCornerShape(6.dp))
                             .background(XfSurface),
                     )
-                    Text(item.title, color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    NameText(item.title, color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val meta = listOf(item.year, item.author).filter { it.isNotBlank() }.joinToString(" · ")
                     if (meta.isNotEmpty()) Text(meta, color = HarborColors.InkMuted, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }

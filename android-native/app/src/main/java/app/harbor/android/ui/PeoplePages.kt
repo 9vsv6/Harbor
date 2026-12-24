@@ -30,7 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -62,6 +62,7 @@ import app.harbor.android.data.PersonCredit
 import app.harbor.android.data.PersonDetail
 import app.harbor.android.data.Repository
 import app.harbor.android.data.Tmdb
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import app.harbor.android.perf.Perf
 import coil.compose.AsyncImage
@@ -125,7 +126,7 @@ fun PersonScreen(repository: Repository, id: Int?, name: String, onBack: () -> U
     Box(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
         when {
             key == null -> Column(Modifier.fillMaxSize().padding(top = 120.dp, start = 24.dp, end = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text(name, color = HarborColors.Ink, fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
+                NameText(name, color = HarborColors.Ink, fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
                 Text(
                     "People's pages come from TMDB. Add a free TMDB key in Settings to see their photo, biography, awards and films.",
                     color = HarborColors.InkMuted, fontSize = 15.sp, lineHeight = 22.sp,
@@ -174,13 +175,13 @@ private fun PersonHead(p: PersonDetail, awards: List<AwardEntry>, side: Dp, wide
                     fontWeight = FontWeight.SemiBold, letterSpacing = 2.5.sp,
                 )
                 val nameSize = fitTitleSize(p.name, if (wide) 48f else 34f)
-                Text(
+                NameText(
                     p.name, color = HarborColors.Ink, fontSize = nameSize.sp, lineHeight = (nameSize * 1.08f).sp, maxLines = 3,
                     fontWeight = FontWeight.Medium, fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
                 )
                 val facts = listOfNotNull(
-                    p.birthday?.let { b -> "Born ${prettyDate(b)}" + (age(b, p.deathday)?.let { if (p.deathday == null) " · age $it" else "" } ?: "") },
-                    p.deathday?.let { d -> "Died ${prettyDate(d)}" + (age(p.birthday, d)?.let { " · aged $it" } ?: "") },
+                    p.birthday?.let { b -> app.harbor.android.i18n.I18n.with("Born {name}", prettyDate(b)) + (age(b, p.deathday)?.let { if (p.deathday == null) " · age $it" else "" } ?: "") },
+                    p.deathday?.let { d -> app.harbor.android.i18n.I18n.with("Died {name}", prettyDate(d)) + (age(p.birthday, d)?.let { " · aged $it" } ?: "") },
                     p.placeOfBirth,
                 )
                 if (facts.isNotEmpty()) Text(facts.joinToString("   ·   "), color = HarborColors.InkMuted, fontSize = 14.sp, lineHeight = 20.sp)
@@ -270,10 +271,10 @@ private fun CreditRail(title: String, credits: List<PersonCredit>, side: Dp, sho
         LazyRow(contentPadding = PaddingValues(horizontal = side), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(credits, key = { it.meta.id + (it.role ?: it.job.orEmpty()) }) { c ->
                 Column(Modifier.width(width)) {
-                    PosterTile(c.meta, Modifier.fillMaxWidth()) { onOpen(c.meta) }
+                    PosterTile(c.meta, Modifier.fillMaxWidth(), inRow = true) { onOpen(c.meta) }
                     val role = if (showRole) c.role ?: c.job else null
                     val line = listOfNotNull(role, c.meta.releaseInfo).joinToString(" · ")
-                    if (line.isNotEmpty()) Text(line, color = HarborColors.InkSubtle, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(line, color = HarborColors.InkSubtle, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -342,7 +343,7 @@ private fun departmentLabel(d: String) = when (d) {
 }
 
 private fun prettyDate(iso: String): String = runCatching {
-    java.time.LocalDate.parse(iso.take(10)).format(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", java.util.Locale.getDefault()))
+    java.time.LocalDate.parse(iso.take(10)).format(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", app.harbor.android.i18n.I18n.locale))
 }.getOrDefault(iso)
 
 private fun age(birth: String?, death: String?): Int? = runCatching {
@@ -424,14 +425,14 @@ fun AwardScreen(key: String, onBack: () -> Unit, onOpen: (Meta) -> Unit, onRoute
                 LazyColumn(contentPadding = PaddingValues(top = if (Perf.isTv) 12.dp else 116.dp, bottom = 48.dp), verticalArrangement = Arrangement.spacedBy(28.dp)) {
                     item(key = "head") {
                         Column(Modifier.padding(horizontal = side), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("🏆  ${a.shorthand.ifEmpty { a.title }}".uppercase(), color = tint, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.5.sp)
+                            Text("🏆  ${app.harbor.android.i18n.I18n.tr(a.shorthand.ifEmpty { a.title })}".uppercase(), color = tint, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.5.sp)
                             Text(a.title, color = HarborColors.Ink, fontSize = if (wide) 46.sp else 34.sp, lineHeight = if (wide) 48.sp else 37.sp, fontWeight = FontWeight.Medium, fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair))
                             if (a.tagline.isNotEmpty()) Text(a.tagline, color = HarborColors.InkSubtle, fontSize = 13.sp)
                             if (a.description.isNotEmpty()) Text(a.description, color = HarborColors.InkMuted, fontSize = 15.sp, lineHeight = 23.sp, modifier = Modifier.padding(top = 4.dp))
                         }
                     }
                     if (winners.isNotEmpty()) item(key = "winners") {
-                        Rail("${a.primary.firstOrNull()?.name ?: "Winners"} winners", winners.take(30), onOpen)
+                        Rail(a.primary.firstOrNull()?.let { app.harbor.android.i18n.I18n.with("{name} winners", app.harbor.android.i18n.I18n.tr(it.name)) } ?: "Winners", winners.take(30), onOpen)
                     }
                     items(a.categories, key = { it.key }) { cat -> CategoryBlock(cat, side, tint, onOpen, onRoute) }
                 }

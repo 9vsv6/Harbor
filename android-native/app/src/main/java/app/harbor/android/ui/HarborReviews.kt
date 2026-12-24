@@ -71,7 +71,7 @@ fun HarborReviewsSection(repository: Repository, meta: Meta, imdbId: String?, si
     val written = all.filter { it.text != null }
     fun signedIn(): Boolean {
         if (harbor != null) return true
-        Toast.makeText(context, app.harbor.android.i18n.I18n.tr("Sign in to your Harbor account to like and comment."), Toast.LENGTH_SHORT).show()
+        app.harbor.android.i18n.I18n.toast(context, app.harbor.android.i18n.I18n.tr("Sign in to your Harbor account to like and comment."), Toast.LENGTH_SHORT).show()
         return false
     }
     fun like(review: HarborSocial.Review) {
@@ -79,7 +79,7 @@ fun HarborReviewsSection(repository: Repository, meta: Meta, imdbId: String?, si
         scope.launch {
             runCatching { repository.accounts.withHarbor { s -> HarborSocial.like(review.id, !review.liked, s.token) } }
                 .onSuccess { (on, count) -> reviews = reviews?.map { if (it.id == review.id) it.copy(liked = on, likes = count) else it } }
-                .onFailure { Toast.makeText(context, it.message ?: "Couldn't update the like.", Toast.LENGTH_SHORT).show() }
+                .onFailure { app.harbor.android.i18n.I18n.toast(context, it.message ?: "Couldn't update the like.", Toast.LENGTH_SHORT).show() }
         }
     }
 
@@ -193,7 +193,7 @@ private fun ReviewThread(
                             posted?.let { comments = comments.orEmpty() + it }
                             draft = ""; replyTo = null; onPosted()
                         }
-                        .onFailure { Toast.makeText(context, it.message ?: "Couldn't post the comment.", Toast.LENGTH_SHORT).show() }
+                        .onFailure { app.harbor.android.i18n.I18n.toast(context, it.message ?: "Couldn't post the comment.", Toast.LENGTH_SHORT).show() }
                     busy = false
                 }
             }) { Text(if (busy) "Posting…" else "Post") }

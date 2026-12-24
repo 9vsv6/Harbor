@@ -21,7 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import app.harbor.android.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -300,7 +300,7 @@ fun AddToPmdbButton(repository: Repository, meta: Meta) {
         ) {
             Image(painterResource(R.drawable.logo_publicmetadb), null, Modifier.size(18.dp).clip(RoundedCornerShape(4.dp)))
             Icon(if (inList) Icons.Rounded.Check else Icons.Rounded.Add, null, tint = if (inList) HarborColors.Canvas else HarborColors.Ink, modifier = Modifier.size(16.dp))
-            Text(if (inList) "In $listName" else "Add to $listName", color = if (inList) HarborColors.Canvas else HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(app.harbor.android.i18n.I18n.with(if (inList) "In {name}" else "Add to {name}", listName), color = if (inList) HarborColors.Canvas else HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         }
         error?.let { Text(it, color = Danger, fontSize = 12.5.sp) }
     }

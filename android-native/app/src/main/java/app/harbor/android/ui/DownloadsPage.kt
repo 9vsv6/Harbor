@@ -35,7 +35,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.harbor.android.data.DownloadState
 import app.harbor.android.data.SavedDownload
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
@@ -274,7 +275,7 @@ internal fun DeleteDownloadsSheet(chosen: List<DownloadState>, onDismiss: () -> 
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(HarborColors.Elevated).padding(horizontal = 14.dp, vertical = 6.dp)) {
                 chosen.take(4).forEach { state ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(state.item.title, color = HarborColors.Ink, fontSize = 14.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        NameText(state.item.title, color = HarborColors.Ink, fontSize = 14.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         Text(
                             if (state.finished) bytes(state.total) else if (state.failed) "Failed" else "${(state.progress * 100).toInt()}%",
                             color = HarborColors.InkMuted, fontSize = 13.5.sp,
@@ -313,7 +314,7 @@ private fun DownloadItemRow(
         if (!inShow) Box(Modifier.padding(end = 14.dp)) { DownloadPoster(item.poster, item.title) }
         Column(Modifier.weight(1f).padding(end = 6.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             val name = if (inShow) EPISODE.find(item.title)?.groupValues?.get(1) ?: item.title else item.title
-            Text(name, color = HarborColors.Ink, fontSize = if (inShow) 15.sp else 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            NameText(name, color = HarborColors.Ink, fontSize = if (inShow) 15.sp else 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
                 when {
                     state.finished -> app.harbor.android.i18n.I18n.tr("Saved") + "  ·  ${bytes(state.total)}"

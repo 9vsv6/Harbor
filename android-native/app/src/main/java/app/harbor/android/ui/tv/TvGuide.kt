@@ -28,7 +28,7 @@ import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -66,6 +66,7 @@ import app.harbor.android.data.iptv.EpgProgram
 import app.harbor.android.data.iptv.IptvChannel
 import app.harbor.android.data.iptv.LiveGuide
 import app.harbor.android.data.iptv.LiveTv
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import app.harbor.android.perf.DeviceTier
 import app.harbor.android.perf.Perf
@@ -363,7 +364,7 @@ private fun Cell(c: GuideCell, view: Long, span: Long, now: Long, msPerDp: Float
         Column(Modifier.padding(start = hidden).fillMaxSize().padding(horizontal = u(5f)), verticalArrangement = Arrangement.spacedBy(u(2f), Alignment.CenterVertically)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (p.startMs < view) Icon(Icons.Rounded.ChevronLeft, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(u(8f)))
-                if (!sameText(p.title, channel)) Text(p.title, color = HarborColors.Ink, fontSize = s(9f), lineHeight = s(11f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                if (!sameText(p.title, channel)) NameText(p.title, color = HarborColors.Ink, fontSize = s(9f), lineHeight = s(11f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 if (c.end > view + span) Icon(Icons.Rounded.ChevronRight, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(u(8f)))
             }
             if (room > u(75f)) {

@@ -39,7 +39,7 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.rounded.Explore
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.material3.IconButton
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
@@ -232,13 +232,13 @@ private fun ShelfRail(shelf: Shelf, metas: List<Meta>?, onOpen: (Meta) -> Unit) 
         // Posters' places while they load, as tall as the posters: an empty gap read as a broken row.
         if (metas == null) LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), userScrollEnabled = false) {
             items(6) {
-                Box(Modifier.padding(bottom = 28.dp).width(124.dp * HarborDisplay.settings.posterScale).aspectRatio(2f / 3f)
+                Box(Modifier.padding(bottom = 38.dp).width(124.dp * HarborDisplay.settings.posterScale).aspectRatio(2f / 3f)
                     .clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated.copy(alpha = 0.45f)))
             }
         }
         else LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(metas.distinctBy { it.id }.take(20), key = { it.type + it.id }) { meta ->
-                PosterTile(meta, Modifier.width(124.dp * HarborDisplay.settings.posterScale)) { onOpen(meta) }
+                PosterTile(meta, Modifier.width(124.dp * HarborDisplay.settings.posterScale), inRow = true) { onOpen(meta) }
             }
         }
     }

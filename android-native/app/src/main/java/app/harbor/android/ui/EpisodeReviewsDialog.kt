@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.harbor.android.data.*
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import kotlinx.coroutines.launch
 
@@ -67,7 +68,7 @@ fun EpisodeReviewsDialog(repository: Repository, meta: Meta, video: Video, onClo
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Column(Modifier.weight(1f)) {
                     Text("Episode reviews", color = HarborColors.Ink, fontSize = 20.sp)
-                    Text("${meta.name} · S${video.season} E${video.episode}", color = HarborColors.InkMuted, fontSize = 13.sp)
+                    NameText("${meta.name} · S${video.season} E${video.episode}", color = HarborColors.InkMuted, fontSize = 13.sp)
                 }
                 TextButton(onClick = onClose) { Text("Close") }
             }

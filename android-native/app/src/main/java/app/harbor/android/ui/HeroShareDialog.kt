@@ -16,6 +16,7 @@ import androidx.compose.ui.window.Dialog
 import app.harbor.android.data.HarborPeople
 import app.harbor.android.data.Meta
 import app.harbor.android.data.Repository
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -72,7 +73,7 @@ internal fun HeroShareDialog(repository: Repository, meta: Meta, onClose: () -> 
         Column(Modifier.widthIn(max = 420.dp).fillMaxWidth().heightIn(max = 560.dp).clip(RoundedCornerShape(24.dp))
             .background(HarborColors.Surface).padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Send to a friend", color = HarborColors.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-            Text(meta.name, color = HarborColors.InkMuted, fontSize = 14.sp)
+            NameText(meta.name, color = HarborColors.InkMuted, fontSize = 14.sp)
             sentTo?.let { Text(heroText("Sent to {name}", "name" to it), color = HarborColors.Accent, fontSize = 13.sp) }
             error?.let { Text(it, color = HeroActionDanger, fontSize = 13.sp) }
             when {
@@ -90,7 +91,7 @@ internal fun HeroShareDialog(repository: Repository, meta: Meta, onClose: () -> 
                     val matching = friends.filter { it.name.contains(query.trim(), true) || it.handle.contains(query.trim(), true) }.take(8)
                     if (matching.isEmpty()) Text("No friends match.", color = HarborColors.InkSubtle, fontSize = 13.sp)
                     matching.forEach { friend ->
-                        Text(friend.name, color = HarborColors.Ink, fontSize = 14.sp, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                        NameText(friend.name, color = HarborColors.Ink, fontSize = 14.sp, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
                             .clickable(enabled = !busy && friend.id != null) { send(friend.name, userId = friend.id) }.padding(12.dp))
                     }
                 }

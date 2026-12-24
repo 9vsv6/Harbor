@@ -10,7 +10,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.runtime.*
@@ -96,7 +96,7 @@ internal fun ProfileServiceCards(repository: Repository, actor: ProfileAccount, 
                             Button(onClick = { manage = tracker }, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
                                 shape = RoundedCornerShape(6.dp), colors = ButtonDefaults.buttonColors(containerColor = HarborColors.Ink, contentColor = HarborColors.Canvas)) {
                                 Icon(Icons.Rounded.Link, null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(8.dp)); Text("Connect ${tracker.label}", fontSize = 14.sp)
+                                Spacer(Modifier.width(8.dp)); Text(app.harbor.android.i18n.I18n.with("Connect {name}", tracker.label), fontSize = 14.sp)
                             }
                         }
                     }

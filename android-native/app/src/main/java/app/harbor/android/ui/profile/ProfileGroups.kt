@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.harbor.android.data.*
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import app.harbor.android.ui.HarborColors
 import kotlinx.serialization.json.*
@@ -221,7 +222,7 @@ private fun ProfileInviteMember(actor: ProfileAccount, groupId: String, existing
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     ProfileAvatar(person.avatar, person.name, 40.dp)
                     Column(Modifier.weight(1f)) {
-                        Text(person.name, color = HarborColors.Ink, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        NameText(person.name, color = HarborColors.Ink, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text("@${person.handle}", color = HarborColors.InkSubtle, fontSize = 12.sp)
                     }
                     if (state in listOf("member", "added")) Text(if (state == "member") "Member" else "Invited", color = ProfileGreen, fontSize = 12.5.sp)

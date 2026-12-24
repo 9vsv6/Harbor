@@ -58,7 +58,11 @@ internal fun discoveryLanguageControls(s: AppSettings): List<Control> {
     )
 }
 
-private val regions by lazy { java.util.Locale.getISOCountries().map { it to java.util.Locale("", it).displayCountry }.sortedBy { it.second } }
+private var regionsRead: Pair<String, List<Pair<String, String>>>? = null
+private val regions: List<Pair<String, String>> get() {
+    val code = app.harbor.android.i18n.I18n.code
+    return regionsRead?.takeIf { it.first == code }?.second ?: app.harbor.android.i18n.I18n.countries().also { regionsRead = code to it }
+}
 
 internal fun subtitleSourceControls(s: AppSettings): List<Control> = listOf(
     Control.Heading("subtitleSourcesHeading", "Subtitle sources"),
@@ -152,6 +156,7 @@ internal fun nextControls(s: AppSettings, p: PlayerPrefs): List<Control> = build
 
 internal fun sourceListControls(s: AppSettings): List<Control> = listOf(
     Control.Heading("sourceListHeading", "Source picker"),
+    Control.Options("pickerLayout", "Picker layout", s.pickerLayout, options("stremio" to "List", "condensed" to "Condensed"), detail = "Condensed opens on the best source, with the other qualities and every source below it."),
     Control.Options("sourceMode", "Prefer these sources", s.defaultSourceMode, options("Both" to "Both", "Direct" to "Direct/debrid", "P2P" to "P2P")),
     Control.Options("addonTimeout", "Addon wait time", s.addonTimeoutSec.toString(), secondsOptions(listOf(10, 20, 30, 60), s.addonTimeoutSec), detail = "How long to wait for a slow addon before showing the rest."),
     switch("showFilename", "Show release name", s.showFilename),
@@ -223,16 +228,10 @@ internal fun continueControls(s: AppSettings): List<Control> = listOf(
     switch("cwClear", "Also clear provider playback progress", s.cwClearProviderProgress, "When you dismiss a Continue Watching card, also delete its saved playback position from every connected provider. Watch history, ratings, and watchlist statuses are unchanged."),
 )
 
-internal fun searchControls(s: AppSettings): List<Control> {
-    val models = if (s.aiProvider == "groq") app.harbor.android.data.AiSearch.groqModels else app.harbor.android.data.AiSearch.openRouterModels
-    return listOf(
-        Control.Heading("searchHeading", "Search"),
-        switch("topMatch", "Use TMDB for Top Match in search", s.searchTmdbTopMatch),
-        Control.Options("aiProvider", "AI search provider", s.aiProvider, options("openrouter" to "OpenRouter", "groq" to "Groq"), detail = "AI search needs your own key."),
-        Control.Options("aiModel", "Model", s.aiModel, models.map { Opt(it.id, it.label) }),
-        switch("aiWeb", "Use live web context (Jina Reader)", s.aiWebContext),
-    )
-}
+internal fun searchControls(s: AppSettings): List<Control> = listOf(
+    Control.Heading("searchHeading", "Search"),
+    switch("topMatch", "Use TMDB for Top Match in search", s.searchTmdbTopMatch),
+)
 
 /** The accounts whose sign-in is a form of its own, opened one at a time. */
 internal fun accountPages(provider: String): List<Control> = listOf(
@@ -281,9 +280,6 @@ internal fun tvKeys(repository: Repository, s: AppSettings, keys: Map<String, St
         key(ProviderKey.SUBSOURCE, "Subsource", "Search the Subsource community database. Requires an API key.", "Subsource API key", "subsource.net/api-docs"),
         key(ProviderKey.THEINTRODB, "TheIntroDB", "Community intro and credit times. A key raises your request limit.", "TheIntroDB API key", "theintrodb.org"),
         TvKey("seekr", "Seekr", "Preview thumbnails above the seek bar.", "Seekr API key", "seekr.tv/join", s.seekrApiKey.takeIf { it.isNotBlank() }) { v -> repository.updateSettings { it.copy(seekrApiKey = v.orEmpty()) } },
-        key(ProviderKey.GROQ, "Groq", "Fast open models, free with a Groq account.", "Groq API key", "console.groq.com/keys"),
-        key(ProviderKey.OPENROUTER, "OpenRouter", "Hundreds of models; the ones marked free cost nothing.", "OpenRouter API key", "openrouter.ai/keys"),
-        key(ProviderKey.JINA, "Jina", "Optional: a key raises Jina Reader's rate limit.", "Jina API key", "jina.ai/reader"),
     )
 }
 
@@ -345,6 +341,7 @@ internal fun commitMore(repository: Repository, id: String, value: String): Bool
         "endLead" -> set { it.copy(endScreenLeadSec = value.toInt()) }
         "endCountdown" -> set { it.copy(endScreenCountdownSec = value.toInt()) }
         "endOnZero" -> set { it.copy(endScreenOnZero = value) }
+        "pickerLayout" -> set { it.copy(pickerLayout = value) }
         "sourceMode" -> set { it.copy(defaultSourceMode = value) }
         "addonTimeout" -> set { it.copy(addonTimeoutSec = value.toInt()) }
         "fullDescription" -> set { it.copy(pickerFullDescription = on) }
@@ -379,11 +376,6 @@ internal fun commitMore(repository: Repository, id: String, value: String): Bool
         "cwClear" -> set { it.copy(cwClearProviderProgress = on) }
         "hideAnime" -> set { it.copy(hideAnime = on) }
         "animeRoomOnly" -> set { it.copy(animeRoomOnly = on) }
-        "aiProvider" -> set {
-            it.copy(aiProvider = value, aiModel = (if (value == "groq") app.harbor.android.data.AiSearch.groqModels else app.harbor.android.data.AiSearch.openRouterModels).first().id)
-        }
-        "aiModel" -> set { it.copy(aiModel = value) }
-        "aiWeb" -> set { it.copy(aiWebContext = on) }
         "clearPositions" -> repository.clearResumeHistory()
         "resetSettings" -> set { AppSettings() }
         else -> return false

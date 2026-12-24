@@ -64,7 +64,8 @@ import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -185,6 +186,8 @@ fun MangaPosterCard(
     onOpen: (String) -> Unit,
     modifier: Modifier = Modifier,
     showStar: Boolean = true,
+    /** On a row that scrolls sideways: every card is as tall, so the row's height never changes. */
+    inRow: Boolean = false,
 ) {
     val favorites by MangaState.favorites.collectAsState()
     val isFav = favorites.any { it.id == manga.id }
@@ -254,22 +257,17 @@ fun MangaPosterCard(
             }
         }
         Spacer(Modifier.height(7.dp))
-        Text(
-            text = manga.title,
-            color = HarborColors.Ink,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            lineHeight = 17.sp,
-        )
-        manga.year?.let { yr ->
-            Text(
-                text = yr.toString(),
-                color = HarborColors.InkSubtle,
-                fontSize = 11.5.sp,
-                maxLines = 1,
+        val name: @Composable (Int) -> Unit = { lines ->
+            NameText(
+                text = manga.title, color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                minLines = lines, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 17.sp,
             )
+        }
+        val year: @Composable () -> Unit = { Text(manga.year?.toString().orEmpty(), color = HarborColors.InkSubtle, fontSize = 11.5.sp, maxLines = 1) }
+        if (inRow) app.harbor.android.ui.TitleAndLine(gap = 0.dp, title = name, line = year)
+        else {
+            name(1)
+            if (manga.year != null) year()
         }
     }
 }
@@ -387,7 +385,7 @@ fun MangaHeroBanner(
                         letterSpacing = 2.sp,
                     )
                 }
-                Text(
+                NameText(
                     item.title,
                     color = HarborColors.Ink,
                     // 38sp only fits when the text column is landscape-wide; in tablet portrait it split
@@ -918,6 +916,7 @@ private fun TrackerMangaRailBlock(
                     onOpen = { onOpenByTitle(summary) },
                     modifier = Modifier.width(134.dp),
                     showStar = false,
+                    inRow = true,
                 )
             }
         }
@@ -942,6 +941,7 @@ fun PopularMangaSection(
                     onOpen = onOpen,
                     modifier = Modifier.width(134.dp),
                     showStar = false,
+                    inRow = true,
                 )
             }
         }
@@ -1008,7 +1008,7 @@ fun MangaContinueRail(
                             .clickable { onOpenDetail(entry.id) }
                             .padding(8.dp),
                     ) {
-                        Text(entry.title, color = HarborColors.Ink, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        NameText(entry.title, color = HarborColors.Ink, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         when {
                             isCaughtUp || entry.completed -> Text(
                                 if (isCaughtUp) "Caught up" else "Chapter read",
@@ -1288,7 +1288,7 @@ fun MangaBrowseHeader(
                             text = {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     SourcePicture(s, 26.dp)
-                                    Text(s.name, color = HarborColors.Ink, modifier = Modifier.weight(1f, fill = false))
+                                    NameText(s.name, color = HarborColors.Ink, modifier = Modifier.weight(1f, fill = false))
                                     LanguageMark(s.lang, 21.dp)
                                     if (s.id == activeSourceId) {
                                         Icon(Icons.Rounded.Check, null, tint = HarborColors.Accent, modifier = Modifier.size(15.dp))
@@ -1342,7 +1342,7 @@ fun MangaBrowseHeader(
                             text = {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     SourcePicture(s, 26.dp)
-                                    Text(s.name, color = HarborColors.Ink, modifier = Modifier.weight(1f))
+                                    NameText(s.name, color = HarborColors.Ink, modifier = Modifier.weight(1f))
                                     if (s.id == extensionFilterId) {
                                         Icon(Icons.Rounded.Check, null, tint = HarborColors.Accent, modifier = Modifier.size(15.dp))
                                     }

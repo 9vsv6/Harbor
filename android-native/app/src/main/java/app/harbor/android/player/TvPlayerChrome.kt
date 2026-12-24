@@ -41,7 +41,8 @@ import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -158,7 +159,7 @@ private fun Identity(state: PlayerState) {
     if (logo != null && !badLogo) {
         AsyncImage(logo, state.title, contentScale = ContentScale.Fit, alignment = Alignment.BottomStart, onError = { badLogo = true }, modifier = Modifier.heightIn(max = u(36f)).widthIn(max = u(170f)))
     } else {
-        Text(state.title, color = HarborColors.Ink, fontSize = s(17f), fontWeight = FontWeight.SemiBold, maxLines = 1)
+        NameText(state.title, color = HarborColors.Ink, fontSize = s(17f), fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
     val line = listOfNotNull((state.episodeLine ?: state.year)?.takeIf { it.isNotBlank() }, state.quality?.takeIf { it.isNotBlank() }).joinToString("  ·  ")
     if (line.isNotEmpty()) Text(line, color = HarborColors.InkSubtle, fontSize = s(8.5f), fontWeight = FontWeight.Medium, maxLines = 1)
@@ -217,7 +218,7 @@ private fun Times(state: PlayerState) {
             val ends = remember(seconds / 30) {
                 java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(System.currentTimeMillis() + left))
             }
-            Text("Ends $ends", color = HarborColors.Ink, fontSize = s(8.5f), fontWeight = FontWeight.SemiBold)
+            Text(app.harbor.android.i18n.I18n.with("Ends {name}", ends.toString()), color = HarborColors.Ink, fontSize = s(8.5f), fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -243,7 +244,7 @@ private fun RoundButton(
             .then(if (!focused) Modifier.border(1.dp, HarborColors.Ink.copy(alpha = 0.22f), CircleShape) else Modifier)
             .combinedClickable(interactionSource = source, indication = null, onClick = onClick, onLongClick = onLongClick)
             // TalkBack names the button ("Forward 10 seconds"), not an empty view.
-            .semantics(mergeDescendants = true) { contentDescription = label },
+            .semantics(mergeDescendants = true) { contentDescription = app.harbor.android.i18n.I18n.tr(label) },
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, null, tint = if (focused) HarborColors.Canvas else HarborColors.Ink, modifier = Modifier.size(size * 0.48f))

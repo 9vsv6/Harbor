@@ -38,7 +38,7 @@ import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -118,10 +118,10 @@ fun LanguageOrder(selected: List<String>, max: Int = 12, onChange: (List<String>
                     Text("${i + 1}", color = HarborColors.InkSubtle, fontSize = 12.sp)
                     if (lang.flag.isNotEmpty()) Text(lang.flag, fontSize = 18.sp)
                     Text(lang.name, color = HarborColors.Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-                    if (i > 0) ChipIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Move ${lang.name} earlier") {
+                    if (i > 0) ChipIcon(Icons.AutoMirrored.Rounded.ArrowBack, app.harbor.android.i18n.I18n.with("Move {name} earlier", app.harbor.android.i18n.I18n.tr(lang.name))) {
                         onChange(selected.toMutableList().apply { add(i - 1, removeAt(i)) })
                     }
-                    ChipIcon(Icons.Rounded.Close, "Remove ${lang.name}") { onChange(selected - code) }
+                    ChipIcon(Icons.Rounded.Close, app.harbor.android.i18n.I18n.with("Remove {name}", app.harbor.android.i18n.I18n.tr(lang.name))) { onChange(selected - code) }
                 }
             }
             if (selected.size < max) {
@@ -243,7 +243,7 @@ fun WordList(words: List<String>, placeholder: String, onChange: (List<String>) 
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(w, color = HarborColors.InkMuted, fontSize = 15.sp)
-                    Icon(Icons.Rounded.Close, "Remove $w", tint = HarborColors.InkSubtle, modifier = Modifier.size(14.dp))
+                    Icon(Icons.Rounded.Close, app.harbor.android.i18n.I18n.with("Remove {name}", w), tint = HarborColors.InkSubtle, modifier = Modifier.size(14.dp))
                 }
             }
         }

@@ -25,7 +25,7 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -811,9 +811,9 @@ private fun TrackerConnectCard(tracker: Tracker, onConnect: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(20.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                HButton(onClick = onConnect) { Text("Connect ${tracker.label}") }
+                HButton(onClick = onConnect) { Text(app.harbor.android.i18n.I18n.with("Connect {name}", tracker.label)) }
                 HLinkButton(onClick = { uri.openUri(tracker.site) }) {
-                    Text("About ${tracker.label}")
+                    Text(app.harbor.android.i18n.I18n.with("About {name}", tracker.label))
                     Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(15.dp))
                 }
             }
@@ -974,7 +974,7 @@ private fun DeviceConnect(
                     Text("Requesting code from ${tracker.label}…", color = HarborColors.InkMuted, fontSize = 13.sp)
                 }
                 else -> {
-                    HarborHeading("Step 1 · Open ${tracker.label}")
+                    HarborHeading("Step 1 · " + app.harbor.android.i18n.I18n.with("Open {name}", tracker.label))
                     HGhostButton(onClick = { uri.openUri(pending.url) }, modifier = Modifier.fillMaxWidth()) {
                         Text(pending.url, fontFamily = FontFamily.Monospace, fontSize = 13.sp, modifier = Modifier.weight(1f))
                         Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(14.dp))

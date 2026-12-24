@@ -43,7 +43,7 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Undo
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -71,6 +71,7 @@ import app.harbor.android.data.iptv.EpgProgram
 import app.harbor.android.data.iptv.IptvChannel
 import app.harbor.android.data.iptv.LiveTv
 import app.harbor.android.i18n.I18n
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import app.harbor.android.ui.HarborColors
 import app.harbor.android.ui.live.CategorySidebar
@@ -162,7 +163,7 @@ private fun Controls(state: LivePlayerState, actions: LivePlayerActions) {
             if (!state.tv) Tool(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onClick = actions::close)
             Box(Modifier.size(64.dp, 42.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x99000000)), contentAlignment = Alignment.Center) { ChannelLogo(channel.logo, Modifier.fillMaxSize().padding(6.dp), 20.dp) }
             Column(Modifier.weight(1f)) {
-                Text(channel.name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                NameText(channel.name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 channel.group?.let { Text(it, color = Color.White.copy(alpha = 0.6f), fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
             if (!state.tv) Tool(Icons.Rounded.PictureInPictureAlt, "Picture in picture", onClick = actions::pip)
@@ -264,7 +265,7 @@ private fun Failed(state: LivePlayerState, actions: LivePlayerActions) {
         verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
     ) {
         Text(if (state.reason != null) "Can't play this channel" else "This channel isn't responding", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-        Text(state.channel?.name.orEmpty(), color = Color.White.copy(alpha = 0.8f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        NameText(state.channel?.name.orEmpty(), color = Color.White.copy(alpha = 0.8f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(
             state.reason ?: "It looks offline right now. Free playlists often include channels that have gone dark, so another one is usually a click away.",
             color = Color.White.copy(alpha = 0.6f), fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 460.dp),

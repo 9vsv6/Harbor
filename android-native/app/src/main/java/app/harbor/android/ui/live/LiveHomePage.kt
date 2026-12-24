@@ -28,7 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.rounded.Replay
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -64,6 +64,7 @@ import app.harbor.android.data.iptv.LiveHomeContent
 import app.harbor.android.data.iptv.LiveLineup
 import app.harbor.android.data.iptv.LiveTv
 import app.harbor.android.data.iptv.NowItem
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import app.harbor.android.ui.HarborColors
 import app.harbor.android.ui.LocalBarInset
@@ -296,7 +297,7 @@ internal fun NowCard(item: NowItem, now: Long, modifier: Modifier, onPlay: (Iptv
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 channelNumber(ch)?.let { Text(it, color = HarborColors.InkSubtle, fontSize = 11.5.sp, maxLines = 1) }
                 if (picture != null && !ch.logo.isNullOrBlank()) AsyncImage(ch.logo, null, modifier = Modifier.widthIn(max = 52.dp).height(16.dp))
-                Text(ch.name, color = HarborColors.InkMuted, fontSize = 11.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                NameText(ch.name, color = HarborColors.InkMuted, fontSize = 11.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Text(
                 item.now.current?.title ?: art?.name ?: ch.group ?: "Live channel", color = HarborColors.Ink, fontSize = 14.5.sp, lineHeight = 18.sp,
@@ -322,7 +323,7 @@ private fun CountryBar(countries: List<CountryCount>, selected: List<String>, so
         }
         LazyRow(contentPadding = PaddingValues(horizontal = side), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             item(key = "all") { CountryChip("All", null, selected.isEmpty()) { LiveTv.store.clearCountries(sourceId) } }
-            items(countries, key = { it.country.code }) { c -> CountryChip(c.country.name, c, c.country.code in selected) { LiveTv.store.toggleCountry(sourceId, c.country.code) } }
+            items(countries, key = { it.country.code }) { c -> CountryChip(app.harbor.android.i18n.I18n.country(c.country.code, c.country.name), c, c.country.code in selected) { LiveTv.store.toggleCountry(sourceId, c.country.code) } }
         }
     }
 }

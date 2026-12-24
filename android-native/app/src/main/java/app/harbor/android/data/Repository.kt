@@ -236,7 +236,7 @@ class Repository(private val context: Context) {
     /** Persist before leaving a step, so closing the app resumes the setup safely. */
     suspend fun setSetupStep(step: Int) = setupLock.withLock {
         val next = step.coerceIn(0, SetupProgress.COMPLETE)
-        context.store.edit { it[KEY_SETUP_STEP] = next }
+        context.store.edit { it[KEY_SETUP_STEP] = SetupProgress.save(next) }
         _setupStep.value = next
     }
 
@@ -2371,7 +2371,7 @@ class Repository(private val context: Context) {
         run {
             val prefs = context.store.data.first()
             val setup = SetupProgress.restore(prefs[KEY_SETUP_STEP], prefs.asMap().isNotEmpty())
-            context.store.edit { it[KEY_SETUP_STEP] = setup }
+            context.store.edit { it[KEY_SETUP_STEP] = SetupProgress.save(setup) }
             _setupStep.value = setup
             val authKey = prefs[KEY_AUTH]
             _account.value = authKey?.let { Account(it, prefs[KEY_EMAIL] ?: "") }

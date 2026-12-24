@@ -37,6 +37,7 @@ import app.harbor.android.data.Repository
 import app.harbor.android.data.Shelf
 import app.harbor.android.data.Tmdb
 import app.harbor.android.data.TopPeople
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import app.harbor.android.ui.AWARD_TILES
 import app.harbor.android.ui.CuratedListFace
@@ -187,7 +188,7 @@ private fun PersonCell(person: TopPeople.Person, focus: FocusRequester, onFocuse
             modifier = Modifier.padding(u(5f)).clip(RoundedCornerShape(50)).background(Void.copy(alpha = 0.85f)).padding(horizontal = u(5f), vertical = u(1.5f)),
         )
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(u(34f)).padding(horizontal = u(7f)), verticalArrangement = Arrangement.Center) {
-            Text(person.name, color = HarborColors.Ink, fontSize = s(9f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            NameText(person.name, color = HarborColors.Ink, fontSize = s(9f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val line = if (person.majorAwardWins > 0) "${person.majorAwardWins} award wins" else person.topTitles.firstOrNull()?.title.orEmpty()
             Text(line, color = HarborColors.InkSubtle, fontSize = s(7.5f), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

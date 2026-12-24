@@ -47,9 +47,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.harbor.android.data.Repository
 import app.harbor.android.data.ebook.*
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import app.harbor.android.perf.Perf
 import app.harbor.android.ui.HarborColors
+import app.harbor.android.ui.keepTallest
 import app.harbor.android.ui.LocalBarInset
 import coil.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
@@ -187,7 +189,7 @@ private fun EbookProfileScreen(
                 client.change { it.copy(library = it.library + parsed.book.id) }
             }
             // The page looks the same after an import: say where the book went.
-            android.widget.Toast.makeText(context, app.harbor.android.i18n.I18n.tr(if (uris.size == 1) "Book added to your shelf" else "Books added to your shelf"), android.widget.Toast.LENGTH_SHORT).show()
+            app.harbor.android.i18n.I18n.toast(context, app.harbor.android.i18n.I18n.tr(if (uris.size == 1) "Book added to your shelf" else "Books added to your shelf"), android.widget.Toast.LENGTH_SHORT).show()
         }
     }
     val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -543,7 +545,7 @@ private fun EbookCatalog(
                                     AsyncImage(universe.backdrop, universe.name, Modifier.matchParentSize(), contentScale = ContentScale.Crop, alpha = 0.35f)
                                 }
                                 Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f)))))
-                                Text(
+                                NameText(
                                     universe.name,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -1113,7 +1115,7 @@ private fun BookRail(
             Text(title, color = HarborColors.Ink, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
             if (!subtitle.isNullOrBlank()) Text(subtitle, fontSize = 12.sp, color = HarborColors.InkSubtle)
         }
-        LazyRow(contentPadding = PaddingValues(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+        LazyRow(Modifier.keepTallest(), contentPadding = PaddingValues(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             items(books.distinctBy { it.id }, key = { it.id }) { book ->
                 BookCard(book, state, titleLanguage, Modifier.width(136.dp), onLongPress = { onLongPress(book) }) { onClick(book) }
             }
@@ -1140,7 +1142,7 @@ private fun BookCard(
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Column(modifier.combinedClickable(interactionSource = interaction, indication = null, onClick = onOpen, onLongClick = onLongPress), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Book3DCard(book = book, titleLanguage = titleLanguage, interactionSource = interaction)
-        Text(displayTitle, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        NameText(displayTitle, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (book.authors.isNotEmpty()) {
             Text(book.authors.joinToString(", "), fontSize = 12.sp, color = HarborColors.InkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -1223,7 +1225,7 @@ internal fun choiceLabel(value: String): String = when (value) {
     "custom" -> "Custom"
     "dark" -> "Dark"
     "dim" -> "Dim"
-    "light" -> "Light"
+    "light" -> app.harbor.android.i18n.I18n.sense("Light", "colour")
     "auto" -> "Auto"
     "ltr" -> "LTR"
     "rtl" -> "RTL"

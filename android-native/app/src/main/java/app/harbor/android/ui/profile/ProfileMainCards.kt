@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.harbor.android.data.*
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import app.harbor.android.ui.HarborColors
 import coil.compose.AsyncImage
@@ -413,7 +414,7 @@ private fun ProfileShowcase(p: HarborProfile.Summary, actor: ProfileAccount, onP
                         .height(if (item.kind == "theme") 90.dp else 144.dp).clip(RoundedCornerShape(6.dp)).background(HarborColors.Elevated))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(when (item.kind) { "theme" -> "THEME"; "favorite" -> "ALL-TIME FAVORITE"; "top-genre" -> "MOST WATCHED GENRE"; else -> "PINNED" }, color = HarborColors.Accent, fontSize = 11.sp)
-                    Text(item.title, color = HarborColors.Ink, fontSize = 19.sp)
+                    NameText(item.title, color = HarborColors.Ink, fontSize = 19.sp)
                     item.caption?.let { Text(it, color = HarborColors.InkMuted, fontSize = 13.sp, maxLines = 2) }
                     if (item.kind == "theme") Text("${item.downloads} downloads" + if (item.ratingCount > 0) "  ★ ${item.ratingAvg}" else "", color = HarborColors.InkSubtle, fontSize = 12.sp)
                 }

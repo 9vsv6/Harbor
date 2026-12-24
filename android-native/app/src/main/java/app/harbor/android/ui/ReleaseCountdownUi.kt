@@ -36,7 +36,7 @@ fun EpisodeReleaseCountdown(date: String?, modifier: Modifier = Modifier, fontSi
 
 /** "2026-12-18" as "18 Dec 2026", in the device's language (Harbor's formatAirDate). */
 fun formatAirDate(iso: String?): String? = iso?.take(10)?.takeIf { it.isNotEmpty() }?.let { day ->
-    runCatching { java.time.LocalDate.parse(day).format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault())) }.getOrNull()
+    runCatching { java.time.LocalDate.parse(day).format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", app.harbor.android.i18n.I18n.locale)) }.getOrNull()
 }
 
 /** A film's cinema and digital releases while either is still ahead (movie-release-countdowns.tsx). */

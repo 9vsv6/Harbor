@@ -29,7 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.material3.IconButton
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
@@ -258,7 +258,7 @@ private fun SpookRail(eyebrow: String?, title: String, line: String, metas: List
             Text(line, color = HarborColors.InkMuted, fontSize = 13.sp)
         }
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(metas.distinctBy { it.id }, key = { it.id }) { meta -> PosterTile(meta, Modifier.width(124.dp * HarborDisplay.settings.posterScale)) { onOpen(meta) } }
+            items(metas.distinctBy { it.id }, key = { it.id }) { meta -> PosterTile(meta, Modifier.width(124.dp * HarborDisplay.settings.posterScale), inRow = true) { onOpen(meta) } }
         }
     }
 }

@@ -57,7 +57,7 @@ import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.material3.Scaffold
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
@@ -333,7 +333,7 @@ private fun HarborRoot(repository: Repository) {
             val key = repository.tmdbKey.value
             val imdb = key?.let { runCatching { Tmdb.imdbId(it, meta) }.getOrNull() }
             if (imdb != null) then(meta.copy(id = imdb))
-            else Toast.makeText(context, "Couldn't find ${meta.name} in the stream addons' catalogue.", Toast.LENGTH_SHORT).show()
+            else app.harbor.android.i18n.I18n.toast(context, "Couldn't find ${meta.name} in the stream addons' catalogue.", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -361,7 +361,7 @@ private fun HarborRoot(repository: Repository) {
             val progress = repository.continueWatching.value.firstOrNull { it.meta.id == meta.id }?.videoId
             val video = app.harbor.android.data.PlayQueue.episodeFor(item, videos, progress, repository.shelves.value.watched)
             if (video == null) {
-                Toast.makeText(context, "Nothing left to watch in ${meta.name}", Toast.LENGTH_SHORT).show()
+                app.harbor.android.i18n.I18n.toast(context, "Nothing left to watch in ${meta.name}", Toast.LENGTH_SHORT).show()
                 // Skip it and carry on with the rest of the queue.
                 val next = app.harbor.android.data.PlayQueue.after(item.id)
                 app.harbor.android.data.PlayQueue.archive(item.id, "skipped")
@@ -457,7 +457,7 @@ private fun HarborRoot(repository: Repository) {
             if (item.caughtUp) { open(item.meta); return }
             val airsAt = item.airsAt
             if (airsAt != null && airsAt > System.currentTimeMillis() && !repository.settings.value.cwPlayUnreleased) {
-                android.widget.Toast.makeText(context, app.harbor.android.ui.countdown(airsAt) ?: app.harbor.android.i18n.I18n.tr("Not out yet"), android.widget.Toast.LENGTH_SHORT).show()
+                app.harbor.android.i18n.I18n.toast(context, app.harbor.android.ui.countdown(airsAt) ?: app.harbor.android.i18n.I18n.tr("Not out yet"), android.widget.Toast.LENGTH_SHORT).show()
                 return
             }
             val episode = if (item.season != null && item.episode != null) " · S${item.season} · E${item.episode}" else ""
@@ -741,7 +741,7 @@ private fun HarborRoot(repository: Repository) {
                 tvPage(Tab.Home.route) { HomeScreen(repository, browse, browseView, { browseView = it }, showSwitcher = !wide) }
                 tvPage(Tab.Search.route) {
                     if (tv) app.harbor.android.ui.tv.TvSearch(repository) { open(it) }
-                    else SidewaysTopBar(sideways && !wide) { SearchScreen(repository, onOpen = { open(it) }) { type, genre ->
+                    else SidewaysTopBar(sideways && !wide) { SearchScreen(repository, onOpen = { open(it) }, onPerson = { id, name -> nav.navigate(app.harbor.android.ui.PeopleRoutes.person(id, name)) }) { type, genre ->
                         nav.openCatalog(AddonClient.CINEMETA_ID, type, "top", genre, "$genre ${if (type == "movie") "Movies" else "Shows"}")
                     } }
                 }
@@ -1243,7 +1243,7 @@ private fun SideRail(route: String?, view: BrowseView, onSelect: (Tab) -> Unit, 
         ) {
         // Harbor's mark at the top of the rail, as the desktop sidebar has it.
         Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-            androidx.compose.material3.Icon(
+            app.harbor.android.i18n.Icon(
                 androidx.compose.ui.res.painterResource(R.drawable.harbor_mark), "Harbor",
                 tint = HarborColors.Ink, modifier = Modifier.size(width = 29.dp, height = 26.dp),
             )
@@ -1334,8 +1334,8 @@ private fun RailAccountMenu(
             modifier = Modifier.width(236.dp),
         ) {
             @Composable fun item(glyph: Int, label: String, count: Int = 0, isNew: Boolean = false, onClick: () -> Unit) = androidx.compose.material3.DropdownMenuItem(
-                text = { androidx.compose.material3.Text(label, color = HarborColors.Ink, fontSize = 14.sp) },
-                leadingIcon = { androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(glyph), null, tint = HarborColors.InkMuted, modifier = Modifier.size(18.dp)) },
+                text = { app.harbor.android.i18n.Text(label, color = HarborColors.Ink, fontSize = 14.sp) },
+                leadingIcon = { app.harbor.android.i18n.Icon(androidx.compose.ui.res.painterResource(glyph), null, tint = HarborColors.InkMuted, modifier = Modifier.size(18.dp)) },
                 trailingIcon = if (isNew) ({ app.harbor.android.ui.NewTag() }) else if (count > 0) ({ app.harbor.android.ui.UnreadBadge(count) }) else null,
                 onClick = { onDismiss(); onClick() },
             )
@@ -1367,10 +1367,10 @@ private fun RailAccountMenu(
     if (confirmNuvioSignOut && canSignOut) app.harbor.android.ui.NuvioSignOutDialog(repository) { confirmNuvioSignOut = false }
     if (confirmSignOut && canSignOut) androidx.compose.material3.AlertDialog(
         onDismissRequest = { confirmSignOut = false },
-        title = { androidx.compose.material3.Text("Sign out of Harbor?") },
-        text = { androidx.compose.material3.Text("Your profile, friends and messages stay on your account. Sign in again any time.") },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = { confirmSignOut = false; scope.launch { if (repository.accounts.canSignOutRoot()) repository.accounts.harborSignOut() } }) { androidx.compose.material3.Text("Sign out") } },
-        dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmSignOut = false }) { androidx.compose.material3.Text("Cancel") } },
+        title = { app.harbor.android.i18n.Text("Sign out of Harbor?") },
+        text = { app.harbor.android.i18n.Text("Your profile, friends and messages stay on your account. Sign in again any time.") },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { confirmSignOut = false; scope.launch { if (repository.accounts.canSignOutRoot()) repository.accounts.harborSignOut() } }) { app.harbor.android.i18n.Text("Sign out") } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmSignOut = false }) { app.harbor.android.i18n.Text("Cancel") } },
     )
 }
 

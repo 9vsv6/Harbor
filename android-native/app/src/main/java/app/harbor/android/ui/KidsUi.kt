@@ -16,7 +16,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -125,7 +125,7 @@ internal fun KidsSetupPanel(
                             Modifier.fillMaxSize().clip(CircleShape).background(Color.White.copy(alpha = 0.2f))
                                 .border(if (on) 3.5.dp else 2.dp, if (on) Color.White else Color.White.copy(alpha = 0.4f), CircleShape),
                         ) {
-                            AccountAvatarImage(src, "Kids avatar ${idx + 1}", Modifier.fillMaxSize())
+                            AccountAvatarImage(src, app.harbor.android.i18n.I18n.tr("Kids avatar ${idx + 1}"), Modifier.fillMaxSize())
                         }
                         if (on) Box(
                             Modifier.align(Alignment.BottomEnd).size(24.dp).clip(CircleShape).background(Color.White),

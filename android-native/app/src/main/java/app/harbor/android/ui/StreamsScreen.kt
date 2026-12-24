@@ -58,7 +58,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -101,6 +101,7 @@ import app.harbor.android.data.Repository
 import app.harbor.android.data.Stream
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
 
@@ -111,7 +112,7 @@ import kotlinx.coroutines.isActive
  * card per source with its full text, quality badges, copy link and a round Play button.
  */
 
-private enum class SourceMode(val label: String) { Both("Both"), Direct("Direct/debrid"), P2P("P2P") }
+internal enum class SourceMode(val label: String) { Both("Both"), Direct("Direct/debrid"), P2P("P2P") }
 
 /** Harbor PC's stream facets (play-picker/stream-facets.ts): one value per source each, in this order. */
 private enum class Facet(val label: String, val values: List<String>) {
@@ -214,7 +215,10 @@ private fun StreamsScreenBody(
     val settings by repository.settings.collectAsState()
     val remembered = remember(metaId) { repository.preferredSource(metaId) }
     val scope = rememberCoroutineScope()
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     var meta by remember { mutableStateOf<Meta?>(null) }
+    // The title's details have answered (or can't): Condensed's header then shows the name it has.
+    var metaSettled by remember { mutableStateOf(plugin != null) }
     // Equal batches can contain new instances; keep them aligned with their identity-keyed facets.
     var ranked by remember { mutableStateOf<List<RankedStream>?>(null, androidx.compose.runtime.referentialEqualityPolicy()) }
     var valuesOf by remember {
@@ -253,6 +257,8 @@ private fun StreamsScreenBody(
 
     fun play(item: RankedStream) {
         val stream = item.stream
+        // You chose one: Instant play mustn't start another over it when the last addon answers.
+        autoPlayed = true
         connecting = item
         repository.rememberRelease(metaId, videoId, stream, item.addon.manifest.id)
         job?.cancel()
@@ -282,12 +288,19 @@ private fun StreamsScreenBody(
     LaunchedEffect(type, metaId) {
         if (plugin != null) return@LaunchedEffect
         meta = runCatching { AddonClient.meta(repository.metaAddons(), type, metaId) }.getOrNull()
+        metaSettled = true
     }
 
     LaunchedEffect(addons, type, videoId, debridKeys, refreshKey, settings.streamFilter, settings.streamSort, settings.safetyFilter, settings.streamLanguages, settings.torrentsDisabled, settings.directTorrentStream, settings.requireStreamLanguage, settings.animePreferImdbStreams) {
         if (!autoPlayed && settings.preferOfflineDownloads) {
             val local = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.harbor.android.data.Downloads.localReady(downloadContext, metaId, type, videoId) }
-            if (local != null) { autoPlayed = true; loading = false; onPlay(local); return@LaunchedEffect }
+            if (local != null) {
+                autoPlayed = true
+                onPlay(local)
+                // The sources are looked for once you come back from the player: the page has nothing to show until then.
+                kotlinx.coroutines.delay(1500)
+                lifecycle.currentStateFlow.first { it.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) }
+            }
         }
         if (refreshKey > 0) ranked = null
         loading = true
@@ -340,7 +353,7 @@ private fun StreamsScreenBody(
     fun matches(item: RankedStream, except: Facet? = null) =
         facets.all { (facet, value) -> facet == except || valuesOf[item]?.get(facet) == value }
     // The source mode and addon narrow first; the facets then work within them.
-    val narrowed = remember(all, valuesOf, mode, addonFilter, debrid, settings.pickerLayout) {
+    val narrowed = remember(all, valuesOf, mode, addonFilter, debrid) {
         all.orEmpty().filter { item ->
             val torrent = item.stream.p2p
             val modeOk = when (mode) {
@@ -348,8 +361,7 @@ private fun StreamsScreenBody(
                 SourceMode.Direct -> item.stream.library != null || item.stream.direct || !item.stream.ytId.isNullOrBlank() || (torrent && debrid != null)
                 SourceMode.P2P -> torrent
             }
-            // The Condensed drawer has its own addon pills.
-            val addonOk = addonFilter == null || settings.pickerLayout == "condensed" || item.addon.manifest.id == addonFilter
+            val addonOk = addonFilter == null || item.addon.manifest.id == addonFilter
             modeOk && addonOk
         }
     }
@@ -383,13 +395,68 @@ private fun StreamsScreenBody(
     val listState = rememberLazyListState()
     val scrolled by remember { derivedStateOf { listState.firstVisibleItemIndex > 2 } }
 
+    // Condensed: the quality picked in its switch, the list's own order, and its two sheets.
+    var tier by rememberSaveable(videoId) { mutableStateOf<String?>(null) }
+    var sort by rememberSaveable { mutableStateOf<String?>(null) }
+    var details by remember { mutableStateOf<RankedStream?>(null) }
+    var filtersOpen by remember { mutableStateOf(false) }
+    fun lastPlayed(item: RankedStream) = remembered != null && item.addon.manifest.id == remembered.first &&
+        (remembered.second == null || Playback.streamKey(item.stream) == remembered.second) && item === shown.first()
+    val condensed = settings.pickerLayout == "condensed"
+    val tv = app.harbor.android.perf.Perf.isTv
+    // Reads every source, so only for the page that shows it (the TV's does it in the background).
+    val picks = remember(shown, condensed, settings.torrentsDisabled, settings.directTorrentStream, debrid) { if (!condensed || tv) null else condensedPicks(shown, shown.firstOrNull()?.takeIf { lastPlayed(it) }) { playableHere(it, settings, debrid != null) } }
+    val sorted = remember(shown, sort) { sort?.takeIf { !tv }?.let { Ranking.sourceOrder(shown, it) } ?: shown }
+    val activeFilters = facets.size + (if (addonFilter != null) 1 else 0) + (if (mode != SourceMode.Both) 1 else 0)
+    val clearFilters = { facets = emptyMap(); addonFilter = null; mode = SourceMode.Both }
+
+    val refresh = { app.harbor.android.data.AddonClient.forgetStreams(); refreshKey++; failures = emptyList() }
+    val download: (RankedStream, () -> Unit) -> Unit = { item, onFinished ->
+        val ctx = downloadContext
+        scope.launch {
+            try {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    app.harbor.android.data.Downloads.enqueue(ctx, item.stream.url!!, metaId, type, videoId, title, null,
+                        item.stream.behaviorHints?.proxyHeaders?.request.orEmpty(), item.addon.manifest.id, Playback.streamKey(item.stream))
+                }
+                app.harbor.android.i18n.I18n.toast(ctx, app.harbor.android.i18n.I18n.tr("It's in Downloads."), android.widget.Toast.LENGTH_SHORT).show()
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                app.harbor.android.i18n.I18n.toast(ctx, app.harbor.android.i18n.I18n.tr("Couldn't start download. Check storage and try again."), android.widget.Toast.LENGTH_SHORT).show()
+            } finally {
+                onFinished()
+            }
+        }
+    }
+    fun filterGroups() = buildList {
+        add(FilterGroup("Source mode", SourceMode.entries.map { Triple(it.name, it.label, null) }, mode.name) { v -> mode = SourceMode.entries.firstOrNull { it.name == v } ?: SourceMode.Both })
+        val byAddon = inMode.groupBy { it.addon.manifest.id }
+        if (byAddon.size > 1 || addonFilter != null) add(FilterGroup("Addon", byAddon.map { (id, list) -> Triple(id, list.first().addon.manifest.name, list.size) } +
+            // The chosen addon stays there to be unpicked when the source mode leaves it nothing.
+            listOfNotNull(all?.firstOrNull { it.addon.manifest.id == addonFilter && addonFilter !in byAddon }?.addon?.manifest?.let { Triple(it.id, it.name, 0) }), addonFilter) { addonFilter = it })
+        facetRows.filter { it.options.size >= 2 || it.value != null }.forEach { row ->
+            add(FilterGroup(row.facet.label, row.options.map { (v, n) -> Triple(v, v, n) }, row.value) { v -> facets = if (v == null) facets - row.facet else facets + (row.facet to v) })
+        }
+    }
+
+    // TV: Condensed laid out for a remote, when it's the layout picked in Settings.
+    if (tv && condensed) {
+        app.harbor.android.ui.tv.TvCondensedPage(
+            repository, settings, meta, metaSettled, meta?.name?.takeIf { it.isNotBlank() } ?: title.substringBefore(" · "), title.substringAfter(" · ", "").takeIf { it.isNotBlank() },
+            all, shown, loading, rememberOffline(), debrid != null, shown.firstOrNull()?.takeIf { lastPlayed(it) },
+            tier, { tier = it }, sort, { sort = it }, filterGroups(), activeFilters, clearFilters, status, error, connecting,
+            onCancel = { job?.cancel(); status = null; connecting = null }, onRefresh = refresh, onDownload = download, onBrowse = { autoPlayed = true }, onPlay = { play(it) },
+        )
+        return
+    }
     // TV: Harbor PC's Big Picture Sources page, from the same list and filters.
-    if (app.harbor.android.perf.Perf.isTv) {
+    if (tv) {
         TvSourcesPage(
             title, meta, all, narrowed, shown, loading, facetRows, facets, { facets = it }, addonFilter, { addonFilter = it }, mode, { mode = it },
             remembered, debrid, status, error, connecting,
             onCancel = { job?.cancel(); status = null; connecting = null },
-            onRefresh = { app.harbor.android.data.AddonClient.forgetStreams(); refreshKey++; failures = emptyList() },
+            onRefresh = refresh,
             onBack = onBack,
             onPlay = { play(it) },
         )
@@ -399,24 +466,34 @@ private fun StreamsScreenBody(
     BoxWithConstraints(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
         val wide = maxWidth >= 600.dp && tabletLayout()
         val side = if (wide) 40.dp else 18.dp
+        // Nothing came back: no kinds, addons or filters to choose between.
+        val nothing = all != null && all.isEmpty() && !loading
+        val beside = maxWidth >= 700.dp && maxWidth > maxHeight
+        val heroHeight = if (beside) (maxHeight * 0.52f).coerceIn(200.dp, 420.dp) else minOf(maxWidth * (if (wide) 0.6f else 0.82f), maxHeight * 0.46f)
+        // The shared notices sit closer together in the usual layout's own spacing.
+        val gap = if (condensed) Modifier.padding(top = 14.dp) else Modifier
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize().statusBarsPadding(),
-            contentPadding = PaddingValues(start = side, end = side, top = 12.dp, bottom = 110.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier.fillMaxSize().then(if (condensed) Modifier else Modifier.statusBarsPadding()),
+            contentPadding = PaddingValues(start = side, end = side, top = if (condensed) 0.dp else 12.dp, bottom = 110.dp),
+            verticalArrangement = Arrangement.spacedBy(if (condensed) 0.dp else 14.dp),
         ) {
-            item(key = "head") {
+            if (condensed) item(key = "hero") {
+                CondensedHero(
+                    repository, meta, metaSettled, meta?.name?.takeIf { it.isNotBlank() } ?: title.substringBefore(" · "), title.substringAfter(" · ", "").takeIf { it.isNotBlank() },
+                    heroHeight, side, wide, loading, if (nothing) null else activeFilters, settings.pickerRefreshNextToBack,
+                    onBack, onFilters = { filtersOpen = true }, onRefresh = refresh,
+                )
+            }
+            if (!condensed) item(key = "head") {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     HeaderPill(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Back", spin = false, onClick = onBack)
                     // Harbor's "Move Refresh next to Back"; off keeps it at the far end.
                     if (!settings.pickerRefreshNextToBack) Spacer(Modifier.weight(1f))
-                    HeaderPill(Icons.Rounded.Refresh, "Refresh", spin = loading) {
-                        app.harbor.android.data.AddonClient.forgetStreams(); refreshKey++
-                        failures = emptyList()
-                    }
+                    HeaderPill(Icons.Rounded.Refresh, "Refresh", spin = loading, onClick = refresh)
                 }
             }
-            item(key = "title") {
+            if (!condensed) item(key = "title") {
                 val current = meta
                 Column(Modifier.padding(top = 10.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val eyebrow = listOfNotNull(current?.year) + current?.genres.orEmpty().take(2)
@@ -444,7 +521,7 @@ private fun StreamsScreenBody(
             if (failures.isNotEmpty()) {
                 item(key = "outage") {
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Color(0x332A2000))
+                        gap.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Color(0x332A2000))
                             .border(1.dp, Color(0x80C9A227), RoundedCornerShape(26.dp)).padding(start = 22.dp, end = 12.dp, top = 14.dp, bottom = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -460,7 +537,7 @@ private fun StreamsScreenBody(
                             }
                         }
                         Box(
-                            Modifier.clip(RoundedCornerShape(50)).background(HarborColors.Elevated).clickable { app.harbor.android.data.AddonClient.forgetStreams(); refreshKey++; failures = emptyList() }
+                            Modifier.clip(RoundedCornerShape(50)).background(HarborColors.Elevated).clickable(onClick = refresh)
                                 .padding(horizontal = 18.dp, vertical = 10.dp),
                         ) { Text("Recheck", color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
                     }
@@ -469,7 +546,7 @@ private fun StreamsScreenBody(
             status?.let { message ->
                 item(key = "status") {
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(HarborColors.Elevated).padding(horizontal = 16.dp, vertical = 8.dp),
+                        gap.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(HarborColors.Elevated).padding(horizontal = 16.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -480,11 +557,9 @@ private fun StreamsScreenBody(
                 }
             }
             error?.let { message ->
-                item(key = "error") { Text(message, fontSize = 14.sp, color = Color(0xFFE57373)) }
+                item(key = "error") { Text(message, fontSize = 14.sp, color = Color(0xFFE57373), modifier = gap) }
             }
-            // Nothing came back: no kinds, addons or filters to choose between.
-            val nothing = all != null && all.isEmpty() && !loading
-            if (!nothing) item(key = "mode") {
+            if (!nothing && !condensed) item(key = "mode") {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
                     Row(Modifier.clip(RoundedCornerShape(50)).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(50)).padding(4.dp)) {
                         SourceMode.entries.forEach { entry ->
@@ -497,9 +572,8 @@ private fun StreamsScreenBody(
                     }
                 }
             }
-            val condensed = settings.pickerLayout == "condensed"
             if (!condensed && !nothing) item(key = "addon") { AddonPicker(inMode, addonFilter) { addonFilter = it } }
-            item(key = "facets") {
+            if (!condensed) item(key = "facets") {
                 // facet-menu-row.tsx: a filter shows when it has two values to choose between, or one is chosen.
                 val visible = facetRows.filter { it.options.size >= 2 || it.value != null }
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -531,36 +605,37 @@ private fun StreamsScreenBody(
                             addons.none { it.manifest.supports("stream", type, videoId) } -> "None of your addons offers streams for this. Add a stream addon to watch it."
                             else -> "Your stream addons found nothing for this title."
                         },
-                        action = if (noAddon && onOpenAddons != null) ({ HButton(onClick = onOpenAddons) { Text("Open Addons") } }) else null,
+                        action = if (noAddon && onOpenAddons != null) ({ HButton(onClick = onOpenAddons) { Text("Open Addons") } })
+                            else if (condensed && all.isNotEmpty() && activeFilters > 0) ({ HButton(onClick = clearFilters) { Text("Clear filters") } }) else null,
                     )
                 }
-                condensed -> item(key = "condensed") {
-                    CondensedPicker(shown, meta, title.substringBefore(" · "), settings, debrid != null, wide) { play(it) }
+                condensed -> {
+                    picks?.let { p ->
+                        item(key = "pick") {
+                            CondensedPick(p, tier, settings, debrid != null, wide, beside, shown.first().takeIf { lastPlayed(it) }, { tier = it }, { details = it }, download) { play(it) }
+                        }
+                    }
+                    item(key = "sort") { CondensedListHead(shown.size, sort) { sort = it } }
+                    items(sorted, key = { Playback.rowKey(it) }) { item ->
+                        CondensedRow(item, settings, debrid != null, lastPlayed(item), { details = item }, download) { play(item) }
+                    }
                 }
                 else -> items(shown, key = { Playback.rowKey(it) }) { item ->
-                    val last = remembered != null && item.addon.manifest.id == remembered.first &&
-                        (remembered.second == null || Playback.streamKey(item.stream) == remembered.second) && item === shown.first()
-                    SourceCard(repository, item, wide, last, settings, item.stream.playable(debrid != null, app.harbor.android.data.TorrentEngine.localAllowed(settings)), onDownload = { onFinished ->
-                        val ctx = downloadContext
-                        scope.launch {
-                            try {
-                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                    app.harbor.android.data.Downloads.enqueue(ctx, item.stream.url!!, metaId, type, videoId, title, null,
-                                        item.stream.behaviorHints?.proxyHeaders?.request.orEmpty(), item.addon.manifest.id, Playback.streamKey(item.stream))
-                                }
-                                android.widget.Toast.makeText(ctx, "It's in Downloads.", android.widget.Toast.LENGTH_SHORT).show()
-                            } catch (error: kotlinx.coroutines.CancellationException) {
-                                throw error
-                            } catch (_: Exception) {
-                                android.widget.Toast.makeText(ctx, "Couldn't start download. Check storage and try again.", android.widget.Toast.LENGTH_SHORT).show()
-                            } finally {
-                                onFinished()
-                            }
-                        }
-                    }) { play(item) }
+                    SourceCard(repository, item, wide, lastPlayed(item), settings, playableHere(item.stream, settings, debrid != null), onDownload = { done -> download(item, done) }) { play(item) }
                 }
             }
         }
+        // The list runs under the clock once most of the art has scrolled away: its text would meet it.
+        val artPx = with(androidx.compose.ui.platform.LocalDensity.current) { heroHeight.toPx() } * 0.55f
+        val pastArt by remember(artPx) { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > artPx } }
+        if (condensed && pastArt) Box(
+            Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to HarborColors.Canvas, 0.65f to HarborColors.Canvas, 1f to Color.Transparent)).statusBarsPadding().height(18.dp),
+        )
+        details?.let { item -> SourceDetailsSheet(item, settings, debrid != null, { details = null }, download) { play(item) } }
+        if (filtersOpen) SourceFiltersSheet(
+            filterGroups(),
+            shown.size, activeFilters > 0, clearFilters, onClose = { filtersOpen = false },
+        )
         if (scrolled) {
             // Bottom centre: on the right it sat over the cards' Play buttons (a phone held sideways).
             Row(
@@ -1098,7 +1173,7 @@ private fun TvSourceCard(item: RankedStream, last: Boolean, debrid: app.harbor.a
                 val service = stream.library?.service?.label ?: debrid?.service?.label ?: debridServiceIn(text)
                 val label = when {
                     service == null -> "Cached"
-                    app.harbor.android.data.Ranking.inLibrary(stream) -> "In $service"
+                    app.harbor.android.data.Ranking.inLibrary(stream) -> app.harbor.android.i18n.I18n.with("In {name}", service.toString())
                     else -> "Cached on $service"
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(app.harbor.android.ui.tv.u(4f))) {

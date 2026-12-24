@@ -27,7 +27,7 @@ import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.automirrored.rounded.StarHalf
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -188,8 +188,8 @@ private fun StarPicker(rating: Double?, enabled: Boolean, onRate: (Double?) -> U
                 Box(Modifier.size(targetSize)) {
                     Icon(icon, null, tint = if (rating != null && rating >= star - 0.5) LetterboxdAmber else HarborColors.InkSubtle.copy(alpha = 0.5f), modifier = Modifier.size(28.dp).align(Alignment.Center))
                     Row(Modifier.matchParentSize()) {
-                        Box(Modifier.weight(1f).size(targetSize).semantics { contentDescription = "${star - 0.5} stars" }.clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.Button) { onRate(star - 0.5) })
-                        Box(Modifier.weight(1f).size(targetSize).semantics { contentDescription = "$star stars" }.clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.Button) { onRate(star.toDouble()) })
+                        Box(Modifier.weight(1f).size(targetSize).semantics { contentDescription = app.harbor.android.i18n.I18n.tr("${star - 0.5} stars") }.clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.Button) { onRate(star - 0.5) })
+                        Box(Modifier.weight(1f).size(targetSize).semantics { contentDescription = app.harbor.android.i18n.I18n.tr("$star stars") }.clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.Button) { onRate(star.toDouble()) })
                     }
                 }
             }

@@ -26,9 +26,10 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -211,7 +212,7 @@ fun PluginsScreen(onBack: (() -> Unit)?, onOpen: (PluginBrowse.Item) -> Unit, on
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         PluginIcon(p.icon, p.name, 24.dp)
-                        Text(p.name, color = if (on) HarborColors.Canvas else HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        NameText(p.name, color = if (on) HarborColors.Canvas else HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         if (p.id in loadingIds) CircularProgressIndicator(Modifier.size(12.dp), color = if (on) HarborColors.Canvas else HarborColors.InkMuted, strokeWidth = 1.5.dp)
                     }
                 }
@@ -317,7 +318,7 @@ private fun Shelf(title: String, kicker: String, items: List<PluginBrowse.Item>,
         }
         LazyRow(contentPadding = PaddingValues(horizontal = side, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(items, key = { it.key }) { item ->
-                PluginPoster(item, Modifier.width(124.dp * HarborDisplay.settings.posterScale)) { onOpen(item) }
+                PluginPoster(item, Modifier.width(124.dp * HarborDisplay.settings.posterScale), inRow = true) { onOpen(item) }
             }
         }
     }
@@ -529,7 +530,7 @@ private fun ArrangeRow(title: String, kicker: String?, index: Int, count: Int, u
 }
 
 @Composable
-private fun PluginPoster(item: PluginBrowse.Item, modifier: Modifier, onClick: () -> Unit) {
+private fun PluginPoster(item: PluginBrowse.Item, modifier: Modifier, inRow: Boolean = false, onClick: () -> Unit) {
     Column(modifier.clickable(onClick = onClick), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(HarborDisplay.settings.posterRadius.dp)).background(HarborColors.Elevated)) {
             PluginImage(item.poster, item.posterHeaders, Modifier.fillMaxSize())
@@ -543,7 +544,7 @@ private fun PluginPoster(item: PluginBrowse.Item, modifier: Modifier, onClick: (
                 }
             }
         }
-        Text(item.name, color = HarborColors.InkMuted, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        NameText(item.name, color = HarborColors.InkMuted, fontSize = 13.sp, minLines = if (inRow) 2 else 1, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 

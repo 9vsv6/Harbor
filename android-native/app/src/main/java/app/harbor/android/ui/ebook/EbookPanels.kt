@@ -41,6 +41,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -225,7 +226,7 @@ internal fun EbookDetail(
                             color = HarborColors.Accent,
                         )
                     }
-                    Text(displayTitle, color = HarborColors.Ink, fontSize = if (wide) 34.sp else 24.sp, fontWeight = FontWeight.SemiBold)
+                    NameText(displayTitle, color = HarborColors.Ink, fontSize = if (wide) 34.sp else 24.sp, fontWeight = FontWeight.SemiBold)
                     if (enriched.authors.isNotEmpty()) Text(enriched.authors.joinToString(", "), color = HarborColors.InkMuted)
                     val meta = buildList {
                         enriched.year?.let { add(it.toString()) }
@@ -316,7 +317,7 @@ internal fun EbookDetail(
                     ) {
                         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)).background(HarborColors.Elevated)) {
                             // Under the poster, so one that's missing still says what it is.
-                            Text(item.title, Modifier.align(Alignment.Center).padding(8.dp), fontSize = 11.sp, color = HarborColors.InkMuted, maxLines = 3, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            NameText(item.title, Modifier.align(Alignment.Center).padding(8.dp), fontSize = 11.sp, color = HarborColors.InkMuted, maxLines = 3, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             if (!item.poster.isNullOrBlank()) AsyncImage(item.poster, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                             Text(
                                 when (item.kind) { "anime" -> "ANIME"; "manga" -> "MANGA"; else -> "SCREEN" },
@@ -326,8 +327,11 @@ internal fun EbookDetail(
                                 modifier = Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(4.dp)).background(HarborColors.Accent).padding(horizontal = 5.dp, vertical = 2.dp),
                             )
                         }
-                        Text(item.title, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        item.year?.let { Text(it.toString(), fontSize = 11.sp, color = HarborColors.InkSubtle) }
+                        app.harbor.android.ui.TitleAndLine(
+                            gap = 2.dp,
+                            title = { NameText(item.title, fontSize = 12.sp, fontWeight = FontWeight.Medium, minLines = it, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                            line = { Text(item.year?.toString().orEmpty(), fontSize = 11.sp, color = HarborColors.InkSubtle) },
+                        )
                     }
                 }
             }
@@ -340,7 +344,7 @@ internal fun EbookDetail(
                 items(sameAuthor, key = { it.id }) { other ->
                     Column(Modifier.width(114.dp).clickable { onOpen(other) }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Book3DCard(other, titleLanguage = titleLanguage)
-                        Text(EbookMetadata.ebookTitleForLanguage(other, titleLanguage), fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        NameText(EbookMetadata.ebookTitleForLanguage(other, titleLanguage), fontSize = 12.sp, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -353,7 +357,7 @@ internal fun EbookDetail(
                 items(recommendations, key = { it.id }) { rec ->
                     Column(Modifier.width(114.dp).clickable { onOpen(rec) }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Book3DCard(rec, titleLanguage = titleLanguage)
-                        Text(EbookMetadata.ebookTitleForLanguage(rec, titleLanguage), fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        NameText(EbookMetadata.ebookTitleForLanguage(rec, titleLanguage), fontSize = 12.sp, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -657,7 +661,7 @@ private fun SourceRow(
             )
         }
         Column(Modifier.weight(1f)) {
-            Text(name, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            NameText(name, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (detail.isNotBlank()) Text(detail, color = HarborColors.InkMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         trailing()
@@ -910,7 +914,7 @@ private fun BookActions(book: Ebook, state: EbookState, busy: Boolean, onRead: (
             val here = book.localFile != null
             // Once it's on this device, a check stands in the Download button's place.
             Box(Modifier.size(50.dp).clip(shape).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, shape)
-                .then(if (here) Modifier.semantics { contentDescription = "Downloaded" } else Modifier.clickable(enabled = !busy, onClick = onDownload)), contentAlignment = Alignment.Center) {
+                .then(if (here) Modifier.semantics { contentDescription = app.harbor.android.i18n.I18n.tr("Downloaded") } else Modifier.clickable(enabled = !busy, onClick = onDownload)), contentAlignment = Alignment.Center) {
                 Icon(if (here) Icons.Rounded.DownloadDone else Icons.Rounded.Download, if (here) null else "Download", tint = if (here) HarborColors.Accent else HarborColors.Ink, modifier = Modifier.size(22.dp))
             }
         }

@@ -64,11 +64,12 @@ import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -768,7 +769,7 @@ fun MangaReaderScreen(
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Close", tint = HarborColors.Ink)
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(manga.title, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    NameText(manga.title, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         currentChapter?.let(::chapterLabel).orEmpty() + if (pages.isNotEmpty()) " · ${currentPage + 1}/${pages.size}" else "",
                         color = HarborColors.InkMuted,
@@ -867,7 +868,7 @@ fun MangaReaderScreen(
                                     MangaState.saveIndividualPage(
                                         manga.id, manga.title, chapterLabel(currentChapter), currentPage + 1, pages[currentPage],
                                     ).onSuccess {
-                                        Toast.makeText(context, "Saved page ${currentPage + 1}", Toast.LENGTH_SHORT).show()
+                                        app.harbor.android.i18n.I18n.toast(context, "Saved page ${currentPage + 1}", Toast.LENGTH_SHORT).show()
                                     }
                                 }
                             }
@@ -936,7 +937,7 @@ fun MangaReaderScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                Text(bm.name, color = HarborColors.Ink, fontSize = 13.5.sp, modifier = Modifier.weight(1f))
+                                NameText(bm.name, color = HarborColors.Ink, fontSize = 13.5.sp, modifier = Modifier.weight(1f))
                                 Icon(
                                     Icons.Rounded.Delete,
                                     "Delete",

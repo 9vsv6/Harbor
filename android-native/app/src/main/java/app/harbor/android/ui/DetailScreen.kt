@@ -46,7 +46,8 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -1442,6 +1443,8 @@ private fun CastRail(cast: List<CastMember>, total: Int, side: Dp, wide: Boolean
             Text("Cast", color = HarborColors.Ink, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
             Text("  ·  ${cast.size}", color = HarborColors.InkMuted, fontSize = 20.sp, fontWeight = FontWeight.Medium)
         }
+        // A line for the role on every card once anyone has one, so the row's height never changes.
+        val roles = remember(cast) { cast.any { it.character != null } }
         LazyRow(contentPadding = PaddingValues(horizontal = side), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             items(cast) { person ->
                 val openPage = LocalOpenPage.current
@@ -1459,8 +1462,8 @@ private fun CastRail(cast: List<CastMember>, total: Int, side: Dp, wide: Boolean
                         if (person.photo != null) AsyncImage(person.photo, person.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                         else Text(person.name.take(1), color = HarborColors.InkMuted, fontSize = 34.sp, fontWeight = FontWeight.SemiBold)
                     }
-                    Text(person.name, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
-                    person.character?.let { Text(it, color = HarborColors.InkSubtle, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    NameText(person.name, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+                    if (roles) Text(person.character.orEmpty(), color = HarborColors.InkSubtle, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -1528,14 +1531,14 @@ private fun infoOf(meta: Meta, details: TmdbDetails?): List<Pair<String, String>
     details?.schedule?.takeIf { details.lastAired == null }?.let { "Airs" to it },
     details?.networks?.takeIf { it.isNotEmpty() }?.let { "Networks" to it.joinToString("  ·  ") },
     details?.studios?.takeIf { it.isNotEmpty() }?.let { "Studio" to it.joinToString("  ·  ") },
-    (details?.countries?.takeIf { it.isNotEmpty() }?.joinToString(", ") ?: meta.countryName)?.let { "Country" to it },
+    (details?.countries?.takeIf { it.isNotEmpty() } ?: listOfNotNull(meta.countryName)).takeIf { it.isNotEmpty() }?.let { all -> "Country" to all.joinToString(", ") { app.harbor.android.i18n.I18n.countryNamed(it) } },
     details?.originalLanguage?.let { "Original language" to it.replaceFirstChar { c -> c.titlecase(Locale.getDefault()) } },
     details?.originalTitle?.let { "Original title" to it },
     details?.budget?.let { "Budget" to money(it) },
     details?.revenue?.let { "Revenue" to money(it) },
     details?.voteAverage?.takeIf { details.voteCount > 0 }?.let { "Rating" to "%.1f  ·  %,d votes".format(Locale.getDefault(), it, details.voteCount) },
     meta.releaseInfo?.takeIf { details == null }?.let { "Released" to it },
-    meta.awards?.takeIf { it.isNotBlank() }?.let { "Awards" to it },
+    meta.awards?.takeIf { it.isNotBlank() }?.let { "Awards" to app.harbor.android.i18n.AwardWords.summary(it) },
     details?.officialSite?.takeIf { it.isNotBlank() }?.let { "Official site" to it.substringAfter("://").removePrefix("www.").substringBefore('/') },
 )
 
@@ -1566,7 +1569,7 @@ private fun Titled(title: String, cells: List<Pair<String, String>>, columns: In
 /** "2008-01-20" as "20 Jan 2008", in the device's language. */
 private fun formatDate(iso: String): String = runCatching {
     val date = java.time.LocalDate.parse(iso)
-    date.format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault()))
+    date.format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", app.harbor.android.i18n.I18n.locale))
 }.getOrDefault(iso)
 
 private fun episodeLabel(video: Video): String =
@@ -1610,7 +1613,7 @@ private fun HeroAwards(awards: List<AwardEntry>, modifier: Modifier) {
         Text("🏆", fontSize = 30.sp)
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
-                "${top.title} ${if (topWon) "winner" else "nominee"}".uppercase(),
+                app.harbor.android.i18n.I18n.with(if (topWon) "{name} winner" else "{name} nominee", app.harbor.android.i18n.I18n.tr(top.title)).uppercase(),
                 color = Color(0xD9FFFFFF),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
@@ -1620,8 +1623,10 @@ private fun HeroAwards(awards: List<AwardEntry>, modifier: Modifier) {
                 val list = byType[type].orEmpty()
                 val wins = list.count { it.won }
                 val total = list.size
+                // Each part on its own: the award's name is known in most languages.
                 val line = if (wins > 0) {
-                    "$wins ${if (wins == 1) type.single else type.plural}  ·  $total ${if (total == 1) "nomination" else "nominations"}"
+                    val tr = app.harbor.android.i18n.I18n::tr
+                    "$wins ${tr(if (wins == 1) type.single else type.plural)}  ·  ${tr("$total ${if (total == 1) "nomination" else "nominations"}")}"
                 } else "$total ${type.single} ${if (total == 1) "nomination" else "nominations"}"
                 Text(line, color = Color.White, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
             }
@@ -1662,7 +1667,7 @@ private fun AwardsSection(awards: List<AwardEntry>, side: Dp) {
                         modifier = Modifier.width(44.dp),
                     )
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(award.category ?: award.awardName, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        NameText(app.harbor.android.i18n.AwardWords.category(award.category ?: award.awardName), color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         Text(
                             listOfNotNull(if (award.type != AwardType.Other) app.harbor.android.i18n.I18n.tr(award.type.title) else award.awardName.takeIf { it != award.category }, award.recipient, app.harbor.android.i18n.I18n.tr(if (award.won) "Won" else "Nominated")).joinToString("  ·  "),
                             color = HarborColors.InkMuted,

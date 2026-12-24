@@ -31,7 +31,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -312,10 +313,13 @@ private fun LiveCard(meta: Meta, width: androidx.compose.ui.unit.Dp, onClick: ()
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
             val poster = meta.poster ?: meta.id.takeIf { it.startsWith("tt") }?.let { "https://images.metahub.space/poster/small/$it/img" }
             var failed by remember(poster) { mutableStateOf(poster == null) }
-            if (failed) Text(meta.name, color = HarborColors.InkMuted, fontSize = 12.sp, modifier = Modifier.padding(8.dp), maxLines = 4)
+            if (failed) NameText(meta.name, color = HarborColors.InkMuted, fontSize = 12.sp, modifier = Modifier.padding(8.dp), maxLines = 4)
             else coil.compose.AsyncImage(poster, meta.name, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize(), onError = { failed = true })
         }
-        Text(meta.name, color = HarborColors.InkMuted, fontSize = 12.5.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-        meta.releaseInfo?.let { Text(it, color = HarborColors.InkSubtle, fontSize = 11.sp, maxLines = 1) }
+        TitleAndLine(
+            gap = 2.dp,
+            title = { NameText(meta.name, color = HarborColors.InkMuted, fontSize = 12.5.sp, minLines = it, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+            line = { Text(meta.releaseInfo.orEmpty(), color = HarborColors.InkSubtle, fontSize = 11.sp, maxLines = 1) },
+        )
     }
 }

@@ -15,8 +15,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.material3.OutlinedTextField
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -99,7 +100,7 @@ fun SendToTvDialog(repository: Repository, link: TvLink?, onClose: () -> Unit) {
                         ) {
                             Icon(Icons.Rounded.Tv, null, tint = HarborColors.Ink, modifier = Modifier.size(18.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(tv.name, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                NameText(tv.name, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                                 Text(tv.host, color = HarborColors.InkSubtle, fontSize = 12.sp)
                             }
                             if (on) Text("✓", color = HarborColors.Accent, fontSize = 15.sp, fontWeight = FontWeight.Bold)

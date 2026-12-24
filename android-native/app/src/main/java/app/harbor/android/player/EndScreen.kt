@@ -37,7 +37,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -200,7 +201,7 @@ internal fun EndScreen(state: PlayerState, actions: PlayerActions) {
                         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(HarborColors.Elevated)) {
                             Recommendations.art(meta.background ?: meta.poster)?.let { AsyncImage(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
                         }
-                        Text(
+                        NameText(
                             meta.name,
                             color = HarborColors.Ink,
                             fontSize = 13.sp,
@@ -250,7 +251,7 @@ internal fun EndScreen(state: PlayerState, actions: PlayerActions) {
 private fun FocusedDetail(meta: Meta, actions: PlayerActions, onInteract: () -> Unit) {
     Column(Modifier.widthIn(max = 520.dp).padding(bottom = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(meta.name, color = HarborColors.Ink, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            NameText(meta.name, color = HarborColors.Ink, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             meta.imdbRating?.takeIf { it.isNotBlank() }?.let { rating ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("IMDb", color = Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Black, modifier = Modifier.clip(RoundedCornerShape(3.dp)).background(Color(0xFFFBBF24)).padding(horizontal = 6.dp, vertical = 2.dp))

@@ -27,6 +27,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.harbor.android.data.*
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import app.harbor.android.ui.HarborColors
 import kotlinx.coroutines.delay
@@ -201,7 +202,7 @@ private fun ProfileAddFriends(actor: ProfileAccount, myHandle: String, existing:
                         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         ProfileAvatar(person.avatar, person.name, 40.dp)
                         Column(Modifier.weight(1f)) {
-                            Text(person.name, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            NameText(person.name, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text("@${person.handle}", color = HarborColors.InkSubtle, fontSize = 12.sp)
                         }
                     }

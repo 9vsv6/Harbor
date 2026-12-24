@@ -51,7 +51,8 @@ import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.ViewCarousel
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
@@ -224,7 +225,7 @@ private fun EpisodesHeader(
         val tools: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
             Text("${inSeason.size} episodes", color = HarborColors.InkSubtle, fontSize = 14.sp, modifier = Modifier.padding(end = 4.dp))
             if (meta.type != "movie") ToolButton(Icons.Rounded.Download, "Download season") {
-                Toast.makeText(context, "Downloading ${inSeason.size} episodes…", Toast.LENGTH_SHORT).show()
+                app.harbor.android.i18n.I18n.toast(context, "Downloading ${inSeason.size} episodes…", Toast.LENGTH_SHORT).show()
                 // Not the screen's scope: scrolling or leaving the page would stop it half-way.
                 repository.appScope.launch { downloadSeason(context.applicationContext, repository, meta, inSeason) }
             }
@@ -284,7 +285,7 @@ private fun EpisodePreviewFor(query: EpisodeQuery, repository: Repository, meta:
         onPlay = { query.preview = null; onPlay(v) },
         onDownload = {
             query.preview = null
-            Toast.makeText(context, "Finding a source for ${episodeCode(v)}…", Toast.LENGTH_SHORT).show()
+            app.harbor.android.i18n.I18n.toast(context, "Finding a source for ${episodeCode(v)}…", Toast.LENGTH_SHORT).show()
             scope.launch { downloadSeason(context, repository, meta, listOf(v)) }
         },
         onWatched = { repository.markEpisodesWatched(meta, listOf(v), !watched); query.preview = null },
@@ -326,7 +327,7 @@ private suspend fun downloadSeason(context: android.content.Context, repository:
             existing > 0 -> "$existing of ${episodes.size} episodes already in Downloads"
             else -> "Couldn't find or start a downloadable source"
         }
-        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+        app.harbor.android.i18n.I18n.toast(context, message, Toast.LENGTH_LONG).show()
     }
 }
 
@@ -427,7 +428,7 @@ private fun Pill(icon: ImageVector, label: String, open: Boolean, onClick: () ->
 private fun episodeLine(v: Video, absolute: Int?): String = listOfNotNull(
     v.episode?.let { "E$it" },
     absolute?.takeIf { it != v.episode }?.let { "Abs E$it" },
-    v.released?.take(10)?.let { iso -> runCatching { java.time.LocalDate.parse(iso).format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault())) }.getOrDefault(iso) },
+    v.released?.take(10)?.let { iso -> runCatching { java.time.LocalDate.parse(iso).format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", app.harbor.android.i18n.I18n.locale)) }.getOrDefault(iso) },
 ).joinToString(" · ")
 
 /** Episode scores from TMDB (used when OMDb has none) carry this prefix, so they're not labelled IMDb. */
@@ -485,7 +486,7 @@ private fun Still(v: Video, spoiler: Boolean, watched: Boolean, rating: String?,
 
 /** The episode's own title; "TBA" and "Episode 4" placeholders read as "Episode 4" everywhere. */
 private fun episodeTitle(v: Video): String =
-    app.harbor.android.data.EpisodeText.specificTitle(v.title ?: v.name, v.episode) ?: "Episode ${v.episode ?: ""}"
+    app.harbor.android.data.EpisodeText.specificTitle(v.title ?: v.name, v.episode) ?: app.harbor.android.i18n.I18n.tr("Episode ${v.episode ?: ""}")
 
 private fun episodeCode(v: Video): String = if (v.season != null && v.episode != null) "S${v.season} · E${v.episode}" else episodeTitle(v)
 
@@ -577,8 +578,8 @@ private fun EpisodePreview(
                 Still(v, spoiler = false, watched = watched, rating = rating, modifier = Modifier.fillMaxWidth())
             }
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(meta.name.uppercase(), color = HarborColors.InkSubtle, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(episodeTitle(v), color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                NameText(meta.name.uppercase(), color = HarborColors.InkSubtle, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                NameText(episodeTitle(v), color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(if (v.season != null) "S${v.season} · E${v.episode ?: ""}" else "E${v.episode ?: ""}", color = HarborColors.InkMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     formatAirDate(v.released)?.let { date ->

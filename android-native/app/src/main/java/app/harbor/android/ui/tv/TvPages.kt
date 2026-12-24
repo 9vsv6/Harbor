@@ -33,7 +33,8 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -126,7 +127,7 @@ internal fun TvWideCard(meta: Meta, width: Dp, focus: FocusRequester? = null, on
     TvTileBox(width, 16f / 9f, u(6f), requester, onFocused = {}, onClick = { TvReturnFocus.mark(meta.id); onClick() }) { _ ->
         artwork?.let { AsyncImage(it, meta.name, contentScale = ContentScale.Crop, onError = { serviceFailed = true }, modifier = Modifier.fillMaxSize()) }
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Void.copy(alpha = 0.9f))))
-        Text(
+        NameText(
             meta.name, color = HarborColors.Ink, fontSize = s(9.5f), fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
             fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
             modifier = Modifier.align(Alignment.BottomStart).padding(u(7f)),
@@ -640,7 +641,7 @@ fun TvLibrary(repository: Repository, onOpen: (Meta) -> Unit) = withUnit {
     Column(Modifier.fillMaxSize().padding(top = u(6f))) {
         Row(horizontalArrangement = Arrangement.spacedBy(u(5f)), verticalAlignment = Alignment.CenterVertically) {
             tabs.filter { app.harbor.android.data.LibraryTabs.shown(it.id, settings.libraryHiddenTabs, tab.id) }.forEachIndexed { i, t ->
-                TvPill(t.label, tab == t, focus = if (i == 0) first else null) { tab = t }
+                TvPill(app.harbor.android.i18n.I18n.sense(t.label, "watched"), tab == t, focus = if (i == 0) first else null) { tab = t }
             }
             TvPill("Tabs", showTabs) { showTabs = !showTabs }
             Spacer(Modifier.weight(1f))
@@ -649,7 +650,7 @@ fun TvLibrary(repository: Repository, onOpen: (Meta) -> Unit) = withUnit {
         if (showTabs) Row(Modifier.padding(top = u(6f)), horizontalArrangement = Arrangement.spacedBy(u(5f)), verticalAlignment = Alignment.CenterVertically) {
             Text("Show tabs", color = HarborColors.InkMuted, fontSize = s(7f))
             tabs.filter { it != LibTab.Saved }.forEach { t ->
-                TvPill(t.label, t.id !in settings.libraryHiddenTabs) {
+                TvPill(app.harbor.android.i18n.I18n.sense(t.label, "watched"), t.id !in settings.libraryHiddenTabs) {
                     repository.updateSettings { it.copy(libraryHiddenTabs = app.harbor.android.data.LibraryTabs.toggle(it.libraryHiddenTabs, t.id)) }
                     if (tab == t && t.id !in settings.libraryHiddenTabs) tab = LibTab.Saved
                 }

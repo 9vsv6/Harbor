@@ -42,7 +42,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Movie
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -336,7 +336,7 @@ private fun SeasonPoster(posters: List<String>, name: String) {
 
 /** "Jan 2021", Harbor's month-and-year season dates. */
 private fun monthYear(iso: String?): String? = iso?.let {
-    runCatching { java.time.LocalDate.parse(it.take(10)).format(java.time.format.DateTimeFormatter.ofPattern("MMM yyyy", Locale.getDefault())) }.getOrNull()
+    runCatching { java.time.LocalDate.parse(it.take(10)).format(java.time.format.DateTimeFormatter.ofPattern("MMM yyyy", app.harbor.android.i18n.I18n.locale)) }.getOrNull()
 }
 
 @Composable

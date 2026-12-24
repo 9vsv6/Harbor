@@ -455,21 +455,51 @@ object Tmdb {
 
     suspend fun textlessPoster(key: String, meta: Meta): String? {
         textlessPosters[meta.id]?.let { return it.takeIf { p -> p.isNotEmpty() } }
-        val path = tmdbPath(meta) ?: run {
-            val imdb = (CardIds.knownImdb(meta) ?: meta.id.substringBefore(':')).takeIf { it.matches(Regex("tt\\d+")) } ?: return null
-            val found = runCatching { get(key, "/find/$imdb", mapOf("external_source" to "imdb_id")) }.getOrNull() ?: return null
-            val kind = if (meta.type == "movie") "movie" else "tv"
-            val id = (found["${kind}_results"] as? JsonArray)?.firstOrNull().objectOrNull?.get("id")?.jsonPrimitive?.intOrNull ?: return null
-            "/$kind/$id"
-        }
-        val images = runCatching { get(key, "$path/images", mapOf("include_image_language" to "null")) }.getOrNull() ?: return null
-        val pick = (images["posters"] as? JsonArray).orEmpty().map { it.jsonObject }
-            .filter { (it["iso_639_1"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull == null }
-            .maxByOrNull { it["vote_average"]?.jsonPrimitive?.doubleOrNull ?: 0.0 }
-            ?.string("file_path")?.let { "$IMAGES/w780$it" }
+        val path = textlessPath(key, meta)?.ifEmpty { null } ?: return null
+        val images = textlessImages(key, path) ?: return null
+        val pick = pickTextless(images, "posters")?.let { "$IMAGES/w780$it" }
         textlessPosters[meta.id] = pick.orEmpty()
         return pick
     }
+
+    private val textlessBackdrops = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** What [textlessBackdrop] already answered; null when it hasn't. */
+    fun cachedTextlessBackdrop(meta: Meta): String? = textlessBackdrops[meta.id]
+
+    /**
+     * The title's best-rated backdrop without any text on it, for cards that draw the logo on top (an
+     * addon's own backdrop can have the title printed on it). "" when TMDB has none, null when it didn't answer.
+     */
+    suspend fun textlessBackdrop(key: String, meta: Meta): String? {
+        textlessBackdrops[meta.id]?.let { return it }
+        val path = textlessPath(key, meta) ?: return null
+        val pick = if (path.isEmpty()) null else pickTextless(textlessImages(key, path) ?: return null, "backdrops")
+        return pick?.let { "$IMAGES/$rowBackdropSize$it" }.orEmpty().also { textlessBackdrops[meta.id] = it }
+    }
+
+    /** The title's TMDB path; "" when TMDB doesn't know it, null when it didn't answer. */
+    private suspend fun textlessPath(key: String, meta: Meta): String? {
+        tmdbPath(meta)?.let { return it }
+        val imdb = (CardIds.knownImdb(meta) ?: meta.id.substringBefore(':')).takeIf { it.matches(Regex("tt\\d+")) } ?: return ""
+        val found = answered { get(key, "/find/$imdb", mapOf("external_source" to "imdb_id")) } ?: return null
+        val kind = if (meta.type == "movie") "movie" else "tv"
+        return (found["${kind}_results"] as? JsonArray)?.firstOrNull().objectOrNull?.get("id")?.jsonPrimitive?.intOrNull?.let { "/$kind/$it" }.orEmpty()
+    }
+
+    private suspend fun textlessImages(key: String, path: String): JsonObject? =
+        answered { get(key, "$path/images", mapOf("include_image_language" to "null")) }
+
+    private suspend fun <T> answered(ask: suspend () -> T): T? = try { ask() }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) { null }
+
+    /** The best-rated picture of a kind ("posters", "backdrops") that has no language, so no text. */
+    internal fun pickTextless(images: JsonObject, kind: String): String? =
+        (images[kind] as? JsonArray).orEmpty().map { it.jsonObject }
+            .filter { (it["iso_639_1"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull == null }
+            .maxByOrNull { it["vote_average"]?.jsonPrimitive?.doubleOrNull ?: 0.0 }
+            ?.string("file_path")
 
     /** Keep the language code, including when the title was opened under its TMDB ID. */
     suspend fun originalAudioLanguage(key: String, meta: Meta): String? {
@@ -513,12 +543,36 @@ object Tmdb {
         return hit?.let { toMeta(it, if (kind == "movie") "movie" else "series") }
     }
 
+    /** Someone a search found: their photo, and the titles they are best known for. */
+    data class PersonHit(val id: Int, val name: String, val photo: String, val knownFor: String?)
+
+    private val searches = SharedRequests<String, JsonObject>(max = 8, ttlMs = 5 * 60_000L)
+
+    /** TMDB's search over movies, shows and people: one request, for the Top Match and the people alike. */
+    private suspend fun searchAll(key: String, query: String): JsonObject =
+        searches.get("${language}|${query.trim().lowercase()}") { get(key, "/search/multi", mapOf("query" to query, "include_adult" to "false")) } ?: JsonObject(emptyMap())
+
+    /** The people a search found who have a photo, best known first, as Harbor PC's search lists them. */
+    suspend fun searchPeople(key: String, query: String): List<PersonHit> =
+        (searchAll(key, query)["results"] as? JsonArray).orEmpty().map { it.jsonObject }
+            .filter { it.string("media_type") == "person" }
+            .sortedByDescending { it["popularity"]?.jsonPrimitive?.doubleOrNull ?: 0.0 }
+            .mapNotNull { p ->
+                PersonHit(
+                    id = p["id"]?.jsonPrimitive?.intOrNull ?: return@mapNotNull null,
+                    name = p.string("name") ?: return@mapNotNull null,
+                    photo = p.string("profile_path")?.let { "$IMAGES/w185$it" } ?: return@mapNotNull null,
+                    knownFor = (p["known_for"] as? JsonArray).orEmpty().mapNotNull { k -> k.jsonObject.let { it.string("title") ?: it.string("name") } }
+                        .take(2).joinToString(", ").ifEmpty { null },
+                )
+            }.distinctBy { it.id }.take(12)
+
     /**
      * TMDB's best match for a search (Harbor PC's Top Match): its first movie or show, under the IMDb id
      * the addons use, so it lines up with their results. Null when TMDB has nothing usable.
      */
     suspend fun topMatch(key: String, query: String): Meta? {
-        val o = get(key, "/search/multi", mapOf("query" to query, "include_adult" to "false"))
+        val o = searchAll(key, query)
         val hit = (o["results"] as? JsonArray).orEmpty().map { it.jsonObject }
             .firstOrNull { it.string("media_type") == "movie" || it.string("media_type") == "tv" } ?: return null
         val kind = hit.string("media_type")!!
@@ -546,7 +600,7 @@ object Tmdb {
         if (langs.isEmpty() || metas.isEmpty()) return metas
         val params = mapOf("query" to query, "include_adult" to "false")
         val (main, pages) = coroutineScope {
-            val first = async { get(key, "/search/multi", params) }
+            val first = async { searchAll(key, query) }
             val others = langs.map { l -> async { base(l) to runCatching { get(key, "/search/multi", params, l) }.getOrNull() } }
             first.await() to others.awaitAll().toMap()
         }

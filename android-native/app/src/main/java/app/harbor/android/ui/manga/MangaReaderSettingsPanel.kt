@@ -34,7 +34,7 @@ import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Remove
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
@@ -585,7 +585,7 @@ private fun CategoryContent(
                             }
                         }
                         Text(
-                            text = item.label,
+                            text = app.harbor.android.i18n.I18n.sense(item.label, "colour"),
                             color = HarborColors.Ink,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,

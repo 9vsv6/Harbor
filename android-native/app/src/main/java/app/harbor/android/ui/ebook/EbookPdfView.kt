@@ -254,7 +254,7 @@ internal fun PdfInteractivePage(
             Box(canvasModifier) {
                 Image(
                     bitmap = bmp.asImageBitmap(),
-                    contentDescription = "Page ${pageIndex + 1}",
+                    contentDescription = app.harbor.android.i18n.I18n.tr("Page ${pageIndex + 1}"),
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.FillBounds,
                 )

@@ -98,7 +98,7 @@ internal fun ProfileTextField(
             modifier = keys.fillMaxWidth().heightIn(min = 48.dp).background(HarborColors.Elevated, shape)
                 .border(1.dp, if (isError) ProfileDanger else if (editing) HarborColors.InkSubtle else HarborColors.EdgeSoft, shape),
             decorationBox = { inner -> Row(Modifier.padding(horizontal = 14.dp, vertical = 13.dp), horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-                if (leading != null) androidx.compose.material3.Icon(leading, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(20.dp))
+                if (leading != null) app.harbor.android.i18n.Icon(leading, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(20.dp))
                 Box(Modifier.weight(1f)) {
                     if (value.isEmpty()) {
                         if (placeholder.isNotEmpty()) app.harbor.android.i18n.Text(placeholder, color = HarborColors.InkSubtle, fontSize = 15.sp, lineHeight = 21.sp)
@@ -107,7 +107,7 @@ internal fun ProfileTextField(
                     inner()
                 }
                 // A search is cleared in one tap.
-                if (leading != null && value.isNotEmpty() && enabled) androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Close, "Clear", tint = HarborColors.InkMuted,
+                if (leading != null && value.isNotEmpty() && enabled) app.harbor.android.i18n.Icon(androidx.compose.material.icons.Icons.Rounded.Close, "Clear", tint = HarborColors.InkMuted,
                     modifier = Modifier.size(20.dp).clickable(remember { MutableInteractionSource() }, null) { onValueChange("") })
             } })
     }

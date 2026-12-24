@@ -50,8 +50,9 @@ import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.material3.OutlinedTextField
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -586,7 +587,7 @@ fun MangaDetailScreen(
                                                 .clickable { onOpenManga(makePortableMangaId(rec.title)) }
                                                 .padding(horizontal = 12.dp, vertical = 6.dp),
                                         ) {
-                                            Text(rec.title, color = HarborColors.Ink, fontSize = 12.sp, maxLines = 1)
+                                            NameText(rec.title, color = HarborColors.Ink, fontSize = 12.sp, maxLines = 1)
                                         }
                                     }
                                 }
@@ -846,7 +847,7 @@ private fun ChapterMenu(
                 onClick = {
                     onDismiss()
                     if (!onReadThrough(manga)) {
-                        android.widget.Toast.makeText(context, "Could not save the change. Private reading may be on.", android.widget.Toast.LENGTH_SHORT).show()
+                        app.harbor.android.i18n.I18n.toast(context, "Could not save the change. Private reading may be on.", android.widget.Toast.LENGTH_SHORT).show()
                     }
                 },
             )

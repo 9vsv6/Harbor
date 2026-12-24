@@ -51,10 +51,11 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -235,7 +236,7 @@ private fun TachiyomiTab(
     val install: (app.harbor.android.data.manga.tachiyomi.AvailableTachiyomiExtension) -> Unit = { avail ->
         scope.launch {
             TachiyomiInstaller.downloadAndInstall(context, avail).onFailure {
-                Toast.makeText(context, it.message ?: "Install failed", Toast.LENGTH_LONG).show()
+                app.harbor.android.i18n.I18n.toast(context, it.message ?: "Install failed", Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -259,7 +260,7 @@ private fun TachiyomiTab(
                 ExtensionHeader("Installed", action = if (updates.size > 1) "Update all" else null) {
                     scope.launch {
                         for (u in updates) TachiyomiInstaller.downloadAndInstall(context, u).onFailure {
-                            Toast.makeText(context, "${u.ext.name}: ${it.message ?: "update failed"}", Toast.LENGTH_LONG).show()
+                            app.harbor.android.i18n.I18n.toast(context, "${u.ext.name}: ${it.message ?: "update failed"}", Toast.LENGTH_LONG).show()
                         }
                     }
                 }
@@ -385,7 +386,7 @@ private fun AddStoreSheet(title: String, onAdd: suspend (String) -> Result<Strin
         error = null
         scope.launch {
             onAdd(link.trim())
-                .onSuccess { Toast.makeText(context, "Added $it", Toast.LENGTH_SHORT).show(); onClose() }
+                .onSuccess { app.harbor.android.i18n.I18n.toast(context, "Added $it", Toast.LENGTH_SHORT).show(); onClose() }
                 .onFailure { e ->
                     val why = e.message.orEmpty()
                     error = if (why.isBlank() || why.startsWith("HTTP")) "Couldn't find a store at that link. Check it and try again." + (if (why.isBlank()) "" else " ($why)") else why
@@ -472,7 +473,7 @@ private fun extensionMenu(
     onBrowseSource: (String) -> Unit,
     onUninstall: () -> Unit,
 ): List<Pair<String, () -> Unit>> = buildList {
-    ext.sources.forEach { src -> add((if (ext.sources.size > 1) "Open ${src.name} (${src.lang.uppercase()})" else "Open") to { onBrowseSource("tachi_${src.id}") }) }
+    ext.sources.forEach { src -> add((if (ext.sources.size > 1) app.harbor.android.i18n.I18n.with("Open {name}", "${src.name} (${src.lang.uppercase()})") else "Open") to { onBrowseSource("tachi_${src.id}") }) }
     add("Uninstall" to onUninstall)
 }
 
@@ -527,7 +528,7 @@ private fun ExtensionRow(
             modifier = Modifier.size(42.dp).clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated),
         )
         Column(Modifier.weight(1f)) {
-            Text(name, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            NameText(name, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(detail, color = HarborColors.InkMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (nsfw) Text("NSFW", color = Color(0xFFEF4444), fontSize = 10.5.sp, fontWeight = FontWeight.Bold,
@@ -707,10 +708,10 @@ internal fun ExtensionStoresScreen(
                             Icon(Icons.Rounded.Storefront, null, tint = HarborColors.InkMuted, modifier = Modifier.size(22.dp))
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(store.name, color = HarborColors.Ink, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            NameText(store.name, color = HarborColors.Ink, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (store.total > 0) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                StoreTag("\u2068${"%,d".format(store.total)} $items\u2069", HarborColors.InkMuted)
-                                if (store.installed > 0) StoreTag("\u2068${store.installed} installed\u2069", HarborColors.Accent)
+                                StoreTag("\u2068${app.harbor.android.i18n.I18n.tr("${"%,d".format(store.total)} $items")}\u2069", HarborColors.InkMuted)
+                                if (store.installed > 0) StoreTag("\u2068${app.harbor.android.i18n.I18n.tr("${store.installed} installed")}\u2069", HarborColors.Accent)
                                 if (store.nsfw) StoreTag("NSFW", Color(0xFFEF4444))
                             }
                             store.note?.let { Text(it, color = HarborColors.InkSubtle, fontSize = 12.sp, lineHeight = 16.sp) }
@@ -723,7 +724,7 @@ internal fun ExtensionStoresScreen(
                         if (!tv) StoreAction(Icons.Rounded.ContentCopy, "Copy link") {
                             val cm = context.getSystemService(android.content.ClipboardManager::class.java)
                             cm?.setPrimaryClip(android.content.ClipData.newPlainText(store.name, store.url))
-                            Toast.makeText(context, "Link copied", Toast.LENGTH_SHORT).show()
+                            app.harbor.android.i18n.I18n.toast(context, "Link copied", Toast.LENGTH_SHORT).show()
                         }
                         StoreAction(Icons.Rounded.Delete, "Remove store") { removing = store }
                         more?.invoke(store)?.takeIf { it.isNotEmpty() }?.let { actions ->
@@ -772,8 +773,8 @@ internal fun ExtensionStoresScreen(
                     busy = true
                     scope.launch {
                         onAdd(link)
-                            .onSuccess { Toast.makeText(context, "Added $it", Toast.LENGTH_SHORT).show(); adding = false }
-                            .onFailure { Toast.makeText(context, it.message ?: "Couldn't add that store", Toast.LENGTH_LONG).show() }
+                            .onSuccess { app.harbor.android.i18n.I18n.toast(context, "Added $it", Toast.LENGTH_SHORT).show(); adding = false }
+                            .onFailure { app.harbor.android.i18n.I18n.toast(context, it.message ?: "Couldn't add that store", Toast.LENGTH_LONG).show() }
                         busy = false
                     }
                 }) { if (busy) CircularProgressIndicator(color = HarborColors.Accent, strokeWidth = 2.dp, modifier = Modifier.size(18.dp)) else Text("Add", color = HarborColors.Accent) }
@@ -969,7 +970,7 @@ private fun HarborPluginsTab(
         try {
             MangaPluginStore.installPlugin(m, repoUrl)
                 .onSuccess { MangaSources.bump() }
-                .onFailure { Toast.makeText(context, "${e.name}: ${it.message ?: "install failed"}", Toast.LENGTH_LONG).show() }
+                .onFailure { app.harbor.android.i18n.I18n.toast(context, "${e.name}: ${it.message ?: "install failed"}", Toast.LENGTH_LONG).show() }
         } finally { busy = busy - e.key }
     }
     GenericExtensionsList(
@@ -1013,7 +1014,7 @@ private fun MangayomiTab(
         try {
             MangaPluginStore.installMangayomi(e, repoUrl)
                 .onSuccess { MangaSources.bump() }
-                .onFailure { Toast.makeText(context, "${item.name}: ${it.message ?: "install failed"}", Toast.LENGTH_LONG).show() }
+                .onFailure { app.harbor.android.i18n.I18n.toast(context, "${item.name}: ${it.message ?: "install failed"}", Toast.LENGTH_LONG).show() }
         } finally { busy = busy - item.key }
     }
     GenericExtensionsList(
@@ -1047,7 +1048,7 @@ private fun LocalAndHtmlTab(
             }
             val name = DocumentFile.fromTreeUri(context, uri)?.name ?: "Local Manga"
             MangaSources.addLocalSource(name, uri.toString())
-            Toast.makeText(context, "Added local folder: $name", Toast.LENGTH_SHORT).show()
+            app.harbor.android.i18n.I18n.toast(context, "Added local folder: $name", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -1096,7 +1097,7 @@ private fun LocalAndHtmlTab(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text(cfg.name, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            NameText(cfg.name, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                             Text("Local folder / CBZ", color = HarborColors.InkSubtle, fontSize = 11.5.sp)
                         }
                         Icon(
@@ -1143,9 +1144,9 @@ private fun LocalAndHtmlTab(
                             if (parsed != null) {
                                 MangaSources.addHtmlSource(parsed)
                                 htmlJson = ""
-                                Toast.makeText(context, "Added HTML source: ${parsed.name}", Toast.LENGTH_SHORT).show()
+                                app.harbor.android.i18n.I18n.toast(context, "Added HTML source: ${parsed.name}", Toast.LENGTH_SHORT).show()
                             } else {
-                                Toast.makeText(context, "Invalid HTML source JSON config.", Toast.LENGTH_LONG).show()
+                                app.harbor.android.i18n.I18n.toast(context, "Invalid HTML source JSON config.", Toast.LENGTH_LONG).show()
                             }
                         }
                         .padding(horizontal = 16.dp, vertical = 9.dp),
@@ -1164,7 +1165,7 @@ private fun LocalAndHtmlTab(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text(cfg.name, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            NameText(cfg.name, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                             Text(cfg.baseUrl, color = HarborColors.InkSubtle, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Icon(

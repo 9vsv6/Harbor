@@ -24,7 +24,8 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import app.harbor.android.i18n.I18n
 import androidx.compose.runtime.Composable
@@ -114,7 +115,7 @@ internal fun QueueDialog(
             androidx.compose.foundation.layout.FlowRow(
                 Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                HGhostButton(onClick = { showHistory = !showHistory }) { Text(if (showHistory) "Queue" else "History") }
+                HGhostButton(onClick = { showHistory = !showHistory }) { Text(if (showHistory) "Queue" else app.harbor.android.i18n.I18n.sense("History", "watched")) }
                 if (showHistory && history.isNotEmpty()) HGhostButton(onClick = { confirmHistory = true }) { Text("Clear history") }
                 if (!showHistory && items.isNotEmpty()) HButton(onClick = { onPlay(started) }) {
                     Icon(Icons.Rounded.PlayArrow, null, modifier = Modifier.size(18.dp))
@@ -140,7 +141,7 @@ internal fun QueueDialog(
                     val date = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM, java.util.Locale.forLanguageTag(I18n.code)).format(java.util.Date(entry.recordedAt))
                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(12.dp)).clickable { onPlayItem(PlayQueue.replay(entry)) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(entry.item.meta.name, color = HarborColors.Ink, fontWeight = FontWeight.SemiBold)
+                            NameText(entry.item.meta.name, color = HarborColors.Ink, fontWeight = FontWeight.SemiBold)
                             entry.item.episodeLabel?.let { Text(it, color = HarborColors.InkSubtle, fontSize = 12.sp) }
                             Text(I18n.tr(if (entry.reason == "completed") "Completed on {date}" else "Skipped on {date}").replace("{date}", date), color = HarborColors.InkSubtle, fontSize = 12.sp)
                         }
@@ -186,7 +187,7 @@ private fun QueueRow(item: PlayQueue.Item, index: Int, count: Int, current: Bool
             TitlePoster(item.meta, item.meta.name, Modifier.size(40.dp, 60.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(item.meta.name, color = HarborColors.Ink, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            NameText(item.meta.name, color = HarborColors.Ink, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val line = listOfNotNull(
                 if (current) "Up now" else null,
                 item.episodeLabel ?: if (item.meta.type == "movie") "Movie" else "Your next episode",

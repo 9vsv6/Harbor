@@ -41,7 +41,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -73,6 +73,7 @@ import app.harbor.android.data.radio.RadioFilter
 import app.harbor.android.data.radio.RadioStation
 import app.harbor.android.data.radio.RadioTopic
 import app.harbor.android.i18n.I18n
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import app.harbor.android.player.RadioNow
 import app.harbor.android.player.RadioPlayer
@@ -278,7 +279,7 @@ private fun StationTile(s: RadioStation, on: RadioNow?, modifier: Modifier, kept
             if (kept) Icon(Icons.Rounded.Star, I18n.tr("In your stations"), tint = HarborColors.Accent, modifier = Modifier.align(Alignment.TopEnd).padding(u(5f)).size(u(11f)))
         }
         Column(Modifier.padding(horizontal = u(8f), vertical = u(6f)), verticalArrangement = Arrangement.spacedBy(u(1.5f))) {
-            Text(s.name, color = HarborColors.Ink, fontSize = s(9f), lineHeight = s(11f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            NameText(s.name, color = HarborColors.Ink, fontSize = s(9f), lineHeight = s(11f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 if (on?.failed == true) "Isn't responding" else s.about ?: "Radio", color = if (on?.failed == true) LiveRed else HarborColors.InkSubtle,
                 fontSize = s(7.5f), lineHeight = s(9.5f), maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -307,7 +308,7 @@ private fun NowPanel(now: RadioNow, mine: List<RadioStation>, focus: FocusReques
             NowArt(now, u(24f), u(34f))
             if (now.loading) Box(Modifier.size(u(30f)).clip(RoundedCornerShape(50)).background(Color(0xD9101114)), contentAlignment = Alignment.Center) { Glyph(now, HarborColors.Ink, 17f) }
         }
-        Text(st.name, color = HarborColors.Ink, fontSize = s(11f), lineHeight = s(13.5f), fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = u(2f)))
+        NameText(st.name, color = HarborColors.Ink, fontSize = s(11f), lineHeight = s(13.5f), fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = u(2f)))
         Text(
             if (now.failed) "Isn't responding" else now.song ?: st.about ?: "Radio", color = if (now.failed) LiveRed else HarborColors.InkMuted,
             fontSize = s(8.5f), lineHeight = s(11f), maxLines = 3, overflow = TextOverflow.Ellipsis,

@@ -20,7 +20,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.NorthEast
 import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -157,7 +157,7 @@ internal fun MoreShadersPage(settings: AppSettings, set: ((AppSettings) -> AppSe
                         Text(entry.description, color = HarborColors.InkMuted, fontSize = 15.sp, lineHeight = 21.sp)
                         Text("${MoreShaders.appliesLabel(entry.content)} ${MoreShaders.TIER_LOAD[entry.tier].orEmpty()}", color = HarborColors.InkSubtle, fontSize = 13.5.sp, lineHeight = 19.sp)
                         Text(
-                            "From ${entry.sourceLabel} ↗", color = HarborColors.InkSubtle, fontSize = 13.5.sp,
+                            app.harbor.android.i18n.I18n.with("From {name} ↗", entry.sourceLabel), color = HarborColors.InkSubtle, fontSize = 13.5.sp,
                             modifier = Modifier.clickable { uri.openUri(entry.sourceUrl) },
                         )
                     }

@@ -25,7 +25,7 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,6 +39,7 @@ import app.harbor.android.data.Meta
 import app.harbor.android.data.Repository
 import app.harbor.android.data.Tmdb
 import app.harbor.android.data.Net
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -447,7 +448,7 @@ private fun LocalIdentify(repository: Repository, initial: LocalLibraryFile, onC
         Column(Modifier.clip(RoundedCornerShape(24.dp)).background(HarborColors.Elevated).padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Text("What is this title?", color = HarborColors.Ink, fontSize = 18.sp)
             Text(initial.filename, color = HarborColors.InkSubtle, fontSize = 12.sp, maxLines = 1)
-            LibrarySegments(listOf("movie" to "Movie", "series" to "Series"), kind) { kind = it }
+            LibrarySegments(listOf("movie" to "Movie", "series" to app.harbor.android.i18n.I18n.sense("Series", "one")), kind) { kind = it }
             LibrarySearch(query, { query = it }, placeholder = "Search TMDB…")
             if (tmdbKey == null) Text("Add a TMDB key in Settings → Library to search.", color = HarborColors.InkMuted, fontSize = 12.sp)
             if (loading) Text("Searching…", color = HarborColors.InkMuted, fontSize = 13.sp)
@@ -457,7 +458,7 @@ private fun LocalIdentify(repository: Repository, initial: LocalLibraryFile, onC
                 items(results, key = { "${it.type}:${it.id}" }) { meta ->
                     Row(Modifier.fillMaxWidth().clickable { onPick(meta) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         coil.compose.AsyncImage(meta.poster, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.width(48.dp).height(72.dp).clip(RoundedCornerShape(8.dp)))
-                        Column { Text(meta.name, color = HarborColors.Ink, fontSize = 13.5.sp); Text(meta.year.orEmpty(), color = HarborColors.InkSubtle, fontSize = 12.sp) }
+                        Column { NameText(meta.name, color = HarborColors.Ink, fontSize = 13.5.sp); Text(meta.year.orEmpty(), color = HarborColors.InkSubtle, fontSize = 12.sp) }
                     }
                 }
             }

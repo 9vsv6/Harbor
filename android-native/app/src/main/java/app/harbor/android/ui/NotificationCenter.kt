@@ -33,7 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -232,7 +232,7 @@ private fun BellFeed(repository: Repository, state: BellState, onOpenProfile: (S
                 RequestRow(request, onOpen = { onOpenProfile(request.handle) }) { accept ->
                     NotificationCenter.answer(repository, request, accept) { message ->
                         android.os.Handler(android.os.Looper.getMainLooper()).post {
-                            Toast.makeText(context, I18n.tr(message ?: "Something went wrong."), Toast.LENGTH_SHORT).show()
+                            app.harbor.android.i18n.I18n.toast(context, I18n.tr(message ?: "Something went wrong."), Toast.LENGTH_SHORT).show()
                         }
                     }
                 }

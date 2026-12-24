@@ -12,7 +12,7 @@ import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import coil.compose.AsyncImage
 
@@ -58,7 +59,7 @@ internal fun LibraryLocalCard(
         }
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f).clickable(onClick = onActivate), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(head.meta.name, color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                NameText(head.meta.name, color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val subtitle = if (!movie) "${files.size} ${if (files.size == 1) "episode" else "episodes"}"
                     else listOfNotNull(head.meta.year, if (files.size > 1) "${files.size} versions" else null).joinToString(" · ")
                 if (subtitle.isNotEmpty()) Text(subtitle, color = HarborColors.InkSubtle, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

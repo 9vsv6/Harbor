@@ -6,7 +6,10 @@ import androidx.compose.ui.platform.LocalContext
 import app.harbor.android.HarborApp
 import app.harbor.android.data.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -16,7 +19,10 @@ import kotlinx.serialization.Serializable
 import kotlin.coroutines.coroutineContext
 
 @Serializable
-internal data class CwArtwork(val poster: String? = null, val background: String? = null, val logo: String? = null, val savedAt: Long = 0) {
+internal data class CwArtwork(val poster: String? = null, val background: String? = null, val logo: String? = null, val savedAt: Long = 0,
+    /** A backdrop with no text on it; "" when there is none, null when that isn't known yet. */
+    val clean: String? = null,
+) {
     fun merge(meta: Meta): Meta = meta.copy(
         poster = meta.poster?.takeIf(String::isNotBlank) ?: poster?.takeIf(String::isNotBlank),
         background = meta.background?.takeIf(String::isNotBlank) ?: background?.takeIf(String::isNotBlank),
@@ -49,6 +55,12 @@ private object CwArtworkStore {
     }
 }
 
+/** The card's picture: the one without text, else (once that is settled) the title's backdrop, then its poster. */
+internal fun cwCardImage(clean: String?, looking: Boolean, meta: Meta, failed: Set<String>): String? {
+    clean?.takeIf { it.isNotBlank() && it !in failed }?.let { return it }
+    return if (looking) null else listOf(meta.background, meta.poster).firstOrNull { !it.isNullOrBlank() && it !in failed }
+}
+
 /** Load every visible resume card, without requiring focus or starting playback. */
 @Composable
 internal fun rememberContinueWatchingArtwork(meta: Meta): ContinueWatchingArtwork {
@@ -68,6 +80,10 @@ internal fun rememberContinueWatchingArtwork(meta: Meta): ContinueWatchingArtwor
     var enriched by remember(key, meta) { mutableStateOf(meta) }
     var failed by remember(key, meta) { mutableStateOf(emptySet<String>()) }
     var refresh by remember(key, meta) { mutableIntStateOf(0) }
+    // The logo is drawn on the card, so its picture should have no title of its own. The usual picture
+    // waits for that answer (4 s at most), or one would show and then change.
+    var clean by remember(key, meta) { mutableStateOf(Tmdb.cachedTextlessBackdrop(meta)) }
+    var looking by remember(key, meta, tmdb) { mutableStateOf(tmdb != null && clean == null) }
     LaunchedEffect(key, meta, addons, builtins, tmdb, refresh) {
         withContext(Dispatchers.IO) {
             val cached = CwArtworkStore.read(context, key)
@@ -76,7 +92,18 @@ internal fun rememberContinueWatchingArtwork(meta: Meta): ContinueWatchingArtwor
                 background = out.background?.takeUnless { it in failed },
                 poster = out.poster?.takeUnless { it in failed },
             )
-            withContext(Dispatchers.Main) { enriched = out }
+            withContext(Dispatchers.Main) {
+                enriched = out
+                if (clean == null) clean = cached?.clean
+                if (clean != null) looking = false
+            }
+            val textless = if (clean != null) null else tmdb?.let { k ->
+                launch { delay(4_000); withContext(Dispatchers.Main) { looking = false } }
+                async {
+                    val found = Tmdb.textlessBackdrop(k, meta)
+                    withContext(Dispatchers.Main) { clean = found; looking = false }
+                }
+            }
             val missing = out.background.isNullOrBlank() || out.poster.isNullOrBlank()
             if (missing) CwArtworkStore.requests.withPermit {
                 val full = runCatching { AddonClient.meta(repo.metaAddons(), meta.type, meta.id) }.getOrNull()
@@ -88,14 +115,15 @@ internal fun rememberContinueWatchingArtwork(meta: Meta): ContinueWatchingArtwor
                     if (details != null) out = CwArtwork(details.posters.firstOrNull(), details.backdrop, details.logo).merge(out)
                 }
             }
-            if (!out.background.isNullOrBlank() || !out.poster.isNullOrBlank()) CwArtworkStore.save(context, key, CwArtwork.from(out))
             withContext(Dispatchers.Main) { enriched = out }
+            textless?.await()
+            if (!out.background.isNullOrBlank() || !out.poster.isNullOrBlank()) CwArtworkStore.save(context, key, CwArtwork.from(out).copy(clean = clean))
         }
     }
-    val image = listOf(enriched.background, enriched.poster).firstOrNull { !it.isNullOrBlank() && it !in failed }
+    val image = cwCardImage(clean, looking, enriched, failed)
     return ContinueWatchingArtwork(enriched, image) { failedUrl ->
         // Ignore a late callback from a replaced request (including a null-data request).
-        failedUrl?.takeIf { it == enriched.background || it == enriched.poster }?.let {
+        failedUrl?.takeIf { it == clean || it == enriched.background || it == enriched.poster }?.let {
             failed = failed + it
             // A cached URL can expire. Once both images fail, reload metadata once;
             // repeated network/image failures must not create a request loop.

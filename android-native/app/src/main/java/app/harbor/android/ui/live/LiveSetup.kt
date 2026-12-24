@@ -49,7 +49,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.TextButton
@@ -85,6 +85,7 @@ import app.harbor.android.data.iptv.PlaylistForm
 import app.harbor.android.data.iptv.PlaylistKind
 import app.harbor.android.data.iptv.PlaylistSource
 import app.harbor.android.i18n.I18n
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import app.harbor.android.ui.HTextField
 import app.harbor.android.ui.HarborColors
@@ -355,7 +356,7 @@ private fun SourceRow(source: PlaylistSource, active: Boolean, index: Int, total
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/x-mpegurl")) { uri ->
         if (uri != null) scope.launch(Dispatchers.IO) {
             runCatching { context.contentResolver.openOutputStream(uri, "wt")?.bufferedWriter()?.use { writeM3u(it, LiveTv.lineup.value.channels) } }
-                .onFailure { withContext(Dispatchers.Main) { android.widget.Toast.makeText(context, I18n.tr("Couldn't save the playlist"), android.widget.Toast.LENGTH_SHORT).show() } }
+                .onFailure { withContext(Dispatchers.Main) { app.harbor.android.i18n.I18n.toast(context, I18n.tr("Couldn't save the playlist"), android.widget.Toast.LENGTH_SHORT).show() } }
         }
     }
     Row(
@@ -364,7 +365,7 @@ private fun SourceRow(source: PlaylistSource, active: Boolean, index: Int, total
     ) {
         Box(Modifier.size(8.dp).clip(CircleShape).background(if (active) LiveRed else HarborColors.InkSubtle.copy(alpha = 0.45f)))
         Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 11.dp)) {
-            Text(source.name, color = if (active) HarborColors.Ink else HarborColors.InkMuted, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            NameText(source.name, color = if (active) HarborColors.Ink else HarborColors.InkMuted, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(LiveKind.entries.first { it.kind == source.kind }.label, color = HarborColors.InkSubtle, fontSize = 12.sp)
         }
         if (total > 1) {

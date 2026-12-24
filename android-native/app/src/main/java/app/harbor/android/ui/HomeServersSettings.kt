@@ -24,7 +24,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.WifiFind
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -56,6 +56,7 @@ import app.harbor.android.data.mediaserver.MediaServerQuality
 import app.harbor.android.data.mediaserver.MediaServerRefreshInterval
 import app.harbor.android.data.mediaserver.MediaServerStore
 import app.harbor.android.data.mediaserver.MediaServerSync
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -95,7 +96,7 @@ internal fun HomeServersSettingsSection(repository: Repository) {
                 throw e
             } catch (e: Exception) {
                 MediaServerHealth.markInactive(conn.id)
-                Toast.makeText(context, e.message ?: "Sync failed.", Toast.LENGTH_SHORT).show()
+                app.harbor.android.i18n.I18n.toast(context, e.message ?: "Sync failed.", Toast.LENGTH_SHORT).show()
             } finally {
                 syncingIds = syncingIds - conn.id
             }
@@ -168,7 +169,7 @@ internal fun HomeServersSettingsSection(repository: Repository) {
                     ServiceLogo(conn.provider.label, 28.dp)
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(conn.name, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            NameText(conn.name, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Row(
                                 Modifier.clip(CircleShape).background(HarborColors.Canvas.copy(alpha = 0.6f)).padding(horizontal = 8.dp, vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -279,7 +280,7 @@ internal fun HomeServersSettingsSection(repository: Repository) {
                     ) {
                         ServiceLogo(server.provider.label, 26.dp)
                         Column(Modifier.weight(1f)) {
-                            Text(server.name, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            NameText(server.name, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                             Text("${server.provider.label} · ${server.origin}", color = HarborColors.InkSubtle, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Text("Connect", color = HarborColors.Accent, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
@@ -315,7 +316,7 @@ internal fun HomeServersSettingsSection(repository: Repository) {
                                 val found = MediaServerDiscovery.discoverLanServers(context)
                                 discovered = found
                                 if (found.isEmpty()) {
-                                    Toast.makeText(context, "No Plex, Jellyfin, or Emby servers found on this Wi-Fi network.", Toast.LENGTH_SHORT).show()
+                                    app.harbor.android.i18n.I18n.toast(context, "No Plex, Jellyfin, or Emby servers found on this Wi-Fi network.", Toast.LENGTH_SHORT).show()
                                 }
                             } catch (e: CancellationException) {
                                 throw e

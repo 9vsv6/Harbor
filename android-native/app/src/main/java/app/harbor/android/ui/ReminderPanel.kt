@@ -24,7 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -77,7 +77,7 @@ internal fun ReminderPanel(repository: Repository, meta: Meta, poster: String?, 
         repository.setReminder(
             Reminder(meta.id, meta.name, poster, episodes, seasons, tone, existing?.createdAt ?: System.currentTimeMillis()),
         )
-        Toast.makeText(context, I18n.tr(if (existing != null) "Reminder updated" else "Reminder set"), Toast.LENGTH_SHORT).show()
+        app.harbor.android.i18n.I18n.toast(context, I18n.tr(if (existing != null) "Reminder updated" else "Reminder set"), Toast.LENGTH_SHORT).show()
         when {
             allowed -> onClose()
             canAsk(context) -> permission.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -92,7 +92,7 @@ internal fun ReminderPanel(repository: Repository, meta: Meta, poster: String?, 
                 "Remove", color = HeroActionDanger, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) {
                     repository.removeReminder(meta.id)
-                    Toast.makeText(context, I18n.tr("Reminder removed"), Toast.LENGTH_SHORT).show()
+                    app.harbor.android.i18n.I18n.toast(context, I18n.tr("Reminder removed"), Toast.LENGTH_SHORT).show()
                     onClose()
                 }.padding(horizontal = 8.dp, vertical = 8.dp),
             )

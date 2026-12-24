@@ -23,8 +23,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import app.harbor.android.i18n.I18n
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -65,7 +66,7 @@ fun AnimeAiringBanner(airingAt: Long, episode: Int, side: Dp) {
     val airMs = airingAt * 1000
     val remaining = airMs - now
     if (remaining <= 0) return
-    val whenText = SimpleDateFormat("EEEE, MMM d, h:mm a", Locale.getDefault()).format(Date(airMs))
+    val whenText = SimpleDateFormat("EEEE, MMM d, h:mm a", app.harbor.android.i18n.I18n.locale).format(Date(airMs))
     Row(
         Modifier.padding(horizontal = side).fillMaxWidth().widthIn(max = 820.dp).clip(RoundedCornerShape(18.dp))
             .background(HarborColors.Elevated).padding(horizontal = 20.dp, vertical = 16.dp),
@@ -143,7 +144,7 @@ fun AnimeCharacterCard(
                 )
             }
         }
-        Text(character.name, color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+        NameText(character.name, color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
         character.role?.let { Text(it, color = HarborColors.InkSubtle, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         character.favourites?.takeIf { it > 0 }?.let {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -188,9 +189,12 @@ fun AnimeRelatedRail(nodes: List<AnimeRelated>, kitsu: Map<Int, Int>, side: Dp, 
                         Tag(node.relation, Modifier.align(Alignment.TopStart).padding(6.dp))
                         if (node.upcoming) Tag("Upcoming", Modifier.align(Alignment.TopEnd).padding(6.dp))
                     }
-                    Text(node.title, color = HarborColors.Ink, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 17.sp, modifier = Modifier.padding(top = 4.dp))
                     val line = listOfNotNull(node.format, node.year?.toString(), node.rating?.let { "★ $it" }).joinToString(" • ")
-                    if (line.isNotEmpty()) Text(line, color = HarborColors.InkSubtle, fontSize = 11.5.sp, maxLines = 1)
+                    TitleAndLine(
+                        gap = 4.dp,
+                        title = { NameText(node.title, color = HarborColors.Ink, fontSize = 13.sp, minLines = it, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 17.sp, modifier = Modifier.padding(top = 4.dp)) },
+                        line = { Text(line, color = HarborColors.InkSubtle, fontSize = 11.5.sp, maxLines = 1) },
+                    )
                 }
             }
         }

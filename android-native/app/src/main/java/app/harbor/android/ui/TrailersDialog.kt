@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.harbor.android.data.*
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import app.harbor.android.i18n.I18n
 
@@ -51,7 +52,7 @@ fun TrailersDialog(repository: Repository, meta: Meta, season: Int?, onClose: ()
         // Phones and tablets, as PC's "Watch trailer": the trailer window is all that opens, and closing it
         // returns to the title. The list below stays for TV, and for saying when no trailer was found.
         if (!tv) {
-            if (videos.isEmpty()) android.widget.Toast.makeText(context, I18n.tr("No trailer found for this title."), android.widget.Toast.LENGTH_SHORT).show()
+            if (videos.isEmpty()) app.harbor.android.i18n.I18n.toast(context, I18n.tr("No trailer found for this title."), android.widget.Toast.LENGTH_SHORT).show()
             onClose()
         }
     }
@@ -61,7 +62,7 @@ fun TrailersDialog(repository: Repository, meta: Meta, season: Int?, onClose: ()
         app.harbor.android.ui.FillDialogWindow()
         Column(Modifier.fillMaxWidth(0.92f).widthIn(max = 850.dp).fillMaxHeight(0.92f).background(HarborColors.Canvas).padding(12.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Trailers · ${meta.name}", color = HarborColors.Ink, modifier = Modifier.weight(1f))
+                NameText(app.harbor.android.i18n.I18n.tr("Trailers") + " · ${meta.name}", color = HarborColors.Ink, modifier = Modifier.weight(1f))
                 TextButton(onClick = onClose) { Text("Close") }
             }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

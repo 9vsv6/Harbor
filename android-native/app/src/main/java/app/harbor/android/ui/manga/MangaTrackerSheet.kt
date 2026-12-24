@@ -39,7 +39,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SyncDisabled
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -76,6 +76,7 @@ import app.harbor.android.data.manga.MangaTrackerMatches
 import app.harbor.android.data.manga.TrackerBusy
 import app.harbor.android.data.manga.TrackerSignedOut
 import app.harbor.android.i18n.I18n
+import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import app.harbor.android.ui.HarborColors
 import app.harbor.android.ui.live.FormButton
@@ -132,7 +133,7 @@ internal fun TrackerPill(link: TrackerLink, onClick: () -> Unit) {
     val status = entry?.let { e -> link.tracker.statuses.firstOrNull { it.first == e.status }?.second ?: e.status }
     val label = when {
         entry != null -> I18n.tr(status.orEmpty()) + " · " + I18n.tr("Ch.") + " ${entry.progress}" + (entry.totalChapters?.let { "/$it" } ?: "")
-        link.known -> "Add to ${link.tracker.label}"
+        link.known -> app.harbor.android.i18n.I18n.with("Add to {name}", link.tracker.label)
         else -> link.tracker.label
     }
     Row(
@@ -276,7 +277,7 @@ private fun HitText(hit: MangaTrackerHit, width: Dp, lines: Int, modifier: Modif
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         AsyncImage(hit.item.cover, null, Modifier.width(width).height(width * 1.42f).clip(RoundedCornerShape(8.dp)).background(HarborColors.Elevated), contentScale = ContentScale.Crop)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(hit.item.title, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = lines + 1, overflow = TextOverflow.Ellipsis)
+            NameText(hit.item.title, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = lines + 1, overflow = TextOverflow.Ellipsis)
             hit.names.firstOrNull { it != hit.item.title }?.let { Text(it, color = HarborColors.InkMuted, fontSize = 13.sp, maxLines = lines, overflow = TextOverflow.Ellipsis) }
             val facts = listOfNotNull(hit.format?.let(I18n::tr), hit.item.year?.toString(), hit.item.totalChapters?.let { I18n.tr("Ch.") + " $it" })
             Text(facts.joinToString(" · "), color = HarborColors.InkSubtle, fontSize = 12.5.sp, maxLines = 1)

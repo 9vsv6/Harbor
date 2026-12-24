@@ -150,7 +150,7 @@ internal fun PluginExtensionsScreen(onBack: () -> Unit, onOpenPlugins: () -> Uni
     suspend fun install(item: GItem) {
         val (repo, entry) = entries[item.key] ?: return
         busy = busy + item.key
-        Plugins.install(repo, entry).onFailure { Toast.makeText(context, "${item.name}: ${it.message ?: "Install failed"}", Toast.LENGTH_LONG).show() }
+        Plugins.install(repo, entry).onFailure { app.harbor.android.i18n.I18n.toast(context, "${item.name}: ${it.message ?: "Install failed"}", Toast.LENGTH_LONG).show() }
         busy = busy - item.key
     }
 
@@ -201,7 +201,7 @@ internal fun PluginExtensionsScreen(onBack: () -> Unit, onOpenPlugins: () -> Uni
                             busy = busy + ids
                             val back = Plugins.retryFailed()
                             busy = busy - ids
-                            Toast.makeText(context, if (back == 0) "None came back yet." else "$back came back.", Toast.LENGTH_SHORT).show()
+                            app.harbor.android.i18n.I18n.toast(context, if (back == 0) "None came back yet." else "$back came back.", Toast.LENGTH_SHORT).show()
                         }
                     }
                 }

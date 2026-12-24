@@ -40,7 +40,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Smartphone
-import androidx.compose.material3.Icon
+import app.harbor.android.i18n.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import app.harbor.android.i18n.Text
@@ -245,7 +245,7 @@ fun TvSettings(repository: Repository, onOpenAddons: () -> Unit, onExit: () -> U
             when (c) {
                 Cat.Picture -> overscanLabel(settings.tvOverscan)
                 Cat.Language -> app.harbor.android.i18n.UiLanguages.of(settings.appLanguage).native
-                Cat.Subtitles -> listOfNotNull(subLangs.firstOrNull()?.let(::langName) ?: "Off", "${subPx}px").joinToString(" / ")
+                Cat.Subtitles -> listOfNotNull(app.harbor.android.i18n.I18n.tr(subLangs.firstOrNull()?.let(::langName) ?: "Off"), "${subPx}px").joinToString(" / ")
                 Cat.Next -> if (settings.autoPlayNextEpisode) "Next episode plays by itself" else "Next episode waits for you"
                 Cat.Torrents -> if (settings.torrentsDisabled || !settings.directTorrentStream) "Off" else "On"
                 Cat.Titles -> if (settings.hideSpoilers) "Spoilers hidden" else "Spoilers shown"
@@ -353,7 +353,7 @@ fun TvSettings(repository: Repository, onOpenAddons: () -> Unit, onExit: () -> U
                             is Control.Action -> ActionRow(if (confirming == control.id) "Press OK again to confirm" else control.label, control.detail, f) {
                                 if (control.confirm && confirming != control.id) { confirming = control.id; return@ActionRow }
                                 confirming = null
-                                fun say(text: String) = android.widget.Toast.makeText(context, app.harbor.android.i18n.I18n.tr(text), android.widget.Toast.LENGTH_SHORT).show()
+                                fun say(text: String) = app.harbor.android.i18n.I18n.toast(context, app.harbor.android.i18n.I18n.tr(text), android.widget.Toast.LENGTH_SHORT).show()
                                 when (control.id) {
                                     "clearImages" -> scope.launch {
                                         app.harbor.android.ui.clearImageCache(context)
@@ -836,8 +836,9 @@ private fun MultiRow(control: Control.Multi, focus: FocusRequester?, onToggle: (
                     Row(horizontalArrangement = Arrangement.spacedBy(u(5f))) {
                         row.forEachIndexed { c, (key, name, rank) ->
                             val svc = StreamingServices.all.first { it.key == key }
-                            Cell(name, rank > 0, if (r == 0 && c == 0) focus else null, Modifier.weight(1f), onClick = { onToggle(key) }) {
-                                AsyncImage("file:///android_asset/${svc.logo}", name, contentScale = ContentScale.Fit, modifier = Modifier.height(u(12f)).fillMaxWidth(), alpha = if (rank > 0) 1f else 0.45f)
+                            Cell(name, rank > 0, if (r == 0 && c == 0) focus else null, Modifier.weight(1f), onClick = { onToggle(key) }) { focused ->
+                                // One colour, as on Home: several marks are black or navy and vanish on the dark cells.
+                                AsyncImage("file:///android_asset/${svc.logo}", name, contentScale = ContentScale.Fit, modifier = Modifier.height(u(12f)).fillMaxWidth(), alpha = if (focused || rank > 0) 1f else 0.45f, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(if (focused) HarborColors.Canvas else HarborColors.Ink))
                             }
                         }
                         repeat(6 - row.size) { Spacer(Modifier.weight(1f)) }
@@ -952,7 +953,7 @@ private fun SettingsPane(
                 val rows: List<Pair<String, String>> = when (cat) {
                     Cat.Language -> listOf(
                         "App language" to app.harbor.android.i18n.UiLanguages.of(s.appLanguage).native,
-                        "Audio languages" to s.audioLanguages.take(3).joinToString(" / ", transform = ::langName).ifEmpty { "Device language" },
+                        "Audio languages" to s.audioLanguages.take(3).joinToString(" / ") { app.harbor.android.i18n.I18n.tr(langName(it)) }.ifEmpty { "Device language" },
                         "Description language" to (if (s.metadataLanguage.isEmpty()) "Same as the device" else langName(s.metadataLanguage)),
                         "Title language" to when {
                             s.titleLanguage == "original" || (s.titleLanguage.isEmpty() && !s.translateTitles) -> "Original title"
@@ -1211,7 +1212,7 @@ private fun trackerControls(trackers: app.harbor.android.data.TrackerSettings): 
     Control.Push(
         "tracker:${t.name}", t.label,
         when {
-            auth != null -> "Connected" + (auth.user?.let { " as @$it" } ?: "")
+            auth != null -> auth.user?.let { "Connected as @$it" } ?: "Connected"
             codeSignIn(t) -> "Not connected. OK shows a code to approve on your phone."
             else -> "Not connected. Connect it on your phone or tablet, then send it to this TV."
         },
@@ -1427,7 +1428,7 @@ private fun TvTrackerPage(repository: Repository, tracker: app.harbor.android.ui
                     signedIn -> Button(if (confirmDisconnect) "Press OK again to disconnect" else "Disconnect", focus = primary) {
                         if (confirmDisconnect) { confirmDisconnect = false; disconnect() } else confirmDisconnect = true
                     }
-                    codeSignIn(tracker) -> Button("Connect ${tracker.label}", primary = true, focus = primary) { connect() }
+                    codeSignIn(tracker) -> Button(app.harbor.android.i18n.I18n.with("Connect {name}", tracker.label), primary = true, focus = primary) { connect() }
                     else -> Button("Send from a phone", primary = true, focus = primary, onClick = onSendFromPhone)
                 }
                 // Trakt's "Move your watchlist": My List to Trakt, or Trakt's watchlist into My List.
