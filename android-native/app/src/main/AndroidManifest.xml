@@ -19,6 +19,8 @@
     <!-- Installs Harbor's own updates from GitHub (Settings → Updates) and Tachiyomi manga extension APKs; Android asks you first. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <!-- Updating a manga extension that Harbor installed, without asking again. -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <!-- Discovers installed Tachiyomi/Mihon manga extension APKs via PackageManager metadata. -->
     <uses-permission
         android:name="android.permission.QUERY_ALL_PACKAGES"
@@ -95,6 +97,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="tachiyomi" android:host="add-repo" />
                 <data android:scheme="mihon" android:host="add-repo" />
+            </intent-filter>
+            <!-- A CloudStream repository's own link (cloudstreamrepo://address). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="cloudstreamrepo" />
             </intent-filter>
             <!-- Shared Harbor lists (PC lib/deep-link.ts parseHarborList + web share URLs). -->
             <intent-filter>

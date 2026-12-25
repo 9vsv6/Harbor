@@ -196,7 +196,7 @@ class MainActivity : ComponentActivity() {
                         val saved = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
                         // Cloudflare checks from manga sources open here, over whatever page asked for them.
                         if (!app.harbor.android.perf.Perf.isTv) app.harbor.android.ui.manga.cloudflare.MangaCloudflareHost()
-                        if (!app.harbor.android.perf.Perf.isTv) app.harbor.android.ui.manga.MangaRepoLinkPrompt()
+                        app.harbor.android.ui.manga.MangaRepoLinkPrompt()
                         if (chosen) androidx.compose.runtime.key(screenScope) {
                             saved.SaveableStateProvider(screenScope) { HarborRoot(repository) }
                         } else WhosWatching(repository)
@@ -271,6 +271,10 @@ class MainActivity : ComponentActivity() {
         if ((link.scheme == "tachiyomi" || link.scheme == "mihon") && link.host == "add-repo") {
             val repo = link.getQueryParameter("url")?.trim()?.takeIf { it.startsWith("https://") || it.startsWith("http://") } ?: return
             if (!app.harbor.android.perf.Perf.isTv) app.harbor.android.ui.manga.MangaRepoLink.pending.value = repo
+            return
+        }
+        if (link.scheme == "cloudstreamrepo") {
+            app.harbor.android.ui.manga.MangaRepoLink.plugins.value = link.toString()
             return
         }
         app.harbor.android.ui.sharedlist.SharedListsApi.parseDeepLink(link)?.let { pair ->

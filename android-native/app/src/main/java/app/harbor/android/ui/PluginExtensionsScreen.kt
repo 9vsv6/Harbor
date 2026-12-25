@@ -20,8 +20,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Storefront
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -44,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.harbor.android.data.plugins.CloudstreamHost
 import app.harbor.android.data.plugins.FORMAT_ANDROID
 import app.harbor.android.data.plugins.InstalledPlugin
 import app.harbor.android.data.plugins.Plugins
@@ -56,6 +55,7 @@ import app.harbor.android.ui.manga.GenericExtensionsList
 import app.harbor.android.ui.manga.HeaderIcon
 import app.harbor.android.ui.manga.MangaChrome
 import app.harbor.android.ui.manga.SegmentedTabs
+import app.harbor.android.ui.manga.SiteLinkDialog
 import app.harbor.android.ui.manga.StoreInfo
 import app.harbor.android.ui.manga.normLang
 import app.harbor.android.ui.manga.ringClickable
@@ -81,7 +81,7 @@ internal fun PluginExtensionsScreen(onBack: () -> Unit, onOpenPlugins: () -> Uni
     var searching by rememberSaveable { mutableStateOf(false) }
     var storesOpen by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(emptySet<String>()) }
-    var checked by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var checked by remember { mutableStateOf<InstalledPlugin?>(null) }
     // A tablet's floating search bar steps aside: this page has its own buttons in that corner.
     DisposableEffect(Unit) {
         MangaChrome.ownHeader++
@@ -137,10 +137,23 @@ internal fun PluginExtensionsScreen(onBack: () -> Unit, onOpenPlugins: () -> Uni
     val entries = remember(state.repos) {
         state.repos.flatMap { repo -> repo.entries.filter(Plugins::supported).map { Plugins.idFor(repo.url, it.id) to (repo to it) } }.toMap()
     }
-    val installed = remember(state.installed, entries) {
+    // Known once a plugin has loaded: its providers say which sites they read.
+    var sites by remember { mutableStateOf(emptyMap<String, List<Triple<String, String, String>>>()) }
+    LaunchedEffect(state.installed) {
+        sites = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            state.installed.filter { it.enabled }.associate { p ->
+                p.id to CloudstreamHost.load(context, p).getOrDefault(emptyList()).mapNotNull { api ->
+                    CloudstreamHost.ownSite(api).takeIf { it.startsWith("http") }?.let { Triple(api.name, normLang(api.lang), it) }
+                }.distinctBy { it.third }
+            }
+        }
+    }
+    var moving by remember { mutableStateOf<Pair<String, String>?>(null) }
+    moving?.let { (name, site) -> SiteLinkDialog(name, site, { moving = null }) {} }
+    val installed = remember(state.installed, entries, sites) {
         state.installed.map { p ->
             val newer = entries[p.id]?.second?.takeIf { it.enabled && it.version != p.version }?.version
-            GItem(p.id, p.name, oneLang(p.lang), p.version, p.nsfw, p.icon, newVersion = newer, enabled = p.enabled, error = p.error)
+            GItem(p.id, p.name, oneLang(p.lang), p.version, p.nsfw, p.icon, newVersion = newer, enabled = p.enabled, error = p.error, store = state.repos.firstOrNull { it.url == p.repoUrl }?.name, sites = sites[p.id].orEmpty())
         }
     }
     val available = remember(entries) {
@@ -184,9 +197,10 @@ internal fun PluginExtensionsScreen(onBack: () -> Unit, onOpenPlugins: () -> Uni
             filters = false,
             moreMenu = { item ->
                 listOf("Check it works" to {
-                    plugin(item.key)?.let { p -> scope.launch { busy = busy + p.id; checked = p.name to Plugins.check(p); busy = busy - p.id } }
-                    Unit
-                })
+                    checked = plugin(item.key)
+                }) + (if (Perf.isTv) item.sites else emptyList()).let { all ->
+                    all.map { (name, _, site) -> (if (all.size == 1) "Source link" else name) to { moving = name to site } }
+                }
             },
             top = {
                 if (!state.prefs.enabled) item(key = "paused") { Notice("Plugins are paused.", "Resume") { Plugins.setPrefs { it.copy(enabled = true) } } }
@@ -211,16 +225,14 @@ internal fun PluginExtensionsScreen(onBack: () -> Unit, onOpenPlugins: () -> Uni
         else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = barInset + 28.dp)) {
             PluginUseSettings(state.prefs)
             PluginAutoCheck(state.prefs)
+            // TV has plugins only, and its Settings has no page for this; elsewhere it's with Sources, for every kind of extension.
+            if (Perf.isTv) {
+                Text("Default user agent", color = HarborColors.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 14.dp))
+                UserAgentSettings()
+            }
         }
     }
-    checked?.let { (name, result) ->
-        AlertDialog(
-            onDismissRequest = { checked = null }, containerColor = HarborColors.Elevated,
-            title = { Text(name, color = HarborColors.Ink) },
-            text = { Text(result, color = HarborColors.InkMuted, fontSize = 14.sp) },
-            confirmButton = { TextButton(onClick = { checked = null }) { Text("OK", color = HarborColors.Accent) } },
-        )
-    }
+    checked?.let { PluginCheckSheet(it) { checked = null } }
 }
 
 /** A line about the whole list, with what to do about it. */

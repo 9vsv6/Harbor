@@ -226,6 +226,7 @@ private enum class Section(
     Support("Support", "Who keeps Harbor running, and where to give instead.", R.drawable.set_heart, "support donate elfhosted stremio charity"),
     InstalledPlugins("Installed plugins", "The plugins you installed: turn them on or off, or remove them.", R.drawable.set_puzzle, "plugins installed extensions cloudstream providers enable disable remove"),
     PluginRepos("Plugin repositories", "Add plugin repositories and install their plugins.", R.drawable.set_package, "plugins repositories repo add install cloudstream extensions cs3 manifest"),
+    UserAgent("Default user agent", "The browser manga, eBook and plugin extensions say they are.", R.drawable.set_globe, "user agent browser string cloudflare extensions mihon mangayomi lnreader cloudstream chrome firefox"),
     Licences("Licences", "Harbor's licence, acknowledgements and what it's built on.", R.drawable.set_scale, "licences licenses open source acknowledgements credits mit gpl"),
 }
 
@@ -247,7 +248,7 @@ private enum class Group(val label: String, val section: String, @androidx.annot
     Languages("Languages & subtitles", "Language", R.drawable.set_languages, listOf(Section.AppLanguage, Section.WhatYouSee, Section.AudioLanguage, Section.SubtitleLanguages, Section.SubtitleLook, Section.SubtitleTiming, Section.SubtitleSources)),
     Sources(
         "Sources", "Content", R.drawable.set_source_preferences,
-        listOf(Section.Services, Section.HomeServers, Section.SourcePreferences, Section.Sorting, Section.Picker, Section.TorrentEngine),
+        listOf(Section.Services, Section.HomeServers, Section.SourcePreferences, Section.Sorting, Section.Picker, Section.TorrentEngine, Section.UserAgent),
     ),
     HomeLibrary(
         "Home & library", "Content", R.drawable.set_library,
@@ -854,6 +855,7 @@ private fun SectionBody(
             Section.Support -> SupportPage()
             Section.Licences -> LicencesPage()
             Section.InstalledPlugins, Section.PluginRepos -> Unit // PluginExtensionsScreen, a page of its own
+            Section.UserAgent -> UserAgentSettings()
             Section.Metadata -> ProvidersSection(repository, settings, set)
             Section.Storage -> StorageSection(repository, set)
             Section.Manga -> MangaSettingsPage(settings, set)

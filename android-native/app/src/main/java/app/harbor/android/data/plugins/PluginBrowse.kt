@@ -187,7 +187,7 @@ object PluginBrowse {
                     val providers = apis.map { api ->
                         async {
                             gate.withPermit {
-                                val hits = withTimeoutOrNull(20_000) { runCatching { api.search(query) }.getOrNull() }.orEmpty()
+                                val hits = withTimeoutOrNull(20_000) { runCatching { CloudstreamHost.find(api, query) }.getOrNull() }.orEmpty()
                                 api.name to hits.mapNotNull { itemOf(plugin, api, it) }.distinctBy { it.url }
                             }
                         }
@@ -207,7 +207,7 @@ object PluginBrowse {
         if (page > 1) return@withContext emptyList()
         val plugin = enabled().firstOrNull { it.id == pluginId } ?: return@withContext emptyList()
         val api = CloudstreamHost.load(context, plugin).getOrNull().orEmpty().firstOrNull { it.name == apiName } ?: return@withContext emptyList()
-        withTimeoutOrNull(20_000) { runCatching { api.search(query) }.getOrNull() }.orEmpty().mapNotNull { itemOf(plugin, api, it) }.distinctBy { it.url }
+        withTimeoutOrNull(20_000) { runCatching { CloudstreamHost.find(api, query) }.getOrNull() }.orEmpty().mapNotNull { itemOf(plugin, api, it) }.distinctBy { it.url }
     }
 
     private fun apiFor(context: Context, item: Item): MainAPI? {

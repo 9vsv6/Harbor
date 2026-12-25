@@ -20,23 +20,31 @@ import kotlinx.coroutines.launch
 /** A repository link from an "Add to Mihon" button, waiting for you to say yes. */
 object MangaRepoLink {
     val pending = MutableStateFlow<String?>(null)
+    /** The same from a CloudStream repository's link. */
+    val plugins = MutableStateFlow<String?>(null)
 }
 
 /** Asks before adding a repository a web page sent: a link alone never adds one. */
 @Composable
 fun MangaRepoLinkPrompt() {
-    val url by MangaRepoLink.pending.collectAsState()
-    val link = url ?: return
+    val manga by MangaRepoLink.pending.collectAsState()
+    val plugins by MangaRepoLink.plugins.collectAsState()
+    val link = manga ?: plugins ?: return
+    val forManga = manga != null
+    val close = { if (forManga) MangaRepoLink.pending.value = null else MangaRepoLink.plugins.value = null }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var busy by remember(link) { mutableStateOf(false) }
     AlertDialog(
-        onDismissRequest = { if (!busy) MangaRepoLink.pending.value = null },
+        onDismissRequest = { if (!busy) close() },
         containerColor = HarborColors.Surface,
         title = { Text("Add extension repository?", color = HarborColors.Ink) },
         text = {
             Text(
-                app.harbor.android.i18n.I18n.tr("Harbor will list the manga extensions from this repository. Only add repositories you trust.") + "\n\n$link",
+                app.harbor.android.i18n.I18n.tr(
+                    if (forManga) "Harbor will list the manga extensions from this repository. Only add repositories you trust."
+                    else "Harbor will list the plugins from this repository. Only add repositories you trust.",
+                ) + "\n\n$link",
                 color = HarborColors.InkMuted,
             )
         },
@@ -44,15 +52,18 @@ fun MangaRepoLinkPrompt() {
             TextButton(enabled = !busy, onClick = {
                 busy = true
                 scope.launch {
-                    TachiyomiRepoManager.addRepo(link)
+                    if (!forManga) {
+                        val failed = app.harbor.android.data.plugins.Plugins.addRepos(link)
+                        app.harbor.android.i18n.I18n.toast(context, if (failed.isEmpty()) "Repository added. Install its plugins in Plugin settings." else "Couldn't add the repository", Toast.LENGTH_LONG).show()
+                    } else TachiyomiRepoManager.addRepo(link)
                         .onSuccess { app.harbor.android.i18n.I18n.toast(context, "Added ${it.name}. Install its extensions in Manga › Manage sources.", Toast.LENGTH_LONG).show() }
                         .onFailure { app.harbor.android.i18n.I18n.toast(context, it.message ?: "Couldn't add the repository", Toast.LENGTH_LONG).show() }
-                    MangaRepoLink.pending.value = null
+                    close()
                 }
             }) { Text(if (busy) "Adding…" else "Add", color = HarborColors.Accent) }
         },
         dismissButton = {
-            TextButton(enabled = !busy, onClick = { MangaRepoLink.pending.value = null }) { Text("Cancel", color = HarborColors.InkMuted) }
+            TextButton(enabled = !busy, onClick = close) { Text("Cancel", color = HarborColors.InkMuted) }
         },
     )
 }

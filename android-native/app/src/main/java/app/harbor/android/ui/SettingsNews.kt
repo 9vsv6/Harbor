@@ -43,6 +43,7 @@ internal object SettingsNews {
         // After 1.0.24
         Item("bar-order", "NavSections", "Customize navigation"),
         Item("discord-server", "About", "Harbor for Android on Discord"),
+        Item("user-agent", "UserAgent", "Default user agent"),
     )
 
     private const val PREFS = "harbor-settings-news"

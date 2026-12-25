@@ -50,7 +50,8 @@ object EbookChallengeManager {
 
     fun clearanceFor(url: String): Clearance? {
         val host = runCatching { URI(url).host?.lowercase() }.getOrNull() ?: return null
-        val cached = clearances[host] ?: return null
+        val cached = clearances[host]
+            ?: return app.harbor.android.data.manga.cloudflare.MangaCloudflare.sessionFor(url)?.let { (cookie, agent) -> Clearance(cookie, agent, Long.MAX_VALUE) }
         if (System.currentTimeMillis() > cached.expiresAt) {
             clearances.remove(host)
             return null

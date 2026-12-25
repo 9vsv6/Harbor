@@ -85,7 +85,7 @@ class HtmlMangaProvider(val config: HtmlSourceConfig) : MangaProvider {
     override val iconUrl: String? = config.iconUrl
 
     private suspend fun fetchHtml(url: String): String = withContext(Dispatchers.IO) {
-        val builder = Request.Builder().url(url).header("User-Agent", Net.USER_AGENT)
+        val builder = Request.Builder().url(url).header("User-Agent", app.harbor.android.data.extensions.ExtensionNet.browserAgent())
         config.headers?.forEach { (k, v) -> builder.header(k, v) }
         Net.client.newCall(builder.build()).await { resp ->
             if (!resp.isSuccessful) throw java.io.IOException("HTTP ${resp.code}")

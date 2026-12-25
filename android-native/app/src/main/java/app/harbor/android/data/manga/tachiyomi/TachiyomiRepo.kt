@@ -6,9 +6,13 @@ package app.harbor.android.data.manga.tachiyomi
 import android.content.Context
 import app.harbor.android.data.Net
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -46,6 +50,7 @@ data class TachiyomiRepoExtension(
 /** One repository's extensions, and its own name when it gives one. */
 private class RepoIndex(val name: String?, val extensions: List<TachiyomiRepoExtension>)
 
+@Serializable
 data class AvailableTachiyomiExtension(
     val ext: TachiyomiRepoExtension,
     val repoBaseUrl: String,
@@ -56,6 +61,9 @@ data class AvailableTachiyomiExtension(
 object TachiyomiRepoManager {
     private const val FILE_NAME = "tachiyomi_repos.json"
     private lateinit var storeFile: File
+    /** The stores' lists as last read: shown at once, and all there is while a store can't be reached. */
+    private lateinit var listFile: File
+    private val refreshing = kotlinx.coroutines.sync.Mutex()
 
     private val _repos = MutableStateFlow<List<TachiyomiRepoConfig>>(emptyList())
     val repos: StateFlow<List<TachiyomiRepoConfig>> = _repos.asStateFlow()
@@ -66,11 +74,13 @@ object TachiyomiRepoManager {
     private val _loading = MutableStateFlow(false)
     val loading: StateFlow<Boolean> = _loading.asStateFlow()
 
+    /** The stores that couldn't be read last time, by name. */
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
     fun init(context: Context) {
         storeFile = File(context.filesDir, FILE_NAME)
+        listFile = File(context.filesDir, "tachiyomi_extensions.json")
         _repos.value = loadSaved()
     }
 
@@ -184,33 +194,64 @@ object TachiyomiRepoManager {
         return RepoIndex(root.str("name"), extensions)
     }
 
-    suspend fun refreshAvailable() = withContext(Dispatchers.IO) {
+    /** The saved lists at once, then the stores' own when those are older than [maxAgeMs]. */
+    suspend fun refreshIfOld(maxAgeMs: Long) = withContext(Dispatchers.IO) {
+        if (_available.value.isEmpty() && _repos.value.isNotEmpty()) runCatching {
+            val saved = Net.json.decodeFromString(ListSerializer(AvailableTachiyomiExtension.serializer()), listFile.readText())
+            val bases = _repos.value.map { repoBaseUrl(it.url) }.toSet()
+            if (_available.value.isEmpty()) _available.value = saved.filter { it.repoBaseUrl in bases }
+        }
+        if (_available.value.isEmpty() || System.currentTimeMillis() - listFile.lastModified() !in 0 until maxAgeMs) refreshAvailable()
+    }
+
+    suspend fun refreshAvailable() = withContext(Dispatchers.IO) { refreshing.withLock { readStores() } }
+
+    private suspend fun readStores() {
         val list = _repos.value
         if (list.isEmpty()) {
             _available.value = emptyList()
             _error.value = null
-            return@withContext
+            listFile.delete()
+            return
         }
         _loading.value = true
         _error.value = null
-        val out = LinkedHashMap<String, AvailableTachiyomiExtension>()
-        var lastError: String? = null
-        for (repo in list) {
-            runCatching {
-                val base = repoBaseUrl(repo.url)
-                val entries = fetchIndex(repo.url).extensions
-                for (ext in entries) {
-                    val apkUrl = ext.apkUrl ?: if (ext.apk.startsWith("http")) ext.apk else "$base/apk/${ext.apk}"
-                    val iconUrl = ext.iconUrl ?: "$base/icon/${ext.pkg}.png"
-                    val existing = out[ext.pkg]
-                    if (existing == null || ext.code > existing.ext.code) {
-                        out[ext.pkg] = AvailableTachiyomiExtension(ext, base, apkUrl, iconUrl)
+        try {
+            val known = _available.value.groupBy { it.repoBaseUrl }
+            val missed = java.util.Collections.synchronizedList(mutableListOf<String>())
+            val read = coroutineScope {
+                list.map { repo ->
+                    async {
+                        val base = repoBaseUrl(repo.url)
+                        runCatching {
+                            fetchIndex(repo.url).extensions.map { ext ->
+                                val apkUrl = ext.apkUrl ?: if (ext.apk.startsWith("http")) ext.apk else "$base/apk/${ext.apk}"
+                                AvailableTachiyomiExtension(ext, base, apkUrl, ext.iconUrl ?: "$base/icon/${ext.pkg}.png")
+                            }
+                        }.getOrElse {
+                            if (it is kotlinx.coroutines.CancellationException) throw it
+                            missed += repo.name.ifBlank { base }
+                            known[base].orEmpty()
+                        }
                     }
-                }
-            }.onFailure { lastError = it.message ?: "Failed to fetch ${repo.name}" }
+                }.awaitAll()
+            }
+            val next = newestOf(read)
+            _available.value = next
+            if (missed.isNotEmpty()) _error.value = missed.joinToString(", ")
+            else runCatching { listFile.writeText(Net.json.encodeToString(ListSerializer(AvailableTachiyomiExtension.serializer()), next)) }
+        } finally {
+            _loading.value = false
         }
-        _available.value = out.values.sortedBy { it.ext.name.lowercase() }
-        if (out.isEmpty() && lastError != null) _error.value = lastError
-        _loading.value = false
+    }
+
+    /** One entry per extension: the newest version among the stores, the first store's when they're equal. */
+    internal fun newestOf(stores: List<List<AvailableTachiyomiExtension>>): List<AvailableTachiyomiExtension> {
+        val out = LinkedHashMap<String, AvailableTachiyomiExtension>()
+        for (item in stores.flatten()) {
+            val existing = out[item.ext.pkg]
+            if (existing == null || item.ext.code > existing.ext.code) out[item.ext.pkg] = item
+        }
+        return out.values.sortedBy { it.ext.name.lowercase() }
     }
 }

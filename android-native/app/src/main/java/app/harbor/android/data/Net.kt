@@ -66,6 +66,8 @@ object Net {
         // default of 5 per host would queue the rest behind them.
         .dispatcher(Dispatcher().apply { maxRequests = 64; maxRequestsPerHost = 16 })
         .addInterceptor(app.harbor.android.data.manga.tachiyomi.ExtensionPages)
+        // Covers and pages from a site that asked for a Cloudflare check: they need its pass too.
+        .addInterceptor(eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor(ask = false))
         .build()
 
     val httpsClient by lazy { client.newBuilder().followSslRedirects(false).build() }

@@ -65,6 +65,12 @@ internal class ChapterListing {
         val found = chapters.withIndex().filter { (i, c) -> q.isEmpty() || c.title.contains(q, true) || "${i + 1}" == q }
         return if (lastFirst) found.asReversed() else found
     }
+
+    companion object {
+        val Saver = androidx.compose.runtime.saveable.listSaver<ChapterListing, Any>({ listOf(it.lastFirst, it.query) }) { saved ->
+            ChapterListing().apply { lastFirst = saved[0] as Boolean; query = saved[1] as String }
+        }
+    }
 }
 
 internal enum class ChaptersWait { Loading, Ask, Failed, Done }

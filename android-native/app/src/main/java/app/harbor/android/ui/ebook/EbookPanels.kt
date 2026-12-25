@@ -66,6 +66,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 
+/** The chapters of the book opened last, there at once when its page comes back from the reader. */
+private val keptChapters = app.harbor.android.ui.Recent<List<EbookChapter>>()
+
 /**
  * Mirrors PC src/views/ebook.tsx detail view, ebook-showcase.css,
  * Google Books + Wikidata enrichment, adaptations, author books, recommendations, and tracking.
@@ -87,7 +90,7 @@ internal fun EbookDetail(
     onError: (String) -> Unit,
 ) {
     var enriched by remember(book.id) { mutableStateOf(book) }
-    var chapters by remember(book.id) { mutableStateOf<List<EbookChapter>>(emptyList()) }
+    var chapters by remember(book.id) { mutableStateOf(keptChapters[book.id].orEmpty()) }
     var matches by remember(book.id) { mutableStateOf<List<Ebook>>(emptyList()) }
     var adaptations by remember(book.id) { mutableStateOf<EbookAdaptations?>(null) }
     var authorBooks by remember(book.id) { mutableStateOf<List<Ebook>>(emptyList()) }
@@ -163,6 +166,7 @@ internal fun EbookDetail(
             chaptersWait = ChaptersWait.Loading
             try {
                 chapters = client.listedChapters(book, anySize = chaptersAsked > 0)
+                if (chapters.isNotEmpty()) keptChapters[book.id] = chapters
                 chaptersWait = ChaptersWait.Done
             } catch (cancel: CancellationException) {
                 throw cancel
@@ -198,7 +202,7 @@ internal fun EbookDetail(
     val nytBadge = remember(enriched.id, nytSnapshot) { EbookMetadata.nytBestsellerFor(nytSnapshot, enriched) }
     val displayTitle = EbookMetadata.ebookTitleForLanguage(enriched, titleLanguage)
 
-    val listing = remember(book.id) { ChapterListing() }
+    val listing = androidx.compose.runtime.saveable.rememberSaveable(book.id, saver = ChapterListing.Saver) { ChapterListing() }
     val shownChapters = remember(chapters, listing.query, listing.lastFirst) { listing.shown(chapters) }
     // Looking for a chapter brings its box to the top, clear of the keyboard, with what's found under it.
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -427,17 +431,15 @@ internal fun EbookSources(
     onSaveRepo: (String) -> Unit,
     onRemoveRepo: (String) -> Unit,
     onCheckUpdates: () -> Unit,
+    onOpen: (EbookSource) -> Unit,
     onImport: () -> Unit,
     onFolder: () -> Unit,
     onRefresh: (EbookSource) -> Unit,
 ) {
     var config by remember { mutableStateOf("") }
-    var repositoryUrl by remember { mutableStateOf("") }
-    var manifests by remember { mutableStateOf<List<JsonObject>>(emptyList()) }
-    var extensionBusy by remember { mutableStateOf(false) }
-    var settingsPlugin by remember { mutableStateOf<EbookSource?>(null) }
-    val extensionScope = rememberCoroutineScope()
-    val extensionContext = LocalContext.current
+    var search by remember { mutableStateOf("") }
+    var searching by remember { mutableStateOf(false) }
+    var storesOpen by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
     // Laid out like Manga's Sources & Extensions page (the user's pick): a full page with a back
@@ -445,14 +447,23 @@ internal fun EbookSources(
     var tab by remember { mutableStateOf(0) }
     // Drawn over the eBooks page like the source settings page, not in a window of its own: a
     // full-screen dialog window took taps a row lower than it drew them.
-    androidx.activity.compose.BackHandler(onBack = onClose)
+    androidx.activity.compose.BackHandler { if (searching) { searching = false; search = "" } else onClose() }
     androidx.compose.runtime.DisposableEffect(Unit) {
         app.harbor.android.ui.manga.MangaChrome.ownHeader++
         onDispose { app.harbor.android.ui.manga.MangaChrome.ownHeader-- }
     }
+    var folderHelp by remember { mutableStateOf(false) }
+    if (folderHelp) LocalFolderHelp({ folderHelp = false }, onFolder)
+    if (storesOpen) {
+        androidx.activity.compose.BackHandler { storesOpen = false }
+        EbookStores(state, onSaveRepo, onRemoveRepo) { storesOpen = false }
+        return
+    }
     run {
-        Column(Modifier.fillMaxSize().background(HarborColors.Canvas).clickable(indication = null, interactionSource = null) {}.statusBarsPadding().imePadding()) {
-            Row(
+        // The search bar keeps clear of the status bar itself.
+        Column(Modifier.fillMaxSize().background(HarborColors.Canvas).clickable(indication = null, interactionSource = null) {}.then(if (searching) Modifier else Modifier.statusBarsPadding()).imePadding()) {
+            if (searching) app.harbor.android.ui.manga.ExtensionSearchBar(search, { search = it }) { searching = false; search = "" }
+            else Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -463,21 +474,26 @@ internal fun EbookSources(
                     contentAlignment = Alignment.Center,
                 ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = HarborColors.Ink, modifier = Modifier.size(18.dp)) }
                 Column(Modifier.weight(1f)) {
-                    Text("eBook Sources & Extensions", color = HarborColors.Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("Libraries, metadata & translation, extensions", color = HarborColors.InkSubtle, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (tab == 2) "Extensions" else "eBook Sources & Extensions", color = HarborColors.Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (tab == 2) "${state.sources.count { it.kind == "plugin" }} installed" else "Libraries, metadata & translation, extensions", color = HarborColors.InkSubtle, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                if (busy || extensionBusy) CircularProgressIndicator(color = HarborColors.Accent, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
+                if (tab == 2) {
+                    app.harbor.android.ui.manga.HeaderIcon(Icons.Rounded.Search, "Search extensions") { searching = true }
+                    app.harbor.android.ui.manga.RefreshIcon(busy || EbookExtensions.stores.loading.collectAsState().value, onCheckUpdates)
+                    app.harbor.android.ui.manga.HeaderIcon(Icons.Rounded.Storefront, "Extension stores") { storesOpen = true }
+                } else if (busy) CircularProgressIndicator(color = HarborColors.Accent, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
             }
             // PC's section names, each with the same line under it as PC's contents rail.
-            app.harbor.android.ui.manga.SegmentedTabs(
+            if (!searching) app.harbor.android.ui.manga.SegmentedTabs(
                 listOf(
                     "Library" to "${state.sources.size} connected",
                     "Metadata & translation" to null,
-                    "Extensions" to if (updates.isEmpty()) "${state.repoUrls.size} repositories" else "${updates.size} updates",
+                    "Extensions" to if (updates.isEmpty()) "${state.sources.count { it.kind == "plugin" }} installed" else if (updates.size == 1) "1 update" else "${updates.size} updates",
                 ),
                 tab, Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             ) { tab = it }
-            Column(
+            if (tab == 2) EbookExtensionsList(state, search, { repository.ebooks.value }, onAdd, onRemove, onOpen)
+            else Column(
                 Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
                     .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp + app.harbor.android.ui.LocalBarInset.current),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -499,7 +515,7 @@ internal fun EbookSources(
                         }
                         SourcesHeader("Local files")
                         SourceRow(Icons.Rounded.UploadFile, "Import local eBook", "EPUB, PDF and more from this device", "Import", !busy, onButton = onImport)
-                        SourceRow(Icons.Rounded.Folder, "Add local folder", "Every book in a folder, kept in sync", "Add", !busy, onButton = onFolder)
+                        SourceRow(Icons.Rounded.Folder, "Add local folder", "Every book in a folder, kept in sync", "Add", !busy, onButton = { folderHelp = true })
                         state.sources.filter { it.kind == "local" }.forEach { source ->
                             SourceRow(Icons.Rounded.Folder, source.name, "Local folder", null, !busy) {
                                 IconButton(onClick = { onRefresh(source) }, enabled = !busy) { Icon(Icons.Rounded.Refresh, "Rescan folder", tint = HarborColors.InkMuted) }
@@ -516,99 +532,14 @@ internal fun EbookSources(
                         SourcesPill("Add source", config.isNotBlank() && !busy) {
                             runCatching { EbookHtmlSource.parse(config) }.onSuccess { onAdd(it); config = "" }.onFailure { error = it.message }
                         }
+                        Spacer(Modifier.height(10.dp))
+                        EbookLegalNote()
                     }
                     1 -> EbookMetadataAndTranslation(repository)
-                    else -> {
-                        if (updates.isNotEmpty()) {
-                            SourcesHeader("Updates available")
-                            updates.forEach { upd ->
-                                SourceRow(Icons.Rounded.Extension, upd.name, "${upd.currentVersion} → ${upd.newVersion}", "Update", !extensionBusy, onButton = {
-                                    extensionScope.launch {
-                                        extensionBusy = true
-                                        try {
-                                            val existing = state.sources.firstOrNull { it.id == "plugin:${upd.pluginId}" }
-                                            val preservedSettings = existing?.let {
-                                                runCatching { app.harbor.android.data.Net.json.parseToJsonElement(it.config).jsonObject["settings"] as? JsonObject }.getOrNull()
-                                            }
-                                            onAdd(EbookExtensions.install(extensionContext, upd.manifest, upd.repoUrl, preservedSettings).copy(enabled = existing?.enabled ?: true))
-                                        } catch (cancel: CancellationException) {
-                                            throw cancel
-                                        } catch (failure: Exception) {
-                                            error = failure.message
-                                        } finally {
-                                            extensionBusy = false
-                                        }
-                                    }
-                                })
-                            }
-                        }
-                        val plugins = state.sources.filter { it.kind == "plugin" }
-                        SourcesHeader("Installed", if (state.repoUrls.isEmpty()) null else "Check updates", enabled = !extensionBusy && !busy, onAction = onCheckUpdates)
-                        if (plugins.isEmpty()) Text("No extensions yet. Add a repository below and install from it.", color = HarborColors.InkMuted, fontSize = 13.sp)
-                        plugins.forEach { source ->
-                            SourceRow(Icons.Rounded.Extension, source.name, if (source.enabled) "On" else "Off", null, !busy, logo = pluginIcon(source.config)) {
-                                IconButton(onClick = { settingsPlugin = source }, enabled = !busy) { Icon(Icons.Rounded.Tune, "Plugin settings", tint = HarborColors.InkMuted) }
-                                Switch(source.enabled, { onAdd(source.copy(enabled = it)) })
-                                IconButton(onClick = { onRemove(source) }, enabled = !busy) { Icon(Icons.Rounded.DeleteOutline, "Remove source", tint = HarborColors.InkMuted) }
-                            }
-                        }
-                        SourcesHeader("Repositories")
-                        state.repoUrls.forEach { repo ->
-                            SourceRow(Icons.Rounded.Storefront, repositoryName(repo), repo, null, !extensionBusy) {
-                                IconButton(onClick = { repositoryUrl = repo }, enabled = !extensionBusy) { Icon(Icons.Rounded.Search, "Browse repo", tint = HarborColors.InkMuted) }
-                                IconButton(onClick = { onRemoveRepo(repo) }, enabled = !extensionBusy) { Icon(Icons.Rounded.DeleteOutline, "Remove repo", tint = HarborColors.InkMuted) }
-                            }
-                        }
-                        OutlinedTextField(repositoryUrl, { repositoryUrl = it; manifests = emptyList() }, label = { Text("Repository URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        SourcesPill(if (extensionBusy) "Loading…" else "Browse repository", repositoryUrl.isNotBlank() && !extensionBusy) {
-                            extensionScope.launch {
-                                extensionBusy = true
-                                error = null
-                                try {
-                                    val trimmed = repositoryUrl.trim()
-                                    manifests = EbookExtensions.browse(trimmed)
-                                    onSaveRepo(trimmed)
-                                } catch (cancel: CancellationException) {
-                                    throw cancel
-                                } catch (failure: Exception) {
-                                    error = failure.message
-                                } finally {
-                                    extensionBusy = false
-                                }
-                            }
-                        }
-                        Text("Works with Harbor, Mangayomi and LNReader repositories.", color = HarborColors.InkSubtle, fontSize = 12.5.sp)
-                        fun installed(manifest: JsonObject) = state.sources.firstOrNull { it.id == "plugin:${(manifest["id"] as? JsonPrimitive)?.content}" }
-                        ExtensionList(manifests, { installed(it) != null }) { _, manifest ->
-                            val name = (manifest["name"] as? JsonPrimitive)?.content.orEmpty()
-                            val present = installed(manifest)
-                            SourceRow(Icons.Rounded.Extension, name, extensionLine(manifest), if (present == null) "Install" else "Remove", !extensionBusy, logo = pluginIcon(manifest), onButton = {
-                                if (present != null) onRemove(present) else extensionScope.launch {
-                                    extensionBusy = true
-                                    try {
-                                        onAdd(EbookExtensions.install(extensionContext, manifest, repositoryUrl.trim()))
-                                    } catch (cancel: CancellationException) {
-                                        throw cancel
-                                    } catch (failure: Exception) {
-                                        error = failure.message
-                                    } finally {
-                                        extensionBusy = false
-                                    }
-                                }
-                            })
-                        }
-                    }
+                    else -> Unit
                 }
             }
         }
-    }
-
-    settingsPlugin?.let { plugin ->
-        PluginSettingsDialog(
-            source = plugin,
-            onClose = { settingsPlugin = null },
-            onSave = { updated -> onAdd(updated) },
-        )
     }
 }
 

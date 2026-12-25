@@ -26,11 +26,10 @@ internal fun configureSolverWebView(view: WebView) {
     }
     // Cloudflare scores "; wv" and the X-Requested-With header against you. The same agent then goes
     // with the source's requests.
-    view.settings.userAgentString = MangaCloudflare.browserUserAgent(view.settings.userAgentString)
+    view.settings.userAgentString = MangaCloudflare.userAgent()
     if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
         runCatching { androidx.webkit.WebSettingsCompat.setRequestedWithHeaderOriginAllowList(view.settings, emptySet()) }
     }
-    MangaCloudflare.setWebViewUserAgent(view.settings.userAgentString)
 }
 
 /** The cf_clearance value in a Cookie header, or null. */

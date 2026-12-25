@@ -2,6 +2,8 @@ package app.harbor.android.data.ebook
 
 import android.content.Context
 import app.harbor.android.data.Net
+import app.harbor.android.data.extensions.ExtensionNet
+import app.harbor.android.data.extensions.StoreCatalog
 import app.harbor.android.data.Net.await
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -20,18 +22,6 @@ data class EbookPluginUpdate(
     val newVersion: String,
     val repoUrl: String,
     val manifest: JsonObject,
-)
-
-data class PluginSettingField(
-    val key: String,
-    val type: String, // "header" | "info" | "toggle" | "select" | "text"
-    val label: String,
-    val description: String = "",
-    val placeholder: String = "",
-    val isPassword: Boolean = false,
-    val defaultBool: Boolean = false,
-    val defaultString: String = "",
-    val options: List<Pair<String, String>> = emptyList(),
 )
 
 /**
@@ -111,24 +101,36 @@ object EbookExtensions {
         return System.currentTimeMillis() - state.lastRepoCheckAt >= AUTO_CHECK_INTERVAL_MS
     }
 
-    suspend fun checkRepoUpdates(state: EbookState): List<EbookPluginUpdate> {
-        val installed = state.sources.filter { it.kind == "plugin" }.associateBy { it.id.removePrefix("plugin:") }
-        val repos = (state.repoUrls + installed.values.map { it.location }).filter(String::isNotBlank).distinct()
-        val updates = mutableListOf<EbookPluginUpdate>()
-        for (repoUrl in repos) {
-            val manifests = try { browse(repoUrl) } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel } catch (_: Exception) { emptyList() }
-            for (manifest in manifests) {
-                val id = manifest.str("id")
-                val current = installed[id] ?: continue
-                val currentConfig = runCatching { Net.json.parseToJsonElement(current.config).jsonObject }.getOrNull()
-                val currentVer = currentConfig?.str("version").orEmpty()
-                val newVer = manifest.str("version")
-                if (isNewerVersion(newVer, currentVer)) {
-                    updates.add(EbookPluginUpdate(id, manifest.str("name").ifBlank { current.name }, currentVer.ifBlank { "0" }, newVer, repoUrl, manifest))
-                }
-            }
+    /** What each repository offers, kept between visits. */
+    val stores = StoreCatalog("ebooks/stores.json", JsonArray.serializer()) { url ->
+        try {
+            Result.success(JsonArray(browse(url)))
+        } catch (failure: Exception) {
+            Result.failure(failure)
         }
-        return updates
+    }
+
+    fun init(context: Context) = stores.init(context)
+
+    /** The site an extension reads; one installed before Harbor kept that has it in its store's list. */
+    fun siteOf(config: JsonObject): String? = config.str("baseUrl").ifBlank {
+        val id = config.str("id")
+        stores.stores.value.values.firstNotNullOfOrNull { store -> store.firstOrNull { (it as? JsonObject)?.str("id") == id } as? JsonObject }?.str("baseUrl").orEmpty()
+    }.takeIf { it.startsWith("http") }
+
+    fun repositories(state: EbookState): List<String> =
+        (state.repoUrls + state.sources.filter { it.kind == "plugin" }.map { it.location }).filter(String::isNotBlank).distinct()
+
+    /** The installed extensions whose repository, as last read, has a newer version. */
+    fun updatesIn(state: EbookState, stores: Map<String, JsonArray>): List<EbookPluginUpdate> {
+        val installed = state.sources.filter { it.kind == "plugin" }.associateBy { it.id.removePrefix("plugin:") }
+        return repositories(state).flatMap { repo -> stores[repo].orEmpty().mapNotNull { it as? JsonObject }.map { repo to it } }.mapNotNull { (repo, manifest) ->
+            val current = installed[manifest.str("id")] ?: return@mapNotNull null
+            val held = runCatching { Net.json.parseToJsonElement(current.config).jsonObject }.getOrNull()?.str("version").orEmpty()
+            val offered = manifest.str("version")
+            if (!isNewerVersion(offered, held)) null
+            else EbookPluginUpdate(manifest.str("id"), manifest.str("name").ifBlank { current.name }, held.ifBlank { "0" }, offered, repo, manifest)
+        }.groupBy { it.pluginId }.values.map { same -> same.reduce { best, next -> if (isNewerVersion(next.newVersion, best.newVersion)) next else best } }
     }
 
     internal fun isNewerVersion(candidate: String, current: String): Boolean {
@@ -164,60 +166,41 @@ object EbookExtensions {
 
     // ---- Plugin settings schema & persistence (PC plugin-settings-modal.tsx) ----
 
-    fun readPluginSettings(source: EbookSource): Map<String, JsonPrimitive> {
-        val cfg = runCatching { Net.json.parseToJsonElement(source.config).jsonObject }.getOrNull() ?: return emptyMap()
-        val obj = cfg["settings"] as? JsonObject ?: return emptyMap()
-        return obj.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.let { k to it } }.toMap()
-    }
+    fun readPluginSettings(source: EbookSource): Map<String, JsonElement> =
+        (runCatching { Net.json.parseToJsonElement(source.config).jsonObject }.getOrNull()?.get("settings") as? JsonObject).orEmpty()
 
-    fun writePluginSettings(source: EbookSource, values: Map<String, JsonPrimitive>): EbookSource {
+    fun writePluginSettings(source: EbookSource, values: Map<String, JsonElement>): EbookSource {
         val cfg = runCatching { Net.json.parseToJsonElement(source.config).jsonObject }.getOrElse { JsonObject(emptyMap()) }
         val next = JsonObject(cfg + mapOf("settings" to JsonObject(values)))
         return source.copy(config = next.toString())
     }
 
-    suspend fun loadSettingsFields(context: Context, source: EbookSource): List<PluginSettingField> {
+    /** The settings the extension declares: kept from its install, else asked for. */
+    suspend fun settingsSchema(context: Context, source: EbookSource): JsonArray {
         val cfg = runCatching { Net.json.parseToJsonElement(source.config).jsonObject }.getOrNull()
-        val schemaEl = (cfg?.get("settingsSchema") as? JsonArray) ?: try {
+        return (cfg?.get("settingsSchema") as? JsonArray) ?: try {
             EbookPluginWorker.call(context, source, "settings", JsonArray(emptyList())) as? JsonArray
         } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
         catch (failure: IllegalStateException) {
             if (!failure.message.orEmpty().startsWith("no method: settings")) throw failure
             null
-        } ?: return emptyList()
-        return schemaEl.mapNotNull { raw ->
-            val obj = raw as? JsonObject ?: return@mapNotNull null
-            val type = obj.str("type").ifBlank { "text" }
-            val key = obj.str("key").ifBlank { obj.str("label") }
-            val label = obj.str("label").ifBlank { key }
-            val options = (obj["options"] as? JsonArray).orEmpty().mapNotNull { opt ->
-                val o = opt as? JsonObject ?: return@mapNotNull null
-                val v = o.str("value")
-                val l = o.str("label").ifBlank { v }
-                v to l
-            }
-            PluginSettingField(
-                key = key,
-                type = type,
-                label = label,
-                description = obj.str("description"),
-                placeholder = obj.str("placeholder"),
-                isPassword = obj.str("isPassword") == "true" || type == "password",
-                defaultBool = obj.str("defaultValue") == "true",
-                defaultString = obj.str("defaultValue"),
-                options = options,
-            )
-        }
+        } ?: JsonArray(emptyList())
     }
 
     /** PC host-http.ts: bounded responses, redirect validation, and interactive Cloudflare WebView solve retry. */
     suspend fun request(url: String, options: JsonObject = JsonObject(emptyMap())): JsonElement {
+        val startedAt = System.currentTimeMillis()
         val first = executeRequest(url, options, allowCachedClearance = true)
         val isBinary = options.str("responseType") == "base64"
         if (isBinary) return first
         val status = first.str("status").toIntOrNull() ?: 0
         val headersMap = (first["headers"] as? JsonObject)?.mapValues { it.value.jsonPrimitive.content }.orEmpty()
         val body = first.str("body")
+        if (app.harbor.android.data.manga.cloudflare.MangaCloudflare.isChallenge(status, headersMap, body)) {
+            val site = first.str("url").ifBlank { url }
+            val passed = withContext(Dispatchers.IO) { app.harbor.android.data.manga.cloudflare.MangaCloudflare.requestSolveBlocking(site, startedAt) }
+            return if (passed) executeRequest(url, options, allowCachedClearance = true) else first
+        }
         if (!EbookChallengeManager.isChallengeResponse(status, headersMap, body)) return first
         // Challenge detected: invalidate stale clearance, ask user to complete verification in WebView, retry once.
         EbookChallengeManager.invalidate(url)
@@ -227,7 +210,7 @@ object EbookExtensions {
 
     private suspend fun executeRequest(url: String, options: JsonObject, allowCachedClearance: Boolean): JsonObject = withContext(Dispatchers.IO) {
         // Browsers escape the spaces and letters a script leaves in an address; so must Harbor.
-        var current = EbookScripts.address(url)
+        var current = ExtensionNet.moved(EbookScripts.address(url))
         val original = URI(current)
         val largest = options.str("maxMb").toIntOrNull() ?: 8
         var method = options.str("method").ifBlank { "GET" }.uppercase()
@@ -243,7 +226,7 @@ object EbookExtensions {
             safeUrl(current)
             val clearance = if (allowCachedClearance) EbookChallengeManager.clearanceFor(current) else null
             val request = Request.Builder().url(current)
-                .header("User-Agent", clearance?.userAgent?.takeIf(String::isNotBlank) ?: Net.USER_AGENT)
+                .header("User-Agent", clearance?.userAgent?.takeIf(String::isNotBlank) ?: ExtensionNet.browserAgent())
             if (clearance != null && clearance.cookie.isNotBlank()) {
                 request.header("Cookie", clearance.cookie)
             }

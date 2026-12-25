@@ -106,7 +106,7 @@ fun MangaLibraryScreen(
     val progress by MangaState.progress.collectAsState()
     val savedPages by MangaState.savedPages.collectAsState()
     val completed = remember(progress) { progress.filter { it.titleStatus == MangaTitleStatus.COMPLETED } }
-    var tab by remember { mutableIntStateOf(0) }
+    var tab by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
     val barInset = LocalBarInset.current
 
     Column(Modifier.fillMaxSize().background(HarborColors.Canvas)) {

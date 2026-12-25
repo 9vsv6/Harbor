@@ -27,7 +27,6 @@ import androidx.compose.ui.window.DialogProperties
 import app.harbor.android.data.ebook.EbookChallengeManager
 import app.harbor.android.data.ebook.EbookExtensions
 import app.harbor.android.data.ebook.EbookSource
-import app.harbor.android.data.ebook.PluginSettingField
 import app.harbor.android.i18n.Text
 import app.harbor.android.ui.HarborColors
 import kotlinx.coroutines.CancellationException
@@ -112,110 +111,4 @@ internal fun EbookChallengeDialog(request: EbookChallengeManager.ChallengeReques
             )
         }
     }
-}
-
-/**
- * Mirrors PC src/views/settings/plugins-panel/plugin-settings-modal.tsx:
- * Renders grouped plugin-defined settings fields (header, info, toggle, select, text/password)
- * and persists values into EbookSource.config["settings"].
- */
-@Composable
-internal fun PluginSettingsDialog(
-    source: EbookSource,
-    onClose: () -> Unit,
-    onSave: (EbookSource) -> Unit,
-) {
-    val context = LocalContext.current
-    var fields by remember(source.id) { mutableStateOf<List<PluginSettingField>?>(null) }
-    var values by remember(source.id) { mutableStateOf<Map<String, JsonPrimitive>>(emptyMap()) }
-    var error by remember(source.id) { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(source.id) {
-        error = null
-        try {
-            val schema = EbookExtensions.loadSettingsFields(context, source)
-            val existing = EbookExtensions.readPluginSettings(source)
-            val defaults = mutableMapOf<String, JsonPrimitive>()
-            defaults.putAll(existing)
-            for (f in schema) {
-                if (f.type == "header" || f.type == "info" || defaults.containsKey(f.key)) continue
-                defaults[f.key] = when (f.type) {
-                    "toggle" -> JsonPrimitive(f.defaultBool)
-                    "select" -> JsonPrimitive(f.defaultString.ifBlank { f.options.firstOrNull()?.first.orEmpty() })
-                    else -> JsonPrimitive(f.defaultString)
-                }
-            }
-            fields = schema
-            values = defaults
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (failure: Exception) {
-            fields = emptyList()
-            error = failure.message ?: "This plugin's settings form failed to load."
-        }
-    }
-
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text("${source.name} settings") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Settings this plugin asked for. Stored on this device only.", fontSize = 12.sp, color = HarborColors.InkMuted)
-                if (fields == null) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        Text("Loading plugin settings…")
-                    }
-                }
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
-                if (fields != null && fields!!.isEmpty() && error == null) {
-                    Text("This plugin does not expose configurable settings.", color = HarborColors.InkMuted, fontSize = 13.sp)
-                }
-                fields.orEmpty().forEach { field ->
-                    when (field.type) {
-                        "header" -> Text(field.label, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = HarborColors.Accent, modifier = Modifier.padding(top = 6.dp))
-                        "info" -> Text(field.label, fontSize = 13.sp, color = HarborColors.InkMuted)
-                        "toggle" -> {
-                            val checked = values[field.key]?.content == "true"
-                            Column {
-                                ReaderToggle(field.label, checked) { next -> values = values + (field.key to JsonPrimitive(next)) }
-                                if (field.description.isNotBlank()) Text(field.description, fontSize = 11.sp, color = HarborColors.InkSubtle)
-                            }
-                        }
-                        "select" -> {
-                            val current = values[field.key]?.content.orEmpty()
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Choice(field.label, current, field.options.map { it.first }) { next ->
-                                    values = values + (field.key to JsonPrimitive(next))
-                                }
-                                if (field.description.isNotBlank()) Text(field.description, fontSize = 11.sp, color = HarborColors.InkSubtle)
-                            }
-                        }
-                        else -> {
-                            val current = values[field.key]?.content.orEmpty()
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                OutlinedTextField(
-                                    value = current,
-                                    onValueChange = { next -> values = values + (field.key to JsonPrimitive(next)) },
-                                    label = { Text(field.label) },
-                                    placeholder = if (field.placeholder.isNotBlank()) ({ Text(field.placeholder) }) else null,
-                                    singleLine = true,
-                                    visualTransformation = if (field.isPassword) PasswordVisualTransformation() else VisualTransformation.None,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                                if (field.description.isNotBlank()) Text(field.description, fontSize = 11.sp, color = HarborColors.InkSubtle)
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = fields != null && error == null,
-                onClick = { onSave(EbookExtensions.writePluginSettings(source, values)); onClose() },
-            ) { Text("Save") }
-        },
-        dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } },
-    )
 }

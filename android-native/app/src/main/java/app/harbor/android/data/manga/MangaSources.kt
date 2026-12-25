@@ -12,7 +12,10 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.builtins.ListSerializer
@@ -201,6 +204,29 @@ object MangaApi {
     private val pageCache = ConcurrentHashMap<String, CacheEntry<List<MangaPage>>>()
     private val summarySeeds = ConcurrentHashMap<String, MangaSummary>()
 
+    /** Why a source's last list didn't come, by source: "nothing found" is only for one that answered. */
+    private val _problems = MutableStateFlow<Map<String, String>>(emptyMap())
+    val problems: StateFlow<Map<String, String>> = _problems.asStateFlow()
+
+    /** What [p] answers to [ask] in time, tagged with its source; none, with the reason kept, when it fails. */
+    private suspend fun asked(p: MangaProvider, ask: suspend (MangaProvider) -> List<MangaSummary>): List<MangaSummary> {
+        var problem: String? = null
+        val list = withTimeoutOrNull(CALL_TIMEOUT_MS) {
+            try {
+                ask(p).map { m -> m.copy(id = MangaSources.tagId(p.id, m.id), sourceId = p.id) }
+            } catch (t: Throwable) {
+                // An extension's own time limit is a cancellation too; only the page's own ends this.
+                currentCoroutineContext().ensureActive()
+                problem = whyFailed(t)
+                emptyList()
+            }
+        }
+        if (list == null) problem = "It took too long to answer."
+        val why = problem
+        if (_problems.value[p.id] != why) _problems.update { if (why == null) it - p.id else it + (p.id to why) }
+        return list.orEmpty()
+    }
+
     fun clearCache() {
         detailCache.clear()
         chapterCache.clear()
@@ -247,13 +273,7 @@ object MangaApi {
                 val results = coroutineScope {
                     providers.map { p ->
                         async {
-                            withTimeoutOrNull(CALL_TIMEOUT_MS) {
-                                runCatching {
-                                    ask(p).map { m ->
-                                        m.copy(id = MangaSources.tagId(p.id, m.id), sourceId = p.id)
-                                    }
-                                }.getOrDefault(emptyList())
-                            }.orEmpty()
+                            asked(p, ask)
                         }
                     }.awaitAll()
                 }
@@ -263,13 +283,7 @@ object MangaApi {
                 merged
             } else {
                 val p = MangaSources.providerById(sourceId) ?: return@withContext emptyList()
-                val list = withTimeoutOrNull(CALL_TIMEOUT_MS) {
-                    runCatching {
-                        ask(p).map { m ->
-                            m.copy(id = MangaSources.tagId(p.id, m.id), sourceId = p.id)
-                        }
-                    }.getOrDefault(emptyList())
-                }.orEmpty()
+                val list = asked(p, ask)
                 rememberSeeds(list)
                 list
             }
@@ -283,13 +297,7 @@ object MangaApi {
                 val results = coroutineScope {
                     providers.map { p ->
                         async {
-                            withTimeoutOrNull(CALL_TIMEOUT_MS) {
-                                runCatching {
-                                    p.search(query, offset, tagId).map { m ->
-                                        m.copy(id = MangaSources.tagId(p.id, m.id), sourceId = p.id)
-                                    }
-                                }.getOrDefault(emptyList())
-                            }.orEmpty()
+                            asked(p) { it.search(query, offset, tagId) }
                         }
                     }.awaitAll()
                 }
@@ -298,13 +306,7 @@ object MangaApi {
                 merged
             } else {
                 val p = MangaSources.providerById(sourceId) ?: return@withContext emptyList()
-                val list = withTimeoutOrNull(CALL_TIMEOUT_MS) {
-                    runCatching {
-                        p.search(query, offset, tagId).map { m ->
-                            m.copy(id = MangaSources.tagId(p.id, m.id), sourceId = p.id)
-                        }
-                    }.getOrDefault(emptyList())
-                }.orEmpty()
+                val list = asked(p) { it.search(query, offset, tagId) }
                 rememberSeeds(list)
                 list
             }
@@ -318,13 +320,7 @@ object MangaApi {
         coroutineScope {
             providers.map { p ->
                 async {
-                    val items = withTimeoutOrNull(CALL_TIMEOUT_MS) {
-                        runCatching {
-                            p.search(query, 0, null).map { m ->
-                                m.copy(id = MangaSources.tagId(p.id, m.id), sourceId = p.id)
-                            }
-                        }.getOrDefault(emptyList())
-                    }.orEmpty()
+                    val items = asked(p) { it.search(query, 0, null) }
                     rememberSeeds(items)
                     if (items.isEmpty()) null else SearchGroup(p.id, p.name, rankMangaSearch(items, query))
                 }
@@ -427,6 +423,27 @@ object MangaApi {
             for (l in lists) if (i < l.size) out += l[i]
         }
         return out
+    }
+}
+
+/** A source whose site turned Harbor away, most often for want of its Cloudflare check. */
+internal const val SITE_BLOCKS = "Its site is blocking apps right now."
+
+/** What went wrong with a source, in words that say what to do about it; the address it asked is left out. */
+internal fun whyFailed(error: Throwable): String {
+    val causes = generateSequence(error) { it.cause }.take(6).toList()
+    val said = causes.mapNotNull { it.message }.joinToString(" ")
+    val code = Regex("(?i)(?:http(?: error)?|status|code)[ :=]*(\\d{3})").find(said)?.groupValues?.get(1)?.toInt()
+    return when {
+        causes.any { it is java.net.UnknownHostException } -> "Its site can't be found. It may have moved: look for an update to the extension."
+        causes.any { it is java.net.SocketTimeoutException } -> "It took too long to answer."
+        causes.any { it is java.net.ConnectException || it is javax.net.ssl.SSLException } -> "Its site refused the connection."
+        said.contains("cloudflare", true) || code == 403 || code == 503 -> SITE_BLOCKS
+        code == 404 || code == 410 -> "Its page is gone. Look for an update to the extension."
+        code == 429 -> "Its site got too many requests. Wait a minute."
+        code != null && code >= 500 -> "Its site is having trouble right now."
+        causes.any { it is LinkageError } -> "The extension needs something this version of Harbor doesn't have."
+        else -> "The extension couldn't read its site. It may need an update."
     }
 }
 

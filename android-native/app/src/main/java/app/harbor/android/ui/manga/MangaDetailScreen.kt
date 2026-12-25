@@ -63,6 +63,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -96,6 +97,11 @@ import app.harbor.android.ui.HarborColors
 import app.harbor.android.ui.LocalBarInset
 import kotlinx.coroutines.launch
 
+private class KeptDetail(val chapters: List<MangaChapter>, val info: MangaUpdatesInfo?)
+
+/** What the manga opened last had loaded, there at once when its page comes back from the reader. */
+private val keptDetails = app.harbor.android.ui.Recent<KeptDetail>()
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MangaDetailScreen(
@@ -111,15 +117,15 @@ fun MangaDetailScreen(
     val scope = rememberCoroutineScope()
     var detail by remember(mangaId) { mutableStateOf(MangaApi.seedFor(mangaId)) }
     var showRateDialog by remember(mangaId) { mutableStateOf(false) }
-    var chapters by remember(mangaId) { mutableStateOf<List<MangaChapter>>(emptyList()) }
-    var muInfo by remember(mangaId) { mutableStateOf<MangaUpdatesInfo?>(null) }
+    var chapters by remember(mangaId) { mutableStateOf(keptDetails[mangaId]?.chapters.orEmpty()) }
+    var muInfo by remember(mangaId) { mutableStateOf(keptDetails[mangaId]?.info) }
     var loading by remember(mangaId) { mutableStateOf(true) }
-    var chaptersLoading by remember(mangaId) { mutableStateOf(true) }
+    var chaptersLoading by remember(mangaId) { mutableStateOf(chapters.isEmpty()) }
     var refreshTick by remember { mutableIntStateOf(0) }
 
-    var selectedLang by remember(mangaId) { mutableStateOf<String?>(null) }
-    var ascending by remember { mutableStateOf(false) }
-    var expandedDesc by remember { mutableStateOf(false) }
+    var selectedLang by rememberSaveable(mangaId) { mutableStateOf<String?>(null) }
+    var ascending by rememberSaveable { mutableStateOf(false) }
+    var expandedDesc by rememberSaveable { mutableStateOf(false) }
     var showListDialog by remember { mutableStateOf(false) }
     val tracking = rememberMangaTracking(detail?.title, trackers)
     var trackerOpen by remember(mangaId) { mutableStateOf<TrackerLink?>(null) }
@@ -167,7 +173,7 @@ fun MangaDetailScreen(
 
     LaunchedEffect(mangaId, refreshTick) {
         loading = detail == null
-        chaptersLoading = true
+        chaptersLoading = chapters.isEmpty() || refreshTick > 0
         val loadedDetail = MangaApi.detail(mangaId)
         if (loadedDetail != null) detail = loadedDetail
         loading = false
@@ -176,8 +182,11 @@ fun MangaDetailScreen(
         chaptersLoading = false
         val titleForMu = (loadedDetail ?: detail)?.title
         if (!titleForMu.isNullOrBlank()) {
-            muInfo = MangaUpdatesApi.lookup(titleForMu)
+            muInfo = MangaUpdatesApi.lookup(titleForMu) ?: muInfo
         }
+    }
+    LaunchedEffect(mangaId, chapters, muInfo) {
+        if (chapters.isNotEmpty()) keptDetails[mangaId] = KeptDetail(chapters, muInfo)
     }
 
     val langs = remember(chapters) { chapterLanguages(chapters) }

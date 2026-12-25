@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,7 +34,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -74,7 +77,6 @@ private sealed interface MangaScreenMode {
         val chapters: List<MangaChapter>,
         val index: Int,
         val startPage: Int,
-        val returnToDetailId: String?,
         val completionContext: MangaCompletionContext? = null,
     ) : MangaScreenMode
 }
@@ -93,6 +95,10 @@ fun MangaRootScreen(
         onDispose { app.harbor.android.ui.manga.cloudflare.CloudflareBannerGate.open-- }
     }
 
+    // Once a day at most, quietly: the Extensions button then says how many have a newer version.
+    LaunchedEffect(Unit) { app.harbor.android.data.manga.MangaCatalogs.lookForUpdates() }
+    val problems by MangaApi.problems.collectAsState()
+
     val scope = rememberCoroutineScope()
     val trackers by repository.trackers.collectAsState()
     val progressList by MangaState.progress.collectAsState()
@@ -100,9 +106,23 @@ fun MangaRootScreen(
     val sourcesRevision by MangaSources.revision.collectAsState()
     val syncToast by MangaState.syncToast.collectAsState()
 
-    var mode by remember { mutableStateOf<MangaScreenMode>(MangaScreenMode.Browse) }
+    // The pages opened, the one showing last. Each keeps its place, so going back finds it as it was left.
+    val trail = remember { mutableStateListOf<MangaScreenMode>(MangaScreenMode.Browse) }
+    val mode = trail.last()
+    val pages = rememberSaveableStateHolder()
+    val browseList = rememberLazyListState()
+    fun pageKey(at: Int) = "$at:" + when (val page = trail[at]) {
+        is MangaScreenMode.Detail -> page.mangaId
+        else -> page::class.java.simpleName
+    }
+    // A second tap on the same thing opens it once.
+    fun go(page: MangaScreenMode) { if (trail.last() != page) trail.add(page) }
+    fun back() {
+        if (trail.size == 1) return
+        pages.removeState(pageKey(trail.lastIndex))
+        trail.removeAt(trail.lastIndex)
+    }
     var query by remember { mutableStateOf("") }
-    var extensionFilterId by remember { mutableStateOf("") }
 
     var items by remember { mutableStateOf<List<MangaSummary>>(emptyList()) }
     var popularItems by remember { mutableStateOf<List<MangaSummary>>(emptyList()) }
@@ -131,20 +151,18 @@ fun MangaRootScreen(
         }
     }
 
-    val effectiveSourceId = extensionFilterId.ifEmpty { activeSourceId }
-
     // Another source starts again at what's popular, without the last one's filters.
-    var listing by remember(effectiveSourceId) { mutableStateOf("popular") }
-    var statusFilter by remember(effectiveSourceId) { mutableStateOf("all") }
+    var listing by remember(activeSourceId) { mutableStateOf("popular") }
+    var statusFilter by remember(activeSourceId) { mutableStateOf("all") }
     // The sheet's filters (null until they're there) and the ones the list was asked for with.
-    var filters by remember(effectiveSourceId, sourcesRevision) { mutableStateOf<FilterList?>(null) }
-    var applied by remember(effectiveSourceId, sourcesRevision) { mutableStateOf<FilterList?>(null) }
+    var filters by remember(activeSourceId, sourcesRevision) { mutableStateOf<FilterList?>(null) }
+    var applied by remember(activeSourceId, sourcesRevision) { mutableStateOf<FilterList?>(null) }
     var asked by remember { mutableIntStateOf(0) }
     var filtersOpen by remember { mutableStateOf(false) }
-    val hasLatest = remember(effectiveSourceId, sourcesRevision) { MangaApi.hasLatest(effectiveSourceId) }
-    LaunchedEffect(filtersOpen, filters, effectiveSourceId) { if (filtersOpen && filters == null) filters = MangaApi.filters(effectiveSourceId) }
+    val hasLatest = remember(activeSourceId, sourcesRevision) { MangaApi.hasLatest(activeSourceId) }
+    LaunchedEffect(filtersOpen, filters, activeSourceId) { if (filtersOpen && filters == null) filters = MangaApi.filters(activeSourceId) }
 
-    LaunchedEffect(effectiveSourceId, query, sourcesRevision, listing, applied, asked) {
+    LaunchedEffect(activeSourceId, query, sourcesRevision, listing, applied, asked) {
         if (!MangaSources.hasAnySource()) {
             items = emptyList()
             popularItems = emptyList()
@@ -159,21 +177,21 @@ fun MangaRootScreen(
         pagesLoaded = 1
         hasMore = false
         loadingMore = false
-        if (q.isNotEmpty() && effectiveSourceId == MangaSources.ALL_SOURCE_ID) {
+        if (q.isNotEmpty() && activeSourceId == MangaSources.ALL_SOURCE_ID) {
             searchGroups = MangaApi.searchGrouped(q)
             items = searchGroups.flatMap { it.items }
         } else {
             searchGroups = emptyList()
             val chosen = applied
             val loaded = when {
-                chosen != null -> MangaApi.filtered(effectiveSourceId, q, chosen)
-                q.isNotEmpty() -> MangaApi.search(effectiveSourceId, q, 0)
-                listing == "latest" -> MangaApi.latest(effectiveSourceId, 0)
-                else -> MangaApi.popular(effectiveSourceId, 0)
+                chosen != null -> MangaApi.filtered(activeSourceId, q, chosen)
+                q.isNotEmpty() -> MangaApi.search(activeSourceId, q, 0)
+                listing == "latest" -> MangaApi.latest(activeSourceId, 0)
+                else -> MangaApi.popular(activeSourceId, 0)
             }
             items = loaded
             hasMore = loaded.isNotEmpty()
-            if (q.isEmpty() && chosen == null && listing == "popular" && extensionFilterId.isEmpty()) {
+            if (q.isEmpty() && chosen == null && listing == "popular") {
                 popularItems = loaded
             }
         }
@@ -190,10 +208,10 @@ fun MangaRootScreen(
         scope.launch {
             val next = runCatching {
                 when {
-                    chosen != null -> MangaApi.filtered(effectiveSourceId, q, chosen, offset)
-                    q.isNotEmpty() -> MangaApi.search(effectiveSourceId, q, offset)
-                    listing == "latest" -> MangaApi.latest(effectiveSourceId, offset)
-                    else -> MangaApi.popular(effectiveSourceId, offset)
+                    chosen != null -> MangaApi.filtered(activeSourceId, q, chosen, offset)
+                    q.isNotEmpty() -> MangaApi.search(activeSourceId, q, offset)
+                    listing == "latest" -> MangaApi.latest(activeSourceId, offset)
+                    else -> MangaApi.popular(activeSourceId, offset)
                 }
             }.getOrDefault(emptyList())
             // A newer list (another source, search or filter) replaced this one while it loaded.
@@ -208,6 +226,8 @@ fun MangaRootScreen(
     }
 
     val displayItems = remember(items, statusFilter) {
+        // Its rows are told apart by their first title.
+        val items = items.distinctBy { it.id }
         when (statusFilter) {
             "ongoing" -> items.filter { it.status?.contains("ongoing", ignoreCase = true) == true || it.status?.contains("publishing", ignoreCase = true) == true }
             "completed" -> items.filter { it.status?.contains("complete", ignoreCase = true) == true || it.status?.contains("finish", ignoreCase = true) == true }
@@ -217,25 +237,20 @@ fun MangaRootScreen(
 
     // Mirrors PC src/views/manga.tsx openMangaByTitle (for AniList / MAL manga list entries)
     fun openMangaByTitle(summary: MangaSummary) {
+        val from = mode
         scope.launch {
             val hits = runCatching { MangaApi.search(MangaSources.ALL_SOURCE_ID, summary.title, 0) }.getOrDefault(emptyList())
             val match = hits.firstOrNull { h ->
                 isConfidentTitleMatch(summary.title, h.title, listOfNotNull(h.altTitle, summary.altTitle))
             } ?: hits.firstOrNull()
-            mode = MangaScreenMode.Detail(match?.id ?: makePortableMangaId(summary.title))
+            if (trail.last() === from) go(MangaScreenMode.Detail(match?.id ?: makePortableMangaId(summary.title)))
         }
     }
 
-    BackHandler(enabled = mode !is MangaScreenMode.Browse) {
-        val current = mode
-        mode = when (current) {
-            is MangaScreenMode.Reader -> current.returnToDetailId?.let { MangaScreenMode.Detail(it) } ?: MangaScreenMode.Browse
-            else -> MangaScreenMode.Browse
-        }
-    }
+    BackHandler(enabled = trail.size > 1) { back() }
 
     Box(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
-        when (val m = mode) {
+        pages.SaveableStateProvider(pageKey(trail.lastIndex)) { when (val m = mode) {
             is MangaScreenMode.Reader -> {
                 MangaReaderScreen(
                     manga = m.manga,
@@ -244,9 +259,7 @@ fun MangaRootScreen(
                     initialPage = m.startPage,
                     trackers = trackers,
                     completionContext = m.completionContext,
-                    onClose = {
-                        mode = m.returnToDetailId?.let { MangaScreenMode.Detail(it) } ?: MangaScreenMode.Browse
-                    },
+                    onClose = ::back,
                 )
             }
             is MangaScreenMode.Detail -> {
@@ -254,36 +267,36 @@ fun MangaRootScreen(
                     mangaId = m.mangaId,
                     repository = repository,
                     trackers = trackers,
-                    onBack = { mode = MangaScreenMode.Browse },
-                    onOpenManga = { id -> mode = MangaScreenMode.Detail(id) },
+                    onBack = ::back,
+                    onOpenManga = { id -> go(MangaScreenMode.Detail(id)) },
                     onRead = { summary, chapters, idx, startPage, completionContext ->
-                        mode = MangaScreenMode.Reader(summary, chapters, idx, startPage ?: 0, m.mangaId, completionContext)
+                        go(MangaScreenMode.Reader(summary, chapters, idx, startPage ?: 0, completionContext))
                     },
-                    onOpenDownloads = { mode = MangaScreenMode.Downloads },
-                    onManageSources = { mode = MangaScreenMode.Sources },
+                    onOpenDownloads = { go(MangaScreenMode.Downloads) },
+                    onManageSources = { go(MangaScreenMode.Sources) },
                 )
             }
             MangaScreenMode.Library -> {
                 MangaLibraryScreen(
-                    onBack = { mode = MangaScreenMode.Browse },
-                    onOpenManga = { id -> mode = MangaScreenMode.Detail(id) },
+                    onBack = ::back,
+                    onOpenManga = { id -> go(MangaScreenMode.Detail(id)) },
                 )
             }
             MangaScreenMode.Collections -> {
                 MangaCollectionsScreen(
-                    onBack = { mode = MangaScreenMode.Browse },
-                    onOpenManga = { id -> mode = MangaScreenMode.Detail(id) },
+                    onBack = ::back,
+                    onOpenManga = { id -> go(MangaScreenMode.Detail(id)) },
                 )
             }
             MangaScreenMode.Universes -> {
                 MangaUniversesScreen(
-                    onBack = { mode = MangaScreenMode.Browse },
-                    onOpenManga = { id -> mode = MangaScreenMode.Detail(id) },
+                    onBack = ::back,
+                    onOpenManga = { id -> go(MangaScreenMode.Detail(id)) },
                 )
             }
             MangaScreenMode.Downloads -> {
                 MangaDownloadsScreen(
-                    onBack = { mode = MangaScreenMode.Browse },
+                    onBack = ::back,
                     onOpenDownloaded = { dl ->
                         val ch = MangaChapter(
                             id = dl.chapterId,
@@ -293,17 +306,16 @@ fun MangaRootScreen(
                             downloaded = true,
                         )
                         val summary = MangaSummary(dl.mangaId, dl.mangaTitle, cover = dl.mangaCover)
-                        mode = MangaScreenMode.Reader(summary, listOf(ch), 0, 0, null)
+                        go(MangaScreenMode.Reader(summary, listOf(ch), 0, 0))
                     },
                 )
             }
             MangaScreenMode.Sources -> {
                 MangaSourcesScreen(
-                    onBack = { mode = MangaScreenMode.Browse },
+                    onBack = ::back,
                     onBrowseSource = { sid ->
                         MangaSources.setActiveSource(sid)
-                        extensionFilterId = ""
-                        mode = MangaScreenMode.Browse
+                        while (trail.size > 1) back()
                     },
                 )
             }
@@ -316,6 +328,7 @@ fun MangaRootScreen(
                     val topRoom = if (wide) (if (query.isBlank() && popularItems.isNotEmpty()) 0.dp else 84.dp) else androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + app.harbor.android.ui.PhoneSectionBarHeight
                     LazyColumn(
                         Modifier.fillMaxSize(),
+                        state = browseList,
                         contentPadding = PaddingValues(top = topRoom, bottom = barInset + 32.dp),
                         verticalArrangement = Arrangement.spacedBy(22.dp),
                     ) {
@@ -331,7 +344,7 @@ fun MangaRootScreen(
                                 Box(Modifier.padding(horizontal = if (wide) 0.dp else 16.dp)) {
                                     MangaHeroBanner(
                                         featured = popularItems.take(8),
-                                        onOpen = { id -> mode = MangaScreenMode.Detail(id) },
+                                        onOpen = { id -> go(MangaScreenMode.Detail(id)) },
                                         wide = wide,
                                     )
                                 }
@@ -345,9 +358,9 @@ fun MangaRootScreen(
                                     MangaQuickCtas(
                                         featured = popularItems,
                                         wide = wide,
-                                        onOpenCollections = { mode = MangaScreenMode.Collections },
-                                        onOpenUniverses = { mode = MangaScreenMode.Universes },
-                                        onOpenLibrary = { mode = MangaScreenMode.Library },
+                                        onOpenCollections = { go(MangaScreenMode.Collections) },
+                                        onOpenUniverses = { go(MangaScreenMode.Universes) },
+                                        onOpenLibrary = { go(MangaScreenMode.Library) },
                                     )
                                 }
                             }
@@ -369,24 +382,28 @@ fun MangaRootScreen(
                                                 entry.titleStatus == MangaTitleStatus.CAUGHT_UP ||
                                                 entry.chapterId.isBlank()
                                             ) {
-                                                mode = MangaScreenMode.Detail(entry.id)
+                                                go(MangaScreenMode.Detail(entry.id))
                                                 return@MangaContinueRail
                                             }
                                             scope.launch {
                                                 val chs = MangaApi.chapters(entry.id)
+                                                if (trail.last() !== m) return@launch
                                                 val idx = chs.indexOfFirst { it.id == entry.chapterId }
                                                 if (idx >= 0) {
                                                     val loadedDetail = runCatching { MangaApi.detail(entry.id) }.getOrNull()
+                                                    if (trail.last() !== m) return@launch
                                                     val summary = loadedDetail ?: MangaSummary(entry.id, entry.title, cover = entry.cover, sourceId = entry.sourceId)
                                                     val ctx = mangaCompletionContext(chs, chs[idx].language, summary)
                                                     val startPage = if (entry.upNext) 0 else (entry.page - 1).coerceAtLeast(0)
-                                                    mode = MangaScreenMode.Reader(summary, chs, idx, startPage, entry.id, ctx)
+                                                    // Closing the reader shows its manga.
+                                                    go(MangaScreenMode.Detail(entry.id))
+                                                    go(MangaScreenMode.Reader(summary, chs, idx, startPage, ctx))
                                                 } else {
-                                                    mode = MangaScreenMode.Detail(entry.id)
+                                                    go(MangaScreenMode.Detail(entry.id))
                                                 }
                                             }
                                         },
-                                        onOpenDetail = { id -> mode = MangaScreenMode.Detail(id) },
+                                        onOpenDetail = { id -> go(MangaScreenMode.Detail(id)) },
                                     )
                                 }
                             }
@@ -414,7 +431,7 @@ fun MangaRootScreen(
                                 Box(Modifier.padding(horizontal = hPad)) {
                                     PopularMangaSection(
                                         items = popularItems,
-                                        onOpen = { id -> mode = MangaScreenMode.Detail(id) },
+                                        onOpen = { id -> go(MangaScreenMode.Detail(id)) },
                                     )
                                 }
                             }
@@ -429,18 +446,15 @@ fun MangaRootScreen(
                                     activeSourceId = activeSourceId,
                                     onSelectSource = {
                                         MangaSources.setActiveSource(it)
-                                        extensionFilterId = ""
                                     },
-                                    extensionFilterId = extensionFilterId,
-                                    onSelectExtension = { extensionFilterId = it },
+                                    problems = problems,
                                     listing = listing,
                                     onListing = { listing = it; applied = null; filters = null; statusFilter = "all"; query = "" },
                                     hasLatest = hasLatest,
                                     filtering = applied != null || statusFilter != "all" || query.isNotBlank(),
                                     onFilter = { filtersOpen = true },
-                                    onManageSources = { mode = MangaScreenMode.Sources },
-                                    onOpenDownloads = { mode = MangaScreenMode.Downloads },
-                                    onOpenLibrary = { mode = MangaScreenMode.Library },
+                                    onManageSources = { go(MangaScreenMode.Sources) },
+                                    onOpenDownloads = { go(MangaScreenMode.Downloads) },
                                 )
                             }
                         }
@@ -449,7 +463,7 @@ fun MangaRootScreen(
                             !hasSources -> {
                                 item {
                                     Box(Modifier.padding(horizontal = hPad)) {
-                                        MangaEmptySourcesCard(onManageSources = { mode = MangaScreenMode.Sources })
+                                        MangaEmptySourcesCard(onManageSources = { go(MangaScreenMode.Sources) })
                                     }
                                 }
                             }
@@ -471,7 +485,7 @@ fun MangaRootScreen(
                                             items(group.items, key = { it.id }) { m ->
                                                 MangaPosterCard(
                                                     manga = m,
-                                                    onOpen = { id -> mode = MangaScreenMode.Detail(id) },
+                                                    onOpen = { id -> go(MangaScreenMode.Detail(id)) },
                                                     modifier = Modifier.width(128.dp),
                                                     showStar = true,
                                                     inRow = true,
@@ -483,16 +497,25 @@ fun MangaRootScreen(
                             }
                             displayItems.isEmpty() -> {
                                 item {
-                                    Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                                    val failed = remember(problems, sourcesRevision, activeSourceId) {
+                                        MangaSources.allProviders().filter { it.id in problems && (activeSourceId.isNullOrEmpty() || it.id == activeSourceId) }.take(3).map { it to problems.getValue(it.id) }
+                                    }.ifEmpty {
+                                        // Its own list, nothing typed or filtered: an answer with no titles in it means the extension no longer reads the site.
+                                        val asIs = items.isEmpty() && query.isBlank() && applied == null
+                                        MangaSources.allProviders().filter { asIs && it.id == activeSourceId && it.id != MangaSources.ALL_SOURCE_ID }
+                                            .map { it to "Its site answered, but the extension found no manga there. The site may have changed: look for an update to the extension." }
+                                    }
+                                    if (failed.isEmpty()) Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
                                         Text("No manga found.", color = HarborColors.InkSubtle, fontSize = 14.sp)
                                     }
+                                    else SourceTrouble(failed, Modifier.padding(horizontal = hPad), onRetry = { MangaApi.clearCache(); asked++ }, onExtensions = { go(MangaScreenMode.Sources) })
                                 }
                             }
                             else -> {
                                 // PC's browse grid fills the row with ~150px cards; a fixed 6 columns crushed titles
                                 // in tablet portrait ("Otherworl / dly"), so size columns to the space available.
                                 val cols = if (wide) ((screenWidthDp - 136) / 150).coerceIn(4, 8) else 3
-                                items(displayItems.chunked(cols)) { rowItems ->
+                                items(displayItems.chunked(cols), key = { row -> "row-${row.first().id}" }) { rowItems ->
                                     Row(
                                         Modifier.fillMaxWidth().padding(horizontal = hPad),
                                         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -500,7 +523,7 @@ fun MangaRootScreen(
                                         rowItems.forEach { m ->
                                             MangaPosterCard(
                                                 manga = m,
-                                                onOpen = { id -> mode = MangaScreenMode.Detail(id) },
+                                                onOpen = { id -> go(MangaScreenMode.Detail(id)) },
                                                 modifier = Modifier.weight(1f),
                                                 showStar = true,
                                             )
@@ -521,7 +544,7 @@ fun MangaRootScreen(
                     if (!wide) PhoneTopBar(solid = false)
                 }
             }
-        }
+        } }
 
         if (filtersOpen) SourceFilterSheet(
             filters, statusFilter, { statusFilter = it; filtersOpen = false },
@@ -547,6 +570,24 @@ fun MangaRootScreen(
                 Text(syncToast.orEmpty(), color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             }
         }
+    }
+}
+
+/** In place of an empty list: which sources failed, why, and what can be done about it. */
+@Composable
+private fun SourceTrouble(failed: List<Pair<app.harbor.android.data.manga.MangaProvider, String>>, modifier: Modifier, onRetry: () -> Unit, onExtensions: () -> Unit) = Column(
+    modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(18.dp)).padding(18.dp),
+    verticalArrangement = Arrangement.spacedBy(14.dp),
+) {
+    failed.forEach { (source, why) ->
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            app.harbor.android.i18n.NameText(source.name, color = HarborColors.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(why, color = HarborColors.InkMuted, fontSize = 13.5.sp, lineHeight = 19.sp)
+        }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Pill("Try again", true, onRetry)
+        Pill("Extensions", false, onExtensions)
     }
 }
 

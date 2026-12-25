@@ -31,7 +31,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -78,11 +77,11 @@ private val RowShape = RoundedCornerShape(14.dp)
 @Composable
 internal fun SourcePickerSheet(
     title: String,
-    all: String,
+    /** The row for every source at once; null when it has to be one. */
+    all: String?,
     allIcon: ImageVector,
     sources: List<MangaSource>,
     chosen: String?,
-    onLibrary: (() -> Unit)? = null,
     onClose: () -> Unit,
     onPick: (String?) -> Unit,
 ) {
@@ -97,12 +96,9 @@ internal fun SourcePickerSheet(
             Text(title, color = HarborColors.Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 4.dp))
             SheetSearch(text) { text = it }
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (text.isBlank()) item(key = "all") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        onLibrary?.let { library -> PickerCard(false, { onClose(); library() }) { PickerLine({ SheetIcon(Icons.Rounded.Star, Color(0xFFFBBF24)) }, { Text("Library", color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium) }) } }
-                        PickerCard(chosen == null, { pick(null) }) {
-                            PickerLine({ SheetIcon(allIcon, HarborColors.InkMuted) }, { Text(all, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium) }) { if (chosen == null) Chosen() }
-                        }
+                if (text.isBlank() && all != null) item(key = "all") {
+                    PickerCard(chosen == null, { pick(null) }) {
+                        PickerLine({ SheetIcon(allIcon, HarborColors.InkMuted) }, { Text(all, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium) }) { if (chosen == null) Chosen() }
                     }
                 }
                 items(groups, key = { "${it.kind}:${it.name}" }) { group ->

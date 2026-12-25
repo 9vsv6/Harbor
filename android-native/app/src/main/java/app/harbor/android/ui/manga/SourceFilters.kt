@@ -217,33 +217,6 @@ internal fun LanguageMark(lang: String, width: Dp = 27.dp) {
     }
 }
 
-/** Every language with extensions, to find one by typing. [languages] are code and name. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun LanguageSheet(languages: List<Pair<String, String>>, chosen: String, onClose: () -> Unit, onPick: (String) -> Unit) {
-    var text by remember { mutableStateOf("") }
-    val shown = remember(languages, text) {
-        val q = text.trim()
-        languages.filter { (code, name) -> q.isEmpty() || name.contains(q, true) || code.equals(q, true) || app.harbor.android.data.manga.languageName(code).contains(q, true) }
-    }
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = HarborColors.Surface) {
-        Column(Modifier.fillMaxWidth().fillMaxHeight(0.85f).imePadding().navigationBarsPadding().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Field("Language", null, text, "Search") { text = it }
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = 20.dp)) {
-                items(shown, key = { it.first }) { (code, name) ->
-                    val on = code == chosen
-                    Row(Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(10.dp)).clickable { onPick(code) }.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        LanguageMark(code, 30.dp)
-                        Text(name, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        if (on) Icon(Icons.Rounded.Check, null, tint = HarborColors.Accent, modifier = Modifier.size(20.dp))
-                    }
-                }
-                if (shown.isEmpty()) item(key = "none") { Text("No matches", color = HarborColors.InkSubtle, fontSize = 14.sp, modifier = Modifier.padding(vertical = 24.dp)) }
-            }
-        }
-    }
-}
-
 @Composable
 internal fun Pill(label: String, on: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, arrow: Boolean = false, mark: (@Composable () -> Unit)? = null) {
     val ink = if (on) HarborColors.Canvas else HarborColors.InkMuted
@@ -266,7 +239,10 @@ internal fun ExtensionPills(languages: List<Pair<String, String>>, lang: String,
     val shows = listOf("all" to "All", "installed" to "Installed", "available" to "Not installed")
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill(languages.firstOrNull { it.first == lang }?.second ?: "All languages", false, { picking = true }, Modifier.weight(1f, fill = false), arrow = true) { LanguageMark(lang, 21.dp) }
+            Box(Modifier.weight(1f, fill = false)) {
+                Pill(languages.firstOrNull { it.first == lang }?.second ?: "All languages", false, { picking = true }, arrow = true) { LanguageMark(lang, 21.dp) }
+                if (picking) LanguagePanel(languages, setOf(lang), { picking = false }) { picking = false; onLang(it) }
+            }
             Box {
                 Pill(shows.first { it.first == show }.second, show != "all", { menu = true }, arrow = true)
                 DropdownMenu(menu, { menu = false }, containerColor = HarborColors.Elevated) { shows.forEach { (key, label) -> PickRow(label, key == show) { menu = false; onShow(key) } } }
@@ -274,5 +250,4 @@ internal fun ExtensionPills(languages: List<Pair<String, String>>, lang: String,
         }
         if (nsfw != null) Pill("NSFW", nsfw, { onNsfw(!nsfw) }, mark = if (!nsfw) null else ({ Icon(Icons.Rounded.Check, null, tint = HarborColors.Canvas, modifier = Modifier.size(16.dp)) }))
     }
-    if (picking) LanguageSheet(languages, lang, { picking = false }) { picking = false; onLang(it) }
 }

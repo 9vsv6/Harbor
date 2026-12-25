@@ -4,6 +4,7 @@ import android.content.Context
 import app.harbor.android.data.ProxyHeaders
 import app.harbor.android.data.Stream
 import app.harbor.android.data.StreamHints
+import app.harbor.android.data.extensions.ExtensionNet
 import app.harbor.android.data.readBoundedText
 import app.harbor.android.data.requireJsonLimits
 import com.lagradost.cloudstream3.APIHolder
@@ -22,6 +23,9 @@ import com.lagradost.cloudstream3.utils.ExtractorLinkType
 import com.lagradost.cloudstream3.utils.extractorApis
 import dalvik.system.DexClassLoader
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
@@ -40,6 +44,37 @@ object CloudstreamHost {
 
     private val loaded = HashMap<String, Loaded>()
 
+    /** Gives Cloudstream's own client what every extension gets here: your links, your user agent and Cloudflare passes. */
+    fun connect(scope: kotlinx.coroutines.CoroutineScope) {
+        val web = com.lagradost.cloudstream3.app
+        web.baseClient = web.baseClient.newBuilder()
+            .addInterceptor(ExtensionNet.Moved)
+            .addInterceptor(eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor(ask = false))
+            .build()
+        val own = web.defaultHeaders
+        scope.launch {
+            ExtensionNet.userAgent.collect { agent ->
+                web.defaultHeaders = if (agent.isBlank()) own else own.filterKeys { !it.equals("user-agent", true) } + ("user-agent" to agent)
+            }
+        }
+    }
+
+    /** The site each provider was written for, before you gave it another address. */
+    private val ownSites = java.util.Collections.synchronizedMap(java.util.WeakHashMap<MainAPI, String>())
+
+    fun ownSite(api: MainAPI): String = ownSites.getOrPut(api) { api.mainUrl }
+
+    private fun placed(apis: List<MainAPI>) = apis.onEach { api ->
+        // Some extensions keep it as a value that can't change: the client moves their requests anyway.
+        runCatching { ownSite(api).let { own -> (ExtensionNet.linkFor(own) ?: own).let { if (api.mainUrl != it) api.mainUrl = it } } }
+    }
+
+    /** What an installed extension registered, when it's already loaded. */
+    fun loadedApis(id: String): List<MainAPI> = synchronized(this) {
+        val entry = loaded[id] ?: return emptyList()
+        APIHolder.allProviders.toList().filter { it.sourcePlugin == entry.plugin.filename }.ifEmpty { entry.apis }
+    }
+
     /** The providers an installed extension registers, loading it the first time (or after an update). */
     fun load(context: Context, plugin: InstalledPlugin): Result<List<MainAPI>> = synchronized(this) {
 
@@ -47,7 +82,7 @@ object CloudstreamHost {
         val file = File(plugin.file)
         // Looked up live: some extensions register more providers after load().
         loaded[plugin.id]?.takeIf { it.stamp == file.lastModified() }?.let { entry ->
-            return Result.success(APIHolder.allProviders.toList().filter { it.sourcePlugin == entry.plugin.filename }.ifEmpty { entry.apis })
+            return Result.success(placed(APIHolder.allProviders.toList().filter { it.sourcePlugin == entry.plugin.filename }.ifEmpty { entry.apis }))
         }
         unloadLocked(plugin.id)
         // LinkageError and friends are Throwables, not Exceptions: an extension built for another
@@ -63,11 +98,17 @@ object CloudstreamHost {
             if (base is Plugin) base.load(context) else base.load()
             val apis = APIHolder.allProviders.toList().filter { it.sourcePlugin == file.absolutePath }
             loaded[plugin.id] = Loaded(file.lastModified(), base, apis)
-            Result.success(apis)
+            Result.success(placed(apis))
         } catch (t: Throwable) {
             Result.failure(if (t is Exception) t else RuntimeException(t.toString(), t))
         }
     }
+
+    /**
+     * A provider's first page of results. Newer extensions answer only the search that has pages; for an older
+     * one, that search asks the one without them.
+     */
+    suspend fun find(api: MainAPI, query: String): List<SearchResponse> = api.search(query, 1)?.items.orEmpty()
 
     fun unload(pluginId: String) = synchronized(this) { unloadLocked(pluginId) }
 
@@ -104,37 +145,36 @@ object CloudstreamHost {
 
     /** Links one provider has for `req`: empty when it has none, fails or runs out of time. */
     suspend fun streams(api: MainAPI, req: LinkRequest, timeoutMs: Long = 25_000): List<Stream> = withContext(Dispatchers.IO) {
-        try {
-            withTimeoutOrNull(timeoutMs) { resolve(api, req) }.orEmpty()
-        } catch (t: Throwable) {
-            if (t is kotlinx.coroutines.CancellationException) throw t
-            emptyList()
-        }
+        // Kept as they arrive: when the time is up, what was already found is still shown.
+        val found = java.util.Collections.synchronizedMap(LinkedHashMap<String, Stream>())
+        withTimeoutOrNull(timeoutMs) { safely { resolve(api, req, found) } }
+        synchronized(found) { found.values.toList() }
     }
 
-    private suspend fun resolve(api: MainAPI, req: LinkRequest): List<Stream> {
-        val found = safely { api.search(req.title) }.orEmpty()
+    private suspend fun resolve(api: MainAPI, req: LinkRequest, out: MutableMap<String, Stream>) {
+        val found = safely { find(api, req.title) }.orEmpty()
         for (candidate in rankCandidates(found, req).take(2)) {
             val data = safely { pickData(api, candidate, req) }.orEmpty()
             if (data.isEmpty()) continue
-            val out = LinkedHashMap<String, Stream>()
             for (d in data) {
-                val links = mutableListOf<ExtractorLink>()
-                safely { api.loadLinks(d, false, { file -> req.videoId?.let { PluginSubtitles.add(it, file, api.name) } }, { synchronized(links) { links.add(it) } }) }
-                synchronized(links) { links.toList() }.forEach { link ->
-                    val stream = safely { toStream(api, link) } ?: return@forEach
-                    out.putIfAbsent(stream.url ?: stream.infoHash ?: return@forEach, stream)
+                safely {
+                    api.loadLinks(d, false, { file -> req.videoId?.let { PluginSubtitles.add(it, file, api.name) } }, { link ->
+                        streamOf(api, link)?.let { stream -> (stream.url ?: stream.infoHash)?.let { out.putIfAbsent(it, stream) } }
+                    })
                 }
             }
-            if (out.isNotEmpty()) return out.values.toList()
+            if (out.isNotEmpty()) return
         }
-        return emptyList()
     }
 
-    private inline fun <T> safely(block: () -> T): T? = try {
+    /**
+     * What an extension answers, or null when it fails. One that gives up on its own time limit throws a
+     * cancellation too: that ends its answer only, where passing it on ended every other plugin's.
+     */
+    private suspend inline fun <T> safely(block: () -> T): T? = try {
         block()
     } catch (t: Throwable) {
-        if (t is kotlinx.coroutines.CancellationException) throw t
+        currentCoroutineContext().ensureActive()
         null
     }
 

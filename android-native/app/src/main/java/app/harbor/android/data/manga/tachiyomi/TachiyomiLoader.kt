@@ -30,6 +30,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.protobuf.ProtoBuf
@@ -95,10 +96,33 @@ object TachiyomiLoader {
         Injekt.addSingleton(ExplicitType(Json::class.java), Net.json)
         Injekt.addSingleton(ExplicitType(ProtoBuf::class.java), ProtoBuf)
         TachiyomiRepoManager.init(app)
-        reload(app)
+        // Off the main thread: opening every extension's code took its time out of the app's start.
+        reloadSoon(app)
     }
 
-    fun reload(context: Context) {
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO + app.harbor.android.data.BackgroundFailures)
+
+    /** What an extension was loaded from, so one that hasn't changed isn't opened again. */
+    private class Loaded(val stamp: String, val extension: InstalledTachiyomiExtension, val providers: List<MangaProvider>)
+
+    private val kept = HashMap<String, Loaded>()
+
+    fun reloadSoon(context: Context) {
+        val app = context.applicationContext
+        scope.launch { reload(app) }
+    }
+
+    /** Opens one extension afresh, for settings it reads only as it starts. */
+    fun reopen(context: Context, pkgName: String) {
+        val app = context.applicationContext
+        scope.launch {
+            synchronized(kept) { kept.remove(pkgName) }
+            reload(app)
+        }
+    }
+
+    /** Loads what was installed, updated or removed since last time; the rest stay as they are, with what they remember. */
+    fun reload(context: Context): Unit = synchronized(kept) {
         val pm = context.packageManager
         val flags = PackageManager.GET_CONFIGURATIONS or PackageManager.GET_META_DATA
         val packages = runCatching {
@@ -110,24 +134,32 @@ object TachiyomiLoader {
             }
         }.getOrDefault(emptyList())
 
-        val loaded = mutableListOf<InstalledTachiyomiExtension>()
-        for (pkg in packages) {
-            if (!isTachiyomiExtension(pkg)) continue
-            loaded += loadExtension(context, pm, pkg)
+        var changed = false
+        val found = packages.filter(::isTachiyomiExtension)
+        for (pkg in found) {
+            val stamp = "${pkg.lastUpdateTime}|${pkg.applicationInfo?.sourceDir}"
+            // One that couldn't load is tried again: what it needed may be there now.
+            if (kept[pkg.packageName]?.let { it.stamp == stamp && it.extension.error == null } == true) continue
+            val extension = loadExtension(context, pm, pkg)
+            if (kept[pkg.packageName]?.extension?.error != extension.error || extension.error == null) changed = true
+            kept[pkg.packageName] = Loaded(stamp, extension, providersOf(extension))
         }
-        _installed.value = loaded.sortedBy { it.name.lowercase(Locale.ROOT) }
-        // One extension that fails to set up (missing host class, bad init) is skipped, not fatal.
-        _providers.value = loaded.flatMap { ext ->
-            ext.sources.mapNotNull { src ->
-                try {
-                    TachiyomiMangaProvider(src, ext)
-                } catch (t: Throwable) {
-                    Log.w(TAG, "Skipping a source from ${ext.pkgName}", t)
-                    null
-                }
-            }
-        }
+        if (kept.keys.retainAll(found.map { it.packageName }.toSet())) changed = true
+        if (!changed) return
+        val loaded = kept.values.sortedBy { it.extension.name.lowercase(Locale.ROOT) }
+        _installed.value = loaded.map { it.extension }
+        _providers.value = loaded.flatMap { it.providers }
         app.harbor.android.data.manga.MangaSources.bump()
+    }
+
+    /** One source that fails to set up (missing host class, bad init) is skipped, not fatal. */
+    private fun providersOf(ext: InstalledTachiyomiExtension): List<MangaProvider> = ext.sources.mapNotNull { src ->
+        try {
+            TachiyomiMangaProvider(src, ext)
+        } catch (t: Throwable) {
+            Log.w(TAG, "Skipping a source from ${ext.pkgName}", t)
+            null
+        }
     }
 
     private fun isTachiyomiExtension(pkg: PackageInfo): Boolean {

@@ -1,6 +1,5 @@
 package app.harbor.android.data.ebook
 
-import app.harbor.android.ui.ebook.matchingExtensions
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
@@ -53,14 +52,5 @@ class EbookScriptsTest {
         assertEquals("One bold\u00a0word\n\nTwo\nlines", read.text)
         assertEquals(listOf("https://s.test/a.png", "https://s.test/n/b.jpg"), read.images)
         assertEquals("A\n\nB", EbookScripts.readable("A<br>B", "").text)
-    }
-
-    @Test
-    fun longStoresListTheAppsLanguageFirst() {
-        fun item(name: String, lang: String) = buildJsonObject { put("id", name); put("name", name); put("lang", lang) }
-        val items = listOf(item("Fr", "fr"), item("Beta", "en"), item("Alpha", "en"), item("Ar", "ar"))
-        assertEquals(listOf("Ar", "Alpha", "Beta", "Fr"), matchingExtensions(items, "", "any", "ar").map { it.str("name") })
-        assertEquals(listOf("Fr"), matchingExtensions(items, "french", "any", "ar").map { it.str("name") })
-        assertEquals(listOf("Alpha"), matchingExtensions(items, "alp", "en", "ar").map { it.str("name") })
     }
 }

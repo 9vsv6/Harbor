@@ -58,7 +58,8 @@ class HarborApp : Application(), coil.ImageLoaderFactory {
         super.onCreate()
         // First, so a crash anywhere after this is kept for the next launch to report.
         app.harbor.android.data.CrashReport.install(this)
-        app.harbor.android.data.manga.cloudflare.MangaCloudflare.appContext = applicationContext
+        app.harbor.android.data.manga.cloudflare.MangaCloudflare.init(this)
+        app.harbor.android.data.extensions.ExtensionNet.init(this)
         // Create the display language's state here, in the global snapshot. Made lazily by the first
         // screen to read it, it belonged to that screen's unfinished snapshot, and another screen
         // reading it then crashed ("Reading a state that was created after the snapshot was taken",
@@ -90,6 +91,7 @@ class HarborApp : Application(), coil.ImageLoaderFactory {
         if (!app.harbor.android.perf.Perf.isTv) {
             app.harbor.android.data.manga.MangaState.init(this)
             app.harbor.android.data.manga.MangaSources.init(this)
+            app.harbor.android.data.ebook.EbookExtensions.init(this)
             app.harbor.android.data.manga.tachiyomi.TachiyomiLoader.init(this)
             app.harbor.android.data.manga.upscale.MangaUpscaleEngine.init(this)
             app.harbor.android.data.manga.upscale.MangaUpscaleQueue.init(this)

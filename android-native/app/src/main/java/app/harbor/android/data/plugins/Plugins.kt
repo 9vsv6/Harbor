@@ -7,6 +7,7 @@ import app.harbor.android.data.Addon
 import app.harbor.android.data.AddonClient
 import app.harbor.android.data.Manifest
 import app.harbor.android.data.Net
+import app.harbor.android.i18n.I18n
 import app.harbor.android.data.requireJsonLimits
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import kotlinx.coroutines.CoroutineScope
@@ -59,6 +60,7 @@ object Plugins {
     fun init(context: Context) {
         app = context.applicationContext
         com.lagradost.cloudstream3.CloudStreamApp.context = app
+        CloudstreamHost.connect(scope)
         _state.value = runCatching { Net.json.decodeFromString(PluginState.serializer(), stateFile.readText()) }.getOrDefault(PluginState())
         // Check repositories daily: once a day, read every repository again so Update shows.
         val prefs = _state.value.prefs
@@ -71,9 +73,9 @@ object Plugins {
         lock.withLock { val now = _state.value; save(now.copy(prefs = change(now.prefs))) }
     }
 
-    /** Re-reads every repository, as the daily check does. */
+    /** Re-reads every repository, as the daily check does, all at once: a slow one holds up no other. */
     suspend fun refreshAll() {
-        _state.value.repos.map { it.url }.forEach { refresh(it) }
+        coroutineScope { _state.value.repos.forEach { repo -> launch { refresh(repo.url) } } }
         setPrefs { it.copy(lastCheck = System.currentTimeMillis()) }
     }
 
@@ -97,18 +99,18 @@ object Plugins {
     }
 
     /** Check it works: asks the plugin about a real title and says what came back. */
-    suspend fun check(plugin: InstalledPlugin): String = withContext(Dispatchers.IO) {
-        val apis = CloudstreamHost.load(app, plugin).getOrElse { return@withContext "Couldn't load: ${it.message ?: "unknown error"}" }
-        if (apis.isEmpty()) return@withContext "It loaded but offers no providers."
-        val anime = plugin.types.any { it.equals("anime", true) } || plugin.name.contains("anime", true)
-        val query = if (anime) "One Piece" else "Inception"
-        val counts = coroutineScope {
-            apis.map { api -> async { api.name to (kotlinx.coroutines.withTimeoutOrNull(20_000) { runCatching { api.search(query) }.getOrNull() }?.size ?: -1) } }.awaitAll()
-        }
-        val ok = counts.filter { it.second > 0 }
-        if (ok.isEmpty()) "No results came back for \"$query\". Its site may be down."
-        else "Working: " + ok.joinToString(", ") { "${it.first} found ${it.second} for \"$query\"" }
+    suspend fun check(plugin: InstalledPlugin): PluginCheck = withContext(Dispatchers.IO) {
+        val query = checkQuery(plugin)
+        val apis = CloudstreamHost.load(app, plugin).getOrElse { return@withContext PluginCheck(query, problem = it.message ?: "Unknown error") }
+        if (apis.isEmpty()) return@withContext PluginCheck(query, problem = "It loaded but offers no providers.")
+        PluginCheck(query, coroutineScope {
+            apis.map { api -> async { api.name to kotlinx.coroutines.withTimeoutOrNull(20_000) { runCatching { CloudstreamHost.find(api, query) }.getOrNull() }?.size } }.awaitAll()
+        })
     }
+
+    /** The title a check searches for. */
+    fun checkQuery(plugin: InstalledPlugin) =
+        if (plugin.types.any { it.equals("anime", true) } || plugin.name.contains("anime", true)) "One Piece" else "Inception"
 
     private fun save(next: PluginState) {
         _state.value = next
@@ -127,8 +129,8 @@ object Plugins {
 
     /** The addresses to try for a link: GitHub pages become raw files, a folder gets its manifest. */
     fun candidates(link: String): List<String> {
-        var text = link.trim()
-        require(!text.startsWith("cloudstreamrepo://", true)) { "Paste the repository's https link instead of the cloudstreamrepo:// one" }
+        // CloudStream's own links: the address with another start, or behind its cs.repo page.
+        var text = link.trim().replace(Regex("^(cloudstreamrepo://|https://cs\\.repo/\\??)", RegexOption.IGNORE_CASE), "")
         if (!Regex("^[a-z][a-z0-9+.-]*://", RegexOption.IGNORE_CASE).containsMatchIn(text)) text = "https://$text"
         val uri = runCatching { URI(text) }.getOrNull() ?: error("That isn't a link")
         require(uri.scheme.equals("https", true)) { "Only https links are supported" }
@@ -149,6 +151,18 @@ object Plugins {
         else listOf("manifest.json", "repo.json").map { base.trimEnd('/') + "/" + it }
         return branches.flatMap { b -> files.map { if (b == null) it else it.replace("/BRANCH/", "/$b/") } }.distinct()
     }
+
+    /** CloudStream's short codes ("megarepo") are names on cutt.ly, which answers with the real address. */
+    private suspend fun expandCode(link: String): String {
+        val code = link.trim()
+        if (!isShortCode(code)) return link
+        return withContext(Dispatchers.IO) {
+            val client = Net.httpsClient.newBuilder().followRedirects(false).build()
+            client.newCall(Request.Builder().url("https://cutt.ly/$code").header("User-Agent", Net.USER_AGENT).build()).execute().use { it.header("Location") }
+        }?.takeIf { it.startsWith("https://") && !it.startsWith("https://cutt.ly/") } ?: error("No repository goes by that code")
+    }
+
+    internal fun isShortCode(text: String) = Regex("[A-Za-z0-9!_-]+").matches(text)
 
     private suspend fun fetchJson(url: String): JsonElement {
         val body = Net.get(extensionHttpsUrl(url).toString(), Net.httpsClient, maxBytes = 4 * 1024 * 1024L)
@@ -220,9 +234,9 @@ object Plugins {
     }
 
     /** Reads a repository: Cloudstream (pluginLists or a plugins array), Harbor's own, or provider scripts. */
-    private suspend fun readRepo(link: String): PluginRepo {
+    private suspend fun readRepo(link: String, known: List<PluginEntry> = emptyList()): PluginRepo {
         var lastError: Throwable? = null
-        for (url in candidates(link)) {
+        for (url in candidates(expandCode(link))) {
             val parsed = runCatching { fetchJson(url) }.getOrElse { lastError = it; continue }
             val obj = parsed as? JsonObject
             val array = parsed as? JsonArray ?: obj?.get("plugins") as? JsonArray
@@ -235,6 +249,7 @@ object Plugins {
             }?.distinct()
             val nativeRows = array?.any { e -> (e as? JsonObject)?.let { it["url"].str().contains(".cs3") || it["internalName"] != null } == true } == true
             if (lists != null || nativeRows) {
+                var missed: Throwable? = null
                 val entries = if (lists != null) coroutineScope {
                     lists.map { listUrl ->
                         async {
@@ -242,11 +257,14 @@ object Plugins {
                                 val list = fetchJson(listUrl)
                                 ((list as? JsonArray) ?: (list as? JsonObject)?.get("plugins") as? JsonArray).orEmpty()
                                     .mapNotNull { (it as? JsonObject)?.let { o -> nativeEntry(o, listUrl) } }
-                            }.getOrDefault(emptyList())
+                            }.getOrElse { missed = it; emptyList() }
                         }
                     }.awaitAll().flatten()
                 } else array.orEmpty().mapNotNull { (it as? JsonObject)?.let { o -> nativeEntry(o, url) } }
-                return PluginRepo(url, name, FORMAT_ANDROID, icon, description, entries.distinctBy { it.id }, System.currentTimeMillis())
+                // A list that couldn't be read keeps the plugins it had; a repository with none to show says why.
+                missed?.let { if (entries.isEmpty() && known.isEmpty()) throw it }
+                val all = if (missed == null) entries else entries + known
+                return PluginRepo(url, name, FORMAT_ANDROID, icon, description, all.distinctBy { it.id }, System.currentTimeMillis())
             }
             val scrapers = obj?.get("scrapers") as? JsonArray ?: array?.takeIf { a -> a.any { (it as? JsonObject)?.containsKey("filename") == true } }
             if (scrapers != null) {
@@ -278,7 +296,7 @@ object Plugins {
 
     /** Re-reads a repository's list (Harbor's refresh button); installed plugins stay as they are. */
     suspend fun refresh(repoUrl: String) = withContext(Dispatchers.IO) {
-        val result = runCatching { readRepo(repoUrl) }
+        val result = runCatching { readRepo(repoUrl, _state.value.repos.firstOrNull { it.url == repoUrl }?.entries.orEmpty()) }
         lock.withLock {
             val now = _state.value
             save(now.copy(repos = now.repos.map { r ->
@@ -313,6 +331,9 @@ object Plugins {
             val target = File(files, id.replace(Regex("[^A-Za-z0-9._-]"), "_") + ".cs3")
             val request = Request.Builder().url(extensionHttpsUrl(entry.entry)).header("User-Agent", Net.USER_AGENT).build()
             val part = File.createTempFile("extension-", ".part", files)
+            val before = _state.value.installed.firstOrNull { it.id == id }
+            // The one that works stays at hand until the new one has loaded.
+            val spare = File(files, target.name + ".old")
             try {
                 Net.httpsClient.newCall(request).execute().use { res ->
                     check(res.isSuccessful) { "Download failed (${res.code})" }
@@ -336,6 +357,8 @@ object Plugins {
                 }
                 CloudstreamHost.checkManifest(part)
                 CloudstreamHost.unload(id)
+                spare.delete()
+                if (before != null && before.error == null && target.exists()) java.nio.file.Files.move(target.toPath(), spare.toPath())
                 java.nio.file.Files.move(part.toPath(), target.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
             } finally {
                 part.delete()
@@ -344,11 +367,17 @@ object Plugins {
             var plugin = InstalledPlugin(
                 id = id, entryId = entry.id, repoUrl = repo.url, repoName = repo.name, name = entry.name, version = entry.version,
                 format = entry.format, file = target.absolutePath, icon = entry.icon, description = entry.description, lang = entry.lang,
-                types = entry.types, nsfw = entry.nsfw, installedAt = _state.value.installed.firstOrNull { it.id == id }?.installedAt ?: now, updatedAt = now,
+                types = entry.types, nsfw = entry.nsfw, enabled = before?.enabled ?: true, installedAt = before?.installedAt ?: now, updatedAt = now,
             )
             val loaded = CloudstreamHost.load(app, plugin)
             plugin = plugin.copy(error = loaded.exceptionOrNull()?.let { it.message ?: it.toString() }
                 ?: "No sources registered".takeIf { loaded.getOrNull().isNullOrEmpty() })
+            if (plugin.error != null && spare.exists()) {
+                CloudstreamHost.unload(id)
+                java.nio.file.Files.move(spare.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                error("The new version doesn't work here, so the old one was kept")
+            }
+            spare.delete()
             lock.withLock { val s = _state.value; save(s.copy(installed = s.installed.filterNot { it.id == id } + plugin)) }
         }
     }
@@ -356,11 +385,30 @@ object Plugins {
     /** Installs every plugin of a repository not already installed, reporting "Installing 3 of 43". */
     fun installAll(repo: PluginRepo) = scope.launch {
         val todo = repo.entries.filter { supported(it) && it.enabled && _state.value.installed.none { p -> p.id == idFor(repo.url, it.id) } }
-        todo.forEachIndexed { i, entry ->
-            _progress.update { it + (repo.url to "Installing ${i + 1} of ${todo.size}") }
-            install(repo, entry)
+        // A few at a time: each is a small file, and most of the wait is for the site's answer.
+        val gate = kotlinx.coroutines.sync.Semaphore(4)
+        val done = java.util.concurrent.atomic.AtomicInteger()
+        val failed = java.util.concurrent.atomic.AtomicInteger()
+        fun report() = _progress.update { it + (repo.url to "Installing ${(done.get() + 1).coerceAtMost(todo.size)} of ${todo.size}") }
+        report()
+        coroutineScope {
+            todo.forEach { entry ->
+                launch {
+                    gate.acquire()
+                    try {
+                        if (install(repo, entry).isFailure) failed.incrementAndGet()
+                    } finally {
+                        gate.release()
+                    }
+                    done.incrementAndGet()
+                    report()
+                }
+            }
         }
         _progress.update { it - repo.url }
+        if (failed.get() > 0) withContext(Dispatchers.Main) {
+            I18n.toast(app, "${failed.get()} couldn't be installed.", android.widget.Toast.LENGTH_LONG).show()
+        }
     }
 
     suspend fun uninstall(id: String) = withContext(Dispatchers.IO) {
@@ -457,4 +505,9 @@ object Plugins {
             )
         }
     }
+}
+
+/** What came back from each of a plugin's providers (null: no answer), or why it never got that far. */
+data class PluginCheck(val query: String, val found: List<Pair<String, Int?>> = emptyList(), val problem: String? = null) {
+    val works get() = found.any { (it.second ?: 0) > 0 }
 }

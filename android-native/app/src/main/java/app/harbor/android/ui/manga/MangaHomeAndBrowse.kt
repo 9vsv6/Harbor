@@ -1049,8 +1049,8 @@ fun MangaContinueRail(
 /**
  * Mirrors PC src/views/manga/manga-browse.tsx, manga-browse/filters.tsx, and pc-manga-browse.webp:
  * - Header: "Browse manga" + right-aligned "Downloads" pill button
- * - Controls row: rounded search field, "All Sources" dropdown, "All Extensions" dropdown,
- *   optional language dropdown, private reading toggle, far-right gear (Settings) button
+ * - Controls row: rounded search field, the source with its site's Cloudflare check beside it
+ *   (PC's second dropdown listed the same sources), language filter, private reading toggle, far-right gear (Settings) button
  * - Popular and Latest on the left, Filter on the right, as Mihon
  */
 @Composable
@@ -1059,8 +1059,8 @@ fun MangaBrowseHeader(
     onQueryChange: (String) -> Unit,
     activeSourceId: String,
     onSelectSource: (String) -> Unit,
-    extensionFilterId: String,
-    onSelectExtension: (String) -> Unit,
+    /** Why a source's last list didn't come, by source. */
+    problems: Map<String, String>,
     /** "popular" or "latest"; while [filtering], neither. */
     listing: String,
     onListing: (String) -> Unit,
@@ -1069,16 +1069,15 @@ fun MangaBrowseHeader(
     onFilter: () -> Unit,
     onManageSources: () -> Unit,
     onOpenDownloads: () -> Unit,
-    onOpenLibrary: () -> Unit,
 ) {
     val sourcesRevision by MangaSources.revision.collectAsState()
     val sources = remember(sourcesRevision) { MangaSources.listSources() }
     val langFilter by MangaSources.langFilter.collectAsState()
     val prefs by MangaState.prefs.collectAsState()
     val downloads by MangaState.downloads.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     var sourceMenu by remember { mutableStateOf(false) }
-    var extMenu by remember { mutableStateOf(false) }
     var langMenu by remember { mutableStateOf(false) }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1108,7 +1107,7 @@ fun MangaBrowseHeader(
                     .padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Rounded.Extension, "Extensions", tint = HarborColors.InkMuted, modifier = Modifier.size(18.dp))
+                WithUpdates { Icon(Icons.Rounded.Extension, "Extensions", tint = HarborColors.InkMuted, modifier = Modifier.size(18.dp)) }
             }
             Row(
                 Modifier
@@ -1187,29 +1186,16 @@ fun MangaBrowseHeader(
                         modifier = Modifier.size(18.dp),
                     )
                 }
-                DropdownMenu(
-                    expanded = langMenu,
-                    onDismissRequest = { langMenu = false },
-                    containerColor = HarborColors.Raised,
-                ) {
-                    listOf("all", "en", "ja", "es", "fr", "de", "pt-br", "id", "ar", "ru", "ko", "zh").forEach { code ->
-                        val selected = code in langFilter
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    "${if (selected) "✓ " else ""}${languageFlag(code)} ${languageName(code)}",
-                                    color = if (selected) HarborColors.Accent else HarborColors.Ink,
-                                )
-                            },
-                            onClick = {
-                                if (code == "all") MangaSources.setLangFilter(setOf("all"))
-                                else {
-                                    val next = (langFilter - "all").toMutableSet()
-                                    if (!next.add(code)) next.remove(code)
-                                    MangaSources.setLangFilter(next.ifEmpty { setOf("all") })
-                                }
-                            },
-                        )
+                if (langMenu) LanguagePanel(
+                    listOf("all" to "All languages") + listOf("en", "ja", "es", "fr", "de", "pt-br", "id", "ar", "ru", "ko", "zh").map { it to languageName(it) },
+                    if ("all" in langFilter) setOf("all") else langFilter, onClose = { langMenu = false },
+                ) { code ->
+                    if (code == "all") MangaSources.setLangFilter(setOf("all"))
+                    else {
+                        // The first language picked replaces all of them.
+                        val next = if ("all" in langFilter) mutableSetOf() else langFilter.toMutableSet()
+                        if (!next.add(code)) next.remove(code)
+                        MangaSources.setLangFilter(next.ifEmpty { setOf("all") })
                     }
                 }
             }
@@ -1242,19 +1228,19 @@ fun MangaBrowseHeader(
                     .clickable(onClick = onManageSources),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Rounded.Settings, contentDescription = "Manage sources", tint = HarborColors.Ink, modifier = Modifier.size(19.dp))
+                WithUpdates { Icon(Icons.Rounded.Settings, contentDescription = "Manage sources", tint = HarborColors.Ink, modifier = Modifier.size(19.dp)) }
             }
         }
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
         val narrowControls = maxWidth < 760.dp
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        // Narrow: the small buttons stand beside the search and the two menus halve the row below, so a
+        // Narrow: the small buttons stand beside the search and the source has the row below, so a
         // long source name can't squash anything.
         if (narrowControls) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             searchBox(Modifier.weight(1f))
             tools()
         }
-        // Controls row: Search + All Sources + All Extensions + Lang + Private + Gear (pc-manga-browse.webp)
+        // Controls row: Search + source + Cloudflare + Lang + Private + Gear (pc-manga-browse.webp)
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -1262,37 +1248,20 @@ fun MangaBrowseHeader(
         ) {
             if (!narrowControls) searchBox(Modifier.weight(1f).widthIn(min = 140.dp, max = 320.dp))
 
-            // All Sources dropdown
-            Box(if (narrowControls) Modifier.weight(1f) else Modifier.widthIn(max = 220.dp)) {
-                val activeName = if (activeSourceId == MangaSources.ALL_SOURCE_ID) "All Sources"
-                else sources.firstOrNull { it.id == activeSourceId }?.name ?: "All Sources"
+            val chosen = sources.firstOrNull { it.id == activeSourceId }
+            Box(if (narrowControls) Modifier.weight(1f) else Modifier.widthIn(max = 260.dp)) {
                 BrowseDropdownTrigger(
                     fill = narrowControls,
                     icon = Icons.Rounded.Public,
-                    label = activeName,
-                    source = sources.firstOrNull { it.id == activeSourceId },
+                    label = chosen?.name ?: "All Sources",
+                    source = chosen,
                     onClick = { sourceMenu = true },
                 )
-                if (sourceMenu) SourcePickerSheet("Sources", "All Sources", Icons.Rounded.Public, sources, activeSourceId.takeIf { it != MangaSources.ALL_SOURCE_ID }, onClose = { sourceMenu = false }) {
+                if (sourceMenu) SourcePickerSheet("Sources", "All Sources", Icons.Rounded.Public, sources, chosen?.id, onClose = { sourceMenu = false }) {
                     onSelectSource(it ?: MangaSources.ALL_SOURCE_ID)
                 }
             }
-
-            // All Extensions dropdown (mirrors PC TagDropdown)
-            Box(if (narrowControls) Modifier.weight(1f) else Modifier.widthIn(max = 220.dp)) {
-                val extLabel = if (extensionFilterId.isEmpty()) "All Extensions"
-                else sources.firstOrNull { it.id == extensionFilterId }?.name ?: "All Extensions"
-                BrowseDropdownTrigger(
-                    fill = narrowControls,
-                    icon = Icons.Rounded.Layers,
-                    label = extLabel,
-                    source = sources.firstOrNull { it.id == extensionFilterId },
-                    onClick = { extMenu = true },
-                )
-                if (extMenu) SourcePickerSheet("Extensions", "All Extensions", Icons.Rounded.Layers, sources, extensionFilterId.ifEmpty { null }, onLibrary = onOpenLibrary, onClose = { extMenu = false }) {
-                    onSelectExtension(it.orEmpty())
-                }
-            }
+            app.harbor.android.ui.manga.cloudflare.CloudflareButton(chosen, sources, blocked = { problems[it.id] == app.harbor.android.data.manga.SITE_BLOCKS }, site = { sourceSite(context, it) })
             if (!narrowControls) tools()
         }
         }
@@ -1323,7 +1292,7 @@ internal fun SourcePicture(source: app.harbor.android.data.manga.MangaSource, si
 }
 
 @Composable
-private fun BrowseDropdownTrigger(
+internal fun BrowseDropdownTrigger(
     icon: ImageVector,
     label: String,
     source: app.harbor.android.data.manga.MangaSource? = null,
@@ -1496,4 +1465,14 @@ fun MangaEmptySourcesCard(onManageSources: () -> Unit) {
             Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, tint = Color(0xFF1A1206), modifier = Modifier.size(16.dp))
         }
     }
+}
+
+/** The Extensions button's icon, with how many extensions have a newer version. */
+@Composable
+private fun WithUpdates(icon: @Composable () -> Unit) {
+    val count = app.harbor.android.data.manga.MangaCatalogs.updates.collectAsState(emptyList()).value.sum()
+    if (count == 0) icon()
+    else androidx.compose.material3.BadgedBox({
+        androidx.compose.material3.Badge(containerColor = HarborColors.Accent, contentColor = HarborColors.Canvas) { Text(if (count > 99) "99+" else "$count", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+    }) { icon() }
 }

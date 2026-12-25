@@ -1244,13 +1244,12 @@ function __hySettings(ext) {
   var out = [];
   for (var i = 0; i < prefs.length; i++) {
     var p = prefs[i];
-    // Several choices at once have no field in Harbor: the extension's own default stays.
-    if (!p || !p.key || p.multiSelectListPreference) continue;
-    var spec = p.listPreference || p.editTextPreference || p.switchPreferenceCompat || p.checkBoxPreference;
+    if (!p || !p.key) continue;
+    var spec = p.listPreference || p.multiSelectListPreference || p.editTextPreference || p.switchPreferenceCompat || p.checkBoxPreference;
     if (!spec) continue;
     var field = { key: p.key, label: spec.title || p.key, description: spec.summary || "", defaultValue: __hyPrefDefault(p) };
-    field.type = p.listPreference ? "select" : p.editTextPreference ? "text" : "toggle";
-    if (p.listPreference) {
+    field.type = p.listPreference ? "select" : p.multiSelectListPreference ? "multi" : p.editTextPreference ? "text" : "toggle";
+    if (p.listPreference || p.multiSelectListPreference) {
       var names = spec.entries || [];
       field.options = (spec.entryValues || []).map(function (v, k) { return { value: String(v), label: String(names[k] != null ? names[k] : v) }; });
     }
@@ -1500,6 +1499,7 @@ function __hyTags(ext) {
 
 function __hyAdapt(ext, source) {
   __hyInitPrefs(ext);
+  if (source && source.userAgent) __HY_IMG_UA = source.userAgent;
   for (var key in (source && source.settings) || {}) __hyPrefStore[key] = source.settings[key];
   var pageSize = source && source.pageSize ? source.pageSize : 48;
   var lang = source && source.lang ? source.lang : "en";

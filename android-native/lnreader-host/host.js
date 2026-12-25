@@ -308,21 +308,22 @@ function provider(plugin) {
     },
     settings() {
       return Object.entries(plugin.pluginSettings || {}).flatMap(([key, s]) => {
-        const type = { Switch: "toggle", Select: "select" }[s.type] || "text";
-        // Several choices at once have no field in Harbor: the plugin's own default stays.
-        if (s.type === "CheckboxGroup") return [];
-        return [{ key, type, label: s.label || key, defaultValue: type === "toggle" ? !!s.value : String(s.value ?? ""), options: s.options }];
+        const type = { Switch: "toggle", Select: "select", CheckboxGroup: "multi" }[s.type] || "text";
+        const defaultValue = type === "toggle" ? !!s.value : type === "multi" ? list(s.value).map(String) : String(s.value ?? "");
+        return [{ key, type, label: s.label || key, defaultValue, options: s.options }];
       });
     },
   };
 }
 
-globalThis.__lnStart = (code, settings, saved) => {
+globalThis.__lnStart = (code, settings, saved, site) => {
   kept = saved || {};
   for (const key in settings) kept[key] = { value: settings[key] };
   const module = {};
   const plugin = Function("require", "module", `const exports = module.exports = {};\n${code};\nreturn exports.default`)((name) => modules[name], module);
   if (!plugin || typeof plugin.parseNovel !== "function") throw new Error("This is not an LNReader plugin");
+  // The address you gave a site that moved; a plugin that won't take it has its requests sent there anyway.
+  if (site) try { plugin.site = plugin.site?.endsWith("/") ? site + "/" : site; } catch {}
   harbor.register(provider(plugin));
 };
 // Escaped as __hyDone does: half of a character pair can't cross to the app as text.

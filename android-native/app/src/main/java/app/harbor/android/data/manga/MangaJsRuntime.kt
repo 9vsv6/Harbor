@@ -6,6 +6,7 @@ import android.content.Context
 import android.util.Base64
 import android.util.Log
 import app.harbor.android.data.Net
+import app.harbor.android.data.extensions.ExtensionNet
 import app.harbor.android.data.manga.tachiyomi.ExtensionPages
 import app.harbor.android.data.manga.tachiyomi.TachiyomiLoader
 import kotlinx.coroutines.Dispatchers
@@ -109,6 +110,8 @@ data class InstalledMangayomiSource(
     val source: String,
     val hash: String,
     val enabled: Boolean = true,
+    /** What you chose in the extension's own settings. */
+    val settings: JsonObject = JsonObject(emptyMap()),
 )
 
 private fun sha256Hex(text: String): String =
@@ -120,7 +123,7 @@ private fun sha256Hex(text: String): String =
 class JsHostBridge {
     fun http(url: String, method: String?, headersJson: String?, body: String?, responseType: String?): String {
         val m = (method ?: "GET").uppercase()
-        val builder = Request.Builder().url(url).header("User-Agent", Net.USER_AGENT)
+        val builder = Request.Builder().url(url).header("User-Agent", ExtensionNet.browserAgent())
         if (!headersJson.isNullOrBlank()) {
             runCatching {
                 val obj = Net.json.parseToJsonElement(headersJson).jsonObject
@@ -134,7 +137,7 @@ class JsHostBridge {
             builder.method(m, (body ?: "").toRequestBody(contentType))
         }
         return runCatching {
-            Net.client.newCall(builder.build()).execute().use { resp ->
+            (app.harbor.android.data.manga.tachiyomi.TachiyomiLoader.client ?: Net.client).newCall(builder.build()).execute().use { resp ->
                 val rawBytes = resp.body?.bytes() ?: ByteArray(0)
                 val bodyStr = if (responseType == "base64") {
                     Base64.encodeToString(rawBytes, Base64.NO_WRAP)
@@ -432,6 +435,7 @@ object MangaPluginStore {
 
     fun init(context: Context) {
         MangayomiRuntime.init(context)
+        MangaCatalogs.init(context)
         dir = File(context.filesDir, "manga_plugins").apply { mkdirs() }
         _pluginRepos.value = readJson("plugin_repos.json", ListSerializer(String.serializer()))
         _plugins.value = readJson("plugins.json", ListSerializer(InstalledHarborPlugin.serializer()))
@@ -518,7 +522,8 @@ object MangaPluginStore {
                     repoUrl = repoUrl,
                     source = source,
                     hash = sha256Hex(source),
-                    enabled = true,
+                    // An update leaves one you turned off as it was.
+                    enabled = _plugins.value.firstOrNull { it.id == manifest.id }?.enabled ?: true,
                 )
                 val next = _plugins.value.filterNot { it.id == installed.id } + installed
                 _plugins.value = next
@@ -579,6 +584,7 @@ object MangaPluginStore {
             runCatching {
                 val target = URI(repoUrl).resolve(entry.sourceCodeUrl).toString()
                 val source = Net.get(target, maxBytes = 2L * 1024 * 1024)
+                val before = _mangayomiSources.value.firstOrNull { it.id == entry.id }
                 val rec = InstalledMangayomiSource(
                     id = entry.id,
                     name = entry.name,
@@ -592,7 +598,8 @@ object MangaPluginStore {
                     sourceCodeUrl = target,
                     source = source,
                     hash = sha256Hex(source),
-                    enabled = true,
+                    enabled = before?.enabled ?: true,
+                    settings = before?.settings ?: JsonObject(emptyMap()),
                 )
                 val next = _mangayomiSources.value.filterNot { it.id == rec.id } + rec
                 _mangayomiSources.value = next
@@ -607,8 +614,12 @@ object MangaPluginStore {
         writeJson("mangayomi.json", ListSerializer(InstalledMangayomiSource.serializer()), next)
     }
 
-    fun toggleMangayomi(id: String, enabled: Boolean) {
-        val next = _mangayomiSources.value.map { if (it.id == id) it.copy(enabled = enabled) else it }
+    fun toggleMangayomi(id: String, enabled: Boolean) = changeMangayomi(id) { it.copy(enabled = enabled) }
+
+    fun setMangayomiSettings(id: String, settings: JsonObject) = changeMangayomi(id) { it.copy(settings = settings) }
+
+    private fun changeMangayomi(id: String, change: (InstalledMangayomiSource) -> InstalledMangayomiSource) {
+        val next = _mangayomiSources.value.map { if (it.id == id) change(it) else it }
         _mangayomiSources.value = next
         writeJson("mangayomi.json", ListSerializer(InstalledMangayomiSource.serializer()), next)
     }

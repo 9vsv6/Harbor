@@ -300,6 +300,8 @@ dependencies {
         // The same NewPipeExtractor as above under another group spelling; one copy, the newer.
         exclude(group = "com.github.teamnewpipe")
     }
+    // The HTTP client that library brings along, named here so Harbor can set it up.
+    implementation("com.github.Blatzar:NiceHttp:0.4.18")
 
     implementation("androidx.media3:media3-exoplayer:1.9.0")
     implementation("androidx.media3:media3-exoplayer-hls:1.9.0")

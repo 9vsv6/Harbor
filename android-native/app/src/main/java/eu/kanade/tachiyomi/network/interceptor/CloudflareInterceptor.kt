@@ -9,7 +9,8 @@ import okhttp3.Interceptor
 import okhttp3.Request
 import okhttp3.Response
 
-class CloudflareInterceptor : Interceptor {
+/** With [ask] off, only passes that are already there are used; a site that wants a new one answers as it does. */
+class CloudflareInterceptor(private val ask: Boolean = true) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val originalRequest = chain.request()
         val host = originalRequest.url.host.lowercase()
@@ -17,7 +18,7 @@ class CloudflareInterceptor : Interceptor {
 
         // Reuse an already-solved WebView session for this host so subsequent requests don't re-challenge.
         // A pass kept in the WebView's cookies counts too: after a restart the source asked again every time.
-        val outgoingRequest = if (MangaCloudflare.hasValidClearance(host) || MangaCloudflare.hasStoredClearance(url)) {
+        val outgoingRequest = if (MangaCloudflare.hasPass(originalRequest.url)) {
             applyWebViewSession(originalRequest)
         } else {
             originalRequest
@@ -25,7 +26,7 @@ class CloudflareInterceptor : Interceptor {
 
         val startedAt = System.currentTimeMillis()
         val response = chain.proceed(outgoingRequest)
-        if (!MangaCloudflare.isChallenge(response)) {
+        if (!ask || !MangaCloudflare.isChallenge(response)) {
             return response
         }
 
@@ -40,10 +41,7 @@ class CloudflareInterceptor : Interceptor {
 
     private fun applyWebViewSession(request: Request): Request {
         val builder = request.newBuilder()
-        val ua = MangaCloudflare.userAgent()
-        if (!ua.isNullOrBlank()) {
-            builder.header("User-Agent", ua)
-        }
+        builder.header("User-Agent", MangaCloudflare.userAgent())
 
         val webCookies = runCatching {
             CookieManager.getInstance().getCookie(request.url.toString())

@@ -3,6 +3,7 @@ package app.harbor.android.data.manga
 import android.content.Context
 import app.harbor.android.data.Net
 import app.harbor.android.data.QuickJsSession
+import app.harbor.android.data.extensions.ExtensionNet
 import app.harbor.android.data.manga.tachiyomi.TachiyomiLoader
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -110,11 +111,13 @@ object MangayomiRuntime {
         put("id", source.id)
         put("name", source.name)
         put("lang", source.lang)
-        put("baseUrl", source.baseUrl)
+        put("baseUrl", ExtensionNet.moved(source.baseUrl))
         put("apiUrl", source.apiUrl)
         put("iconUrl", source.iconUrl)
         put("version", source.version)
         put("isNsfw", source.isNsfw)
         put("pageSize", MangayomiJsProvider.PAGE)
+        put("settings", source.settings)
+        put("userAgent", ExtensionNet.userAgent.value)
     }.toString()
 }

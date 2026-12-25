@@ -11,27 +11,42 @@ import android.os.Build
 import android.provider.Settings
 import android.util.Log
 import app.harbor.android.data.Net
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Request
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 
 object TachiyomiInstaller {
     private const val TAG = "TachiyomiInstaller"
+    private const val ANSWER_MS = 120_000L
     private const val MAX_APK_BYTES = 128L * 1024 * 1024
 
     sealed interface InstallState {
-        data object Idle : InstallState
-        data class Downloading(val pkg: String, val progress: Float) : InstallState
-        data class Installing(val pkg: String) : InstallState
-        data class Failed(val pkg: String, val message: String) : InstallState
+        data class Downloading(val progress: Float) : InstallState
+        data object Installing : InstallState
     }
 
-    private val _state = MutableStateFlow<InstallState>(InstallState.Idle)
-    val state: StateFlow<InstallState> = _state.asStateFlow()
+    /** What each extension being installed is at, by package. */
+    private val _active = MutableStateFlow<Map<String, InstallState>>(emptyMap())
+    val active: StateFlow<Map<String, InstallState>> = _active.asStateFlow()
+
+    /** Android's answer to each install, for the one waiting on it. */
+    private val answers = ConcurrentHashMap<String, CompletableDeferred<Result<Unit>>>()
+    /** One of Android's questions at a time: several over each other lost all but the last. */
+    private val asking = Mutex()
+
+    /** You said no to Android's question: nothing to report. */
+    class Declined : Exception("Install cancelled")
 
     fun canInstall(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || context.packageManager.canRequestPackageInstalls()) {
@@ -46,13 +61,16 @@ object TachiyomiInstaller {
         return false
     }
 
+    /** Downloads and installs an extension or its update, and answers once Android has. */
     suspend fun downloadAndInstall(context: Context, ext: AvailableTachiyomiExtension): Result<Unit> =
         withContext(Dispatchers.IO) {
             val app = context.applicationContext
             if (!canInstall(app)) {
                 return@withContext Result.failure(IllegalStateException("Allow Harbor to install unknown apps first."))
             }
-            _state.value = InstallState.Downloading(ext.ext.pkg, 0f)
+            val pkg = ext.ext.pkg
+            if (pkg in _active.value) return@withContext Result.failure(Declined())
+            _active.update { it + (pkg to InstallState.Downloading(0f)) }
             val dir = File(app.cacheDir, "tachiyomi_apks").apply { mkdirs() }
             val apkFile = File(dir, "${ext.ext.pkg.replace(Regex("[^a-zA-Z0-9._-]"), "_")}.apk")
             runCatching {
@@ -73,19 +91,27 @@ object TachiyomiInstaller {
                                 check(done <= MAX_APK_BYTES) { "Extension APK exceeds size limit" }
                                 output.write(buf, 0, read)
                                 if (total > 0) {
-                                    _state.value = InstallState.Downloading(ext.ext.pkg, done.toFloat() / total)
+                                    val progress = InstallState.Downloading(done.toFloat() / total)
+                                    _active.update { it + (pkg to progress) }
                                 }
                             }
                         }
                     }
                 }
-                _state.value = InstallState.Installing(ext.ext.pkg)
-                commitSession(app, apkFile, ext.ext.pkg)
-                _state.value = InstallState.Idle
+                _active.update { it + (pkg to InstallState.Installing) }
+                asking.withLock {
+                    val answer = CompletableDeferred<Result<Unit>>()
+                    answers[pkg] = answer
+                    commitSession(app, apkFile, pkg)
+                    // A question left unanswered must not hold the next one back for good.
+                    (withTimeoutOrNull(ANSWER_MS) { answer.await() } ?: Result.failure(Declined())).getOrThrow()
+                }
             }.onFailure { err ->
-                Log.w(TAG, "Extension install failed for ${ext.ext.pkg}", err)
-                _state.value = InstallState.Failed(ext.ext.pkg, err.message ?: "Install failed")
+                if (err is CancellationException) throw err
+                if (err !is Declined) Log.w(TAG, "Extension install failed for $pkg", err)
             }.also {
+                answers.remove(pkg)
+                _active.update { it - pkg }
                 apkFile.delete()
             }
         }
@@ -95,6 +121,8 @@ object TachiyomiInstaller {
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(pkgName)
             setSize(apk.length())
+            // An update to an extension Harbor installed needs no second yes; Android still asks when it wants one.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
         }
         val sessionId = installer.createSession(params)
         try {
@@ -143,11 +171,13 @@ object TachiyomiInstaller {
                     }
                 }
                 PackageInstaller.STATUS_SUCCESS -> {
-                    TachiyomiLoader.reload(context.applicationContext)
+                    TachiyomiLoader.reloadSoon(context)
+                    answers[pkg]?.complete(Result.success(Unit))
                 }
+                PackageInstaller.STATUS_FAILURE_ABORTED -> answers[pkg]?.complete(Result.failure(Declined()))
                 else -> {
                     val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "Install failed ($status)"
-                    _state.value = InstallState.Failed(pkg, msg)
+                    answers[pkg]?.complete(Result.failure(IllegalStateException(msg)))
                 }
             }
         }

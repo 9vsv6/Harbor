@@ -2,6 +2,7 @@ package app.harbor.android.data.ebook
 
 import android.content.Context
 import app.harbor.android.data.Net
+import app.harbor.android.data.extensions.ExtensionNet
 import app.harbor.android.data.QuickJsSession
 import app.harbor.android.data.manga.MangayomiRuntime.start
 import app.harbor.android.data.manga.tachiyomi.ExtensionPages
@@ -17,6 +18,7 @@ import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import org.jsoup.nodes.Node
 import org.jsoup.nodes.TextNode
+import java.io.File
 import java.net.URI
 import java.util.concurrent.ConcurrentHashMap
 
@@ -57,7 +59,7 @@ internal object EbookScripts {
                 }
             item.str("site").isNotBlank() && item.str("url").isNotBlank() -> {
                 val lang = item.str("lang").filterNot { it == '\u200e' || it == '\u200f' }.trim()
-                manifest(item, LNREADER, item.str("url"), LANGUAGES[lang] ?: lang)
+                manifest(item, LNREADER, item.str("url"), LANGUAGES[lang] ?: lang) { put("baseUrl", item.str("site")) }
             }
             else -> null
         }
@@ -139,7 +141,7 @@ internal object EbookScripts {
                 QuickJsSession.run(http) {
                     if (config.str("format") == LNREADER) startPlugin() else start(context, code, meta())
                     call(method, arguments.toString(), CALL_TIMEOUT_MS).also {
-                        if (config.str("format") == LNREADER) kept[source.id] = evaluate("__lnKept()", "kept.js") as String
+                        if (config.str("format") == LNREADER) keep(context, source.id, evaluate("__lnKept()", "kept.js") as String)
                     }
                 }
             } finally {
@@ -150,7 +152,7 @@ internal object EbookScripts {
         private fun QuickJsSession.startPlugin() {
             asset(context, "scripts/host.js")
             asset(context, "ebook/lnreader.js")
-            evaluate("__lnStart(${JsonPrimitive(code)}, ${settings()}, ${kept[source.id] ?: "{}"});", "plugin.js")
+            evaluate("__lnStart(${JsonPrimitive(code)}, ${settings()}, ${keptFor(context, source.id)}, ${JsonPrimitive(EbookExtensions.siteOf(config)?.let(ExtensionNet::linkFor).orEmpty())});", "plugin.js")
         }
 
         private fun settings() = config["settings"] as? JsonObject ?: JsonObject(emptyMap())
@@ -158,6 +160,8 @@ internal object EbookScripts {
         private fun meta() = buildJsonObject {
             put("id", config.str("id").removePrefix("$MANGAYOMI-"))
             for (key in listOf("name", "lang", "baseUrl", "apiUrl", "version")) put(key, config.str(key))
+            put("baseUrl", ExtensionNet.moved(config.str("baseUrl")))
+            put("userAgent", ExtensionNet.userAgent.value)
             put("iconUrl", config.str("icon"))
             put("pageSize", 1)
             put("settings", settings())
@@ -165,7 +169,7 @@ internal object EbookScripts {
 
         /** A novel's page holds its details and its chapters: opening a book asks for both, and loads it once. */
         suspend fun novel(id: String): JsonObject {
-            val key = "${source.id}|${config.str("hash")}|${settings()}|$id"
+            val key = "${source.id}|${config.str("hash")}|${settings()}|${ExtensionNet.links.value.hashCode()}|$id"
             return novelLocks.getOrPut(source.id) { Mutex() }.withLock {
                 val now = System.currentTimeMillis()
                 novels.entries.removeAll { now - it.value.first > NOVEL_KEPT_MS }
@@ -193,8 +197,20 @@ internal object EbookScripts {
         return if (from == 2) answer(0, first + pages(2, total)) else answer((from - 1) * size, pages(from, total))
     }
 
-    /** What each LNReader plugin stored, until Harbor closes. */
+    /** What each LNReader plugin stored (a sign-in, a chosen server): on the device, as LNReader keeps it. */
     private val kept = ConcurrentHashMap<String, String>()
+    private const val MOST_KEPT = 512 * 1024
+
+    private fun keptFile(context: Context, id: String) = File(context.filesDir, "ebooks/storage/${java.util.UUID.nameUUIDFromBytes(id.toByteArray())}.json")
+
+    private fun keptFor(context: Context, id: String): String = kept.getOrPut(id) {
+        runCatching { keptFile(context, id).readText().also { Net.json.parseToJsonElement(it).jsonObject } }.getOrDefault("{}")
+    }
+
+    private fun keep(context: Context, id: String, value: String) {
+        if (kept.put(id, value) == value || value.length > MOST_KEPT) return
+        runCatching { keptFile(context, id).apply { parentFile?.mkdirs() }.writeText(value) }
+    }
     private val novels = ConcurrentHashMap<String, Pair<Long, JsonObject>>()
     private val novelLocks = ConcurrentHashMap<String, Mutex>()
 
@@ -206,7 +222,7 @@ internal object EbookScripts {
         val cover = item.str("cover")
         val headers = item["headers"] as? JsonObject
         if (cover.startsWith("http") && !headers.isNullOrEmpty()) runCatching {
-            val request = Request.Builder().url(cover).header("User-Agent", Net.USER_AGENT)
+            val request = Request.Builder().url(cover).header("User-Agent", ExtensionNet.browserAgent())
             headers.forEach { (k, v) -> request.header(k, v.jsonPrimitive.content) }
             request.build().let { ExtensionPages.remember(it.url.toString(), pictures, it) }
         }

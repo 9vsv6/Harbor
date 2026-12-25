@@ -9,7 +9,10 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,6 +52,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import app.harbor.android.data.extensions.ExtensionNet
+import app.harbor.android.data.manga.MangaSource
 import app.harbor.android.data.manga.cloudflare.MangaCloudflare
 import app.harbor.android.data.manga.cloudflare.configureSolverWebView
 import app.harbor.android.data.manga.cloudflare.extractCfClearance
@@ -57,11 +62,55 @@ import app.harbor.android.i18n.Text
 import app.harbor.android.ui.HarborColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 /** Opens a manga source URL directly in the Cloudflare WebView dialog for manual verification. */
-fun openMangaSourceInWebView(url: String) {
-    MangaCloudflare.openInWebView(url)
+fun openMangaSourceInWebView(url: String, onPassed: () -> Unit = {}) {
+    MangaCloudflare.openInWebView(url, onPassed)
 }
+
+/**
+ * Beside the source: opens its site to pass its Cloudflare check by hand. It lights up when the site is
+ * turning Harbor away or waiting for a check. With every source at once, it asks which one first.
+ */
+@Composable
+internal fun CloudflareButton(
+    chosen: MangaSource?,
+    sources: List<MangaSource>,
+    blocked: (MangaSource) -> Boolean,
+    onPassed: () -> Unit = {},
+    site: suspend (MangaSource) -> String,
+) {
+    val open = remember(sources) { sources.filter { it.baseUrl.startsWith("http") } }
+    if (if (chosen == null) open.isEmpty() else open.none { it.id == chosen.id }) return
+    val pending by MangaCloudflare.pending.collectAsState()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var picking by remember { mutableStateOf(false) }
+    fun wants(source: MangaSource): Boolean {
+        val host = runCatching { java.net.URI(ExtensionNet.moved(source.baseUrl)).host }.getOrNull()
+        return blocked(source) || (host != null && pending.any { !it.manual && it.host.removePrefix("www.") == host.lowercase().removePrefix("www.") })
+    }
+    val lit = if (chosen != null) wants(chosen) else open.any(::wants)
+    val label = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 500
+    val shape = RoundedCornerShape(10.dp)
+    Row(
+        Modifier.height(40.dp).widthIn(min = 48.dp).clip(shape)
+            .background(if (lit) CloudflareOrange.copy(alpha = 0.18f) else HarborColors.Elevated.copy(alpha = 0.42f))
+            .border(1.dp, if (lit) CloudflareOrange else HarborColors.EdgeSoft, shape)
+            .clickable { if (chosen != null) scope.launch { openMangaSourceInWebView(site(chosen), onPassed) } else picking = true }
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+    ) {
+        Icon(androidx.compose.ui.res.painterResource(app.harbor.android.R.drawable.logo_cloudflare), if (label) null else "Cloudflare check", tint = Color.Unspecified, modifier = Modifier.size(24.dp))
+        if (label) Text(if (lit) "Needs a check" else "Cloudflare", color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+    }
+    if (picking) app.harbor.android.ui.manga.SourcePickerSheet("Open a source's site", null, Icons.Rounded.VerifiedUser, open.sortedByDescending(::wants), null, onClose = { picking = false }) { id ->
+        open.firstOrNull { it.id == id }?.let { scope.launch { openMangaSourceInWebView(site(it), onPassed) } }
+    }
+}
+
+private val CloudflareOrange = Color(0xFFF38020)
 
 /** How many Manga screens are showing: the banner waits until there's one (the user's pick). */
 object CloudflareBannerGate {
@@ -92,21 +141,26 @@ private const val QUIET_LIMIT_MS = 30_000L
 @Composable
 fun MangaCloudflareHost() {
     val pending by MangaCloudflare.pending.collectAsState()
-    val request = pending ?: return
+    // Those that have tried for a while: one banner at a time, the longest waiting first.
+    val slow = remember { androidx.compose.runtime.mutableStateListOf<MangaCloudflare.Request>() }
+    pending.forEach { request -> androidx.compose.runtime.key(request) { CloudflareCheck(request, slow, banner = pending.none { it.manual } && pending.firstOrNull { it in slow } === request) } }
+}
+
+@Composable
+private fun CloudflareCheck(request: MangaCloudflare.Request, slow: MutableList<MangaCloudflare.Request>, banner: Boolean) {
     // A check you started yourself opens straight away; one a source hit shows a small banner instead
     // (the user's pick), while a hidden WebView tries to pass it on its own.
     var opened by remember(request) { mutableStateOf(request.manual) }
     val solver = remember(request) { CloudflareSolver(request) }
 
     LaunchedEffect(request) {
-        if (request.manual) return@LaunchedEffect
         var ticks = 0
         while (isActive && !solver.completed) {
             delay(700L)
             if (solver.check(solver.currentUrl)) break
             // Every few seconds, press the checkbox if Cloudflare is showing one.
             ticks++
-            if (ticks % 4 == 0) solver.webView?.let { tapCheckbox(it) }
+            if (!request.manual && ticks % 4 == 0) solver.webView?.let { tapCheckbox(it) }
         }
     }
 
@@ -118,15 +172,15 @@ fun MangaCloudflareHost() {
         }
         // Quiet first: most checks pass on their own within seconds (some sites ask every few minutes), so
         // the banner only comes up when the hidden try is taking a while.
-        var waited by remember(request) { mutableStateOf(false) }
-        LaunchedEffect(request) { kotlinx.coroutines.delay(BANNER_AFTER_MS); waited = true }
+        androidx.compose.runtime.DisposableEffect(request) { onDispose { slow.remove(request) } }
+        LaunchedEffect(request) { kotlinx.coroutines.delay(BANNER_AFTER_MS); slow += request }
         // No Manga screen, so no banner to answer: give up after Mihon's 30 s rather than holding the
         // source for the full limit. With the banner up you get the whole time to press Open.
         LaunchedEffect(request) {
             kotlinx.coroutines.delay(QUIET_LIMIT_MS)
             if (!opened && CloudflareBannerGate.open == 0) solver.cancel()
         }
-        if (waited && CloudflareBannerGate.open > 0) CloudflareBanner(request.host, onIgnore = { solver.ignore() }, onOpen = { opened = true })
+        if (banner && CloudflareBannerGate.open > 0) CloudflareBanner(request.host, onIgnore = { solver.ignore() }, onOpen = { opened = true })
     }
 }
 
@@ -178,7 +232,13 @@ private class CloudflareSolver(val request: MangaCloudflare.Request) {
         if (completed) return
         completed = true
         runCatching { CookieManager.getInstance().flush() }
-        MangaCloudflare.complete(request, solved = solved, userAgent = webView?.settings?.userAgentString)
+        MangaCloudflare.complete(request, solved = solved)
+        // A check you opened yourself: what it held up can load now.
+        if (solved && request.manual) {
+            app.harbor.android.data.manga.MangaApi.clearCache()
+            app.harbor.android.data.manga.MangaSources.bump()
+            request.onPassed()
+        }
     }
 
     fun cancel() {
@@ -220,7 +280,7 @@ private fun SolverWebView(request: MangaCloudflare.Request, solver: CloudflareSo
                 webViewClient = object : WebViewClient() {
                     override fun onPageFinished(view: WebView, url: String?) {
                         if (!url.isNullOrBlank()) solver.currentUrl = url
-                        if (!request.manual) solver.check(url)
+                        solver.check(url)
                     }
                 }
                 loadUrl(request.url)
@@ -251,8 +311,14 @@ private fun MangaCloudflareDialog(request: MangaCloudflare.Request, solver: Clou
             ) {
                 Icon(imageVector = Icons.Rounded.VerifiedUser, contentDescription = null, tint = HarborColors.Accent, modifier = Modifier.size(20.dp))
                 Column(modifier = Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                    Text(text = "Verify you're human", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = HarborColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(text = request.host, fontSize = 12.sp, color = HarborColors.InkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (request.manual) {
+                        // You opened the site: it may have no check at all.
+                        app.harbor.android.i18n.NameText(request.host, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = HarborColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("If it shows a check, complete it, then tap Done.", fontSize = 12.sp, lineHeight = 16.sp, color = HarborColors.InkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    } else {
+                        Text(text = "Verify you're human", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = HarborColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(text = request.host, fontSize = 12.sp, color = HarborColors.InkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
                 if (request.manual) TextButton(onClick = { solver.finish(solved = true) }) { Text("Done") }
                 TextButton(onClick = { solver.cancel() }) { Text("Cancel") }

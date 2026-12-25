@@ -51,7 +51,8 @@ class MemoryCookieJar : CookieJar {
         }.orEmpty()
         // OkHttp writes this jar's cookies over any Cookie header an interceptor set, so a host that
         // passed a Cloudflare check in the WebView gets the WebView's cookies (cf_clearance) from here.
-        if (!app.harbor.android.data.manga.cloudflare.MangaCloudflare.hasValidClearance(url.host)) return stored
+        // One from before a restart counts too: without it here, the site's own cookies took its place.
+        if (!app.harbor.android.data.manga.cloudflare.MangaCloudflare.hasPass(url)) return stored
         val web = runCatching { android.webkit.CookieManager.getInstance().getCookie(url.toString()) }.getOrNull()
             ?.split(';')?.mapNotNull { Cookie.parse(url, it.trim()) }.orEmpty()
         if (web.isEmpty()) return stored
@@ -72,6 +73,7 @@ open class NetworkHelper(
     open val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .addInterceptor(eu.kanade.tachiyomi.network.interceptor.UncaughtExceptionInterceptor())
+            .addInterceptor(app.harbor.android.data.extensions.ExtensionNet.Moved)
             .addInterceptor(eu.kanade.tachiyomi.network.interceptor.UserAgentInterceptor(::defaultUserAgentProvider))
             .addInterceptor(eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor())
             .cookieJar(cookieJar)
@@ -86,8 +88,8 @@ open class NetworkHelper(
 
     open val cloudflareClient: OkHttpClient by lazy { client }
 
-    open fun defaultUserAgentProvider(): String =
-        "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+    /** The one chosen in Settings, else this device's browser. */
+    open fun defaultUserAgentProvider(): String = app.harbor.android.data.extensions.ExtensionNet.browserAgent()
 }
 
 

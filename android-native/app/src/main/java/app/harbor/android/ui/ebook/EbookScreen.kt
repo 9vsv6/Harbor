@@ -47,6 +47,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.harbor.android.data.Repository
 import app.harbor.android.data.ebook.*
+import app.harbor.android.data.manga.MangaSource
+import app.harbor.android.data.manga.MangaSourceKind
+import app.harbor.android.ui.manga.BrowseDropdownTrigger
+import app.harbor.android.ui.manga.SourcePickerSheet
+import app.harbor.android.ui.manga.cloudflare.CloudflareButton
 import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import app.harbor.android.perf.Perf
@@ -91,11 +96,17 @@ private fun EbookProfileScreen(
     var reading by rememberSaveable(owner) { mutableStateOf(false) }
     var subScreen by rememberSaveable(owner) { mutableStateOf("browse") } // "browse" | "collections" | "shelf"
     var sourcesOpen by remember { mutableStateOf(false) }
-    var settingsOpen by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var nytSnapshot by remember { mutableStateOf<EbookNytSnapshot?>(null) }
-    var pluginUpdates by remember { mutableStateOf<List<EbookPluginUpdate>>(emptyList()) }
+    val offered by EbookExtensions.stores.stores.collectAsState()
+    LaunchedEffect(state.repoUrls) { EbookExtensions.stores.load(EbookExtensions.repositories(state)) }
+    val pluginUpdates = remember(state.sources, state.repoUrls, offered) { EbookExtensions.updatesIn(state, offered) }
+    // Cloudflare's banner shows here too: an eBook source may ask for the check.
+    DisposableEffect(Unit) {
+        app.harbor.android.ui.manga.cloudflare.CloudflareBannerGate.open++
+        onDispose { app.harbor.android.ui.manga.cloudflare.CloudflareBannerGate.open-- }
+    }
     val scope = rememberCoroutineScope()
     val catalog = rememberSaveable(owner, saver = CatalogMemory.Saver) { CatalogMemory() }
     val browseList = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -169,7 +180,7 @@ private fun EbookProfileScreen(
         while (true) {
             if (EbookExtensions.shouldAutoCheck(repository.ebooks.value, prefs)) {
                 try {
-                    pluginUpdates = EbookExtensions.checkRepoUpdates(repository.ebooks.value)
+                    EbookExtensions.stores.refresh(EbookExtensions.repositories(repository.ebooks.value))
                     client.change { it.copy(lastRepoCheckAt = System.currentTimeMillis()) }
                 } catch (cancel: CancellationException) {
                     throw cancel
@@ -199,10 +210,11 @@ private fun EbookProfileScreen(
         }
     }
 
+    val pages = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     if (reading && selected != null) {
         // PC ebook-reader.tsx is a full-window layer (rail/top bar hidden via onFullscreenChange).
         EbookReader(repository, client, selected, onClose = { reading = false })
-    } else {
+    } else pages.SaveableStateProvider("pages") {
         Column(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = HarborColors.Accent)
             // Animated nav page transition mirroring PC's 280ms slide/fade page navigation
@@ -261,7 +273,6 @@ private fun EbookProfileScreen(
                         onResume = ::read,
                         onImport = { importer.launch(EbookFiles.importMimeTypes) },
                         onSources = { sourcesOpen = true },
-                        onSettings = { settingsOpen = true },
                     )
                 }
             }
@@ -278,7 +289,6 @@ private fun EbookProfileScreen(
             onAdd = { source ->
                 work {
                     client.change { it.copy(sources = it.sources.filterNot { old -> old.id == source.id } + source) }
-                    pluginUpdates = pluginUpdates.filterNot { "plugin:${it.pluginId}" == source.id }
                 }
             },
             onRemove = { source -> work { client.change { it.copy(sources = it.sources.filterNot { old -> old.id == source.id }) } } },
@@ -286,35 +296,17 @@ private fun EbookProfileScreen(
             onRemoveRepo = { url -> work { client.change { it.copy(repoUrls = it.repoUrls.filterNot { r -> r == url }) } } },
             onCheckUpdates = {
                 work {
-                    pluginUpdates = EbookExtensions.checkRepoUpdates(repository.ebooks.value)
+                    EbookExtensions.stores.refresh(EbookExtensions.repositories(repository.ebooks.value))
                     client.change { it.copy(lastRepoCheckAt = System.currentTimeMillis()) }
                 }
             },
+            onOpen = { source -> catalog.sourceId = source.id; catalog.page = 1; subScreen = "browse"; sourcesOpen = false },
             onImport = { importer.launch(EbookFiles.importMimeTypes) },
             onFolder = { folder.launch(null) },
             onRefresh = { source -> work { client.scanFolder(Uri.parse(source.location), source.name) } },
         )
     }
 
-    if (settingsOpen && !reading) {
-        // PC ebook.tsx: the gear swaps the catalog for EBookSourcesView ("eBook source settings").
-        androidx.activity.compose.BackHandler { settingsOpen = false }
-        EbookSourceSettingsPage(
-            repository = repository,
-            state = state,
-            onBack = { settingsOpen = false },
-            onAdd = { source ->
-                work {
-                    client.change { it.copy(sources = it.sources.filterNot { old -> old.id == source.id } + source) }
-                    pluginUpdates = pluginUpdates.filterNot { "plugin:${it.pluginId}" == source.id }
-                }
-            },
-            onRemove = { source -> work { client.change { it.copy(sources = it.sources.filterNot { old -> old.id == source.id }) } } },
-            onSaveRepo = { url -> work { client.change { it.copy(repoUrls = (it.repoUrls + url).distinct()) } } },
-            onRemoveRepo = { url -> work { client.change { it.copy(repoUrls = it.repoUrls.filterNot { r -> r == url }) } } },
-            onFolder = { folder.launch(null) },
-        )
-    }
     if (!reading) pendingChallenge?.let { req -> EbookChallengeDialog(req) }
     error?.let { message ->
         AlertDialog(
@@ -342,6 +334,24 @@ private fun EbookBackPill(label: String, onClick: () -> Unit) {
         Text(label, color = HarborColors.InkMuted, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
     }
 }
+
+/** An eBook source as the source button and its list show one. */
+private fun sourceCard(source: EbookSource): MangaSource {
+    val config = configOf(source)
+    return MangaSource(
+        source.id, source.name,
+        baseUrl = when (source.kind) { "plugin" -> EbookExtensions.siteOf(config).orEmpty(); "html" -> config.str("baseUrl"); else -> "" },
+        kind = when (source.kind) { "plugin" -> MangaSourceKind.PLUGIN; "html" -> MangaSourceKind.HTML; else -> MangaSourceKind.LOCAL },
+        lang = config.str("lang").ifBlank { "all" },
+        iconUrl = when (source.kind) {
+            "gutendex" -> "file:///android_asset/ebook/gutenberg.png"
+            "openlibrary", "anilist" -> "file:///android_asset/ebook/${source.kind}.png"
+            else -> config.str("icon").ifBlank { null }
+        },
+    )
+}
+
+private fun blockedBySite(error: String?) = error != null && (error.contains("cloudflare", true) || Regex("""\b(403|503)\b""").containsMatchIn(error))
 
 /** What the catalog shows and where you are in it. Kept outside its pages, so coming back from a book finds it as you left it. */
 private class CatalogMemory(saved: List<String> = emptyList()) {
@@ -387,7 +397,6 @@ private fun EbookCatalog(
     onResume: (Ebook) -> Unit,
     onImport: () -> Unit,
     onSources: () -> Unit,
-    onSettings: () -> Unit,
 ) {
     var shelfTab by memory::shelfTab
     var query by memory::query
@@ -803,14 +812,7 @@ private fun EbookCatalog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Browse eBooks", color = HarborColors.Ink, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                source?.name ?: "Installed sources",
-                                color = HarborColors.InkSubtle,
-                                fontSize = 13.sp,
-                            )
-                        }
+                        Text("Browse eBooks", color = HarborColors.Ink, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             if (pluginUpdatesCount > 0) {
                                 Box(
@@ -825,8 +827,7 @@ private fun EbookCatalog(
                                 }
                             }
                             EbookToolButton(Icons.Rounded.FileUpload, "Import eBook", onImport)
-                            EbookToolButton(Icons.Rounded.Storage, "Sources", onSources)
-                            EbookToolButton(Icons.Rounded.Settings, "eBook settings", onSettings)
+                            EbookToolButton(Icons.Rounded.Settings, "Manage sources", onSources)
                         }
                     }
 
@@ -869,23 +870,19 @@ private fun EbookCatalog(
                         }
                     }
 
-                    // Installed source pills
-                    if (sources.isNotEmpty()) {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(sources, key = { it.id }) { item ->
-                                val active = source?.id == item.id
-                                Box(
-                                    Modifier
-                                        .clip(RoundedCornerShape(50))
-                                        .background(if (active) HarborColors.Ink else HarborColors.Elevated.copy(alpha = 0.42f))
-                                        .border(1.dp, if (active) HarborColors.Ink else HarborColors.EdgeSoft, RoundedCornerShape(50))
-                                        .clickable { sourceId = item.id; page = 1 }
-                                        .padding(horizontal = 14.dp, vertical = 7.dp),
-                                ) {
-                                    Text(item.name, color = if (active) HarborColors.Canvas else HarborColors.InkMuted, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
-                                }
-                            }
+                    // The source and its site's check, as on Manga (the user's pick)
+                    if (source != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        // A site can come from the saved stores, read a moment after the app starts.
+                        val stores by EbookExtensions.stores.stores.collectAsState()
+                        val cards = remember(sources, stores) { sources.map(::sourceCard) }
+                        val chosen = cards.first { it.id == source.id }
+                        var picking by remember { mutableStateOf(false) }
+                        Box(Modifier.weight(1f)) {
+                            BrowseDropdownTrigger(Icons.Rounded.Public, chosen.name, chosen, fill = true) { picking = true }
+                            if (picking) SourcePickerSheet("Sources", null, Icons.Rounded.Public, cards, chosen.id, onClose = { picking = false }) { id -> if (id != null) { sourceId = id; page = 1 } }
                         }
+                        val context = LocalContext.current
+                        CloudflareButton(chosen, cards, blocked = { error != null && blockedBySite(error) }, onPassed = { memory.loaded = null; page = 1; retry++ }) { ebookSite(context, source, it.baseUrl) }
                     }
 
                     // Browse filter dropdowns (Type, Genre, Status, Language, Sort, Titles)
