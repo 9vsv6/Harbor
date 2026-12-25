@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -48,15 +49,19 @@ internal fun ProfileServiceShell(service: String, hideTitle: Boolean, content: @
     }
 }
 
-/** PC simkl-card.tsx / letterboxd-card.tsx: owner reads and publishes; visitors use snapshots. */
+/** PC simkl-card.tsx / letterboxd-card.tsx: Simkl's owner reads and publishes, visitors use the snapshot; Letterboxd's card is only the owner's, from the username in Settings. */
 @Composable
 internal fun ProfileServiceCards(repository: Repository, actor: ProfileAccount, owner: Boolean, raw: JsonObject?) {
     val settings by repository.settings.collectAsState()
     val trackers by repository.trackers.collectAsState()
     var manage by remember { mutableStateOf<Tracker?>(null) }
     val hideTitle = (owner || raw?.flag("customEnabled") == true) && raw?.flag("hideCardTitles") == true
-    listOf("simkl" to Tracker.Simkl, "letterboxd" to Tracker.Letterboxd).forEach { (key, tracker) ->
-        val enabled = if (key == "simkl") settings.showSimklCard else settings.showLetterboxdCard
+    // Earlier versions published the Letterboxd card: take it back.
+    if (owner && raw?.get("letterboxd") is JsonObject) LaunchedEffect(actor) {
+        profileResult { actor.write { HarborProfileSettings.patch(buildJsonObject { put("letterboxd", JsonNull) }, it) } }
+    }
+    listOf("simkl" to Tracker.Simkl).forEach { (key, tracker) ->
+        val enabled = settings.showSimklCard
         if (!owner) {
             (raw?.get(key) as? JsonObject)?.let { ProfilePublishedService(tracker.label, it, false, hideTitle = hideTitle) }
         } else if (enabled) androidx.compose.runtime.key(key, actor) {
@@ -65,18 +70,15 @@ internal fun ProfileServiceCards(repository: Repository, actor: ProfileAccount, 
             var error by remember { mutableStateOf<String?>(null) }
             var retry by remember { mutableIntStateOf(0) }
             val auth = trackers.simkl
-            val lb = settings.letterboxd
-            val session = trackers.letterboxd
-            LaunchedEffect(if (key == "simkl") auth else lb, if (key == "letterboxd") session else null, retry) {
+            LaunchedEffect(auth, retry) {
                 loading = true; error = null; data = null
                 profileResult {
-                    val next = if (key == "simkl") profileSimklSnapshot(repository) else profileLetterboxdSnapshot(lb, session)
+                    val next = profileSimklSnapshot(repository)
                     actor.assertCurrent()
-                    check(if (key == "simkl") repository.trackers.value.simkl == auth && repository.settings.value.showSimklCard
-                        else repository.settings.value.letterboxd == lb && repository.trackers.value.letterboxd == session && repository.settings.value.showLetterboxdCard)
+                    check(repository.trackers.value.simkl == auth && repository.settings.value.showSimklCard)
                     actor.write { HarborProfileSettings.patch(buildJsonObject { put(key, next ?: JsonNull) }, it) }
                     data = next
-                }.onFailure { error = if (key == "simkl") "Could not reach Simkl." else "Could not update Letterboxd." }
+                }.onFailure { error = "Could not reach Simkl." }
                 loading = false
             }
             val current = data
@@ -90,8 +92,7 @@ internal fun ProfileServiceCards(repository: Repository, actor: ProfileAccount, 
                         error != null -> { ProfileError(error); ProfileAction("Try again") { retry++ } }
                         else -> {
                             ProfileServiceMark(tracker.label, 44.dp)
-                            Text(if (key == "simkl") "Link Simkl and everything you watch shows up right here."
-                                else "Link Letterboxd and the films and lists you keep there show up right here.", color = HarborColors.InkMuted, fontSize = 13.5.sp,
+                            Text("Link Simkl and everything you watch shows up right here.", color = HarborColors.InkMuted, fontSize = 13.5.sp,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             Button(onClick = { manage = tracker }, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
                                 shape = RoundedCornerShape(6.dp), colors = ButtonDefaults.buttonColors(containerColor = HarborColors.Ink, contentColor = HarborColors.Canvas)) {
@@ -104,9 +105,37 @@ internal fun ProfileServiceCards(repository: Repository, actor: ProfileAccount, 
             }
         }
     }
+    if (owner && settings.showLetterboxdCard) LetterboxdCard(settings.letterboxd.username.trim(), hideTitle) { manage = Tracker.Letterboxd }
     manage?.let { tracker -> ProfileModal(tracker.label, { manage = null }, maxWidth = 640.dp) {
         Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState())) {
             TrackersPanel(repository, settings, repository::updateSettings, only = tracker)
         }
     } }
+}
+
+/** PC letterboxd-card.tsx: built from the username in Settings; nothing is uploaded. */
+@Composable
+internal fun LetterboxdCard(username: String, hideTitle: Boolean, onSettings: (() -> Unit)?) {
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    ProfileServiceShell("Letterboxd", hideTitle) {
+        if (username.isNotEmpty()) Row(
+            Modifier.fillMaxWidth().heightIn(min = 86.dp).background(HarborColors.Canvas.copy(alpha = 0.4f))
+                .clickable { runCatching { uri.openUri("https://letterboxd.com/${HarborSocial.enc(username)}/") } }.padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ProfileServiceMark("Letterboxd", 54.dp)
+            app.harbor.android.i18n.NameText(username, color = HarborColors.Ink, fontSize = 19.sp, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        } else Column(
+            Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            ProfileServiceMark("Letterboxd", 44.dp)
+            Text("Add your Letterboxd username to link your profile here.", color = HarborColors.InkMuted, fontSize = 13.5.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            onSettings?.let { open ->
+                Button(onClick = open, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp), shape = RoundedCornerShape(6.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = HarborColors.Ink, contentColor = HarborColors.Canvas)) { Text("Open settings", fontSize = 14.sp) }
+            }
+        }
+    }
 }

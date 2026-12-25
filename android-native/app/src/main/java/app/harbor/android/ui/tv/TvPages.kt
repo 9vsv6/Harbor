@@ -489,7 +489,7 @@ private enum class LibTab(val label: String, val id: String) {
     Saved("Saved", "library"), Watchlist("Watchlist", "watchlist"), History("History", "history"), Favorites("Favorites", "favorites"),
     // Big Picture's service tabs (bp-library.tsx), each only while that service is connected.
     Trakt("Trakt", "trakt"), Simkl("Simkl", "simkl"), AniList("AniList", "anilist"), Mal("MyAnimeList", "mal"),
-    Letterboxd("Letterboxd", "letterboxd"), PublicMetaDb("PMDB", "publicmetadb"),
+    PublicMetaDb("PMDB", "publicmetadb"),
     ;
     val remote: Boolean get() = ordinal >= Trakt.ordinal
 }
@@ -536,7 +536,6 @@ private suspend fun loadRemoteTab(
                 movies.filter { it.status == status }.mapNotNull { it.meta() })
         }
     }
-    LibTab.Letterboxd -> listOf("Watchlist" to app.harbor.android.data.Letterboxd.watchlist(settings.letterboxd, trackers.letterboxd))
     LibTab.AniList -> trackers.anilist?.let { entrySections(app.harbor.android.data.AniListLibrary.entries(it), app.harbor.android.data.AniListLibrary.statuses) }.orEmpty()
     LibTab.Mal -> trackers.mal?.let { entrySections(app.harbor.android.data.MalLibrary.entries(it), app.harbor.android.data.MalLibrary.statuses) }.orEmpty()
     LibTab.PublicMetaDb -> pmdb?.let { session ->
@@ -554,7 +553,7 @@ private fun entrySections(entries: List<app.harbor.android.data.ListEntry>, stat
 
 /**
  * Big Picture's Library: Saved, Watchlist, History and Favorites as chips, then a chip for each
- * connected service (Trakt, Simkl, AniList, MyAnimeList, Letterboxd, PMDB), the sort and Refresh,
+ * connected service (Trakt, Simkl, AniList, MyAnimeList, PMDB), the sort and Refresh,
  * and the titles as a poster grid grouped by when you added or watched them (or by the service's lists).
  */
 @Composable
@@ -579,7 +578,6 @@ fun TvLibrary(repository: Repository, onOpen: (Meta) -> Unit) = withUnit {
         LibTab.Simkl -> trackers.simkl?.let { it.user to (it.accessToken != null) }
         LibTab.AniList -> trackers.anilist?.let { it.user to (it.accessToken != null) }
         LibTab.Mal -> trackers.mal?.let { it.user to (it.accessToken != null) }
-        LibTab.Letterboxd -> settings.letterboxd to trackers.letterboxd?.username
         LibTab.PublicMetaDb -> pmdb to pmdbListId
         else -> null
     }

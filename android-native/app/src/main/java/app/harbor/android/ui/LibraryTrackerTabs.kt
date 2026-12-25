@@ -98,7 +98,6 @@ import app.harbor.android.data.AddonClient
 import app.harbor.android.data.AniListLibrary
 import app.harbor.android.data.DebridService
 import app.harbor.android.data.HeroTrackerActions
-import app.harbor.android.data.Letterboxd
 import app.harbor.android.data.ListEntry
 import app.harbor.android.data.MalLibrary
 import app.harbor.android.data.Meta
@@ -159,7 +158,6 @@ internal fun LibraryTrackerTab(
         "simkl" -> trackers.simkl?.accountIdentity
         "anilist" -> trackers.anilist?.accountIdentity
         "mal" -> trackers.mal?.accountIdentity
-        "letterboxd" -> settings.letterboxd to trackers.letterboxd
         "publicmetadb" -> pmdb
         else -> null
     }
@@ -168,7 +166,6 @@ internal fun LibraryTrackerTab(
             "trakt" -> TrackerTraktTab(repository, onOpen)
             "simkl" -> TrackerSimklTab(repository, onOpen)
             "anilist", "mal" -> TrackerAnimeTab(tab == "anilist", repository, onOpen)
-            "letterboxd" -> TrackerLetterboxdTab(repository, onOpen)
             "publicmetadb" -> TrackerPmdbTab(repository, onOpen)
             "torbox" -> TrackerTorboxTab(repository, onConnect, onPlay)
             "media-servers" -> LibraryMediaServersTab(repository, onOpen, onPlayStream)
@@ -473,35 +470,6 @@ private fun TrackerSimklTab(repository: Repository, onOpen: (Meta) -> Unit) {
             }
         }
         trackerPosters("simkl", visible, sort, repository, onOpen)
-    }
-}
-
-/** library/letterboxd-tab.tsx: both full-account and username modes use Letterboxd.watchlist. */
-@Composable
-private fun TrackerLetterboxdTab(repository: Repository, onOpen: (Meta) -> Unit) {
-    var entries by remember { mutableStateOf<List<TrackerLibraryEntry>?>(null) }
-    var failed by remember { mutableStateOf(false) }
-    var type by rememberSaveable { mutableStateOf(TrackerType.All) }
-    var query by rememberSaveable { mutableStateOf("") }
-    var sort by rememberTrackerSort(repository)
-    LaunchedEffect(Unit) {
-        try { entries = Letterboxd.watchlist(repository.settings.value.letterboxd, repository.trackers.value.letterboxd).map { TrackerLibraryEntry(it, null) } }
-        catch (e: CancellationException) { throw e } catch (_: Exception) { failed = true }
-    }
-    val all = entries.orEmpty()
-    val visible = all.filtered(type, query)
-    TrackerGrid {
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                if (all.isNotEmpty()) TrackerFilters(all.map { it.meta }, type, { type = it }, query, { query = it }, sort, { sort = it })
-                when {
-                    failed -> TrackerMessage("Couldn't reach Letterboxd. Try refreshing.", true)
-                    entries == null -> TrackerMessage("Loading…")
-                    visible.isEmpty() -> TrackerMessage(if (all.isEmpty()) "Your Letterboxd watchlist is empty." else "No matches for these filters.")
-                }
-            }
-        }
-        trackerPosters("letterboxd", visible, sort, repository, onOpen)
     }
 }
 

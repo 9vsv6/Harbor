@@ -438,7 +438,7 @@ private fun LocalIdentify(repository: Repository, initial: LocalLibraryFile, onC
         error = ""
         if (query.isBlank() || tmdbKey == null) { loading = false; return@LaunchedEffect }
         loading = true
-        delay(300)
+        delay(app.harbor.android.ui.TYPING_PAUSE)
         try { results = Tmdb.searchLibraryTitles(checkNotNull(tmdbKey), query.trim(), kind).take(20) }
         catch (e: CancellationException) { throw e }
         catch (_: Exception) { error = "Could not search. Try again." }

@@ -112,7 +112,7 @@ private sealed interface BellPage {
 }
 
 @Composable
-internal fun NotificationPanel(repository: Repository, tablet: Boolean, onOpenProfile: (String) -> Unit, onOpenCommunity: () -> Unit) {
+internal fun NotificationPanel(repository: Repository, tablet: Boolean, onOpenProfile: (String) -> Unit, onOpenCommunity: () -> Unit, onOpenShow: (app.harbor.android.data.Meta) -> Unit) {
     if (!NotificationCenter.open) return
     val state by NotificationCenter.state.collectAsState()
     if (state.account == null) return
@@ -130,6 +130,7 @@ internal fun NotificationPanel(repository: Repository, tablet: Boolean, onOpenPr
     fun ownProfile() { (session?.user?.handle ?: session?.user?.username)?.let { close(); onOpenProfile(it) } }
     fun community(jump: SocialJump.Page) { SocialJump.pending.value = jump; close(); onOpenCommunity() }
     fun openItem(item: BellItem) = when {
+        item.kind == NotificationCenter.EPISODE -> { close(); onOpenShow(app.harbor.android.data.Meta(id = item.targetId.orEmpty(), type = "series", name = item.title.orEmpty(), poster = item.cover)) }
         item.kind == "watch_party_invite" -> community(SocialJump.Invites)
         // A group opens from your own profile here.
         item.entityType == "group" -> ownProfile()

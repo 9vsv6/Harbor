@@ -184,15 +184,7 @@ class HarborImport(private val repository: Repository, private val context: Cont
                 letterboxd = (s["letterboxd"] as? JsonObject)?.let { l ->
                     LetterboxdSettings(
                         enabled = l.bool("enabled") ?: false,
-                        mode = l.str("mode") ?: "public",
                         username = l.str("username").orEmpty(),
-                        selectedCatalogs = l.strList("selectedCatalogs") ?: a.letterboxd.selectedCatalogs,
-                        hiddenCatalogs = l.strList("hiddenCatalogs").orEmpty(),
-                        showRatingsOnPosters = l.bool("showRatingsOnPosters") ?: true,
-                        listRefs = (l["listRefs"] as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { e ->
-                            val r = e as? JsonObject ?: return@mapNotNull null
-                            LetterboxdList(r.str("id") ?: return@mapNotNull null, r.str("name") ?: "Letterboxd list", r.str("owner"), r.num("filmCount")?.toInt())
-                        },
                     )
                 } ?: a.letterboxd,
                 streamLanguages = s.strList("preferredLanguages")?.map { Languages.of(it).name } ?: a.streamLanguages,
@@ -264,6 +256,7 @@ class HarborImport(private val repository: Repository, private val context: Cont
                 ),
                 showTop10 = s.bool("top10Ribbon") ?: a.showTop10,
                 hideUnreleased = s.bool("hideUnreleased") ?: a.hideUnreleased,
+                homeGroup = a.homeGroup.copy(cwPreferEpisodeStill = s.bool("cwPreferEpisodeStill") ?: a.cwPreferEpisodeStill),
                 hideSpoilers = s.bool("hideSpoilers") ?: a.hideSpoilers,
                 spoilerThumbnails = s.bool("spoilerHideThumbnails") ?: a.spoilerThumbnails,
                 spoilerTitles = s.bool("spoilerHideTitles") ?: a.spoilerTitles,
@@ -356,12 +349,6 @@ class HarborImport(private val repository: Repository, private val context: Cont
             val token = t.str("accessToken") ?: return@let
             val incoming = TrackerAuth(HARBOR_MAL, null, token, null, t.num("expiresAt")?.toLong() ?: 0, t.str("userName"))
             repository.updateTrackers { TrackerCopies.merge(it, TrackerSettings(mal = incoming)) }
-            connected++
-        }
-        session("harbor.letterboxd.session.v1")?.let { t ->
-            val token = t.str("userToken") ?: return@let
-            val user = t.str("userId") ?: return@let
-            repository.updateTrackers { it.copy(letterboxd = LetterboxdSession(token, user, t.str("username").orEmpty(), t.str("displayName"), t.num("loginAt")?.toLong() ?: 0)) }
             connected++
         }
         count("tracker sign-ins", connected)

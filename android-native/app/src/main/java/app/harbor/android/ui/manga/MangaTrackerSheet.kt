@@ -8,10 +8,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,6 +30,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -57,9 +60,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -79,6 +84,7 @@ import app.harbor.android.i18n.I18n
 import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import app.harbor.android.ui.HarborColors
+import app.harbor.android.ui.TRACKER_TYPING_PAUSE
 import app.harbor.android.ui.live.FormButton
 import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
@@ -122,9 +128,11 @@ internal fun rememberMangaTracking(title: String?, trackers: TrackerSettings): L
     return links
 }
 
+private val MangaTracker.logo: Int get() = if (this == MangaTracker.ANILIST) R.drawable.logo_anilist else R.drawable.logo_mal
+
 @Composable
-private fun TrackerLogo(tracker: MangaTracker, size: Dp) =
-    Image(painterResource(if (tracker == MangaTracker.ANILIST) R.drawable.logo_anilist else R.drawable.logo_mal), tracker.label, Modifier.size(size).clip(RoundedCornerShape(size / 5)))
+private fun TrackerLogo(logo: Int, label: String, size: Dp) =
+    Image(painterResource(logo), label, Modifier.size(size).clip(RoundedCornerShape(size / 5)))
 
 /** The tracker's logo and where you are: "Reading · Ch. 10/112", or "Add to AniList". */
 @Composable
@@ -136,69 +144,98 @@ internal fun TrackerPill(link: TrackerLink, onClick: () -> Unit) {
         link.known -> app.harbor.android.i18n.I18n.with("Add to {name}", link.tracker.label)
         else -> link.tracker.label
     }
+    TrackerPill(link.tracker.logo, link.tracker.label, label, entry != null, onClick)
+}
+
+@Composable
+internal fun TrackerPill(logo: Int, tracker: String, label: String, on: Boolean, onClick: () -> Unit) {
     Row(
-        Modifier.height(34.dp).clip(CircleShape).background(if (entry != null) HarborColors.Accent.copy(alpha = 0.16f) else HarborColors.Elevated)
-            .border(1.dp, if (entry != null) HarborColors.Accent.copy(alpha = 0.5f) else HarborColors.EdgeSoft, CircleShape)
+        Modifier.height(34.dp).clip(CircleShape).background(if (on) HarborColors.Accent.copy(alpha = 0.16f) else HarborColors.Elevated)
+            .border(1.dp, if (on) HarborColors.Accent.copy(alpha = 0.5f) else HarborColors.EdgeSoft, CircleShape)
             .clickable(onClick = onClick).padding(start = 9.dp, end = 13.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        TrackerLogo(link.tracker, 18.dp)
-        Text(label, color = if (entry != null) HarborColors.Accent else HarborColors.Ink, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        TrackerLogo(logo, tracker, 18.dp)
+        Text(label, color = if (on) HarborColors.Accent else HarborColors.Ink, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 /** The entry's status and chapter, or the search to pick it. [names] are the manga's other names, to search by with a tap. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun TrackerSheet(link: TrackerLink, title: String, names: List<String>, onClose: () -> Unit) {
     var searching by remember(link) { mutableStateOf(link.hit == null) }
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = HarborColors.Surface) {
-        Column(Modifier.fillMaxWidth().then(if (searching) Modifier.fillMaxHeight(0.88f) else Modifier).imePadding().navigationBarsPadding().padding(horizontal = 20.dp)) {
-            Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TrackerLogo(link.tracker, 30.dp)
-                Column(Modifier.weight(1f)) {
-                    Text(link.tracker.label, color = HarborColors.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                    Text(title, color = HarborColors.InkMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            val hit = link.hit
-            if (searching || hit == null) {
-                TrackerSearch(
-                    link, title, names, Modifier.weight(1f),
-                    onNone = {
-                        MangaState.setTrackerMatch(link.tracker, title, MangaTrackerMatches.NONE)
-                        link.hit = null
-                        link.known = true
-                        onClose()
-                    },
-                ) { picked ->
+    TrackerSheetFrame(link.tracker.logo, link.tracker.label, title, searching, onClose) {
+        val hit = link.hit
+        if (searching || hit == null) {
+            TrackerSearch(
+                link.tracker.label, title, names, MangaState.trackerMatch(link.tracker, title) == MangaTrackerMatches.NONE, Modifier.weight(1f),
+                search = { MangaTrackerMatches.search(link.tracker, link.auth, it) },
+                key = { it.item.mediaId },
+                chosen = link.hit?.item?.mediaId,
+                onNone = {
+                    MangaState.setTrackerMatch(link.tracker, title, MangaTrackerMatches.NONE)
+                    link.hit = null
+                    link.known = true
+                    onClose()
+                },
+                onPick = { picked ->
                     MangaState.setTrackerMatch(link.tracker, title, picked.item.mediaId)
                     link.hit = picked
                     link.known = true
                     searching = false
-                }
-            } else {
-                TrackerEntry(link, hit, onChange = { searching = true }, onClose)
-            }
+                },
+            ) { HitText(it, 46.dp, 1, Modifier.weight(1f)) }
+        } else {
+            TrackerEntry(link, hit, onChange = { searching = true }, onClose)
         }
     }
 }
 
+/** The sheet every tracker opens: its logo and name, the title, then [content]; tall while searching. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TrackerSearch(link: TrackerLink, title: String, names: List<String>, modifier: Modifier, onNone: () -> Unit, onPick: (MangaTrackerHit) -> Unit) {
+internal fun TrackerSheetFrame(logo: Int, tracker: String, title: String, tall: Boolean, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = HarborColors.Surface) {
+        Column(Modifier.fillMaxWidth().then(if (tall) Modifier.fillMaxHeight(0.88f) else Modifier).imePadding().navigationBarsPadding().padding(horizontal = 20.dp)) {
+            Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TrackerLogo(logo, tracker, 30.dp)
+                Column(Modifier.weight(1f)) {
+                    Text(tracker, color = HarborColors.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    NameText(title, color = HarborColors.InkMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            content()
+        }
+    }
+}
+
+/** Finds the entry by hand. [none] is whether the title was set not to sync, [chosen] the [key] of the entry it has. */
+@Composable
+internal fun <T : Any> TrackerSearch(
+    tracker: String, title: String, names: List<String>, none: Boolean, modifier: Modifier,
+    search: suspend (String) -> List<T>, key: (T) -> Any, chosen: Any?, onNone: () -> Unit, onPick: (T) -> Unit, row: @Composable RowScope.(T) -> Unit,
+) {
     var query by remember { mutableStateOf(title) }
-    var hits by remember { mutableStateOf<List<MangaTrackerHit>?>(null) }
+    var hits by remember { mutableStateOf<List<T>?>(null) }
     var failed by remember { mutableStateOf<IOException?>(null) }
     // Seconds until a busy tracker is asked again; 0 while it isn't busy.
     var wait by remember { mutableIntStateOf(0) }
     var again by remember { mutableIntStateOf(0) }
-    LaunchedEffect(query, again) {
+    // What was searched last. Its results stay until typing stops, and the same words aren't searched twice.
+    var asked by remember { mutableStateOf(title.trim()) }
+    val keyboard = LocalSoftwareKeyboardController.current
+    fun ask(name: String) { query = name; asked = name.trim() }
+    LaunchedEffect(query) {
+        if (query.trim() == asked) return@LaunchedEffect
+        delay(TRACKER_TYPING_PAUSE)
+        asked = query.trim()
+    }
+    LaunchedEffect(asked, again) {
         failed = null
         wait = 0
-        hits = null
-        if (query != title) delay(400)
+        hits = if (asked.isEmpty()) emptyList() else null
         while (hits == null && failed == null) try {
-            hits = MangaTrackerMatches.search(link.tracker, link.auth, query)
+            hits = search(asked)
         } catch (busy: TrackerBusy) {
             wait = busy.waitSeconds
             while (wait > 0) { delay(1000); wait-- }
@@ -206,7 +243,6 @@ private fun TrackerSearch(link: TrackerLink, title: String, names: List<String>,
             failed = e
         }
     }
-    val saved = remember { MangaState.trackerMatch(link.tracker, title) }
     val others = remember(names) { names.map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }.take(12) }
     Column(modifier.fillMaxWidth()) {
         Row(
@@ -219,41 +255,42 @@ private fun TrackerSearch(link: TrackerLink, title: String, names: List<String>,
                 BasicTextField(
                     query, { query = it }, singleLine = true, textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 14.5.sp),
                     cursorBrush = SolidColor(HarborColors.Accent), modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { keyboard?.hide(); ask(query) }),
                 )
             }
-            if (query.isNotEmpty()) Icon(Icons.Rounded.Close, "Clear", tint = HarborColors.InkMuted, modifier = Modifier.size(18.dp).clickable { query = "" })
+            if (query.isNotEmpty()) Icon(Icons.Rounded.Close, "Clear", tint = HarborColors.InkMuted, modifier = Modifier.size(18.dp).clickable { ask("") })
         }
         if (others.size > 1) LazyRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(others) { name -> Choice(name, name == query) { query = name } }
+            items(others) { name -> Choice(name, name == query) { ask(name) } }
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(top = 10.dp, bottom = 20.dp)) {
             val found = hits
             when {
                 failed is TrackerSignedOut -> item {
-                    Text("${link.tracker.label} signed you out. Sign in again in Settings.", color = HarborColors.InkMuted, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 36.dp))
+                    Text("$tracker signed you out. Sign in again in Settings.", color = HarborColors.InkMuted, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 36.dp))
                 }
                 failed != null -> item {
                     Column(Modifier.fillMaxWidth().padding(vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("Couldn't reach ${link.tracker.label}", color = HarborColors.InkMuted, fontSize = 14.sp)
+                        Text("Couldn't reach $tracker", color = HarborColors.InkMuted, fontSize = 14.sp)
                         FormButton("Try again", false, true) { again++ }
                     }
                 }
                 found == null -> item {
                     Column(Modifier.fillMaxWidth().height(140.dp), verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
                         CircularProgressIndicator(Modifier.size(26.dp), color = HarborColors.InkMuted, strokeWidth = 2.5.dp)
-                        if (wait > 0) Text("${link.tracker.label} is busy. Trying again in ${wait}s", color = HarborColors.InkMuted, fontSize = 14.sp)
+                        if (wait > 0) Text("$tracker is busy. Trying again in ${wait}s", color = HarborColors.InkMuted, fontSize = 14.sp)
                     }
                 }
                 found.isEmpty() -> item {
-                    Text(if (query.isBlank()) "Search by another name" else "No matches", color = HarborColors.InkMuted, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 36.dp))
+                    Text(if (asked.isEmpty()) "Search by another name" else "No matches", color = HarborColors.InkMuted, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 36.dp))
                 }
-                else -> items(found, key = { it.item.mediaId }) { hit ->
+                else -> items(found, key = key) { hit ->
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onPick(hit) }.padding(8.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        HitText(hit, 46.dp, 1, Modifier.weight(1f))
-                        if (hit.item.mediaId == link.hit?.item?.mediaId) Icon(Icons.Rounded.Check, "Selected", tint = HarborColors.Accent, modifier = Modifier.size(20.dp))
+                        row(hit)
+                        if (key(hit) == chosen) Icon(Icons.Rounded.Check, "Selected", tint = HarborColors.Accent, modifier = Modifier.size(20.dp))
                     }
                 }
             }
@@ -264,7 +301,7 @@ private fun TrackerSearch(link: TrackerLink, title: String, names: List<String>,
                 ) {
                     Icon(Icons.Rounded.SyncDisabled, null, tint = HarborColors.InkMuted, modifier = Modifier.size(20.dp))
                     Text("Don't sync this manga", color = HarborColors.Ink, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                    if (saved == MangaTrackerMatches.NONE) Icon(Icons.Rounded.Check, "Selected", tint = HarborColors.Accent, modifier = Modifier.size(20.dp))
+                    if (none) Icon(Icons.Rounded.Check, "Selected", tint = HarborColors.Accent, modifier = Modifier.size(20.dp))
                 }
             }
         }

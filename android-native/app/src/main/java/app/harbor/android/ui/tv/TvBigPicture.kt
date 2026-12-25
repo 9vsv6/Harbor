@@ -809,11 +809,11 @@ private fun CwTile(item: CwItem, focus: FocusRequester?, onFocused: () -> Unit, 
         else -> null
     }
     // The card's art: the title's backdrop once the details know it.
-    val artwork = app.harbor.android.ui.rememberContinueWatchingArtwork(item.meta)
+    val artwork = app.harbor.android.ui.rememberContinueWatchingArtwork(item)
     val title = app.harbor.android.ui.rememberContinueWatchingTitle(item.meta)
     val service = app.harbor.android.ui.rememberServiceArtworkState(artwork.meta, landscape = true)
     var serviceFailed by remember(service.url) { mutableStateOf(false) }
-    val art = if (serviceFailed) artwork.image else if (service.pending) null else service.url ?: artwork.image
+    val art = if (artwork.still || serviceFailed) artwork.image else if (service.pending) null else service.url ?: artwork.image
     val width = u(221f)
     // Allow for the focus lift so the same decode serves both focused and unfocused cards.
     val decodeWidth = with(LocalDensity.current) { (width * FOCUSED_TILE_SCALE).roundToPx() }.coerceIn(1, 640)
@@ -823,7 +823,7 @@ private fun CwTile(item: CwItem, focus: FocusRequester?, onFocused: () -> Unit, 
             art?.let { ImageRequest.Builder(context).data(it).size(decodeWidth, decodeHeight).precision(Precision.INEXACT).build() }
         }
         if (request != null) AsyncImage(request, null, contentScale = ContentScale.Crop, onError = {
-            if (art == service.url) serviceFailed = true else artwork.onError(it.result.request.data as? String)
+            if (!artwork.still && art == service.url) serviceFailed = true else artwork.onError(it.result.request.data as? String)
         }, modifier = Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Void.copy(alpha = 0.92f))))
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(u(9f)), verticalArrangement = Arrangement.spacedBy(u(4f))) {

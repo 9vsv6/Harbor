@@ -1,5 +1,10 @@
 package app.harbor.android.ui
 
+import android.os.Build
+import android.provider.Settings
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.foundation.Canvas
@@ -25,6 +30,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -39,8 +45,6 @@ import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CardGiftcard
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.ChevronLeft
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CollectionsBookmark
 import androidx.compose.material.icons.rounded.MenuBook
@@ -50,6 +54,7 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.material3.LocalTextStyle
 import app.harbor.android.i18n.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -60,11 +65,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -72,6 +79,12 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -80,13 +93,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.harbor.android.data.AddonClient
 import app.harbor.android.data.Meta
 import app.harbor.android.data.Midwinter
 import app.harbor.android.data.MidwinterData
@@ -99,6 +116,8 @@ import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import app.harbor.android.perf.Perf
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import coil.size.Precision
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -116,7 +135,14 @@ private val MidwinterPineDark = Color(0xFF256349)
 private val MidwinterTreeGold = Color(0xFFF0C04E)
 private val MidwinterInvitationShape = RoundedCornerShape(14.dp)
 
-// PC christmas-festival.css tokens
+// PC christmas-festival.css & christmas-frost.css tokens
+internal val XfIce = Color(0xFFA9C6E6)
+internal val XfFrostSurface = XfIce.copy(alpha = 0.06f)
+internal val XfFrostEdge = XfIce.copy(alpha = 0.16f)
+internal val XfFrostAccent = lerp(HarborColors.Ink, XfIce, 0.70f)
+internal val XfFrostOverline = lerp(HarborColors.Ink, XfIce, 0.40f)
+internal val XfTodayRing = Color(0xFFDBE9F7)
+internal val XfTodayBadgeInk = Color(0xFF0F1A26)
 internal val XfSurface = lerp(HarborColors.Surface, Color(0xFF203449), 0.28f)
 internal val XfGold = lerp(HarborColors.Ink, Color(0xFFD6B47C), 0.65f)
 internal val XfDoorInk = Color(0xFFF5EAD8)
@@ -124,24 +150,189 @@ internal val XfDoorInnerBorder = Color(0x55B7A887)
 internal val XfDoorSelectedBorder = Color(0xFFE2BF7E)
 internal val XfDoorGradientBottom = Color(0xF0101922)
 
-/** PC `@container christmas-festival` responsive breakpoints (christmas-festival.css). */
+// PC christmas-advent.css gift-wrap palette
+private val GiftRed = Color(0xFF8F1F2A)
+private val GiftRedDeep = Color(0xFF5E1219)
+private val GiftGold = Color(0xFFE2B867)
+private val GiftGoldDeep = Color(0xFFB9853A)
+private val GiftGoldLight = Color(0xFFF6DC9F)
+
+/** PC `@container christmas-festival` & `christmas-advent` responsive breakpoints. */
 private data class FestivalLayout(val pageWidth: Dp) {
     val narrow: Boolean get() = pageWidth <= 650.dp
     val medium: Boolean get() = pageWidth > 650.dp && pageWidth <= 1000.dp
     val wide: Boolean get() = pageWidth > 1000.dp
+    val frostSplit: Boolean get() = pageWidth > 860.dp
 
     val side: Dp get() = (pageWidth * 0.04f).coerceIn(20.dp, 52.dp)
-    val heroMinHeight: Dp get() = if (narrow) 440.dp else 520.dp
-    val heroPaddingTop: Dp get() = if (narrow) 70.dp else 100.dp
-    val heroSwitchWidth: Dp get() = if (narrow) 65.dp else 95.dp
-    val doorCols: Int get() = if (wide) 12 else 8
-    val doorHeight: Dp get() = if (narrow) 60.dp else 79.dp
+    val adventCols: Int get() = when {
+        pageWidth >= 1080.dp -> 12
+        pageWidth >= 720.dp -> 8
+        pageWidth >= 540.dp -> 6
+        pageWidth >= 360.dp -> 4
+        else -> 3
+    }
     val postcardsCols: Int get() = when { narrow -> 1; medium -> 2; else -> 3 }
     val specialsCols: Int get() = when { narrow -> 1; medium -> 2; else -> 4 }
     val carolCols: Int get() = if (narrow) 2 else 4
     val railCols: Int get() = if (wide) 6 else 3
     val editorialCols: Int get() = when { narrow -> 2; medium -> 4; else -> 6 }
     val scrollCardWidth: Dp get() = (pageWidth * 0.14f).coerceIn(145.dp, 246.dp)
+}
+
+@Composable
+internal fun rememberMidwinterAnimationsEnabled(): Boolean {
+    val context = LocalContext.current
+    return remember(context) {
+        val scale = runCatching {
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        }.getOrDefault(1f)
+        scale > 0f && Perf.motion
+    }
+}
+
+/** Fine frost grain for shut advent doors (PC `.christmas-door:not(.is-open)`). */
+internal fun DrawScope.drawShutDoorFrost() {
+    drawRect(XfIce.copy(alpha = 0.04f))
+    val stripeColor = XfIce.copy(alpha = 0.055f)
+    val step = 9.dp.toPx()
+    val stroke = 2.dp.toPx()
+    val span = size.width + size.height
+    var offset = -size.height
+    clipRect {
+        while (offset < span) {
+            drawLine(
+                color = stripeColor,
+                start = Offset(offset, 0f),
+                end = Offset(offset + size.height, size.height),
+                strokeWidth = stroke,
+            )
+            offset += step
+        }
+    }
+}
+
+/** Festive gift wrap drawn in one Canvas pass per door (PC `.christmas-door-gift`). */
+internal fun DrawScope.drawMidwinterGiftWrap(frame: Midwinter.GiftWrapFrame) {
+    if (!frame.visible) return
+    clipRect {
+        val w = size.width
+        val h = size.height
+        val halfW = w * 0.505f
+        val splitPx = frame.paperSplit * halfW
+        val paperBrush = Brush.linearGradient(
+            0.1f to GiftRed,
+            1f to GiftRedDeep,
+            start = Offset.Zero,
+            end = Offset(w, h),
+        )
+        val sheenColor = Color.White.copy(alpha = 0.035f)
+        val stripeStep = 14.dp.toPx()
+        val stripeStroke = 5.dp.toPx()
+
+        fun drawPaperHalf(left: Float) {
+            if (left + halfW <= 0f || left >= w) return
+            clipRect(left = left, top = 0f, right = left + halfW, bottom = h) {
+                drawRect(paperBrush, topLeft = Offset(left, 0f), size = Size(halfW, h))
+                var d = -h
+                while (d < halfW + h) {
+                    drawLine(
+                        color = sheenColor,
+                        start = Offset(left + d, 0f),
+                        end = Offset(left + d + h, h),
+                        strokeWidth = stripeStroke,
+                    )
+                    d += stripeStep
+                }
+            }
+        }
+        drawPaperHalf(-splitPx)
+        drawPaperHalf((w - halfW) + splitPx)
+
+        val unit = (w * 0.082f).coerceIn(10.dp.toPx(), 24.dp.toPx())
+        val ribbonThick = unit * 1.2f
+        val ribbonCenterY = h * 0.42f
+
+        if (frame.horizontalRibbonAlpha > 0.01f) {
+            val hBrush = Brush.verticalGradient(
+                0f to GiftGoldDeep.copy(alpha = frame.horizontalRibbonAlpha),
+                0.45f to GiftGold.copy(alpha = frame.horizontalRibbonAlpha),
+                0.55f to GiftGoldLight.copy(alpha = frame.horizontalRibbonAlpha),
+                1f to GiftGoldDeep.copy(alpha = frame.horizontalRibbonAlpha),
+                startY = ribbonCenterY - ribbonThick / 2f,
+                endY = ribbonCenterY + ribbonThick / 2f,
+            )
+            drawRect(
+                brush = hBrush,
+                topLeft = Offset(0f, ribbonCenterY - ribbonThick / 2f),
+                size = Size(w, ribbonThick),
+            )
+        }
+
+        val vOffsetPx = frame.verticalRibbonOffset * h
+        if (vOffsetPx + h > 0f) {
+            val leftX = w * 0.5f - ribbonThick / 2f
+            val vBrush = Brush.horizontalGradient(
+                0f to GiftGoldDeep,
+                0.45f to GiftGold,
+                0.55f to GiftGoldLight,
+                1f to GiftGoldDeep,
+                startX = leftX,
+                endX = leftX + ribbonThick,
+            )
+            drawRect(
+                brush = vBrush,
+                topLeft = Offset(leftX, vOffsetPx),
+                size = Size(ribbonThick, h),
+            )
+        }
+
+        if (frame.bowAlpha > 0.01f) {
+            val bowH = unit * 2.8f
+            val cx = w * 0.5f
+            val cy = ribbonCenterY + frame.bowOffsetY * bowH
+            val loopW = unit * 2.1f
+            val loopH = unit * 1.7f
+            val strokeW = unit * 0.38f
+            val alpha = frame.bowAlpha
+            withTransform({
+                translate(left = cx, top = cy)
+                scale(frame.bowScale, frame.bowScale, pivot = Offset.Zero)
+            }) {
+                rotate(-18f, pivot = Offset(-loopW * 0.45f, 0f)) {
+                    drawOval(
+                        color = GiftGold.copy(alpha = alpha),
+                        topLeft = Offset(-loopW * 0.95f, -loopH * 0.52f),
+                        size = Size(loopW, loopH),
+                        style = Stroke(width = strokeW),
+                    )
+                }
+                rotate(18f, pivot = Offset(loopW * 0.45f, 0f)) {
+                    drawOval(
+                        color = GiftGold.copy(alpha = alpha),
+                        topLeft = Offset(-loopW * 0.05f, -loopH * 0.52f),
+                        size = Size(loopW, loopH),
+                        style = Stroke(width = strokeW),
+                    )
+                }
+                drawCircle(GiftGoldDeep.copy(alpha = alpha), radius = unit * 0.68f, center = Offset.Zero)
+                drawCircle(GiftGoldLight.copy(alpha = alpha), radius = unit * 0.48f, center = Offset.Zero)
+            }
+        }
+    }
+}
+
+/** Localized name and synopsis for today's film: TMDB overview when localized, else Cinemeta, else pick's own. */
+@Composable
+internal fun rememberMidwinterPickCopy(repository: Repository, pick: Meta): Pair<String, String?> {
+    val heroText = rememberHeroText(pick)
+    val cinemetaStory by produceState<String?>(pick.description, pick.id, pick.type) {
+        value = pick.description?.takeIf { it.isNotBlank() } ?: runCatching {
+            AddonClient.meta(repository.metaAddons(), pick.type, pick.id)?.description?.takeIf { it.isNotBlank() }
+        }.getOrNull()
+    }
+    val story = heroText.description?.takeIf { !heroText.waiting && it.isNotBlank() } ?: cinemetaStory
+    return heroText.name to story
 }
 
 /** Vector Christmas tree drawn natively (matches PC `christmas-art.tsx` `ChristmasTree`). */
@@ -527,7 +718,6 @@ fun MidwinterScreen(repository: Repository, onBack: () -> Unit, onOpen: (Meta) -
             val itemOrder = remember(data, classics, family, shows, showReading, ebooksOn, mangaOn) {
                 buildList {
                     add("xf-hero")
-                    add("xf-launch")
                     if (data.advent.isNotEmpty()) add("xf-advent")
                     if (data.moods.isNotEmpty()) add("xf-plan")
                     if (classics.isNotEmpty()) add("xf-classics")
@@ -558,20 +748,16 @@ fun MidwinterScreen(repository: Repository, onBack: () -> Unit, onOpen: (Meta) -
                 verticalArrangement = Arrangement.spacedBy(if (layout.narrow) 36.dp else 52.dp),
             ) {
                 item(key = "xf-hero") {
-                    FestivalHero(
+                    FestivalFrostHero(
+                        repository = repository,
                         data = data,
                         today = today,
                         layout = layout,
                         myListIds = myListIds,
-                        onOpen = onOpen,
-                        onToggleList = repository::toggleMyList,
-                    )
-                }
-                item(key = "xf-launch") {
-                    FestivalLaunch(
-                        layout = layout,
                         ebooksOn = ebooksOn && data.books.isNotEmpty(),
                         mangaOn = mangaOn && data.manga.isNotEmpty(),
+                        onOpen = onOpen,
+                        onToggleList = repository::toggleMyList,
                         onJump = ::scrollToSection,
                     )
                 }
@@ -710,136 +896,412 @@ private fun FestivalHeading(icon: ImageVector, title: String, subtitle: String? 
 }
 
 @Composable
-private fun FestivalHero(
+internal fun MidwinterCountdown(
+    today: LocalDate,
+    numberSize: androidx.compose.ui.unit.TextUnit,
+    wordsSize: androidx.compose.ui.unit.TextUnit,
+    greetingSize: androidx.compose.ui.unit.TextUnit,
+    modifier: Modifier = Modifier,
+) {
+    val displayFont = HarborFonts.display(HarborDisplay.settings.fontPair)
+    val frostBrush = remember { Brush.verticalGradient(0.25f to HarborColors.Ink, 1f to XfIce) }
+    val days = remember(today) { Midwinter.daysToChristmas(today) }
+
+    if (days == null || days == 0) {
+        val greeting = if (days == 0) "Merry Christmas" else "Midnight Christmas"
+        Text(
+            greeting,
+            color = Color.Unspecified,
+            style = TextStyle(
+                brush = frostBrush,
+                fontFamily = displayFont,
+                fontWeight = FontWeight.Normal,
+                fontSize = greetingSize,
+                lineHeight = greetingSize * 1.02f,
+                letterSpacing = (-0.03f * greetingSize.value).sp,
+            ),
+            modifier = modifier,
+        )
+        return
+    }
+
+    val text = remember(days, I18n.code) {
+        val template = if (days == 1) "{n} day to Christmas" else "{n} days to Christmas"
+        I18n.tr(template).replace("{n}", days.toString())
+    }
+    val parts = remember(text, days) { Midwinter.countdownParts(text, days) }
+    val numberStyle = TextStyle(
+        brush = frostBrush,
+        fontFamily = displayFont,
+        fontWeight = FontWeight.Normal,
+        fontSize = numberSize,
+        lineHeight = numberSize * 0.86f,
+        letterSpacing = (-0.04f * numberSize.value).sp,
+    )
+    val wordsStyle = TextStyle(
+        color = HarborColors.Ink,
+        fontFamily = displayFont,
+        fontWeight = FontWeight.Normal,
+        fontSize = wordsSize,
+        lineHeight = wordsSize * 1.08f,
+    )
+
+    if (parts == null) {
+        NameText(text, style = wordsStyle, modifier = modifier)
+        return
+    }
+
+    val (beforeRaw, afterRaw) = parts
+    val before = beforeRaw.trimEnd()
+    val after = afterRaw.trimStart()
+    val wordGap = (wordsSize.value * 0.30f).dp
+    val wordBottomPad = (wordsSize.value * 0.22f).dp
+
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (before.isNotEmpty() && after.isNotEmpty()) {
+            NameText(before, style = wordsStyle)
+        }
+        Row(verticalAlignment = Alignment.Bottom) {
+            if (before.isNotEmpty() && after.isEmpty()) {
+                NameText(
+                    before,
+                    style = wordsStyle,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .padding(end = if (beforeRaw.endsWith(' ')) wordGap else 0.dp, bottom = wordBottomPad),
+                )
+            }
+            NameText(
+                days.toString(),
+                color = Color.Unspecified,
+                style = numberStyle,
+                maxLines = 1,
+                softWrap = false,
+            )
+            if (after.isNotEmpty()) {
+                NameText(
+                    after,
+                    style = wordsStyle,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .padding(start = if (afterRaw.startsWith(' ')) wordGap else 0.dp, bottom = wordBottomPad),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FestivalFrostHero(
+    repository: Repository,
     data: MidwinterData,
     today: LocalDate,
     layout: FestivalLayout,
     myListIds: Set<String>,
+    ebooksOn: Boolean,
+    mangaOn: Boolean,
     onOpen: (Meta) -> Unit,
     onToggleList: (Meta) -> Unit,
+    onJump: (String) -> Unit,
 ) {
-    val options = remember(data, today) { Midwinter.heroOptions(data, today) }
-    val todayPick = options.firstOrNull() ?: return
-    var selectedId by remember(todayPick.id) { mutableStateOf(todayPick.id) }
-    val active = options.firstOrNull { it.id == selectedId } ?: todayPick
-    val saved = active.id in myListIds
+    val pick = remember(data, today) { Midwinter.todayPick(data, today) } ?: return
+    val isDoor = remember(data.advent.size, today) { Midwinter.todaysDoor(data.advent.size, today) > 0 }
+    val saved = pick.id in myListIds
+    val (displayName, story) = rememberMidwinterPickCopy(repository, pick)
+
+    val numberSize = when {
+        layout.narrow -> 92.sp
+        layout.medium -> 124.sp
+        else -> 156.sp
+    }
+    val wordsSize = when {
+        layout.narrow -> 26.sp
+        layout.medium -> 34.sp
+        else -> 40.sp
+    }
+    val greetingSize = when {
+        layout.narrow -> 46.sp
+        layout.medium -> 62.sp
+        else -> 78.sp
+    }
+
+    val jumpsBlock: @Composable () -> Unit = {
+        FestivalLaunch(
+            ebooksOn = ebooksOn,
+            mangaOn = mangaOn,
+            onJump = onJump,
+        )
+    }
+    val filmCard: @Composable (Modifier) -> Unit = { mod ->
+        FrostPickCard(
+            meta = pick,
+            displayName = displayName,
+            story = story,
+            isDoor = isDoor,
+            saved = saved,
+            narrow = layout.narrow,
+            medium = layout.medium,
+            onOpen = { onOpen(pick) },
+            onToggleList = { onToggleList(pick) },
+            modifier = mod,
+        )
+    }
 
     Box(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = layout.heroMinHeight)
-            .background(HarborColors.Canvas),
-    ) {
-        AsyncImage(
-            model = active.background ?: active.poster,
-            contentDescription = active.name,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.matchParentSize(),
-        )
-        if (layout.narrow) {
-            // PC @container (max-width:650px): bottom-to-top gradient on hero art.
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0f to Color.Transparent,
-                            0.55f to HarborColors.Canvas.copy(alpha = 0.75f),
-                            1f to HarborColors.Canvas,
+            .drawBehind {
+                // Radial frost light from above (PC `.xf-frost`) and top frost rim (`.xf-frost::before`).
+                val rx = size.width * 1.2f
+                val ry = (size.height * 0.78f).coerceAtLeast(220.dp.toPx())
+                scale(scaleX = rx / ry, scaleY = 1f, pivot = Offset(size.width * 0.5f, -size.height * 0.18f)) {
+                    drawCircle(
+                        Brush.radialGradient(
+                            0f to XfIce.copy(alpha = 0.22f),
+                            0.72f to Color.Transparent,
+                            center = Offset(size.width * 0.5f, -size.height * 0.18f),
+                            radius = ry,
                         ),
+                        radius = ry,
+                        center = Offset(size.width * 0.5f, -size.height * 0.18f),
+                    )
+                }
+                val rimH = 18.dp.toPx()
+                drawRect(
+                    Brush.verticalGradient(
+                        0f to Color(0xFFE8F3FF).copy(alpha = 0.18f),
+                        1f to Color.Transparent,
+                        endY = rimH,
                     ),
-            )
-        } else {
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .background(
-                        Brush.horizontalGradient(
-                            0f to HarborColors.Canvas,
-                            0.26f to HarborColors.Canvas.copy(alpha = 0.92f),
-                            0.72f to HarborColors.Canvas.copy(alpha = 0.20f),
-                            1f to Color.Transparent,
-                        ),
-                    ),
-            )
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .background(Brush.verticalGradient(0f to Color.Transparent, 0.58f to Color.Transparent, 1f to HarborColors.Canvas)),
-            )
-        }
-        Column(
-            Modifier
-                .fillMaxWidth(if (layout.narrow) 0.90f else 0.62f)
-                .statusBarsPadding()
-                .padding(
-                    start = layout.side,
-                    end = layout.side,
-                    top = layout.heroPaddingTop,
-                    bottom = if (layout.narrow) 104.dp else 90.dp,
-                ),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("HARBOR", color = XfGold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.6.sp)
-                Text(
-                    "Midnight Christmas",
-                    color = HarborColors.Ink,
-                    fontFamily = FontFamily.Serif,
-                    fontSize = if (layout.narrow) 36.sp else 54.sp,
-                    lineHeight = if (layout.narrow) 38.sp else 56.sp,
-                    letterSpacing = (-1.4).sp,
+                    size = Size(size.width, rimH),
                 )
             }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            .statusBarsPadding()
+            .padding(
+                start = layout.side,
+                end = layout.side,
+                top = if (layout.narrow) 64.dp else 80.dp,
+                bottom = 12.dp,
+            ),
+    ) {
+        if (layout.frostSplit) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(36.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(
+                    Modifier.weight(0.9f),
+                    verticalArrangement = Arrangement.spacedBy(24.dp),
+                ) {
+                    MidwinterCountdown(today, numberSize, wordsSize, greetingSize)
+                    jumpsBlock()
+                }
+                filmCard(Modifier.weight(1.1f))
+            }
+        } else {
+            Column(
+                Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(22.dp),
+            ) {
+                MidwinterCountdown(today, numberSize, wordsSize, greetingSize)
+                filmCard(Modifier.widthIn(max = 760.dp).fillMaxWidth())
+                jumpsBlock()
+            }
+        }
+    }
+}
+
+@Composable
+private fun FrostPickCard(
+    meta: Meta,
+    displayName: String,
+    story: String?,
+    isDoor: Boolean,
+    saved: Boolean,
+    narrow: Boolean,
+    medium: Boolean,
+    onOpen: () -> Unit,
+    onToggleList: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val displayFont = HarborFonts.display(HarborDisplay.settings.fontPair)
+    val shape = RoundedCornerShape(22.dp)
+    val posterWidth = when {
+        narrow -> 104.dp
+        medium -> 144.dp
+        else -> 168.dp
+    }
+    val posterUrl = rememberTitlePoster(meta).url ?: meta.poster
+
+    Box(
+        modifier
+            .clip(shape)
+            .background(
+                Brush.linearGradient(
+                    0f to XfIce.copy(alpha = 0.12f),
+                    1f to XfIce.copy(alpha = 0.03f),
+                ),
+            )
+            .border(1.dp, XfFrostEdge, shape),
+    ) {
+        // Still poster glow behind the frost glass; small decode keeps it soft and cheap on every API.
+        if (posterUrl != null) {
+            val blurSupported = Build.VERSION.SDK_INT >= 31 && Perf.gradientScrims
+            val glowW = if (blurSupported) 120 else 24
+            val glowRequest = remember(posterUrl, glowW) {
+                ImageRequest.Builder(context)
+                    .data(posterUrl)
+                    .size(glowW, (glowW * 3) / 2)
+                    .precision(Precision.INEXACT)
+                    .build()
+            }
+            AsyncImage(
+                model = glowRequest,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .matchParentSize()
+                    .then(if (blurSupported) Modifier.blur(36.dp) else Modifier)
+                    .graphicsLayer {
+                        alpha = if (blurSupported) 0.24f else 0.14f
+                        scaleX = 1.25f
+                        scaleY = 1.25f
+                    },
+            )
+        }
+        Box(
+            Modifier
+                .matchParentSize()
+                .background(
+                    Brush.linearGradient(
+                        0f to XfIce.copy(alpha = 0.16f),
+                        1f to HarborColors.Surface.copy(alpha = 0.52f),
+                    ),
+                ),
+        )
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(if (narrow) 18.dp else 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (narrow) 16.dp else 22.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val posterShape = RoundedCornerShape(10.dp)
+            Box(
+                Modifier
+                    .width(posterWidth)
+                    .aspectRatio(2f / 3f)
+                    .shadow(16.dp, posterShape, ambientColor = Color.Black, spotColor = Color.Black)
+                    .clip(posterShape)
+                    .background(XfIce.copy(alpha = 0.10f))
+                    .border(1.dp, XfFrostEdge, posterShape)
+                    .clickable(onClick = onOpen),
+                contentAlignment = Alignment.Center,
+            ) {
+                NameText(
+                    displayName,
+                    color = HarborColors.Ink,
+                    fontFamily = displayFont,
+                    fontSize = 15.sp,
+                    lineHeight = 19.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(10.dp),
+                )
+                TitlePoster(meta, displayName, Modifier.fillMaxSize())
+            }
+            Column(
+                Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 Text(
-                    if (active.id == todayPick.id) "TODAY'S PICK" else "MIDWINTER",
-                    color = XfGold,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 1.4.sp,
+                    if (isDoor) "Behind today's door" else "Today's pick",
+                    color = XfFrostOverline,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Medium,
                 )
                 NameText(
-                    active.name,
+                    displayName,
                     color = HarborColors.Ink,
-                    fontFamily = FontFamily.Serif,
-                    fontSize = if (layout.narrow) 30.sp else 44.sp,
-                    lineHeight = if (layout.narrow) 32.sp else 46.sp,
-                    letterSpacing = (-1.0).sp,
+                    fontFamily = displayFont,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = if (narrow) 24.sp else 30.sp,
+                    lineHeight = if (narrow) 27.sp else 33.sp,
+                    letterSpacing = (-0.3).sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val facts = buildList {
-                    active.releaseInfo?.let { add(it) }
-                    active.runtime?.let { add(it) }
-                    active.genres?.forEach { add(it) }
-                }.joinToString(" · ")
-                if (facts.isNotEmpty()) Text(facts, color = HarborColors.InkMuted, fontSize = 13.5.sp)
-                Text("Films and shows for the coziest nights of the year.", color = HarborColors.InkMuted, fontSize = 14.sp)
+                val facts = remember(meta.releaseInfo, meta.runtime, meta.genres, I18n.code) {
+                    buildList {
+                        meta.releaseInfo?.takeIf { it.isNotBlank() }?.let { add(it) }
+                        meta.runtime?.takeIf { it.isNotBlank() }?.let { add(I18n.tr(it)) }
+                        meta.genres?.take(2)?.forEach { g ->
+                            if (g.isNotBlank()) add(I18n.tr(g))
+                        }
+                    }.joinToString(" · ")
+                }
+                if (facts.isNotEmpty()) {
+                    NameText(
+                        facts,
+                        color = HarborColors.Ink.copy(alpha = 0.82f),
+                        fontSize = 13.5.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                val storyStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Content)
+                if (story != null) {
+                    NameText(
+                        story,
+                        color = HarborColors.Ink.copy(alpha = 0.82f),
+                        fontSize = 13.5.sp,
+                        lineHeight = 20.sp,
+                        maxLines = if (narrow) 5 else 4,
+                        overflow = TextOverflow.Ellipsis,
+                        style = storyStyle,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                } else {
+                    Text(
+                        "Films and shows for the coziest nights of the year.",
+                        color = HarborColors.Ink.copy(alpha = 0.82f),
+                        fontSize = 13.5.sp,
+                        lineHeight = 20.sp,
+                        maxLines = if (narrow) 5 else 4,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
                 Row(
-                    Modifier.padding(top = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    Modifier.padding(top = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(
+                    Box(
                         Modifier
-                            .clip(RoundedCornerShape(5.dp))
+                            .clip(RoundedCornerShape(50))
                             .background(HarborColors.Ink)
-                            .clickable { onOpen(active) }
-                            .padding(horizontal = 20.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            .clickable(onClick = onOpen)
+                            .padding(horizontal = 20.dp, vertical = 11.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Text("View details", color = HarborColors.Canvas, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                        Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, tint = HarborColors.Canvas, modifier = Modifier.size(16.dp))
+                        Text(
+                            "View details",
+                            color = HarborColors.Canvas,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
                     }
                     Box(
                         Modifier
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(XfSurface)
-                            .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(5.dp))
-                            .clickable { onToggleList(active) }
-                            .padding(12.dp),
+                            .clip(RoundedCornerShape(50))
+                            .background(XfFrostSurface)
+                            .border(1.dp, XfFrostEdge, RoundedCornerShape(50))
+                            .clickable(onClick = onToggleList)
+                            .padding(11.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -852,56 +1314,12 @@ private fun FestivalHero(
                 }
             }
         }
-        // PC .xf-hero-switch: absolutely positioned at bottom-end 27dp.
-        if (options.size > 1) {
-            Row(
-                Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = layout.side, bottom = 27.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                options.forEach { opt ->
-                    val isSelected = opt.id == active.id
-                    Column(
-                        Modifier
-                            .width(layout.heroSwitchWidth)
-                            .clickable { selectedId = opt.id },
-                        verticalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        AsyncImage(
-                            model = opt.background ?: opt.poster,
-                            contentDescription = opt.name,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(1.7f)
-                                .clip(RoundedCornerShape(4.dp))
-                                .graphicsLayer { alpha = if (isSelected) 1f else 0.65f },
-                        )
-                        NameText(
-                            opt.name,
-                            color = if (isSelected) HarborColors.Ink else HarborColors.InkMuted,
-                            fontSize = 10.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .height(2.dp)
-                                .background(if (isSelected) XfGold else Color.Transparent),
-                        )
-                    }
-                }
-            }
-        }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FestivalLaunch(
-    layout: FestivalLayout,
     ebooksOn: Boolean,
     mangaOn: Boolean,
     onJump: (String) -> Unit,
@@ -913,23 +1331,23 @@ private fun FestivalLaunch(
         if (mangaOn) add(Triple(Icons.Rounded.CollectionsBookmark, "Manga", "xf-manga"))
     }
     FlowRow(
-        Modifier.fillMaxWidth().padding(horizontal = layout.side),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         links.forEach { (icon, label, target) ->
             Row(
                 Modifier
-                    .clip(RoundedCornerShape(5.dp))
-                    .background(XfSurface)
-                    .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(5.dp))
+                    .clip(RoundedCornerShape(50))
+                    .background(XfFrostSurface)
+                    .border(1.dp, XfFrostEdge, RoundedCornerShape(50))
                     .clickable { onJump(target) }
-                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                    .padding(horizontal = 13.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(icon, null, tint = XfGold, modifier = Modifier.size(22.dp))
-                Text(label, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Icon(icon, null, tint = XfFrostAccent, modifier = Modifier.size(16.dp))
+                Text(label, color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             }
         }
     }
@@ -943,148 +1361,180 @@ private fun FestivalAdvent(
     onOpen: (Meta) -> Unit,
 ) {
     val openDoors = remember(advent.size, today) { Midwinter.adventDoorsOpen(advent.size, today) }
-    var selected by remember { mutableStateOf<Int?>(null) }
-    val dayIndex = if (selected != null && selected!! < openDoors) selected!! else openDoors - 1
-    val active = if (dayIndex in advent.indices) advent[dayIndex] else null
+    val todayDoor = remember(advent.size, today) { Midwinter.todaysDoor(advent.size, today) }
     val dateFmt = remember(I18n.code) { DateTimeFormatter.ofPattern("d MMMM", I18n.locale) }
     fun dateLabel(idx: Int): String = LocalDate.of(today.year, 12, idx + 1).format(dateFmt)
+    val displayFont = HarborFonts.display(HarborDisplay.settings.fontPair)
+    val animationsOn = rememberMidwinterAnimationsEnabled()
 
-    Column(Modifier.fillMaxWidth().padding(horizontal = layout.side), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    // Remembered across detail navigation, reset when leaving Midwinter so each visit unwraps anew.
+    var unwrapDone by rememberSaveable(today.toEpochDay(), openDoors) {
+        mutableStateOf(!animationsOn || openDoors <= 0)
+    }
+    val elapsedMs = remember { Animatable(0f) }
+    val totalMs = remember(openDoors, todayDoor) {
+        if (openDoors <= 0) 0 else {
+            val maxDelay = (0 until openDoors).maxOf { i ->
+                Midwinter.adventGiftDelayMs(i, i + 1 == todayDoor)
+            }
+            maxDelay + Midwinter.ADVENT_UNWRAP_MS
+        }
+    }
+    LaunchedEffect(unwrapDone, totalMs, animationsOn) {
+        if (unwrapDone || !animationsOn || totalMs <= 0) {
+            unwrapDone = true
+            return@LaunchedEffect
+        }
+        elapsedMs.snapTo(0f)
+        elapsedMs.animateTo(
+            targetValue = totalMs.toFloat(),
+            animationSpec = tween(durationMillis = totalMs, easing = LinearEasing),
+        )
+        unwrapDone = true
+    }
+
+    val cols = layout.adventCols
+    val gap = if (layout.narrow) 10.dp else 12.dp
+    val doorShape = RoundedCornerShape(10.dp)
+    val shutNumberColor = remember { lerp(HarborColors.InkSubtle, XfIce, 0.55f) }
+
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = layout.side),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
         FestivalHeading(
             Icons.Rounded.CalendarMonth,
             "Advent calendar",
             "One door opens each day until Christmas Eve.",
         )
-        val storyCard: @Composable (Modifier) -> Unit = { mod ->
-            Column(
-                mod
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(XfSurface)
-                    .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(8.dp))
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    if (active != null) dateLabel(dayIndex) else "Midwinter",
-                    color = XfGold,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    active?.name ?: "One door opens each day until Christmas Eve.",
-                    color = HarborColors.Ink,
-                    fontFamily = FontFamily.Serif,
-                    fontSize = 22.sp,
-                    lineHeight = 26.sp,
-                )
-                if (active != null) {
-                    val facts = listOfNotNull(active.releaseInfo, active.runtime).joinToString(" · ")
-                    if (facts.isNotEmpty()) Text(facts, color = HarborColors.InkMuted, fontSize = 13.sp)
-                    Box(
-                        Modifier
-                            .padding(top = 4.dp)
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(HarborColors.Ink)
-                            .clickable { onOpen(active) }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                    ) {
-                        Text("View details", color = HarborColors.Canvas, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-                Text("$openDoors / 24", color = HarborColors.InkSubtle, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
-            }
-        }
-        // PC .xf-doors: 8 columns (<=1000dp) or 12 columns (>1000dp), short number tiles (60dp / 79dp).
-        val doorsGrid: @Composable (Modifier) -> Unit = { mod ->
-            val cols = layout.doorCols
-            val doorShape = RoundedCornerShape(3.dp)
-            Column(mod, verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                advent.chunked(cols).forEachIndexed { rowIdx, row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        row.forEachIndexed { colIdx, meta ->
-                            val i = rowIdx * cols + colIdx
-                            val unlocked = i < openDoors
-                            val isSelected = unlocked && dayIndex == i
-                            val isToday = today.monthValue == 12 && i == today.dayOfMonth - 1
-                            if (unlocked) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
+            advent.chunked(cols).forEachIndexed { rowIdx, row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    row.forEachIndexed { colIdx, meta ->
+                        val i = rowIdx * cols + colIdx
+                        val day = i + 1
+                        val unlocked = day <= openDoors
+                        val isToday = day == todayDoor
+                        if (unlocked) {
+                            val delayMs = remember(i, isToday) { Midwinter.adventGiftDelayMs(i, isToday) }
+                            val doorDesc = remember(day, meta.name, I18n.code) {
+                                I18n.tr("Door {n}").replace("{n}", day.toString()) + ": ${meta.name}"
+                            }
+                            Box(
+                                Modifier
+                                    .weight(1f)
+                                    .aspectRatio(2f / 3f)
+                                    .then(
+                                        if (isToday) {
+                                            Modifier.drawBehind {
+                                                drawRoundRect(
+                                                    color = XfIce.copy(alpha = 0.22f),
+                                                    topLeft = Offset(-4.dp.toPx(), -4.dp.toPx()),
+                                                    size = Size(size.width + 8.dp.toPx(), size.height + 8.dp.toPx()),
+                                                    cornerRadius = CornerRadius(14.dp.toPx()),
+                                                )
+                                            }
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
+                                    .clip(doorShape)
+                                    .background(
+                                        Brush.verticalGradient(
+                                            0f to XfIce.copy(alpha = 0.13f),
+                                            1f to XfIce.copy(alpha = 0.04f),
+                                        ),
+                                    )
+                                    .border(
+                                        width = if (isToday) 2.dp else 1.dp,
+                                        color = if (isToday) XfTodayRing else XfFrostEdge,
+                                        shape = doorShape,
+                                    )
+                                    .clickable { onOpen(meta) }
+                                    .semantics { contentDescription = doorDesc },
+                            ) {
                                 Box(
-                                    Modifier
-                                        .weight(1f)
-                                        .height(layout.doorHeight)
-                                        .clip(doorShape)
-                                        .background(HarborColors.Surface)
-                                        .border(
-                                            width = if (isSelected || isToday) 1.5.dp else 1.dp,
-                                            color = if (isSelected || isToday) XfDoorSelectedBorder else HarborColors.EdgeSoft,
-                                            shape = doorShape,
-                                        )
-                                        .clickable { selected = i }
-                                        .semantics { contentDescription = app.harbor.android.i18n.I18n.tr("Door ${i + 1}") + ": ${meta.name}" },
-                                ) {
-                                    TitlePoster(meta, null, Modifier.fillMaxSize())
-                                    Box(
-                                        Modifier
-                                            .matchParentSize()
-                                            .background(Brush.verticalGradient(0f to Color.Transparent, 1f to XfDoorGradientBottom)),
-                                    )
-                                    Box(
-                                        Modifier
-                                            .matchParentSize()
-                                            .padding(3.dp)
-                                            .border(1.dp, XfDoorInnerBorder),
-                                    )
-                                    Text(
-                                        "${i + 1}",
-                                        color = XfDoorInk,
-                                        fontFamily = FontFamily.Serif,
-                                        fontSize = 21.sp,
-                                        modifier = Modifier
-                                            .align(Alignment.BottomCenter)
-                                            .padding(bottom = 6.dp),
-                                    )
-                                }
-                            } else {
-                                val lockedDesc = app.harbor.android.i18n.I18n.tr("Opens on ${dateLabel(i)}")
-                                Box(
-                                    Modifier
-                                        .weight(1f)
-                                        .height(layout.doorHeight)
-                                        .alpha(0.55f)
-                                        .clip(doorShape)
-                                        .background(HarborColors.Surface)
-                                        .border(1.dp, HarborColors.EdgeSoft, doorShape)
-                                        .semantics { contentDescription = lockedDesc },
+                                    Modifier.fillMaxSize().padding(start = 6.dp, end = 6.dp, top = 30.dp, bottom = 8.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Box(
-                                        Modifier
-                                            .matchParentSize()
-                                            .padding(3.dp)
-                                            .border(1.dp, XfDoorInnerBorder),
-                                    )
-                                    Text(
-                                        "${i + 1}",
+                                    NameText(
+                                        meta.name,
                                         color = HarborColors.Ink,
-                                        fontFamily = FontFamily.Serif,
-                                        fontSize = 21.sp,
+                                        fontSize = 11.5.sp,
+                                        lineHeight = 15.sp,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 3,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
+                                TitlePoster(meta, null, Modifier.fillMaxSize())
+                                if (!unwrapDone) {
+                                    // Read elapsedMs only during draw so the unwrap wave never recomposes doors.
+                                    Canvas(Modifier.fillMaxSize()) {
+                                        drawMidwinterGiftWrap(Midwinter.giftWrapFrame(elapsedMs.value, delayMs))
+                                    }
+                                }
+                                AdventDayBadge(
+                                    day = day,
+                                    isToday = isToday,
+                                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
+                                )
+                            }
+                        } else {
+                            val lockedDesc = remember(i, I18n.code) {
+                                I18n.tr("Opens on {date}").replace("{date}", dateLabel(i))
+                            }
+                            Box(
+                                Modifier
+                                    .weight(1f)
+                                    .aspectRatio(2f / 3f)
+                                    .clip(doorShape)
+                                    .drawBehind { drawShutDoorFrost() }
+                                    .border(1.dp, XfIce.copy(alpha = 0.10f), doorShape)
+                                    .semantics { contentDescription = lockedDesc },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                NameText(
+                                    day.toString(),
+                                    color = shutNumberColor,
+                                    fontFamily = displayFont,
+                                    fontSize = if (layout.narrow) 18.sp else 22.sp,
+                                )
                             }
                         }
-                        repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
                     }
+                    repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
-        if (!layout.narrow) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.Top) {
-                storyCard(Modifier.width(260.dp))
-                doorsGrid(Modifier.weight(1f))
-            }
-        } else {
-            storyCard(Modifier.fillMaxWidth())
-            doorsGrid(Modifier.fillMaxWidth())
-        }
+    }
+}
+
+@Composable
+internal fun AdventDayBadge(
+    day: Int,
+    isToday: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    var todayFits by remember(day, I18n.code) { mutableStateOf(true) }
+    val label = if (isToday && todayFits) "$day · ${I18n.tr("Today")}" else "$day"
+    Box(
+        modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (isToday) XfTodayRing else Color(0xB8000000))
+            .padding(horizontal = 7.dp, vertical = 2.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        NameText(
+            label,
+            color = if (isToday) XfTodayBadgeInk else Color.White,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Clip,
+            onTextLayout = { if (isToday && it.hasVisualOverflow) todayFits = false },
+        )
     }
 }
 

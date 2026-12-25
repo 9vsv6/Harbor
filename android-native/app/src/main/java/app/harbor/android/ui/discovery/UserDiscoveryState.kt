@@ -401,7 +401,7 @@ fun rememberUserDiscovery(
         loadingMore = false
         loading = !shortQuery
         if (shortQuery) return@LaunchedEffect
-        delay(280)
+        delay(if (options.query.isBlank()) 280 else app.harbor.android.ui.TYPING_PAUSE)
         try {
             val page = actor.read { token ->
                 UserDiscoveryApi.fetchDiscoveredUsers(options, seed, token)

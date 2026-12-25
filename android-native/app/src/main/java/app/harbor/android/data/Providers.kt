@@ -331,7 +331,16 @@ object PosterService {
     }
 
     /** The poster to show for `meta`, or null to keep the addon's. */
-    fun poster(meta: Meta, rpdbKey: String?, custom: String?, landscape: Boolean = false, language: String = "", altId: String? = null): String? {
+    fun poster(
+        meta: Meta,
+        rpdbKey: String?,
+        custom: String?,
+        landscape: Boolean = false,
+        language: String = "",
+        altId: String? = null,
+        chosenPoster: String? = null,
+    ): String? {
+        if (!landscape && !chosenPoster.isNullOrBlank()) return chosenPoster
         val primary = parse(meta) ?: return null
         val alt = altId?.let { parse(meta.copy(id = it)) }
         val ids = primary.copy(imdb = primary.imdb ?: alt?.imdb, tmdb = primary.tmdb ?: alt?.tmdb)

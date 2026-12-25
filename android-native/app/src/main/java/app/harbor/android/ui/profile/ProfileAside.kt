@@ -62,7 +62,8 @@ internal fun ProfileAside(p: HarborProfile.Summary, actor: ProfileAccount, liveV
     p.watching?.let { watching -> WatchingCard(watching, extras?.get("watching") as? JsonObject, onOpenMeta) }
     if (app.harbor.android.perf.Perf.isTv) extras?.let { raw ->
         (raw["simkl"] as? JsonObject)?.let { ProfilePublishedService("Simkl", it, p.isOwner) }
-        (raw["letterboxd"] as? JsonObject)?.let { ProfilePublishedService("Letterboxd", it, p.isOwner) }
+        val display = app.harbor.android.ui.HarborDisplay.settings
+        if (p.isOwner && display.showLetterboxdCard && display.letterboxd.username.isNotBlank()) LetterboxdCard(display.letterboxd.username.trim(), false, null)
     } else ProfileServiceCards(repository, actor, p.isOwner, extras)
     ProfileCard("Friends", action = {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -175,7 +176,7 @@ private fun ProfileAddFriends(actor: ProfileAccount, myHandle: String, existing:
     LaunchedEffect(query, actor) {
         results = emptyList(); searching = query.trim().isNotEmpty()
         if (searching) {
-            delay(280)
+            delay(app.harbor.android.ui.TYPING_PAUSE)
             profileResult { searchProfilePeople(actor, query.trim()) }.onSuccess { results = it }
                 .onFailure { error = "Could not search people. Try again." }
             searching = false

@@ -136,17 +136,3 @@ internal suspend fun profileSimklSnapshot(repository: Repository): JsonObject? {
         }
     }
 }
-
-/** PC profile/letterboxd-card.tsx: counts cover every saved list; only four lists are public. */
-internal fun profileLetterboxdSnapshot(settings: LetterboxdSettings, session: LetterboxdSession?): JsonObject? {
-    val username = (if (settings.mode == "full") session?.username else settings.username)?.trim().orEmpty()
-    if (!settings.enabled || username.isBlank()) return null
-    return buildJsonObject {
-        put("username", username); put("displayName", session?.takeIf { it.username.equals(username, true) }?.displayName?.let(::JsonPrimitive) ?: JsonNull)
-        put("profileUrl", "https://letterboxd.com/${HarborSocial.enc(username)}/")
-        put("listCount", settings.listRefs.size); put("filmCount", settings.listRefs.sumOf { it.filmCount ?: 0 })
-        put("lists", JsonArray(settings.listRefs.take(4).map { list -> buildJsonObject {
-            put("id", list.id); put("name", list.name); list.filmCount?.let { put("filmCount", it) }
-        } }))
-    }
-}

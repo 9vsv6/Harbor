@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.Color
 import app.harbor.android.data.AppSettings
 import app.harbor.android.data.Meta
 import app.harbor.android.data.PosterService
+import app.harbor.android.data.TitlePosters
 
 /**
  * The active profile's look-and-feel settings, read by every screen as Compose state
@@ -27,14 +28,22 @@ object HarborDisplay {
     var tmdbKey by mutableStateOf<String?>(null)
     /** Harbor's custom poster service: a URL template, or the Better Posters / PostersPlus host. */
     var customPosters by mutableStateOf<String?>(null)
+    /** Per-profile user-chosen TMDB portrait poster paths (title id -> "/path.jpg"). */
+    var titlePosters by mutableStateOf<Map<String, String>>(emptyMap())
     /** Ids in your list and ids you have watched, for the cards' bookmark and check. */
     var myListIds by mutableStateOf<Set<String>>(emptySet())
     var watchedIds by mutableStateOf<Set<String>>(emptySet())
 
-    /** The poster as Harbor picks it: the custom service, else RPDB with a key, else the addon's. */
-    fun posterFor(meta: Meta, landscape: Boolean = false, altId: String? = null): String? =
-        PosterService.poster(meta, rpdbKey, customPosters, landscape, PosterService.language(settings), altId)
+    /** The user's chosen portrait poster URL for [meta], or null when using automatic sources. */
+    fun chosenPoster(meta: Meta, altId: String? = null, size: String = "w342"): String? =
+        TitlePosters.resolveUrl(titlePosters, meta.id, altId, size)
+
+    /** The poster as Harbor picks it: user choice (portrait only), else custom service, else RPDB, else the addon's. */
+    fun posterFor(meta: Meta, landscape: Boolean = false, altId: String? = null): String? {
+        val chosen = if (landscape) null else chosenPoster(meta, altId)
+        return PosterService.poster(meta, rpdbKey, customPosters, landscape, PosterService.language(settings), altId, chosen)
             ?: if (landscape) meta.background ?: meta.poster else meta.poster
+    }
 }
 
 /** Harbor's dark palette (`src/index.css` tokens, converted from OKLCH to sRGB). */

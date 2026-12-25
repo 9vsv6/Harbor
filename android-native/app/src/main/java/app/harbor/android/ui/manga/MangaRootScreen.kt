@@ -101,6 +101,8 @@ fun MangaRootScreen(
 
     val scope = rememberCoroutineScope()
     val trackers by repository.trackers.collectAsState()
+    // Issues finished offline go out now.
+    LaunchedEffect(trackers.metron?.token) { trackers.metron?.let(app.harbor.android.data.manga.MetronSync::send) }
     val progressList by MangaState.progress.collectAsState()
     val activeSourceId by MangaSources.activeSourceId.collectAsState()
     val sourcesRevision by MangaSources.revision.collectAsState()
@@ -123,6 +125,18 @@ fun MangaRootScreen(
         trail.removeAt(trail.lastIndex)
     }
     var query by remember { mutableStateOf("") }
+    // The rows above the search box go away while searching: the list is told where to stay, or the box would leave the screen.
+    val beforeSearch = remember { intArrayOf(0, 0) }
+    fun type(text: String) {
+        if (query.isBlank() && text.isNotBlank()) {
+            beforeSearch[0] = browseList.firstVisibleItemIndex
+            beforeSearch[1] = browseList.firstVisibleItemScrollOffset
+            browseList.requestScrollToItem(0)
+        } else if (query.isNotBlank() && text.isBlank()) {
+            browseList.requestScrollToItem(beforeSearch[0], beforeSearch[1])
+        }
+        query = text
+    }
 
     var items by remember { mutableStateOf<List<MangaSummary>>(emptyList()) }
     var popularItems by remember { mutableStateOf<List<MangaSummary>>(emptyList()) }
@@ -171,7 +185,7 @@ fun MangaRootScreen(
         }
         val q = query.trim()
         // Debounce typing: a search per keystroke hammers every source and races the text field.
-        if (q.isNotEmpty()) delay(400)
+        if (q.isNotEmpty()) delay(app.harbor.android.ui.TYPING_PAUSE)
         loading = true
         listRequest++
         pagesLoaded = 1
@@ -442,14 +456,14 @@ fun MangaRootScreen(
                             Box(Modifier.padding(horizontal = hPad)) {
                                 MangaBrowseHeader(
                                     query = query,
-                                    onQueryChange = { query = it },
+                                    onQueryChange = ::type,
                                     activeSourceId = activeSourceId,
                                     onSelectSource = {
                                         MangaSources.setActiveSource(it)
                                     },
                                     problems = problems,
                                     listing = listing,
-                                    onListing = { listing = it; applied = null; filters = null; statusFilter = "all"; query = "" },
+                                    onListing = { listing = it; applied = null; filters = null; statusFilter = "all"; type("") },
                                     hasLatest = hasLatest,
                                     filtering = applied != null || statusFilter != "all" || query.isNotBlank(),
                                     onFilter = { filtersOpen = true },

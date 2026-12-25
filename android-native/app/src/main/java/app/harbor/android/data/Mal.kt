@@ -31,7 +31,8 @@ object Mal {
     val incoming = MutableStateFlow<String?>(null)
 
     fun newVerifier(): String {
-        val chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
+        // Letters and digits only: the page that hands the code back rewrites "~" on the way.
+        val chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
         val random = java.security.SecureRandom()
         return (1..64).map { chars[random.nextInt(chars.length)] }.joinToString("")
     }
@@ -45,6 +46,12 @@ object Mal {
     /** The code from a pasted page address or the code itself (auth.ts extractMalCode). */
     fun extractCode(input: String): String =
         Regex("[?&#]code=([^&\\s#]+)").find(input.trim())?.groupValues?.get(1)?.let { android.net.Uri.decode(it) } ?: input.trim().trim('"', '\'')
+
+    /** Whether a link back from MyAnimeList belongs to this attempt (auth.ts requireState); a code pasted alone carries no state. */
+    fun fromThisAttempt(input: String, state: String?): Boolean {
+        val returned = Regex("[?&#]state=([^&\\s#]+)").find(input)?.groupValues?.get(1) ?: return true
+        return state != null && runCatching { java.net.URLDecoder.decode(returned, "UTF-8") }.getOrDefault(returned) == state
+    }
 
     private suspend fun token(auth: TrackerAuth, fields: Map<String, String>): TrackerAuth {
         val json = if (builtIn(auth)) {

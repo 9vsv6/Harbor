@@ -415,7 +415,16 @@ private fun SeasonPicker(seasons: List<Int>, counts: Map<Int, Int>, current: Int
 }
 
 @Composable
-private fun PickerRow(modifier: Modifier, label: String, detail: String?, picked: Boolean, centered: Boolean = false, glyph: Int? = null, onClick: () -> Unit) {
+internal fun PickerRow(
+    modifier: Modifier,
+    label: String,
+    detail: String?,
+    picked: Boolean,
+    centered: Boolean = false,
+    glyph: Int? = null,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    onClick: () -> Unit,
+) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     Row(
@@ -426,7 +435,9 @@ private fun PickerRow(modifier: Modifier, label: String, detail: String?, picked
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = if (centered) Arrangement.Center else Arrangement.spacedBy(u(8f)),
     ) {
-        glyph?.let { Icon(androidx.compose.ui.res.painterResource(it), null, tint = if (focused) HarborColors.Canvas else HarborColors.InkMuted, modifier = Modifier.size(u(14f))) }
+        val iconTint = if (focused) HarborColors.Canvas else HarborColors.InkMuted
+        glyph?.let { Icon(androidx.compose.ui.res.painterResource(it), null, tint = iconTint, modifier = Modifier.size(u(14f))) }
+        if (glyph == null) icon?.let { Icon(it, null, tint = iconTint, modifier = Modifier.size(u(14f))) }
         Text(
             label, color = if (focused) HarborColors.Canvas else HarborColors.Ink, fontSize = s(10.5f), fontWeight = FontWeight.Bold, maxLines = 1,
             modifier = if (centered) Modifier else Modifier.weight(1f),
@@ -581,7 +592,14 @@ fun TvMoreActionsDialog(repository: app.harbor.android.data.Repository, meta: Me
 }
 
 /** One line of a title's More menu. */
-internal class TvMenuItem(val label: String, val glyph: Int, val picked: Boolean = false, val detail: String? = null, val onClick: () -> Unit)
+internal class TvMenuItem(
+    val label: String,
+    val glyph: Int? = null,
+    val picked: Boolean = false,
+    val detail: String? = null,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    val onClick: () -> Unit,
+)
 
 /** The title page's More: every action that isn't on the page itself, by name. */
 @Composable
@@ -599,7 +617,7 @@ internal fun TvTitleMenu(title: String, items: List<TvMenuItem>, onClose: () -> 
                 )
                 Column(Modifier.weight(1f, fill = false).verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(u(5f))) {
                     items.forEachIndexed { i, item ->
-                        PickerRow(if (i == 0) Modifier.focusRequester(first) else Modifier, item.label, item.detail, item.picked, glyph = item.glyph, onClick = item.onClick)
+                        PickerRow(if (i == 0) Modifier.focusRequester(first) else Modifier, item.label, item.detail, item.picked, glyph = item.glyph, icon = item.icon, onClick = item.onClick)
                     }
                 }
             }

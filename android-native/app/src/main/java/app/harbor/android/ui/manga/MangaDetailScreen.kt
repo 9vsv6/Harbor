@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.sp
 import app.harbor.android.data.TrackerSettings
 import app.harbor.android.data.manga.MangaApi
 import app.harbor.android.data.manga.MangaChapter
+import app.harbor.android.data.manga.Metron
 import app.harbor.android.data.manga.MangaCompletionContext
 import app.harbor.android.data.manga.MangaState
 import app.harbor.android.data.manga.MangaSummary
@@ -129,6 +130,8 @@ fun MangaDetailScreen(
     var showListDialog by remember { mutableStateOf(false) }
     val tracking = rememberMangaTracking(detail?.title, trackers)
     var trackerOpen by remember(mangaId) { mutableStateOf<TrackerLink?>(null) }
+    val metron = rememberMetron(detail?.title, trackers.metron)
+    var metronOpen by remember(mangaId) { mutableStateOf(false) }
 
     val favorites by MangaState.favorites.collectAsState()
     val readMap by MangaState.readChapters.collectAsState()
@@ -185,6 +188,12 @@ fun MangaDetailScreen(
             muInfo = MangaUpdatesApi.lookup(titleForMu) ?: muInfo
         }
     }
+    // MangaUpdates has no comics, so for one it answers with some manga's picture and story.
+    LaunchedEffect(metron?.series, muInfo) {
+        val info = muInfo ?: return@LaunchedEffect
+        val title = detail?.title ?: return@LaunchedEffect
+        if (metron?.series != null && !isConfidentTitleMatch(title, info.title, info.altTitles)) muInfo = null
+    }
     LaunchedEffect(mangaId, chapters, muInfo) {
         if (chapters.isNotEmpty()) keptDetails[mangaId] = KeptDetail(chapters, muInfo)
     }
@@ -196,7 +205,8 @@ fun MangaDetailScreen(
     }
     // Looked up once per change, not once per row: a long manga has thousands of chapters.
     val downloadedIds = remember(downloads) { downloads.mapTo(HashSet()) { it.chapterId } }
-    val animeEndCh = remember(muInfo) { MangaUpdatesApi.animeEndChapter(muInfo) }
+    val animeEnding = remember(muInfo) { MangaUpdatesApi.animeEnding(muInfo?.animeEnd) }
+    val afterAnime = remember(animeEnding, filteredChapters) { animeEnding?.resumeIndex(filteredChapters) }
     val badges = remember(detail?.title) { detail?.title?.let(::collectionsForTitle).orEmpty() }
     val barInset = LocalBarInset.current
 
@@ -284,7 +294,7 @@ fun MangaDetailScreen(
                             if (metaLine.isNotEmpty()) {
                                 Text(metaLine, color = HarborColors.InkMuted, fontSize = 13.sp, maxLines = 2)
                             }
-                            if (muInfo?.rating != null || tracking.isNotEmpty()) FlowRow(
+                            if (muInfo?.rating != null || tracking.isNotEmpty() || metron != null) FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
@@ -300,6 +310,7 @@ fun MangaDetailScreen(
                                     }
                                 }
                                 tracking.forEach { link -> TrackerPill(link) { trackerOpen = link } }
+                                metron?.let { MetronPill(it) { metronOpen = true } }
                             }
                             if (progress != null) {
                                 val statusLabel = when (titleStatus) {
@@ -534,10 +545,8 @@ fun MangaDetailScreen(
                     }
 
                     // Anime adaptation coverage card (mirrors PC anime-coverage.tsx)
-                    if (animeEndCh != null && filteredChapters.isNotEmpty() && detail != null) {
-                        val nextChIdx = filteredChapters.indexOfFirst {
-                            (it.chapter?.toDoubleOrNull()?.toInt() ?: -1) == animeEndCh + 1
-                        }.takeIf { it >= 0 }
+                    if (animeEnding != null && filteredChapters.isNotEmpty() && detail != null) {
+                        val nextChIdx = afterAnime
                         Row(
                             Modifier
                                 .fillMaxWidth()
@@ -555,7 +564,7 @@ fun MangaDetailScreen(
                             Column(Modifier.weight(1f)) {
                                 Text("Continue from Anime", color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                                 Text(
-                                    "Anime adapts up to Ch. $animeEndCh" + (if (nextChIdx != null) " · Tap to start Ch. ${animeEndCh + 1}" else ""),
+                                    "Anime adapts up to Ch. ${animeEnding.label}" + (if (nextChIdx != null) " · Tap to start Ch. ${filteredChapters[nextChIdx].chapter}" else ""),
                                     color = HarborColors.InkMuted,
                                     fontSize = 12.5.sp,
                                 )
@@ -773,6 +782,12 @@ fun MangaDetailScreen(
                 Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(HarborColors.EdgeSoft.copy(alpha = 0.45f)))
             }
         }
+    }
+
+    if (metronOpen) metron?.let { link ->
+        val title = detail?.title ?: return@let
+        val finished = remember(chapters, readSet) { chapters.filter { it.id in readSet }.mapNotNull { Metron.issueNumber(title, it) }.toSet() }
+        MetronSheet(link, title, listOfNotNull(title, detail?.altTitle), finished) { metronOpen = false }
     }
 
     trackerOpen?.let { link ->

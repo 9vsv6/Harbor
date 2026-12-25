@@ -183,11 +183,26 @@ object MangaUpdatesApi {
     }
 
     /** Extracts the manga chapter number where the anime adaptation ends (mirrors PC anime-coverage.tsx). */
-    fun animeEndChapter(info: MangaUpdatesInfo?): Int? {
-        val raw = info?.animeEnd ?: return null
-        val match = Regex("(?:Ch(?:ap(?:ter)?)?\\.?\\s*)(\\d+)", RegexOption.IGNORE_CASE).find(raw)
-        return match?.groupValues?.getOrNull(1)?.toIntOrNull()
+    /** Where the anime stops; [partway] when it names a page, so that chapter still has pages to read. */
+    data class AnimeEnding(val chapter: Double, val partway: Boolean) {
+        val label: String get() = if (chapter % 1.0 == 0.0) chapter.toLong().toString() else chapter.toString()
+
+        /** The first chapter the anime didn't cover, as an index into [chapters], or null when there is none yet. */
+        fun resumeIndex(chapters: List<MangaChapter>): Int? = chapters.withIndex()
+            .mapNotNull { (i, c) -> c.chapter?.trim()?.toDoubleOrNull()?.let { i to it } }
+            .filter { (_, n) -> if (partway) n >= chapter else n > chapter }
+            .minByOrNull { it.second }?.first
     }
+
+    private val animeChapters = Regex("""\bch(?:ap(?:ter)?s?)?\b\.?\s*(\d+(?:\.\d+)?)(?:\s*-\s*(\d+(?:\.\d+)?))?(,?\s*(?:pages?|pg|p)\b\.?\s*\d+)?""", RegexOption.IGNORE_CASE)
+
+    /**
+     * The text can list every season ("Vol 8, Chap 63 (S1) / Vol 21, Chap 181 Page 14 (S3)"), so the
+     * furthest chapter wins. Mirrors PC manga/anime-coverage.tsx.
+     */
+    fun animeEnding(text: String?): AnimeEnding? = animeChapters.findAll(text.orEmpty())
+        .mapNotNull { m -> (m.groupValues[2].ifEmpty { m.groupValues[1] }).toDoubleOrNull()?.let { AnimeEnding(it, m.groupValues[3].isNotEmpty()) } }
+        .maxByOrNull { it.chapter }
 }
 
 // ---- Curated Manga Collections (mirrors src/lib/manga/collections.ts) ----

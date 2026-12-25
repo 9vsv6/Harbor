@@ -10,7 +10,7 @@ internal fun savedSettings(value: String): AppSettings {
     // PC settings/load.ts: inherit the old shared indicator only when a tracker has no saved choice.
     val legacyIndicator = saved["syncIndicator"] as? JsonPrimitive ?: JsonPrimitive(true)
     val defaults = mapOf("anilistSyncIndicator" to legacyIndicator, "malSyncIndicator" to legacyIndicator, "profileSyncIndicator" to legacyIndicator, "keepSourceNextEpisode" to JsonPrimitive(false), "animePreferImdbStreams" to JsonPrimitive(false), "engine" to JsonPrimitive("mpv"))
-    return Net.json.decodeFromJsonElement(AppSettings.serializer(), JsonObject(defaults + saved + ("subtitleAutoSync" to JsonPrimitive(migrateSubtitleAutoSync(saved)))))
+    return Net.json.decodeFromJsonElement(AppSettings.serializer(), JsonObject(defaults + saved + ("subtitleAutoSync" to JsonPrimitive(migrateSubtitleAutoSync(saved))) + ("policyGroup" to migratePolicy(saved))))
 }
 
 private val settingsGroups = mapOf(
@@ -18,8 +18,10 @@ private val settingsGroups = mapOf(
     "pictureGroup" to listOf("smartPicture", "smartPictureLook", "smartPictureStrength", "smartPictureSharpen", "smartPictureLineThinner"),
     "mangaGroup" to listOf("mangaEnabled", "mangaUpscaleEnabled", "mangaUpscaleQuality", "mangaUpscaleAutoDownload", "mangaPreUpscaleDownloads", "mangaKeepUpscaledOnly", "ebooksEnabled", "navHidden", "navOrder"),
     "seasonalGroup" to listOf("christmasBanner", "christmasDismissed"),
-    "screenGroup" to listOf("screensaver", "screensaverDelayMin"),
-    "loadingGroup" to listOf("parallelConnections", "parallelConnectionCount", "streamDiskCache", "streamDiskCacheGb"),
+    "screenGroup" to listOf("screensaver", "screensaverDelayMin", "screensaverStyle", "screensaverPictures", "screensaverPictureSec", "screensaverShuffle"),
+    "loadingGroup" to listOf("parallelConnections", "parallelConnectionCount", "streamDiskCache", "streamDiskCacheGb", "seasonSourceLock"),
+    "policyGroup" to listOf("adultContent", "autoSyncOnV1"),
+    "homeGroup" to listOf("cwPreferEpisodeStill"),
     "notificationGroup" to listOf("notifyEpisodes", "notifyMessages", "notifySocial", "notifyUpdates"),
 )
 
@@ -44,11 +46,17 @@ internal fun flattenSettingsGroups(obj: JsonObject): JsonObject {
 internal fun encodeSettings(settings: AppSettings): String =
     Net.json.encodeToString(JsonObject.serializer(), flattenSettingsGroups(Net.json.encodeToJsonElement(AppSettings.serializer(), settings) as JsonObject))
 
-/** The current setting wins when present. Older profiles may only have the experimental switch. */
-internal fun migrateSubtitleAutoSync(saved: JsonObject): Boolean =
-    (saved["subtitleAutoSync"] as? JsonPrimitive)?.content?.toBooleanStrictOrNull()
-        ?: (saved["autoSyncExperimental"] as? JsonPrimitive)?.content?.toBooleanStrictOrNull()
-        ?: false
+/** PC's _autoSyncOnV1: auto sync is turned on once for everyone; turning it off after that lasts. */
+internal fun migrateSubtitleAutoSync(saved: JsonObject): Boolean {
+    val turnedOn = ((saved["policyGroup"] as? JsonObject)?.get("autoSyncOnV1") as? JsonPrimitive)?.content == "true"
+    return !turnedOn || (saved["subtitleAutoSync"] as? JsonPrimitive)?.content?.toBooleanStrictOrNull() != false
+}
+
+/** Settings saved before the adult content switch keep what is installed working (AdultContent.BEFORE). */
+private fun migratePolicy(saved: JsonObject): JsonObject {
+    val policy = (saved["policyGroup"] as? JsonObject).orEmpty()
+    return JsonObject(mapOf("adultContent" to JsonPrimitive(AdultContent.BEFORE)) + policy + ("autoSyncOnV1" to JsonPrimitive(true)))
+}
 
 /**
  * A stream filter, as Harbor's saved stream filters (`src/lib/streams/custom-filters.ts`):
@@ -242,7 +250,7 @@ data class AppSettings(
     /** Harbor's default is off; inside-the-video subtitles are in sync with the file, so Harbor prefers them. */
     val preferEmbeddedSubs: Boolean = false,
     /** Auto sync by audio (and its speech model) at all: experimental, so off until you turn it on. */
-    val subtitleAutoSync: Boolean = false,
+    @kotlinx.serialization.EncodeDefault val subtitleAutoSync: Boolean = true,
     val subtitleAutoSyncAsr: Boolean = true,
     /** Continue watching: dismissing a card also deletes its saved position on Trakt, Simkl and PublicMetaDB. */
     val cwClearProviderProgress: Boolean = false,
@@ -527,6 +535,9 @@ data class AppSettings(
     val screenGroup: ScreenSettings = ScreenSettings(),
     val loadingGroup: StreamLoadingSettings = StreamLoadingSettings(),
     val notificationGroup: NotificationSettings = NotificationSettings(),
+    val homeGroup: HomeSettings = HomeSettings(),
+    @kotlinx.serialization.EncodeDefault
+    val policyGroup: PolicySettings = PolicySettings(),
 ) {
     val directTorrentStream: Boolean get() = torrentGroup.directTorrentStream
     val playerP2pChip: Boolean get() = torrentGroup.playerP2pChip
@@ -554,8 +565,16 @@ data class AppSettings(
     fun navShown(id: String): Boolean = id !in mangaGroup.navHidden
     val christmasBanner: String? get() = seasonalGroup.christmasBanner
     val christmasDismissed: Boolean get() = seasonalGroup.christmasDismissed
+    /** AdultContent.HIDE, SHOW or BEFORE. */
+    val adultContent: String get() = policyGroup.adultContent
+    val cwPreferEpisodeStill: Boolean get() = homeGroup.cwPreferEpisodeStill
+    val seasonSourceLock: Boolean get() = loadingGroup.seasonSourceLock
     val screensaver: Boolean get() = screenGroup.screensaver
     val screensaverDelayMin: Int get() = screenGroup.screensaverDelayMin
+    val screensaverStyle: String get() = screenGroup.screensaverStyle
+    val screensaverPictures: List<String> get() = screenGroup.screensaverPictures
+    val screensaverPictureSec: Int get() = screenGroup.screensaverPictureSec
+    val screensaverShuffle: Boolean get() = screenGroup.screensaverShuffle
     val autoSyncExperimental: Boolean get() = subtitleAutoSync
 }
 
@@ -590,6 +609,8 @@ data class StreamLoadingSettings(
     val streamDiskCache: Boolean = false,
     /** Most storage for one video, in GB; 0 is a tenth of the free space. */
     val streamDiskCacheGb: Int = 0,
+    /** PC's "Stay on one source for a season" (SeasonSources). */
+    val seasonSourceLock: Boolean = false,
 )
 
 @Serializable
@@ -627,12 +648,34 @@ data class MangaSettings(
     val navOrder: List<String> = emptyList(),
 )
 
+/** Choices whose default changed over time, so they are always written out. */
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+@Serializable
+data class PolicySettings(
+    @kotlinx.serialization.EncodeDefault val adultContent: String = AdultContent.HIDE,
+    @kotlinx.serialization.EncodeDefault val autoSyncOnV1: Boolean = true,
+)
+
+/** What Home shows. */
+@Serializable
+data class HomeSettings(
+    /** PC's "Prefer episode still artwork": a card you're partway through shows its episode's picture (CwEpisodeStill). */
+    val cwPreferEpisodeStill: Boolean = false,
+)
+
 /** Big Picture's screensaver (TV). */
 @Serializable
 data class ScreenSettings(
     val screensaver: Boolean = true,
     /** Idle minutes before it starts. */
     val screensaverDelayMin: Int = 5,
+    /** "ambient" (Artwork), "dark" (Dark clock) or "custom" (My pictures). */
+    val screensaverStyle: String = "ambient",
+    /** Web addresses (http/https) shown when [screensaverStyle] is "custom". */
+    val screensaverPictures: List<String> = emptyList(),
+    /** Seconds each custom picture stays on screen (5, 10, 20, 30 or 60). */
+    val screensaverPictureSec: Int = 20,
+    val screensaverShuffle: Boolean = false,
 )
 
 /** Android's own notifications (phones and tablets); each is off until turned on. */

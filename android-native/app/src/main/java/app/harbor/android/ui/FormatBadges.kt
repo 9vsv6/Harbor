@@ -26,6 +26,7 @@ import app.harbor.android.data.BadgePacks
 import app.harbor.android.data.BadgeRule
 import app.harbor.android.data.Ranking
 import app.harbor.android.data.Stream
+import app.harbor.android.data.StreamSound
 import coil.compose.AsyncImage
 
 /*
@@ -205,33 +206,14 @@ internal fun EditionChip(stream: Stream, height: Dp, modifier: Modifier = Modifi
 /** dub-sub-pill.tsx: what an anime stream's audio is, from the languages its text names. */
 internal enum class DubSub(val label: String) { Sub("SUB"), Dub("DUB"), Dual("DUAL") }
 
-private val LangWordRx = Regex("""\b(ENG(?:LISH)?|JPN|JAPANESE|JAP)\b""", RegexOption.IGNORE_CASE)
-private val IsoPairRx = Regex("""(?:^|[.\-_\s\[(])(EN|GB|US|CA|AU|NZ|JA|JP)(?=[.\-_\s\])]|$)""")
-private val EnglishFlags = setOf("US", "GB", "CA", "AU", "NZ", "IE")
-
-/** streamDubSub(): English and Japanese is DUAL, English alone DUB, Japanese alone SUB; only for anime. */
+/** What an anime source says of its sound (StreamSound); null for non-anime. */
 internal fun streamDubSub(stream: Stream, anime: Boolean): DubSub? {
     if (!anime) return null
-    val text = listOfNotNull(stream.name, stream.title, stream.description, stream.behaviorHints?.filename).joinToString(" ")
-    var en = false
-    var ja = false
-    LangWordRx.findAll(text).forEach { if (it.value.uppercase().startsWith("ENG")) en = true else ja = true }
-    IsoPairRx.findAll(text).forEach { if (it.groupValues[1] == "JA" || it.groupValues[1] == "JP") ja = true else en = true }
-    // Flag emoji: two regional indicator letters.
-    val cps = text.codePoints().toArray()
-    for (i in 0 until cps.size - 1) {
-        val a = cps[i] - 0x1F1E6
-        val b = cps[i + 1] - 0x1F1E6
-        if (a in 0..25 && b in 0..25) {
-            val code = "${'A' + a}${'A' + b}"
-            if (code == "JP") ja = true else if (code in EnglishFlags) en = true
-        }
-    }
-    return when {
-        en && ja -> DubSub.Dual
-        en -> DubSub.Dub
-        ja -> DubSub.Sub
-        else -> null
+    return when (StreamSound.read(stream).mark) {
+        StreamSound.Mark.Sub -> DubSub.Sub
+        StreamSound.Mark.Dub -> DubSub.Dub
+        StreamSound.Mark.Dual -> DubSub.Dual
+        null -> null
     }
 }
 
@@ -247,6 +229,18 @@ internal fun DubSubPill(kind: DubSub, height: Dp, modifier: Modifier = Modifier)
         contentAlignment = androidx.compose.ui.Alignment.Center,
     ) {
         Text(kind.label, color = fg, fontSize = (height.value * 0.38f).coerceIn(8f, 10f).sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, maxLines = 1)
+    }
+}
+
+/** Small label on anime source rows where a file comes from a multi-episode batch torrent. */
+@Composable
+internal fun BatchBadge(height: Dp, modifier: Modifier = Modifier) {
+    androidx.compose.foundation.layout.Box(
+        modifier.height(height * 0.72f).clip(RoundedCornerShape(4.dp)).background(HarborColors.Canvas.copy(alpha = 0.7f))
+            .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(4.dp)).padding(horizontal = 5.dp),
+        contentAlignment = androidx.compose.ui.Alignment.Center,
+    ) {
+        Text("Batch", color = HarborColors.InkMuted, fontSize = (height.value * 0.38f).coerceIn(8f, 10f).sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 

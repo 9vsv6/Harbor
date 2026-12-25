@@ -133,7 +133,7 @@ object MangaSources {
         val mangayomi = MangaPluginStore.mangayomiSources.value.filter { it.enabled }.map { MangayomiJsProvider(it) }
         val locals = if (::appContext.isInitialized) _localConfigs.value.map { LocalMangaProvider(appContext, it) } else emptyList()
         val htmls = _htmlConfigs.value.map { HtmlMangaProvider(it) }
-        val raw = tachi + plugins + mangayomi + locals + htmls
+        val raw = (tachi + plugins + mangayomi + locals + htmls).filterNot { app.harbor.android.data.AdultContent.hidden && it.nsfw }
         val order = _sourceOrder.value
         if (order.isEmpty()) return raw
         val rank = order.withIndex().associate { it.value to it.index }
@@ -171,8 +171,12 @@ object MangaSources {
         _htmlConfigs.value.forEach { c ->
             out += MangaSource(c.id, c.name, c.baseUrl, MangaSourceKind.HTML, "en", c.iconUrl)
         }
+        if (app.harbor.android.data.AdultContent.hidden) out.removeAll { it.nsfw }
         return out
     }
+
+    /** The adult content switch changed: pages showing the sources look again. */
+    fun adultContentChanged() = bump()
 
     fun hasAnySource(): Boolean = allProviders().isNotEmpty()
 

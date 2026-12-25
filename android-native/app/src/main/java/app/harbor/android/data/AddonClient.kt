@@ -121,6 +121,7 @@ object AddonClient {
     }
 
     suspend fun catalog(addon: Addon, catalog: CatalogDef, extra: Map<String, String> = emptyMap(), filterKids: Boolean = true): List<Meta> {
+        if (AdultContent.hidden && (AdultContent.addon(addon.manifest) || AdultContent.catalog(catalog))) return emptyList()
         val body = fetch(path(addon, "catalog", catalog.type, catalog.id, extra))
         return withContext(Net.parseDispatcher) {
             // Cinemeta lists every episode of every show in a row: most of the row's size, which a TV box then
@@ -230,12 +231,19 @@ object AddonClient {
         }.awaitAll()
     }
 
-    suspend fun subtitles(addons: List<Addon>, type: String, id: String): List<Subtitle> = coroutineScope {
+    /**
+     * [hints] tell each addon which file is playing. With them, the plain list still follows unless the
+     * first answer already has one of [languages]; [plainToo] false asks for the file's own only.
+     */
+    suspend fun subtitles(
+        addons: List<Addon>, type: String, id: String,
+        hints: SubtitleHints = SubtitleHints(), languages: List<String> = emptyList(), plainToo: Boolean = true,
+    ): List<Subtitle> = coroutineScope {
         addons.filter { it.manifest.supports("subtitles", type, id) }.map { addon ->
             async {
                 withTimeoutOrNull(15_000) {
-                    runCatching {
-                        val body = fetch(path(addon, "subtitles", type, id))
+                    suspend fun rows(extra: Map<String, String>): List<Subtitle> = try {
+                        val body = fetch(path(addon, "subtitles", type, id, extra))
                         withContext(Net.parseDispatcher) {
                             val perLanguage = HashMap<String, Int>()
                             body["subtitles"].arrayOrNull?.mapNotNull { element ->
@@ -259,9 +267,20 @@ object AddonClient {
                                 )
                             } ?: emptyList()
                         }
-                    }.getOrNull()
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                    val extra = hints.extra()
+                    when {
+                        extra.isEmpty() -> rows(emptyMap())
+                        !plainToo -> rows(extra)
+                        else -> hintedThenPlain({ rows(extra) }, { rows(emptyMap()) },
+                            enough = { found -> found.any { sub -> languages.any { AudioChoices.sameLanguage(sub.lang, it) } } })
+                    }
                 } ?: emptyList()
             }
-        }.awaitAll().flatten()
+        }.awaitAll().flatten().distinctBy { it.url }
     }
 }

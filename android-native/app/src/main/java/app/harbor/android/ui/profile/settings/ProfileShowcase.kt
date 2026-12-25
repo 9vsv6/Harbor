@@ -142,7 +142,7 @@ internal fun ProfileShowcasePicker(kind: String, repository: Repository, actor: 
         if (!favorite) return@LaunchedEffect
         results = emptyList()
         if (query.trim().length < 2) { searchState = "idle"; return@LaunchedEffect }
-        searchState = "searching"; delay(300)
+        searchState = "searching"; delay(app.harbor.android.ui.TYPING_PAUSE)
         profileResult { HarborProfileFavorites.search(kind, query) }
             .onSuccess { results = it; searchState = if (it.isEmpty()) "empty" else "ok" }
             .onFailure { searchState = "failed" }

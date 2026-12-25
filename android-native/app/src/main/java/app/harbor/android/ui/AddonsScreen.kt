@@ -436,7 +436,7 @@ private fun BrowsePane(
     var more by remember { mutableStateOf(true) }
     var loading by remember { mutableStateOf(false) }
     LaunchedEffect(query, sort, category) {
-        delay(300) // Typing pause.
+        delay(if (query.isBlank()) 300 else TYPING_PAUSE)
         items = null
         page = 1
         loading = true

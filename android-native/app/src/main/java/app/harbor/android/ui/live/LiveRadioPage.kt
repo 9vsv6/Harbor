@@ -112,7 +112,7 @@ internal fun rememberRadioFound(topic: RadioTopic, query: String, attempt: Int, 
         value = if (ready != null || pages == 1) RadioFound(ready, pages) else RadioFound(RadioDirectory.ready(topic, query, pages - 1), pages - 1)
         if (ready != null) return@produceState
         // A letter at a time: only the last one is asked for.
-        if (query.isNotBlank()) delay(450)
+        if (query.isNotBlank()) delay(app.harbor.android.ui.TYPING_PAUSE)
         value = try {
             RadioFound(RadioDirectory.find(topic, query, pages), pages)
         } catch (e: CancellationException) {

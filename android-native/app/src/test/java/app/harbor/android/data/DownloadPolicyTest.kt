@@ -1,5 +1,6 @@
 package app.harbor.android.data
 
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -52,10 +53,17 @@ class DownloadPolicyTest {
         val origin = checkNotNull(DownloadPolicy.url("https://example.test/start"))
         val mirror = checkNotNull(DownloadPolicy.url("https://cdn.example.test/video"))
         val local = checkNotNull(DownloadPolicy.url("http://localhost/video"))
+        val home = checkNotNull(DownloadPolicy.url("http://192.168.1.20:8096/video"))
+        val plain = "http://example.test/video".toHttpUrl()
         val headers = mapOf("Authorization" to "token", "Referer" to "https://example.test", "rAnGe" to "bytes=0-1", "Accept" to "*/*")
         assertEquals(headers - "rAnGe", DownloadPolicy.headers(origin, origin, headers))
         assertTrue(DownloadPolicy.headers(origin, mirror, headers).isEmpty())
-        assertEquals(mapOf("Accept" to "*/*"), DownloadPolicy.headers(local, local, headers))
+        // A home media server needs its token over plain http. A site on the internet is refused, and would get none.
+        assertNull(DownloadPolicy.url(plain.toString()))
+        assertEquals(headers - "rAnGe", DownloadPolicy.headers(local, local, headers))
+        assertEquals(headers - "rAnGe", DownloadPolicy.headers(home, home, headers))
+        assertTrue(DownloadPolicy.headers(home, plain, headers).isEmpty())
+        assertEquals(mapOf("Accept" to "*/*"), DownloadPolicy.headers(plain, plain, headers))
     }
 
     @Test fun resumeRequiresTheSameResourceAndAStrongValidator() {

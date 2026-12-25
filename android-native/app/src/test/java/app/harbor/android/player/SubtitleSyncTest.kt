@@ -76,9 +76,9 @@ class SubtitleSyncTest {
         assertEquals(10_100L, words.single().startMs)
         assertEquals("مرحبا 日本語 😀", words.single().text)
     }
-    @Test fun oldSettingsKeepAutoSyncOptInAndModelSizeMatchesPc() {
+    @Test fun autoSyncIsOnAndModelSizeMatchesPc() {
         val s = Json.decodeFromString(AppSettings.serializer(), "{}")
-        assertFalse(s.subtitleAutoSync)
+        assertTrue(s.subtitleAutoSync)
         assertFalse(s.autoSyncApplyCorrections)
         assertTrue(s.subtitleAutoSyncAsr)
         assertEquals("74.1 MB", WhisperModel.size())

@@ -18,10 +18,13 @@ internal object TrackerCopies {
             simkl = part("simkl", TrackerAuth.serializer()),
             anilist = part("anilist", TrackerAuth.serializer()),
             mal = part("mal", TrackerAuth.serializer()),
-            letterboxd = part("letterboxd", LetterboxdSession.serializer()),
             refract = part("refract", RefractAuth.serializer()),
+            metron = part("metron", app.harbor.android.data.manga.MetronAuth.serializer()),
         )
     }
+
+    /** Versions before this one kept a Stremboxd sign-in here; it is dropped from what is stored (forget-session.ts). */
+    fun holdsStremboxd(text: String?) = text != null && "\"userToken\"" in text
 
     fun write(trackers: TrackerSettings): String = Net.json.encodeToString(TrackerSettings.serializer(), trackers)
 
@@ -55,8 +58,8 @@ internal object TrackerCopies {
             simkl = incoming.simkl.signedIn() ?: own.simkl ?: incoming.simkl,
             anilist = incoming.anilist.signedIn() ?: own.anilist ?: incoming.anilist,
             mal = renewing(own.mal, incoming.mal),
-            letterboxd = incoming.letterboxd ?: own.letterboxd,
             refract = incoming.refract ?: own.refract,
+            metron = incoming.metron ?: own.metron,
         )
     }
 }

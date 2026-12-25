@@ -104,7 +104,7 @@ fun CollectionsScreen(repository: Repository, onBack: () -> Unit) {
         hits = emptyList(); failed = false; done = remote == null
         val key = tmdbKey ?: return@LaunchedEffect
         val wanted = remote ?: return@LaunchedEffect
-        if (search != null) delay(350)
+        if (search != null) delay(TYPING_PAUSE)
         val known = catalog.map { it.id }.toSet()
         var page = 1
         while (!done) {
@@ -253,7 +253,7 @@ private fun FeaturedCollection(c: CatalogCollection, tmdbKey: String, onClick: (
             }
             if (wide) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 data?.parts.orEmpty().filter { it.poster != null }.take(3).forEach { film ->
-                    AsyncImage(film.poster, null, contentScale = ContentScale.Crop, modifier = Modifier.width(76.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).border(1.dp, Color(0x26FFFFFF), RoundedCornerShape(10.dp)))
+                    AsyncImage(HarborDisplay.posterFor(film), null, contentScale = ContentScale.Crop, modifier = Modifier.width(76.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).border(1.dp, Color(0x26FFFFFF), RoundedCornerShape(10.dp)))
                 }
             }
         }

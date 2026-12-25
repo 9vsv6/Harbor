@@ -1,29 +1,36 @@
 package app.harbor.android.data
 
 import kotlinx.serialization.json.JsonObject
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SubtitleAutoSyncSettingsTest {
-    @Test fun autoSyncDefaultsToOff() {
-        assertFalse(AppSettings().subtitleAutoSync)
-        assertFalse(savedSettings("{}").subtitleAutoSync)
+    @Test fun autoSyncIsOnByDefault() {
+        assertTrue(AppSettings().subtitleAutoSync)
+        assertTrue(migrateSubtitleAutoSync(JsonObject(emptyMap())))
     }
 
-    @Test fun legacyAutoSyncPreferenceMigrates() {
-        assertTrue(savedSettings("""{"autoSyncExperimental":true}""").subtitleAutoSync)
-        assertFalse(savedSettings("""{"autoSyncExperimental":false}""").subtitleAutoSync)
+    @Test fun olderSettingsAreTurnedOnOnce() {
+        for (saved in listOf("{}", """{"subtitleAutoSync":false}""", """{"autoSyncExperimental":false}""", """{"subtitleAutoSync":{}}"""))
+            assertTrue(saved, savedSettings(saved).subtitleAutoSync)
     }
 
-    @Test fun explicitCurrentChoiceWinsOverLegacyValue() {
-        assertFalse(savedSettings("""{"subtitleAutoSync":false,"autoSyncExperimental":true}""").subtitleAutoSync)
-        assertTrue(savedSettings("""{"subtitleAutoSync":true,"autoSyncExperimental":false}""").subtitleAutoSync)
+    @Test fun turningItOffAfterwardsLasts() {
+        val off = savedSettings("{}").copy(subtitleAutoSync = false)
+        assertFalse(savedSettings(encodeSettings(off)).subtitleAutoSync)
+        assertTrue(savedSettings(encodeSettings(off.copy(subtitleAutoSync = true))).subtitleAutoSync)
     }
 
-    @Test fun invalidCurrentValueFallsBackToLegacyValue() {
-        assertTrue(savedSettings("""{"subtitleAutoSync":{},"autoSyncExperimental":true}""").subtitleAutoSync)
-        assertFalse(migrateSubtitleAutoSync(JsonObject(emptyMap())))
+    @Test fun adultContentStaysAsItWasForOlderSettingsAndIsHiddenForNewOnes() {
+        assertEquals(AdultContent.HIDE, AppSettings().adultContent)
+        assertEquals(AdultContent.HIDE, savedSettings(encodeSettings(AppSettings())).adultContent)
+        val older = savedSettings("""{"heroAutoRotate":false}""")
+        assertEquals(AdultContent.BEFORE, older.adultContent)
+        assertEquals(AdultContent.BEFORE, savedSettings(encodeSettings(older)).adultContent)
+        val shown = older.copy(policyGroup = older.policyGroup.copy(adultContent = AdultContent.SHOW))
+        assertEquals(AdultContent.SHOW, savedSettings(encodeSettings(shown)).adultContent)
     }
 
     @Test fun moonshineCrc32cMatchesTheStandardVectorAcrossChunks() {

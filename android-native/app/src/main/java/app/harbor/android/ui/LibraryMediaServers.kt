@@ -1015,7 +1015,7 @@ private fun ServerIdentifyDialog(
             return@LaunchedEffect
         }
         loading = true
-        delay(300)
+        delay(TYPING_PAUSE)
         results = try {
             Tmdb.searchLibraryTitles(key, q, kind).take(20)
         } catch (e: CancellationException) {

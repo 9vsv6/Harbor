@@ -44,6 +44,8 @@ internal object SettingsNews {
         Item("bar-order", "NavSections", "Customize navigation"),
         Item("discord-server", "About", "Harbor for Android on Discord"),
         Item("user-agent", "UserAgent", "Default user agent"),
+        Item("cw-episode-still", "ContinueWatching", "Episode pictures on cards"),
+        Item("metron", "TrackMetron", "Metron"),
     )
 
     private const val PREFS = "harbor-settings-news"

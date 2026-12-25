@@ -155,6 +155,7 @@ class MainActivity : ComponentActivity() {
         val code = event.keyCode
         val ok = code == android.view.KeyEvent.KEYCODE_DPAD_CENTER || code == android.view.KeyEvent.KEYCODE_ENTER || code == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
         if (ok && event.action == android.view.KeyEvent.ACTION_UP && event.downTime < focusedAt) return true
+        if (app.harbor.android.ui.LaunchGate.onKeyEvent(event)) return true
         if (app.harbor.android.perf.Perf.isTv && app.harbor.android.ui.tv.TvScreensaver.onKey(event)) return true
         return super.dispatchKeyEvent(event)
     }
@@ -967,7 +968,7 @@ private fun HarborRoot(repository: Repository) {
                 )
             }
             if (!tv && !kids) app.harbor.android.ui.NotificationPanel(
-                repository, wide, onOpenProfile = { myProfile = it }, onOpenCommunity = { nav.navigate("community") { launchSingleTop = true } },
+                repository, wide, onOpenProfile = { myProfile = it }, onOpenCommunity = { nav.navigate("community") { launchSingleTop = true } }, onOpenShow = { open(it) },
             )
             myProfile?.let { h ->
                 app.harbor.android.ui.profile.ProfileOverlay(

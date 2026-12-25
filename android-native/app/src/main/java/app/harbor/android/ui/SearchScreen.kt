@@ -111,7 +111,7 @@ fun SearchScreen(
         }
         SearchMemory.results(q)?.let { found = it; loading = false; return@LaunchedEffect }
         // Wait for typing to pause; a search handed over from Home starts at once.
-        if (found != null || !loading) delay(350)
+        if (found != null || !loading) delay(TYPING_PAUSE)
         loading = true
         try {
             coroutineScope {

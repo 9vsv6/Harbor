@@ -67,19 +67,22 @@ private fun oneLang(codes: List<String>) = normLang(codes.singleOrNull())
 /**
  * Plugin settings, laid out as Manga's Extensions page: one list of installed
  * and available plugins with search, the repositories on their own Stores page, and how
- * plugins are used on a second tab.
+ * plugins are used on a second tab. Phones and tablets have cards instead (PluginManager.kt), with what's
+ * installed and what the stores offer on tabs of their own. In [pane] it is a page beside Settings' sidebar,
+ * with that much room at its sides.
  */
 @Composable
-internal fun PluginExtensionsScreen(onBack: () -> Unit, onOpenPlugins: () -> Unit) {
+internal fun PluginExtensionsScreen(onBack: () -> Unit, onOpenPlugins: () -> Unit, pane: androidx.compose.ui.unit.Dp? = null, startOnStores: Boolean = false) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val state by Plugins.state.collectAsState()
     val progress by Plugins.progress.collectAsState()
     val barInset = LocalBarInset.current
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    // With nothing installed yet, a phone or tablet starts on what there is to install.
+    var tab by rememberSaveable { mutableIntStateOf(if (!Perf.isTv && Plugins.state.value.installed.isEmpty()) 1 else 0) }
     var search by rememberSaveable { mutableStateOf("") }
     var searching by rememberSaveable { mutableStateOf(false) }
-    var storesOpen by rememberSaveable { mutableStateOf(false) }
+    var storesOpen by rememberSaveable { mutableStateOf(startOnStores) }
     var busy by remember { mutableStateOf(emptySet<String>()) }
     var checked by remember { mutableStateOf<InstalledPlugin?>(null) }
     // A tablet's floating search bar steps aside: this page has its own buttons in that corner.
@@ -157,14 +160,75 @@ internal fun PluginExtensionsScreen(onBack: () -> Unit, onOpenPlugins: () -> Uni
         }
     }
     val available = remember(entries) {
-        entries.map { (id, found) -> found.second.let { GItem(id, it.name, oneLang(it.lang), it.version, it.nsfw, it.icon, installable = it.enabled) } }
+        entries.map { (id, found) -> found.second.let { GItem(id, it.name, oneLang(it.lang), it.version, it.nsfw, it.icon, installable = it.enabled, store = found.first.name, about = it.description) } }
     }
     fun plugin(id: String): InstalledPlugin? = Plugins.state.value.installed.firstOrNull { it.id == id }
+    suspend fun retry() {
+        val ids = Plugins.state.value.installed.filter { it.error != null }.map { it.id }.toSet()
+        busy = busy + ids
+        val back = Plugins.retryFailed()
+        busy = busy - ids
+        app.harbor.android.i18n.I18n.toast(context, if (back == 0) "None came back yet." else "$back came back.", Toast.LENGTH_SHORT).show()
+    }
     suspend fun install(item: GItem) {
         val (repo, entry) = entries[item.key] ?: return
         busy = busy + item.key
         Plugins.install(repo, entry).onFailure { app.harbor.android.i18n.I18n.toast(context, "${item.name}: ${it.message ?: "Install failed"}", Toast.LENGTH_LONG).show() }
         busy = busy - item.key
+    }
+
+    if (!Perf.isTv) {
+        val side = pane ?: if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600) 24.dp else 16.dp
+        val failed = state.installed.count { it.error != null }
+        val working: List<@Composable () -> Unit> = progress.values.map { line -> { Notice(line, null) {} } }
+        fun openPlugin(id: String) {
+            PluginArrangement(context.getSharedPreferences("plugins-page", Context.MODE_PRIVATE)).pick(id)
+            onOpenPlugins()
+        }
+        Column(Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding()) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = side, end = side, top = if (pane != null) 18.dp else 12.dp, bottom = 14.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                if (pane == null) HeaderIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(if (pane != null) "Plugins" else "Plugin settings", color = HarborColors.Ink, fontSize = if (pane == null) 22.sp else if (pane < 40.dp) 28.sp else 36.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.4).sp, maxLines = 1)
+                    Text("${state.installed.size} installed · ${state.repos.size} ${if (state.repos.size == 1) "store" else "stores"}", color = HarborColors.InkMuted, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            SegmentedTabs(listOf("Installed" to null, "Browse" to null, "Settings" to null), tab, Modifier.padding(horizontal = side)) { tab = it }
+            when (tab) {
+                0 -> InstalledPlugins(
+                    side, installed, busy,
+                    buildList {
+                        if (!state.prefs.enabled) add { Notice("Plugins are paused.", "Resume") { Plugins.setPrefs { it.copy(enabled = true) } } }
+                        if (failed > 0 && state.prefs.enabled) add { Notice("$failed couldn't load.", "Try again") { scope.launch { retry() } } }
+                        addAll(working)
+                    },
+                    onUpdate = { list -> scope.launch { list.forEach { install(it) } } },
+                    onOpen = { openPlugin(it.key) },
+                    onToggle = { item -> scope.launch { Plugins.setEnabled(item.key, !item.enabled) } },
+                    onUninstall = { item -> scope.launch { Plugins.uninstall(item.key) } },
+                    onCheck = { checked = plugin(it.key) },
+                    onBrowse = { tab = 1 },
+                )
+                1 -> BrowsePlugins(
+                    side, state.repos.map { it.name }, available, installed.map { it.key }.toSet(), busy,
+                    if (state.repos.isNotEmpty() && installed.isEmpty() && available.isEmpty()) working + { Notice("Your stores have no plugins that run on Android.", null) {} } else working,
+                    onInstall = { scope.launch { install(it) } },
+                    onStores = { storesOpen = true },
+                )
+                else -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = side, end = side, top = 14.dp, bottom = barInset + 28.dp)) {
+                    SettingsFlow {
+                        PluginUseSettings(state.prefs)
+                        SettingsLabel("Updates")
+                        PluginAutoCheck(state.prefs)
+                    }
+                }
+            }
+        }
+        checked?.let { PluginCheckSheet(it) { checked = null } }
+        return
     }
 
     Column(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
@@ -210,13 +274,7 @@ internal fun PluginExtensionsScreen(onBack: () -> Unit, onOpenPlugins: () -> Uni
                 val failed = state.installed.count { it.error != null }
                 if (failed > 0 && state.prefs.enabled) item(key = "failed") {
                     Notice("$failed couldn't load.", "Try again") {
-                        scope.launch {
-                            val ids = Plugins.state.value.installed.filter { it.error != null }.map { it.id }.toSet()
-                            busy = busy + ids
-                            val back = Plugins.retryFailed()
-                            busy = busy - ids
-                            app.harbor.android.i18n.I18n.toast(context, if (back == 0) "None came back yet." else "$back came back.", Toast.LENGTH_SHORT).show()
-                        }
+                        scope.launch { retry() }
                     }
                 }
                 progress.forEach { (url, line) -> item(key = "progress_$url") { Notice(line, null) {} } }

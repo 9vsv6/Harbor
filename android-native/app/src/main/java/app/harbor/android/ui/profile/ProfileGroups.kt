@@ -206,7 +206,7 @@ private fun ProfileInviteMember(actor: ProfileAccount, groupId: String, existing
     LaunchedEffect(query, actor) {
         results = emptyList(); searching = query.trim().isNotEmpty()
         if (searching) {
-            delay(280)
+            delay(app.harbor.android.ui.TYPING_PAUSE)
             profileResult { searchProfilePeople(actor, query.trim()) }.onSuccess { results = it }.onFailure { error = "Could not search people" }
             searching = false
         }
@@ -385,7 +385,7 @@ private fun ProfileDiscoverGroups(actor: ProfileAccount, onClose: () -> Unit, on
     var retry by remember { mutableIntStateOf(0) }
     LaunchedEffect(actor, query, retry) {
         loading = true; error = null
-        delay(300)
+        delay(if (query.isBlank()) 0 else app.harbor.android.ui.TYPING_PAUSE)
         profileResult { actor.read { HarborProfile.discoverGroups(query.trim(), it) } }.onSuccess { groups = it }.onFailure { error = "Could not load groups" }
         loading = false
     }

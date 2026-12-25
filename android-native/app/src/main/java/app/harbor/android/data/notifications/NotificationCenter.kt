@@ -17,6 +17,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -33,9 +36,11 @@ internal data class BellState(
     val syncFailed: Boolean = false,
     /** Unread direct messages. */
     val messages: Int = 0,
+    /** New episodes of your shows. Found on this device, so the server's read mark isn't theirs. */
+    val episodes: List<BellItem> = emptyList(),
 ) {
     /** Newest first. Friend requests come from the pending list, which can be answered. */
-    val visible: List<BellItem> = items
+    val visible: List<BellItem> = (items + episodes)
         .filter { it.id !in dismissed && it.kind != "friend-request" && BellCategories.enabled(it, preferences) }
         .sortedByDescending { it.at }
     val requests: List<HarborPeople.Pending> = if (BellCategories.on("friend_requests", preferences)) pending else emptyList()
@@ -69,13 +74,19 @@ internal class BellStore(context: Context) {
     fun savePreferences(account: String, value: Map<String, Boolean>, dirty: Boolean) =
         prefs.edit().putString("preferences.$account", BellCategories.encode(value).toString()).putBoolean("dirty.$account", dirty).apply()
 
+    fun seenEpisodes(profile: String): Set<String> = prefs.getString("episodes.$profile", null)?.split('\n')?.filter { it.isNotEmpty() }?.toSet().orEmpty()
+    fun saveSeenEpisodes(profile: String, ids: Collection<String>) = prefs.edit().putString("episodes.$profile", ids.toList().takeLast(300).joinToString("\n")).apply()
+
     /** Changed here and not yet saved to the account. */
     fun dirty(account: String) = prefs.getBoolean("dirty.$account", false)
 }
 
 /** The bell's state, shared by the button, its panel and Settings (PC use-notification-center.ts). */
 internal object NotificationCenter {
+    /** A [BellItem.kind] of this device's own. */
+    const val EPISODE = "new-episode"
     private const val POLL_MS = 60_000L
+    private const val EPISODES_MS = 30 * 60_000L
     private const val MAX_DISMISSED = 500
 
     private val _state = MutableStateFlow(BellState())
@@ -102,10 +113,38 @@ internal object NotificationCenter {
             _state.value = BellState(account, dismissed = saved.dismissed(account), preferences = saved.preferences(account))
         }
         syncPreferences(repository, account)
-        while (true) {
-            refresh(repository, account)
-            delay(POLL_MS)
+        coroutineScope {
+            launch { followEpisodes(repository, account) }
+            while (true) {
+                refresh(repository, account)
+                delay(POLL_MS)
+            }
         }
+    }
+
+    /** Looks for new episodes as the library changes, and every half hour. */
+    @OptIn(kotlinx.coroutines.FlowPreview::class)
+    private suspend fun followEpisodes(repository: Repository, account: String) {
+        combine(repository.library, repository.activeProfile, repository.addons) { library, _, addons -> library.isNotEmpty() && addons.isNotEmpty() }
+            .debounce(3_000).collectLatest { ready ->
+                val profile = repository.loadedProfileId
+                while (true) {
+                    val found = if (ready) attempt { repository.newEpisodes() }.getOrNull() else emptyList()
+                    if (repository.loadedProfileId != profile) return@collectLatest
+                    val seen = store?.seenEpisodes(profile).orEmpty()
+                    if (found != null) change(account) { s -> s.copy(episodes = found.map { episodeItem(it, seen) }) }
+                    delay(EPISODES_MS)
+                }
+            }
+    }
+
+    private fun episodeItem(new: Repository.NewEpisode, seen: Set<String>): BellItem {
+        val id = "e:${new.show.id}:${new.video.season}:${new.video.episode}"
+        return BellItem(
+            id, theme = false, kind = EPISODE, title = new.show.name,
+            body = listOfNotNull("S${new.video.season} E${new.video.episode}", new.video.title?.takeIf { it.isNotBlank() }).joinToString(" · "),
+            cover = new.show.poster ?: new.video.thumbnail, entityType = null, targetId = new.show.id, data = null, at = new.at, read = id in seen,
+        )
     }
 
     private suspend fun refresh(repository: Repository, account: String) = coroutineScope {
@@ -140,6 +179,12 @@ internal object NotificationCenter {
     fun markAllRead(repository: Repository) {
         val s = _state.value
         val account = s.account ?: return
+        val newEpisodes = s.episodes.filter { !it.read }.map { it.id }
+        if (newEpisodes.isNotEmpty()) {
+            val profile = repository.loadedProfileId
+            store?.run { saveSeenEpisodes(profile, seenEpisodes(profile) + newEpisodes) }
+            change(account) { it.copy(episodes = it.episodes.map { item -> item.copy(read = true) }) }
+        }
         val unread = s.items.filter { !it.read }
         if (unread.isEmpty()) return
         change(account) { it.copy(items = it.items.map { item -> item.copy(read = true) }) }

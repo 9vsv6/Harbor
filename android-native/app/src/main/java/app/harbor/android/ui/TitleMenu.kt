@@ -9,6 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.BookmarkBorder
@@ -73,8 +74,10 @@ fun TitleMenuSheet(repository: Repository, meta: Meta, onOpen: (Meta) -> Unit, o
     val favourite = shelves.favorites.any { it.id == meta.id }
     val watched = meta.id in shelves.watched
     val canDrop = rememberCanDrop(repository, meta, ask = true)
+    val kids = repository.activeKidConfig() != null
     var listOpen by remember { mutableStateOf(false) }
     var dropOpen by remember { mutableStateOf(false) }
+    var posterOpen by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val coroutine = rememberCoroutineScope()
@@ -90,17 +93,19 @@ fun TitleMenuSheet(repository: Repository, meta: Meta, onOpen: (Meta) -> Unit, o
         }
     }
     val tall = 48.dp
-    if (!listOpen && !dropOpen) PhoneActionSheet(meta.name, onDismiss = onClose) {
+    if (!listOpen && !dropOpen && !posterOpen) PhoneActionSheet(meta.name, onDismiss = onClose) {
         HeroMenuItem("View details", icon = rememberVectorPainter(Icons.Outlined.Info), height = tall) { onClose(); onOpen(meta) }
         HorizontalDivider(Modifier.padding(vertical = 4.dp), color = HarborColors.EdgeSoft)
         HeroMenuItem(if (listed) "Remove from library" else "Save to library", icon = rememberVectorPainter(if (listed) Icons.Rounded.BookmarkRemove else Icons.Rounded.BookmarkBorder), enabled = !saving, height = tall) { saveToLibrary() }
         HeroMenuItem(if (favourite) "Remove from favorites" else "Add to favorites", favourite, icon = painterResource(if (favourite) R.drawable.ui_unfavorite else R.drawable.ui_favorite), height = tall) { repository.toggleFavorite(meta); onClose() }
         HeroMenuItem("Add to list", icon = painterResource(R.drawable.ui_list), height = tall) { listOpen = true }
+        if (!kids) HeroMenuItem("Change poster", icon = rememberVectorPainter(Icons.Outlined.Image), height = tall) { posterOpen = true }
         if (meta.type == "movie") HeroMenuItem(if (watched) "Marked watched" else "Mark watched", watched, icon = painterResource(if (watched) R.drawable.ui_mark_unwatched else R.drawable.ui_mark_watched), height = tall) { repository.toggleWatched(meta); onClose() }
         if (canDrop) HeroMenuItem("Drop show", danger = true, icon = rememberVectorPainter(Icons.Rounded.Block), height = tall) { dropOpen = true }
     }
     if (listOpen) AddToListDialog(repository, meta, onClose)
     if (dropOpen) DropShowDialog(repository, meta, onClose)
+    if (posterOpen && !kids) PosterPickerDialog(repository, meta, onClose)
 }
 
 /** PC's confirmation (drop-show-confirm-modal.tsx). A tracker that refuses keeps it open and says which. */

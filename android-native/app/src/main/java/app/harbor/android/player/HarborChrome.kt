@@ -51,6 +51,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -141,7 +143,11 @@ import app.harbor.android.data.PlayerPrefs
 import app.harbor.android.data.Playback
 import app.harbor.android.data.Ranking
 import app.harbor.android.data.Subtitle
+import app.harbor.android.ui.Facet
+import app.harbor.android.ui.FacetRow
 import app.harbor.android.ui.HarborColors
+import app.harbor.android.ui.facetRows
+import app.harbor.android.ui.facetValues
 import coil.compose.AsyncImage
 import java.util.Locale
 
@@ -1654,6 +1660,14 @@ internal fun SmartPictureStats(state: PlayerState, actions: PlayerActions, modif
 @Composable
 private fun SourcesSwitcher(state: PlayerState, actions: PlayerActions, modifier: Modifier) {
     val sources = state.sources
+    var filtersOpen by remember { mutableStateOf(false) }
+    var chosen by remember { mutableStateOf<Map<Facet, String>>(emptyMap()) }
+    // Reading every source's text is slow: off the main thread, and the button shows once it is done.
+    val valuesOf by androidx.compose.runtime.produceState<Map<app.harbor.android.data.RankedStream, Map<Facet, String?>>>(emptyMap(), sources) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { java.util.IdentityHashMap<app.harbor.android.data.RankedStream, Map<Facet, String?>>().apply { sources.orEmpty().forEach { put(it, facetValues(it.stream)) } } }
+    }
+    val rows = remember(sources, valuesOf, chosen) { facetRows(sources.orEmpty(), valuesOf, chosen).filter { it.options.size >= 2 || it.value != null } }
+    val listed = remember(sources, valuesOf, chosen) { sources.orEmpty().indices.filter { i -> chosen.all { (facet, value) -> valuesOf[sources!![i]]?.get(facet) == value } } }
     // TV: the remote starts on the first source that can be picked (Close, until the list is in).
     val closeFocus = remember { FocusRequester() }
     val firstFocus = remember { FocusRequester() }
@@ -1687,6 +1701,7 @@ private fun SourcesSwitcher(state: PlayerState, actions: PlayerActions, modifier
                 when {
                     sources == null -> "Loading sources…"
                     sources.isEmpty() -> "No other sources"
+                    chosen.isNotEmpty() -> app.harbor.android.ui.heroText("{n} of {total} sources", "n" to "${listed.size}", "total" to "${sources.size}")
                     else -> "${sources.size} sources"
                 },
                 color = Color(0xE6FFFFFF),
@@ -1694,6 +1709,17 @@ private fun SourcesSwitcher(state: PlayerState, actions: PlayerActions, modifier
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f).padding(start = 14.dp),
             )
+            if (rows.isNotEmpty()) {
+                val filterSource = remember { MutableInteractionSource() }
+                val filterFocused by filterSource.collectIsFocusedAsState()
+                val on = filtersOpen || chosen.isNotEmpty()
+                Box(
+                    Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(if (filterFocused) Color.White else if (on) Color(0x33F0A35E) else Pop)
+                        .clickable(interactionSource = filterSource, indication = null) { filtersOpen = !filtersOpen },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Rounded.Tune, "Filters", tint = if (filterFocused) Color(0xFF121316) else if (on) HarborColors.Accent else Muted, modifier = Modifier.size(18.dp)) }
+                Spacer(Modifier.width(8.dp))
+            }
             Box(
                 Modifier.size(40.dp).focusRequester(closeFocus).onFocusChanged { closeHasFocus = it.isFocused }.clip(RoundedCornerShape(10.dp)).background(if (closeFocused) Color.White else Pop)
                     .clickable(interactionSource = closeSource, indication = null) { state.panel = null },
@@ -1702,10 +1728,15 @@ private fun SourcesSwitcher(state: PlayerState, actions: PlayerActions, modifier
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x14FFFFFF)))
         if (sources != null) {
+            if (filtersOpen && rows.isNotEmpty()) {
+                SourceFacets(rows, chosen.isNotEmpty(), onClear = { chosen = emptyMap() }) { facet, value -> chosen = if (value == null) chosen - facet else chosen + (facet to value) }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x14FFFFFF)))
+            }
             // One row is the one playing: the same link, else the first with the same name.
             val playing = playingNow
             LazyColumn(Modifier.weight(1f, fill = false)) {
-                itemsIndexed(sources) { index, source ->
+                items(listed) { index ->
+                    val source = sources[index]
                     val stream = source.stream
                     val current = index == playing
                     val rowSource = remember { MutableInteractionSource() }
@@ -1764,6 +1795,36 @@ private fun SourcesSwitcher(state: PlayerState, actions: PlayerActions, modifier
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(if (state.tv) "Press OK on a source to switch to it" else "Tap any source to swap in place", color = Subtle, fontSize = 12.5.sp, modifier = Modifier.weight(1f))
         }
+    }
+}
+
+/** The source list's filters: one line per question, its choices with how many sources each leaves. */
+@Composable
+private fun SourceFacets(rows: List<FacetRow>, active: Boolean, onClear: () -> Unit, onPick: (Facet, String?) -> Unit) {
+    @Composable
+    fun Chip(label: String, count: Int?, on: Boolean, onClick: () -> Unit) {
+        val source = remember { MutableInteractionSource() }
+        val focused by source.collectIsFocusedAsState()
+        Row(
+            Modifier.clip(RoundedCornerShape(50)).background(if (on) Color.White else Pop)
+                .then(if (focused) Modifier.border(2.dp, HarborColors.Accent, RoundedCornerShape(50)) else Modifier)
+                .clickable(interactionSource = source, indication = null, onClick = onClick).padding(horizontal = 13.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(label, color = if (on) Color(0xFF121316) else Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            count?.let { Text("$it", color = if (on) Color(0xA6121316) else Subtle, fontSize = 12.sp) }
+        }
+    }
+    Column(Modifier.fillMaxWidth().heightIn(max = 190.dp).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        rows.forEach { row ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(row.facet.label, color = Subtle, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(92.dp))
+                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    row.options.forEach { (value, count) -> Chip(value, count, value == row.value) { onPick(row.facet, value.takeIf { it != row.value }) } }
+                }
+            }
+        }
+        if (active) Chip("Clear filters", null, false, onClear)
     }
 }
 

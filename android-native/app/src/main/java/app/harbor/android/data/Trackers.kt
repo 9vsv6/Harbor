@@ -49,10 +49,10 @@ data class TrackerSettings(
     val simkl: TrackerAuth? = null,
     val anilist: TrackerAuth? = null,
     val mal: TrackerAuth? = null,
-    /** Letterboxd Full mode, through Stremboxd. */
-    val letterboxd: LetterboxdSession? = null,
     /** Refract, with a personal API key (outbound only). */
     val refract: RefractAuth? = null,
+    /** Metron, for comics, with a token from the account's page. */
+    val metron: app.harbor.android.data.manga.MetronAuth? = null,
 )
 
 /** What a device sign-in shows the user: a code to type on the tracker's site. */

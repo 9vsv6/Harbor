@@ -175,9 +175,10 @@ private enum class Section(
     TrackSimkl("Simkl", "Keep your movie, show, and anime lists in sync.", R.drawable.logo_simkl, "simkl watched plan to watch sync", logo = true),
     TrackAniList("AniList", "Your anime lists as rails, and episode progress kept up to date.", R.drawable.logo_anilist, "anilist anime lists progress", logo = true),
     TrackMal("MyAnimeList", "Anime progress, and your MAL list inside Harbor.", R.drawable.logo_mal, "myanimelist mal anime list progress", logo = true),
-    TrackLetterboxd("Letterboxd", "Your watchlist, diary, likes and lists, through Stremboxd.", R.drawable.logo_letterboxd, "letterboxd stremboxd watchlist diary likes lists reviews", logo = true),
+    TrackLetterboxd("Letterboxd", "Shows Letterboxd reviews on film pages, and your friends' reviews once you add your username.", R.drawable.logo_letterboxd, "letterboxd stremboxd watchlist diary likes lists reviews", logo = true),
     TrackPmdb("PublicMetaDB", "Watch history, resume points and a watchlist on PublicMetaDB.", R.drawable.logo_publicmetadb, "publicmetadb pmdb history resume watchlist", logo = true),
     TrackRefract("Refract", "Watched movies, episodes and watchlist changes, sent to Refract.", R.drawable.logo_refract, "refract history watchlist plan to watch api key", logo = true),
+    TrackMetron("Metron", "Marks the comic issues you finish as read on Metron.", R.drawable.logo_metron, "metron comics comic issues manga read tracker token", logo = true),
     Play("When you press Play", "What Play does, resuming, and which source plays.", R.drawable.set_play_start, "play button instant manual picker resume start over remember source stalled", setOf("Play")),
     Engine("Player engine", "Automatic, mpv or Android's player, decoding and mpv.conf.", R.drawable.set_cpu, "engine automatic auto mpv media3 player quality hwdec hardware acceleration decoding options advanced conf mpv.conf", setOf("Engine", "Quality", "mpv.conf")),
     Audio("Audio", "Passthrough, downmix, loudness, sound profiles and volume boost.", R.drawable.set_volume2, "passthrough surround dolby atmos ac3 eac3 dts truehd downmix stereo volume boost loudness sound profile bass night vocal", setOf("Player audio")),
@@ -205,7 +206,7 @@ private enum class Section(
     Sorting("Stream sorting", "The order sources come in.", R.drawable.set_arrow_down_up, "order sort ranking addon order", setOf("Sorting")),
     Picker("Source picker", "The picker's layout, source mode and what each source shows.", R.drawable.set_mouse_pointer_click, "picker layout condensed stremio source mode direct p2p descriptions release name file names refresh back", setOf("Picker")),
     HomeRows("Home", "The hero and rows on Home.", R.drawable.set_house, "home top 10 hero unreleased watched hide catalogs new episodes row", setOf("Home")),
-    ContinueWatching("Continue watching", "What happens to a show's card when you finish an episode.", R.drawable.set_clock, "continue watching next episode advance caught up timer countdown latest episode ends trakt provider progress clear", setOf("Continue watching")),
+    ContinueWatching("Continue watching", "What happens to a show's card when you finish an episode.", R.drawable.set_clock, "continue watching next episode advance caught up timer countdown latest episode ends trakt provider progress clear episode pictures on cards still image thumbnail", setOf("Continue watching")),
     PosterCards("Poster cards", "What a poster card shows.", R.drawable.set_layout_grid, "poster card badge rating award dub watched check watchlist bookmark titles", setOf("Cards")),
     DetailPages("Detail pages", "Show pages, spoilers, episode cards and community.", R.drawable.set_file_text, "episodes spoilers order tvdb aired official dvd absolute alternate numbering description card size trakt comments letterboxd reviews community show pages full descriptions remember season imdb keyless free data season explorer tvdb posters synopses", setOf("Detail pages")),
     Metadata("Metadata providers", "Where titles, artwork and scores come from.", R.drawable.set_database, "tmdb omdb tvdb thetvdb mdblist fanart rpdb custom posters ratings keys metadata providers search top match"),
@@ -236,7 +237,7 @@ private enum class Group(val label: String, val section: String, @androidx.annot
         "Account & setup", "Setup", R.drawable.set_account_setup,
         listOf(
             Section.Essentials, Section.YourProfile, Section.Profiles, Section.HarborAccount, Section.Provider, Section.Stremio, Section.Nuvio,
-            Section.TrackTrakt, Section.TrackSimkl, Section.TrackAniList, Section.TrackMal, Section.TrackLetterboxd, Section.TrackPmdb, Section.TrackRefract,
+            Section.TrackTrakt, Section.TrackSimkl, Section.TrackAniList, Section.TrackMal, Section.TrackLetterboxd, Section.TrackPmdb, Section.TrackRefract, Section.TrackMetron,
         ),
     ),
     Playback(
@@ -330,10 +331,7 @@ fun SettingsScreen(repository: Repository, onOpenAddons: () -> Unit, onExit: () 
         if (wasWide != wide) wasWide = wide
         val section = sectionOf(sectionName)
         val group = if (wide) groupOf(section) else groupName.takeIf { it.isNotEmpty() }?.let { n -> Group.entries.firstOrNull { it.name == n } }
-        val openPage = LocalOpenPage.current
         fun open(g: Group, s: Section? = null) {
-            // Plugins have a page of their own, as Manga's extensions do.
-            if (g == Group.Plugins) { query = ""; openPage("pluginsettings"); return }
             query = ""
             groupName = g.name
             phoneSection = s?.name ?: g.shown.singleOrNull()?.name.orEmpty()
@@ -386,8 +384,11 @@ fun SettingsScreen(repository: Repository, onOpenAddons: () -> Unit, onExit: () 
                         onOpen = { s -> open(groupOf(s), s) },
                     )
                 }
+                if (group == Group.Plugins) Box(Modifier.weight(1f).fillMaxHeight()) {
+                    PluginsPage(section, if (snug) 20.dp else 40.dp) {}
+                }
                 // Harbor's page: the group's title, then the open sub-page, in a readable column.
-                Column(
+                else Column(
                     Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState(), enabled = true)
                         .padding(start = if (snug) 20.dp else 56.dp, end = if (snug) 20.dp else 40.dp, top = if (snug) 18.dp else 28.dp, bottom = 48.dp + LocalBarInset.current),
                 ) {
@@ -400,6 +401,8 @@ fun SettingsScreen(repository: Repository, onOpenAddons: () -> Unit, onExit: () 
                     }
                 }
             }
+        } else if (group == Group.Plugins) {
+            PluginsPage(section.takeIf { phoneSection.isNotEmpty() } ?: Section.InstalledPlugins, null) { groupName = ""; phoneSection = "" }
         } else if (group == null) {
             Column(Modifier.fillMaxSize()) {
                 // The rail is hidden here on tablets, so the way out is this Back.
@@ -429,6 +432,15 @@ fun SettingsScreen(repository: Repository, onOpenAddons: () -> Unit, onExit: () 
             }
         }
         }
+    }
+}
+
+/** Plugins' page: its own list and tabs, so it scrolls itself. A search for the stores opens them. */
+@Composable
+private fun PluginsPage(section: Section, pane: androidx.compose.ui.unit.Dp?, onBack: () -> Unit) {
+    val openPage = LocalOpenPage.current
+    androidx.compose.runtime.key(section) {
+        PluginExtensionsScreen(onBack = onBack, onOpenPlugins = { openPage("plugins") }, pane = pane, startOnStores = section == Section.PluginRepos)
     }
 }
 
@@ -464,7 +476,7 @@ private fun TabletRail(repository: Repository, onOpenAddons: () -> Unit, current
                 return@forEach
             }
             if (g == Group.Plugins) {
-                BandHeader(g, on = false, caret = null) { onOpen(g.children.first()) }
+                BandHeader(g, on = current in g.children, caret = null) { onOpen(g.children.first()) }
                 return@forEach
             }
             val isOpen = g in open
@@ -709,7 +721,7 @@ private val SELF_TITLED = setOf(
     Section.Services, Section.HomeServers, Section.TorrentEngine, Section.SourcePreferences, Section.Sorting, Section.Picker,
     Section.HomeRows, Section.ContinueWatching, Section.PosterCards, Section.DetailPages, Section.LibraryContent, Section.Downloads, Section.AnimeContent, Section.Theme, Section.StreamBadges, Section.BadgeRules, Section.BadgePacks,
     Section.Profiles, Section.Manga, Section.NavSections,
-    Section.TrackTrakt, Section.TrackSimkl, Section.TrackAniList, Section.TrackMal, Section.TrackLetterboxd, Section.TrackPmdb, Section.TrackRefract,
+    Section.TrackTrakt, Section.TrackSimkl, Section.TrackAniList, Section.TrackMal, Section.TrackLetterboxd, Section.TrackPmdb, Section.TrackRefract, Section.TrackMetron,
     Section.Essentials, Section.MoreShaders, Section.Motion, Section.Support, Section.Licences,
     Section.Play, Section.Engine, Section.Audio, Section.OnScreen, Section.Intros, Section.UpNext, Section.Trailers,
     Section.Picture, Section.Network, Section.Shaders,
@@ -826,9 +838,10 @@ private fun SectionBody(
             Section.TrackSimkl -> TrackersPanel(repository, settings, set, Tracker.Simkl)
             Section.TrackAniList -> TrackersPanel(repository, settings, set, Tracker.AniList)
             Section.TrackMal -> TrackersPanel(repository, settings, set, Tracker.Mal)
-            Section.TrackLetterboxd -> TrackersPanel(repository, settings, set, Tracker.Letterboxd)
+            Section.TrackLetterboxd -> TrackersPanel(repository, settings, set, Tracker.Letterboxd, onOpenAddons)
             Section.TrackPmdb -> TrackersPanel(repository, settings, set, Tracker.PublicMetaDb)
             Section.TrackRefract -> TrackersPanel(repository, settings, set, Tracker.Refract)
+            Section.TrackMetron -> TrackersPanel(repository, settings, set, Tracker.Metron)
             Section.Play, Section.Engine, Section.Audio, Section.OnScreen, Section.UpNext, Section.Trailers,
             Section.Picture, Section.Network, Section.Shaders -> PlayerSection(repository, settings, set)
             Section.Intros -> {
@@ -1114,6 +1127,7 @@ private fun PlayerSection(repository: Repository, settings: AppSettings, set: ((
         HarborHeading("Unreleased episodes", "Playing an episode before its listed release date.")
         ToggleRow("Allow playing unreleased episodes", "On by default: Continue Watching lets you play the next episode even when its release date is still in the future. Turn this off to block Play until it airs.", settings.cwPlayUnreleased) { v -> set { it.copy(cwPlayUnreleased = v) } }
         ToggleRow("Look for sources before the release date", "Look for a source even when the listed release date is in the future. The countdown remains visible.", settings.allowFutureEpisodes) { on -> set { it.copy(allowFutureEpisodes = on) } }
+        ToggleRow("Stay on one source for a season", "For series and anime, keep playing the rest of the season from the release you first picked. Applies whether Play is instant or manual.", settings.seasonSourceLock) { on -> set { it.copy(loadingGroup = it.loadingGroup.copy(seasonSourceLock = on)) } }
         HarborHeading("Sources", "Which source plays, and what happens when it struggles.")
         ToggleRow("Auto-skip stalled streams", "Moves to the next source when a stream keeps buffering.", settings.autoNextStreamOnStall) { v -> set { it.copy(autoNextStreamOnStall = v) } }
         if (settings.autoNextStreamOnStall) {
@@ -1953,6 +1967,8 @@ private fun LibrarySection(repository: Repository, settings: AppSettings, set: (
         ToggleRow("New Episodes row", "The last two weeks of episodes from the shows you follow.", settings.newEpisodesRow) { v -> set { it.copy(newEpisodesRow = v) } }
         ToggleRow("Hide unreleased titles", null, settings.hideUnreleased) { v -> set { it.copy(hideUnreleased = v) } }
         ToggleRow("Hide watched titles in catalogs", "Films you have finished drop out of the rows.", settings.hideWatched) { v -> set { it.copy(hideWatched = v) } }
+        HarborHeading("Content filters", "What Harbor keeps out of its pages.")
+        AdultContentRow(settings, set)
     }
     // ---- Continue watching ----
     Part("Continue watching") {
@@ -1965,6 +1981,7 @@ private fun LibrarySection(repository: Repository, settings: AppSettings, set: (
             listOf(Triple("hide", "Hide", "The card comes back when the next episode is out."), Triple("timer", "Timer", "A countdown to the next episode's release.")),
             settings.cwEnd,
         ) { v -> set { it.copy(cwEnd = v) } }
+        ToggleRow("Episode pictures on cards", "The picture of the episode you're on, instead of the show's. Up next cards keep the show's picture, so nothing is spoiled.", settings.cwPreferEpisodeStill) { v -> set { it.copy(homeGroup = it.homeGroup.copy(cwPreferEpisodeStill = v)) } }
         ToggleRow("Trakt in Continue Watching", "Adds what you're watching elsewhere, from Trakt.", settings.traktInContinueWatching) { v -> set { it.copy(traktInContinueWatching = v) } }
         ToggleRow(
             "Also clear provider playback progress",

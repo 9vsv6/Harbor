@@ -117,6 +117,11 @@ class HarborApp : Application(), coil.ImageLoaderFactory {
         }
         main.launch {
             repository.settings.collect {
+                val adult = app.harbor.android.data.AdultContent
+                if (adult.choice != it.adultContent) {
+                    adult.choice = it.adultContent
+                    app.harbor.android.data.manga.MangaSources.adultContentChanged()
+                }
                 app.harbor.android.i18n.I18n.load(this@HarborApp, it.appLanguage)
                 Tmdb.languageOverride = it.metadataLanguage
                 Tmdb.imageLanguage = it.imageLanguage
@@ -157,5 +162,6 @@ class HarborApp : Application(), coil.ImageLoaderFactory {
         }
         main.launch { repository.providerKeys.collect { app.harbor.android.data.SkipSegments.theIntroDbKey = it[app.harbor.android.data.ProviderKey.THEINTRODB] } }
         main.launch { repository.providerKeys.collect { HarborDisplay.customPosters = it[app.harbor.android.data.ProviderKey.POSTERS] } }
+        main.launch { repository.titlePosters.collect { HarborDisplay.titlePosters = it } }
     }
 }

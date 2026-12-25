@@ -457,7 +457,7 @@ private fun ProfileFavoritesPicker(actor: ProfileAccount, handle: String, kind: 
     LaunchedEffect(kind, query, attempt) {
         error = null; results = emptyList(); searching = query.trim().length >= 2
         if (searching) {
-            delay(300)
+            delay(app.harbor.android.ui.TYPING_PAUSE)
             profileResult { searchProfileFavorites(kind, query.trim()) }.onSuccess { results = it }
                 .onFailure { error = when (kind) { "game" -> "Could not reach the game database"; "book" -> "Could not reach the book database"; else -> "Could not reach the music database" } }
             searching = false

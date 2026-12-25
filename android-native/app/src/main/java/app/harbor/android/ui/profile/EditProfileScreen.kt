@@ -103,7 +103,7 @@ fun EditProfileScreen(repository: Repository, summary: HarborProfile.Summary, in
             else -> "Checking"
         }
         if (urlStatus == "Checking") {
-            delay(400)
+            delay(app.harbor.android.ui.TYPING_PAUSE)
             profileResult { actor.read { HarborProfileSettings.read(value, it) } }
                 .onSuccess { urlStatus = if (it.flag("isOwner")) "Yours" else "Taken" }
                 .onFailure { urlStatus = if ((it as? HarborSocial.ApiError)?.status == 404) "Available" else "" }
@@ -272,7 +272,7 @@ fun EditProfileScreen(repository: Repository, summary: HarborProfile.Summary, in
                                     repository.updateSettings { it.copy(showSimklCard = enabled) }
                                 }
                             }
-                            SettingsToggle("Show your Letterboxd card", "Off by default. Shows your Letterboxd name, lists and film counts on your profile for anyone who visits. Manage the connection itself in Settings, Letterboxd.", settings.showLetterboxdCard, !busy) { enabled ->
+                            SettingsToggle("Show your Letterboxd card", "Off by default. Shows your Letterboxd name on your profile, only to you. Add your username in Settings, Letterboxd.", settings.showLetterboxdCard, !busy) { enabled ->
                                 action {
                                     if (!enabled) actor.write { HarborProfileSettings.patch(buildJsonObject { put("letterboxd", JsonNull) }, it) }
                                     repository.updateSettings { it.copy(showLetterboxdCard = enabled) }

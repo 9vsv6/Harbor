@@ -9,17 +9,24 @@ import org.junit.Test
 class StreamPillsTest {
     private fun stream(description: String) = Stream(name = "[TB] 4K UHD", description = description)
 
-    @Test fun dualWhenEnglishAndJapanese() {
-        assertEquals(DubSub.Dual, streamDubSub(stream("DD | AAC | FLAC | 5.1 | 2.0 | RU / GB / JP"), anime = true))
-        assertEquals(DubSub.Dual, streamDubSub(stream("Audio 🇯🇵 🇺🇸"), anime = true))
+    // Answers taken from Harbor PC's parser-sound.ts.
+    @Test fun dualWhenTheSourceSaysSo() {
+        assertEquals(DubSub.Dual, streamDubSub(stream("Show S01E05 1080p Dual Audio"), anime = true))
+        assertEquals(DubSub.Dual, streamDubSub(stream("Show S01E05 1080p ENG.ITA.JAP"), anime = true))
     }
 
-    @Test fun subWhenOnlyJapanese() {
-        assertEquals(DubSub.Sub, streamDubSub(stream("DTS-HD MA | FLAC | 2.0 | 5.1 | JP"), anime = true))
+    @Test fun subForManySubtitles() {
+        assertEquals(DubSub.Sub, streamDubSub(stream("Show S01E05 1080p Multi-Subs"), anime = true))
     }
 
     @Test fun dubWhenOnlyEnglish() {
-        assertEquals(DubSub.Dub, streamDubSub(stream("English dub 1080p"), anime = true))
+        assertEquals(DubSub.Dub, streamDubSub(stream("1080p English dub"), anime = true))
+    }
+
+    /** Words before the quality or episode number belong to the title, and bare country lists say nothing of the sound. */
+    @Test fun noGuessFromTitleOrCountries() {
+        assertNull(streamDubSub(stream("English dub 1080p"), anime = true))
+        assertNull(streamDubSub(stream("DD | AAC | FLAC | 5.1 | 2.0 | RU / GB / JP"), anime = true))
     }
 
     @Test fun noPillOutsideAnimeOrWithoutLanguages() {

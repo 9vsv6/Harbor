@@ -161,10 +161,111 @@ object Midwinter {
     fun adventDoorsOpen(adventCount: Int, date: LocalDate = LocalDate.now()): Int =
         if (date.monthValue == 12) minOf(date.dayOfMonth, adventCount) else 0
 
+    /** Days left until Christmas Day: 24 on 1 Dec, 0 on 25 Dec, null outside 1–25 Dec. */
+    fun daysToChristmas(date: LocalDate = LocalDate.now()): Int? =
+        if (date.monthValue == 12 && date.dayOfMonth <= 25) 25 - date.dayOfMonth else null
+
+    /** Today's advent door, from 1 to [adventCount], or 0 on a day that has none. */
+    fun todaysDoor(adventCount: Int, date: LocalDate = LocalDate.now()): Int {
+        val door = adventDoorsOpen(adventCount, date)
+        return if (door > 0 && date.dayOfMonth == door) door else 0
+    }
+
+    /**
+     * Splits a translated countdown around [count] so the number can be drawn large while the
+     * surrounding words keep the language's own order and spacing. Null if [count] is absent.
+     */
+    fun countdownParts(text: String, count: Int): Pair<String, String>? {
+        val needle = count.toString()
+        val match = Regex("""(^|\D)(${Regex.escape(needle)})(?!\d)""").find(text) ?: return null
+        val start = match.range.first + match.groupValues[1].length
+        return text.substring(0, start) to text.substring(start + needle.length)
+    }
+
+    const val ADVENT_WAVE_STEP_MS = 60
+    const val ADVENT_WAVE_MAX_MS = 600
+    const val ADVENT_TODAY_PAUSE_MS = 300
+    const val ADVENT_UNWRAP_MS = 960
+
+    /** Delay before door [index] begins unwrapping: older doors in a quick wave, today's last. */
+    fun adventGiftDelayMs(index: Int, isToday: Boolean): Int {
+        val wave = minOf(maxOf(0, index) * ADVENT_WAVE_STEP_MS, ADVENT_WAVE_MAX_MS)
+        return if (isToday) wave + ADVENT_TODAY_PAUSE_MS else wave
+    }
+
+    /** Visual state of one advent present overlay at [elapsedMs] into the visit. */
+    data class GiftWrapFrame(
+        val visible: Boolean,
+        val paperSplit: Float,
+        val verticalRibbonOffset: Float,
+        val horizontalRibbonAlpha: Float,
+        val bowAlpha: Float,
+        val bowScale: Float,
+        val bowOffsetY: Float,
+    )
+
+    fun giftWrapFrame(elapsedMs: Float, delayMs: Int): GiftWrapFrame {
+        val local = elapsedMs - delayMs
+        if (local <= 0f) {
+            return GiftWrapFrame(
+                visible = true,
+                paperSplit = 0f,
+                verticalRibbonOffset = 0f,
+                horizontalRibbonAlpha = 1f,
+                bowAlpha = 1f,
+                bowScale = 1f,
+                bowOffsetY = 0f,
+            )
+        }
+        if (local >= ADVENT_UNWRAP_MS) {
+            return GiftWrapFrame(
+                visible = false,
+                paperSplit = 1.02f,
+                verticalRibbonOffset = -1.05f,
+                horizontalRibbonAlpha = 0f,
+                bowAlpha = 0f,
+                bowScale = 0.4f,
+                bowOffsetY = -1f,
+            )
+        }
+        val bowT = (local / 420f).coerceIn(0f, 1f)
+        val bowScale: Float
+        val bowAlpha: Float
+        val bowOffsetY: Float
+        if (bowT <= 0.35f) {
+            val u = bowT / 0.35f
+            bowScale = 1f + 0.18f * u
+            bowAlpha = 1f
+            bowOffsetY = 0f
+        } else {
+            val u = (bowT - 0.35f) / 0.65f
+            val ease = 1f - (1f - u) * (1f - u)
+            bowScale = 1.18f + (0.4f - 1.18f) * ease
+            bowAlpha = (1f - ease).coerceIn(0f, 1f)
+            bowOffsetY = -ease
+        }
+        val hT = ((local - 180f) / 360f).coerceIn(0f, 1f)
+        val hRibbonAlpha = (1f - hT * hT).coerceIn(0f, 1f)
+        val vT = ((local - 180f) / 520f).coerceIn(0f, 1f)
+        val vRibbonOffset = -(vT * vT * 1.05f)
+        val pT = ((local - 300f) / 620f).coerceIn(0f, 1f)
+        val pEase = if (pT < 0.5f) 4f * pT * pT * pT else 1f - (-2f * pT + 2f).let { it * it * it } / 2f
+        val paperSplit = pEase * 1.02f
+        return GiftWrapFrame(
+            visible = true,
+            paperSplit = paperSplit,
+            verticalRibbonOffset = vRibbonOffset,
+            horizontalRibbonAlpha = hRibbonAlpha,
+            bowAlpha = bowAlpha,
+            bowScale = bowScale,
+            bowOffsetY = bowOffsetY,
+        )
+    }
+
     /** For December: today's door while the calendar runs, then one listed title for each day after. */
     fun todayPick(data: MidwinterData, date: LocalDate = LocalDate.now()): Meta? {
-        val door = adventDoorsOpen(data.advent.size, date)
-        if (door > 0 && date.dayOfMonth == door) return data.advent[door - 1]
+        val door = todaysDoor(data.advent.size, date)
+        if (door > 0) return data.advent[door - 1]
         if (data.afterChristmas.isNotEmpty()) {
             val idx = maxOf(0, date.dayOfMonth - 25) % data.afterChristmas.size
             return data.afterChristmas[idx]

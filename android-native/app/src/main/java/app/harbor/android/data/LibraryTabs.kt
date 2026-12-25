@@ -6,7 +6,7 @@ object LibraryTabs {
         "watchlist" to "Watchlist", "history" to "History", "local" to "Local", "media-servers" to "Media Servers", "torbox" to "TorBox",
         "lists" to "My Lists", "groups" to "My Groups", "favorites" to "Favorites",
         "trakt" to "Trakt", "anilist" to "AniList", "mal" to "MyAnimeList",
-        "simkl" to "Simkl", "publicmetadb" to "PMDB", "letterboxd" to "Letterboxd",
+        "simkl" to "Simkl", "publicmetadb" to "PMDB",
     )
 
     fun hidden(stored: Collection<String>): Set<String> = stored.filter { id -> hideable.any { it.first == id } }.toSet()
@@ -26,7 +26,6 @@ object LibraryTabs {
             "anilist" -> trackers.anilist?.accessToken != null
             "mal" -> trackers.mal?.accessToken != null
             "simkl" -> trackers.simkl?.accessToken != null
-            "letterboxd" -> settings.letterboxd.enabled && (settings.letterboxd.username.isNotBlank() || trackers.letterboxd != null)
             "publicmetadb" -> pmdb
             else -> true
         }

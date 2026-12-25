@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -54,7 +55,6 @@ import app.harbor.android.R
 import app.harbor.android.data.AniList
 import app.harbor.android.data.AppSettings
 import app.harbor.android.data.DeviceCode
-import app.harbor.android.data.Letterboxd
 import app.harbor.android.data.LetterboxdSettings
 import app.harbor.android.data.Mal
 import app.harbor.android.data.Repository
@@ -89,13 +89,14 @@ enum class Tracker(val label: String, val logo: Int, val blurb: String, val site
     Simkl("Simkl", R.drawable.logo_simkl, "Marks finished shows as watched and keeps plan-to-watch in step across apps.", "https://simkl.com"),
     AniList("AniList", R.drawable.logo_anilist, "Shows your anime lists as rails and keeps episode progress up to date.", "https://anilist.co"),
     Mal("MyAnimeList", R.drawable.logo_mal, "Syncs anime progress and lets you browse your MAL list inside Harbor.", "https://myanimelist.net"),
-    Letterboxd("Letterboxd", R.drawable.logo_letterboxd, "Brings your watchlist, diary, likes and lists in through the Stremboxd bridge.", "https://letterboxd.com"),
+    Letterboxd("Letterboxd", R.drawable.logo_letterboxd, "Shows Letterboxd reviews on film pages, and your friends' reviews once you add your username.", "https://letterboxd.com"),
     PublicMetaDb("PublicMetaDB", R.drawable.logo_publicmetadb, "Tracks watch history, syncs resume points and keeps a watchlist on PublicMetaDB.", "https://publicmetadb.com"),
     Refract("Refract", R.drawable.logo_refract, "Sends watched movies, episodes and watchlist changes to Refract.", "https://getrefract.app"),
+    Metron("Metron", R.drawable.logo_metron, "Marks the comic issues you finish as read on Metron.", app.harbor.android.data.manga.Metron.SITE),
 }
 
 @Composable
-fun TrackersPanel(repository: Repository, settings: AppSettings, set: ((AppSettings) -> AppSettings) -> Unit, only: Tracker? = null) {
+fun TrackersPanel(repository: Repository, settings: AppSettings, set: ((AppSettings) -> AppSettings) -> Unit, only: Tracker? = null, onOpenAddons: (() -> Unit)? = null) {
     val trackers by repository.trackers.collectAsState()
     val profile by repository.activeProfile.collectAsState()
     fun authOf(t: Tracker): TrackerAuth? = when (t) {
@@ -103,13 +104,14 @@ fun TrackersPanel(repository: Repository, settings: AppSettings, set: ((AppSetti
         Tracker.Simkl -> trackers.simkl
         Tracker.AniList -> trackers.anilist
         Tracker.Mal -> trackers.mal
-        Tracker.Letterboxd, Tracker.PublicMetaDb, Tracker.Refract -> null
+        Tracker.Letterboxd, Tracker.PublicMetaDb, Tracker.Refract, Tracker.Metron -> null
     }
     val pmdb by repository.accounts.pmdb.collectAsState()
     fun connected(t: Tracker) = when (t) {
-        Tracker.Letterboxd -> settings.letterboxd.enabled && settings.letterboxd.username.isNotBlank()
+        Tracker.Letterboxd -> settings.letterboxd.enabled
         Tracker.PublicMetaDb -> pmdb != null
         Tracker.Refract -> trackers.refract != null
+        Tracker.Metron -> trackers.metron != null
         else -> authOf(t)?.accessToken != null
     }
     var picked by rememberSaveable { mutableStateOf(Tracker.Trakt) }
@@ -135,9 +137,10 @@ fun TrackersPanel(repository: Repository, settings: AppSettings, set: ((AppSetti
                 Tracker.Simkl -> SimklPage(repository, settings, set, authOf(Tracker.Simkl))
                 Tracker.AniList -> AniListPage(repository, settings, set, authOf(Tracker.AniList))
                 Tracker.Mal -> MalPage(repository, settings, set, authOf(Tracker.Mal))
-                Tracker.Letterboxd -> LetterboxdPage(repository, settings, set)
+                Tracker.Letterboxd -> LetterboxdPage(settings, set, onOpenAddons)
                 Tracker.PublicMetaDb -> PublicMetaDbPage(repository, settings, set)
                 Tracker.Refract -> RefractPage(repository)
+                Tracker.Metron -> MetronPage(repository)
             }
         }
     }
@@ -326,8 +329,9 @@ private fun signOut(repository: Repository, t: Tracker, auth: TrackerAuth) {
             Tracker.Simkl -> it.copy(simkl = signedOut)
             Tracker.AniList -> it.copy(anilist = signedOut)
             Tracker.Mal -> it.copy(mal = signedOut)
-            Tracker.Letterboxd, Tracker.PublicMetaDb -> it.copy(letterboxd = null)
+            Tracker.Letterboxd, Tracker.PublicMetaDb -> it
             Tracker.Refract -> it.copy(refract = null)
+            Tracker.Metron -> it.copy(metron = null)
         }
     }
 }
@@ -558,9 +562,7 @@ private fun MalConnect(repository: Repository) {
         if (busy) return
         val verifier = prefs.getString("verifier", null) ?: run { error = "Session expired. Start over and authorize again."; return }
         // A link back from MyAnimeList must belong to this attempt (auth.ts requireState).
-        Regex("[?&]state=([^&#]+)").find(pasted)?.groupValues?.get(1)?.let { returned ->
-            if (returned != prefs.getString("state", null)) { error = "This authorization belongs to another attempt. Authorize again."; return }
-        }
+        if (!Mal.fromThisAttempt(pasted, prefs.getString("state", null))) { error = "This authorization belongs to another attempt. Authorize again."; return }
         val id = prefs.getString("client", "").orEmpty()
         val authorizedSecret = prefs.getString("secret", null)?.ifBlank { null }
         busy = true
@@ -615,173 +617,41 @@ private fun MalConnect(repository: Repository) {
 private fun LetterboxdGroup(title: String, content: @Composable () -> Unit) =
     TrackerGroup(title) { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { content() } }
 
-/** letterboxd-panel.tsx: Stremboxd's Public or Full mode, the catalogs, your lists and how they show. */
+/** letterboxd-panel.tsx: reviews on film pages, and where a watchlist and lists come from now. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LetterboxdPage(repository: Repository, settings: AppSettings, set: ((AppSettings) -> AppSettings) -> Unit) {
-    val scope = rememberCoroutineScope()
+private fun LetterboxdPage(settings: AppSettings, set: ((AppSettings) -> AppSettings) -> Unit, onOpenAddons: (() -> Unit)?) {
     val uri = LocalUriHandler.current
-    val trackers by repository.trackers.collectAsState()
-    val session = trackers.letterboxd
     val lb = settings.letterboxd
-    fun update(change: (LetterboxdSettings) -> LetterboxdSettings) = set { it.copy(letterboxd = change(it.letterboxd)) }
     var username by remember { mutableStateOf(lb.username) }
-    var password by remember { mutableStateOf("") }
-    var totp by remember { mutableStateOf("") }
-    var needs2fa by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
-    var verify by remember { mutableStateOf<Result<Int>?>(null) }
-    var loginError by remember { mutableStateOf<String?>(null) }
-    var listUrl by remember { mutableStateOf("") }
-    var listBusy by remember { mutableStateOf(false) }
-    var listError by remember { mutableStateOf<String?>(null) }
-    val full = session != null && lb.mode == "full"
-    val isPublic = lb.mode == "public"
+    val typed by rememberUpdatedState(username)
+    val save by rememberUpdatedState { if (typed.trim() != settings.letterboxd.username) set { it.copy(letterboxd = it.letterboxd.copy(username = typed.trim())) } }
+    LaunchedEffect(username) { kotlinx.coroutines.delay(TYPING_PAUSE); save() }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { save() } }
 
-    SettingsSection("Letterboxd", "Bring your Letterboxd watchlist, diary, liked films and lists into Harbor through the Stremboxd bridge.") {
-        TrackerToggle("Enable Letterboxd integration", "Turning this on adds your Letterboxd catalogs to the home page and a Letterboxd panel to every film page.", lb.enabled) { v -> update { it.copy(enabled = v) } }
-    }
-    if (!lb.enabled) return
-
-    LetterboxdGroup("Connection") {
-        HarborHeading(
-            "Mode",
-            if (isPublic) "Public mode reads your account with nothing but your username. You get your watchlist, liked films, popular this week and the Top 250, and no password is needed."
-            else "Full mode signs in with your Letterboxd password so your diary, friends activity and personal ratings work too. The password goes only to Stremboxd to fetch a token, and Harbor never stores it.",
-        )
-        PillChoice(listOf("public" to "Public", "full" to "Full"), lb.mode) { m -> update { it.copy(mode = m) } }
-        HarborHeading("Letterboxd username", "The handle in your profile address, letterboxd.com/your-name.")
-        HTextField(username, { username = it; verify = null }, Modifier.fillMaxWidth(), label = { Text("your-name") }, singleLine = true)
-        if (!isPublic) {
-            HarborHeading("Letterboxd password", "Sent once to Stremboxd to obtain a sign-in token. Harbor never keeps it.")
-            HTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("Your Letterboxd password") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
-            if (needs2fa) {
-                HarborHeading("Two-factor authentication code", "Letterboxd asked for a second step. Enter the six digit code, then connect again.")
-                HTextField(totp, { totp = it.trim() }, Modifier.fillMaxWidth(), label = { Text("123456") }, singleLine = true)
-            }
-            loginError?.let { Text(it, color = Color(0xFFE57373), fontSize = 14.sp) }
+    SettingsSection("Letterboxd", "Shows Letterboxd reviews on film pages, and your friends' reviews once you add your username.") {
+        TrackerToggle("Show Letterboxd reviews", null, lb.enabled) { v ->
+            // Detail pages has a switch for the same reviews: turning them on here must show them.
+            set { it.copy(letterboxd = it.letterboxd.copy(enabled = v), showLetterboxdDetail = v || it.showLetterboxdDetail) }
         }
-        HarborHeading(
-            if (isPublic) "Connect / Verify" else "Connect",
-            if (isPublic) "Checks the username against Stremboxd and turns on the catalogs it finds." else "Signs in to Letterboxd and unlocks your diary, friends activity and ratings.",
-        )
-        HButton(
-            enabled = !busy && username.isNotBlank() && (isPublic || password.isNotEmpty()),
-            onClick = {
-                busy = true
-                scope.launch {
-                    if (isPublic) {
-                        val next = lb.copy(username = username.trim())
-                        val result = Letterboxd.verify(next)
-                        verify = result
-                        if (result.isSuccess) update { it.copy(enabled = true, username = username.trim()) }
-                    } else {
-                        when (val r = Letterboxd.login(username.trim(), password, totp.ifBlank { null })) {
-                            is Letterboxd.LoginResult.Success -> {
-                                password = ""; totp = ""; needs2fa = false; loginError = null
-                                repository.updateTrackers { it.copy(letterboxd = r.session) }
-                                update { it.copy(enabled = true, mode = "full", username = r.session.username) }
-                            }
-                            Letterboxd.LoginResult.TwoFactor -> needs2fa = true
-                            is Letterboxd.LoginResult.Failed -> loginError = r.message
-                        }
-                    }
-                    busy = false
-                }
-            },
-        ) { Text(if (busy) "Connecting…" else if (!isPublic && needs2fa) "Verify & connect" else "Connect") }
-        verify?.let { result ->
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated).padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Icon(if (result.isSuccess) Icons.Rounded.Check else Icons.Rounded.Close, null, tint = if (result.isSuccess) Success else Color(0xFFE57373), modifier = Modifier.size(18.dp))
-                Text(
-                    result.fold({ "Connected. $it catalogs are available." }, { it.message ?: "Could not reach Stremboxd. Check your connection." }),
-                    color = HarborColors.InkMuted, fontSize = 15.sp,
-                )
-            }
-        }
-        if (full && session != null) {
-            RowText("Signed in", "${session.displayName?.let { "$it (@${session.username})" } ?: "@${session.username}"}. Full mode is active, so diary, friends activity and your ratings all work.")
-            HGhostButton(onClick = {
-                repository.updateTrackers { it.copy(letterboxd = null) }
-                password = ""; totp = ""; needs2fa = false; loginError = null
-            }) {
-                Icon(Icons.AutoMirrored.Rounded.Logout, null, Modifier.size(16.dp))
-                Text("Disconnect")
-            }
-        }
-        LinkRow("About Stremboxd", "Opens stremboxd.com, the community bridge that reads Letterboxd on Harbor's behalf.") { uri.openUri("https://stremboxd.com/configure") }
-    }
-
-    TrackerGroup("Catalogs to show") {
-        Letterboxd.catalogs.forEach { opt ->
-            val locked = opt.fullOnly && !full
-            TrackerToggle(
-                opt.label,
-                opt.sub,
-                opt.id in lb.selectedCatalogs,
-                lockReason = if (locked) "Sign in with Full mode to use this catalog." else null,
-            ) { on -> if (!locked) update { it.copy(selectedCatalogs = if (on) it.selectedCatalogs + opt.id else it.selectedCatalogs - opt.id) } }
-        }
-    }
-
-    LetterboxdGroup("Custom lists") {
-        HarborHeading("Add a list", "Paste the address of any public Letterboxd list to add it as its own row.")
-        HTextField(listUrl, { listUrl = it }, Modifier.fillMaxWidth(), label = { Text("letterboxd.com/username/list/slug") }, singleLine = true)
-        listError?.let { Text(it, color = Color(0xFFE57373), fontSize = 14.sp) }
-        HButton(enabled = !listBusy && listUrl.isNotBlank(), onClick = {
-            listBusy = true
-            listError = null
-            scope.launch {
-                runCatching { Letterboxd.resolveList(listUrl) }
-                    .onSuccess { ref ->
-                        val catalogId = "letterboxd-list-${ref.id}"
-                        update { it.copy(listRefs = it.listRefs.filter { r -> r.id != ref.id } + ref, selectedCatalogs = (it.selectedCatalogs + catalogId).distinct()) }
-                        listUrl = ""
-                    }
-                    .onFailure { listError = "Could not resolve that Letterboxd list URL." }
-                listBusy = false
-            }
-        }) { Text(if (listBusy) "Adding…" else "Add") }
-        lb.listRefs.forEach { ref ->
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                RowText(
-                    ref.name,
-                    when {
-                        ref.owner != null && ref.filmCount != null -> "A list by ${ref.owner}, ${ref.filmCount} films."
-                        ref.owner != null -> "A list by ${ref.owner}."
-                        ref.filmCount != null -> "${ref.filmCount} films."
-                        else -> "A Letterboxd list you added by address."
-                    },
-                    Modifier.weight(1f),
-                )
-                HGhostButton(onClick = {
-                    update { it.copy(listRefs = it.listRefs.filter { r -> r.id != ref.id }, selectedCatalogs = it.selectedCatalogs - "letterboxd-list-${ref.id}") }
-                }) { Text("Remove") }
-            }
-        }
-    }
-
-    TrackerGroup("On screen") {
-        TrackerToggle("Show my rating on movie posters", "Puts the score you gave a film in the corner of its poster, wherever Letterboxd has one for you.", lb.showRatingsOnPosters) { v -> update { it.copy(showRatingsOnPosters = v) } }
-        TrackerToggle(
+        if (lb.enabled) TrackerToggle(
             "Blur comments and reviews by default",
             "Comments and reviews on detail pages stay blurred until you reveal them, even when they are not tagged as spoilers. This one switch covers Trakt and Letterboxd.",
             settings.blurComments,
         ) { v -> set { it.copy(blurComments = v) } }
     }
-
-    if (lb.hiddenCatalogs.isNotEmpty()) {
-        LetterboxdGroup("Hidden catalogs") {
-            Text("These rows are switched on but hidden from your home page. Choose Show to bring one back.", color = HarborColors.InkMuted, fontSize = 15.5.sp, lineHeight = 22.sp)
-            lb.hiddenCatalogs.forEach { id ->
-                val label = Letterboxd.catalogs.firstOrNull { it.id == id }?.label ?: lb.listRefs.firstOrNull { "letterboxd-list-${it.id}" == id }?.name ?: id
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    RowText(label, null, Modifier.weight(1f))
-                    HGhostButton(onClick = { update { it.copy(hiddenCatalogs = it.hiddenCatalogs - id) } }) { Text("Show") }
-                }
+    if (lb.enabled) LetterboxdGroup("Friends") {
+        HarborHeading("Letterboxd username", "Optional. Adds a filter for reviews from people you follow.")
+        HTextField(username, { username = it }, Modifier.fillMaxWidth(), label = { Text("your-name") }, singleLine = true)
+    }
+    LetterboxdGroup("Your watchlist and lists") {
+        Text("Get your own address at stremboxd.com, then paste it on Harbor's Addons page like any other addon.", color = HarborColors.InkMuted, fontSize = 15.5.sp, lineHeight = 22.sp)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            HButton(onClick = { uri.openUri("https://stremboxd.com/configure") }) {
+                Text("Open stremboxd.com")
+                Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(15.dp))
             }
+            onOpenAddons?.let { open -> HGhostButton(onClick = open) { Text("Open Addons") } }
         }
     }
 }
@@ -1057,6 +927,69 @@ private fun AniListConnect(repository: Repository) {
                 Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(15.dp))
             }
         }
+    }
+}
+
+// ---------------- Metron ----------------
+
+/** Metron, for comics: a token made on the account's own page there. */
+@Composable
+private fun MetronPage(repository: Repository) {
+    val trackers by repository.trackers.collectAsState()
+    val auth = trackers.metron
+    val pending by app.harbor.android.data.manga.MetronSync.pending.collectAsState()
+    val scope = rememberCoroutineScope()
+    val uri = LocalUriHandler.current
+    var input by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    SettingsSection("Metron", "Comics have issues, not chapters, so they get their own tracker. Finish an issue in Manga and Harbor marks it read on Metron.") {
+        if (auth == null) {
+            RowText("1. Make a token", "Sign in on Metron, open API Tokens on your account page and create one for Harbor.")
+            HGhostButton(onClick = { uri.openUri(app.harbor.android.data.manga.Metron.TOKENS) }) {
+                Text("Open Metron")
+                Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(15.dp))
+            }
+            RowText("2. Paste it here", "Harbor only sends it to Metron.")
+            HTextField(
+                input, { input = it; error = null }, Modifier.fillMaxWidth(), label = { Text("API token") }, singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+            )
+            error?.let { Text(it, color = Color(0xFFE57373), fontSize = 14.sp) }
+            HButton(enabled = !busy && input.isNotBlank(), onClick = {
+                busy = true
+                error = null
+                scope.launch {
+                    try {
+                        val signed = app.harbor.android.data.manga.Metron.verify(input)
+                        repository.updateTrackers { it.copy(metron = signed) }
+                        input = ""
+                    } catch (_: app.harbor.android.data.manga.TrackerSignedOut) {
+                        error = "Metron didn't accept this token."
+                    } catch (_: java.io.IOException) {
+                        error = "Couldn't reach Metron"
+                    } finally {
+                        busy = false
+                    }
+                }
+            }) { Text(if (busy) "Checking…" else app.harbor.android.i18n.I18n.with("Connect {name}", "Metron")) }
+        } else {
+            RowText("Connected", auth.user)
+            val waiting = pending.count { it.account == auth.account }
+            if (waiting > 0) {
+                RowText("Issues waiting to be sent", "$waiting")
+                HGhostButton(onClick = { app.harbor.android.data.manga.MetronSync.send(auth) }) { Text("Send now") }
+            }
+            HGhostButton(onClick = {
+                app.harbor.android.data.manga.MetronSync.forget(auth)
+                repository.updateTrackers { it.copy(metron = null) }
+            }) {
+                Icon(Icons.AutoMirrored.Rounded.Logout, null, Modifier.size(16.dp))
+                Text("Disconnect")
+            }
+        }
+        RowText("Your Metron collection", "Metron adds every issue you mark read to your collection there.")
     }
 }
 

@@ -60,13 +60,14 @@ object AddonCatalog {
     private val cache = mutableMapOf<String, Pair<Long, List<CatalogAddon>>>()
 
     suspend fun list(sort: Sort, category: String? = null, search: String? = null, page: Int = 1): List<CatalogAddon> {
-        val key = "$sort|$category|$search|$page"
+        val key = "$sort|$category|$search|$page|${AdultContent.listed}"
         cache[key]?.let { (at, list) -> if (System.currentTimeMillis() - at < 3_600_000) return list }
         val list = if (sort == Sort.Rising && category == null && search.isNullOrBlank()) {
             parse(Net.parseObject(Net.get("$API/rising")))
         } else {
             val query = buildString {
-                append("limit=30&page=").append(page).append("&nsfw=exclude")
+                append("limit=30&page=").append(page)
+                if (!AdultContent.listed) append("&nsfw=exclude")
                 append("&sort_by=").append(if (sort == Sort.New) "createdAt" else "stars").append("&order=desc")
                 category?.let { append("&category=").append(it) }
                 search?.takeIf { it.isNotBlank() }?.let { append("&search=").append(Uri.encode(it.trim())) }
@@ -84,7 +85,7 @@ object AddonCatalog {
             val manifest = Net.json.decodeFromJsonElement(Manifest.serializer(), manifestJson)
             val hints = (manifestJson["behaviorHints"] as? JsonObject)?.mapValues { (_, v) -> v.jsonPrimitive.contentOrNull == "true" }.orEmpty()
             // The rising list ignores nsfw=exclude: drop adult addons here too.
-            if (hints["adult"] == true || (obj["categories"] as? JsonArray).orEmpty().any { (it as? JsonObject)?.string("slug") == "nsfw" }) return@runCatching null
+            if (!AdultContent.listed && (hints["adult"] == true || (obj["categories"] as? JsonArray).orEmpty().any { (it as? JsonObject)?.string("slug") == "nsfw" })) return@runCatching null
             CatalogAddon(
                 slug = obj.string("slug").orEmpty(),
                 manifestUrl = obj.string("manifestUrl") ?: return@runCatching null,

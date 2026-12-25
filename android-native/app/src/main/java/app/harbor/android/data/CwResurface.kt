@@ -94,4 +94,13 @@ object CwResurface {
             else -> false
         }
     }
+
+    const val BELL_SHOWS = 60
+    const val BELL_EPISODES = 60
+
+    /** The bell's new episodes: out after [lastWatched], within the last 45 days, and not watched. */
+    fun since(episodes: List<Video>, lastWatched: Long, now: Long, watched: (Video) -> Boolean): List<Pair<Video, Long>> = episodes.mapNotNull { v ->
+        val at = parseTime(v.released)
+        if (at > lastWatched && at <= now && now - at < RECENT_MS && (v.season ?: 0) >= 1 && !watched(v)) v to at else null
+    }
 }

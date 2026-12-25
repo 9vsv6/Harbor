@@ -235,7 +235,7 @@ private fun LibraryListDetail(
         error = ""
         if (query.isBlank()) { loading = false; return@LaunchedEffect }
         loading = true
-        delay(260)
+        delay(app.harbor.android.ui.TYPING_PAUSE)
         try {
             // add-title-search.tsx: include TMDB even when no installed addon supports search.
             results = coroutineScope {

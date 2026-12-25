@@ -104,6 +104,10 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     private var preparingSeekMs: Long? = null
     /** The video whose file the engine was last given; progress is only saved for it. */
     private var loadedVideoId = ""
+    private val growing = GrowingDuration()
+
+    /** The length progress is measured against: the video's own, unless it is still growing (GrowingDuration). */
+    private fun progressLength(): Long = growing.of(engine.durationMs, (StubClip.runtimeMinutes(meta?.runtime) ?: 0) * 60_000L, engine.ended, System.currentTimeMillis())
     /** Pause pressed while the next file was still being prepared: it starts paused. */
     private var pauseRequestedWhilePreparing = false
     private val state = PlayerState()
@@ -571,6 +575,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         engine.pause()
         val sameVideo = state.videoId == videoId
         playbackAttempt++
+        growing.reset()
         val attempt = playbackAttempt
         val openingMeta = metaId
         val openingType = type
@@ -855,6 +860,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             // A held seek shows where it's going, not where the engine still is.
             state.positionMs = shownPosition(position)
             state.durationMs = duration
+            progressLength()
             // PC lib/social/watch-presence.ts; publish actual engine state on phones/tablets only.
             if (!state.tv) {
                 if (playingStub() || engine.ended) repository.profilePresence.update()
@@ -1634,10 +1640,24 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         }
         state.subSearching = true
         lifecycleScope.launch {
-            val subs = withTimeoutOrNull(15_000) { AddonClient.subtitles(repository.addons.value, type, videoId) }.orEmpty() + pluginSubtitles(videoId)
-            if (state.videoId != videoId) return@launch
+            val hints = app.harbor.android.data.SubtitleHints.of(currentStream)
+            val source = currentStream
+            val computed = async { if (hints.hash == null) fileHash(hints.size) else null }
+            val subs = withTimeoutOrNull(16_000) { AddonClient.subtitles(repository.addons.value, type, videoId, hints, subLanguages()) }.orEmpty() + pluginSubtitles(videoId)
+            if (state.videoId != videoId) { computed.cancel(); return@launch }
             showSubs(subs)
             maybeAutoSelectAddon(engine.textTracks())
+            // The source didn't say the file's hash: once Harbor has worked it out, the addons are asked for that file's own.
+            launch {
+                val file = computed.await() ?: return@launch
+                val own = withTimeoutOrNull(16_000) { AddonClient.subtitles(repository.addons.value, type, videoId, file, plainToo = false) }.orEmpty()
+                if (state.videoId != videoId || currentStream !== source) return@launch
+                val known = state.allAddonSubs.map { it.url }.toSet()
+                if (own.any { it.url !in known }) {
+                    showSubs(state.allAddonSubs + own)
+                    if (!userPickedSub && !showingWantedLanguage() && state.subChoice == SubChoice.Off) { autoSubDone = false; maybeAutoSelectAddon(engine.textTracks()) }
+                }
+            }
             // Harbor's own sources (SubDL, Subsource, Wyzie, OpenSubtitles) join in as they arrive.
             val native = withTimeoutOrNull(25_000) { nativeSubtitles(videoId) }.orEmpty()
             if (state.videoId == videoId) state.subSearching = false
@@ -1649,6 +1669,14 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             if (!userPickedSub && !showingWantedLanguage() && (state.subChoice == SubChoice.Off || state.settings.upgradeSubtitles)) autoSubDone = false
             maybeAutoSelectAddon(engine.textTracks())
         }
+    }
+
+    /** The playing file's hash from its two ends; not for playlists, torrents still downloading or Harbor's own relay. */
+    private suspend fun fileHash(size: Long?): app.harbor.android.data.SubtitleHints? {
+        val url = state.currentUrl
+        if (!url.startsWith("http") || currentStream?.p2p == true || url.contains(".m3u8", true) || url.contains(".mpd", true) ||
+            url.contains("://127.0.0.1") || url.contains("://localhost")) return null
+        return app.harbor.android.data.MovieHash.of(url, headers, size)
     }
 
     /** The playing file's release name (filename, else the source's title), for matching subtitles to it. */
@@ -2308,7 +2336,11 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
                 emptyList()
             }
             val addons = async {
-                search { withTimeoutOrNull(20_000) { AddonClient.subtitles(repository.addons.value, findType, findId) }.orEmpty() }
+                search {
+                    // The playing file's details belong only to a search for what is playing.
+                    val hints = if (findId == openingVideo) app.harbor.android.data.SubtitleHints.of(currentStream) else app.harbor.android.data.SubtitleHints()
+                    withTimeoutOrNull(20_000) { AddonClient.subtitles(repository.addons.value, findType, findId, hints, subLanguages()) }.orEmpty()
+                }
             }
             val native = async {
                 val p = findId.split(':')
@@ -3048,7 +3080,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
                 }
                 var ranked = Playback.ranked(repository.addons.value, type, video.id, debrid, settings, media3 = engine is ExoEngine, prefer = prefer, preferred = repository.preferredRelease(metaId, video.id), accounts = repository.debridAccounts())
                 // Harbor keeps the addon, quality, release group and dub you chose (or switched to).
-                if (keep) ranked = Playback.preferSource(ranked, currentRef(), debrid != null, app.harbor.android.data.TorrentEngine.localAllowed(settings))
+                if (keep) ranked = Playback.preferSource(ranked, repository.seasonSource(metaId, video.id) ?: currentRef(), debrid != null, app.harbor.android.data.TorrentEngine.localAllowed(settings))
                 Playback.best(ranked, debrid, accounts = repository.debridAccounts(), preferred = remembered?.takeIf { !keep || it.videoId == video.id }, videoId = video.id, settings = settings)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -3065,6 +3097,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
                 return@launch
             }
             saveResume()
+            repository.seasonPlayed(metaId, video.id, ready.stream, ready.addonId, picked = false)
             switchTo(video.id, ready, startAt = null)
         }
     }
@@ -3220,6 +3253,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
                     exactRecoveryAttempts = 0
                     val sources = state.sources
                     repository.rememberRelease(metaId, state.videoId, source.stream, source.addon.manifest.id)
+                    repository.seasonPlayed(metaId, state.videoId, source.stream, source.addon.manifest.id, picked = true)
                     switchTo(state.videoId, ready, startAt = position)
                     state.sources = sources
                 }
@@ -3851,7 +3885,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     }
 
     private fun progressPercent(): Double {
-        val duration = engine.durationMs.takeIf { it > 0 } ?: return 0.0
+        val duration = progressLength().takeIf { it > 0 } ?: return 0.0
         return (nowMs() * 100.0 / duration).coerceIn(0.0, 100.0)
     }
 
@@ -3954,7 +3988,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     private fun saveResume() {
         if (playingStub()) return
         if (!ResumeGuard.canSave(preparingPlayback, waitingForTitle, loadedVideoId, state.videoId)) return
-        val duration = engine.durationMs.takeIf { it > 0 } ?: return
+        val duration = progressLength().takeIf { it > 0 } ?: return
         if (state.videoId.isNotEmpty()) {
             val pos = nowMs()
             repository.saveResume(state.videoId, pos, duration, meta, meta?.videos?.firstOrNull { it.id == state.videoId }, currentStream?.fileIdentity)
@@ -3982,7 +4016,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         resumeCheckpointAt = System.currentTimeMillis()
         if (playingStub()) return
         if (!ResumeGuard.canSave(preparingPlayback, waitingForTitle, loadedVideoId, state.videoId)) return
-        val duration = engine.durationMs.takeIf { it > 0 } ?: return
+        val duration = progressLength().takeIf { it > 0 } ?: return
         repository.checkpointResume(state.videoId, nowMs(), duration, meta, meta?.videos?.firstOrNull { it.id == state.videoId })
     }
 
@@ -3993,7 +4027,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         // In Nuvio mode, progress belongs to the Nuvio account instead.
         if (repository.accounts.shared.value.provider == "nuvio") return
         if (!ResumeGuard.canSave(preparingPlayback, waitingForTitle, loadedVideoId, state.videoId)) return
-        val duration = engine.durationMs.takeIf { it > 0 } ?: return
+        val duration = progressLength().takeIf { it > 0 } ?: return
         if (state.videoId.isEmpty()) return
         stremioSyncedAt = System.currentTimeMillis()
         val episodes = meta?.videos.orEmpty().filter { (it.season ?: 0) >= 1 }

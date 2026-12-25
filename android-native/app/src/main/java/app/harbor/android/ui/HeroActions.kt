@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAddCheck
 import androidx.compose.material.icons.outlined.Movie
@@ -129,7 +130,7 @@ fun HeroActions(
     val hasTrakt = trackers.trakt?.accessToken != null && meta.id.startsWith("tt")
     var actionStage by remember(meta.id) { mutableIntStateOf(0) }
     var shareInMenu by remember(meta.id) { mutableStateOf(false) }
-    val poster = meta.poster ?: details?.posters?.firstOrNull()
+    val poster = HarborDisplay.posterFor(meta) ?: details?.posters?.firstOrNull()
     val queued = queue.any { it.meta.id == meta.id && it.season == null }
     var reviewsOpen by remember(meta.id) { mutableStateOf(false) }
     var harborRateOpen by remember(meta.id) { mutableStateOf(false) }
@@ -479,6 +480,8 @@ fun TvHeroActions(
     var listOpen by remember { mutableStateOf(false) }
     var moreOpen by remember(meta.id) { mutableStateOf(false) }
     var libraryOpen by remember(meta.id) { mutableStateOf(false) }
+    var posterOpen by remember(meta.id) { mutableStateOf(false) }
+    val kids = repository.activeKidConfig() != null
     val moreFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     val libraryFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     var opener by remember { mutableStateOf(moreFocus) }
@@ -487,7 +490,7 @@ fun TvHeroActions(
     val context = androidx.compose.ui.platform.LocalContext.current
     val coroutine = androidx.compose.runtime.rememberCoroutineScope()
     var saving by remember(meta.id) { mutableStateOf(false) }
-    val poster = meta.poster ?: details?.posters?.firstOrNull()
+    val poster = HarborDisplay.posterFor(meta) ?: details?.posters?.firstOrNull()
     val h = app.harbor.android.ui.tv.u(33f)
     Row(horizontalArrangement = Arrangement.spacedBy(app.harbor.android.ui.tv.u(6f)), verticalAlignment = Alignment.CenterVertically) {
         BpAction(h, playLabel, painterResource(R.drawable.ui_play_filled), solid = true, progress = progress, requester = playFocus, onClick = play)
@@ -519,6 +522,7 @@ fun TvHeroActions(
                 add(app.harbor.android.ui.tv.TvMenuItem("Favorites", if (favourite) R.drawable.ui_unfavorite else R.drawable.ui_favorite, picked = favourite) { repository.toggleFavorite(meta) })
                 add(app.harbor.android.ui.tv.TvMenuItem("Rate this", R.drawable.ui_rate, detail = rating?.let { "$it / 10" }, onClick = away { rateOpen = true }))
                 add(app.harbor.android.ui.tv.TvMenuItem("Add to list", R.drawable.ui_list, onClick = away { listOpen = true }))
+                if (!kids) add(app.harbor.android.ui.tv.TvMenuItem("Change poster", icon = Icons.Outlined.Image, onClick = away { posterOpen = true }))
                 add(app.harbor.android.ui.tv.TvMenuItem("Play queue", R.drawable.set_list_video, picked = queued) { app.harbor.android.data.PlayQueue.toggle(meta) })
                 if (!isSeries) add(app.harbor.android.ui.tv.TvMenuItem("Download", R.drawable.set_download, onClick = away(download)))
                 add(app.harbor.android.ui.tv.TvMenuItem("Library and trackers", R.drawable.set_library, onClick = away { libraryOpen = true }))
@@ -527,7 +531,7 @@ fun TvHeroActions(
     }
     // A window that closes leaves the ring nowhere on some TVs: it goes back to the button that opened it.
     var opened by remember(meta.id) { mutableStateOf(false) }
-    val anyOpen = moreOpen || libraryOpen || rateOpen || listOpen
+    val anyOpen = moreOpen || libraryOpen || rateOpen || listOpen || posterOpen
     androidx.compose.runtime.LaunchedEffect(anyOpen) {
         if (anyOpen) opened = true
         else if (opened) { opened = false; androidx.compose.runtime.withFrameNanos { }; runCatching { opener.requestFocus() } }
@@ -538,6 +542,7 @@ fun TvHeroActions(
     }
     if (listOpen) AddToListDialog(repository, meta) { listOpen = false }
     if (libraryOpen) app.harbor.android.ui.tv.TvMoreActionsDialog(repository, meta) { libraryOpen = false }
+    if (posterOpen && !kids) app.harbor.android.ui.tv.TvPosterPickerDialog(repository, meta) { posterOpen = false }
 }
 
 @Composable

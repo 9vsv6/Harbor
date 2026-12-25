@@ -35,7 +35,7 @@ data class Manifest(
     val configurationRequired: Boolean get() = behaviorHints?.get("configurationRequired")?.jsonPrimitive?.contentOrNull == "true"
 
     /** Whether this addon answers `resource` requests for an item of `type` with `id`. */
-    fun supports(resource: String, type: String, id: String? = null): Boolean = resources.any { entry ->
+    fun supports(resource: String, type: String, id: String? = null): Boolean = !AdultContent.blocks(this) && resources.any { entry ->
         when (entry) {
             is JsonPrimitive -> entry.contentOrNull == resource &&
                 type in types &&
@@ -201,7 +201,10 @@ data class StreamHints(
     val bingeGroup: String? = null,
     val filename: String? = null,
     val videoSize: Long? = null,
+    val videoHash: String? = null,
     val proxyHeaders: ProxyHeaders? = null,
+    /** Some addons spell [filename] this way. */
+    val fileName: String? = null,
 )
 
 @Serializable

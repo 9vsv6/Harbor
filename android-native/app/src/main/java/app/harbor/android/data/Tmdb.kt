@@ -1111,6 +1111,117 @@ object Tmdb {
             cast = cast,
         )
     }
+
+    private data class ResolvedPosterSource(
+        val kind: String,
+        val tmdbId: Int,
+        val originalLanguage: String?,
+        val aliases: List<String>,
+    )
+
+    private val imdbIdPattern = Regex("""^tt\d+$""")
+    private val tmdbIdPattern = Regex("""^tmdb:(movie|series|tv):(\d+)$""")
+
+    private suspend fun findPosterSourceByImdb(key: String, imdb: String, type: String, includeAlias: Boolean): ResolvedPosterSource? {
+        val found = get(key, "/find/$imdb", mapOf("external_source" to "imdb_id"), lang = "en-US")
+        val order = if (type == "movie") listOf("movie", "tv") else listOf("tv", "movie")
+        for (kind in order) {
+            val hit = (found["${kind}_results"] as? JsonArray)?.firstOrNull().objectOrNull ?: continue
+            val id = hit["id"]?.jsonPrimitive?.intOrNull?.takeIf { it > 0 } ?: continue
+            val alias = if (includeAlias) listOf("tmdb:${if (kind == "movie") "movie" else "series"}:$id") else emptyList()
+            return ResolvedPosterSource(kind, id, hit.string("original_language"), alias)
+        }
+        return null
+    }
+
+    /**
+     * Fetches TMDB portrait posters for the poster picker (only called when the picker opens).
+     * Never logs the key or returns raw network exceptions containing query parameters.
+     */
+    suspend fun pickerPosters(
+        key: String,
+        meta: Meta,
+        settings: AppSettings,
+        currentPath: String? = null,
+    ): TitlePosters.PosterPickerLoad = try {
+        val normalized = TitlePosters.normalizeTitleId(meta.id)
+        val source: ResolvedPosterSource? = when {
+            tmdbIdPattern.matches(normalized) -> {
+                val match = tmdbIdPattern.matchEntire(normalized)!!
+                val kind = if (match.groupValues[1] == "movie") "movie" else "tv"
+                val id = match.groupValues[2].toInt()
+                val detail = get(key, "/$kind/$id", mapOf("append_to_response" to "external_ids"), lang = "en-US")
+                val imdb = detail["external_ids"].objectOrNull?.string("imdb_id")?.takeIf { imdbIdPattern.matches(it) }
+                ResolvedPosterSource(kind, id, detail.string("original_language") ?: meta.originalLanguage, listOfNotNull(imdb))
+            }
+            imdbIdPattern.matches(normalized) ->
+                findPosterSourceByImdb(key, normalized, meta.type, includeAlias = true)
+            TitlePosters.isAnimeId(normalized) -> {
+                var ids = try { AnimeInfo.ids(normalized) }
+                    catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (_: Exception) { null }
+                if (ids == null || (ids.tmdb == null && ids.imdb.isNullOrBlank())) {
+                    val alias = AnimeIdentity.aliases(normalized).firstOrNull {
+                        it != normalized && it.substringBefore(':') in setOf("kitsu", "mal", "anilist")
+                    }
+                    if (alias != null) {
+                        val alt = try { AnimeInfo.ids(alias) }
+                            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                            catch (_: Exception) { null }
+                        if (alt != null && (alt.tmdb != null || !alt.imdb.isNullOrBlank())) ids = alt
+                    }
+                }
+                val kind = when {
+                    ids?.tmdbSeason != null || ids?.media.equals("TV", true) -> "tv"
+                    ids?.media.equals("MOVIE", true) || meta.type == "movie" -> "movie"
+                    else -> "tv"
+                }
+                val direct = ids?.tmdb?.takeIf { it > 0 }
+                if (direct != null) {
+                    val detail = try { get(key, "/$kind/$direct", lang = "en-US") }
+                        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                        catch (_: Exception) { null }
+                    ResolvedPosterSource(kind, direct, detail?.string("original_language") ?: meta.originalLanguage ?: "ja", emptyList())
+                } else {
+                    val imdb = ids?.imdb?.takeIf { imdbIdPattern.matches(it) }
+                    if (imdb != null) findPosterSourceByImdb(key, imdb, if (kind == "movie") "movie" else "series", includeAlias = false)
+                    else null
+                }
+            }
+            else -> null
+        }
+        if (source == null) {
+            TitlePosters.PosterPickerLoad.NoMatch
+        } else {
+            val langOrder = TitlePosters.languagePriority(settings, source.originalLanguage ?: meta.originalLanguage)
+            val images = get(
+                key,
+                "/${source.kind}/${source.tmdbId}/images",
+                mapOf("include_image_language" to TitlePosters.includeImageLanguageParam(langOrder)),
+                lang = "en-US",
+            )
+            val raw = (images["posters"] as? JsonArray).orEmpty().mapNotNull { entry ->
+                val o = entry.objectOrNull ?: return@mapNotNull null
+                val path = o.string("file_path") ?: return@mapNotNull null
+                TitlePosters.RawPoster(
+                    filePath = path,
+                    language = o.string("iso_639_1"),
+                    voteAverage = o["vote_average"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
+                    voteCount = o["vote_count"]?.jsonPrimitive?.intOrNull ?: 0,
+                )
+            }
+            TitlePosters.PosterPickerLoad.Loaded(
+                TitlePosters.rankPosters(raw, langOrder, currentPath = currentPath),
+                source.aliases,
+            )
+        }
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Net.HttpError) {
+        if (e.code == 404) TitlePosters.PosterPickerLoad.NoMatch else TitlePosters.PosterPickerLoad.Error
+    } catch (_: Exception) {
+        TitlePosters.PosterPickerLoad.Error
+    }
 }
 
 private fun JsonArray?.orEmpty(): List<kotlinx.serialization.json.JsonElement> = this ?: emptyList()

@@ -57,8 +57,10 @@ object MangaTrackerMatches {
     const val NONE = 0
 
     /** Unlike [titleMatchKey] this keeps every alphabet, so two Arabic titles don't share a key. */
-    internal fun key(tracker: MangaTracker, title: String): String =
-        tracker.key + ":" + stripColorTag(title).lowercase(Locale.ROOT).trim()
+    internal fun key(tracker: MangaTracker, title: String): String = key(tracker.key, title)
+
+    internal fun key(tracker: String, title: String): String =
+        tracker + ":" + stripColorTag(title).lowercase(Locale.ROOT).trim()
 
     /** The first entry that's called exactly [title]; a novel of the same name isn't the manga. */
     internal fun pick(title: String, hits: List<MangaTrackerHit>): MangaTrackerHit? =

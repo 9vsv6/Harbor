@@ -34,7 +34,10 @@ internal data class CwArtwork(val poster: String? = null, val background: String
     }
 }
 
-internal data class ContinueWatchingArtwork(val meta: Meta, val image: String?, val onError: (String?) -> Unit)
+internal data class ContinueWatchingArtwork(val meta: Meta, val image: String?,
+    /** The picture is the episode's own. */
+    val still: Boolean = false,
+    val onError: (String?) -> Unit)
 
 private object CwArtworkStore {
     val requests = Semaphore(3)
@@ -121,7 +124,7 @@ internal fun rememberContinueWatchingArtwork(meta: Meta): ContinueWatchingArtwor
         }
     }
     val image = cwCardImage(clean, looking, enriched, failed)
-    return ContinueWatchingArtwork(enriched, image) { failedUrl ->
+    return ContinueWatchingArtwork(enriched, image, false) { failedUrl ->
         // Ignore a late callback from a replaced request (including a null-data request).
         failedUrl?.takeIf { it == clean || it == enriched.background || it == enriched.poster }?.let {
             failed = failed + it
@@ -131,4 +134,26 @@ internal fun rememberContinueWatchingArtwork(meta: Meta): ContinueWatchingArtwor
             if (refresh == 0 && known.isNotEmpty() && known.all { url -> url in failed }) refresh++
         }
     }
+}
+
+/** The card's artwork, with its episode's picture in front when Settings asks for it; the title's stays behind as the fallback. */
+@Composable
+internal fun rememberContinueWatchingArtwork(item: CwItem): ContinueWatchingArtwork {
+    val base = rememberContinueWatchingArtwork(item.meta)
+    val key = if (HarborDisplay.settings.cwPreferEpisodeStill) CwEpisodeStill.key(item) else null
+    if (key == null) return base
+    val repo = (LocalContext.current.applicationContext as HarborApp).repository
+    var stills by remember(key) { mutableStateOf(CwEpisodeStill.cached(item).orEmpty()) }
+    // The title's picture waits for the answer (4 s at most), or one would show and then change.
+    var looking by remember(key) { mutableStateOf(stills.isEmpty()) }
+    var failed by remember(key) { mutableStateOf(emptySet<String>()) }
+    LaunchedEffect(key) {
+        if (stills.isNotEmpty()) return@LaunchedEffect
+        launch { delay(4_000); looking = false }
+        stills = CwEpisodeStill.load(repo, item)
+        looking = false
+    }
+    val still = stills.firstOrNull { it !in failed }
+    return if (still == null) base.copy(image = base.image.takeUnless { looking })
+    else base.copy(image = still, still = true) { url -> if (url == still) failed = failed + still else base.onError(url) }
 }

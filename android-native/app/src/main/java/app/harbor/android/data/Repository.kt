@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -88,6 +89,15 @@ data class AnimeNext(
     val season: Int? = null,
     val airsAt: Long? = null,
 )
+
+/** The episode a title's Play button continues with, from what this device saved: the newest of a place left and a finished episode's next one. */
+internal fun localEpisode(metaId: String, resume: Map<String, Resume>, next: AnimeNext?): Pair<String, Long>? =
+    (resume.filterValues { it.metaId == metaId }.map { it.key to it.value.updatedAt } + listOfNotNull(next?.let { it.videoId to it.finishedAt }))
+        .maxByOrNull { it.second }
+
+/** When an anime's next episode airs, in ms, if it may show now: AniList's time (seconds), else the episode list's. */
+internal fun upNextAirs(scheduled: Long?, listed: Long?, timer: Boolean, now: Long): Long? =
+    (scheduled?.let { it * 1000 } ?: listed)?.takeIf { timer || it <= now }
 
 data class Account(val authKey: String, val email: String)
 
@@ -271,7 +281,10 @@ class Repository(private val context: Context) {
 
     /** Newest first; one card per title. */
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    val continueWatching: StateFlow<List<CwItem>> = combine(_resume, _library, _dismissed, _traktCw, accounts.externalCw) { resume, library, dismissed, trakt, external ->
+    val continueWatching: StateFlow<List<CwItem>> = combine(
+        // An episode finished in one sitting changes only what is up next, not the saved places.
+        combine(_resume, _animeNext) { resume, _ -> resume }, _library, _dismissed, _traktCw, accounts.externalCw,
+    ) { resume, library, dismissed, trakt, external ->
         val local = resume.mapNotNull { (videoId, r) ->
             val metaId = r.metaId ?: return@mapNotNull null
             CwItem(
@@ -311,8 +324,8 @@ class Repository(private val context: Context) {
                 updatedAt = if (own != null && item.updatedAt < own + 10 * 60_000L) minOf(item.updatedAt, own - 1) else item.updatedAt,
             )
         }
-        (local + remote + paused + external + upNext)
-            .filter { "${it.meta.id}@${it.videoId}" !in dismissed }
+        val removed = CwDismissals(dismissed)
+        (local + remote + paused + external + upNext).filterNot(removed::hides)
     }.transformLatest { items ->
         val (waiting, ready) = items.partition { it.upNext }
         emit(ContinueWatching.merge(ready))
@@ -323,14 +336,14 @@ class Repository(private val context: Context) {
             if (item.season != null) return@mapNotNull item
             val aired = runCatching { AniListSchedule.times(item.meta.id) }.getOrDefault(emptyMap())
             // As PC's end mode: Hide (the default) waits until it has aired; Timer counts down to it.
-            aired[item.episode ?: -1]?.let { item.copy(airsAt = it * 1000) }
-                ?.takeIf { timer || (it.airsAt ?: 0) <= System.currentTimeMillis() }
+            // AniList keeps no schedule for older shows: then the episode list's own date counts.
+            upNextAirs(aired[item.episode ?: -1], item.airsAt, timer, System.currentTimeMillis())?.let { item.copy(airsAt = it) }
         }
         // As PC's advancer: an episode finished elsewhere (Stremio's "1m left" from another device)
         // becomes the next one, Up next, from the show's episode list.
         val trackers = trackerWatched()
         val advancedCards = ready.mapNotNull { item -> advanceFinished(item, trackers) }
-            .filter { "${it.meta.id}@${it.videoId}" !in _dismissed.value }
+            .filterNot(CwDismissals(_dismissed.value)::hides)
         val advanced = advancedCards + resurfaced(advancedCards.map { it.meta.id }.toSet(), _dismissed.value, trackers)
         if (advanced != ready) emit(ContinueWatching.merge(advanced + confirmed))
         val resolved = CwIdentities.resolve(advanced + confirmed, _tmdbKey.value, accounts.pmdb.value)
@@ -439,6 +452,30 @@ class Repository(private val context: Context) {
         return cardFor(item, CwResurface.resolve(episodes, season, episode, watched, now, cwMode()), season, episode)
     }
 
+    /** An episode that came out since you last watched its show. */
+    internal data class NewEpisode(val show: Meta, val video: Video, val at: Long)
+
+    /** PC lib/new-episodes.ts: the unwatched episodes your library's shows got since you last watched them, newest first. */
+    internal suspend fun newEpisodes(): List<NewEpisode> {
+        val now = System.currentTimeMillis()
+        val shows = _library.value
+            .filter { it.type == "series" && it.id.startsWith("tt") && !it.removed && !it.temp && parseTime(it.state?.lastWatched ?: it.mtime) > 0 }
+            .sortedByDescending { parseTime(it.state?.lastWatched ?: it.mtime) }.take(CwResurface.BELL_SHOWS)
+        if (shows.isEmpty()) return emptyList()
+        val trackers = trackerWatched()
+        val gate = kotlinx.coroutines.sync.Semaphore(4)
+        return kotlinx.coroutines.coroutineScope {
+            shows.map { item ->
+                async {
+                    val episodes = gate.withPermit { cwEpisodeList(item.id) }
+                    // Season 0 is no episode's: only what is really marked counts as watched here.
+                    val watched = cwWatched(item.id, episodes, 0, 0, currentFinished = false, trackers)
+                    CwResurface.since(episodes, parseTime(item.state?.lastWatched ?: item.mtime), now, watched).map { (video, at) -> NewEpisode(item.toMeta(), video, at) }
+                }
+            }.awaitAll()
+        }.flatten().sortedByDescending { it.at }.take(CwResurface.BELL_EPISODES)
+    }
+
     /**
      * PC's resurfaced cards: shows in your library watched in the last 45 days whose current episode is
      * marked watched (so they have no card of their own) come back as their next aired, unwatched episode.
@@ -446,6 +483,7 @@ class Repository(private val context: Context) {
     private suspend fun resurfaced(inRow: Set<String>, dismissed: Set<String>, trackers: TrackerWatched): List<CwItem> {
         if (!_settings.value.cwAdvanceNext) return emptyList()
         val now = System.currentTimeMillis()
+        val removed = CwDismissals(dismissed)
         return _library.value.filter { item ->
             val state = item.state ?: return@filter false
             item.type == "series" && item.id.startsWith("tt") && (!item.removed || item.temp) && item.id !in inRow &&
@@ -463,7 +501,7 @@ class Repository(private val context: Context) {
             val watched = cwWatched(item.id, episodes, season, episode, currentFinished = true, trackers)
             val base = CwItem(item.toMeta(), "${item.id}:$season:$episode", 0, 0, season, episode, parseTime(state.lastWatched ?: item.mtime))
             cardFor(base, CwResurface.resolve(episodes, season, episode, watched, now, cwMode()), season, episode)
-                ?.takeIf { "${it.meta.id}@${it.videoId}" !in dismissed }
+                ?.takeUnless(removed::hides)
         }
     }
 
@@ -483,6 +521,10 @@ class Repository(private val context: Context) {
         _dismissed.value = prefs[keyDismissed]?.let { runCatching { Net.json.decodeFromString(stringSet, it) }.getOrNull() } ?: emptySet()
         _animeNext.value = prefs[stringPreferencesKey(profileKey("animeUpNext"))]?.let { runCatching { Net.json.decodeFromString(animeNextSerializer, it) }.getOrNull() } ?: emptyMap()
         _trackers.value = TrackerCopies.read(prefs[keyTrackers])
+        if (TrackerCopies.holdsStremboxd(prefs[keyTrackers])) {
+            val key = keyTrackers
+            scope.launch { context.store.edit { it[key] = TrackerCopies.write(TrackerCopies.read(it[key])) } }
+        }
         _traktCw.value = emptyList()
         _traktWatchlist.value = emptyList()
         // Trakt/Simkl watched history belongs to the profile's tracker accounts (PC keys it by owner).
@@ -494,6 +536,7 @@ class Repository(private val context: Context) {
         // The display language's table is parsed here (off the main thread at launch), before
         // HarborApp's settings collector loads it on the main thread.
         app.harbor.android.i18n.I18n.preload(context, profileSettings.appLanguage)
+        AdultContent.choice = profileSettings.adultContent
         _settings.value = profileSettings
         settingsCache[profileId] = profileSettings
         playerPrefsCache[profileId] = _playerPrefs.value
@@ -503,6 +546,7 @@ class Repository(private val context: Context) {
             runCatching { Net.json.decodeFromString(app.harbor.android.data.ebook.EbookState.serializer(), it) }.getOrNull()
         } ?: app.harbor.android.data.ebook.EbookState()
         _lastStreams.value = prefs[keyLastStreams]?.let { runCatching { Net.json.decodeFromString(stringMap, it) }.getOrNull() } ?: emptyMap()
+        _titlePosters.value = TitlePosters.decode(titlePostersPrefs.getString(profileKey("titlePosters"), null))
         refract.refresh()
         refract.flush()
         providerClear.flush()
@@ -812,6 +856,7 @@ class Repository(private val context: Context) {
                         playerPrefsCache.remove(droppedId)
                         autoPlayCache.remove(droppedId)
                         listsCache.remove(droppedId)
+                        titlePostersPrefs.edit().remove(profileKeyFor(droppedId, "titlePosters")).apply()
                     }
                     scope.launch {
                         context.store.edit { prefs ->
@@ -1344,6 +1389,7 @@ class Repository(private val context: Context) {
         val next = _profiles.value.filterNot { it.id == id }
         _profiles.value = next
         pendingProfileWrites.keys.filter { it.endsWith("@$id") }.forEach { pendingProfileWrites.remove(it) }
+        titlePostersPrefs.edit().remove(profileKeyFor(id, "titlePosters")).apply()
         val updated = context.store.edit { prefs ->
             prefs[KEY_PROFILES] = Net.json.encodeToString(profileList, next)
             if (deletingActive) prefs[KEY_ACTIVE_PROFILE] = primary
@@ -1658,6 +1704,23 @@ class Repository(private val context: Context) {
     private val keyLastStreams get() = stringPreferencesKey(profileKey("lastStreams"))
     private val stringMap = MapSerializer(String.serializer(), String.serializer())
 
+    /** Custom portrait poster paths picked from TMDB, kept per profile in its own SharedPreferences. */
+    private val titlePostersPrefs by lazy { context.getSharedPreferences("harbor_title_posters", Context.MODE_PRIVATE) }
+    private val _titlePosters = MutableStateFlow<Map<String, String>>(emptyMap())
+    val titlePosters: StateFlow<Map<String, String>> = _titlePosters.asStateFlow()
+
+    /** Saves or clears a title's custom poster for the active profile. Ignored for kids profiles. */
+    fun setTitlePoster(metaId: String, posterPath: String?, aliases: Collection<String> = emptyList()) {
+        if (activeKidConfig() != null) return
+        val next = TitlePosters.update(_titlePosters.value, metaId, posterPath, aliases)
+        if (next == _titlePosters.value) return
+        _titlePosters.value = next
+        val key = profileKey("titlePosters")
+        titlePostersPrefs.edit().apply {
+            if (next.isEmpty()) remove(key) else putString(key, TitlePosters.encode(next))
+        }.apply()
+    }
+
     /** The remembered source for `metaId` as (addon id, stream name). */
     fun preferredSource(metaId: String): Pair<String, String?>? {
         val saved = _lastStreams.value[metaId] ?: return null
@@ -1689,8 +1752,22 @@ class Repository(private val context: Context) {
             Playback.SourceRef(value.substringBefore("|"), 0, null, emptyList(), streamKey = value.substringAfter("|", ""))
         }
 
+    private val seasonSources by lazy { SeasonSources(context.getSharedPreferences("season-sources", android.content.Context.MODE_PRIVATE)) { profileKey("season") } }
+
+    /** The source kept for this episode's season, while "Stay on one source for a season" is on. */
+    fun seasonSource(metaId: String, videoId: String): Playback.SourceRef? =
+        if (_settings.value.seasonSourceLock) seasonSources.get(metaId, videoId) else null
+
+    /** Tells the season's kept source what an episode played: your own pick, or one that started by itself. */
+    fun seasonPlayed(metaId: String, videoId: String, stream: Stream, addonId: String?, picked: Boolean) {
+        if (!_settings.value.seasonSourceLock || addonId == null) return
+        val ref = Playback.sourceRef(stream, addonId, videoId)
+        if (picked) seasonSources.picked(metaId, videoId, ref) else seasonSources.started(metaId, videoId, ref)
+    }
+
+    /** The exact choice saved for this episode, else its season's source, else the title's last one. */
     fun preferredRelease(metaId: String, videoId: String): Playback.SourceRef? =
-        (_lastStreams.value["$metaId|video:$videoId"] ?: _lastStreams.value[metaId])?.let(::decodeSource)
+        _lastStreams.value["$metaId|video:$videoId"]?.let(::decodeSource) ?: seasonSource(metaId, videoId) ?: _lastStreams.value[metaId]?.let(::decodeSource)
 
     fun rememberRelease(metaId: String, videoId: String, stream: Stream, addonId: String) {
         if (!stream.direct && stream.infoHash == null) return
@@ -2113,6 +2190,12 @@ class Repository(private val context: Context) {
         }
     }
 
+    /** What this device last played of a title, and when (see [localEpisode]). */
+    fun localEpisode(metaId: String): Pair<String, Long>? = localEpisode(metaId, _resume.value, _animeNext.value[metaId])
+
+    /** When the account's library last saw this title played. */
+    fun libraryPlayedAt(metaId: String): Long = _library.value.firstOrNull { it.id == metaId }?.state?.let { parseTime(it.lastWatched) } ?: 0L
+
     fun saveResume(videoId: String, positionMs: Long, durationMs: Long, meta: Meta? = null, video: Video? = null, fileIdentity: FileIdentity? = null) {
         // Within the last 5% counts as finished: start from the beginning next time.
         val finished = durationMs > 0 && positionMs >= durationMs * 0.95
@@ -2145,7 +2228,11 @@ class Repository(private val context: Context) {
             val prefix = "${m.groupValues[1]}:"
             val episode = (coverage.mapNotNull { it.id.takeIf { id -> id.startsWith(prefix) }?.removePrefix(prefix)?.toIntOrNull() }
                 .maxOrNull() ?: m.groupValues[2].toInt()) + 1
-            val entry = AnimeNext(meta.id, meta.name, meta.poster, meta.background, "${m.groupValues[1]}:$episode", episode, System.currentTimeMillis())
+            val nextId = "${m.groupValues[1]}:$episode"
+            val entry = AnimeNext(
+                meta.id, meta.name, meta.poster, meta.background, nextId, episode, System.currentTimeMillis(),
+                airsAt = meta.videos.orEmpty().firstOrNull { it.id == nextId }?.released?.let(::parseTime)?.takeIf { it > 0 },
+            )
             val updated = (_animeNext.value + (meta.id to entry)).entries.sortedByDescending { it.value.finishedAt }.take(40).associate { it.key to it.value }
             _animeNext.value = updated
             val key = stringPreferencesKey(profileKey("animeUpNext"))
@@ -2247,7 +2334,7 @@ class Repository(private val context: Context) {
 
     fun dismissContinueWatching(item: CwItem) {
         if (_settings.value.cwClearProviderProgress) providerClear.enqueue(item)
-        val next = _dismissed.value + (item.members.ifEmpty { listOf(item) }).map { "${it.meta.id}@${it.videoId}" }
+        val next = CwDismissals.add(_dismissed.value, item, System.currentTimeMillis())
         _dismissed.value = next
         val key = keyDismissed
         queueProfileWrite(key.name) { it[key] = Net.json.encodeToString(stringSet, next) }

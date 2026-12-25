@@ -39,7 +39,6 @@ class TrackerCopiesTest {
         assertEquals(phone, TrackerCopies.read(TrackerCopies.write(phone)))
         val read = TrackerCopies.read("""{"trakt":{"accessToken":"x"},"simkl":{"clientId":"c","accessToken":"s"},"letterboxd":{"username":"u"}}""")
         assertNull(read.trakt)
-        assertNull(read.letterboxd)
         assertNotNull(read.simkl)
         assertEquals(TrackerSettings(), TrackerCopies.read("broken"))
     }

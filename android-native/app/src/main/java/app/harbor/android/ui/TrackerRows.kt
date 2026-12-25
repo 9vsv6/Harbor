@@ -1,7 +1,6 @@
 package app.harbor.android.ui
 
 import app.harbor.android.data.AppSettings
-import app.harbor.android.data.Letterboxd
 import app.harbor.android.data.Mal
 import app.harbor.android.data.Meta
 import app.harbor.android.data.Net
@@ -23,8 +22,7 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 
 /**
- * The rows the trackers add, as Harbor's: Letterboxd's catalogs on Home and Movies
- * (stremboxd/home-rails.ts), Simkl's lists and Trending Today on Home (simkl/home-rails.ts),
+ * The rows the trackers add, as Harbor's: Simkl's lists and Trending Today on Home (simkl/home-rails.ts),
  * and the MyAnimeList list on the Anime page (use-mal-anime-rails.ts).
  */
 object TrackerRows {
@@ -32,8 +30,6 @@ object TrackerRows {
 
     fun key(view: BrowseView, settings: AppSettings, trackers: TrackerSettings) = listOf(
         view.name,
-        settings.letterboxd.toString(),
-        trackers.letterboxd?.userId,
         trackers.simkl?.accessToken?.takeIf { settings.simklHomeRails },
         settings.simklTrendingRail,
         if (settings.simklHomeRails && settings.simklUpNextRail && view == BrowseView.Home) LocalDate.now() else null,
@@ -49,10 +45,6 @@ object TrackerRows {
 
     suspend fun load(key: String, view: BrowseView, settings: AppSettings, trackers: TrackerSettings): List<CatalogRow> = coroutineScope {
         val parts = mutableListOf<kotlinx.coroutines.Deferred<List<CatalogRow>>>()
-        if ((view == BrowseView.Home || view == BrowseView.Movies) && settings.letterboxd.enabled) parts += async {
-            runCatching { Letterboxd.homeRows(settings.letterboxd, trackers.letterboxd) }.getOrDefault(emptyList())
-                .map { CatalogRow("letterboxd-${it.id}", it.title, it.metas, "movie") }
-        }
         val trakt = trackers.trakt?.takeIf { it.accessToken != null }
         if (view == BrowseView.Home && !Perf.isTv && trakt != null) parts += async {
             val date = LocalDate.now(ZoneOffset.UTC)

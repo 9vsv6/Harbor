@@ -236,7 +236,7 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
         BrowseView.entries.forEach { if (it != view) HomeCache.load(context, HomeCache.key(it, tmdbKey != null, settings) + kidCacheScope) }
     }
 
-    // Letterboxd, Simkl and MyAnimeList rows, loaded beside the catalogs.
+    // Trakt, Simkl and MyAnimeList rows, loaded beside the catalogs.
     var trackerRows by remember(trackerKey) { mutableStateOf(TrackerRows.cached(trackerKey) ?: HomeCache.peek(trackerFile).orEmpty()) }
     LaunchedEffect(trackerKey) {
         if (TrackerRows.cached(trackerKey) != null) return@LaunchedEffect
@@ -244,7 +244,7 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
         if (trackerRows.isEmpty()) HomeCache.load(context, trackerFile)?.let { saved -> if (trackerRows.isEmpty()) trackerRows = saved }
         val fresh = TrackerRows.load(trackerKey, view, HarborDisplay.settings, trackers)
         // An empty answer only replaces saved rows when no tracker has rows to give.
-        val active = HarborDisplay.settings.let { s -> s.letterboxd.enabled || s.simklTrendingRail || (s.simklHomeRails && trackers.simkl?.accessToken != null) } || trackers.mal?.accessToken != null
+        val active = HarborDisplay.settings.let { s -> s.simklTrendingRail || (s.simklHomeRails && trackers.simkl?.accessToken != null) } || trackers.mal?.accessToken != null
         if (fresh.isNotEmpty() || !active) { trackerRows = fresh; HomeCache.write(context, trackerFile, fresh) }
     }
 

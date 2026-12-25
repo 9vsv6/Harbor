@@ -38,7 +38,7 @@ data class LetterboxdFilm(val url: String, val average: String?, val reviews: Li
 
 /**
  * Harbor's community sections on title pages: Trakt comments (lib/trakt/comments.ts) and
- * Letterboxd's popular reviews (lib/stremboxd/client.ts, read off the film page).
+ * Letterboxd's popular reviews (lib/letterboxd/reviews.ts, read off the film page).
  */
 object Reviews {
     /** Harbor's own Trakt app, used read-only when you haven't connected Trakt with yours. */
@@ -97,7 +97,7 @@ object Reviews {
     }
 
 
-    private val letterboxdCache = mutableMapOf<String, LetterboxdFilm?>()
+    private val letterboxdCache = mutableMapOf<String, LetterboxdFilm>()
 
     private val articleSplit = Regex("""<article class="production-viewing""")
     private val author = Regex("""class="displayname">([^<]+)<""")
@@ -110,36 +110,48 @@ object Reviews {
     private val average = Regex("""name="twitter:data2" content="([\d.]+) out of 5"""")
     private val slug = Regex("""letterboxd\.com/film/([^/"'?\s#]+)""")
 
+    /** A page of letterboxd.com, or null when the site doesn't hand it over. */
+    private suspend fun letterboxdPage(url: String): String? = runCatching {
+        Net.call(
+            Request.Builder().url(url)
+                .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36")
+                .build(),
+        )
+    }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()?.takeUnless { "Just a moment..." in it || "__cf_chl_opt" in it }
+
+    private fun letterboxdReviews(page: String, pageUrl: String) = page.split(articleSplit).drop(1).mapNotNull { art ->
+        val raw = body.find(art)?.groupValues?.get(1) ?: return@mapNotNull null
+        val text = Html.fromHtml(raw.replace(Regex("</p>\\s*<p>"), "<br><br>"), Html.FROM_HTML_MODE_LEGACY).toString().trim()
+        if (text.isEmpty()) return@mapNotNull null
+        LetterboxdReview(
+            author = author.find(art)?.groupValues?.get(1)?.trim().orEmpty(),
+            avatar = avatar.find(art)?.groupValues?.get(1),
+            rating = rating.find(art)?.groupValues?.get(1),
+            text = text,
+            spoiler = "This review may contain spoilers" in art,
+            likes = likes.find(art)?.groupValues?.get(1)?.toIntOrNull() ?: 0,
+            date = date.find(art)?.groupValues?.get(1)?.take(10),
+            url = link.find(art)?.groupValues?.get(1)?.let { "https://letterboxd.com$it" } ?: pageUrl,
+        )
+    }
+
     /** The film page by IMDb id: its average and the popular reviews it shows. */
     suspend fun letterboxd(imdb: String): LetterboxdFilm? {
-        if (imdb in letterboxdCache) return letterboxdCache[imdb]
-        val html = runCatching {
-            Net.call(
-                Request.Builder().url("https://letterboxd.com/imdb/$imdb/")
-                    .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36")
-                    .build(),
-            )
-        }.getOrNull()
-        val film = html?.takeUnless { "Just a moment..." in it || "__cf_chl_opt" in it }?.let { page ->
-            val filmUrl = slug.find(page)?.groupValues?.get(1)?.let { "https://letterboxd.com/film/$it/" } ?: "https://letterboxd.com/imdb/$imdb/"
-            val reviews = page.split(articleSplit).drop(1).mapNotNull { art ->
-                val raw = body.find(art)?.groupValues?.get(1) ?: return@mapNotNull null
-                val text = Html.fromHtml(raw.replace(Regex("</p>\\s*<p>"), "<br><br>"), Html.FROM_HTML_MODE_LEGACY).toString().trim()
-                if (text.isEmpty()) return@mapNotNull null
-                LetterboxdReview(
-                    author = author.find(art)?.groupValues?.get(1)?.trim().orEmpty(),
-                    avatar = avatar.find(art)?.groupValues?.get(1),
-                    rating = rating.find(art)?.groupValues?.get(1),
-                    text = text,
-                    spoiler = "This review may contain spoilers" in art,
-                    likes = likes.find(art)?.groupValues?.get(1)?.toIntOrNull() ?: 0,
-                    date = date.find(art)?.groupValues?.get(1)?.take(10),
-                    url = link.find(art)?.groupValues?.get(1)?.let { "https://letterboxd.com$it" } ?: filmUrl,
-                )
-            }
-            LetterboxdFilm(filmUrl, average.find(page)?.groupValues?.get(1), reviews)
-        }
-        letterboxdCache[imdb] = film
-        return film
+        letterboxdCache[imdb]?.let { return it }
+        val page = letterboxdPage("https://letterboxd.com/imdb/$imdb/") ?: return null
+        val filmUrl = slug.find(page)?.groupValues?.get(1)?.let { "https://letterboxd.com/film/$it/" } ?: "https://letterboxd.com/imdb/$imdb/"
+        return LetterboxdFilm(filmUrl, average.find(page)?.groupValues?.get(1), letterboxdReviews(page, filmUrl)).also { letterboxdCache[imdb] = it }
+    }
+
+    /** Where the reviews by people [username] follows are, for a film page; null when either isn't usable. */
+    internal fun letterboxdFriendsUrl(username: String, filmUrl: String): String? {
+        val name = username.trim().removePrefix("@").takeIf { Regex("[A-Za-z0-9_]{2,15}").matches(it) } ?: return null
+        return slug.find(filmUrl)?.groupValues?.get(1)?.let { "https://letterboxd.com/$name/friends/film/$it/reviews/" }
+    }
+
+    /** reviews.ts fetchLetterboxdFriendsReviews; null when Letterboxd couldn't be read. */
+    suspend fun letterboxdFriends(username: String, filmUrl: String): List<LetterboxdReview>? {
+        val url = letterboxdFriendsUrl(username, filmUrl) ?: return null
+        return letterboxdPage(url)?.let { letterboxdReviews(it, url) }
     }
 }

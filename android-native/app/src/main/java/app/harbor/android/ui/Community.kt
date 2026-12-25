@@ -73,6 +73,7 @@ import androidx.compose.material.icons.rounded.Star
 import app.harbor.android.i18n.Icon
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -563,14 +564,36 @@ private fun CommentSkeleton() {
     }
 }
 
-/** Harbor's Letterboxd panel and reviews: the film's average, then its popular reviews. */
+/** letterboxd-reviews.tsx: the film's average and popular reviews, and those of the people you follow. */
 @Composable
-fun LetterboxdSection(film: LetterboxdFilm, side: Dp) {
+fun LetterboxdSection(film: LetterboxdFilm?, imdb: String, side: Dp) {
     var showAll by rememberSaveable { mutableStateOf(false) }
+    var friendsOnly by rememberSaveable { mutableStateOf(false) }
     val uri = LocalUriHandler.current
+    val username = HarborDisplay.settings.letterboxd.username.trim()
+    var friends by remember(film?.url, username) { mutableStateOf<List<app.harbor.android.data.LetterboxdReview>?>(null) }
+    var friendsFailed by remember(film?.url, username) { mutableStateOf(false) }
+    val showFriends = friendsOnly && username.isNotEmpty() && film != null
+    LaunchedEffect(film?.url, username, showFriends) {
+        if (!showFriends || friends != null) return@LaunchedEffect
+        friendsFailed = false
+        friends = app.harbor.android.data.Reviews.letterboxdFriends(username, film!!.url)
+        friendsFailed = friends == null
+    }
+    val reviews = if (showFriends) friends.orEmpty() else film?.reviews.orEmpty()
     Column(Modifier.padding(horizontal = side).widthIn(max = 900.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        SectionTitle("Letterboxd", film.average?.let { "★ ${"%.1f".format(Locale.US, it.toDouble())}" }, LetterboxdGreen, "letterboxd") { uri.openUri(film.url) }
-        (if (showAll) film.reviews else film.reviews.take(4)).forEach { r ->
+        SectionTitle("Letterboxd", film?.average?.let { "★ ${"%.1f".format(Locale.US, it.toDouble())}" }, LetterboxdGreen, "letterboxd") { uri.openUri(film?.url ?: "https://letterboxd.com/imdb/$imdb/") }
+        if (film != null && username.isNotEmpty()) PillChoice(listOf("all" to "All", "friends" to "Friends"), if (friendsOnly) "friends" else "all") { friendsOnly = it == "friends"; showAll = false }
+        if (reviews.isEmpty()) Text(
+            when {
+                showFriends && friends == null && !friendsFailed -> "Loading friends' reviews…"
+                showFriends && !friendsFailed -> "No reviews from your friends for this film."
+                film != null && !showFriends -> "No reviews yet."
+                else -> "Reviews couldn't be loaded right now."
+            },
+            color = HarborColors.InkMuted, fontSize = 14.5.sp,
+        )
+        (if (showAll) reviews else reviews.take(4)).forEach { r ->
             ReviewCard(
                 name = r.author,
                 avatar = r.avatar,
@@ -585,7 +608,7 @@ fun LetterboxdSection(film: LetterboxdFilm, side: Dp) {
                 blurred = HarborDisplay.settings.blurComments,
             )
         }
-        MoreToggle(film.reviews.size, 4, showAll) { showAll = !showAll }
+        MoreToggle(reviews.size, 4, showAll) { showAll = !showAll }
     }
 }
 

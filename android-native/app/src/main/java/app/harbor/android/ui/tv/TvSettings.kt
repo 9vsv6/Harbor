@@ -38,9 +38,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Smartphone
 import app.harbor.android.i18n.Icon
+import app.harbor.android.i18n.NameText
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import app.harbor.android.i18n.Text
@@ -56,6 +59,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -74,9 +80,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -93,6 +102,8 @@ import app.harbor.android.ui.HarborColors
 import app.harbor.android.ui.HarborDisplay
 import app.harbor.android.ui.HarborFonts
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import coil.size.Precision
 import kotlinx.coroutines.launch
 
 // Harbor PC's Big Picture settings (bp-settings.tsx, bp-settings-catalog.ts, bp-settings-parts.tsx,
@@ -234,6 +245,24 @@ fun TvSettings(repository: Repository, onOpenAddons: () -> Unit, onExit: () -> U
                 androidx.compose.material3.TextButton(onClick = { pane = null }) { Text("Back") }
                 FocusedOnOpen { app.harbor.android.ui.PlaybackBehaviour(settings, repository::updateSettings) }
             }
+            return@CompositionLocalProvider
+        }
+        if (pane == "screensaverPictures") {
+            BackHandler { pane = null }
+            TvScreensaverPicturesPage(
+                pictures = settings.screensaverPictures,
+                onAdd = { url ->
+                    repository.updateSettings {
+                        it.copy(screenGroup = it.screenGroup.copy(screensaverPictures = addPictureUrl(it.screensaverPictures, url)))
+                    }
+                },
+                onRemove = { url ->
+                    repository.updateSettings {
+                        it.copy(screenGroup = it.screenGroup.copy(screensaverPictures = removePictureUrl(it.screensaverPictures, url)))
+                    }
+                },
+                onBack = { pane = null },
+            )
             return@CompositionLocalProvider
         }
         BackHandler(enabled = depth == 2) { opened = null; depth = 1 }
@@ -416,13 +445,38 @@ private const val PREVIEW_STILL = "https://image.tmdb.org/t/p/w780/eGX66zonvc4bX
 private fun nearest(values: List<String>, px: Float) = values.minBy { kotlin.math.abs(it.toFloat() - px) }
 
 private fun controlsFor(cat: Cat, s: AppSettings, p: app.harbor.android.data.PlayerPrefs, autoPlay: Boolean, connected: List<String>): List<Control> = when (cat) {
-    Cat.Picture -> listOf(
-        Control.Options("overscan", "Edge margin", Overscans.minBy { kotlin.math.abs(it - s.tvOverscan) }.toString(), Overscans.map { Opt(it.toString(), overscanLabel(it)) }),
-        Control.Options("screensaver", "Screensaver", onOff(s.screensaver), OnOff, detail = "Drifting artwork and the time when nothing is happening."),
-    ) + (if (s.screensaver) listOf(
-        Control.Options("screensaverDelay", "Start after", s.screensaverDelayMin.toString(), listOf(1, 3, 5, 10, 15).map { Opt(it.toString(), "$it min") }),
-        Control.Action("screensaverPreview", "Preview screensaver"),
-    ) else emptyList()) + lookControls(s)
+    Cat.Picture -> buildList {
+        add(Control.Options("overscan", "Edge margin", Overscans.minBy { kotlin.math.abs(it - s.tvOverscan) }.toString(), Overscans.map { Opt(it.toString(), overscanLabel(it)) }))
+        add(Control.Options("screensaver", "Screensaver", onOff(s.screensaver), OnOff, detail = "Shows artwork, a dark clock or your pictures when idle."))
+        if (s.screensaver) {
+            val style = ScreensaverStyle.fromId(s.screensaverStyle)
+            add(Control.Options(
+                "screensaverStyle", "Style", style.id,
+                listOf(
+                    Opt(ScreensaverStyle.Artwork.id, "Artwork"),
+                    Opt(ScreensaverStyle.DarkClock.id, "Dark clock"),
+                    Opt(ScreensaverStyle.MyPictures.id, "My pictures"),
+                ),
+            ))
+            if (style == ScreensaverStyle.MyPictures) {
+                val count = validPictureUrls(s.screensaverPictures).size
+                val summary = when (count) {
+                    0 -> "No pictures yet. Falls back to Artwork."
+                    1 -> "1 picture"
+                    else -> "$count pictures"
+                }
+                add(Control.Push("screensaverPictures", "My pictures", summary))
+                add(Control.Options(
+                    "screensaverPictureSec", "Picture duration", s.screensaverPictureSec.toString(),
+                    secondsOptions(listOf(5, 10, 20, 30, 60), s.screensaverPictureSec),
+                ))
+                add(Control.Options("screensaverShuffle", "Shuffle pictures", onOff(s.screensaverShuffle), OnOff))
+            }
+            add(Control.Options("screensaverDelay", "Start after", s.screensaverDelayMin.toString(), listOf(1, 3, 5, 10, 15).map { Opt(it.toString(), "$it min") }))
+            add(Control.Action("screensaverPreview", "Preview screensaver"))
+        }
+        addAll(lookControls(s))
+    }
     Cat.Language -> listOf(
         Control.Options("appLanguage", "App language", s.appLanguage, app.harbor.android.i18n.UiLanguages.all.map { Opt(it.code, it.native) }),
         Control.Multi(
@@ -507,6 +561,7 @@ private fun otherControls(cat: Cat, s: AppSettings, p: app.harbor.android.data.P
         Control.Options("resumeNotice", "Show resume notice and Start over", onOff(s.resumeNotice), OnOff),
         Control.Options("rememberAudio", "Remember audio track for each title", onOff(s.rememberAudioTracks), OnOff),
         Control.Options("futureEpisodes", "Look for sources before the release date", onOff(s.allowFutureEpisodes), OnOff),
+        Control.Options("seasonSource", "Stay on one source for a season", onOff(s.seasonSourceLock), OnOff),
         Control.Heading("playerHeading", "Player"),
     ) + pictureControls(s, p) + listOf(
         Control.Push("behaviour", "Seek and speed steps", "Seek step, Long seek, Slow speed and Speed step"),
@@ -565,17 +620,12 @@ private fun otherControls(cat: Cat, s: AppSettings, p: app.harbor.android.data.P
 }
 
 /**
- * The end of Home: the Christmas banner and the phone's Anime page with "Anime matching
+ * The end of Home: the content filter and the phone's Anime page with "Anime matching
  * (experimental)", with the phone's texts.
  */
 private fun homeExtras(s: AppSettings, identity: app.harbor.android.data.AnimeIdentity.State): List<Control> = buildList {
-    if (app.harbor.android.data.Midwinter.inSeason()) {
-        add(Control.Options(
-            "christmasBanner", "Christmas banner", s.christmasBanner ?: "small",
-            listOf(Opt("disabled", "Disabled"), Opt("small", "Small - Top Right"), Opt("below-hero", "Below hero")),
-            detail = "Hide the banner, keep it small in the top-right corner of the hero, or show the full banner below the hero. Hiding the banner also hides the Christmas Picks row on Home.",
-        ))
-    }
+    add(Control.Heading("contentHeading", "Content filters"))
+    add(Control.Options("hideAdult", "Hide adult content", onOff(s.adultContent == app.harbor.android.data.AdultContent.HIDE), OnOff, detail = "Hides adult content and prevents adult addons and plugins from running. Turn it off only if you are 18 or older."))
     add(Control.Heading("animeHeading", "Anime"))
     add(Control.Options("hideAnime", "Hide anime", onOff(s.hideAnime), OnOff, detail = "Removes the Anime view and anime rows."))
     if (!s.hideAnime) add(Control.Options("animeRoomOnly", "Keep anime in the Anime room only", onOff(s.animeRoomOnly), OnOff, detail = "Anime stays in the Anime view, out of Home, Movies and Shows."))
@@ -613,6 +663,9 @@ private fun commit(repository: Repository, id: String, value: String) {
         "audioPassthrough" -> repository.updateSettings { it.copy(audioPassthrough = value == "on") }
         "passthroughFormats" -> repository.updateSettings { it.copy(audioPassthroughFormats = if (value in it.audioPassthroughFormats) it.audioPassthroughFormats - value else it.audioPassthroughFormats + value) }
         "screensaver" -> repository.updateSettings { it.copy(screenGroup = it.screenGroup.copy(screensaver = value == "on")) }
+        "screensaverStyle" -> repository.updateSettings { it.copy(screenGroup = it.screenGroup.copy(screensaverStyle = ScreensaverStyle.fromId(value).id)) }
+        "screensaverPictureSec" -> repository.updateSettings { it.copy(screenGroup = it.screenGroup.copy(screensaverPictureSec = value.toIntOrNull()?.coerceIn(5, 60) ?: 20)) }
+        "screensaverShuffle" -> repository.updateSettings { it.copy(screenGroup = it.screenGroup.copy(screensaverShuffle = value == "on")) }
         "screensaverDelay" -> repository.updateSettings { it.copy(screenGroup = it.screenGroup.copy(screensaverDelayMin = value.toIntOrNull() ?: 5)) }
         "overscan" -> repository.updateSettings { it.copy(tvOverscan = value.toFloat()) }
         "detailsLanguage" -> repository.updateSettings { it.copy(metadataLanguage = value, translateOverviews = true) }
@@ -655,6 +708,7 @@ private fun commit(repository: Repository, id: String, value: String) {
         "preferDownloads" -> repository.updateSettings { it.copy(preferOfflineDownloads = value == "on") }
         "downloadNext" -> repository.updateSettings { it.copy(autoDownloadNext = value == "on") }
         "futureEpisodes" -> repository.updateSettings { it.copy(allowFutureEpisodes = value == "on") }
+        "seasonSource" -> repository.updateSettings { it.copy(loadingGroup = it.loadingGroup.copy(seasonSourceLock = value == "on")) }
         "titleArtwork" -> repository.updateSettings { it.copy(playerTitleArtwork = value == "on") }
         "hideWatchedEnd" -> repository.updateSettings { it.copy(hideWatchedRecommendations = value == "on") }
         "airingEnd" -> repository.updateSettings { it.copy(moreLikeThisOnAiringSeries = value == "on") }
@@ -703,7 +757,7 @@ private fun commit(repository: Repository, id: String, value: String) {
         "top10" -> repository.updateSettings { it.copy(showTop10 = value == "on") }
         "navPlugins" -> repository.updateSettings { s -> s.copy(mangaGroup = s.mangaGroup.copy(navHidden = if (value == "on") s.navHidden - "plugins" else (s.navHidden + "plugins").distinct())) }
         "navLive" -> repository.updateSettings { s -> s.copy(mangaGroup = s.mangaGroup.copy(navHidden = if (value == "on") s.navHidden - "live" else (s.navHidden + "live").distinct())) }
-        "christmasBanner" -> repository.updateSettings { it.copy(seasonalGroup = it.seasonalGroup.copy(christmasBanner = value)) }
+        "christmasBanner" -> repository.updateSettings { it.copy(seasonalGroup = it.seasonalGroup.copy(christmasBanner = if (value == "on") "small" else "disabled")) }
         "tvdbSeasonType" -> repository.updateSettings { it.copy(tvdbSeasonType = value) }
         "animeIdentity" -> repository.updateSettings { it.copy(animeIdentityEnabled = value == "on") }
         "animeIdentityRepair" -> repository.updateSettings { it.copy(animeIdentityRepairEnabled = value == "on") }
@@ -1155,7 +1209,7 @@ private fun TvConnect(repository: Repository, anyConnected: Boolean, hasTmdb: Bo
                         scope.launch { note = runCatching { repository.setTmdbKey(draft); typing = false; draft = ""; null }.getOrElse { "TMDB did not accept that key." } }
                     }),
                     colors = OutlinedTextFieldDefaults.colors(focusedTextColor = HarborColors.Ink, unfocusedTextColor = HarborColors.Ink, focusedBorderColor = HarborColors.Ink),
-                    modifier = Modifier.width(u(300f)),
+                    modifier = Modifier.width(u(300f)).downLeavesField(),
                 )
                 Button("Save key", primary = true) {
                     scope.launch { note = runCatching { repository.setTmdbKey(draft); typing = false; draft = ""; null }.getOrElse { "TMDB did not accept that key." } }
@@ -1171,6 +1225,16 @@ private fun TvConnect(repository: Repository, anyConnected: Boolean, hasTmdb: Bo
         }
     }
     LaunchedEffect(Unit) { runCatching { back.requestFocus() } }
+}
+
+/** A one-line field keeps the arrow keys to itself; Down leads on to the button after it. */
+@Composable
+private fun Modifier.downLeavesField(): Modifier {
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    return onPreviewKeyEvent {
+        it.key == androidx.compose.ui.input.key.Key.DirectionDown &&
+            (it.type != androidx.compose.ui.input.key.KeyEventType.KeyDown || focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Next))
+    }
 }
 
 @Composable
@@ -1504,4 +1568,198 @@ private fun TvTrackerPage(repository: Repository, tracker: app.harbor.android.ui
     // The ring on the page's main button: Connect, Cancel or Disconnect, whichever is showing.
     LaunchedEffect(signedIn, pending != null) { withFrameNanos { }; runCatching { primary.requestFocus() } }
     LaunchedEffect(confirmDisconnect) { if (confirmDisconnect) { kotlinx.coroutines.delay(4000); confirmDisconnect = false } }
+}
+
+/** TV editor for My pictures screensaver addresses. Focusing the add field does not start editing. */
+@Composable
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private fun TvScreensaverPicturesPage(
+    pictures: List<String>,
+    onAdd: (String) -> Unit,
+    onRemove: (String) -> Unit,
+    onBack: () -> Unit,
+) {
+    var editing by remember { mutableStateOf(false) }
+    var draft by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var focusAfterRemove by remember { mutableStateOf<Int?>(null) }
+    val addFocus = remember { FocusRequester() }
+    val inputFocus = remember { FocusRequester() }
+    val rowFocus = remember { mutableMapOf<Int, FocusRequester>() }
+    val existing = remember(pictures) { validPictureUrls(pictures) }
+
+    fun submit() {
+        val normalized = normalizePictureUrl(draft)
+        when {
+            normalized == null -> error = "Enter an http:// or https:// address."
+            normalized in existing -> error = "That picture is already in the list."
+            else -> {
+                onAdd(normalized)
+                draft = ""
+                error = null
+                editing = false
+            }
+        }
+    }
+
+    val margin = with(androidx.compose.ui.platform.LocalDensity.current) { u(70f).toPx() }
+    CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides remember(margin) { tvPageScroll(margin, margin) }) {
+        LazyColumn(
+            Modifier.fillMaxSize().padding(top = u(8f)),
+            contentPadding = PaddingValues(bottom = u(40f)),
+            verticalArrangement = Arrangement.spacedBy(u(10f)),
+        ) {
+            item(key = "header") {
+                Column(Modifier.widthIn(max = u(540f)), verticalArrangement = Arrangement.spacedBy(u(8f))) {
+                    Row { Button("Settings", icon = true, onClick = onBack) }
+                    Text(
+                        "My pictures", color = HarborColors.Ink, fontSize = s(22f), fontWeight = FontWeight.SemiBold,
+                        fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+                    )
+                    Text(
+                        "Add http or https image addresses. Pictures that fail to load are skipped.",
+                        color = HarborColors.InkMuted, fontSize = s(9.5f), lineHeight = s(14f),
+                    )
+                }
+            }
+            item(key = "add") {
+                Column(Modifier.widthIn(max = u(540f)), verticalArrangement = Arrangement.spacedBy(u(6f))) {
+                    if (editing) {
+                        BackHandler { editing = false; draft = ""; error = null }
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(u(8f)),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            OutlinedTextField(
+                                value = draft,
+                                onValueChange = { draft = it; error = null },
+                                singleLine = true,
+                                placeholder = {
+                                    NameText(
+                                        "https://example.com/photo.jpg",
+                                        color = HarborColors.InkSubtle,
+                                        style = TextStyle(textDirection = TextDirection.Ltr),
+                                    )
+                                },
+                                textStyle = TextStyle(color = HarborColors.Ink, textDirection = TextDirection.Ltr),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+                                keyboardActions = KeyboardActions(onDone = { submit() }),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = HarborColors.Ink,
+                                    unfocusedTextColor = HarborColors.Ink,
+                                    focusedBorderColor = HarborColors.Ink,
+                                ),
+                                modifier = Modifier.weight(1f).focusRequester(inputFocus)
+                                    .downLeavesField(),
+                            )
+                            Button("Add", primary = true) { submit() }
+                            Button("Cancel") { editing = false; draft = ""; error = null }
+                        }
+                        LaunchedEffect(Unit) {
+                            withFrameNanos { }
+                            runCatching { inputFocus.requestFocus() }
+                        }
+                    } else {
+                        val source = remember { MutableInteractionSource() }
+                        val focused by source.collectIsFocusedAsState()
+                        val shape = RoundedCornerShape(u(7f))
+                        val ink = if (focused) HarborColors.Canvas else HarborColors.Ink
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = u(38f)).focusRequester(addFocus)
+                                .clip(shape).background(if (focused) HarborColors.Ink else Panel)
+                                .then(if (!focused) Modifier.border(1.dp, Edge2, shape) else Modifier)
+                                .clickable(interactionSource = source, indication = null) { error = null; editing = true }
+                                .padding(horizontal = u(12f), vertical = u(8f)),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(u(8f)),
+                        ) {
+                            Icon(Icons.Rounded.Add, null, tint = ink, modifier = Modifier.size(u(14f)))
+                            Text("Add picture", color = ink, fontSize = s(10.5f), fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                "Press OK to type an address",
+                                color = ink.copy(alpha = 0.65f), fontSize = s(8.5f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    error?.let { Text(it, color = HarborColors.Accent, fontSize = s(9f)) }
+                }
+            }
+            if (pictures.isEmpty()) {
+                item(key = "empty") {
+                    Text(
+                        "No pictures yet. Screensaver will fall back to Artwork.",
+                        color = HarborColors.InkSubtle, fontSize = s(9.5f),
+                    )
+                }
+            }
+            itemsIndexed(pictures, key = { i, url -> "$i:$url" }) { index, url ->
+                val requester = rowFocus.getOrPut(index) { FocusRequester() }
+                PictureListRow(url, requester) {
+                    focusAfterRemove = index
+                    onRemove(url)
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(editing) {
+        if (!editing) {
+            withFrameNanos { }; withFrameNanos { }
+            runCatching { addFocus.requestFocus() }
+        }
+    }
+    LaunchedEffect(pictures.size, focusAfterRemove) {
+        val target = focusAfterRemove ?: return@LaunchedEffect
+        focusAfterRemove = null
+        withFrameNanos { }; withFrameNanos { }
+        if (pictures.isEmpty()) {
+            runCatching { addFocus.requestFocus() }
+        } else {
+            val next = target.coerceAtMost(pictures.lastIndex)
+            if (runCatching { rowFocus[next]?.requestFocus() }.isFailure) {
+                runCatching { addFocus.requestFocus() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PictureListRow(url: String, removeFocus: FocusRequester, onRemove: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val thumb = remember(url) {
+        ImageRequest.Builder(context).data(url).size(160, 90).precision(Precision.INEXACT).build()
+    }
+    val shape = RoundedCornerShape(u(7f))
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    val buttonShape = RoundedCornerShape(u(6f))
+    Row(
+        Modifier.widthIn(max = u(540f)).fillMaxWidth().clip(shape).background(Panel)
+            .border(1.dp, Edge2, shape).padding(horizontal = u(10f), vertical = u(7f)),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(u(10f)),
+    ) {
+        Box(Modifier.size(u(48f), u(27f)).clip(RoundedCornerShape(u(4f))).background(Void)) {
+            AsyncImage(thumb, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
+        NameText(
+            url, color = HarborColors.Ink, fontSize = s(9.5f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            style = TextStyle(textDirection = TextDirection.Ltr), modifier = Modifier.weight(1f),
+        )
+        Row(
+            Modifier.height(u(30f)).focusRequester(removeFocus).clip(buttonShape)
+                .background(if (focused) HarborColors.Ink else Color.Transparent)
+                .then(if (!focused) Modifier.border(1.dp, Edge2, buttonShape) else Modifier)
+                .clickable(interactionSource = source, indication = null, onClick = onRemove)
+                .padding(horizontal = u(10f)),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(u(4f)),
+        ) {
+            val ink = if (focused) HarborColors.Canvas else HarborColors.InkMuted
+            Icon(Icons.Rounded.Delete, null, tint = ink, modifier = Modifier.size(u(12f)))
+            Text("Remove", color = ink, fontSize = s(9f), fontWeight = FontWeight.SemiBold)
+        }
+    }
 }

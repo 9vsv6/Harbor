@@ -461,7 +461,7 @@ object Plugins {
         }.getOrNull()?.takeIf { it.name.isNotBlank() }?.also { titles[base] = it }
     }
 
-    val hasEnabled: Boolean get() = _state.value.installed.any { it.enabled && it.format == FORMAT_ANDROID }
+    val hasEnabled: Boolean get() = _state.value.installed.any { it.runs && it.format == FORMAT_ANDROID }
 
     /**
      * Every enabled plugin's streams for `type`/`id`, as addon groups. `title` names what to search
@@ -472,7 +472,7 @@ object Plugins {
         // Use plugins, and Use plugins outside the Plugins page.
         val prefs = _state.value.prefs
         if (!prefs.enabled || !prefs.outsideTab) return emptyList()
-        val plugins = _state.value.installed.filter { it.enabled && it.format == FORMAT_ANDROID && type in it.types.ifEmpty { listOf(type) } }
+        val plugins = _state.value.installed.filter { it.runs && it.format == FORMAT_ANDROID && type in it.types.ifEmpty { listOf(type) } }
         if (plugins.isEmpty()) return emptyList()
         val parts = id.split(':')
         val series = type != "movie"

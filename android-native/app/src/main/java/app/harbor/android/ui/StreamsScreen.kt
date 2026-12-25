@@ -99,6 +99,7 @@ import app.harbor.android.data.Ranking
 import app.harbor.android.data.Ready
 import app.harbor.android.data.Repository
 import app.harbor.android.data.Stream
+import app.harbor.android.data.StreamBatch
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
@@ -113,61 +114,6 @@ import kotlinx.coroutines.isActive
  */
 
 internal enum class SourceMode(val label: String) { Both("Both"), Direct("Direct/debrid"), P2P("P2P") }
-
-/** Harbor PC's stream facets (play-picker/stream-facets.ts): one value per source each, in this order. */
-private enum class Facet(val label: String, val values: List<String>) {
-    Resolution("Resolution", listOf("4K", "1080p", "720p", "SD")),
-    Source("Source", listOf("Remux", "BluRay", "WEB-DL", "WEBRip", "HDTV", "CAM")),
-    Codec("Codec", listOf("HEVC", "AV1", "AVC")),
-    Hdr("HDR", listOf("HDR", "SDR")),
-    Audio("Audio", listOf("Atmos", "TrueHD", "DTS-HD", "DTS", "DD+")),
-    Availability("Availability", listOf("Cached", "Debrid", "P2P")),
-}
-
-private fun facetValues(stream: Stream): Map<Facet, String?> {
-    val t = Ranking.traits(stream)
-    val text = listOfNotNull(stream.name, stream.title, stream.description, stream.behaviorHints?.filename).joinToString(" ")
-    fun has(pattern: String) = Ranking.pattern(pattern).containsMatchIn(text)
-    return mapOf(
-        Facet.Resolution to when {
-            t.resolution >= 2160 -> "4K"
-            t.resolution >= 1080 -> "1080p"
-            t.resolution >= 720 -> "720p"
-            t.resolution > 0 -> "SD"
-            else -> null
-        },
-        Facet.Source to when {
-            t.remux -> "Remux"
-            t.bluray -> "BluRay"
-            has("""\bweb[- .]?rip\b""") -> "WEBRip"
-            t.web -> "WEB-DL"
-            has("""\bhdtv\b""") -> "HDTV"
-            t.cam -> "CAM"
-            else -> null
-        },
-        Facet.Codec to when {
-            t.hevc -> "HEVC"
-            t.av1 -> "AV1"
-            has("""\b(x264|h\.?264|avc)\b""") -> "AVC"
-            else -> null
-        },
-        Facet.Hdr to if (t.hdr || t.dolbyVision) "HDR" else "SDR",
-        Facet.Audio to when {
-            has("""\batmos\b""") -> "Atmos"
-            has("""\btrue-?hd\b""") -> "TrueHD"
-            has("""\bdts[- ]?(hd|ma|x)\b""") -> "DTS-HD"
-            has("""\bdts\b""") -> "DTS"
-            has("""(\bdd\+|\bddp\b|\be-?ac-?3\b)""") -> "DD+"
-            else -> null
-        },
-        // A torrent with no link is P2P; cached debrid sources say so; the rest go through debrid as they are.
-        Facet.Availability to when {
-            stream.p2p && !t.cached -> "P2P"
-            t.cached -> "Cached"
-            else -> "Debrid"
-        },
-    )
-}
 
 /** A plugin title's film or episode: its links come from the plugin rather than the addons. */
 data class PluginLinks(val key: String, val data: String)
@@ -261,6 +207,7 @@ private fun StreamsScreenBody(
         autoPlayed = true
         connecting = item
         repository.rememberRelease(metaId, videoId, stream, item.addon.manifest.id)
+        if (plugin == null) repository.seasonPlayed(metaId, videoId, stream, item.addon.manifest.id, picked = true)
         job?.cancel()
         error = null
         status = when {
@@ -340,6 +287,7 @@ private fun StreamsScreenBody(
                 } catch (e: kotlinx.coroutines.CancellationException) { throw e }
                 catch (e: Exception) { error = e.message; status = null; return@launch }
                 if (best != null) {
+                    repository.seasonPlayed(metaId, videoId, best.stream, best.addonId, picked = false)
                     onPlay(best)
                     // As above: the player covers the Connecting screen before it goes.
                     kotlinx.coroutines.delay(1500)
@@ -350,8 +298,7 @@ private fun StreamsScreenBody(
     }
 
     val all = ranked
-    fun matches(item: RankedStream, except: Facet? = null) =
-        facets.all { (facet, value) -> facet == except || valuesOf[item]?.get(facet) == value }
+    fun matches(item: RankedStream) = facets.all { (facet, value) -> valuesOf[item]?.get(facet) == value }
     // The source mode and addon narrow first; the facets then work within them.
     val narrowed = remember(all, valuesOf, mode, addonFilter, debrid) {
         all.orEmpty().filter { item ->
@@ -378,11 +325,7 @@ private fun StreamsScreenBody(
     }
     // Harbor PC's facet menus: each counts what the other filters leave, and offers only values present.
     val facetRows = remember(narrowed, valuesOf, facets) {
-        Facet.entries.map { facet ->
-            val base = narrowed.filter { matches(it, except = facet) }
-            val counts = base.mapNotNull { valuesOf[it]?.get(facet) }.groupingBy { it }.eachCount()
-            FacetRow(facet, facet.values.filter { it in counts }.map { it to counts.getValue(it) }, base.size, facets[facet])
-        }
+        facetRows(narrowed, valuesOf, facets)
     }
     // A choice nothing matches any more (another filter changed) goes back to All.
     LaunchedEffect(facetRows) {
@@ -725,9 +668,6 @@ private fun AddonMenuItem(logo: String?, name: String, count: Int, selected: Boo
     )
 }
 
-/** One filter's menu: its values present now with their counts, how many it covers, and the choice. */
-private class FacetRow(val facet: Facet, val options: List<Pair<String, Int>>, val total: Int, val value: String?)
-
 /**
  * facet-menu-row.tsx's FacetMenu: the filter's name, or once one is chosen its value on a white
  * pill; the menu lists All and each value with its badge and count, the choice ticked.
@@ -903,13 +843,16 @@ private fun SourceCard(repository: Repository, item: RankedStream, wide: Boolean
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Badges(stream: Stream, settings: app.harbor.android.data.AppSettings, height: androidx.compose.ui.unit.Dp = 24.dp) {
+    val anime = LocalAnimeStreams.current
     val kinds = shownBadges(stream, settings)
-    val dubSub = if (settings.showDubBadge) streamDubSub(stream, LocalAnimeStreams.current) else null
+    val dubSub = if (settings.showDubBadge) streamDubSub(stream, anime) else null
+    val batch = anime && StreamBatch.fromBatch(stream)
     val edition = streamEdition(stream)
-    if (kinds.isEmpty() && dubSub == null && edition == null && settings.badgeRules.none { it.enabled } && !(settings.showQualityBadge && Ranking.libraryUnverified(stream))) return
-    // stremio-row.tsx's order: the dub/sub pill, the format badges, your rule badges, then the edition.
+    if (kinds.isEmpty() && dubSub == null && !batch && edition == null && settings.badgeRules.none { it.enabled } && !(settings.showQualityBadge && Ranking.libraryUnverified(stream))) return
+    // stremio-row.tsx's order: the dub/sub pill, batch label, the format badges, your rule badges, then the edition.
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 2.dp)) {
         dubSub?.let { DubSubPill(it, height, Modifier.align(Alignment.CenterVertically)) }
+        if (batch) BatchBadge(height, Modifier.align(Alignment.CenterVertically))
         kinds.forEach { FormatBadge(it, height, Modifier.align(Alignment.CenterVertically)) }
         LibraryVerificationBadge(stream, height)
         RuleBadges(stream, settings, height)
@@ -1138,8 +1081,10 @@ private fun TvSourceCard(item: RankedStream, last: Boolean, debrid: app.harbor.a
                     letterSpacing = 1.4.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.align(Alignment.CenterVertically).widthIn(max = app.harbor.android.ui.tv.u(130f)),
                 )
-                // bp-stream-row.tsx: the dub/sub pill, the format badges, rule badges, then the edition.
-                (if (settings.showDubBadge) streamDubSub(stream, LocalAnimeStreams.current) else null)?.let { DubSubPill(it, app.harbor.android.ui.tv.u(13f), Modifier.align(Alignment.CenterVertically)) }
+                // bp-stream-row.tsx: the dub/sub pill, batch label, the format badges, rule badges, then the edition.
+                val anime = LocalAnimeStreams.current
+                (if (settings.showDubBadge) streamDubSub(stream, anime) else null)?.let { DubSubPill(it, app.harbor.android.ui.tv.u(13f), Modifier.align(Alignment.CenterVertically)) }
+                if (anime && StreamBatch.fromBatch(stream)) BatchBadge(app.harbor.android.ui.tv.u(13f), Modifier.align(Alignment.CenterVertically))
                 shownBadges(stream, settings).forEach { FormatBadge(it, app.harbor.android.ui.tv.u(13f), Modifier.align(Alignment.CenterVertically)) }
                 LibraryVerificationBadge(stream, app.harbor.android.ui.tv.u(13f))
                 RuleBadges(stream, settings, app.harbor.android.ui.tv.u(13f))

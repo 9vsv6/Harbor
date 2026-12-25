@@ -88,6 +88,7 @@ import app.harbor.android.data.manga.tachiyomi.TachiyomiInstaller
 import app.harbor.android.data.manga.tachiyomi.TachiyomiLoader
 import app.harbor.android.data.manga.tachiyomi.TachiyomiRepoManager
 import app.harbor.android.ui.HarborColors
+import app.harbor.android.ui.withAdultContent
 import app.harbor.android.ui.LocalBarInset
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
@@ -287,7 +288,7 @@ private fun TachiyomiTab(
         }
         error?.let { names -> item(key = "error") { StoreTrouble(names) } }
         if (available.isNotEmpty() || installed.isNotEmpty()) item(key = "filters") {
-            ExtensionPills(languageChoices(langs), langFilter, { langFilter = it }, show, { show = it }, nsfw.value, { nsfw.value = it })
+            ExtensionPills(languageChoices(langs), langFilter, { langFilter = it }, show, { show = it }, nsfw.value, nsfw.turn)
         }
 
         // Installed, with the ones that have an update at the top (the user's pick) and Update all.
@@ -862,6 +863,8 @@ internal class GItem(
     val store: String? = null, val site: String? = null,
     /** The sites of one with several sources: each one's name, language and address. */
     val sites: List<Triple<String, String, String>> = emptyList(),
+    /** What its store says it is. */
+    val about: String? = null,
 )
 
 /** Plugins count their versions 1, 2, 3…: a bare "52" beside a name says nothing. */
@@ -875,14 +878,27 @@ internal fun normLang(code: String?): String = code.orEmpty().trim().lowercase()
 
 internal fun languageChoices(langs: List<String>) = listOf("any" to "All languages") + langs.map { it to languageName(it) }
 
-/** Whether NSFW extensions are listed, kept for every tab: off until you turn it on. */
+private class NsfwFilter(val value: Boolean, val turn: (Boolean) -> Unit)
+
+/**
+ * Whether NSFW extensions are listed, kept for every tab: off until you turn it on. While "Hide adult
+ * content" is on in Settings it stays off, and turning it on asks for your age and turns that off too.
+ */
 @Composable
-private fun rememberNsfw(): androidx.compose.runtime.MutableState<Boolean> {
+private fun rememberNsfw(): NsfwFilter {
     val context = LocalContext.current
+    val repository = (context.applicationContext as app.harbor.android.HarborApp).repository
+    val hidden = repository.settings.collectAsState().value.adultContent == app.harbor.android.data.AdultContent.HIDE
+    var asking by remember { mutableStateOf(false) }
     val prefs = remember { context.getSharedPreferences("manga-extensions", android.content.Context.MODE_PRIVATE) }
     val state = remember { mutableStateOf(prefs.getBoolean("nsfw", false)) }
     LaunchedEffect(state.value) { if (prefs.getBoolean("nsfw", false) != state.value) prefs.edit().putBoolean("nsfw", state.value).apply() }
-    return state
+    if (asking) app.harbor.android.ui.AgeDialog(onDismiss = { asking = false }) {
+        asking = false
+        repository.updateSettings { it.withAdultContent(true) }
+        state.value = true
+    }
+    return NsfwFilter(state.value && !hidden) { on -> if (on && hidden) asking = true else state.value = on }
 }
 
 /** The Mihon-style list for Harbor plugins and Mangayomi sources: Installed (updates first), then the rest by language. */
@@ -953,7 +969,7 @@ internal fun GenericExtensionsList(
             Text("No store yet: add one with the store button at the top.", color = HarborColors.InkMuted, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
         }
         if (filters && (available.isNotEmpty() || installed.isNotEmpty())) item(key = "filters") {
-            ExtensionPills(languageChoices(langs), langFilter, { langFilter = it }, show, { show = it }, nsfw.value.takeIf { (available + installed).any(GItem::nsfw) }, { nsfw.value = it })
+            ExtensionPills(languageChoices(langs), langFilter, { langFilter = it }, show, { show = it }, nsfw.value.takeIf { (available + installed).any(GItem::nsfw) }, nsfw.turn)
         }
         if (inst.isNotEmpty()) {
             item(key = "h_installed") {

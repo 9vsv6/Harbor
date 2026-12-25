@@ -18,7 +18,7 @@ import app.harbor.android.i18n.Text
 @Composable
 fun SubtitleAutoSyncSettings(repository: Repository) {
     val settings by repository.settings.collectAsState()
-    ToggleRow("Auto-sync subtitles", "When a subtitle runs early or late, Harbor measures the speech and corrects the timing on its own. Off by default.", settings.subtitleAutoSync) {
+    ToggleRow("Auto-sync subtitles", "When a subtitle runs early or late, Harbor measures the speech and corrects the timing on its own.", settings.subtitleAutoSync) {
         repository.updateSettings { s -> s.copy(subtitleAutoSync = it) }
     }
     if (!settings.subtitleAutoSync) return

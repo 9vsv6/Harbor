@@ -48,4 +48,14 @@ class PosterServiceTest {
         assertEquals("fr", PosterService.language(AppSettings(appLanguage = "fr"), "en"))
         assertEquals("en", PosterService.language(AppSettings(appLanguage = "system"), "en"))
     }
+
+    @Test fun chosenPosterOverridesAutomaticSourcesForPortraitOnly() {
+        val chosen = "https://image.tmdb.org/t/p/w342/custom.jpg"
+        assertEquals(chosen, PosterService.poster(movie, "rpdb-key", "https://custom/{id}", landscape = false, language = "en", chosenPoster = chosen))
+        assertEquals(chosen, PosterService.poster(Meta("kitsu:123", "anime"), null, null, landscape = false, chosenPoster = chosen))
+        assertEquals(
+            "https://api.ratingposterdb.com/rpdb-key/imdb/backdrop-default/tt123.jpg?fallback=true&lang=en",
+            PosterService.poster(movie, "rpdb-key", null, landscape = true, language = "en", chosenPoster = chosen),
+        )
+    }
 }

@@ -71,7 +71,10 @@ data class InstalledPlugin(
     val updatedAt: Long = 0,
     /** Why it couldn't load here, when it couldn't. */
     val error: String? = null,
-)
+) {
+    /** Turned on, and not kept from running by "Hide adult content". */
+    val runs: Boolean get() = enabled && !(nsfw && app.harbor.android.data.AdultContent.hidden)
+}
 
 @Serializable
 data class PluginState(

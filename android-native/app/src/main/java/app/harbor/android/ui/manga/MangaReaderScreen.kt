@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -119,6 +120,7 @@ import app.harbor.android.data.manga.MangaState
 import app.harbor.android.data.manga.MangaSummary
 import app.harbor.android.data.manga.MangaTitleStatus
 import app.harbor.android.data.manga.MangaTrackerSync
+import app.harbor.android.data.manga.MetronSync
 import app.harbor.android.data.manga.ReaderBg
 import app.harbor.android.data.manga.ReaderFit
 import app.harbor.android.data.manga.ReaderMode
@@ -354,6 +356,7 @@ fun MangaReaderScreen(
             ),
         )
         if (completed) {
+            MetronSync.finished(trackers.metron, manga.title, ch)
             val chNum = ch.chapter?.toDoubleOrNull()?.toInt()
             if (chNum != null && chNum > 0) {
                 scope.launch { MangaTrackerSync.syncChapter(trackers, manga.title, chNum) }
@@ -361,19 +364,22 @@ fun MangaReaderScreen(
         }
     }
 
-    // Sync Long-strip scroll position -> currentPage
-    val firstVisibleLong by remember { derivedStateOf { longListState.firstVisibleItemIndex } }
-    LaunchedEffect(firstVisibleLong, prefs.readerMode) {
-        if (prefs.readerMode == ReaderMode.LONG && pages.isNotEmpty()) {
-            currentPage = firstVisibleLong.coerceIn(0, pages.lastIndex)
-        }
+    // Sync Long-strip scroll position -> currentPage. A last page shorter than the screen never becomes the
+    // first one showing, so once it's all in view it's the page you're on.
+    fun stripPage(list: LazyListState): Int {
+        val last = pages.lastIndex
+        val end = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == last }
+        val finished = end != null && pageRatios[last] != null && end.offset + end.size <= list.layoutInfo.viewportEndOffset + 1
+        return if (finished) last else list.firstVisibleItemIndex.coerceIn(0, maxOf(0, last))
+    }
+    val longPage by remember(chapterIdx) { derivedStateOf { stripPage(longListState) } }
+    LaunchedEffect(longPage, prefs.readerMode) {
+        if (prefs.readerMode == ReaderMode.LONG && pages.isNotEmpty()) currentPage = longPage
     }
 
-    val firstVisibleHoriz by remember { derivedStateOf { horizListState.firstVisibleItemIndex } }
-    LaunchedEffect(firstVisibleHoriz, prefs.readerMode) {
-        if (prefs.readerMode == ReaderMode.LONG_H && pages.isNotEmpty()) {
-            currentPage = firstVisibleHoriz.coerceIn(0, pages.lastIndex)
-        }
+    val horizPage by remember(chapterIdx) { derivedStateOf { stripPage(horizListState) } }
+    LaunchedEffect(horizPage, prefs.readerMode) {
+        if (prefs.readerMode == ReaderMode.LONG_H && pages.isNotEmpty()) currentPage = horizPage
     }
 
     // Auto-scroll loop for Long Strip

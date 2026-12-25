@@ -200,9 +200,13 @@ object MangaState {
     /** The tracker entry picked by hand for a title, by [MangaTrackerMatches.key]; [MangaTrackerMatches.NONE] for one not to sync. */
     private val _trackerMatches = MutableStateFlow<Map<String, Int>>(emptyMap())
 
-    fun trackerMatch(tracker: MangaTracker, title: String): Int? = _trackerMatches.value[MangaTrackerMatches.key(tracker, title)]
+    fun trackerMatch(tracker: MangaTracker, title: String): Int? = trackerMatch(tracker.key, title)
 
-    fun setTrackerMatch(tracker: MangaTracker, title: String, id: Int) {
+    fun trackerMatch(tracker: String, title: String): Int? = _trackerMatches.value[MangaTrackerMatches.key(tracker, title)]
+
+    fun setTrackerMatch(tracker: MangaTracker, title: String, id: Int) = setTrackerMatch(tracker.key, title, id)
+
+    fun setTrackerMatch(tracker: String, title: String, id: Int) {
         val next = _trackerMatches.value + (MangaTrackerMatches.key(tracker, title) to id)
         _trackerMatches.value = next
         save("tracker_matches.json", MapSerializer(String.serializer(), Int.serializer()), next)
@@ -251,6 +255,7 @@ object MangaState {
         downloadsDir = File(appContext.filesDir, "manga_downloads").apply { mkdirs() }
         savedPagesDir = File(appContext.filesDir, "manga_saved_pages").apply { mkdirs() }
         bgFile = File(dir, "reader_background.jpg")
+        MetronSync.init(dir)
 
         _progress.value = load("progress.json", ListSerializer(MangaProgressEntry.serializer()), emptyList())
             .map { it.copy(chapterLabel = tidyChapterLabel(it.chapterNumber, it.chapterLabel)) }

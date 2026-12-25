@@ -8,6 +8,7 @@ import app.harbor.android.data.Repository
 import app.harbor.android.data.Spooktober
 import app.harbor.android.data.TorrentEngine
 import app.harbor.android.player.Fit
+import app.harbor.android.ui.withAdultContent
 import app.harbor.android.ui.HarborFonts
 
 // The settings Big Picture leaves to the desktop's own pages, as rows of its kind, so a TV never needs
@@ -215,6 +216,8 @@ internal fun homeRowControls(s: AppSettings): List<Control> = buildList {
     add(switch("newEpisodesRow", "New Episodes row", s.newEpisodesRow, "The last two weeks of episodes from the shows you follow."))
     add(switch("hideWatched", "Hide watched in catalogs", s.hideWatched))
     add(switch("hideUnreleased", "Hide unreleased titles", s.hideUnreleased))
+    // As PC's Big Picture: on or off. The banner's two places are the phone's; here it's the Home row.
+    if (app.harbor.android.data.Midwinter.inSeason()) add(switch("christmasBanner", "Christmas Picks", s.christmasBanner != "disabled"))
     if (Spooktober.inSeason()) add(Control.Options("spooktoberBanner", "Spooktober banner", s.spooktoberBanner ?: "small", options("disabled" to "Disabled", "small" to "Small - Top Right", "below-hero" to "Below hero")))
 }
 
@@ -224,6 +227,7 @@ internal fun continueControls(s: AppSettings): List<Control> = listOf(
     switch("cwHideCaughtUp", "Remove shows once you're caught up", s.cwHideCaughtUp),
     Control.Options("cwEnd", "When the latest episode ends", s.cwEnd, options("hide" to "Hide", "timer" to "Timer")),
     switch("cwPlayUnreleased", "Allow playing unreleased episodes", s.cwPlayUnreleased),
+    switch("cwEpisodeStill", "Episode pictures on cards", s.cwPreferEpisodeStill, "The picture of the episode you're on, instead of the show's. Up next cards keep the show's picture, so nothing is spoiled."),
     switch("cwTrakt", "Trakt in Continue Watching", s.traktInContinueWatching, "Adds what you're watching elsewhere, from Trakt."),
     switch("cwClear", "Also clear provider playback progress", s.cwClearProviderProgress, "When you dismiss a Continue Watching card, also delete its saved playback position from every connected provider. Watch history, ratings, and watchlist statuses are unchanged."),
 )
@@ -246,7 +250,7 @@ internal fun accountPages(provider: String): List<Control> = listOf(
 )
 
 internal val moreTrackerPages: List<Control> = listOf(
-    Control.Push("page:TrackLetterboxd", "Letterboxd", "Your watchlist, diary, likes and lists, through Stremboxd."),
+    Control.Push("page:TrackLetterboxd", "Letterboxd", "Shows Letterboxd reviews on film pages, and your friends' reviews once you add your username."),
     Control.Push("page:TrackPmdb", "PublicMetaDB", "Watch history, resume points and a watchlist on PublicMetaDB."),
     Control.Push("page:TrackRefract", "Refract", "Watched movies, episodes and watchlist changes, sent to Refract."),
 )
@@ -373,7 +377,9 @@ internal fun commitMore(repository: Repository, id: String, value: String): Bool
         "hideUnreleased" -> set { it.copy(hideUnreleased = on) }
         "spooktoberBanner" -> set { it.copy(spooktoberBanner = value) }
         "cwTrakt" -> set { it.copy(traktInContinueWatching = on) }
+        "cwEpisodeStill" -> set { it.copy(homeGroup = it.homeGroup.copy(cwPreferEpisodeStill = on)) }
         "cwClear" -> set { it.copy(cwClearProviderProgress = on) }
+        "hideAdult" -> set { it.withAdultContent(!on) }
         "hideAnime" -> set { it.copy(hideAnime = on) }
         "animeRoomOnly" -> set { it.copy(animeRoomOnly = on) }
         "clearPositions" -> repository.clearResumeHistory()

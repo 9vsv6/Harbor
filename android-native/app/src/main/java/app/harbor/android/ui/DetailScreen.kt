@@ -454,7 +454,9 @@ private fun DetailBody(
         videos.filter { it.season == season }.sortedBy { it.episode ?: 0 }
             .let { if (HarborDisplay.settings.episodesNewestFirst) it.reversed() else it }
     }
-    val next = remember(meta.id, airedVideos) { if (isSeries) nextEpisode(repository, meta, airedVideos) else null }
+    // Coming back from the player moves this on.
+    val watching by repository.continueWatching.collectAsState()
+    val next = remember(meta.id, airedVideos, watching) { if (isSeries) nextEpisode(repository, meta, airedVideos) else null }
     val episodeQuery = rememberEpisodeQuery(meta.id)
     // Harbor's episode ratings: OMDb's real IMDb scores with a key, else TMDB's; one call per season.
     val omdbKey by repository.omdbKey.collectAsState()
@@ -542,10 +544,10 @@ private fun DetailBody(
         meta.id.takeIf { it.startsWith("kitsu:") }?.split(':')?.getOrNull(1)?.let { animeStreamers = app.harbor.android.data.AnimeStreamers.forKitsu(it) }
     }
     val uri = androidx.compose.ui.platform.LocalUriHandler.current
-    // Letterboxd's reviews come with the Letterboxd tracker, as Harbor's: only once it's connected.
-    val letterboxdOn = HarborDisplay.settings.letterboxd.let { lb -> lb.enabled && (if (lb.mode == "full") trackers.letterboxd != null else lb.username.isNotBlank()) } && HarborDisplay.settings.showLetterboxdDetail
+    val letterboxdOn = HarborDisplay.settings.letterboxd.enabled && HarborDisplay.settings.showLetterboxdDetail
     if (trailersOpen) TrailersDialog(repository, meta, season) { trailersOpen = false }
     var comments by remember(meta.id) { mutableStateOf<List<app.harbor.android.data.TraktComment>>(emptyList()) }
+    var letterboxdTried by remember(meta.id) { mutableStateOf(false) }
     var letterboxd by remember(meta.id) { mutableStateOf<app.harbor.android.data.LetterboxdFilm?>(null) }
     val imdbId = meta.id.substringBefore(':').takeIf { it.startsWith("tt") }
     // Episode ratings heatmap: Harbor's all-season IMDb scores merged with per-season OMDb/TMDB and addon ratings.
@@ -729,7 +731,7 @@ private fun DetailBody(
     }
     LaunchedEffect(meta.id, letterboxdOn) {
         val imdb = imdbId ?: return@LaunchedEffect
-        if (letterboxdOn && meta.type == "movie") letterboxd = app.harbor.android.data.Reviews.letterboxd(imdb)
+        if (letterboxdOn && meta.type == "movie") { letterboxd = app.harbor.android.data.Reviews.letterboxd(imdb); letterboxdTried = true }
     }
     // AniList's forum threads on anime pages, when "Show AniList comments" is on.
     var anilistThreads by remember(meta.id) { mutableStateOf<List<app.harbor.android.data.AniList.Thread>>(emptyList()) }
@@ -737,8 +739,6 @@ private fun DetailBody(
         val id = anime?.anilistId ?: return@LaunchedEffect
         if (HarborDisplay.settings.showAnilistComments) anilistThreads = runCatching { app.harbor.android.data.AniList.threads(id) }.getOrDefault(emptyList())
     }
-    // Letterboxd Full mode: your rating and Watched / Liked / Watchlist for films.
-    val letterboxdSession = trackers.letterboxd?.takeIf { HarborDisplay.settings.letterboxd.enabled && HarborDisplay.settings.letterboxd.mode == "full" }
     val play: () -> Unit = {
         if (isSeries) next?.let { onStreams(it.id, "${meta.name} · ${episodeLabel(it)}") } else onStreams(meta.id, meta.name)
     }
@@ -1055,11 +1055,9 @@ private fun DetailBody(
                     )
                 }
             }
-            if (letterboxdSession != null && imdbId != null && meta.type == "movie") {
-                item(key = "letterboxd-account") { LetterboxdAccountPanel(letterboxdSession, imdbId, side) }
-            }
-            letterboxd?.takeIf { letterboxdOn && (it.reviews.isNotEmpty() || it.average != null) }?.let { film ->
-                item(key = "letterboxd") { LetterboxdSection(film, side) }
+            // A TV has no use for a section that only says it couldn't load.
+            if (letterboxdOn && letterboxdTried && imdbId != null && (letterboxd != null || !app.harbor.android.perf.Perf.isTv)) {
+                item(key = "letterboxd") { LetterboxdSection(letterboxd, imdbId, side) }
             }
             if (HarborDisplay.settings.showAnilistComments && anilistThreads.isNotEmpty()) {
                 item(key = "anilist-comments") { AniListThreadsSection(anilistThreads, "https://anilist.co/anime/${anime?.anilistId}/discussions", side) }
@@ -1574,10 +1572,16 @@ private fun formatDate(iso: String): String = runCatching {
 private fun episodeLabel(video: Video): String =
     if (video.season != null && video.episode != null) "S${video.season} · E${video.episode}" else video.label
 
-/** The episode after the last one watched (from the Stremio library), else the first. */
+/** The episode to go on with: what this device played last, or the one after the Stremio library's last, else the first. */
 private fun nextEpisode(repository: Repository, meta: Meta, videos: List<Video>): Video? {
     val ordered = videos.filter { (it.season ?: 0) > 0 }.sortedWith(compareBy({ it.season }, { it.episode }))
         .ifEmpty { videos }
+    // Without an account, or for an episode played here since, the device's own progress knows best.
+    repository.localEpisode(meta.id)?.takeIf { it.second > repository.libraryPlayedAt(meta.id) }
+        ?.let { (id, _) ->
+            // Caught up: the next one hasn't aired, so the latest stays.
+            ordered.firstOrNull { it.id == id } ?: ordered.lastOrNull()?.takeIf { it.id.substringBeforeLast(':') == id.substringBeforeLast(':') }
+        }?.let { return it }
     val lastId = repository.library.value.firstOrNull { it.id == meta.id }?.state?.videoId
     val index = ordered.indexOfFirst { it.id == lastId }
     return when {

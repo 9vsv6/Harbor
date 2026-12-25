@@ -84,7 +84,6 @@ import androidx.compose.ui.unit.sp
 import app.harbor.android.R
 import app.harbor.android.data.AniListLibrary
 import app.harbor.android.data.CwItem
-import app.harbor.android.data.Letterboxd
 import app.harbor.android.data.LibraryTabs
 import app.harbor.android.data.ListEntry
 import app.harbor.android.data.MalLibrary
@@ -111,7 +110,7 @@ import kotlinx.coroutines.sync.withLock
 /** Harbor's library tabs (views/library.tsx); the tracker ones show only when you're signed in. */
 private enum class LibTab(val label: String, private val tabId: String? = null) {
     Library("Library"), Watchlist("Watchlist"), History("History"), Local("Local"), MediaServers("Media Servers", "media-servers"), TorBox("TorBox"), Lists("My Lists"), Groups("My Groups"), Favorites("Favorites"),
-    Trakt("Trakt"), AniList("AniList"), Simkl("Simkl"), Mal("MyAnimeList"), Letterboxd("Letterboxd"), PublicMetaDb("PMDB"),
+    Trakt("Trakt"), AniList("AniList"), Simkl("Simkl"), Mal("MyAnimeList"), PublicMetaDb("PMDB"),
     ;
     val id: String get() = tabId ?: name.lowercase(java.util.Locale.ROOT)
 }
@@ -168,7 +167,6 @@ fun LibraryScreen(
         if (trackers.anilist?.accessToken != null) add(LibTab.AniList)
         if (trackers.simkl?.accessToken != null) add(LibTab.Simkl)
         if (trackers.mal?.accessToken != null) add(LibTab.Mal)
-        if (settings.letterboxd.enabled && (settings.letterboxd.username.isNotBlank() || trackers.letterboxd != null)) add(LibTab.Letterboxd)
         if (pmdb != null) add(LibTab.PublicMetaDb)
     }
     val tabs = listOf(LibTab.Library, LibTab.Watchlist, LibTab.History, LibTab.Local, LibTab.MediaServers, LibTab.TorBox, LibTab.Lists, LibTab.Groups, LibTab.Favorites) + connected
@@ -276,7 +274,6 @@ fun LibraryScreen(
             LibTab.Favorites -> LibraryFavoritesTab(repository, onOpen)
             LibTab.Trakt -> LibraryTrackerTab("trakt", repository, onOpen)
             LibTab.Simkl -> LibraryTrackerTab("simkl", repository, onOpen)
-            LibTab.Letterboxd -> LibraryTrackerTab("letterboxd", repository, onOpen)
             LibTab.PublicMetaDb -> LibraryTrackerTab("publicmetadb", repository, onOpen)
             LibTab.AniList -> LibraryTrackerTab("anilist", repository, onOpen)
             LibTab.Mal -> LibraryTrackerTab("mal", repository, onOpen)
@@ -387,7 +384,6 @@ private fun tabIcon(t: LibTab): Painter = when (t) {
     LibTab.AniList -> painterResource(R.drawable.logo_anilist)
     LibTab.Simkl -> painterResource(R.drawable.logo_simkl)
     LibTab.Mal -> painterResource(R.drawable.logo_mal)
-    LibTab.Letterboxd -> painterResource(R.drawable.logo_letterboxd)
     LibTab.PublicMetaDb -> painterResource(R.drawable.logo_publicmetadb)
 }
 

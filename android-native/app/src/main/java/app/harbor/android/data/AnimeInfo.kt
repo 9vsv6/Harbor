@@ -93,7 +93,7 @@ object AnimeInfo {
     fun isAnimeId(metaId: String) = metaId.substringBefore(':') in setOf("kitsu", "mal", "anilist")
 
     private fun idKey(metaId: String): String? {
-        val source = when (metaId.substringBefore(':')) { "kitsu" -> "kitsu"; "mal" -> "myanimelist"; "anilist" -> "anilist"; else -> return null }
+        val source = when (metaId.substringBefore(':')) { "kitsu" -> "kitsu"; "mal" -> "myanimelist"; "anilist" -> "anilist"; "anidb" -> "anidb"; else -> return null }
         val id = metaId.substringAfter(':').substringBefore(':').toIntOrNull() ?: return null
         return "$source:$id"
     }
@@ -117,7 +117,7 @@ object AnimeInfo {
 
     /** Null when the id map didn't answer; an anime it doesn't know has no ids in it. */
     suspend fun ids(metaId: String): Ids? {
-        val source = when (metaId.substringBefore(':')) { "kitsu" -> "kitsu"; "mal" -> "myanimelist"; "anilist" -> "anilist"; else -> return null }
+        val source = when (metaId.substringBefore(':')) { "kitsu" -> "kitsu"; "mal" -> "myanimelist"; "anilist" -> "anilist"; "anidb" -> "anidb"; else -> return null }
         val id = metaId.substringAfter(':').substringBefore(':').toIntOrNull() ?: return null
         val key = "$source:$id"
         idCache[key]?.let { return it }

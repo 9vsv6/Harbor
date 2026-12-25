@@ -116,7 +116,7 @@ object PluginBrowse {
     /** Without rows that hold just what an earlier one does: some sources answer every category with the same titles. */
     fun List<Row>.withoutRepeats(): List<Row> = distinctBy { row -> row.apiName to row.items.map { it.url } }
 
-    private fun enabled() = Plugins.state.value.installed.filter { it.enabled && it.format == FORMAT_ANDROID }
+    private fun enabled() = Plugins.state.value.installed.filter { it.runs && it.format == FORMAT_ANDROID }
 
     /**
      * One plugin's home rows, filled in as each answers (a few at a time, each row given 20 seconds).

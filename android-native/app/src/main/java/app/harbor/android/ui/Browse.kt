@@ -865,7 +865,7 @@ fun ContinueWatchingRow(
 
 @Composable
 private fun CwCard(item: CwItem, onOpen: () -> Unit, onDismiss: () -> Unit) {
-    val artwork = rememberContinueWatchingArtwork(item.meta)
+    val artwork = rememberContinueWatchingArtwork(item)
     val title = rememberContinueWatchingTitle(item.meta)
     val progress = item.fraction ?: if (item.durationMs > 0) (item.positionMs.toFloat() / item.durationMs).coerceIn(0f, 1f) else 0f
     val episode = if (item.season != null && item.episode != null) {
@@ -890,7 +890,8 @@ private fun CwCard(item: CwItem, onOpen: () -> Unit, onDismiss: () -> Unit) {
             AsyncImage(remember(art) { heroRequest(context, art) }, null, contentScale = ContentScale.Crop, onError = { artwork.onError(it.result.request.data as? String) }, modifier = Modifier.fillMaxSize())
             // Low tier: the pill and logo carry their own contrast, so the full-card gradient is skipped.
             if (Perf.gradientScrims) Box(Modifier.fillMaxSize().background(CwScrim))
-            artwork.meta.logoUrl?.let { logo ->
+            // Over an episode's picture the logo would hide it; the name is under the card.
+            if (!artwork.still) artwork.meta.logoUrl?.let { logo ->
                 var failed by remember(logo) { mutableStateOf(false) }
                 if (!failed) {
                     AsyncImage(

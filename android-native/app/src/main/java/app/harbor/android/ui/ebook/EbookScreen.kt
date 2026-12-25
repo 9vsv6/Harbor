@@ -450,7 +450,7 @@ private fun EbookCatalog(
         loading = true
         try {
             if (frontPage) client.savedCatalog(source).takeIf { it.isNotEmpty() }?.let { books = it; showingSaved = true }
-            delay(if (query.isNotBlank()) 300 else 0)
+            delay(if (query.isNotBlank()) app.harbor.android.ui.TYPING_PAUSE else 0)
             val langArg = when (language) { "any" -> ""; "chinese" -> "zh"; "korean" -> "ko"; "japanese" -> "ja"; else -> language }
             // Gutendex and other public catalogs answer 5xx when busy: retry twice before showing an error.
             var attempt = 0

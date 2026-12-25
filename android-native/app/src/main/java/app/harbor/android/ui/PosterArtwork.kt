@@ -13,6 +13,7 @@ import androidx.compose.runtime.SideEffect
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import app.harbor.android.data.AnimeInfo
+import app.harbor.android.data.CardIds
 import app.harbor.android.data.Meta
 import app.harbor.android.data.PosterService
 import app.harbor.android.data.Tmdb
@@ -181,6 +182,10 @@ internal fun rememberTextlessPoster(meta: Meta): ServiceArt {
  */
 @Composable
 internal fun rememberServiceArtworkState(meta: Meta, landscape: Boolean = false): ServiceArt {
+    if (!landscape) {
+        val knownAlt = CardIds.knownImdb(meta) ?: Tmdb.cachedPosterAltId(meta)
+        HarborDisplay.chosenPoster(meta, knownAlt)?.let { return ServiceArt(it, false) }
+    }
     val custom = HarborDisplay.customPosters
     val rpdb = HarborDisplay.rpdbKey
     val key = HarborDisplay.tmdbKey

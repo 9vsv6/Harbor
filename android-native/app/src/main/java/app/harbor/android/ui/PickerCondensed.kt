@@ -79,6 +79,7 @@ import app.harbor.android.data.RankedStream
 import app.harbor.android.data.Ranking
 import app.harbor.android.data.Repository
 import app.harbor.android.data.Stream
+import app.harbor.android.data.StreamBatch
 import app.harbor.android.data.Tmdb
 import app.harbor.android.i18n.I18n
 import app.harbor.android.i18n.NameText
@@ -453,7 +454,9 @@ private fun SourceTags(item: RankedStream, settings: AppSettings, hasDebrid: Boo
             Text(factLine(lead), color = HarborColors.Ink, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
         }
         val middle = Modifier.align(Alignment.CenterVertically)
-        if (settings.showDubBadge) streamDubSub(stream, LocalAnimeStreams.current)?.let { DubSubPill(it, 28.dp, middle) }
+        val anime = LocalAnimeStreams.current
+        if (settings.showDubBadge) streamDubSub(stream, anime)?.let { DubSubPill(it, 28.dp, middle) }
+        if (anime && StreamBatch.fromBatch(stream)) BatchBadge(28.dp, middle)
         badges.filter { it != BadgeKind.NoLabel }.forEach { kind ->
             // Art you picked for a badge still shows.
             if (settings.badgeArt[kind.id] != null) FormatBadge(kind, 24.dp, middle)
@@ -559,11 +562,14 @@ internal fun CondensedRow(
                 if (settings.showFilename) stream.behaviorHints?.filename?.let {
                     Text(it, color = HarborColors.InkSubtle, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                val dub = if (settings.showDubBadge) streamDubSub(stream, LocalAnimeStreams.current) else null
+                val anime = LocalAnimeStreams.current
+                val dub = if (settings.showDubBadge) streamDubSub(stream, anime) else null
+                val batch = anime && StreamBatch.fromBatch(stream)
                 val edition = remember(stream) { streamEdition(stream) }
                 val rules = remember(stream, settings.badgeRules) { app.harbor.android.data.BadgePacks.matching(stream, settings.badgeRules).isNotEmpty() }
-                if (dub != null || edition != null || rules) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (dub != null || batch || edition != null || rules) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     dub?.let { DubSubPill(it, 22.dp, Modifier.align(Alignment.CenterVertically)) }
+                    if (batch) BatchBadge(22.dp, Modifier.align(Alignment.CenterVertically))
                     RuleBadges(stream, settings, 18.dp)
                     EditionChip(stream, 22.dp, Modifier.align(Alignment.CenterVertically))
                 }

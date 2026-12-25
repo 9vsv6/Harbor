@@ -700,19 +700,21 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
         cacheTime = 0.0
         // Header names are case-insensitive: a plugin's "user-agent" is the user agent, not a second header.
         val ua = headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value
-        mpv.setPropertyString("user-agent", ua ?: Net.USER_AGENT)
-        // mpv takes extra headers as a comma-separated list.
-        mpv.setPropertyString("http-header-fields", headers.filterKeys { !it.equals("User-Agent", true) }.entries.joinToString(",") { (k, v) -> "$k: ${v.replace(",", "\\,")}" })
-        // PC lib/player/startup-profile.ts: a 4K file or a remux gets twice the read buffer.
-        if (settings.bufferSize != "small" && fourKBufferBytes > 0 && "stream-buffer-size" !in typedOptions()) {
-            mpv.setPropertyString("stream-buffer-size", if (HIGH_BITRATE.containsMatchIn(filename ?: url.substringBefore('?'))) "32MiB" else "16MiB")
-        }
-        mpv.setPropertyString("start", if (startMs > 0) "%.3f".format(Locale.US, startMs / 1000.0) else "none")
-        val start = {
+        // In the same queue as play and pause: sent straight to mpv, a pause asked for just before
+        // this (switching episodes) could land after it, and the new video then never started.
+        val start = { later {
+            mpv.setPropertyString("user-agent", ua ?: Net.USER_AGENT)
+            // mpv takes extra headers as a comma-separated list.
+            mpv.setPropertyString("http-header-fields", headers.filterKeys { !it.equals("User-Agent", true) }.entries.joinToString(",") { (k, v) -> "$k: ${v.replace(",", "\\,")}" })
+            // PC lib/player/startup-profile.ts: a 4K file or a remux gets twice the read buffer.
+            if (settings.bufferSize != "small" && fourKBufferBytes > 0 && "stream-buffer-size" !in typedOptions()) {
+                mpv.setPropertyString("stream-buffer-size", if (HIGH_BITRATE.containsMatchIn(filename ?: url.substringBefore('?'))) "32MiB" else "16MiB")
+            }
+            mpv.setPropertyString("start", if (startMs > 0) "%.3f".format(Locale.US, startMs / 1000.0) else "none")
             applyAudioOutput(output.selection(settings))
             mpv.command(arrayOf("loadfile", NetRelay.forMpv(url), "replace"))
             mpv.setPropertyBoolean("pause", false)
-        }
+        } }
         // Hardware decoding into a missing surface stalls mpv (and the app with it), so a video
         // asked for before the first surface waits for it. Later (audio in the background) it plays at once.
         if (surfaceSeen) start() else pendingLoad = start

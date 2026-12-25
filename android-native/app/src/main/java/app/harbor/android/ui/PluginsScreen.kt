@@ -67,6 +67,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.animation.core.animateFloat
@@ -133,7 +134,7 @@ fun PluginsScreen(onBack: (() -> Unit)?, onOpen: (PluginBrowse.Item) -> Unit, on
     val byPlugin by PluginBrowse.byPlugin.collectAsState()
     val loadingIds by PluginBrowse.loadingIds.collectAsState()
     val arrangement = remember { PluginArrangement(context.getSharedPreferences("plugins-page", android.content.Context.MODE_PRIVATE)) }
-    val installed = arrangement.sortPlugins(state.installed.filter { it.enabled && it.format == app.harbor.android.data.plugins.FORMAT_ANDROID }) { it.id }
+    val installed = arrangement.sortPlugins(state.installed.filter { it.runs && it.format == app.harbor.android.data.plugins.FORMAT_ANDROID }) { it.id }
     // The plugin you were last on, or the first: only that one is asked for its rows.
     val current = installed.firstOrNull { it.id == arrangement.selected } ?: installed.firstOrNull()
     LaunchedEffect(current?.id) { current?.let { PluginBrowse.loadPlugin(context, it.id) } }
@@ -170,25 +171,19 @@ fun PluginsScreen(onBack: (() -> Unit)?, onOpen: (PluginBrowse.Item) -> Unit, on
     val beside by remember { androidx.compose.runtime.derivedStateOf { list.firstVisibleItemIndex > 0 } }
     LazyColumn(Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding(), state = list, contentPadding = PaddingValues(top = topInset, bottom = 32.dp + LocalBarInset.current)) {
         item(key = "head") {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = HarborColors.Ink) }
-                else Spacer(Modifier.width(8.dp))
-                Text("Plugins", color = HarborColors.Ink, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.4).sp, modifier = Modifier.weight(1f))
-                if (installed.isNotEmpty()) PillButton("Arrange", Icons.AutoMirrored.Rounded.Sort) { arranging = true }
-                if (loading) CircularProgressIndicator(Modifier.padding(horizontal = 14.dp).size(20.dp), color = HarborColors.InkMuted, strokeWidth = 2.dp)
-                else IconButton(onClick = { current?.let { c -> scope.launch { PluginBrowse.loadPlugin(context, c.id, force = true) } } }) { Icon(Icons.Rounded.Refresh, "Refresh", tint = HarborColors.InkMuted) }
-                IconButton(onClick = onSettings) { Icon(painterResource(app.harbor.android.R.drawable.nav_settings), "Plugin settings", tint = HarborColors.InkMuted, modifier = Modifier.size(22.dp)) }
+            Row(Modifier.fillMaxWidth().padding(horizontal = side, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (onBack != null) app.harbor.android.ui.manga.HeaderIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
+                Text("Plugins", color = HarborColors.Ink, fontSize = if (wide) 32.sp else 28.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.6).sp, modifier = Modifier.weight(1f))
+                if (installed.isNotEmpty()) {
+                    app.harbor.android.ui.manga.HeaderIcon(Icons.AutoMirrored.Rounded.Sort, "Arrange") { arranging = true }
+                    app.harbor.android.ui.manga.RefreshIcon(loading) { current?.let { c -> scope.launch { PluginBrowse.loadPlugin(context, c.id, force = true) } } }
+                }
+                app.harbor.android.ui.manga.HeaderIcon(Icons.Rounded.Settings, "Plugin settings", onSettings)
             }
         }
         if (installed.isEmpty()) {
             item(key = "empty") {
-                Column(Modifier.fillMaxWidth().padding(top = 60.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    EmptyState("No plugins yet", "Add a store, then install the providers you want.")
-                    Text(
-                        "Manage plugins", color = HarborColors.Canvas, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(top = 16.dp).clip(RoundedCornerShape(50)).background(HarborColors.Ink).clickable(onClick = onSettings).padding(horizontal = 20.dp, vertical = 10.dp),
-                    )
-                }
+                PluginsEmpty("No plugins yet", "Add a store, then install the providers you want.", "Add plugins", onSettings)
             }
             return@LazyColumn
         }
@@ -196,34 +191,24 @@ fun PluginsScreen(onBack: (() -> Unit)?, onOpen: (PluginBrowse.Item) -> Unit, on
             item(key = "paused") { Note("Plugins are paused. Turn on Use plugins in Settings → Plugins to run them.", side) }
             return@LazyColumn
         }
+        item(key = "search") {
+            PluginSearchBox(query, { query = it }, Modifier.padding(start = side, end = side, bottom = 6.dp),
+                onSubmit = { asked = query.trim(); askRun++ }, onClear = { query = ""; asked = "" })
+        }
         // Your plugins along the top, kept in view as the page scrolls: pick one to see its rows.
         stickyHeader(key = "tabs") {
             LazyRow(
                 Modifier.fillMaxWidth().background(HarborColors.Canvas).padding(end = if (beside && topInset > 0.dp) 112.dp else 0.dp),
-                contentPadding = PaddingValues(horizontal = side, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(horizontal = side, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(installed, key = { it.id }) { p ->
-                    val on = p.id == current?.id
-                    Row(
-                        Modifier.height(40.dp).clip(RoundedCornerShape(50)).background(if (on) HarborColors.Ink else HarborColors.Elevated)
-                            .border(1.dp, if (on) Color.Transparent else HarborColors.EdgeSoft, RoundedCornerShape(50))
-                            .clickable { arrangement.pick(p.id); asked = ""; query = "" }.padding(start = 8.dp, end = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        PluginIcon(p.icon, p.name, 24.dp)
-                        NameText(p.name, color = if (on) HarborColors.Canvas else HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        if (p.id in loadingIds) CircularProgressIndicator(Modifier.size(12.dp), color = if (on) HarborColors.Canvas else HarborColors.InkMuted, strokeWidth = 1.5.dp)
-                    }
+                    PluginTab(p, p.id == current?.id && asked.isBlank(), p.id in loadingIds) { arrangement.pick(p.id); asked = ""; query = "" }
                 }
             }
         }
         if (asked.isBlank() && shownRows.isNotEmpty()) item(key = "hero:${current?.id}") {
-            PluginHero(shownRows, Modifier.padding(horizontal = side, vertical = 8.dp), wide, onOpen)
-        }
-        item(key = "search") {
-            PluginSearchBox(query, { query = it }, Modifier.padding(horizontal = side, vertical = 10.dp),
-                onSubmit = { asked = query.trim(); askRun++ }, onClear = { query = ""; asked = "" })
+            PluginHero(shownRows, Modifier.padding(start = side, end = side, top = 6.dp, bottom = 10.dp), wide, onOpen)
         }
         if (asked.isNotBlank()) {
             val found = results
@@ -249,9 +234,10 @@ fun PluginsScreen(onBack: (() -> Unit)?, onOpen: (PluginBrowse.Item) -> Unit, on
             rows.isEmpty() -> item(key = "none") { Note(app.harbor.android.i18n.I18n.tr("{name} didn't return any rows. Its site may be down: try Refresh.").replace("{name}", current?.name.orEmpty()), side) }
             shownRows.isEmpty() -> item(key = "hidden") { Note("Every row is hidden. Use Arrange to bring one back.", side) }
         }
-        current?.let { c -> if (shownRows.isNotEmpty()) item(key = "g:${c.id}") { GroupHeader(c.icon, c.name, "${shownRows.size}", side) } }
+        // One provider's name under every row says nothing; several are told apart by it.
+        val several = shownRows.distinctBy { it.apiName }.size > 1
         items(shownRows, key = { "r:${it.pluginId}:${it.key}" }) { row ->
-            Shelf(row.title, row.apiName, row.items, side, onOpen) {
+            Shelf(row.title, row.apiName.takeIf { several }, row.items, side, onOpen) {
                 grid = GridSource(row.title, row.items) { page -> PluginBrowse.page(context, row, page) }
             }
         }
@@ -263,21 +249,32 @@ fun PluginsScreen(onBack: (() -> Unit)?, onOpen: (PluginBrowse.Item) -> Unit, on
     )
 }
 
+/** One of your plugins in the row at the top: its picture, name and language, ringed while it's the open one. */
 @Composable
-private fun PillButton(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+private fun PluginTab(p: app.harbor.android.data.plugins.InstalledPlugin, on: Boolean, loading: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
     Row(
-        Modifier.height(38.dp).clip(RoundedCornerShape(50)).background(HarborColors.Elevated.copy(alpha = 0.6f)).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(50))
-            .clickable(onClick = onClick).padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+        Modifier.height(56.dp).widthIn(max = 230.dp).clip(shape).background(if (on) HarborColors.Raised else HarborColors.Surface)
+            .border(if (on) 1.5.dp else 1.dp, if (on) HarborColors.Accent else HarborColors.EdgeSoft, shape)
+            .clickable(onClick = onClick).padding(start = 9.dp, end = 16.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp),
     ) {
-        Icon(icon, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(16.dp))
-        Text(label, color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Box(contentAlignment = Alignment.Center) {
+            PluginIcon(p.icon, p.name, 38.dp)
+            if (loading) Box(Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(Color(0x99000000)), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+            }
+        }
+        Column(Modifier.weight(1f, fill = false)) {
+            NameText(p.name, color = if (on) HarborColors.Ink else HarborColors.InkMuted, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(langLabel(app.harbor.android.ui.manga.normLang(p.lang.singleOrNull())), color = HarborColors.InkSubtle, fontSize = 12.sp, maxLines = 1)
+        }
     }
 }
 
 @Composable
 private fun PluginIcon(url: String?, name: String, size: androidx.compose.ui.unit.Dp) {
-    Box(Modifier.size(size).clip(RoundedCornerShape(6.dp)).background(HarborColors.Raised), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.26f)).background(HarborColors.Raised), contentAlignment = Alignment.Center) {
         Text(name.take(1).uppercase(), color = HarborColors.InkSubtle, fontSize = (size.value * 0.45f).sp, fontWeight = FontWeight.Bold)
         if (url != null) AsyncImage(url, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
     }
@@ -304,12 +301,12 @@ private fun Note(text: String, side: androidx.compose.ui.unit.Dp) {
 
 /** One row: its title, a line under it, View all, and its posters. */
 @Composable
-private fun Shelf(title: String, kicker: String, items: List<PluginBrowse.Item>, side: androidx.compose.ui.unit.Dp, onOpen: (PluginBrowse.Item) -> Unit, onAll: () -> Unit) {
+private fun Shelf(title: String, kicker: String?, items: List<PluginBrowse.Item>, side: androidx.compose.ui.unit.Dp, onOpen: (PluginBrowse.Item) -> Unit, onAll: () -> Unit) {
     Column(Modifier.padding(top = 14.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = side), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(title, color = HarborColors.Ink, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(kicker, color = HarborColors.InkSubtle, fontSize = 13.sp, maxLines = 1)
+                kicker?.let { Text(it, color = HarborColors.InkSubtle, fontSize = 13.sp, maxLines = 1) }
             }
             Row(Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onAll).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("View all", color = HarborColors.InkSubtle, fontSize = 13.sp, fontWeight = FontWeight.Medium)
@@ -342,15 +339,15 @@ private fun ShelfSkeleton(side: androidx.compose.ui.unit.Dp, title: String?) {
 }
 
 @Composable
-private fun PluginSearchBox(query: String, onChange: (String) -> Unit, modifier: Modifier, onSubmit: () -> Unit, onClear: () -> Unit) {
+internal fun PluginSearchBox(query: String, onChange: (String) -> Unit, modifier: Modifier, onSubmit: () -> Unit, onClear: () -> Unit, hint: String = "Search the plugins for a title") {
     Row(
-        modifier.widthIn(max = 420.dp).fillMaxWidth().height(46.dp).clip(RoundedCornerShape(50)).background(HarborColors.Elevated.copy(alpha = 0.4f))
-            .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(50)).padding(start = 14.dp, end = 6.dp),
+        modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(14.dp)).background(HarborColors.Surface)
+            .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(14.dp)).padding(start = 14.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Icon(Icons.Rounded.Search, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(18.dp))
         Box(Modifier.weight(1f)) {
-            if (query.isEmpty()) Text("Search the plugins for a title", color = HarborColors.InkSubtle, fontSize = 14.sp, maxLines = 1)
+            if (query.isEmpty()) Text(hint, color = HarborColors.InkSubtle, fontSize = 14.sp, maxLines = 1)
             androidx.compose.foundation.text.BasicTextField(
                 query, onChange, singleLine = true,
                 textStyle = androidx.compose.ui.text.TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 14.sp),
@@ -384,7 +381,7 @@ private fun PluginHero(rows: List<PluginBrowse.Row>, modifier: Modifier, wide: B
         slides = if (withArt.size > 1) withArt else loaded
         settled = true
     }
-    val height = if (wide) 420.dp else 300.dp
+    val height = if (wide) 380.dp else 300.dp
     if (slides.isEmpty()) {
         // Nothing came back: no hero, rather than an empty frame that never fills.
         if (settled) return
@@ -407,8 +404,13 @@ private fun PluginHero(rows: List<PluginBrowse.Row>, modifier: Modifier, wide: B
                 PluginImage(t.background ?: t.poster, t.item.posterHeaders, Modifier.fillMaxSize())
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color(0x33000000), 1f to Color(0xEE0B0C0E))))
                 Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xAA0B0C0E), 0.6f to Color.Transparent)))
-                Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(if (wide) 0.55f else 1f).padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // On a tablet its poster stands beside the story, when the picture behind is another one.
+                if (wide && t.background != null) (t.poster ?: t.item.poster)?.takeIf { it != t.background }?.let { art ->
+                    PluginImage(art, t.item.posterHeaders, Modifier.align(Alignment.BottomEnd).padding(end = 28.dp, bottom = 48.dp).width(170.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(HarborDisplay.settings.posterRadius.dp)).border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(HarborDisplay.settings.posterRadius.dp)))
+                }
+                Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(if (wide) 0.6f else 1f).padding(if (wide) 28.dp else 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(t.name, color = Color.White, fontSize = if (wide) 32.sp else 24.sp, fontWeight = FontWeight.Bold, lineHeight = if (wide) 36.sp else 28.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    // Which plugin it comes from is the lit one above; here only what the title is.
                     val line = listOfNotNull(t.year?.toString(), t.item.quality).plus(t.tags.take(3)).joinToString("  ·  ")
                     if (line.isNotBlank()) Text(line, color = Color(0xCCFFFFFF), fontSize = 13.sp, maxLines = 1)
                     t.plot?.takeIf { it.isNotBlank() }?.let { Text(it, color = Color(0xCCFFFFFF), fontSize = 14.sp, lineHeight = 20.sp, maxLines = if (wide) 3 else 2, overflow = TextOverflow.Ellipsis) }

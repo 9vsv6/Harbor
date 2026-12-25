@@ -187,7 +187,7 @@ fun SearchOverlay(jumps: List<JumpTo>, onSearch: (String) -> Unit, onGenre: (Str
                     LaunchedEffect(query) {
                         val q = query.trim()
                         if (q.length < 2) { live = emptyList(); return@LaunchedEffect }
-                        kotlinx.coroutines.delay(350)
+                        kotlinx.coroutines.delay(TYPING_PAUSE)
                         live = liveMatches(q)
                     }
                     if (live.isNotEmpty() && query.trim().length >= 2) {
@@ -311,7 +311,7 @@ private suspend fun liveMatches(q: String): List<Meta> = kotlinx.coroutines.coro
 private fun LiveCard(meta: Meta, width: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
     Column(Modifier.width(width).clip(RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp)).clickable(onClick = onClick), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
-            val poster = meta.poster ?: meta.id.takeIf { it.startsWith("tt") }?.let { "https://images.metahub.space/poster/small/$it/img" }
+            val poster = HarborDisplay.chosenPoster(meta) ?: meta.poster ?: meta.id.takeIf { it.startsWith("tt") }?.let { "https://images.metahub.space/poster/small/$it/img" }
             var failed by remember(poster) { mutableStateOf(poster == null) }
             if (failed) NameText(meta.name, color = HarborColors.InkMuted, fontSize = 12.sp, modifier = Modifier.padding(8.dp), maxLines = 4)
             else coil.compose.AsyncImage(poster, meta.name, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize(), onError = { failed = true })
