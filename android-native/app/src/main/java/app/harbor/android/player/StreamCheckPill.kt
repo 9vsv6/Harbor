@@ -31,7 +31,16 @@ import kotlinx.coroutines.delay
  * for 5.5 s, with "Looks good" and "Pick another" (the source switcher). Not for kids, local files
  * or live channels. Phones and tablets; TV keeps Big Picture's player.
  */
-private object StreamCheckSession { var shown = false }
+private object StreamCheckSession { var shown by mutableStateOf(false) }
+
+/** The check is up or about to be: the content ratings at the same corner wait for it. */
+internal fun streamCheckBusy(state: PlayerState): Boolean {
+    if (state.tv) return false
+    if (state.streamCheckVisible) return true
+    val url = state.currentUrl
+    return !StreamCheckSession.shown && app.harbor.android.data.KidsFilter.activeKid == null && url.isNotBlank() &&
+        !url.startsWith("file:") && !url.startsWith("content:") && state.meta?.id?.startsWith("iptv:") != true
+}
 
 @Composable
 internal fun StreamCheckPill(state: PlayerState, modifier: Modifier = Modifier) {
@@ -44,15 +53,18 @@ internal fun StreamCheckPill(state: PlayerState, modifier: Modifier = Modifier) 
     LaunchedEffect(started, url) {
         if (!started || StreamCheckSession.shown || live || local || url.isBlank()) return@LaunchedEffect
         if (app.harbor.android.data.KidsFilter.activeKid != null) return@LaunchedEffect
-        StreamCheckSession.shown = true
         open = true
+        state.streamCheckVisible = true
+        StreamCheckSession.shown = true
     }
     // Its own timer: one keyed on playback was cancelled by a stall and left the pill up for good.
     LaunchedEffect(open) { if (open) { delay(5_500); open = false } }
     val visible = open && state.panel != Panel.Sources && !state.inPip && state.endScreen == null
     androidx.compose.runtime.SideEffect { state.streamCheckVisible = visible }
-    // Below the title while the controls show, so a long title doesn't run under it.
+    // On a wide screen at the very top, beside the title; held upright there's no room there, so below it.
+    val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 700
     val top by androidx.compose.animation.core.animateDpAsState(when {
+        wide && state.autoSync == null -> 14.dp
         state.controlsVisible -> 92.dp
         // The subtitle sync chip sits at the top (18dp, about 40dp tall): go under it.
         state.autoSync != null -> 68.dp

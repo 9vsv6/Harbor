@@ -8,6 +8,21 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import app.harbor.android.i18n.Icon
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -57,15 +72,27 @@ fun ContentAdvisorySection(repository: Repository, meta: Meta, modifier: Modifie
         finally { loading = false }
     }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Content Advisory", color = HarborColors.Ink, fontSize = 22.sp, fontWeight = FontWeight.Medium)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            HButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Collapse" else "Expand") }
-            imdb?.let { id -> HButton(onClick = { uri.openUri("https://www.imdb.com/title/$id/parentalguide") }) { Text("Open on IMDb") } }
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Content Advisory", color = HarborColors.Ink, fontSize = 22.sp, fontWeight = FontWeight.Medium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (expanded) PanelPill(onClick = {
+                    repository.updateSettings { it.copy(contentAdvisoryKeepExpanded = !it.contentAdvisoryKeepExpanded) }
+                }, on = settings.contentAdvisoryKeepExpanded) {
+                    Box(
+                        Modifier.size(14.dp).clip(RoundedCornerShape(3.dp)).then(
+                            if (settings.contentAdvisoryKeepExpanded) Modifier.background(HarborColors.Accent) else Modifier.border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(3.dp)),
+                        ),
+                        contentAlignment = Alignment.Center,
+                    ) { if (settings.contentAdvisoryKeepExpanded) Icon(Icons.Rounded.Check, null, tint = HarborColors.Canvas, modifier = Modifier.size(11.dp)) }
+                    PillText("Keep expanded")
+                }
+                PanelPill(onClick = { expanded = !expanded }) {
+                    PillText(if (expanded) "Collapse" else "Expand")
+                    Icon(Icons.Rounded.KeyboardArrowDown, null, tint = HarborColors.InkMuted, modifier = Modifier.size(16.dp).rotate(if (expanded) 180f else 0f))
+                }
+            }
         }
         if (expanded) {
-            ToggleRow("Keep expanded", "Keep this section expanded by default on future titles", settings.contentAdvisoryKeepExpanded) { value ->
-                repository.updateSettings { it.copy(contentAdvisoryKeepExpanded = value) }
-            }
             when {
                 loading -> Text("Loading Content Advisory…", color = HarborColors.InkMuted)
                 failed -> {
@@ -76,36 +103,73 @@ fun ContentAdvisorySection(repository: Repository, meta: Meta, modifier: Modifie
                 guide.isNullOrEmpty() -> Text("No detailed content advisory submitted for this title on IMDb.", color = HarborColors.InkMuted)
                 else -> guide.orEmpty().forEach { category -> key(meta.id, category.id, category.label) { AdvisoryCategory(category) } }
             }
+            // Under the list, as on PC.
+            if (!loading) imdb?.let { id -> PanelPill(onClick = { uri.openUri("https://www.imdb.com/title/$id/parentalguide") }) { PillText("Open on IMDb") } }
         }
     }
 }
+
+/** PC's small header buttons: a soft fill, 12.5 px text. */
+@Composable
+private fun PanelPill(onClick: () -> Unit, on: Boolean = false, content: @Composable () -> Unit) {
+    Row(
+        Modifier.heightIn(min = 34.dp).clip(RoundedCornerShape(8.dp)).background(if (on) Color(0x1FFFFFFF) else Color(0x0FFFFFFF)).clickable(onClick = onClick).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) { content() }
+}
+
+@Composable
+private fun PillText(text: String) = Text(text, color = HarborColors.InkMuted, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
 
 @Composable
 private fun AdvisoryCategory(category: ContentAdvisory.Category) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     var spoilers by rememberSaveable { mutableStateOf(false) }
     val style = app.harbor.android.player.severityStyle(category.severity, HarborDisplay.settings.contentAdvisoryTheme != "colored")
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        HButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
-            Text(category.label, modifier = Modifier.weight(1f))
-            Text(category.severity, color = style.text, fontWeight = style.weight)
+    val rank = app.harbor.android.player.SEVERITY_RANK[category.severity] ?: 0
+    val shape = RoundedCornerShape(10.dp)
+    Column(Modifier.fillMaxWidth().clip(shape).background(Color(0x0AFFFFFF)).border(1.dp, HarborColors.EdgeSoft, shape)) {
+        Row(
+            Modifier.fillMaxWidth().clickable { expanded = !expanded }.heightIn(min = 50.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(painterResource(app.harbor.android.player.categoryMeta("${category.id} ${category.label}").first), null, tint = style.text, modifier = Modifier.size(16.dp))
+            Text(category.label, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+            Text(
+                if (category.severity == "Unrated") "—" else category.severity, color = style.text, fontSize = 10.5.sp, letterSpacing = 0.5.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(style.bar.copy(alpha = 0.15f)).border(1.dp, style.bar.copy(alpha = 0.3f), RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                repeat(3) { level ->
-                    Box(Modifier.size(4.dp, 14.dp).background(if (level < (app.harbor.android.player.SEVERITY_RANK[category.severity] ?: 0)) style.bar else HarborColors.EdgeSoft))
-                }
+                for (level in 1..3) Box(Modifier.size(4.dp, 14.dp).clip(RoundedCornerShape(2.dp)).background(if (level <= rank) style.bar else Color(0x14FFFFFF)))
             }
+            Icon(Icons.Rounded.KeyboardArrowDown, null, tint = HarborColors.InkMuted, modifier = Modifier.size(18.dp).rotate(if (expanded) 180f else 0f))
         }
-        if (expanded) Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (category.totalVotes > 0 && category.severity != "Unrated") Text(
-                "${category.severityVotes} of ${category.totalVotes} users rated ${category.severity.lowercase()}", color = HarborColors.InkSubtle, fontSize = 12.sp)
-            category.notes.filterNot { it.spoiler }.forEach { Text(it.text, color = HarborColors.InkMuted) }
-            val hidden = category.notes.count { it.spoiler }
-            if (hidden > 0) {
-                HButton(onClick = { spoilers = !spoilers }) { Text(if (spoilers) "Hide spoilers" else "$hidden spoiler entry hidden — SHOW") }
-                if (spoilers) category.notes.filter { it.spoiler }.forEach { Text(it.text, color = HarborColors.InkMuted) }
+        if (expanded) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(HarborColors.EdgeSoft))
+            Column(Modifier.fillMaxWidth().background(Color(0x05FFFFFF)).padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (category.totalVotes > 0 && category.severity != "Unrated") Text(
+                    "${category.severityVotes} of ${category.totalVotes} users rated ${category.severity.lowercase()}", color = HarborColors.InkSubtle, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
+                category.notes.filterNot { it.spoiler }.forEach { NoteLine(it.text, HarborColors.InkSubtle) }
+                val hidden = category.notes.filter { it.spoiler }
+                if (hidden.isNotEmpty()) {
+                    Text(
+                        if (spoilers) "Hide spoilers" else if (hidden.size == 1) "1 spoiler hidden. Show" else "${hidden.size} spoilers hidden. Show", color = Color(0xFFFBBF24), fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(50)).clickable { spoilers = !spoilers }.padding(horizontal = 12.dp, vertical = 7.dp),
+                    )
+                    if (spoilers) hidden.forEach { NoteLine(it.text, Color(0x99FBBF24)) }
+                }
+                if (category.notes.isEmpty()) Text("No detailed notes submitted for this category.", color = HarborColors.InkSubtle, fontSize = 12.5.sp)
+                if (category.totalItems > category.notes.size) Text("Showing ${category.notes.size} of ${category.totalItems} notes", color = HarborColors.InkSubtle, fontSize = 11.5.sp)
             }
-            if (category.notes.isEmpty()) Text("No detailed notes submitted for this category.", color = HarborColors.InkSubtle)
-            if (category.totalItems > category.notes.size) Text("Showing ${category.notes.size} of ${category.totalItems} notes", color = HarborColors.InkSubtle)
         }
     }
+}
+
+/** One note, as people wrote it on IMDb: never translated. */
+@Composable
+private fun NoteLine(text: String, dot: Color) = Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Box(Modifier.padding(top = 7.dp).size(5.dp).clip(CircleShape).background(dot))
+    app.harbor.android.i18n.NameText(text, color = HarborColors.InkMuted, fontSize = 12.5.sp, lineHeight = 19.sp)
 }

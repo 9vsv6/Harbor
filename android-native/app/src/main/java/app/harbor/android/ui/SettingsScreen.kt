@@ -1217,9 +1217,10 @@ private fun PlayerSection(repository: Repository, settings: AppSettings, set: ((
         ) { key -> set { it.copy(seekrApiKey = key.orEmpty()) } }
         HarborHeading("While you watch", "Optional overlays that appear over the video.")
         ToggleRow("Content advisory on start", "When a movie or episode starts, briefly show its IMDb parental guide (violence, profanity, substances, frightening scenes and more) with severity. Fades on its own.", settings.contentAdvisoryToast) { v -> set { it.copy(contentAdvisoryToast = v) } }
+        // Always here, as on PC: the title page's Content Advisory uses it too.
+        RowText("Content advisory theme", "Choose whether the content advisory appears in full color or a restrained monochrome tone. Also affects the Content Advisory section on detail pages.")
+        PillChoice(listOf("colored" to "Colored", "monochrome" to "Monochrome"), settings.contentAdvisoryTheme) { v -> set { it.copy(contentAdvisoryTheme = v) } }
         if (settings.contentAdvisoryToast) {
-            RowText("Content advisory theme", "Choose whether the content advisory appears in full color or a restrained monochrome tone.")
-            PillChoice(listOf("colored" to "Colored", "monochrome" to "Monochrome"), settings.contentAdvisoryTheme) { v -> set { it.copy(contentAdvisoryTheme = v) } }
             ToggleRow("Show ignore title button", "Display a button on the content advisory card to permanently ignore the title.", settings.contentAdvisoryShowIgnore) { v -> set { it.copy(contentAdvisoryShowIgnore = v) } }
             if (settings.contentAdvisoryShowIgnore && settings.contentAdvisoryIgnored.isNotEmpty()) {
                 ToggleRow("Ignored titles", "${settings.contentAdvisoryIgnored.size} titles will never show the content advisory again. Turn off to restore them.", true) { _ -> set { it.copy(contentAdvisoryIgnored = emptyList()) } }

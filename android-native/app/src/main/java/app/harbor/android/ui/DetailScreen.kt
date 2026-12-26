@@ -903,7 +903,6 @@ private fun DetailBody(
                 item(key = "synopsis") { Synopsis(synopsis, details?.tagline, side) }
             }
             anime?.nextAiring?.let { (at, ep) -> item(key = "airing") { AnimeAiringBanner(at, ep, side) } }
-            // Content Advisory isn't on PC's title page, so it's left off here too.
             // Watch on: TMDB's providers for your region; for anime, Kitsu's streaming links.
             details?.watchOn.orEmpty().ifEmpty { animeStreamers }.takeIf { it.isNotEmpty() }?.let { providers ->
                 if (tv) item(key = "watch") { app.harbor.android.ui.tv.TvWatchOnRow(providers) { uri.openUri(it) } }
@@ -989,6 +988,10 @@ private fun DetailBody(
             }
             if (cast.isNotEmpty()) item(key = "cast") { if (tv) app.harbor.android.ui.tv.TvCastRow(cast) else CastRail(cast, details?.castCount?.takeIf { it > 0 } ?: cast.size, side, wide) }
             anime?.characters?.takeIf { it.isNotEmpty() }?.let { item(key = "characters") { AnimeCharactersRail(it, side, wide, repository) } }
+            // PC's place for it. Big Picture has none, so a TV doesn't either.
+            if (!tv && (meta.type == "movie" || meta.type == "series")) item(key = "advisory") {
+                ContentAdvisorySection(repository, meta, Modifier.padding(horizontal = side))
+            }
             recommendations.takeIf { it.isNotEmpty() }?.let { item(key = "more") { if (tv) app.harbor.android.ui.tv.TvPosterRow("More Like This", it, onOpen) else Rail("More Like This", it, onOpen) } }
             similar.takeIf { it.isNotEmpty() }?.let { item(key = "also") { if (tv) app.harbor.android.ui.tv.TvPosterRow("You Might Also Like", it, onOpen) else Rail("You Might Also Like", it, onOpen) } }
             anime?.related?.takeIf { it.isNotEmpty() }?.let { nodes ->
@@ -1158,6 +1161,7 @@ private fun Hero(
                 ) }
                 if (isSeries) meta.videos.orEmpty().mapNotNull { it.season }.filter { it > 0 }.distinct().size.takeIf { it > 0 }?.let { Fact(if (it == 1) "1 season" else "$it seasons") }
                 else (details?.runtimeMinutes?.let { "$it min" } ?: meta.runtime)?.let { Fact(it) }
+                contentRating(meta, details)?.let { Fact(it) }
                 if (!holdText) (details?.genres?.takeIf { it.isNotEmpty() } ?: meta.genres.orEmpty()).take(3).forEach { Fact(it) }
             }
 
@@ -1259,6 +1263,13 @@ private fun PhoneHero(
                 }
                 if (isSeries) meta.videos.orEmpty().mapNotNull { it.season }.filter { it > 0 }.distinct().size.takeIf { it > 0 }?.let { fact(if (it == 1) "1 season" else "$it seasons") }
                 else (details?.runtimeMinutes?.let { "$it min" } ?: meta.runtime)?.let { fact(it) }
+                contentRating(meta, details)?.let { rating ->
+                    dot()
+                    Box(Modifier.height(24.dp), contentAlignment = Alignment.Center) {
+                        Text(rating, color = HarborColors.Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                            modifier = Modifier.border(1.dp, Color(0x59FFFFFF), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 1.dp))
+                    }
+                }
             }
             if (!holdText) (details?.genres?.takeIf { it.isNotEmpty() } ?: meta.genres.orEmpty()).take(3).takeIf { it.isNotEmpty() }?.let { genres ->
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1316,6 +1327,19 @@ private fun HeroTitle(name: String, wide: Boolean) {
         maxLines = 3,
         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
     )
+}
+
+/** The title's age rating: TMDB's for your region, else IMDb's, asked once TMDB has had its turn. */
+@Composable
+private fun contentRating(meta: Meta, details: TmdbDetails?): String? {
+    val known = details?.certification
+    val asked by androidx.compose.runtime.produceState<String?>(null, meta.id, known) {
+        value = null
+        if (known != null || !meta.id.startsWith("tt")) return@produceState
+        kotlinx.coroutines.delay(1_500)
+        value = app.harbor.android.data.ContentAdvisory.rating(meta.id)
+    }
+    return known ?: asked
 }
 
 @Composable

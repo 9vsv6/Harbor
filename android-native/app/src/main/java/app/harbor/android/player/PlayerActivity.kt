@@ -892,6 +892,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
                 advisoryShownFor = state.videoId
                 state.advisoryOpen = true
             }
+            if (position > 300) askAboutAdvisory()
             pendingFraction?.let { fraction ->
                 if (duration > 0) {
                     pendingFraction = null
@@ -939,6 +940,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             if (state.playing && System.currentTimeMillis() - stremioSyncedAt > 30_000) syncStremio()
             // Your place is kept on this device every 10 seconds too, so a crash doesn't lose the session.
             if (state.playing && System.currentTimeMillis() - resumeCheckpointAt > 10_000) checkpointResume()
+            state.hdrVideo = engine.hdrVideo
             // With Media3, Harbor draws the subtitles; mpv draws its own.
             if (!engine.drawsSubtitles) {
                 val subtitleTime = ((position - state.subDelayMs) * state.subTimeScale).toLong()
@@ -1305,6 +1307,17 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     }
 
     private var advisoryShownFor = ""
+    private var advisoryAsked = false
+
+    /** PC's "Show content ratings?", the first time something plays; once shown, never again. */
+    private fun askAboutAdvisory() {
+        if (advisoryAsked || state.tv || state.advisoryFor == null || state.inPip) return
+        advisoryAsked = true
+        val seen = getSharedPreferences("harbor-nudges", MODE_PRIVATE)
+        if (seen.getBoolean(ADVISORY_QUESTION, false)) return
+        if (repository.settings.value.contentAdvisoryToast) seen.edit().putBoolean(ADVISORY_QUESTION, true).apply()
+        else state.advisoryAsk = true
+    }
 
     /** Harbor's content advisory: the parental guide for this title, unless you ignored it. */
     private fun loadAdvisory(videoId: String) {
@@ -1313,10 +1326,10 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         state.advisoryOpen = false
         val imdb = Regex("""tt\d+""").find(metaId)?.value ?: Regex("""tt\d+""").find(videoId)?.value
         state.advisoryFor = imdb
-        val settings = state.settings
+        val settings = repository.settings.value
         if (!settings.contentAdvisoryToast || imdb == null || imdb in settings.contentAdvisoryIgnored) return
         lifecycleScope.launch {
-            val guide = app.harbor.android.data.ContentAdvisory.find(imdb, meta?.name, meta?.year, type == "movie")
+            val guide = app.harbor.android.data.ContentAdvisory.playing(imdb, meta?.name, meta?.year, type == "movie")
             if (state.videoId != videoId) return@launch
             state.advisory = guide.categories.map { Advisory(it.first, it.second) }
             state.advisoryRating = guide.rating
@@ -2957,6 +2970,11 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     }
 
     override fun updatePrefs(change: (PlayerPrefs) -> PlayerPrefs) = repository.updatePlayerPrefs(change)
+
+    override fun turnOnAdvisory() {
+        repository.updateSettings { it.copy(contentAdvisoryToast = true) }
+        loadAdvisory(state.videoId)
+    }
 
     override fun updateSettings(change: (app.harbor.android.data.AppSettings) -> app.harbor.android.data.AppSettings) = repository.updateSettings(change)
 

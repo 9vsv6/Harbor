@@ -88,6 +88,8 @@ interface Engine {
     /** Subtitle timing speed (a frame-rate fix) for subtitles the engine draws itself. */
     fun setSubSpeed(speed: Double) {}
     val videoSize: Pair<Int, Int>?
+    /** The picture goes to the screen as HDR (mpv turns it into ordinary colours first). */
+    val hdrVideo: Boolean get() = false
 
     fun audioTracks(): List<EngineTrack>
     fun textTracks(): List<EngineTrack>

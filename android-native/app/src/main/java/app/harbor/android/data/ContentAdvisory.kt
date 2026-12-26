@@ -28,17 +28,19 @@ object ContentAdvisory {
 
     data class Note(val text: String, val spoiler: Boolean)
     data class Category(val id: String, val label: String, val severity: String, val severityVotes: Int, val totalVotes: Int, val totalItems: Int, val notes: List<Note>)
-    private data class Detailed(val categories: List<Category>, val expires: Long)
+    private class Detailed(val categories: List<Category>, val certificate: String?, val expires: Long)
     private val detailed = object : LinkedHashMap<String, Detailed>() {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Detailed>?) = size > 150
     }
     private val detailGate = Mutex()
 
     /** The detailed IMDb guide is separate from the player's short advisory and CSM fallback. */
-    suspend fun details(imdb: String): List<Category> = detailGate.withLock {
+    suspend fun details(imdb: String): List<Category> = imdbGuide(imdb).categories
+
+    private suspend fun imdbGuide(imdb: String): Detailed = detailGate.withLock {
         require(Regex("tt\\d+").matches(imdb))
-        synchronized(detailed) { detailed[imdb] }?.takeIf { it.expires > System.currentTimeMillis() }?.let { return@withLock it.categories }
-        val query = """query ParentsGuide(${'$'}id: ID!) { title(id: ${'$'}id) { parentsGuide { categories {
+        synchronized(detailed) { detailed[imdb] }?.takeIf { it.expires > System.currentTimeMillis() }?.let { return@withLock it }
+        val query = """query ParentsGuide(${'$'}id: ID!) { title(id: ${'$'}id) { certificate { rating } parentsGuide { categories {
             category { id text } severity { text voteType votedFor } totalSeverityVotes
             guideItems(first: 50) { total edges { node { isSpoiler text { plainText } } } }
         } } } }"""
@@ -49,15 +51,28 @@ object ContentAdvisory {
         val request = Request.Builder().url("https://api.graphql.imdb.com/")
             .header("x-imdb-client-name", "imdb-web-next-localized").header("Accept", "application/json")
             .post(body.toString().toRequestBody("application/json".toMediaType())).build()
-        val categories = try {
-            withTimeoutOrNull(6_000) { parseDetails(Net.parseObject(Net.call(request))) }
+        val (categories, certificate) = try {
+            withTimeoutOrNull(6_000) { Net.parseObject(Net.call(request)).let { parseDetails(it) to parseCertificate(it) } }
                 ?: throw java.io.IOException("Content advisory timed out")
         } catch (e: CancellationException) { throw e }
-        catch (e: Net.HttpError) { if (e.code == 404) emptyList() else throw e }
-        synchronized(detailed) {
-            detailed[imdb] = Detailed(categories, System.currentTimeMillis() + if (categories.isEmpty()) 10 * 60_000 else 30 * 60_000)
-        }
-        categories
+        catch (e: Net.HttpError) { if (e.code == 404) emptyList<Category>() to null else throw e }
+        Detailed(categories, certificate, System.currentTimeMillis() + if (categories.isEmpty()) 10 * 60_000 else 30 * 60_000)
+            .also { synchronized(detailed) { detailed[imdb] = it } }
+    }
+
+    /** "PG-13", "TV-MA"; null when IMDb has none or says it isn't rated. */
+    internal fun parseCertificate(root: JsonObject): String? {
+        val title = (root["data"] as? JsonObject)?.get("title") as? JsonObject
+        val rating = ((title?.get("certificate") as? JsonObject)?.get("rating") as? JsonPrimitive)?.contentOrNull?.trim()
+        return rating?.takeIf { it.isNotEmpty() && it.lowercase() !in setOf("nr", "not rated", "unrated") }
+    }
+
+    /** The player's card: IMDb's own guide, as the title page shows, else what [find] knows. */
+    suspend fun playing(imdb: String, name: String?, year: String?, movie: Boolean): Guide {
+        val own = try { imdbGuide(imdb) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+        val told = own?.categories.orEmpty().filter { it.severity != "None" && it.severity != "Unrated" }
+        if (told.isEmpty()) return find(imdb, name, year, movie).let { Guide(it.categories, own?.certificate ?: it.rating) }
+        return Guide(told.map { it.label to it.severity }, own?.certificate)
     }
 
     internal fun parseDetails(root: JsonObject): List<Category> {
@@ -105,6 +120,12 @@ object ContentAdvisory {
         if (!name.isNullOrBlank()) return csm(tt, name, year, movie, rating)
         cinemetaName(tt)?.let { (n, y, m) -> return csm(tt, n, y, m, rating) }
         return Guide(emptyList(), rating).also { cache[tt] = it }
+    }
+
+    /** Only the age rating, from IMDb; for the title page, where TMDB has none. */
+    suspend fun rating(imdb: String): String? {
+        val tt = Regex("""tt\d+""").find(imdb)?.value ?: return null
+        return try { imdbGuide(tt).certificate } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
     }
 
     private suspend fun csm(tt: String, name: String, year: String?, movie: Boolean, rating: String?): Guide {

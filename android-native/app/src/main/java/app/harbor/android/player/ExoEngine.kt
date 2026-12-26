@@ -407,6 +407,10 @@ class ExoEngine internal constructor(
     override fun removeExternalSubtitles() {}
     override fun applySubtitleStyle(prefs: PlayerPrefs, style: AppSettings, lift: Float) {}
 
+    override val hdrVideo: Boolean get() = player.videoFormat?.let {
+        it.sampleMimeType == androidx.media3.common.MimeTypes.VIDEO_DOLBY_VISION || androidx.media3.common.ColorInfo.isTransferHdr(it.colorInfo)
+    } ?: false
+
     override fun cuesAt(positionMs: Long): List<UiCue> = cueStore.at(positionMs).mapNotNull { it.toUi() }
 
     override fun subtitleLines(): List<SubtitleFile.Cue> = cueStore.lines()

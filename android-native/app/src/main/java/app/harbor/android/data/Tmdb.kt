@@ -104,6 +104,8 @@ data class TmdbDetails(
     val movieReleases: List<MovieRelease> = emptyList(),
     /** A show's seasons as TMDB lists them, for the Season Explorer. */
     val seasonList: List<TmdbSeason> = emptyList(),
+    /** The age rating ("PG-13", "TV-MA") in your region, else the US one. */
+    val certification: String? = null,
 )
 
 /** One season from TMDB's show details: its name, story and poster, in the request language. */
@@ -838,7 +840,7 @@ object Tmdb {
             "/$kind/$id",
             mapOf(
                 "append_to_response" to "credits,aggregate_credits,images,recommendations,similar,videos,watch/providers,external_ids,translations" +
-                    if (kind == "movie") ",release_dates" else "",
+                    if (kind == "movie") ",release_dates" else ",content_ratings",
                 "include_image_language" to imageLanguages(lang),
             ),
         )
@@ -961,7 +963,19 @@ object Tmdb {
                     episodeCount = o["episode_count"]?.jsonPrimitive?.intOrNull,
                 )
             },
+            certification = certification(d, regionCode() ?: "US"),
         )
+    }
+
+    /** From `release_dates` (films) or `content_ratings` (shows): [region]'s age rating, else the US one. */
+    internal fun certification(details: JsonObject, region: String): String? {
+        fun real(value: String?) = value?.trim()?.takeIf { it.isNotEmpty() && !it.equals("NR", ignoreCase = true) }
+        fun results(name: String) = (details[name].objectOrNull?.get("results") as? JsonArray).orEmpty().mapNotNull { it.objectOrNull }
+        val byCountry = results("content_ratings").map { it.string("iso_3166_1") to real(it.string("rating")) } +
+            results("release_dates").map { group ->
+                group.string("iso_3166_1") to (group["release_dates"] as? JsonArray).orEmpty().firstNotNullOfOrNull { real(it.objectOrNull?.string("certification")) }
+            }
+        return listOf(region, "US").firstNotNullOfOrNull { code -> byCountry.firstOrNull { it.first == code && it.second != null }?.second }
     }
 
     /** The language TMDB's season names in [TmdbDetails.seasonList] are written in. */

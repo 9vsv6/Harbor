@@ -156,6 +156,8 @@ interface PlayerActions {
     fun castSeekBy(deltaMs: Long)
     fun stopCasting()
     fun updatePrefs(change: (PlayerPrefs) -> PlayerPrefs)
+    /** "Turn on" of the content-ratings question: from now on, this title included. */
+    fun turnOnAdvisory()
     fun updateSettings(change: (app.harbor.android.data.AppSettings) -> app.harbor.android.data.AppSettings)
     fun skipSegment()
     fun playQueued(item: app.harbor.android.data.PlayQueue.Item)
@@ -417,6 +419,7 @@ fun PlayerUi(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions, can
             }
         }
         if (!covered) ContentAdvisoryLayer(state, actions)
+        if (!covered && !state.tv) ContentAdvisoryPrompt(state, actions)
         // The TV's controls don't mirror, so nor do these: in Arabic the Skip button covered the title.
         val pillDirection = if (state.tv) androidx.compose.ui.unit.LayoutDirection.Ltr else androidx.compose.ui.platform.LocalLayoutDirection.current
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides pillDirection) {
@@ -467,6 +470,7 @@ private fun ControlsAutoHide(state: PlayerState, touchedAt: androidx.compose.run
 /** Every subtitle, from the video or an addon, drawn by Harbor in the chosen style. */
 @Composable
 internal fun SubtitleLayer(state: PlayerState, prefs: PlayerPrefs) {
+    val boost = hdrSubtitleBoost(state.hdrVideo && !state.inPip)
     val cues = state.cues
     if (cues.isEmpty()) return
     if (state.inPip) {
@@ -477,39 +481,39 @@ internal fun SubtitleLayer(state: PlayerState, prefs: PlayerPrefs) {
             val shrink = (maxHeight / 360.dp).coerceIn(0.2f, 1f)
             androidx.compose.runtime.CompositionLocalProvider(
                 androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density * shrink, density.fontScale),
-            ) { SubtitleCues(state, prefs, cues) }
+            ) { SubtitleCues(state, prefs, cues, boost) }
         }
-    } else SubtitleCues(state, prefs, cues)
+    } else SubtitleCues(state, prefs, cues, boost)
 }
 
 @Composable
-private fun SubtitleCues(state: PlayerState, prefs: PlayerPrefs, cues: List<UiCue>) {
+private fun SubtitleCues(state: PlayerState, prefs: PlayerPrefs, cues: List<UiCue>, boost: Float) {
     val (top, bottom) = cues.partition { it.top }
     if (bottom.isNotEmpty()) {
         // Harbor's nine places; bottom ones lift above the controls while they show.
         val place = state.settings.subPosition
         when {
             place.startsWith("top") -> Box(Modifier.fillMaxSize().padding(top = 32.dp, start = 48.dp, end = 48.dp), contentAlignment = Alignment.TopCenter) {
-                CueColumn(bottom, prefs, state.settings)
+                CueColumn(bottom, prefs, state.settings, boost)
             }
             place in setOf("left", "center", "right") -> Box(Modifier.fillMaxSize().padding(horizontal = 48.dp), contentAlignment = Alignment.Center) {
-                CueColumn(bottom, prefs, state.settings)
+                CueColumn(bottom, prefs, state.settings, boost)
             }
             // Slides up just enough to clear the controls (often not at all), instead of jumping a fixed amount.
             else -> BoxWithFraction(prefs.subBottom + androidx.compose.animation.core.animateFloatAsState(if (prefs.liftsSubtitles) state.subLift(prefs.subBottom) else 0f, label = "subLift").value) {
-                CueColumn(bottom, prefs, state.settings)
+                CueColumn(bottom, prefs, state.settings, boost)
             }
         }
     }
     if (top.isNotEmpty()) {
         Box(Modifier.fillMaxSize().padding(top = 24.dp, start = 48.dp, end = 48.dp), contentAlignment = Alignment.TopCenter) {
-            CueColumn(top, prefs, state.settings)
+            CueColumn(top, prefs, state.settings, boost)
         }
     }
 }
 
 @Composable
-private fun CueColumn(cues: List<UiCue>, prefs: PlayerPrefs, style: app.harbor.android.data.AppSettings) {
+private fun CueColumn(cues: List<UiCue>, prefs: PlayerPrefs, style: app.harbor.android.data.AppSettings, boost: Float) {
     val align = when (subHorizontal(style)) {
         "left" -> Alignment.Start
         "right" -> Alignment.End
@@ -523,9 +527,9 @@ private fun CueColumn(cues: List<UiCue>, prefs: PlayerPrefs, style: app.harbor.a
                     image,
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
-                    modifier = if (cue.width > 0f) Modifier.fillMaxWidth(cue.width.coerceIn(0.1f, 1f)) else Modifier,
+                    modifier = (if (cue.width > 0f) Modifier.fillMaxWidth(cue.width.coerceIn(0.1f, 1f)) else Modifier).hdrBrightened(boost),
                 )
-                cue.text != null -> SubtitleText(cue.text, prefs, style)
+                cue.text != null -> SubtitleText(cue.text, prefs, style, Modifier.hdrBrightened(boost))
             }
         }
     }

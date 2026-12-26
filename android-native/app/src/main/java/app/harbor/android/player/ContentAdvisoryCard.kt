@@ -70,7 +70,7 @@ internal fun severityStyle(severity: String, monochrome: Boolean): SeverityStyle
 }
 
 /** Harbor's icon and wording for a parental-guide category. */
-private fun categoryMeta(category: String): Pair<Int, String> {
+internal fun categoryMeta(category: String): Pair<Int, String> {
     val c = category.lowercase()
     return when {
         "sex" in c || "nudity" in c -> R.drawable.pl_heart to "Sex & Nudity"
@@ -176,9 +176,10 @@ fun ContentAdvisoryCard(
 internal fun ContentAdvisoryLayer(state: PlayerState, actions: PlayerActions) {
     var touched by remember(state.advisoryFor, state.videoId) { mutableStateOf(false) }
     var holding by remember { mutableStateOf(false) }
-    val open = state.advisoryOpen && state.settings.contentAdvisoryToast && !state.inPip && state.endScreen == null
-    LaunchedEffect(state.advisoryOpen, touched, holding) {
-        if (!state.advisoryOpen || holding) return@LaunchedEffect
+    val waiting = streamCheckBusy(state)
+    val open = state.advisoryOpen && !waiting && state.settings.contentAdvisoryToast && !state.inPip && state.endScreen == null
+    LaunchedEffect(state.advisoryOpen, waiting, touched, holding) {
+        if (!state.advisoryOpen || waiting || holding) return@LaunchedEffect
         delay(if (touched) 2_500 else 8_000)
         state.advisoryOpen = false
     }
@@ -207,6 +208,60 @@ internal fun ContentAdvisoryLayer(state: PlayerState, actions: PlayerActions) {
                     state.advisoryFor?.let { id -> actions.updateSettings { it.copy(contentAdvisoryIgnored = (it.contentAdvisoryIgnored + id).distinct()) } }
                 },
             )
+        }
+    }
+}
+
+/** The answer is remembered on this device only. */
+internal const val ADVISORY_QUESTION = "content-advisory-question"
+
+/**
+ * Harbor's one-time question (content-advisory-prompt.tsx): 12 s, longer while touched. On a phone
+ * the controls fill the picture, so it waits until they and the stream check are gone.
+ */
+@Composable
+internal fun ContentAdvisoryPrompt(state: PlayerState, actions: PlayerActions) {
+    var holding by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val open = state.advisoryAsk && !streamCheckBusy(state) && !state.controlsVisible && !state.inPip && state.endScreen == null
+    LaunchedEffect(open, holding) {
+        if (!open || holding) return@LaunchedEffect
+        context.getSharedPreferences("harbor-nudges", android.content.Context.MODE_PRIVATE).edit().putBoolean(ADVISORY_QUESTION, true).apply()
+        delay(12_000)
+        state.advisoryAsk = false
+    }
+    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.TopEnd) {
+        AnimatedVisibility(
+            open,
+            enter = fadeIn() + slideInVertically { -it / 8 },
+            exit = fadeOut() + slideOutVertically { -it / 10 },
+        ) {
+            Column(
+                Modifier.width(280.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xCC000000))
+                    .border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(12.dp))
+                    .pointerInput(Unit) {
+                        detectTapGestures(onPress = {
+                            holding = true
+                            tryAwaitRelease()
+                            holding = false
+                        })
+                    }
+                    .padding(12.dp),
+            ) {
+                Text("Show content ratings?", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium, lineHeight = 20.sp)
+                Text("Age ratings and content notes when playback starts.", color = Color(0xA6FFFFFF), fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 4.dp))
+                Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(
+                        Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x26FFFFFF))
+                            .clickable { state.advisoryAsk = false; actions.turnOnAdvisory() }.padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text("Turn on", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Medium) }
+                    Box(
+                        Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(8.dp)).clickable { state.advisoryAsk = false }.padding(horizontal = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text("Not now", color = Color(0xA6FFFFFF), fontSize = 12.5.sp) }
+                }
+            }
         }
     }
 }

@@ -154,6 +154,7 @@ class PlayerState {
     var subDelayMs by mutableLongStateOf(0)
     /** Subtitle events showing now, already shifted by the sync offset. */
     var cues by mutableStateOf<List<UiCue>>(emptyList())
+    var hdrVideo by mutableStateOf(false)
     var audioDelayMs by mutableLongStateOf(0)
 
     /** The Chromecast's name while casting, else null. */
@@ -229,6 +230,8 @@ class PlayerState {
     var advisoryRating by mutableStateOf<String?>(null)
     var advisoryFor by mutableStateOf<String?>(null)
     var advisoryOpen by mutableStateOf(false)
+    /** Asking, once ever, whether to show it when playback starts. */
+    var advisoryAsk by mutableStateOf(false)
 
     /** Wall-clock time the sleep timer pauses at, or -1 for "end of this episode". */
     var sleepAt by mutableStateOf<Long?>(null)

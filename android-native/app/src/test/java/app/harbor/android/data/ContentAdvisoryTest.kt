@@ -35,4 +35,22 @@ class ContentAdvisoryTest {
     @Test(expected = IllegalStateException::class) fun graphqlFailureIsNotCachedAsEmpty() {
         ContentAdvisory.parseDetails(Net.json.parseToJsonElement("""{"errors":[{"message":"Unavailable"}]}""").jsonObject)
     }
+
+    @Test fun certificateIsReadAndNotRatedIsNone() {
+        fun read(rating: String) = ContentAdvisory.parseCertificate(Net.json.parseToJsonElement("""{"data":{"title":{"certificate":$rating}}}""").jsonObject)
+        assertEquals("PG-13", read("""{"rating":"PG-13"}"""))
+        assertEquals(null, read("""{"rating":"Not Rated"}"""))
+        assertEquals(null, read("null"))
+    }
+
+    @Test fun tmdbCertificationPrefersYourRegionThenUs() {
+        val movie = Net.json.parseToJsonElement("""{"release_dates":{"results":[
+            {"iso_3166_1":"US","release_dates":[{"certification":""},{"certification":"PG-13"}]},
+            {"iso_3166_1":"GB","release_dates":[{"certification":"12A"}]}]}}""").jsonObject
+        assertEquals("12A", Tmdb.certification(movie, "GB"))
+        assertEquals("PG-13", Tmdb.certification(movie, "SA"))
+        val show = Net.json.parseToJsonElement("""{"content_ratings":{"results":[{"iso_3166_1":"US","rating":"TV-MA"}]}}""").jsonObject
+        assertEquals("TV-MA", Tmdb.certification(show, "SA"))
+        assertEquals(null, Tmdb.certification(Net.json.parseToJsonElement("{}").jsonObject, "US"))
+    }
 }
