@@ -65,6 +65,11 @@ class StreamFitTest {
             assertTrue(StreamFit.decodes(Stream(name = "1080p", title = "Show 03 1080p HEVC 10bit")))
             assertFalse(StreamFit.decodes(Stream(name = "1080p", title = "Show 03 1080p Hi10P")))
             assertNotNull(StreamFit.tooHeavy(av1))
+            // At 720p the processor keeps up; an unlabelled one may be anything.
+            assertTrue(StreamFit.decodes(Stream(name = "720p", title = "Show 03 720p AV1")))
+            assertTrue(StreamFit.decodes(Stream(name = "720p", title = "Show 03 720p Hi10P")))
+            assertNull(StreamFit.tooHeavy(Stream(name = "720p", title = "Show 03 720p Hi10P")))
+            assertFalse(StreamFit.decodes(Stream(name = "Show 03", title = "Hi10P")))
         } finally { StreamFit.setForTest(screen = 0, bps = 0) }
     }
 

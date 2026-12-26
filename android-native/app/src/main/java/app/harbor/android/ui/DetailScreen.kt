@@ -383,7 +383,12 @@ fun DetailScreen(
         if (!app.harbor.android.perf.Perf.isTv) {
         // Past the hero, a solid bar keeps the page out from under the status bar and Back.
         // Tall enough on a tablet to sit behind its search box too, which is lower and taller than Back.
-        if (scrolled) Box(Modifier.fillMaxWidth().background(HarborColors.Canvas.copy(alpha = 0.97f)).statusBarsPadding().height(if (tabletLayout()) 88.dp else 60.dp))
+        // It fades out below, rather than cutting pictures off at a hard line.
+        if (scrolled) Column {
+            val bar = HarborColors.Canvas.copy(alpha = 0.97f)
+            Box(Modifier.fillMaxWidth().background(bar).statusBarsPadding().height(if (tabletLayout()) 80.dp else 52.dp))
+            Box(Modifier.fillMaxWidth().height(28.dp).background(Brush.verticalGradient(listOf(bar, bar.copy(alpha = 0f)))))
+        }
         // Harbor's "← Back".
         Row(
             Modifier.statusBarsPadding().padding(start = 14.dp, top = 8.dp).clip(RoundedCornerShape(50)).background(Color(0x66000000))

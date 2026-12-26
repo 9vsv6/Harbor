@@ -60,11 +60,15 @@ object StreamFit {
         }.getOrDefault(false)
     }
 
-    /** False for a source this TV can only decode in slow motion: AV1 (see [av1InSoftware]) and 10-bit H.264, which no TV chip plays. */
+    /**
+     * False for a source this TV can only decode in slow motion: AV1 (see [av1InSoftware]) and 10-bit H.264,
+     * which no TV chip plays. Up to 720p the processor keeps up: measured at full speed on a 1.5 GB Realtek
+     * TV, where 1080p dropped half its frames.
+     */
     fun decodes(stream: Stream): Boolean {
         if (!constrainedTv) return true
         val t = Ranking.traits(stream)
-        return !(av1InSoftware && t.av1 || t.tenBitH264)
+        return t.resolution in 1..720 || !(av1InSoftware && t.av1 || t.tenBitH264)
     }
 
     /**
@@ -72,7 +76,7 @@ object StreamFit {
      * Nothing is blocked: the player warns as one starts, and moves to one by itself only after the rest.
      */
     fun tooHeavy(stream: Stream): String? {
-        if (!decodes(stream)) return "This TV has no decoder for ${if (Ranking.traits(stream).av1) "AV1" else "10-bit H.264"}, so this source will stutter. Pick another 1080p one."
+        if (!decodes(stream)) return "This TV has no decoder for ${if (Ranking.traits(stream).av1) "AV1" else "10-bit H.264"}, so this source will stutter. Pick another 1080p one, or a 720p one."
         if (!constrainedTv || allowHeavy) return null
         val t = Ranking.traits(stream)
         val what = when {

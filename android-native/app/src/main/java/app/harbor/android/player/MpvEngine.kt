@@ -148,6 +148,9 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
             // Let the TV try every codec its hardware exposes, including older formats such
             // as VC-1 that a fixed allowlist would unnecessarily send to the CPU.
             opt("hwdec-codecs", if (Perf.isTv) "all" else "h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1")
+            // Only the processor's own decoding (10-bit H.264): skips smoothing on frames no other frame is
+            // built from, which is the difference between a few late frames and none at 720p on a weak TV.
+            if (app.harbor.android.data.StreamFit.constrainedTv) opt("vd-lavc-skiploopfilter", "nonref")
             when (s.mpvQuality) {
                 "performance" -> {
                     opt("scale", "bilinear")
