@@ -247,6 +247,11 @@ fun TvSettings(repository: Repository, onOpenAddons: () -> Unit, onExit: () -> U
             }
             return@CompositionLocalProvider
         }
+        if (pane == "pageBlocks") {
+            BackHandler { pane = null }
+            TvPageBlocks(repository, onBack = { pane = null })
+            return@CompositionLocalProvider
+        }
         if (pane == "screensaverPictures") {
             BackHandler { pane = null }
             TvScreensaverPicturesPage(
@@ -863,7 +868,7 @@ private fun Cell(text: String, on: Boolean, focus: FocusRequester?, modifier: Mo
 }
 
 /** How wide a setting's row gets: a switch stays near its name instead of across the room from it. */
-private val RowWidth @Composable get() = u(470f)
+internal val RowWidth @Composable get() = u(470f)
 
 /** On or off: the name, what it does, and a switch. OK turns it. */
 @Composable
@@ -959,7 +964,7 @@ private fun MultiRow(control: Control.Multi, focus: FocusRequester?, onToggle: (
 }
 
 @Composable
-private fun PushRow(label: String, detail: String, focus: FocusRequester?, onClick: () -> Unit) {
+internal fun PushRow(label: String, detail: String, focus: FocusRequester?, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     val ink = if (focused) HarborColors.Canvas else HarborColors.Ink
@@ -982,7 +987,7 @@ private fun PushRow(label: String, detail: String, focus: FocusRequester?, onCli
 
 /** Names the rows that follow, in a category with more than one subject. */
 @Composable
-private fun HeadingRow(control: Control.Heading) {
+internal fun HeadingRow(control: Control.Heading) {
     Column(Modifier.padding(top = u(14f))) {
         Text(
             control.label, color = HarborColors.Ink, fontSize = s(13f), fontWeight = FontWeight.SemiBold,
@@ -993,7 +998,7 @@ private fun HeadingRow(control: Control.Heading) {
 }
 
 @Composable
-private fun ActionRow(label: String, detail: String?, focus: FocusRequester?, onClick: () -> Unit) = Column {
+internal fun ActionRow(label: String, detail: String?, focus: FocusRequester?, onClick: () -> Unit) = Column {
     detail?.let { Text(it, color = HarborColors.InkSubtle, fontSize = s(8.5f), lineHeight = s(12f), modifier = Modifier.widthIn(max = RowWidth).padding(bottom = u(5f))) }
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
@@ -1251,6 +1256,10 @@ private fun Status(label: String, value: String, on: Boolean) {
         }
     }
 }
+
+@Composable
+internal fun TvSettingsBackButton(label: String = "Settings", focus: FocusRequester? = null, onClick: () -> Unit) =
+    Button(label, icon = true, focus = focus, onClick = onClick)
 
 @Composable
 private fun Button(label: String, primary: Boolean = false, icon: Boolean = false, focus: FocusRequester? = null, onClick: () -> Unit) {

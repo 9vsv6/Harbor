@@ -215,6 +215,7 @@ private enum class Section(
     AnimeContent("Anime", "Where anime shows, how streams are found, and matching between anime sites.", R.drawable.nav_anime, "anime room hide imdb ids kitsu mal anilist anidb identity offline database repair validate scrobble targets mapping", setOf("Anime")),
     Manga("Manga", "Private reading, Mihon restore and page upscaling.", R.drawable.nav_manga, "manga reader tachiyomi mihon mangayomi plugins cbz upscale private restore backup"),
     NavSections("Customize navigation", "Choose which pages show in the navigation, and their order.", R.drawable.set_layout_grid, "customize navigation sections order reorder arrange move bottom bar more library tabs navigation sidebar rail menu hide show anime manga ebooks plugins calendar collections downloads"),
+    PageRows("Customize pages", "Move or hide the rows and the banner on Home, Movies, Shows and Anime.", R.drawable.set_layout_grid, "customize pages rows blocks banner hero order reorder arrange move hide show home movies shows anime catalogs"),
     Theme("Theme & appearance", "Accent colour, poster size and corners.", R.drawable.set_theme_swatches, "accent colour color theme poster size corner radius card title size font size text under posters spooktober christmas midwinter banner seasonal", null),
     StreamBadges("Stream badges", "The format chips on stream rows, and which badges show.", R.drawable.set_badge_check, "badges format chips 4k hdr dolby vision codec audio atmos hide badge art"),
     BadgeRules("Badge rules", "Your own badges, matched against each stream.", R.drawable.set_badge_rules, "custom rules badge pattern regex release group remaps"),
@@ -257,9 +258,9 @@ private enum class Group(val label: String, val section: String, @androidx.annot
             .filterNot { app.harbor.android.perf.Perf.isTv && it == Section.Manga },
     ),
     Extras("Addons & sources", "Content", R.drawable.set_package, listOf(Section.AddonsAndSources, Section.PluginRepos)),
-    Appearance("Appearance", "Look & feel", R.drawable.set_palette, listOf(Section.Theme, Section.NavSections, Section.StreamBadges, Section.BadgeRules, Section.BadgePacks)
-        // TV's navigation is Big Picture's own.
-        .filterNot { app.harbor.android.perf.Perf.isTv && it == Section.NavSections }),
+    Appearance("Appearance", "Look & feel", R.drawable.set_palette, listOf(Section.Theme, Section.NavSections, Section.PageRows, Section.StreamBadges, Section.BadgeRules, Section.BadgePacks)
+        // TV's navigation and pages are Big Picture's own.
+        .filterNot { app.harbor.android.perf.Perf.isTv && (it == Section.NavSections || it == Section.PageRows) }),
     // The bell and Android's own notifications are the phone's and tablet's.
     Notifications("Notifications", "Notifications", R.drawable.set_bell, if (app.harbor.android.perf.Perf.isTv) emptyList() else listOf(Section.Notifications, Section.SyncBadges)),
     System("System & updates", "System", R.drawable.set_sliders_horizontal, listOf(Section.Backup, Section.Storage)),
@@ -308,6 +309,8 @@ fun SettingsScreen(repository: Repository, onOpenAddons: () -> Unit, onExit: () 
     var sectionName by rememberSaveable { mutableStateOf(Section.Profiles.name) }
     var query by rememberSaveable { mutableStateOf("") }
     var wasWide by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    // Opened by a page's own "Customize this page": Back returns to that page.
+    var fromPage by rememberSaveable { mutableStateOf(false) }
     var target by remember { mutableStateOf<Section?>(null) }
     // Tablets: the sidebar bands that are open (Harbor PC: each opens and closes on its own).
     var openBands by rememberSaveable { mutableStateOf(setOf(Group.Account.name)) }
@@ -334,6 +337,7 @@ fun SettingsScreen(repository: Repository, onOpenAddons: () -> Unit, onExit: () 
         val group = if (wide) groupOf(section) else groupName.takeIf { it.isNotEmpty() }?.let { n -> Group.entries.firstOrNull { it.name == n } }
         fun open(g: Group, s: Section? = null) {
             query = ""
+            fromPage = false
             groupName = g.name
             phoneSection = s?.name ?: g.shown.singleOrNull()?.name.orEmpty()
             openBands = openBands + g.name
@@ -345,13 +349,15 @@ fun SettingsScreen(repository: Repository, onOpenAddons: () -> Unit, onExit: () 
         // Another screen asked for a page, e.g. the library's "Connect TorBox".
         val jump by SettingsJump.collectAsState()
         LaunchedEffect(jump) {
-            jump?.let { name -> Section.entries.firstOrNull { it.name == name }?.let { open(groupOf(it), it) } }
+            jump?.let { name -> Section.entries.firstOrNull { it.name == name }?.let { open(groupOf(it), it); fromPage = it == Section.PageRows } }
             SettingsJump.value = null
         }
         // Kept out here so Back from a page returns to the same place in the list it was opened from.
         val listScroll = rememberScrollState()
         val groupScroll = androidx.compose.runtime.saveable.rememberSaveable(groupName, saver = ScrollState.Saver) { ScrollState(0) }
-        BackHandler(enabled = query.isNotEmpty() || (!wide && group != null)) {
+        val backToPage = fromPage && !wide && query.isEmpty() && phoneSection == Section.PageRows.name
+        val leave = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+        BackHandler(enabled = query.isNotEmpty() || (!wide && group != null && !backToPage)) {
             when {
                 query.isNotEmpty() -> query = ""
                 // Back from a page goes to its group's list, then out to Settings.
@@ -421,7 +427,8 @@ fun SettingsScreen(repository: Repository, onOpenAddons: () -> Unit, onExit: () 
             Column(Modifier.fillMaxSize()) {
                 SettingsHeader(page?.label ?: group.label, {
                     query = ""
-                    if (page != null && group.shown.size > 1) phoneSection = "" else { groupName = ""; phoneSection = "" }
+                    if (backToPage) leave?.onBackPressed()
+                    else if (page != null && group.shown.size > 1) phoneSection = "" else { groupName = ""; phoneSection = "" }
                 }, query, page?.let { p -> { SettingsIconTile(painterResource(p.icon), p.logo) } }) { query = it }
                 when {
                     query.isNotBlank() -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
@@ -719,7 +726,7 @@ private val SELF_TITLED = setOf(
     Section.YourProfile, Section.HarborAccount, Section.Provider, Section.Nuvio,
     Section.Services, Section.HomeServers, Section.TorrentEngine, Section.SourcePreferences, Section.Sorting, Section.Picker,
     Section.HomeRows, Section.ContinueWatching, Section.PosterCards, Section.DetailPages, Section.LibraryContent, Section.Downloads, Section.AnimeContent, Section.Theme, Section.StreamBadges, Section.BadgeRules, Section.BadgePacks,
-    Section.Profiles, Section.Manga, Section.NavSections,
+    Section.Profiles, Section.Manga, Section.NavSections, Section.PageRows,
     Section.TrackTrakt, Section.TrackSimkl, Section.TrackAniList, Section.TrackMal, Section.TrackLetterboxd, Section.TrackPmdb, Section.TrackRefract, Section.TrackMetron,
     Section.Essentials, Section.MoreShaders, Section.Motion, Section.Support, Section.Licences,
     Section.Play, Section.Engine, Section.Audio, Section.OnScreen, Section.Intros, Section.UpNext, Section.Trailers,
@@ -872,6 +879,7 @@ private fun SectionBody(
             Section.Storage -> StorageSection(repository, set)
             Section.Manga -> MangaSettingsPage(settings, set)
             Section.NavSections -> NavSectionsPage(settings, set)
+            Section.PageRows -> PageRowsPage(repository, settings, set)
             Section.Backup -> BackupSection(repository)
             Section.Notifications -> NotificationSettingsPage(repository)
             Section.SyncBadges -> SyncBadgesPage(settings, set)
@@ -1966,6 +1974,10 @@ private fun LibrarySection(repository: Repository, settings: AppSettings, set: (
         ToggleRow("New Episodes row", "The last two weeks of episodes from the shows you follow.", settings.newEpisodesRow) { v -> set { it.copy(newEpisodesRow = v) } }
         ToggleRow("Hide unreleased titles", null, settings.hideUnreleased) { v -> set { it.copy(hideUnreleased = v) } }
         ToggleRow("Hide watched titles in catalogs", "Films you have finished drop out of the rows.", settings.hideWatched) { v -> set { it.copy(hideWatched = v) } }
+        if (!app.harbor.android.perf.Perf.isTv) {
+            val open = LocalOpenSection.current
+            LinkRow("Customize pages", "Move or hide the rows and the banner on Home, Movies, Shows and Anime.") { open(Section.PageRows) }
+        }
         HarborHeading("Content filters", "What Harbor keeps out of its pages.")
         AdultContentRow(settings, set)
     }
@@ -2194,7 +2206,10 @@ private fun AppearanceSection(settings: AppSettings, set: ((AppSettings) -> AppS
             HarborSelect(
                 listOf("disabled" to "Disabled", "small" to "Small - Top Right", "below-hero" to "Below hero"),
                 settings.spooktoberBanner ?: "small",
-            ) { v -> set { it.copy(spooktoberBanner = v) } }
+            ) { v ->
+                SpooktoberHome.closed = false
+                set { it.copy(spooktoberBanner = v) }
+            }
         }
         if (midwinterSeason) {
             RowText(
@@ -2204,7 +2219,10 @@ private fun AppearanceSection(settings: AppSettings, set: ((AppSettings) -> AppS
             HarborSelect(
                 listOf("disabled" to "Disabled", "small" to "Small", "below-hero" to "Below hero"),
                 settings.christmasBanner ?: "small",
-            ) { v -> set { it.copy(seasonalGroup = it.seasonalGroup.copy(christmasBanner = v)) } }
+            ) { v ->
+                MidwinterHome.closed = false
+                set { it.copy(seasonalGroup = it.seasonalGroup.copy(christmasBanner = v)) }
+            }
         }
     }
     if (LocalSettingsCards.current) HarborHeading("Accent colour")
@@ -2705,6 +2723,17 @@ private fun LeadingToggle(leading: @Composable () -> Unit, title: String, body: 
 private fun NavSectionsPage(settings: AppSettings, set: ((AppSettings) -> AppSettings) -> Unit) {
     HarborHeading("Customize navigation", if (sideRailLayout()) "Drag to reorder. Tap the eye to show or hide a page. Your side bar follows this order." else "Drag to reorder. Tap the eye to show or hide a page.")
     BarOrder(settings, onChange = set)
+}
+
+@Composable
+private fun PageRowsPage(repository: Repository, settings: AppSettings, set: ((AppSettings) -> AppSettings) -> Unit) {
+    val context = LocalContext.current
+    val profile by repository.activeProfile.collectAsState()
+    val profileId = profile?.id ?: "default"
+    LaunchedEffect(profileId) { app.harbor.android.data.PageBlocks.open(context, profileId) }
+    val known by app.harbor.android.data.PageBlocks.known.collectAsState()
+    HarborHeading("Customize pages", "Drag to reorder. Tap the eye to show or hide a row or the banner.")
+    PageBlocksEditor(settings, known, startPage = app.harbor.android.data.PageBlocks.asked ?: "home", onChange = set)
 }
 
 /** Mirrors PC src/views/settings/shaders-panel/manga-upscale-card.tsx and storage-panel.tsx manga controls. */

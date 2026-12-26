@@ -37,9 +37,15 @@ object HarborRows {
             "vote_count.gte" to "80",
             "sort_by" to "popularity.desc",
         )
-        val title = "On ${service.name}, picked for you"
+        val title = "On ${service.name}$SERVICE_PICK"
         return if (series) tv(title, "/discover/tv", params) else movie(title, "/discover/movie", params)
     }
+
+    private const val SERVICE_PICK = ", picked for you"
+
+    /** One of the day's rows, which are other ones tomorrow. */
+    fun isServicePick(title: String) = title.endsWith(SERVICE_PICK)
+    fun isMood(title: String) = title.substringBefore(" · ") in sessionLabel || seasonals.any { it.title == title }
 
     fun home(): List<Tmdb.RowSpec> = listOf(
         movie("Trending This Week", "/trending/movie/week"),

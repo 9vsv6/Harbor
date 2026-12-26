@@ -21,7 +21,7 @@ private val settingsGroups = mapOf(
     "screenGroup" to listOf("screensaver", "screensaverDelayMin", "screensaverStyle", "screensaverPictures", "screensaverPictureSec", "screensaverShuffle"),
     "loadingGroup" to listOf("parallelConnections", "parallelConnectionCount", "streamDiskCache", "streamDiskCacheGb", "seasonSourceLock"),
     "policyGroup" to listOf("adultContent", "autoSyncOnV1"),
-    "homeGroup" to listOf("cwPreferEpisodeStill"),
+    "homeGroup" to listOf("cwPreferEpisodeStill", "pageLayouts"),
     "notificationGroup" to listOf("notifyEpisodes", "notifyMessages", "notifySocial", "notifyUpdates"),
 )
 
@@ -496,7 +496,7 @@ data class AppSettings(
     val cardTitleScale: Float = 1f,
     /** Harbor's Spooktober banner: null (Harbor's default, small), "disabled", "small" or "below-hero". */
     val spooktoberBanner: String? = null,
-    /** The banner was dismissed to its small chip. */
+    /** From older versions, whose X shrank the banner; no longer read. */
     val spooktoberDismissed: Boolean = false,
     val showTop10: Boolean = false,
     val heroAutoRotate: Boolean = true,
@@ -568,6 +568,9 @@ data class AppSettings(
     /** AdultContent.HIDE, SHOW or BEFORE. */
     val adultContent: String get() = policyGroup.adultContent
     val cwPreferEpisodeStill: Boolean get() = homeGroup.cwPreferEpisodeStill
+    fun pageLayout(page: String): PageLayout = homeGroup.pageLayouts[page] ?: PageLayout()
+    fun withPageLayout(page: String, layout: PageLayout): AppSettings =
+        copy(homeGroup = homeGroup.copy(pageLayouts = if (layout.changed) homeGroup.pageLayouts + (page to layout) else homeGroup.pageLayouts - page))
     val seasonSourceLock: Boolean get() = loadingGroup.seasonSourceLock
     val screensaver: Boolean get() = screenGroup.screensaver
     val screensaverDelayMin: Int get() = screenGroup.screensaverDelayMin
@@ -661,6 +664,8 @@ data class PolicySettings(
 data class HomeSettings(
     /** PC's "Prefer episode still artwork": a card you're partway through shows its episode's picture (CwEpisodeStill). */
     val cwPreferEpisodeStill: Boolean = false,
+    /** How you arranged Home, Movies, Shows and Anime, by "home", "movies", "shows" and "anime" ([PageRows]). */
+    val pageLayouts: Map<String, PageLayout> = emptyMap(),
 )
 
 /** Big Picture's screensaver (TV). */
@@ -694,7 +699,7 @@ data class NotificationSettings(
 data class SeasonalSettings(
     /** Harbor's Midwinter / Christmas banner: null (default, small), "disabled", "small" or "below-hero". */
     val christmasBanner: String? = null,
-    /** The Midwinter banner was dismissed to its small chip. */
+    /** From older versions, whose X shrank the banner; no longer read. */
     val christmasDismissed: Boolean = false,
 )
 

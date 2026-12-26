@@ -468,7 +468,7 @@ fun MidwinterInvitation(
                         .border(1.dp, Color(0x1FFFFFFF), CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Rounded.Close, "Shrink the Christmas banner", tint = HarborColors.InkMuted, modifier = Modifier.size(12.dp))
+                    Icon(Icons.Rounded.Close, "Close", tint = HarborColors.InkMuted, modifier = Modifier.size(12.dp))
                 }
             }
         }
@@ -553,7 +553,7 @@ fun MidwinterInvitation(
                     .border(1.dp, Color(0x1FFFFFFF), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Rounded.Close, "Shrink the Christmas banner", tint = HarborColors.InkMuted, modifier = Modifier.size(14.dp))
+                Icon(Icons.Rounded.Close, "Close", tint = HarborColors.InkMuted, modifier = Modifier.size(14.dp))
             }
         }
     }
@@ -613,25 +613,6 @@ private fun MidwinterLandscape(modifier: Modifier) {
     }
 }
 
-/** Collapsed pill left behind after shrinking the banner (PC `.christmas-invitation-chip`). */
-@Composable
-fun MidwinterChip(onOpen: () -> Unit, modifier: Modifier = Modifier, phoneBar: Boolean = false) {
-    Row(
-        modifier
-            .then(if (phoneBar) Modifier.height(44.dp) else Modifier)
-            .clip(RoundedCornerShape(50))
-            .background(lerp(HarborColors.Canvas, MidwinterNight, 0.85f))
-            .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(50))
-            .clickable(onClick = onOpen)
-            .padding(start = 10.dp, end = 14.dp, top = if (phoneBar) 0.dp else 7.dp, bottom = if (phoneBar) 0.dp else 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        MidwinterTree(Modifier.size(22.dp))
-        Text("Midwinter", color = HarborColors.InkMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-    }
-}
-
 /** Midwinter on Home, as `christmas-home.tsx` decides it: December + setting + dismissal. */
 object MidwinterHome {
     /** "small", "below-hero", or null when disabled or outside December. */
@@ -641,17 +622,20 @@ object MidwinterHome {
     }
 
     fun enabled(): Boolean = placement() != null
+
+    /** Closed with its X: gone until Harbor is opened again. The seasonal setting turns it off for good. */
+    var closed by androidx.compose.runtime.mutableStateOf(false)
 }
 
 /** Tablets' Home: Midwinter at the start of the top bar, level with the search field and off the hero's art. */
 @Composable
-fun MidwinterTopBar(repository: Repository, onOpenPage: (String) -> Unit, modifier: Modifier = Modifier) {
-    if (MidwinterHome.placement() != "small") return
+fun MidwinterTopBar(onOpenPage: (String) -> Unit, modifier: Modifier = Modifier) {
+    if (MidwinterHome.placement() != "small" || MidwinterHome.closed) return
     // The bar is drawn outside the pages, where LocalOpenPage isn't set.
     androidx.compose.runtime.CompositionLocalProvider(LocalOpenPage provides onOpenPage) { MidwinterEntry(
         compact = true,
         phoneBar = true,
-        onDismiss = { repository.updateSettings { it.copy(seasonalGroup = it.seasonalGroup.copy(christmasDismissed = true, christmasBanner = "small")) } },
+        onDismiss = { MidwinterHome.closed = true },
         modifier = modifier.statusBarsPadding().padding(top = 12.dp),
     ) }
 }
@@ -664,11 +648,7 @@ fun MidwinterEntry(
     phoneBar: Boolean = false,
 ) {
     val open = LocalOpenPage.current
-    if (HarborDisplay.settings.christmasDismissed && (HarborDisplay.settings.christmasBanner ?: "small") == "small") {
-        MidwinterChip(onOpen = { open("midwinter") }, modifier = modifier, phoneBar = phoneBar)
-    } else {
-        MidwinterInvitation(compact, onOpen = { open("midwinter") }, onDismiss = onDismiss, modifier = modifier, phoneBar = phoneBar)
-    }
+    MidwinterInvitation(compact, onOpen = { open("midwinter") }, onDismiss = onDismiss, modifier = modifier, phoneBar = phoneBar)
 }
 
 // ---------------- Festival Page (PC christmas-view.tsx + christmas-festival.tsx + christmas-festival.css) ----------------

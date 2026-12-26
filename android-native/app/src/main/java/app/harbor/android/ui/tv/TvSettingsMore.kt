@@ -211,6 +211,7 @@ internal fun titlePageControls(s: AppSettings): List<Control> = buildList {
 }
 
 internal fun homeRowControls(s: AppSettings): List<Control> = buildList {
+    add(Control.Push("pageBlocks", "Customize pages", "Move or hide the rows on Home, Movies, Shows and Anime."))
     add(switch("heroRotate", "Rotate the featured title", s.heroAutoRotate))
     add(switch("top10", "Top 10 row", s.showTop10))
     add(switch("newEpisodesRow", "New Episodes row", s.newEpisodesRow, "The last two weeks of episodes from the shows you follow."))

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -46,6 +47,9 @@ import app.harbor.android.data.AppSettings
 import app.harbor.android.data.CatalogDef
 import app.harbor.android.data.CwItem
 import app.harbor.android.data.Meta
+import app.harbor.android.data.PageBlock
+import app.harbor.android.data.PageBlocks
+import app.harbor.android.data.PageRows
 import app.harbor.android.data.Repository
 import app.harbor.android.data.Tmdb
 import app.harbor.android.perf.Perf
@@ -75,6 +79,11 @@ data class CatalogRow(
     /** Set for TMDB rows, which "See all" pages through TMDB instead of an addon. */
     val tmdb: Tmdb.RowSpec? = null,
 )
+
+private val CatalogRow.blockId: String get() = PageRows.id(key, tmdb?.title)
+
+/** One block of a page: [id] is what your arrangement calls it, [key] its place in the list. */
+private class HomeBlock(val id: String, val title: String, val key: String, val contentType: Any?, val content: @Composable () -> Unit)
 
 /** Where a title or a row leads; the NavHost turns these into routes. */
 interface BrowseNav {
@@ -270,7 +279,11 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
         // Filtered once per change, not on every recomposition; stable lists let the rows skip.
         val viewRows = rows[view]
         val current = remember(viewRows, display, HarborDisplay.watchedIds) { viewRows?.let { tidyRows(it, display) } }
-        val heroSlides = remember(view, current) { current?.let { heroFor(view, it) } }
+        // How you arranged this page (Settings > Customize pages). A TV has no banner to hide.
+        val page = view.name.lowercase(java.util.Locale.ROOT)
+        val layout = display.pageLayout(page)
+        val bannerHidden = !Perf.isTv && PageRows.HERO in layout.hidden
+        val heroSlides = remember(view, current, bannerHidden) { current?.let { if (bannerHidden) emptyList() else heroFor(view, it) } }
         if (Perf.isTv) LaunchedEffect(heroSlides, current) {
             app.harbor.android.ui.tv.TvScreensaver.offer(heroSlides.orEmpty() + current.orEmpty().take(4).flatMap { r -> r.metas.filter { !it.logo.isNullOrBlank() } })
         }
@@ -343,6 +356,11 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
         val midwinterContext = androidx.compose.ui.platform.LocalContext.current
         val midwinterPlacement = if (view == BrowseView.Home && !kids) MidwinterHome.placement() else null
         val midwinterInBar = midwinterPlacement == "small" && !Perf.isTv && sideRailLayout()
+        // Its picks stay on Home after the banner's X; only the banner goes.
+        val midwinterBanner = midwinterPlacement?.takeUnless { MidwinterHome.closed }
+        // With the page's banner hidden, a phone still shows the small one level with Search and your picture.
+        val midwinterCorner = bannerHidden && phone && midwinterBanner == "small" && !midwinterInBar &&
+            !current.isNullOrEmpty() && SpooktoberHome.placement() == null
         val midwinterPicks by androidx.compose.runtime.produceState<List<Meta>>(emptyList(), midwinterPlacement) {
             value = if (midwinterPlacement != null) {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -351,21 +369,102 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
             } else emptyList()
         }
         // TV: Harbor PC's Big Picture home (ui/tv/TvBigPicture.kt), from the same rows.
-        val tvRows = if (Perf.isTv && current != null && (current.isNotEmpty() || cw.isNotEmpty())) {
+        val tvPage = if (Perf.isTv && current != null && (current.isNotEmpty() || cw.isNotEmpty())) {
             val openPage = LocalOpenPage.current
             remember(view, current, cw, allCw, trackerRows, newEpisodes, midwinterPicks, tmdbKey, display.streaming, display.region) {
                 bigPictureRows(view, current, cw, allCw, trackerRows, newEpisodes, midwinterPicks, tmdbKey != null, display, nav, openPage)
             }
         } else null
+        val tvRows = remember(tvPage, layout) {
+            tvPage?.let { all ->
+                val ids = (current.orEmpty() + trackerRows).associate { it.key to it.blockId }
+                val id = { row: app.harbor.android.ui.tv.TvRow -> ids[row.key] ?: row.key }
+                // With everything hidden the remote would have nowhere to go: then the page shows as it was.
+                all.map { PageBlock(id(it), PageRows.title(id(it), it.title)) } to PageRows.show(all, layout, id).ifEmpty { all }
+            }
+        }
+        // Everything below the banner, in Harbor's own order; the page draws it in yours.
+        val openPage = LocalOpenPage.current
+        val blocks = if (Perf.isTv || current.isNullOrEmpty() && cw.isEmpty()) emptyList() else buildList {
+            fun block(id: String, title: String, key: String = id, contentType: Any? = null, content: @Composable () -> Unit) { add(HomeBlock(id, title, key, contentType, content)) }
+            fun rail(row: CatalogRow) = block(row.blockId, row.title, row.key, "rail") {
+                Rail(row.title, remember(row.metas) { row.metas.distinctBy { it.id }.take(18) }, browse::openMeta) { nav.openCatalog(row) }
+            }
+            val catalogs = current.orEmpty()
+            if ((view == BrowseView.Home || view == BrowseView.Anime) && cw.isNotEmpty()) block("cw", "Continue watching") {
+                ContinueWatchingRow(cw, nav::resume, repository::dismissContinueWatching, onCopyDiagnostics = copyCwDiagnostics(repository))
+            }
+            // Shows: your series in progress, as Harbor's "Pick up where you left off".
+            val showsCw = if (view == BrowseView.Shows) allCw.filter { it.meta.type == "series" && !app.harbor.android.data.AnimeDetect.isAnime(it.meta) && app.harbor.android.data.KidsFilter.isAllowed(it.meta) } else emptyList()
+            if (showsCw.isNotEmpty()) block("cw", "Pick up where you left off") {
+                ContinueWatchingRow(showsCw, nav::resume, repository::dismissContinueWatching, "Pick up where you left off", onCopyDiagnostics = copyCwDiagnostics(repository))
+            }
+            // PC's "Your Streaming" (streaming-rail.tsx), after Continue watching: each tile opens that
+            // service's "Popular on" page. The TV has Big Picture's own tiles.
+            if (!kids && view == BrowseView.Home && tmdbKey != null) {
+                val services = app.harbor.android.data.StreamingServices.enabled(display)
+                if (services.isNotEmpty()) block("services", "Your streaming") { StreamingRail(services, wide = !phone) { openPage("service/${it.key}") } }
+            }
+            if (view == BrowseView.Home && newEpisodes.isNotEmpty()) block("new-episodes", "New Episodes") {
+                Rail("New Episodes", app.harbor.android.data.KidsFilter.filterMetas(newEpisodes.map { it.meta }), browse::openMeta)
+            }
+            if (view == BrowseView.Home && midwinterPicks.isNotEmpty()) block("christmas-picks", "Christmas Picks") {
+                Rail("Christmas Picks", app.harbor.android.data.KidsFilter.filterMetas(midwinterPicks), browse::openMeta)
+            }
+            // Harbor's My Groups row: the library groups pinned to Home.
+            val pinnedGroups = display.libraryGroups.filter { it.pinnedToHome }
+            if (view == BrowseView.Home && !kids && pinnedGroups.isNotEmpty()) block("library-groups", "My groups") {
+                HomeGroupsRow(pinnedGroups) { group ->
+                    app.harbor.android.data.LibraryGroups.openRequest.value = group.id
+                    openPage("mystuff")
+                }
+            }
+            // Shows and Movies always lead with Top 10 from Trending (Harbor's rank row); Home when asked.
+            val rankFirst = if (kids) false else display.showTop10 || ((view == BrowseView.Shows || view == BrowseView.Movies) && (catalogs.firstOrNull()?.metas?.size ?: 0) >= 10)
+            catalogs.firstOrNull()?.takeIf { rankFirst }?.let { first ->
+                val title = when (view) {
+                    BrowseView.Home -> "Top 10 Today"
+                    BrowseView.Shows -> "Top 10 Series Today"
+                    BrowseView.Movies -> "Top 10 Movies Today"
+                    else -> "Top 10 ${view.label} Today"
+                }
+                block("top10", title) { RankRail(title, first.metas.distinctBy { it.id }, browse::openMeta) }
+            }
+            val rest = if (rankFirst) catalogs.drop(1) else catalogs
+            // Anime: Top Picks and Recommended lead, then your lists (Harbor's order); elsewhere three rows lead.
+            val lead = if (view == BrowseView.Anime) rest.takeWhile { it.key.startsWith("lead:") } else rest.take(3)
+            lead.forEach { rail(it) }
+            if (!kids) trackerRows.forEach { rail(it) }
+            // Harbor's curated lists: the NYT's TV 100 for shows, the Registry's newest for films, and the shelf.
+            val curated = if (kids) emptyList() else when (view) {
+                BrowseView.Home -> listOf("nyt-tv-100", "national-film-registry-latest")
+                BrowseView.Shows -> listOf("nyt-tv-100")
+                BrowseView.Movies -> listOf("national-film-registry-latest")
+                else -> emptyList()
+            }.mapNotNull { app.harbor.android.data.Curated.list(it) }
+            curated.forEach { list -> block("curated-${list.id}", list.title, contentType = "curated") { CuratedRow(list, browse::openMeta) } }
+            if (!kids && (view == BrowseView.Home || view == BrowseView.Movies)) block("lists", "Lists") { CuratedShelf(app.harbor.android.data.Curated.shelf()) }
+            rest.drop(lead.size).forEach { rail(it) }
+        }
+        val shownBlocks = PageRows.show(blocks, layout) { it.id }
+        // What this page has, for Settings > Customize pages; rows still arriving are waited for.
+        val known = tvRows?.first ?: blocks.map { PageBlock(it.id, PageRows.title(it.id, it.title)) }
+        val profileId = repository.activeProfile.collectAsState().value?.id ?: "default"
+        LaunchedEffect(page, profileId, known) {
+            if (known.isEmpty() || current.isNullOrEmpty()) return@LaunchedEffect
+            kotlinx.coroutines.delay(3_000)
+            val all = (if (Perf.isTv) known else listOf(PageBlock(PageRows.HERO, "Banner")) + known).distinctBy { it.id }
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { PageBlocks.update(context, profileId, page, all) }
+        }
         if (tvRows != null) CompositionLocalProvider(LocalHomeFocusRestore provides true) {
-            app.harbor.android.ui.tv.TvBigPictureHome(tvRows, tmdbKey, { repository.metaAddons() }, browse::openMeta, nav::resume, viewKey = view)
+            app.harbor.android.ui.tv.TvBigPictureHome(tvRows.second, tmdbKey, { repository.metaAddons() }, browse::openMeta, nav::resume, viewKey = view)
         } else CompositionLocalProvider(LocalHomeFocusRestore provides Perf.isTv) {
             LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(
                     top = when {
                         tvHero && view != BrowseView.Shows -> 0.dp
-                        phoneHero -> 0.dp
+                        phoneHero || midwinterCorner -> 0.dp
                         phone -> phoneTop + 8.dp
                         else -> top
                     },
@@ -388,14 +487,10 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
                         if (view == BrowseView.Shows) item(key = "mast") { ShowsMast() }
                         val heroSlides = heroSlides.orEmpty()
                         // Harbor's seasonal invitation (Spooktober in October, Midwinter in December): hero corner or below hero.
-                        val spooktober = if (view == BrowseView.Home && !kids) SpooktoberHome.placement() else null
-                        val dismissSpooktober = { repository.updateSettings { it.copy(spooktoberDismissed = true, spooktoberBanner = "small") } }
-                        val dismissMidwinter = {
-                            repository.updateSettings {
-                                it.copy(seasonalGroup = it.seasonalGroup.copy(christmasDismissed = true, christmasBanner = "small"))
-                            }
-                        }
-                        item(key = "hero", contentType = "hero") {
+                        val spooktober = if (view == BrowseView.Home && !kids) SpooktoberHome.placement()?.takeUnless { SpooktoberHome.closed } else null
+                        val dismissSpooktober = { SpooktoberHome.closed = true }
+                        val dismissMidwinter = { MidwinterHome.closed = true }
+                        if (!bannerHidden) item(key = "hero", contentType = "hero") {
                             Box {
                                 if (Perf.isTv) {
                                     TvHero(
@@ -424,7 +519,7 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
                                         modifier = Modifier.align(Alignment.TopEnd).padding(top = if (tvHero && view != BrowseView.Shows) top + 14.dp else if (phoneHero) phoneTop + 10.dp else 14.dp, end = if (phoneHero) 16.dp else 30.dp).fillMaxWidth(if (wide) 0.42f else 0.62f).widthIn(max = 360.dp)
                                             .wrapContentWidth(Alignment.End),
                                     )
-                                } else if (midwinterPlacement == "small" && heroSlides.isNotEmpty()) {
+                                } else if (midwinterBanner == "small" && heroSlides.isNotEmpty()) {
                                     val wide = sideRailLayout()
                                     if (phoneHero) {
                                         // Phones: top-left on the same row and height as Search and Avatar.
@@ -448,80 +543,32 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
                             }
                         }
                         if (spooktober == "below-hero" || (spooktober != null && heroSlides.isEmpty())) {
-                            item(key = "spooktober") { SpooktoberEntry(compact = false, onDismiss = dismissSpooktober, modifier = Modifier.padding(horizontal = 16.dp)) }
-                        } else if (midwinterPlacement == "below-hero" || (midwinterPlacement != null && heroSlides.isEmpty() && !midwinterInBar)) {
-                            item(key = "midwinter") { MidwinterEntry(compact = false, onDismiss = dismissMidwinter, modifier = Modifier.padding(horizontal = 16.dp)) }
-                        }
-                        if ((view == BrowseView.Home || view == BrowseView.Anime) && cw.isNotEmpty()) {
-                            item(key = "cw") { ContinueWatchingRow(cw, nav::resume, repository::dismissContinueWatching, onCopyDiagnostics = copyCwDiagnostics(repository)) }
-                        }
-                        // Shows: your series in progress, as Harbor's "Pick up where you left off".
-                        val showsCw = if (view == BrowseView.Shows) allCw.filter { it.meta.type == "series" && !app.harbor.android.data.AnimeDetect.isAnime(it.meta) && app.harbor.android.data.KidsFilter.isAllowed(it.meta) } else emptyList()
-                        if (showsCw.isNotEmpty()) item(key = "cw") { ContinueWatchingRow(showsCw, nav::resume, repository::dismissContinueWatching, "Pick up where you left off", onCopyDiagnostics = copyCwDiagnostics(repository)) }
-                        // PC's "Your Streaming" (streaming-rail.tsx), after Continue watching: each tile opens that
-                        // service's "Popular on" page. The TV has Big Picture's own tiles.
-                        if (!Perf.isTv && !kids && view == BrowseView.Home && tmdbKey != null) {
-                            val services = app.harbor.android.data.StreamingServices.enabled(display)
-                            if (services.isNotEmpty()) item(key = "services") {
-                                val openPage = LocalOpenPage.current
-                                StreamingRail(services, wide = !phone) { openPage("service/${it.key}") }
-                            }
-                        }
-                        if (view == BrowseView.Home && newEpisodes.isNotEmpty()) {
-                            item(key = "new-episodes") { Rail("New Episodes", app.harbor.android.data.KidsFilter.filterMetas(newEpisodes.map { it.meta }), browse::openMeta) }
-                        }
-                        if (view == BrowseView.Home && midwinterPicks.isNotEmpty()) {
-                            item(key = "christmas-picks") { Rail("Christmas Picks", app.harbor.android.data.KidsFilter.filterMetas(midwinterPicks), browse::openMeta) }
-                        }
-                        // Harbor's My Groups row: the library groups pinned to Home.
-                        val pinnedGroups = display.libraryGroups.filter { it.pinnedToHome }
-                        if (view == BrowseView.Home && !kids && pinnedGroups.isNotEmpty()) {
-                            item(key = "library-groups") {
-                                val openPage = LocalOpenPage.current
-                                HomeGroupsRow(pinnedGroups) { group ->
-                                    app.harbor.android.data.LibraryGroups.openRequest.value = group.id
-                                    openPage("mystuff")
+                            item(key = "spooktober") { SpooktoberEntry(compact = bannerHidden && spooktober == "small", onDismiss = dismissSpooktober, modifier = Modifier.padding(horizontal = 16.dp)) }
+                        } else if (midwinterCorner) {
+                            item(key = "midwinter") {
+                                // As tall as the room above the first row, less the list's own spacing.
+                                Box(Modifier.fillMaxWidth().height(if (seasonalUnderBar()) statusTop + 84.dp else phoneTop - 20.dp)) {
+                                    MidwinterEntry(
+                                        compact = true,
+                                        phoneBar = true,
+                                        onDismiss = dismissMidwinter,
+                                        modifier = seasonalCorner(statusTop).wrapContentHeight(Alignment.Top, unbounded = true),
+                                    )
                                 }
                             }
+                        } else if (midwinterBanner == "below-hero" || (midwinterBanner != null && heroSlides.isEmpty() && !midwinterInBar)) {
+                            item(key = "midwinter") { MidwinterEntry(compact = bannerHidden && midwinterBanner == "small", onDismiss = dismissMidwinter, modifier = Modifier.padding(horizontal = 16.dp)) }
                         }
-                        // Shows and Movies always lead with Top 10 from Trending (Harbor's rank row); Home when asked.
-                        val rankFirst = if (kids) false else display.showTop10 || ((view == BrowseView.Shows || view == BrowseView.Movies) && (current.firstOrNull()?.metas?.size ?: 0) >= 10)
-                        current.firstOrNull()?.takeIf { rankFirst }?.let { first ->
-                            item(key = "top10") {
-                                RankRail(
-                                    when (view) {
-                                        BrowseView.Home -> "Top 10 Today"
-                                        BrowseView.Shows -> "Top 10 Series Today"
-                                        BrowseView.Movies -> "Top 10 Movies Today"
-                                        else -> "Top 10 ${view.label} Today"
-                                    },
-                                    first.metas.distinctBy { it.id },
-                                    browse::openMeta,
-                                )
+                        items(shownBlocks, key = { it.key }, contentType = { it.contentType }) { it.content() }
+                        if (!kids) item(key = "customize") {
+                            val openPage = LocalOpenPage.current
+                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                HGhostButton(onClick = {
+                                    PageBlocks.asked = page
+                                    SettingsJump.value = "PageRows"
+                                    openPage("profile")
+                                }) { Text("Customize this page") }
                             }
-                        }
-                        val rest = if (rankFirst) current.drop(1) else current
-                        // Anime: Top Picks and Recommended lead, then your lists (Harbor's order); elsewhere three rows lead.
-                        val lead = if (view == BrowseView.Anime) rest.takeWhile { it.key.startsWith("lead:") } else rest.take(3)
-                        items(lead, key = { it.key }, contentType = { "rail" }) { row ->
-                            Rail(row.title, remember(row.metas) { row.metas.distinctBy { it.id }.take(18) }, browse::openMeta) { nav.openCatalog(row) }
-                        }
-                        items(if (kids) emptyList() else trackerRows, key = { it.key }, contentType = { "rail" }) { row ->
-                            Rail(row.title, remember(row.metas) { row.metas.distinctBy { it.id }.take(18) }, browse::openMeta) { nav.openCatalog(row) }
-                        }
-                        // Harbor's curated lists: the NYT's TV 100 for shows, the Registry's newest for films, and the shelf.
-                        val curated = if (kids) emptyList() else when (view) {
-                            BrowseView.Home -> listOf("nyt-tv-100", "national-film-registry-latest")
-                            BrowseView.Shows -> listOf("nyt-tv-100")
-                            BrowseView.Movies -> listOf("national-film-registry-latest")
-                            else -> emptyList()
-                        }.mapNotNull { app.harbor.android.data.Curated.list(it) }
-                        items(curated, key = { "curated-${it.id}" }, contentType = { "curated" }) { list -> CuratedRow(list, browse::openMeta) }
-                        if (!kids && (view == BrowseView.Home || view == BrowseView.Movies)) {
-                            item(key = "lists") { CuratedShelf(app.harbor.android.data.Curated.shelf()) }
-                        }
-                        items(rest.drop(lead.size), key = { it.key }, contentType = { "rail" }) { row ->
-                            Rail(row.title, remember(row.metas) { row.metas.distinctBy { it.id }.take(18) }, browse::openMeta) { nav.openCatalog(row) }
                         }
                     }
                 }
@@ -625,10 +672,14 @@ private fun typeLabel(type: String, view: BrowseView): String = when {
  */
 @Composable
 private fun androidx.compose.foundation.layout.BoxScope.seasonalCorner(statusTop: androidx.compose.ui.unit.Dp): Modifier {
-    val screen = androidx.compose.ui.platform.LocalConfiguration.current
-    val underBar = screen.screenWidthDp > screen.screenHeightDp && screen.screenWidthDp < 760
-    return if (underBar) Modifier.align(Alignment.TopEnd).padding(top = statusTop + 60.dp, end = 16.dp).wrapContentWidth(Alignment.End)
+    return if (seasonalUnderBar()) Modifier.align(Alignment.TopEnd).padding(top = statusTop + 60.dp, end = 16.dp).wrapContentWidth(Alignment.End)
     else Modifier.align(Alignment.TopStart).padding(top = statusTop + 6.dp, start = 16.dp, end = 114.dp).wrapContentWidth(Alignment.Start)
+}
+
+@Composable
+private fun seasonalUnderBar(): Boolean {
+    val screen = androidx.compose.ui.platform.LocalConfiguration.current
+    return screen.screenWidthDp > screen.screenHeightDp && screen.screenWidthDp < 760
 }
 
 private fun heroFor(view: BrowseView, rows: List<CatalogRow>): List<Meta> {

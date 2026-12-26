@@ -7,6 +7,7 @@ import app.harbor.android.data.LetterboxdSettings
 import app.harbor.android.data.LibraryGroups
 import app.harbor.android.data.LibraryGroupSection
 import app.harbor.android.data.LibraryTabs
+import app.harbor.android.data.PageLayout
 import app.harbor.android.data.PlaybackSteps
 import app.harbor.android.data.PlayerPrefs
 import app.harbor.android.data.profilesync.ProfileSyncMerge.same
@@ -303,6 +304,18 @@ object ProfileSyncPrefs {
         bool("hideWatchedInMoreLikeThis", { it.hideWatchedRecommendations }) { copy(hideWatchedRecommendations = it) }
         bool("moreLikeThisOnAiringSeries", { it.moreLikeThisOnAiringSeries }) { copy(moreLikeThisOnAiringSeries = it) }
         bool("homeNewEpisodes", { it.newEpisodesRow }) { copy(newEpisodesRow = it) }
+        // This app's own name: PC calls its rows differently, so its arrangement would mean nothing here, nor this one there.
+        of("androidPageRows", { s ->
+            JsonObject(s.homeGroup.pageLayouts.mapValues { (_, l) -> buildJsonObject { put("order", json(l.order)); put("hidden", json(l.hidden)) } })
+        }) { s, v ->
+            (v as? JsonObject)?.let { o ->
+                val pages = o.mapNotNull { (page, raw) ->
+                    val layout = raw as? JsonObject ?: return@mapNotNull null
+                    page to PageLayout(layout["order"]?.texts().orEmpty().distinct(), layout["hidden"]?.texts().orEmpty().distinct())
+                }.filter { it.second.changed }.toMap()
+                s.copy(homeGroup = s.homeGroup.copy(pageLayouts = pages))
+            }
+        }
         bool("cwPreferEpisodeStill", { it.cwPreferEpisodeStill }) { copy(homeGroup = homeGroup.copy(cwPreferEpisodeStill = it)) }
         bool("cwAdvanceNext", { it.cwAdvanceNext }) { copy(cwAdvanceNext = it) }
         bool("cwHideCaughtUp", { it.cwHideCaughtUp }) { copy(cwHideCaughtUp = it) }

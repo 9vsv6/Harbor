@@ -36,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -192,21 +193,6 @@ private fun Grass(x: Dp, y: Dp, height: Dp, angle: Float, flip: Boolean) {
     Box(Modifier.offset(x, y).size(16.dp, height).rotate(angle).graphicsLayer { if (flip) scaleX = -1f }.background(Hill, GrassShape))
 }
 
-/** What dismissing leaves behind (.spooktober-invitation-chip), so the festival stays reachable. */
-@Composable
-fun SpooktoberChip(onOpen: () -> Unit, modifier: Modifier = Modifier) {
-    Row(
-        modifier.clip(RoundedCornerShape(50)).background(lerp(HarborColors.Canvas, HarborColors.Surface, 0.82f))
-            .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(50))
-            .clickable(onClick = onOpen).padding(start = 8.dp, end = 13.dp, top = 7.dp, bottom = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Image(painterResource(R.drawable.spooktober_pumpkin_grin), null, Modifier.size(22.dp))
-        Text("Spooktober", color = HarborColors.InkMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-    }
-}
-
 /**
  * The festival, drawn natively: Harbor's watchable Spooktober shelves and the rest of its
  * catalog. Each shelf keeps its scroll position when you open a title and come back.
@@ -270,15 +256,13 @@ object SpooktoberHome {
         val banner = HarborDisplay.settings.spooktoberBanner ?: "small"
         return if (banner == "disabled" || !Spooktober.inSeason()) null else banner
     }
+
+    /** Closed with its X: gone until Harbor is opened again. The seasonal setting turns it off for good. */
+    var closed by androidx.compose.runtime.mutableStateOf(false)
 }
 
 @Composable
 fun SpooktoberEntry(compact: Boolean, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
     val open = LocalOpenPage.current
-    // Dismissal keeps a small entry point; the seasonal setting can hide it entirely.
-    if (HarborDisplay.settings.spooktoberDismissed && (HarborDisplay.settings.spooktoberBanner ?: "small") == "small") {
-        SpooktoberChip(onOpen = { open("spooktober") }, modifier = modifier)
-    } else {
-        SpooktoberInvitation(compact, onOpen = { open("spooktober") }, onDismiss = onDismiss, modifier = modifier)
-    }
+    SpooktoberInvitation(compact, onOpen = { open("spooktober") }, onDismiss = onDismiss, modifier = modifier)
 }

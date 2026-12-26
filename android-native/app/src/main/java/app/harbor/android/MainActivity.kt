@@ -167,6 +167,11 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
+        // Opened anew (not only rebuilt): the seasonal banner closed with its X comes back, even if Android kept Harbor in memory.
+        if (savedInstanceState == null) {
+            app.harbor.android.ui.MidwinterHome.closed = false
+            app.harbor.android.ui.SpooktoberHome.closed = false
+        }
         val repository = (application as HarborApp).repository
         // Cloudstream extensions show their toasts through the foreground activity.
         com.lagradost.cloudstream3.CommonActivity.activity = this
@@ -922,7 +927,7 @@ private fun HarborRoot(repository: Repository) {
             }
             // The same 16dp as the hero under it.
             if (!tv && wide && !kids && route == Tab.Home.route && browseView == BrowseView.Home) app.harbor.android.ui.MidwinterTopBar(
-                repository, { route -> nav.navigate(route) { launchSingleTop = true } }, Modifier.align(Alignment.TopStart).graphicsLayer { alpha = floating.value }.padding(start = 16.dp),
+                { route -> nav.navigate(route) { launchSingleTop = true } }, Modifier.align(Alignment.TopStart).graphicsLayer { alpha = floating.value }.padding(start = 16.dp),
             )
             // Harbor's queue button (PC queue-basket): on Home, title pages and My Stuff while something is queued.
             val queuePage = route == Tab.Home.route || route == Tab.MyStuff.route || route?.startsWith("detail") == true

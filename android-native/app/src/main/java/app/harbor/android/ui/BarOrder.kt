@@ -251,7 +251,7 @@ private fun Group(label: String) = Box(Modifier.height(GroupHeight).padding(star
 
 /** Open while the section shows, crossed out while it's hidden. */
 @Composable
-private fun Eye(name: String, on: Boolean, enabled: Boolean, onClick: () -> Unit) = Box(
+internal fun Eye(name: String, on: Boolean, enabled: Boolean, onClick: () -> Unit) = Box(
     Modifier.size(40.dp).clip(RoundedCornerShape(50)).clickable(enabled = enabled, onClick = onClick), contentAlignment = Alignment.Center,
 ) {
     Icon(
@@ -261,6 +261,6 @@ private fun Eye(name: String, on: Boolean, enabled: Boolean, onClick: () -> Unit
 }
 
 @Composable
-private fun Arrow(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) = Box(
+internal fun Arrow(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) = Box(
     Modifier.size(40.dp).clip(RoundedCornerShape(50)).clickable(enabled = enabled, onClick = onClick), contentAlignment = Alignment.Center,
 ) { Icon(icon, label, tint = if (enabled) HarborColors.InkMuted else HarborColors.InkMuted.copy(alpha = 0.25f), modifier = Modifier.size(22.dp)) }
