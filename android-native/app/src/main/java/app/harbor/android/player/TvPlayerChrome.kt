@@ -97,7 +97,8 @@ internal fun TvPlayerControls(state: PlayerState, actions: PlayerActions, onTouc
     val playFocus = remember { FocusRequester() }
     CompositionLocalProvider(LocalUnit provides unit) {
         Box(Modifier.fillMaxSize().onPreviewKeyEvent { onTouch(); false }) {
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.25f to Color.Transparent, 0.6f to Void.copy(alpha = 0.55f), 1f to Void.copy(alpha = 0.92f))))
+            // Only where it shades: its top quarter was clear, and blending that over the video costs the same.
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.75f).background(ControlsShade))
             Column(
                 Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = TvInsets.Gutter, end = TvInsets.Gutter, bottom = u(36f)),
                 verticalArrangement = Arrangement.spacedBy(u(6f)),
@@ -151,13 +152,16 @@ internal fun TvPlayerControls(state: PlayerState, actions: PlayerActions, onTouc
     LaunchedEffect(Unit) { runCatching { playFocus.requestFocus() } }
 }
 
+private val ControlsShade = Brush.verticalGradient(0f to Color.Transparent, 0.4667f to Void.copy(alpha = 0.55f), 1f to Void.copy(alpha = 0.92f))
+
 @Composable
 private fun Identity(state: PlayerState) {
     val meta = state.meta
     var badLogo by remember(meta?.id) { mutableStateOf(false) }
     val logo = meta?.logoUrl?.takeIf { state.settings.playerTitleArtwork }
     if (logo != null && !badLogo) {
-        AsyncImage(logo, state.title, contentScale = ContentScale.Fit, alignment = Alignment.BottomStart, onError = { badLogo = true }, modifier = Modifier.heightIn(max = u(36f)).widthIn(max = u(170f)))
+        val tone = app.harbor.android.ui.rememberToneLogo(logo)
+        AsyncImage(tone.request, state.title, contentScale = ContentScale.Fit, alignment = Alignment.BottomStart, colorFilter = tone.filter, onSuccess = tone.onSuccess, onError = { badLogo = true }, modifier = Modifier.heightIn(max = u(36f)).widthIn(max = u(170f)))
     } else {
         NameText(state.title, color = HarborColors.Ink, fontSize = s(17f), fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
@@ -170,7 +174,7 @@ private fun Identity(state: PlayerState) {
 private fun Scrub(state: PlayerState, actions: PlayerActions, below: FocusRequester) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
-    BoxWithConstraints(
+    Box(
         Modifier.padding(top = u(10f)).fillMaxWidth().height(u(12f))
             .onPreviewKeyEvent { e ->
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -272,7 +276,7 @@ private fun Pill(icon: ImageVector, label: String, onClick: () -> Unit) {
 
 /** bp-skip-pill.tsx: outlined in the accent colour, filled with it under the remote, the time left along its bottom edge. */
 @Composable
-internal fun TvSkipButton(icon: ImageVector, label: String, progress: Float, onClick: () -> Unit) {
+internal fun TvSkipButton(icon: ImageVector, label: String, progress: () -> Float, onClick: () -> Unit) {
     val unit = (LocalConfiguration.current.screenHeightDp / 540f).coerceIn(0.8f, 2.2f)
     CompositionLocalProvider(LocalUnit provides unit) {
         val source = remember { MutableInteractionSource() }
@@ -286,7 +290,7 @@ internal fun TvSkipButton(icon: ImageVector, label: String, progress: Float, onC
                     val line = size.height * 0.07f
                     val top = androidx.compose.ui.geometry.Offset(0f, size.height - line)
                     drawRect(ink.copy(alpha = 0.18f), top, size.copy(height = line))
-                    drawRect(if (focused) ink else HarborColors.Accent, top, size.copy(width = size.width * progress, height = line))
+                    drawRect(if (focused) ink else HarborColors.Accent, top, size.copy(width = size.width * progress(), height = line))
                 }
                 .padding(horizontal = u(14f)),
             verticalAlignment = Alignment.CenterVertically,

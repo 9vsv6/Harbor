@@ -116,12 +116,16 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
     // TV, every Big Picture row built from it) recompose each time anything else on Home changed.
     val animeRoomOnly = HarborDisplay.settings.animeRoomOnly
     val hideAnime = HarborDisplay.settings.hideAnime
-    val cw = remember(allCw, view, detectedAnime, animeRoomOnly, hideAnime) {
+    // What you're watching from plugins, when Settings puts it here too: on Home itself, not its anime room.
+    val plugins by app.harbor.android.data.plugins.Plugins.state.collectAsState()
+    val pluginCw = if (view == BrowseView.Home && plugins.prefs.continueOnHome) app.harbor.android.ui.rememberPluginCards(repository) else emptyList()
+    val cw = remember(allCw, view, detectedAnime, animeRoomOnly, hideAnime, pluginCw) {
         when {
             view == BrowseView.Anime -> allCw.filter { isAnimeCw(it) }
             animeRoomOnly || hideAnime -> allCw.filterNot { isAnimeCw(it) }
             else -> allCw
         }.filter { app.harbor.android.data.KidsFilter.isAllowed(it.meta) }
+            .let { own -> if (pluginCw.isEmpty()) own else (own + pluginCw).sortedByDescending { it.updatedAt } }
     }
     val tmdbKey by repository.tmdbKey.collectAsState()
     // Rebuilt from scratch when the TMDB key changes.
@@ -392,7 +396,7 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
             }
             val catalogs = current.orEmpty()
             if ((view == BrowseView.Home || view == BrowseView.Anime) && cw.isNotEmpty()) block("cw", "Continue watching") {
-                ContinueWatchingRow(cw, nav::resume, repository::dismissContinueWatching, onCopyDiagnostics = copyCwDiagnostics(repository))
+                ContinueWatchingRow(cw, nav::resume, { dismissCard(repository, it) }, onCopyDiagnostics = copyCwDiagnostics(repository), onPluginPage = { nav.openMeta(it.meta) })
             }
             // Shows: your series in progress, as Harbor's "Pick up where you left off".
             val showsCw = if (view == BrowseView.Shows) allCw.filter { it.meta.type == "series" && !app.harbor.android.data.AnimeDetect.isAnime(it.meta) && app.harbor.android.data.KidsFilter.isAllowed(it.meta) } else emptyList()

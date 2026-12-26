@@ -71,7 +71,7 @@ private val GAP = 8.dp
  * code and name, the one for all of them first; [chosen] can be several, and then it stays open for more.
  */
 @Composable
-internal fun LanguagePanel(languages: List<Pair<String, String>>, chosen: Set<String>, onClose: () -> Unit, onPick: (String) -> Unit) {
+internal fun LanguagePanel(languages: List<Pair<String, String>>, chosen: Set<String>, onClose: () -> Unit, search: Boolean = languages.size > 13, mark: @Composable (String) -> Unit = { LanguageMark(it, 24.dp) }, onPick: (String) -> Unit) {
     var text by remember { mutableStateOf("") }
     val shown = remember(languages, text) {
         val q = text.trim()
@@ -80,7 +80,7 @@ internal fun LanguagePanel(languages: List<Pair<String, String>>, chosen: Set<St
     val screen = LocalConfiguration.current
     val width = (screen.screenWidthDp.dp - 32.dp).coerceAtMost(560.dp)
     val columns = if (width >= 480.dp) 3 else 2
-    val searches = languages.size > 13
+    val searches = search
     // As tall as every language needs, so typing doesn't move it; a long list scrolls inside.
     val lines = 1 + (languages.size - 1 + columns - 1) / columns
     val tall = (24.dp + (if (searches) 58.dp else 0.dp) + CELL * lines + GAP * (lines - 1)).coerceAtMost((screen.screenHeightDp.dp * 0.62f).coerceAtMost(520.dp))
@@ -113,7 +113,7 @@ internal fun LanguagePanel(languages: List<Pair<String, String>>, chosen: Set<St
                             .clickable { onPick(code) }.padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        LanguageMark(code, 24.dp)
+                        mark(code)
                         Text(name, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         if (on) Icon(Icons.Rounded.Check, null, tint = HarborColors.Accent, modifier = Modifier.size(18.dp))
                     }

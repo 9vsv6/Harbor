@@ -20,6 +20,7 @@ internal fun PluginUseSettings(prefs: PluginPrefs) {
     ToggleRow("Use plugins", "Pause or resume every plugin at once, without removing anything. The switch below decides where they are asked.", prefs.enabled) { v -> Plugins.setPrefs { it.copy(enabled = v) } }
     ToggleRow("Use plugins outside the Plugins page", "Let plugins be asked from a title's sources and the Play button too, not only on the Plugins page.", prefs.outsideTab) { v -> Plugins.setPrefs { it.copy(outsideTab = v) } }
     if (cards) ToggleRow("Show plugins in Search", "Search looks through your plugins too, and lists what each one finds. Plugins that can't search are left out.", prefs.inSearch) { v -> Plugins.setPrefs { it.copy(inSearch = v) } }
+    ToggleRow("Plugins in Continue Watching", "Home's Continue Watching row shows what you're watching from plugins too. They are always on the Plugins page.", prefs.continueOnHome) { v -> app.harbor.android.data.plugins.Plugins.setPrefs { it.copy(continueOnHome = v) } }
     ToggleRow("Group by repository", "Show one source per repository in the picker instead of one per plugin. Useful when a repository ships many small providers.", prefs.groupByRepo) { v -> Plugins.setPrefs { it.copy(groupByRepo = v) } }
     if (cards) { WaitTime(); SettingsLabel("Posters") }
     ToggleRow("Show languages on plugin posters", "Badge Dub or Sub on a plugin's poster. Shown only when the plugin provides it.", prefs.posterLanguages) { v -> Plugins.setPrefs { it.copy(posterLanguages = v) } }

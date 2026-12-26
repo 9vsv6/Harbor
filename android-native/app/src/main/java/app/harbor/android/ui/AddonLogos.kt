@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,10 +57,12 @@ object AddonLogos {
 /** An addon's logo: its own, else Harbor's bundled mark for it, else its initial. */
 @Composable
 fun AddonIcon(id: String, name: String, logo: String?, size: Dp, modifier: Modifier = Modifier, corner: Dp = size / 4, tile: Boolean = true) {
-    val primary = AddonLogos.primary(id, name, logo)
-    val fallback = AddonLogos.bundled(id, name)?.takeIf { it != primary }
+    val (primary, fallback) = remember(id, name, logo) {
+        val first = AddonLogos.primary(id, name, logo)
+        first to AddonLogos.bundled(id, name)?.takeIf { it != first }
+    }
     Box(
-        modifier.then(Modifier).let { if (tile) it.clip(RoundedCornerShape(corner)).background(HarborColors.Elevated) else it.clip(RoundedCornerShape(corner)) },
+        modifier.size(size).let { if (tile) it.clip(RoundedCornerShape(corner)).background(HarborColors.Elevated) else it.clip(RoundedCornerShape(corner)) },
         contentAlignment = Alignment.Center,
     ) {
         if (primary != null) {

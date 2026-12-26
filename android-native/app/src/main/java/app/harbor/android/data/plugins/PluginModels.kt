@@ -95,6 +95,8 @@ data class PluginPrefs(
     val outsideTab: Boolean = false,
     /** Show what plugins find on the Search page as well. Off: every plugin is asked for each search. */
     val inSearch: Boolean = false,
+    /** Continue watching on Home shows what you're watching from plugins too, not only the Plugins page. */
+    val continueOnHome: Boolean = false,
     /** One source per repository in the picker instead of one per plugin. */
     val groupByRepo: Boolean = false,
     val posterLanguages: Boolean = true,

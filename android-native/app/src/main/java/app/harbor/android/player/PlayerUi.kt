@@ -1,5 +1,6 @@
 package app.harbor.android.player
 
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -369,7 +370,10 @@ fun PlayerUi(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions, can
             }
         } else {
             // Gone while you style the subtitles: they sit under the controls, dimmed, where the change can't be seen.
-            AnimatedVisibility(state.controlsVisible && (state.subtitlesLift || state.panel != Panel.SubStyle) && state.endScreen == null && !state.stillWatching && !state.tvCovered && !(state.tv && (state.panel == Panel.Subtitles || state.panel == Panel.Audio || state.panel == Panel.Sources || state.liveSync != null)), enter = fadeIn(), exit = fadeOut()) {
+            AnimatedVisibility(state.controlsVisible && (state.subtitlesLift || state.panel != Panel.SubStyle) && state.endScreen == null && !state.stillWatching && !state.tvCovered && !(state.tv && (state.panel == Panel.Subtitles || state.panel == Panel.Audio || state.panel == Panel.Sources || state.liveSync != null)),
+                // A fade draws the whole screen twice over the video, more than a weak TV can do in a frame.
+                enter = if (state.tv && !app.harbor.android.perf.Perf.motion) androidx.compose.animation.EnterTransition.None else fadeIn(),
+                exit = if (state.tv && !app.harbor.android.perf.Perf.motion) androidx.compose.animation.ExitTransition.None else fadeOut()) {
                 // Left to right in every language: a timeline and its buttons don't mirror.
                 androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
                     if (state.tv) TvPlayerControls(state, actions) { touchedAt.longValue = System.currentTimeMillis() }
@@ -406,7 +410,7 @@ fun PlayerUi(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions, can
         if (state.tvCovered) TvPlayerConnecting(state, actions)
 
         if (!covered) Hint(state)
-        if (state.tv && !state.tvCovered) state.seekPreviewMs?.let { ms ->
+        if (state.tv && !state.tvCovered && state.seekPreview?.available == true) state.seekPreviewMs?.let { ms ->
             androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
                 val gutter = app.harbor.android.ui.tv.TvInsets.Gutter
                 val cardWidth = 240.dp
@@ -565,29 +569,39 @@ fun SubtitleText(text: String, prefs: PlayerPrefs, style: app.harbor.android.dat
     )
     val edge = Color(style.subOutlineColor.toInt())
     when (prefs.subBackground) {
-        "box" -> Text(
+        // Plain text, not Harbor's own: that one looks each line up in the app's translations.
+        "box" -> androidx.compose.material3.Text(
             text,
             style = base,
             modifier = modifier.background(Color(style.subBoxColor.toInt()).copy(alpha = style.subBoxOpacity.coerceIn(0f, 1f)), RoundedCornerShape(6.dp)).padding(horizontal = 10.dp, vertical = 3.dp),
         )
-        "shadow" -> Text(text, style = base.copy(shadow = Shadow(edge.copy(alpha = 0.85f), Offset(2f, 2f), 8f)), modifier = modifier)
-        else -> Box(modifier) {
-            // Harbor's outline: the text in the outline colour, nudged around by the thickness.
-            val outline = base.copy(color = edge)
-            val w = (style.subOutlineSize.coerceIn(0f, 10f) * 0.75f).coerceAtLeast(0f)
-            if (w > 0f) for ((dx, dy) in listOf(-1f to 0f, 1f to 0f, 0f to -1f, 0f to 1f, -0.7f to -0.7f, 0.7f to 0.7f, -0.7f to 0.7f, 0.7f to -0.7f)) {
-                Text(text, style = outline, modifier = Modifier.offset(x = (dx * w).dp, y = (dy * w).dp))
-            }
-            Text(text, style = base)
+        "shadow" -> androidx.compose.material3.Text(text, style = base.copy(shadow = Shadow(edge.copy(alpha = 0.85f), Offset(2f, 2f), 8f)), modifier = modifier)
+        else -> {
+            // Harbor's outline: the text in the outline colour, nudged around by the thickness. The line is laid
+            // out once and drawn nine times.
+            val laidOut = remember { arrayOfNulls<androidx.compose.ui.text.TextLayoutResult>(1) }
+            val w = style.subOutlineSize.coerceIn(0f, 10f) * 0.75f
+            androidx.compose.material3.Text(
+                text, style = base, onTextLayout = { laidOut[0] = it },
+                modifier = modifier.drawBehind {
+                    val line = laidOut[0] ?: return@drawBehind
+                    val by = w.dp.toPx()
+                    if (by > 0f) OutlineNudges.forEach { drawText(line, color = edge, topLeft = Offset(it.x * by, it.y * by)) }
+                },
+            )
         }
     }
 }
+
+private val OutlineNudges = listOf(Offset(-1f, 0f), Offset(1f, 0f), Offset(0f, -1f), Offset(0f, 1f), Offset(-0.7f, -0.7f), Offset(0.7f, 0.7f), Offset(-0.7f, 0.7f), Offset(0.7f, -0.7f))
+
+private val CondensedFont by lazy { androidx.compose.ui.text.font.FontFamily(android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.NORMAL)) }
 
 /** Harbor's subtitle fonts, on what Android ships. */
 fun subFontFamily(name: String): androidx.compose.ui.text.font.FontFamily = if (name.startsWith("file:")) app.harbor.android.ui.HarborFonts.file(name.removePrefix("file:")) else when (name) {
     "serif" -> androidx.compose.ui.text.font.FontFamily.Serif
     "mono" -> androidx.compose.ui.text.font.FontFamily.Monospace
-    "condensed" -> androidx.compose.ui.text.font.FontFamily(android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.NORMAL))
+    "condensed" -> CondensedFont
     "system" -> androidx.compose.ui.text.font.FontFamily.Default
     else -> androidx.compose.ui.text.font.FontFamily.SansSerif
 }
@@ -690,7 +704,7 @@ private fun SkipButton(skip: app.harbor.android.data.SkipSegment?, state: Player
         val outroNext = SkipPillProgress.outroLeadsToNext(segment, state.durationMs, state.next != null)
         val running = segmentProgress(segment, state, outroNext)
         LaunchedEffect(segment, running == null) { if (running == null) timedOut = true }
-        val progress = running ?: 1f
+        val progress = running ?: { 1f }
         // As PC: credits that run to the end of an episode with one after it say "Next episode" (the button
         // plays it). Credits followed by a scene or preview say "Skip credits" and only jump past themselves.
         val label = if (outroNext) "Next episode" else segment.kind.label
@@ -706,7 +720,7 @@ private fun SkipButton(skip: app.harbor.android.data.SkipSegment?, state: Player
                 .drawBehind {
                     val line = 3.dp.toPx()
                     drawRect(Color(0x26FFFFFF), Offset(0f, size.height - line), androidx.compose.ui.geometry.Size(size.width, line))
-                    drawRect(if (ad) Color(0xFFFB7185) else HarborColors.Accent, Offset(0f, size.height - line), androidx.compose.ui.geometry.Size(size.width * progress, line))
+                    drawRect(if (ad) Color(0xFFFB7185) else HarborColors.Accent, Offset(0f, size.height - line), androidx.compose.ui.geometry.Size(size.width * progress(), line))
                 }
                 .padding(start = 18.dp, end = 22.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -720,7 +734,7 @@ private fun SkipButton(skip: app.harbor.android.data.SkipSegment?, state: Player
 
 /** How far along the button's time is, 0 to 1; null once it has hidden itself (skipButtonHideSec). */
 @Composable
-private fun segmentProgress(skip: app.harbor.android.data.SkipSegment, state: PlayerState, outroNext: Boolean): Float? {
+private fun segmentProgress(skip: app.harbor.android.data.SkipSegment, state: PlayerState, outroNext: Boolean): (() -> Float)? {
     // Start when visible, including when enabled midway through a segment.
     val appearedAt = remember(skip) { state.positionMs }
     val appearedClock = remember(skip) { android.os.SystemClock.elapsedRealtime() }
@@ -733,9 +747,10 @@ private fun segmentProgress(skip: app.harbor.android.data.SkipSegment, state: Pl
             delay(100)
         }
     }
-    if (window > 0 && elapsed >= window) return null
-    return if (window > 0) (elapsed.toFloat() / window).coerceIn(0f, 1f)
-        else SkipPillProgress.segment(skip.startMs, skip.endMs, appearedAt, state.positionMs)
+    val over by remember(skip, window) { androidx.compose.runtime.derivedStateOf { window > 0 && elapsed >= window } }
+    if (over) return null
+    // Read as the line is drawn: the button isn't built again ten times a second.
+    return { if (window > 0) (elapsed.toFloat() / window).coerceIn(0f, 1f) else SkipPillProgress.segment(skip.startMs, skip.endMs, appearedAt, state.positionMs) }
 }
 
 private fun adClock(ms: Long): String {

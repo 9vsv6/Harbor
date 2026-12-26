@@ -38,6 +38,7 @@ import app.harbor.android.i18n.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -55,6 +56,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -68,7 +70,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -78,6 +79,7 @@ import app.harbor.android.data.Downloads
 import app.harbor.android.data.Meta
 import app.harbor.android.data.Playback
 import app.harbor.android.data.RankedStream
+import app.harbor.android.data.Stream
 import app.harbor.android.data.Ranking
 import app.harbor.android.data.Repository
 import app.harbor.android.i18n.I18n
@@ -110,7 +112,6 @@ import coil.request.ImageRequest
 import coil.size.Precision
 import java.util.Collections
 import java.util.IdentityHashMap
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -171,7 +172,7 @@ internal fun TvCondensedPage(
     var sortOpen by remember { mutableStateOf(false) }
 
     // A slow TV takes milliseconds per source to read its text, and a title can have 900.
-    val lines = remember { Collections.synchronizedMap(IdentityHashMap<RankedStream, SourceLine>()) }
+    val lines = remember { Collections.synchronizedMap(IdentityHashMap<Stream, SourceLine>()) }
     var list by remember { mutableStateOf<CondensedList?>(null) }
     // The row under the ring, while it is in the list. Its place, and its neighbours', then stay as they are.
     var held by remember { mutableStateOf<String?>(null) }
@@ -187,7 +188,7 @@ internal fun TvCondensedPage(
         }
         list = next
         withContext(Dispatchers.Default) {
-            next?.items?.forEach { ensureActive(); lines.getOrPut(it) { sourceLine(it, hasDebrid) } }
+            next?.items?.forEach { ensureActive(); lines.getOrPut(it.stream) { sourceLine(it, hasDebrid) } }
         }
     }
     val ready = list?.takeIf { shown.isNotEmpty() }
@@ -218,7 +219,7 @@ internal fun TvCondensedPage(
                                     val pick = ready?.picks?.pick(tier)
                                     // Kept at one height, so the buttons don't move as sources arrive.
                                     Box(Modifier.heightIn(min = u(18f)), contentAlignment = Alignment.CenterStart) {
-                                        if (pick != null) PickTags(pick, pick === last, lines[pick] ?: remember(pick) { sourceLine(pick, hasDebrid) }, settings)
+                                        if (pick != null) PickTags(pick, pick === last, lines[pick.stream] ?: remember(pick) { sourceLine(pick, hasDebrid) }, settings)
                                     }
                                     val playable = pick != null && playableHere(pick.stream, settings, hasDebrid)
                                     Row(Modifier.padding(top = u(2f)), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u(8f))) {
@@ -281,7 +282,7 @@ internal fun TvCondensedPage(
                         }
                         items(ready.items, key = { Playback.rowKey(it) }) { item ->
                             SourceRow(
-                                lines[item] ?: remember(item) { sourceLine(item, hasDebrid) }, item, settings, item === last, playableHere(item.stream, settings, hasDebrid),
+                                lines[item.stream] ?: remember(item) { sourceLine(item, hasDebrid) }, item, settings, item === last, playableHere(item.stream, settings, hasDebrid),
                                 Modifier.onFocusChanged { if (it.isFocused) held = Playback.rowKey(item) }.then(if (item === started) Modifier.focusRequester(origin) else Modifier), onDetails = { details = item },
                             ) { start(item, true) }
                         }
@@ -307,10 +308,7 @@ internal fun TvCondensedPage(
 
     CompositionLocalProvider(LocalUnit provides unit) {
         details?.let { item -> TvSourceDetails(item, playableHere(item.stream, settings, hasDebrid), onClose = { details = null }, onDownload) { details = null; start(item, false) } }
-        if (sortOpen) {
-            val orders = listOf<Pair<String?, String>>(null to "Default order") + Ranking.sourceSorts.toList()
-            TvChoiceDialog("Sort", orders.map { (id, label) -> Triple(label, null, id == sort) }, onClose = { sortOpen = false }) { onSort(orders[it].first); sortOpen = false }
-        }
+        if (sortOpen) TvSortChoice(sort, { sortOpen = false }, onSort)
         val open = filters.firstOrNull { it.label == group }
         if (filtersOpen && open == null) {
             val clear = activeFilters > 0
@@ -320,16 +318,7 @@ internal fun TvCondensedPage(
                 if (i < filters.size) group = filters[i].label else { onClearFilters(); filtersOpen = false }
             }
         }
-        if (filtersOpen && open != null) {
-            // The source mode always has a value; every other filter can be off.
-            val off = open.options.none { it.third == null }
-            val rows = (if (off) listOf(Triple("All", null, open.value == null)) else emptyList()) + open.options.map { (id, label, n) -> Triple(label, n?.toString(), id == open.value) }
-            TvChoiceDialog(open.label, rows, onClose = { group = null }) { i ->
-                val at = if (off) i - 1 else i
-                open.onPick(open.options.getOrNull(at)?.first)
-                group = null
-            }
-        }
+        if (filtersOpen && open != null) TvFilterChoice(open) { group = null }
     }
 }
 
@@ -414,6 +403,34 @@ private fun QualityTab(label: String, size: String?, on: Boolean, onClick: () ->
     }
 }
 
+/** Holding OK on a row: [onHold] once, and letting go then doesn't press it. */
+internal fun okHeld(e: KeyEvent, held: MutableIntState, onHold: () -> Unit): Boolean {
+    if (e.key != Key.DirectionCenter && e.key != Key.Enter && e.key != Key.NumPadEnter) return false
+    return when {
+        e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0 -> { held.intValue = 0; false }
+        e.type == KeyEventType.KeyDown -> { if (held.intValue == 0) { held.intValue = 1; onHold() }; true }
+        else -> held.intValue == 1
+    }
+}
+
+@Composable
+internal fun TvSortChoice(sort: String?, onClose: () -> Unit, onSort: (String?) -> Unit) {
+    val orders = listOf<Pair<String?, String>>(null to "Default order") + Ranking.sourceSorts.toList()
+    TvChoiceDialog("Sort", orders.map { (id, label) -> Triple(label, null, id == sort) }, onClose = onClose) { onSort(orders[it].first); onClose() }
+}
+
+/** One filter's choices. */
+@Composable
+internal fun TvFilterChoice(open: FilterGroup, onClose: () -> Unit) {
+    // The source mode always has a value; every other filter can be off.
+    val off = open.options.none { it.third == null }
+    val rows = (if (off) listOf(Triple("All", null, open.value == null)) else emptyList()) + open.options.map { (id, label, n) -> Triple(label, n?.toString(), id == open.value) }
+    TvChoiceDialog(open.label, rows, onClose = onClose) { i ->
+        open.onPick(open.options.getOrNull(if (off) i - 1 else i)?.first)
+        onClose()
+    }
+}
+
 /** One source on one or two lines. OK plays it; holding OK shows everything its addon says of it. */
 @Composable
 private fun SourceRow(
@@ -427,15 +444,7 @@ private fun SourceRow(
     Row(
         Modifier.padding(horizontal = TvInsets.Gutter).fillMaxWidth().then(modifier).heightIn(min = u(42f)).clip(RoundedCornerShape(u(8f)))
             .background(if (focused) HarborColors.Ink else Panel)
-            .onPreviewKeyEvent { e ->
-                if (e.key != Key.DirectionCenter && e.key != Key.Enter && e.key != Key.NumPadEnter) return@onPreviewKeyEvent false
-                val native = e.nativeKeyEvent
-                when {
-                    e.type == KeyEventType.KeyDown && native.repeatCount == 0 -> { held.intValue = 0; false }
-                    e.type == KeyEventType.KeyDown -> { if (held.intValue == 0) { held.intValue = 1; onDetails() }; true }
-                    else -> held.intValue == 1
-                }
-            }
+            .onPreviewKeyEvent { e -> okHeld(e, held, onDetails) }
             .clickable(interactionSource = source, indication = null) { if (playable) onPlay() else onDetails() }
             .padding(horizontal = u(14f), vertical = u(6f)).alpha(if (playable) 1f else 0.5f),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u(12f)),
@@ -457,7 +466,7 @@ private fun SourceRow(
 
 /** Everything the addon says of a source, with Play and Download. */
 @Composable
-private fun TvSourceDetails(item: RankedStream, playable: Boolean, onClose: () -> Unit, onDownload: (RankedStream, () -> Unit) -> Unit, onPlay: () -> Unit) {
+internal fun TvSourceDetails(item: RankedStream, playable: Boolean, onClose: () -> Unit, onDownload: (RankedStream, () -> Unit) -> Unit, onPlay: () -> Unit) {
     val stream = item.stream
     val first = remember { FocusRequester() }
     var saving by remember(item) { mutableStateOf(false) }

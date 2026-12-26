@@ -13,14 +13,18 @@ internal object StubClip {
     private const val MAX_STUB_MS = 3 * 60_000L
     private const val UNKNOWN_RUNTIME_MAX_MS = 90_000L
     private const val MIN_REAL_RUNTIME_MIN = 10
+    // Read four times a second while a video plays.
+    private val hoursIn = Regex("""(\d+)\s*h""")
+    private val minutesIn = Regex("""(\d+)\s*m""")
+    private val onlyNumber = Regex("""^(\d+)$""")
 
     /** "47 min", "1h 30min", "2h", "90" → minutes; null when it can't be read. */
     fun runtimeMinutes(runtime: String?): Int? {
         val text = runtime?.lowercase()?.trim().orEmpty()
         if (text.isEmpty()) return null
-        val hours = Regex("""(\d+)\s*h""").find(text)?.groupValues?.get(1)?.toIntOrNull() ?: 0
-        val minutes = Regex("""(\d+)\s*m""").find(text)?.groupValues?.get(1)?.toIntOrNull()
-            ?: if (hours == 0) Regex("""^(\d+)$""").find(text)?.groupValues?.get(1)?.toIntOrNull() else null
+        val hours = hoursIn.find(text)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        val minutes = minutesIn.find(text)?.groupValues?.get(1)?.toIntOrNull()
+            ?: if (hours == 0) onlyNumber.find(text)?.groupValues?.get(1)?.toIntOrNull() else null
         val total = hours * 60 + (minutes ?: 0)
         return total.takeIf { it > 0 }
     }

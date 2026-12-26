@@ -1751,7 +1751,7 @@ private fun SourcesSwitcher(state: PlayerState, actions: PlayerActions, modifier
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         Box(Modifier.size(42.dp).clip(RoundedCornerShape(10.dp)).background(Pop), contentAlignment = Alignment.Center) {
-                            source.addon.manifest.logo?.let { AsyncImage(it, null, contentScale = ContentScale.Fit, modifier = Modifier.size(30.dp)) }
+                            source.addon.manifest.let { app.harbor.android.ui.AddonIcon(it.id, it.name, it.logo, 30.dp, tile = false) }
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(

@@ -36,13 +36,17 @@ object Playback {
         val anime = AnimeStreams.request(id, settings)
         val arrived = ArrayList<AddonClient.AddonStreams>()
         val lock = kotlinx.coroutines.sync.Mutex()
+        var ranked = 0
         // Re-ranks what has arrived so far off the main thread, and hands it over on the caller's thread.
         val caller = kotlinx.coroutines.currentCoroutineContext()[kotlin.coroutines.ContinuationInterceptor] ?: kotlinx.coroutines.Dispatchers.Main
         val partial: (suspend (List<AddonClient.AddonStreams>) -> Unit)? = onPartial?.let { deliver ->
             { groups ->
+                synchronized(arrived) { arrived += groups }
                 lock.withLock {
-                    arrived += groups
-                    val snapshot = arrived.toList()
+                    // Answers that came while the last list was being ordered go into one new list, not one each.
+                    val snapshot = synchronized(arrived) { arrived.toList() }
+                    if (snapshot.size == ranked) return@withLock
+                    ranked = snapshot.size
                     val ordered = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                         order(snapshot, addons, type, debrid, settings, media3, anime, prefer, preferred, accounts, id)
                     }
@@ -105,7 +109,7 @@ object Playback {
         val rank = addons.withIndex().associate { it.value to it.index }
         // An addon can list a source twice (asked under two ids for anime, say): one row each, as lists key on it.
         val absolute = if (type == "movie") null else EpisodeCounts.absolute(videoId)
-        val all = groups.sortedBy { rank[it.addon] ?: Int.MAX_VALUE }.flatMap { group -> group.streams.map { RankedStream(group.addon, it.copy(fileIdentity = null), StreamSelection.forVideo(type, videoId).copy(absolute = absolute).let { request ->
+        val all = groups.sortedBy { rank[it.addon] ?: Int.MAX_VALUE }.flatMap { group -> group.streams.map { RankedStream(group.addon, if (it.fileIdentity == null) it else it.copy(fileIdentity = null), StreamSelection.forVideo(type, videoId).copy(absolute = absolute).let { request ->
             if (anime == null) request else request.copy(series = true, scope = SelectionScope.Episode, expected = anime.season?.let { season -> anime.episode?.let { episode -> EpisodeSpan(season, episode) } }, alternateEpisodes = anime.coordinates.drop(1).map { (season, episode) -> EpisodeSpan(season, episode) })
         }) } }.distinctBy(::rowKey)
         val kept = all.filter { allowed(it.stream, settings) }
@@ -117,8 +121,9 @@ object Playback {
             // Indices from the core are checked: a bad one is skipped rather than crashing the sources list.
             val top = core.primary?.let { kept.getOrNull(it) }
             val scored = core.order.mapNotNull { kept.getOrNull(it) }
+            val listed = core.order.toHashSet()
             // Cloud references have no URL until Play. The core's transport gate cannot resolve them.
-            val list = scored + kept.filter { it.stream.library != null && it !in scored && core.rejected[kept.indexOf(it)] == "no-playable-source" }
+            val list = scored + kept.filterIndexed { i, it -> it.stream.library != null && i !in listed && core.rejected[i] == "no-playable-source" }
             // The desktop opens on its top pick; then playable sources before ones that can't play here.
             (listOfNotNull(top) + (list - setOfNotNull(top))).sortedByDescending { playable(it.stream) }
         } else if (settings.streamSort == "addon") {
@@ -162,14 +167,33 @@ object Playback {
 
     private val DUB_LANGUAGES = listOf("en", "fr", "de", "es", "it", "pt", "ru", "ja", "ko", "zh", "hi", "ar", "pl", "tr", "nl")
 
+    // By name: the language tags are keyed "English", "Japanese"… ("en" alone never matched them).
+    private val dubNames by lazy { DUB_LANGUAGES.map { it to java.util.Locale(it).getDisplayLanguage(java.util.Locale.ENGLISH) } }
+
+    /** What tells a release from others, each part read when first asked for and kept with the stream. */
+    internal class ReleaseRef(stream: Stream) {
+        val group by lazy(LazyThreadSafetyMode.PUBLICATION) { releaseGroup(stream) }
+        val languages by lazy(LazyThreadSafetyMode.PUBLICATION) {
+            val text = SourceText(stream)
+            dubNames.filter { Ranking.mentions(text, it.second) }.map { it.first }
+        }
+        val fingerprint by lazy(LazyThreadSafetyMode.PUBLICATION) { stream.url?.let(::fingerprint) }
+    }
+
+    private fun release(stream: Stream) = stream.notes.ref ?: ReleaseRef(stream).also { stream.notes.ref = it }
+
+    internal fun fingerprint(url: String): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(url.toByteArray())
+        return buildString(digest.size * 2) { digest.forEach { b -> append("0123456789abcdef"[(b.toInt() shr 4) and 15]).append("0123456789abcdef"[b.toInt() and 15]) } }
+    }
+
     fun sourceRef(stream: Stream, addonId: String?, videoId: String? = null): SourceRef = SourceRef(
         addonId,
         Ranking.traits(stream).resolution,
-        releaseGroup(stream),
-        // By name: the language tags are keyed "English", "Japanese"… ("en" alone never matched them).
-        DUB_LANGUAGES.filter { Ranking.mentionsLanguage(stream, listOf(java.util.Locale(it).getDisplayLanguage(java.util.Locale.ENGLISH))) },
+        release(stream).group,
+        release(stream).languages,
         stream.infoHash?.lowercase(), stream.fileIdx,
-        stream.url?.let { url -> java.security.MessageDigest.getInstance("SHA-256").digest(url.toByteArray()).joinToString("") { "%02x".format(it) } },
+        release(stream).fingerprint,
         stream.behaviorHints?.bingeGroup,
         Ranking.traits(stream).let { when { it.remux -> "remux"; it.bluray -> "bluray"; it.web -> "web"; else -> null } },
         streamKey(stream), videoId,
@@ -178,29 +202,27 @@ object Playback {
     /** Exact file from its serving addon, then its release lineage, before aggregator copies. */
     fun preferRemembered(ordered: List<RankedStream>, ref: SourceRef, debrid: Boolean, videoId: String? = ref.videoId, localTorrent: Boolean = false): List<RankedStream> {
         val playable = ordered.filter { it.stream.playable(debrid, localTorrent) && StreamFit.decodes(it.stream) }
-        // Matching passes share the same parsed identity for each source.
-        val refs = java.util.IdentityHashMap<RankedStream, SourceRef>()
-        fun reference(item: RankedStream): SourceRef =
-            refs.getOrPut(item) { sourceRef(item.stream, item.addon.manifest.id) }
         fun same(a: String?, b: String?) = !a.isNullOrBlank() && a == b
         fun exact(item: RankedStream): Boolean {
             if (ref.videoId != null && videoId != ref.videoId) return false
-            val candidate = reference(item)
-            if (same(candidate.infoHash, ref.infoHash)) return ref.fileIdx == null || candidate.fileIdx == null || ref.fileIdx == candidate.fileIdx
-            return same(candidate.urlFingerprint, ref.urlFingerprint)
+            val s = item.stream
+            if (same(s.infoHash?.lowercase(), ref.infoHash)) return ref.fileIdx == null || s.fileIdx == null || ref.fileIdx == s.fileIdx
+            return !ref.urlFingerprint.isNullOrBlank() && release(s).fingerprint == ref.urlFingerprint
         }
         fun lineage(item: RankedStream): Boolean {
-            val r = reference(item)
-            if (ref.resolution > 0 && r.resolution > 0 && ref.resolution != r.resolution) return false
-            if (ref.languages.isNotEmpty() && r.languages.isNotEmpty() && ref.languages.none { it in r.languages }) return false
-            return same(r.infoHash, ref.infoHash) || same(r.bingeGroup, ref.bingeGroup) || same(r.releaseGroup, ref.releaseGroup)
+            val s = item.stream
+            val r = release(s)
+            val resolution = Ranking.traits(s).resolution
+            if (ref.resolution > 0 && resolution > 0 && ref.resolution != resolution) return false
+            if (!same(s.infoHash?.lowercase(), ref.infoHash) && !same(s.behaviorHints?.bingeGroup, ref.bingeGroup) && !same(r.group, ref.releaseGroup)) return false
+            return ref.languages.isEmpty() || r.languages.isEmpty() || ref.languages.any { it in r.languages }
         }
         fun score(item: RankedStream): Int {
-            val r = reference(item)
+            val r = release(item.stream)
             return (if (item.addon.manifest.id == ref.addonId) 4 else 0) +
-                (if (same(r.releaseGroup, ref.releaseGroup)) 2 else 0) +
+                (if (same(r.group, ref.releaseGroup)) 2 else 0) +
                 (if (ref.languages.any { it in r.languages }) 2 else 0) +
-                (if (ref.resolution > 0 && ref.resolution == r.resolution) 1 else 0)
+                (if (ref.resolution > 0 && ref.resolution == Ranking.traits(item.stream).resolution) 1 else 0)
         }
         val served = playable.filter { it.addon.manifest.id == ref.addonId }
         val pick = served.firstOrNull(::exact) ?: served.filter(::lineage).maxByOrNull(::score)
@@ -211,11 +233,14 @@ object Playback {
         return listOf(pick) + (ordered - pick)
     }
 
+    private val groupInFront = Regex("""^\[([^\]]{2,30})\]""")
+    private val groupAtEnd = Regex("""-([A-Za-z0-9]{2,20})(?:\.(?:mkv|mp4|avi|ts|m4v))?\s*$""")
+
     /** The release group: "[SubsPlease] …" or "….1080p.WEB-DL-NTb.mkv". */
     fun releaseGroup(stream: Stream): String? {
         val line = (stream.title ?: stream.description ?: "").lineSequence().firstOrNull { it.isNotBlank() }?.trim() ?: return null
-        Regex("""^\[([^\]]{2,30})\]""").find(line)?.let { return it.groupValues[1].lowercase() }
-        return Regex("""-([A-Za-z0-9]{2,20})(?:\.(?:mkv|mp4|avi|ts|m4v))?\s*$""").find(line)?.groupValues?.get(1)?.lowercase()
+        groupInFront.find(line)?.let { return it.groupValues[1].lowercase() }
+        return groupAtEnd.find(line)?.groupValues?.get(1)?.lowercase()
     }
 
     /**

@@ -1,5 +1,9 @@
 package app.harbor.android.ui
 
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
@@ -44,6 +48,7 @@ object LogoTone {
             val scale = minOf(64f / bitmap.width, 64f / bitmap.height, 1f)
             val small = Bitmap.createScaledBitmap(bitmap, maxOf(1, (bitmap.width * scale).toInt()), maxOf(1, (bitmap.height * scale).toInt()), true)
             val px = IntArray(small.width * small.height).also { small.getPixels(it, 0, small.width, 0, 0, small.width, small.height) }
+            if (small !== bitmap) small.recycle()
             var opaque = 0
             var faint = 0
             for (c in px) {
@@ -72,10 +77,12 @@ class ToneLogo(val request: ImageRequest, val filter: ColorFilter?, val onSucces
 fun rememberToneLogo(url: String): ToneLogo {
     val context = LocalContext.current
     var dark by remember(url) { mutableStateOf(LogoTone.isDark(url)) }
+    val scope = rememberCoroutineScope()
     val request = remember(url) { ImageRequest.Builder(context).data(url).allowHardware(false).build() }
     return ToneLogo(request, if (dark == true) LogoTone.invert else null) { state ->
-        if (dark == null) {
-            LogoTone.measure(url, state.result.drawable)
+        if (dark == null) scope.launch {
+            // Off the main thread: each title you stop on brings a new logo, and its pixels are read one by one.
+            withContext(Dispatchers.Default) { LogoTone.measure(url, state.result.drawable) }
             dark = LogoTone.isDark(url)
         }
     }

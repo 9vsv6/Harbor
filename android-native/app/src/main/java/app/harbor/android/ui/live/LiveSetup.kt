@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -126,6 +125,9 @@ internal fun saveSource(form: PlaylistForm, editing: PlaylistSource?) {
         if (form.kind == PlaylistKind.Epg) LiveTv.reopen() else store.setActive(id)
     }
 }
+
+/** A playlist's link from the Add sheet of Addons & sources; the name it was given. */
+internal fun addPlaylist(url: String): String = PlaylistForm(kind = PlaylistKind.M3u, url = url).named().also { saveSource(it, null) }.name
 
 internal fun removeSource(source: PlaylistSource) {
     val store = LiveTv.store
@@ -296,48 +298,68 @@ internal fun Field(label: String, hint: String?, value: String, example: String,
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SourcesSheet(onClose: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = HarborColors.Surface) {
+        Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 20.dp)) {
+            Playlists(onPicked = onClose, onAdded = onClose, onEmptied = onClose)
+        }
+    }
+}
+
+/** Your playlists in Addons & sources: the same list as Live TV's own sheet, on a page. */
+@Composable
+internal fun LivePlaylists(side: Dp, onOpen: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(start = side, end = side, top = 16.dp, bottom = LocalBarInset.current + 28.dp),
+    ) {
+        Column(Modifier.widthIn(max = 720.dp).fillMaxWidth()) { Playlists(onPicked = onOpen, onAdded = {}, onEmptied = {}) }
+    }
+}
+
+/** Your playlists, with adding one and changing one in the same place. */
+@Composable
+private fun ColumnScope.Playlists(onPicked: () -> Unit, onAdded: () -> Unit, onEmptied: () -> Unit) {
     val store = LiveTv.store
     val sources by store.sources.collectAsState()
     val activeId by store.activeId.collectAsState()
     var adding by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<PlaylistSource?>(null) }
     var deleting by remember { mutableStateOf<PlaylistSource?>(null) }
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = HarborColors.Surface) {
-        Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 20.dp)) {
-            BackHandler(adding || editing != null) { adding = false; editing = null }
-            if (adding || editing != null) {
-                SheetTitle(if (editing != null) "Edit playlist" else "Add another playlist")
-                PlaylistFields(editing, if (editing != null) "Save" else "Add", { adding = false; editing = null }) {
-                    val was = editing
-                    saveSource(it, was)
-                    adding = false
-                    editing = null
-                    if (was == null) onClose()
-                }
-                return@Column
-            }
-            SheetTitle("Your playlists")
-            sources.forEachIndexed { i, s ->
-                SourceRow(
-                    s, s.id == activeId, i, sources.size,
-                    onPick = { if (s.kind != PlaylistKind.Epg) { store.setActive(s.id); onClose() } },
-                    onEdit = { editing = s }, onDelete = { deleting = s },
-                )
-            }
-            Row(
-                Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { adding = true }.padding(horizontal = 14.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Icon(Icons.Rounded.Add, null, tint = HarborColors.InkMuted, modifier = Modifier.size(18.dp))
-                Text("Add another playlist", color = HarborColors.InkMuted, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            }
+    BackHandler(adding || editing != null) { adding = false; editing = null }
+    if (adding || editing != null) {
+        SheetTitle(if (editing != null) "Edit playlist" else if (sources.isEmpty()) "Add a playlist" else "Add another playlist")
+        PlaylistFields(editing, if (editing != null) "Save" else "Add", { adding = false; editing = null }) {
+            val was = editing
+            saveSource(it, was)
+            adding = false
+            editing = null
+            if (was == null) onAdded()
         }
+        return
+    }
+    if (sources.isEmpty()) {
+        app.harbor.android.ui.PluginsEmpty("No playlist yet", "Add a playlist to see its channels here.", "Add a playlist") { adding = true }
+        return
+    }
+    SheetTitle("Your playlists")
+    sources.forEachIndexed { i, s ->
+        SourceRow(
+            s, s.id == activeId, i, sources.size,
+            onPick = { if (s.kind != PlaylistKind.Epg) { store.setActive(s.id); onPicked() } },
+            onEdit = { editing = s }, onDelete = { deleting = s },
+        )
+    }
+    Row(
+        Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { adding = true }.padding(horizontal = 14.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(Icons.Rounded.Add, null, tint = HarborColors.InkMuted, modifier = Modifier.size(18.dp))
+        Text("Add another playlist", color = HarborColors.InkMuted, fontSize = 14.sp, fontWeight = FontWeight.Medium)
     }
     deleting?.let { s ->
         AlertDialog(
             onDismissRequest = { deleting = null }, containerColor = HarborColors.Elevated,
             title = { Text(trf("Remove playlist \"{name}\"?", "name" to s.name), color = HarborColors.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
-            confirmButton = { TextButton(onClick = { deleting = null; removeSource(s); if (sources.size <= 1) onClose() }) { Text("Remove", color = LiveRed) } },
+            confirmButton = { TextButton(onClick = { deleting = null; removeSource(s); if (sources.size <= 1) onEmptied() }) { Text("Remove", color = LiveRed) } },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel", color = HarborColors.InkMuted) } },
         )
     }

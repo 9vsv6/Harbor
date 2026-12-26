@@ -1858,7 +1858,7 @@ private fun SubtitlePreview(prefs: app.harbor.android.data.PlayerPrefs, settings
             else -> Alignment.BottomCenter
         }
         Box(Modifier.align(align).fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp)) {
-            app.harbor.android.player.SubtitleText("This is how your\nsubtitles will look.", prefs, settings, Modifier.align(Alignment.Center))
+            app.harbor.android.player.SubtitleText(I18n.tr("This is how your\nsubtitles will look."), prefs, settings, Modifier.align(Alignment.Center))
         }
     }
 }
@@ -1995,6 +1995,8 @@ private fun LibrarySection(repository: Repository, settings: AppSettings, set: (
         ) { v -> set { it.copy(cwEnd = v) } }
         ToggleRow("Episode pictures on cards", "The picture of the episode you're on, instead of the show's. Up next cards keep the show's picture, so nothing is spoiled.", settings.cwPreferEpisodeStill) { v -> set { it.copy(homeGroup = it.homeGroup.copy(cwPreferEpisodeStill = v)) } }
         ToggleRow("Trakt in Continue Watching", "Adds what you're watching elsewhere, from Trakt.", settings.traktInContinueWatching) { v -> set { it.copy(traktInContinueWatching = v) } }
+        val plugins by app.harbor.android.data.plugins.Plugins.state.collectAsState()
+        if (plugins.installed.isNotEmpty()) ToggleRow("Plugins in Continue Watching", "Home's Continue Watching row shows what you're watching from plugins too. They are always on the Plugins page.", plugins.prefs.continueOnHome) { v -> app.harbor.android.data.plugins.Plugins.setPrefs { it.copy(continueOnHome = v) } }
         ToggleRow(
             "Also clear provider playback progress",
             "When you dismiss a Continue Watching card, also delete its saved playback position from every connected provider. Watch history, ratings, and watchlist statuses are unchanged.",

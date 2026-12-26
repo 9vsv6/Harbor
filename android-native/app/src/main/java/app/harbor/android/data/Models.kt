@@ -192,6 +192,8 @@ data class Stream(
     fun playable(debrid: Boolean, localTorrent: Boolean = false): Boolean =
         direct || !ytId.isNullOrBlank() || (debrid && (infoHash != null || library != null)) || (localTorrent && infoHash != null && library == null)
     val p2p: Boolean get() = infoHash != null && !direct && library == null
+    /** What its text was read to say; see [StreamNotes]. */
+    @kotlinx.serialization.Transient internal val notes = StreamNotes()
     val text: String get() = listOfNotNull(title, description).joinToString("\n").ifBlank { name ?: "Stream" }
 }
 

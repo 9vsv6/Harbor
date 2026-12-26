@@ -122,7 +122,27 @@ class TvNavState {
 
     internal fun active(): FocusRequester = requesters[activeKey] ?: requester(KEY_HOME)
 
+    private var movedAt = 0L
+
+    /** An arrow was pressed, or Back on Home: the ring coming to the bar now is somebody's doing. */
+    fun moving() { movedAt = android.os.SystemClock.uptimeMillis() }
+
+    /** OK or Back: what goes to the bar after it wasn't sent there by the arrow before it. */
+    fun acting() { movedAt = 0L }
+
+    /**
+     * Whether the ring was sent here. A page that goes away takes the ring with it, and the next one may still
+     * be loading with nothing to select: Android then gives it to the first thing on screen, which is the bar.
+     */
+    internal fun sent(): Boolean = android.os.SystemClock.uptimeMillis() - movedAt < 600
+
+    /** The ring is on the bar only because the page had nothing to hold it: the bar stays shut and shows no ring until the page takes it back. */
+    var stray by mutableStateOf(false)
+        internal set
+
     fun focusActive() {
+        moving()
+        stray = false
         runCatching { active().requestFocus() }
     }
 
@@ -130,6 +150,9 @@ class TvNavState {
         const val KEY_HOME = "home"
     }
 }
+
+/** Whether the page under the side bar has lost the ring (see [TvNavState.stray]). */
+internal val LocalTvNav = androidx.compose.runtime.staticCompositionLocalOf<TvNavState?> { null }
 
 @Composable
 fun rememberTvNavState() = remember { TvNavState() }
@@ -204,7 +227,7 @@ internal fun TvSideBar(
     // leaves it here, on the slim bar, until the next press opens it again.
     var picked by remember { mutableStateOf(false) }
     var more by remember { mutableStateOf(false) }
-    val open = (held || more) && !picked
+    val open = (held || more) && !picked && !state.stray
     val inMore = items.more.any { it.on }
     state.activeKey = when {
         inMore && !more -> KEY_MORE
@@ -229,7 +252,7 @@ internal fun TvSideBar(
     val online = rememberOnline()
 
     @Composable
-    fun Item(item: NavItem) = SideRow(item.label, item.on, open, state.requester(item.key), { tint -> Icon(painterResource(item.glyph), null, tint = tint, modifier = Modifier.size(22.dp)) }) {
+    fun Item(item: NavItem) = SideRow(item.label, item.on, open, !state.stray, state.requester(item.key), { tint -> Icon(painterResource(item.glyph), null, tint = tint, modifier = Modifier.size(22.dp)) }) {
         if (item.on) onExit() else {
             // The slim bar has no room for More's pages: the ring moves to More before its item goes.
             if (more && items.more.any { it.key == item.key }) runCatching { state.requester(KEY_MORE).requestFocus() }
@@ -245,7 +268,11 @@ internal fun TvSideBar(
             layout(shown.value.roundToPx(), inner.height) { inner.placeRelative(0, 0) }
         }
             .padding(start = TvInsets.SafeX, top = TvInsets.SafeY + 4.dp, bottom = TvInsets.SafeY + 4.dp)
-            .onFocusChanged { held = it.hasFocus; if (!it.hasFocus) { more = false; picked = false } }
+            .onFocusChanged {
+                if (it.hasFocus && !held) state.stray = !state.sent()
+                held = it.hasFocus
+                if (!it.hasFocus) { more = false; picked = false; state.stray = false }
+            }
             .focusProperties {
                 enter = { state.active() }
                 // Up from the first item and Down from the last stay here; the page is to the side.
@@ -253,7 +280,12 @@ internal fun TvSideBar(
             }
             .focusGroup()
             .onPreviewKeyEvent { e ->
-                if (e.type == KeyEventType.KeyDown) picked = false
+                if (e.type == KeyEventType.KeyDown) {
+                    // With no ring to see, OK must not open Home.
+                    if (state.stray && e.key.nativeKeyCode in OK_KEYS) return@onPreviewKeyEvent true
+                    picked = false
+                    if (e.key.nativeKeyCode in ARROWS) state.stray = false
+                }
                 if (e.type != KeyEventType.KeyDown || e.key.nativeKeyCode != (if (rtl) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT)) return@onPreviewKeyEvent false
                 if (!focusManager.moveFocus(if (rtl) FocusDirection.Left else FocusDirection.Right)) onExit()
                 true
@@ -278,7 +310,7 @@ internal fun TvSideBar(
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             items.main.forEach { key(it.key) { Item(it) } }
             if (items.more.isNotEmpty()) SideRow(
-                "More", inMore && !more, open, state.requester(KEY_MORE),
+                "More", inMore && !more, open, !state.stray, state.requester(KEY_MORE),
                 { tint -> Icon(if (more) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.MoreHoriz, null, tint = tint, modifier = Modifier.size(22.dp)) },
             ) { more = !more }
             if (more) items.more.forEach { key(it.key) { Item(it) } }
@@ -287,12 +319,14 @@ internal fun TvSideBar(
             Box(Modifier.width(44.dp), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.WifiOff, "Offline", tint = Danger, modifier = Modifier.size(18.dp)) }
             if (open) Text("Offline", color = Danger, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 6.dp))
         }
-        SideRow(profile?.name ?: "Profile", false, open, state.requester("avatar"), { TvNavAvatar(profile, 28.dp) }, named = profile != null, onClick = onProfile)
+        SideRow(profile?.name ?: "Profile", false, open, !state.stray, state.requester("avatar"), { TvNavAvatar(profile, 28.dp) }, named = profile != null, onClick = onProfile)
         Item(items.gear)
     }
 }
 
 private const val KEY_MORE = "more"
+private val OK_KEYS = setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A)
+internal val ARROWS = setOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN)
 
 /** One line of the side bar: its picture in the slim column, and its name beside it while the bar is open. */
 @Composable
@@ -300,6 +334,7 @@ private fun SideRow(
     label: String,
     on: Boolean,
     open: Boolean,
+    ring: Boolean,
     requester: FocusRequester,
     icon: @Composable (tint: Color) -> Unit,
     /** A person's name: never translated. */
@@ -307,7 +342,7 @@ private fun SideRow(
     onClick: () -> Unit,
 ) {
     val source = remember { MutableInteractionSource() }
-    val focused by source.collectIsFocusedAsState()
+    val focused = source.collectIsFocusedAsState().value && ring
     val target = when {
         focused -> HarborColors.Ink
         on -> HarborColors.Ink.copy(alpha = 0.12f)
@@ -322,7 +357,7 @@ private fun SideRow(
     Row(
         Modifier.fillMaxWidth().height(RowHeight).focusRequester(requester).clip(RowShape).background(fill)
             .semantics { selected = on; contentDescription = app.harbor.android.i18n.I18n.tr(label) }
-            .clickable(interactionSource = source, indication = HarborIndication, onClick = onClick),
+            .clickable(interactionSource = source, indication = if (ring) HarborIndication else null, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.width(44.dp), contentAlignment = Alignment.Center) { icon(tint) }

@@ -391,6 +391,8 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             combine(repository.playerPrefs, snapshotFlow { listOf(state.controlsVisible && !state.inPip, state.controlsHeightDp, state.tvScrubTopDp, state.playerHeightDp) }) { p, _ ->
                 p to (if (p.liftsSubtitles) state.subLift(p.subBottom) else 0f)
             }.distinctUntilChanged().collectLatest { (p, target) ->
+                // Harbor's own subtitles move by themselves (SubtitleLayer).
+                if (!engine.drawsSubtitles) { subtitleLift = target; return@collectLatest }
                 val from = subtitleLift
                 val began = android.os.SystemClock.uptimeMillis()
                 while (subtitleLift != target) {
@@ -405,7 +407,8 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         start(intent)
         syncMediaSession()
         ticker.post(tick)
-        setUpCast()
+        // A TV has no Cast button, and starting Cast holds the main thread while the video opens.
+        if (!state.tv) setUpCast()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -926,7 +929,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             }
             // Refract: its own "Automatic watch threshold", by position (seeking past it counts).
             if (!refractLogged && duration > 0 && state.videoId.isNotEmpty()) {
-                val video = meta?.videos?.firstOrNull { it.id == state.videoId }
+                val video = episodeOnScreen()
                 val parts = state.videoId.split(':')
                 refractLogged = repository.refractPlayback(
                     metaId, type, state.videoId,
@@ -3813,6 +3816,19 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         }
     }
 
+    private var episodeOf: Pair<Any?, String>? = null
+    private var episodeFound: app.harbor.android.data.Video? = null
+
+    /** The episode on screen, looked up once: it is asked for several times a second, and a show can have a thousand. */
+    private fun episodeOnScreen(): app.harbor.android.data.Video? {
+        val videos = meta?.videos
+        if (episodeOf?.first !== videos || episodeOf?.second != state.videoId) {
+            episodeOf = videos to state.videoId
+            episodeFound = videos?.firstOrNull { it.id == state.videoId }
+        }
+        return episodeFound
+    }
+
     private fun syncMediaSession() {
         val session = mediaSession ?: return
         if (!::engine.isInitialized) return
@@ -3822,7 +3838,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             session.withdraw()
             return
         }
-        val currentEpisode = meta?.videos?.firstOrNull { it.id == state.videoId }
+        val currentEpisode = episodeOnScreen()
         val artUrl = currentEpisode?.thumbnail?.takeIf { it.isNotBlank() }
             ?: meta?.background?.takeIf { it.isNotBlank() }
             ?: meta?.poster?.takeIf { it.isNotBlank() }
@@ -4012,6 +4028,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             repository.saveResume(state.videoId, pos, duration, meta, meta?.videos?.firstOrNull { it.id == state.videoId }, currentStream?.fileIdentity)
             syncStremio()
             val pid = repository.activeProfile.value?.id ?: app.harbor.android.data.MAIN_PROFILE
+            app.harbor.android.data.plugins.PluginHistory.played(pid, metaId, state.videoId, pos, duration)
             app.harbor.android.data.mediaserver.MediaServerProgressSync.report(
                 context = applicationContext,
                 profileId = pid,
@@ -4036,6 +4053,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         if (!ResumeGuard.canSave(preparingPlayback, waitingForTitle, loadedVideoId, state.videoId)) return
         val duration = progressLength().takeIf { it > 0 } ?: return
         repository.checkpointResume(state.videoId, nowMs(), duration, meta, meta?.videos?.firstOrNull { it.id == state.videoId })
+        app.harbor.android.data.plugins.PluginHistory.played(repository.activeProfile.value?.id ?: app.harbor.android.data.MAIN_PROFILE, metaId, state.videoId, nowMs(), duration, checkpoint = true)
     }
 
     /** Your place in this title, written to your Stremio library too (StremioSync), as Harbor PC does. */

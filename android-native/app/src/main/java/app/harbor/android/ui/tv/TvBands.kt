@@ -1,5 +1,7 @@
 package app.harbor.android.ui.tv
 
+import kotlinx.coroutines.flow.collectLatest
+import androidx.compose.runtime.derivedStateOf
 import android.view.KeyEvent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -108,8 +110,8 @@ internal fun TvBandPage(bands: List<TvBand>) {
     var focusBand by remember { mutableStateOf<String?>(null) }
     var settled by remember { mutableStateOf(false) }
     var focusedTint by remember { mutableStateOf<Color?>(null) }
-    val activeIndex = bands.indexOfFirst { it.key == activeKey }.coerceAtLeast(0)
-    val active = bands[activeIndex]
+    // Read by the heading and by each band for itself: moving the ring doesn't build the whole page again.
+    val activeRow = remember { derivedStateOf { current.indexOfFirst { it.key == activeKey }.coerceAtLeast(0) } }
 
     LaunchedEffect(Unit) {
         TvReturnFocus.clearIf(TvReturnFocus.target)
@@ -128,13 +130,13 @@ internal fun TvBandPage(bands: List<TvBand>) {
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        TvWash(focusedTint)
+        TvBandWash { focusedTint }
         val top = tvPageTop()
-        TvHeading(active.eyebrow, active.title, active.blurb, Modifier.padding(top = top))
+        TvBandHeading({ current[activeRow.value.coerceAtMost(current.lastIndex)] }, Modifier.padding(top = top))
         val listState = rememberLazyListState()
         val drawn = rememberRowsIn(bands, Unit)
-        LaunchedEffect(activeIndex) {
-            if (Perf.motion) listState.animateScrollToItem(activeIndex) else listState.scrollToItem(activeIndex)
+        LaunchedEffect(Unit) {
+            snapshotFlow { activeRow.value }.collectLatest { if (Perf.motion) listState.animateScrollToItem(it) else listState.scrollToItem(it) }
         }
         CompositionLocalProvider(LocalBringIntoViewSpec provides NoScroll) {
             LazyColumn(
@@ -145,10 +147,9 @@ internal fun TvBandPage(bands: List<TvBand>) {
                 modifier = Modifier.fillMaxSize().padding(top = top + u(75f)),
             ) {
                 itemsIndexed(drawn, key = { _, b -> b.key }) { index, band ->
-                    val alpha by animateFloatAsState(
-                        if (index < activeIndex) 0f else if (index > activeIndex) 0.42f else 1f,
-                        tween(if (Perf.motion) 160 else 0), label = "bandfade",
-                    )
+                    val position by remember(index) { derivedStateOf { index.compareTo(activeRow.value) } }
+                    val shade = if (position < 0) 0f else if (position > 0) 0.42f else 1f
+                    val alpha = if (Perf.motion) animateFloatAsState(shade, tween(160), label = "bandfade").value else shade
                     Box(
                         Modifier.graphicsLayer { this.alpha = alpha; compositingStrategy = CompositingStrategy.ModulateAlpha }
                             .onFocusChanged { if (it.hasFocus) activeKey = band.key }
@@ -171,6 +172,12 @@ internal fun TvBandPage(bands: List<TvBand>) {
         HintBar(Modifier.align(Alignment.BottomEnd), listOf("OK" to "Select", "Back" to "Back"))
     }
 }
+
+@Composable
+private fun TvBandWash(tint: () -> Color?) = TvWash(tint())
+
+@Composable
+private fun TvBandHeading(band: () -> TvBand, modifier: Modifier) = band().let { TvHeading(it.eyebrow, it.title, it.blurb, modifier) }
 
 /**
  * A new page's rows, let in one a frame: the first is up at once, instead of the whole screen's cards

@@ -11,6 +11,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SourceLinksTest {
+    @Test fun `a playlist's link goes to Live TV`() {
+        assertEquals(LiveTv, SourceLinks.fromLink("https://example.com/list.m3u"))
+        assertEquals(LiveTv, SourceLinks.fromLink("http://example.com:8080/get.php?username=a&password=b&type=m3u_plus"))
+        assertEquals(null, SourceLinks.fromLink("https://example.com/get.php?id=1"))
+    }
+
     private fun file(json: String): List<SourceKind> = SourceLinks.fromFile(Net.json.parseToJsonElement(json))
 
     @Test fun `a link that says what it is needs no look`() {

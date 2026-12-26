@@ -74,7 +74,7 @@ object HarborCore {
                     s.externalUrl?.let { put("externalUrl", it) }
                     put("behaviorHints", Net.json.encodeToJsonElement(StreamHints.serializer(),
                         (s.behaviorHints ?: StreamHints()).copy(videoSize = size)))
-                    s.sources?.let { list -> putJsonArray("sources") { list.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } } }
+                    // Not its trackers: the core reads nothing from them, and they are most of the text.
                 })
             }
         }

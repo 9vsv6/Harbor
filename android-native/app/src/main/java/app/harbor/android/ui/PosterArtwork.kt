@@ -182,6 +182,7 @@ internal fun rememberTextlessPoster(meta: Meta): ServiceArt {
  */
 @Composable
 internal fun rememberServiceArtworkState(meta: Meta, landscape: Boolean = false): ServiceArt {
+    if (meta.id.startsWith(app.harbor.android.data.plugins.PluginHistory.PREFIX)) return ServiceArt(null, false)
     if (!landscape) {
         val knownAlt = CardIds.knownImdb(meta) ?: Tmdb.cachedPosterAltId(meta)
         HarborDisplay.chosenPoster(meta, knownAlt)?.let { return ServiceArt(it, false) }

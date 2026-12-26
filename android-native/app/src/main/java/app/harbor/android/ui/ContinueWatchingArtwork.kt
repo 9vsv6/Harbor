@@ -139,6 +139,12 @@ internal fun rememberContinueWatchingArtwork(meta: Meta): ContinueWatchingArtwor
 /** The card's artwork, with its episode's picture in front when Settings asks for it; the title's stays behind as the fallback. */
 @Composable
 internal fun rememberContinueWatchingArtwork(item: CwItem): ContinueWatchingArtwork {
+    // A plugin's title has the pictures its plugin gave it; no addon or TMDB knows its id.
+    if (app.harbor.android.data.plugins.PluginHistory.isPlugin(item)) {
+        var bad by remember(item.meta) { mutableStateOf(emptySet<String>()) }
+        val image = listOfNotNull(item.meta.background, item.meta.poster).firstOrNull { it.isNotBlank() && it !in bad }
+        return ContinueWatchingArtwork(item.meta, image, false) { url -> if (url != null) bad = bad + url }
+    }
     val base = rememberContinueWatchingArtwork(item.meta)
     val key = if (HarborDisplay.settings.cwPreferEpisodeStill) CwEpisodeStill.key(item) else null
     if (key == null) return base

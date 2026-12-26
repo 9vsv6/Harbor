@@ -123,8 +123,10 @@ fun TvDetailHero(
             var badLogo by remember(logo) { mutableStateOf(false) }
             if (holdText) Spacer(Modifier.height(u(62f)))
             else if (logo != null && !badLogo) {
+                val tone = app.harbor.android.ui.rememberToneLogo(logo)
                 AsyncImage(
-                    logo, meta.name, contentScale = ContentScale.Fit, alignment = Alignment.BottomStart, onError = { badLogo = true },
+                    tone.request, meta.name, contentScale = ContentScale.Fit, alignment = Alignment.BottomStart, colorFilter = tone.filter,
+                    onSuccess = tone.onSuccess, onError = { badLogo = true },
                     modifier = Modifier.heightIn(max = u(62f)).widthIn(max = u(235f)),
                 )
             } else {

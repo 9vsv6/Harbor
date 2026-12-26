@@ -69,6 +69,7 @@ class SeekPreview(private val scope: CoroutineScope) {
         seekrFor = ""
         tiles.evictAll()
         frames.evictAll()
+        sheets.evictAll()
         localUrl = url
         localHeaders = headers
         localFailed = false

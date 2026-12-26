@@ -77,8 +77,13 @@ object PluginBrowse {
 
     private val items = ConcurrentHashMap<String, Item>()
 
-    fun item(key: String): Item? = items[key]
+    fun item(key: String): Item? = items[key] ?: PluginHistory.item(key)
 
+    /** The title pages opened lately, for their episodes. */
+    private val titles = ConcurrentHashMap<String, Title>()
+
+    /** What an opened title's page said, while the app runs. */
+    fun opened(key: String): Title? = titles[key]
 
     private val seriesTypes = setOf(TvType.TvSeries, TvType.Anime, TvType.OVA, TvType.Cartoon, TvType.AsianDrama)
 
@@ -241,7 +246,7 @@ object PluginBrowse {
                     else -> null
                 },
                 episodes,
-            )
+            ).also { if (titles.size > 40) titles.clear(); titles[item.key] = it }
         }.recoverCatching { throw if (it is Exception) it else RuntimeException(it.toString(), it) }
     }
 
@@ -257,9 +262,9 @@ object PluginBrowse {
         val started = System.currentTimeMillis()
         val links = mutableListOf<ExtractorLink>()
         fun snapshot() = synchronized(links) { links.toList() }.mapNotNull { CloudstreamHost.streamOf(api, it) }.distinctBy { it.url ?: it.infoHash }
-        try {
+        suspend fun ask(from: String) = try {
             withTimeoutOrNull(40_000) {
-                api.loadLinks(data, false, { file -> PluginSubtitles.add("plugin:$data", file, api.name) }, { link ->
+                api.loadLinks(from, false, { file -> PluginSubtitles.add("plugin:$data", file, api.name) }, { link ->
                     synchronized(links) { links.add(link) }
                     runCatching { onPartial(snapshot()) }
                 })
@@ -267,6 +272,14 @@ object PluginBrowse {
         } catch (t: Throwable) {
             if (t is kotlinx.coroutines.CancellationException) throw t
             android.util.Log.w("HarborPlugins", "${item.apiName} loadLinks failed", t)
+        }
+        ask(data)
+        // A Continue watching card keeps what it was opened with, which some sites let run out: its page
+        // is read again then, for the same film or episode as it is there now.
+        if (links.isEmpty()) PluginHistory.episodeOf(item.key, data)?.let { card ->
+            val page = title(context, item).getOrNull() ?: return@let
+            val fresh = if (card.series) page.episodes.firstOrNull { card.episode != null && it.season == card.season && it.episode == card.episode }?.data else page.movieData
+            if (fresh != null && fresh != data) ask(fresh)
         }
         snapshot().also { android.util.Log.i("HarborPlugins", "links: ${item.apiName} ${links.size} links -> ${it.size} streams in ${System.currentTimeMillis() - started} ms") }
     }

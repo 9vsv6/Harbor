@@ -161,8 +161,7 @@ internal fun AddonsScreen(repository: Repository, onBack: () -> Unit, hub: Addon
         scope.launch { toast = runCatching { block() }.getOrElse { it.message ?: "That didn't work" } }
     }
 
-    // Browse opens on Discover; Back returns there from a category or the whole list.
-    BackHandler(enabled = hub != null && tab == AddonTab.Browse) { tab = AddonTab.Discover; category = null; query = "" }
+    val browse = remember { AddonBrowseState() }
     BackHandler(enabled = pageOpen) {
         detail = null
         installedDetail = null
@@ -190,8 +189,8 @@ internal fun AddonsScreen(repository: Repository, onBack: () -> Unit, hub: Addon
             )
             else -> Column(Modifier.fillMaxSize().then(if (hub == null) Modifier.statusBarsPadding() else Modifier)) {
                 if (hub != null) HubBar(
-                    hub.side, hub.wide, browsing = tab != AddonTab.Installed, installed = installed.size, onBrowsing = { tab = if (it) (if (query.isBlank()) AddonTab.Discover else AddonTab.Browse) else AddonTab.Installed },
-                    query = query, onQuery = { query = it; if (it.isNotBlank() && tab == AddonTab.Discover) tab = AddonTab.Browse }, hint = "Search addons",
+                    hub.side, hub.wide, browsing = tab != AddonTab.Installed, installed = installed.size, onBrowsing = { tab = if (it) AddonTab.Browse else AddonTab.Installed },
+                    query = query, onQuery = { query = it }, hint = "Search addons",
                 ) else Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp)) {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = HarborColors.Ink) }
                     Text("Addons", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = HarborColors.Ink, modifier = Modifier.weight(1f))
@@ -207,10 +206,14 @@ internal fun AddonsScreen(repository: Repository, onBack: () -> Unit, hub: Addon
                         Segment(label, entry == tab) { tab = entry }
                     }
                 }
+                if (hub != null && tab != AddonTab.Installed) AddonBrowse(
+                    browse, query, hub.side,
+                    isInstalled = { repository.isInstalled(it.manifest.id, it.manifestUrl) },
+                    onOpen = { detail = it }, onInstall = { install = InstallTarget.FromCatalog(it) }, onClearSearch = { query = "" },
+                )
                 // Its lists keep 16 dp at their sides themselves.
-                Box(Modifier.padding(horizontal = ((hub?.side ?: 16.dp) - 16.dp).coerceAtLeast(0.dp))) { when (tab) {
+                else Box(Modifier.padding(horizontal = ((hub?.side ?: 16.dp) - 16.dp).coerceAtLeast(0.dp))) { when (tab) {
                     AddonTab.Discover -> DiscoverPane(
-                        everything = hub != null,
                         isInstalled = { repository.isInstalled(it.manifest.id, it.manifestUrl) },
                         onOpen = { detail = it },
                         onInstall = { install = InstallTarget.FromCatalog(it) },
@@ -307,7 +310,7 @@ private fun Segment(label: String, selected: Boolean, onClick: () -> Unit) {
     ) { Text(label, color = if (selected) HarborColors.Canvas else HarborColors.InkMuted, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold) }
 }
 
-// ---------------- Discover ----------------
+// ---------------- Discover (TV; phones and tablets have AddonBrowse.kt) ----------------
 
 @Composable
 private fun DiscoverPane(
@@ -315,8 +318,6 @@ private fun DiscoverPane(
     onOpen: (CatalogAddon) -> Unit,
     onInstall: (CatalogAddon) -> Unit,
     onCategory: (String?) -> Unit,
-    /** Whether the categories start with one for them all. */
-    everything: Boolean = false,
 ) {
     var top by remember { mutableStateOf<List<CatalogAddon>?>(null) }
     var rising by remember { mutableStateOf<List<CatalogAddon>>(emptyList()) }
@@ -344,7 +345,7 @@ private fun DiscoverPane(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Categories", color = HarborColors.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 16.dp))
                 androidx.compose.foundation.layout.FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ((if (everything) listOf(null to "All") else emptyList()) + AddonCatalog.categories).forEach { (slug, label) ->
+                    AddonCatalog.categories.forEach { (slug, label) ->
                         Box(
                             Modifier.clip(RoundedCornerShape(12.dp)).background(HarborColors.Surface)
                                 .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp))
@@ -1125,7 +1126,7 @@ internal fun AddonLogo(manifest: Manifest, size: Int) {
 }
 
 @Composable
-private fun Stars(stars: Int) {
+internal fun Stars(stars: Int) {
     if (stars <= 0) return
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         Icon(Icons.Rounded.Star, null, tint = Color(0xFFF5C518), modifier = Modifier.size(13.dp))
@@ -1164,7 +1165,7 @@ internal fun resourceLabel(name: String) = when (name) {
     else -> name.replaceFirstChar { it.uppercase() }
 }
 
-private fun resourceSummary(manifest: Manifest) = manifest.resourceNames.joinToString(", ") { resourceLabel(it) }
+internal fun resourceSummary(manifest: Manifest) = manifest.resourceNames.joinToString(", ") { resourceLabel(it) }
 
 private fun androidx.compose.ui.platform.UriHandler.openAddonUrl(value: String) {
     app.harbor.android.data.addonBrowserUrl(value)?.let(::openUri)

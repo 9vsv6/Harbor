@@ -348,7 +348,8 @@ private fun HarborRoot(repository: Repository) {
     }
 
     fun open(meta: Meta) {
-        if (meta.id.startsWith("simkl:")) {
+        if (meta.id.startsWith("plugin:")) nav.navigate("plugintitle/${enc(meta.id.removePrefix("plugin:"))}")
+        else if (meta.id.startsWith("simkl:")) {
             val from = nav.currentBackStackEntry
             scope.launch {
                 val target = Simkl.resolveCard(meta)
@@ -465,6 +466,11 @@ private fun HarborRoot(repository: Repository) {
             // PC: a caught-up show opens its page; an upcoming episode plays only with "Allow playing
             // unreleased episodes" (on by default), else it says when it airs.
             if (item.caughtUp) { open(item.meta); return }
+            if (app.harbor.android.data.plugins.PluginHistory.isPlugin(item)) {
+                val label = listOfNotNull(item.meta.name, app.harbor.android.data.plugins.PluginHistory.label(item)).joinToString(" · ")
+                nav.navigate("pluginstreams/${enc(item.meta.id.removePrefix("plugin:"))}?data=${enc(item.videoId.removePrefix("plugin:"))}&title=${enc(label)}")
+                return
+            }
             val airsAt = item.airsAt
             if (airsAt != null && airsAt > System.currentTimeMillis() && !repository.settings.value.cwPlayUnreleased) {
                 app.harbor.android.i18n.I18n.toast(context, app.harbor.android.ui.countdown(airsAt) ?: app.harbor.android.i18n.I18n.tr("Not out yet"), android.widget.Toast.LENGTH_SHORT).show()
@@ -704,10 +710,12 @@ private fun HarborRoot(repository: Repository) {
                     val openPlugin = { it: app.harbor.android.data.plugins.PluginBrowse.Item -> nav.navigate("plugintitle/${enc(it.key)}") }
                     // Plugins is a section of the bar now (under More): no Back, and on phones Search and
                     // your picture float at the top as on the other sections, with the page starting below them.
-                    if (tv) app.harbor.android.ui.tv.TvPlugins(onOpen = openPlugin, onSettings = {
+                    if (tv) app.harbor.android.ui.tv.TvPlugins(repository, onOpen = openPlugin, onResume = browse::resume, onSettings = {
                         nav.navigate("pluginsettings") { launchSingleTop = true }
                     }) else Box(Modifier.fillMaxSize()) {
                         app.harbor.android.ui.PluginsScreen(
+                            repository,
+                            onResume = browse::resume,
                             onBack = null,
                             onOpen = openPlugin,
                             onSettings = { nav.navigate("pluginsettings") { launchSingleTop = true } },

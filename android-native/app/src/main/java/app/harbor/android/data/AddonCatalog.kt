@@ -37,7 +37,9 @@ object AddonCatalog {
     private const val API = "https://stremio-addons.net/api/v0"
 
     /** Harbor's category list, by stremio-addons.net slug. */
-    val categories = listOf(
+    val categories get() = if (AdultContent.listed) everyday + ("nsfw" to "NSFW") else everyday
+
+    private val everyday = listOf(
         "torrents" to "Torrents",
         "debrid+support" to "Debrid",
         "http+streams" to "HTTP streams",
@@ -47,6 +49,7 @@ object AddonCatalog {
         "tv+shows" to "TV shows",
         "subtitles" to "Subtitles",
         "metadata" to "Metadata",
+        "tracking" to "Tracking",
         "live+tv" to "Live TV",
         "asian+drama" to "Asian drama",
         "bollywood" to "Bollywood",

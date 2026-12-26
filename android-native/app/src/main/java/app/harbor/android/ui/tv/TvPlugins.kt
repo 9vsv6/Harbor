@@ -90,7 +90,7 @@ private object TvPluginsMemory {
 private class Tool(val label: String, val icon: ImageVector, val run: () -> Unit)
 
 @Composable
-fun TvPlugins(onOpen: (PluginBrowse.Item) -> Unit, onSettings: () -> Unit) = withUnit {
+fun TvPlugins(repository: app.harbor.android.data.Repository, onOpen: (PluginBrowse.Item) -> Unit, onResume: (app.harbor.android.data.CwItem) -> Unit, onSettings: () -> Unit) = withUnit {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val state by Plugins.state.collectAsState()
@@ -116,6 +116,7 @@ fun TvPlugins(onOpen: (PluginBrowse.Item) -> Unit, onSettings: () -> Unit) = wit
         return@withUnit
     }
 
+    val watching = app.harbor.android.ui.rememberPluginCards(repository)
     val loading = current.id in loadingIds
     val rows = arrangement.sortRows(current.id, byPlugin[current.id].orEmpty()).withoutRepeats()
     val shownRows = rows.filterNot { it.pluginId + "|" + it.key in arrangement.hidden }
@@ -196,6 +197,10 @@ fun TvPlugins(onOpen: (PluginBrowse.Item) -> Unit, onSettings: () -> Unit) = wit
                     }
                     if (groups.isEmpty()) add(noteBand(if (searching || found == null) null else "No plugin has anything for that title."))
                 } else {
+            
+                    if (watching.isNotEmpty()) add(TvBand(
+                        "watching", "Plugins", "Continue watching", null, watching.map { it.meta.id }, spacing = 23f,
+                    ) { i, focus, onFocused -> watching.getOrNull(i)?.let { card -> CwTile(card, focus, onFocused) { onResume(card) } } })
                     shownRows.forEach { row ->
                         add(pluginBand("r:${row.pluginId}:${row.key}", current.name, row.title, row.apiName.takeIf { it != current.name }, row.items, onOpen) {
                             openGrid(GridSource(row.title, row.items) { page -> PluginBrowse.page(context, row, page) })

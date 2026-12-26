@@ -12,10 +12,8 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.blur
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -40,7 +38,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -85,8 +82,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -170,11 +165,13 @@ private fun StreamsScreenBody(
     var valuesOf by remember {
         mutableStateOf<Map<RankedStream, Map<Facet, String?>>>(emptyMap())
     }
+    // Kept by stream: each new list has the same ones, and reading them all takes a slow TV seconds.
+    val facetsRead = remember { java.util.IdentityHashMap<Stream, Map<Facet, String?>>() }
     suspend fun showSources(list: List<RankedStream>) {
         // Prepare facets before publishing, without blocking input on Main.
         val prepared = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             java.util.IdentityHashMap<RankedStream, Map<Facet, String?>>().apply {
-                list.forEach { put(it, facetValues(it.stream)) }
+                synchronized(facetsRead) { list.forEach { put(it, facetsRead.getOrPut(it.stream) { facetValues(it.stream) }) } }
             }
         }
         valuesOf = prepared
@@ -393,15 +390,12 @@ private fun StreamsScreenBody(
         )
         return
     }
-    // TV: Harbor PC's Big Picture Sources page, from the same list and filters.
     if (tv) {
-        TvSourcesPage(
-            title, meta, all, narrowed, shown, loading, facetRows, facets, { facets = it }, addonFilter, { addonFilter = it }, mode, { mode = it },
-            remembered, debrid, status, error, connecting,
-            onCancel = { job?.cancel(); status = null; connecting = null },
-            onRefresh = refresh,
-            onBack = onBack,
-            onPlay = { play(it) },
+        app.harbor.android.ui.tv.TvSourceList(
+            settings, meta, meta?.name?.takeIf { it.isNotBlank() } ?: title.substringBefore(" · "), title.substringAfter(" · ", "").takeIf { it.isNotBlank() },
+            all, shown, loading, rememberOffline(), debrid, shown.firstOrNull()?.takeIf { lastPlayed(it) },
+            sort, { sort = it }, filterGroups(), activeFilters, clearFilters, status, error, connecting,
+            onCancel = { job?.cancel(); status = null; connecting = null }, onRefresh = refresh, onDownload = download, onBrowse = { autoPlayed = true }, onPlay = { play(it) },
         )
         return
     }
@@ -880,260 +874,6 @@ internal fun streamSize(stream: Stream): String? {
     return Regex("""(\d+(?:[.,]\d+)?)\s?(GB|MB|TB)\b""", RegexOption.IGNORE_CASE).find(text)?.let { "${it.groupValues[1]} ${it.groupValues[2].uppercase()}" }
 }
 
-/**
- * Big Picture's source picker for a television: the title and count, one row of chips (Back, the
- * resolutions, Cached, the addon, the format menus, Direct/debrid only, Refresh) and a wide card per
- * source. OK on a card plays it; while its link is fetched the Connecting screen covers the page.
- */
-@Composable
-private fun TvSourcesPage(
-    title: String,
-    meta: Meta?,
-    all: List<RankedStream>?,
-    narrowed: List<RankedStream>,
-    shown: List<RankedStream>,
-    loading: Boolean,
-    facetRows: List<FacetRow>,
-    facets: Map<Facet, String>,
-    onFacets: (Map<Facet, String>) -> Unit,
-    addonFilter: String?,
-    onAddon: (String?) -> Unit,
-    mode: SourceMode,
-    onMode: (SourceMode) -> Unit,
-    remembered: Pair<String, String?>?,
-    debrid: app.harbor.android.data.DebridAccount?,
-    status: String?,
-    error: String?,
-    connecting: RankedStream?,
-    onCancel: () -> Unit,
-    onRefresh: () -> Unit,
-    onBack: () -> Unit,
-    onPlay: (RankedStream) -> Unit,
-) {
-    val name = meta?.name?.takeIf { it.isNotBlank() } ?: title.substringBefore(" · ")
-    val unit = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp / 540f).coerceIn(0.8f, 2.2f)
-    var menu by remember { mutableStateOf<Facet?>(null) }
-    var addonMenu by remember { mutableStateOf(false) }
-    val firstCard = remember { androidx.compose.ui.focus.FocusRequester() }
-    androidx.compose.runtime.CompositionLocalProvider(app.harbor.android.ui.tv.LocalUnit provides unit) {
-        Box(Modifier.fillMaxSize().background(app.harbor.android.ui.tv.Void)) {
-            LazyColumn(
-                Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = app.harbor.android.ui.tv.TvInsets.Gutter, end = app.harbor.android.ui.tv.TvInsets.Gutter, top = app.harbor.android.ui.tv.u(24f), bottom = app.harbor.android.ui.tv.u(40f)),
-                verticalArrangement = Arrangement.spacedBy(app.harbor.android.ui.tv.u(6f)),
-            ) {
-                item(key = "title") {
-                    Column(verticalArrangement = Arrangement.spacedBy(app.harbor.android.ui.tv.u(3f))) {
-                        Text("Sources", color = HarborColors.Ink, fontSize = app.harbor.android.ui.tv.s(16f), fontWeight = FontWeight.SemiBold, fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair))
-                        val count = if (all == null) "Looking for sources…" else "${shown.size} of ${all.size} sources" + if (loading) " · still looking" else ""
-                        Text("$name  ·  $count", color = HarborColors.InkSubtle, fontSize = app.harbor.android.ui.tv.s(9f), fontWeight = FontWeight.Medium)
-                    }
-                }
-                item(key = "chips") {
-                    val resolution = facetRows.firstOrNull { it.facet == Facet.Resolution }
-                    val availability = facetRows.firstOrNull { it.facet == Facet.Availability }
-                    LazyRow(
-                        Modifier.padding(top = app.harbor.android.ui.tv.u(14f), bottom = app.harbor.android.ui.tv.u(14f)),
-                        horizontalArrangement = Arrangement.spacedBy(app.harbor.android.ui.tv.u(7f)),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        item { TvChip("Back", null, false, icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft, onClick = onBack) }
-                        item { TvDivider() }
-                        item { TvChip("All", narrowed.size, facets[Facet.Resolution] == null) { onFacets(facets - Facet.Resolution) } }
-                        resolution?.options?.forEach { (value, count) ->
-                            item(key = "res-$value") {
-                                TvChip(resolutionLabel(value), count, facets[Facet.Resolution] == value) {
-                                    onFacets(if (facets[Facet.Resolution] == value) facets - Facet.Resolution else facets + (Facet.Resolution to value))
-                                }
-                            }
-                        }
-                        availability?.options?.firstOrNull { it.first == "Cached" }?.let { (value, count) ->
-                            item(key = "cached") {
-                                TvChip("Cached", count, facets[Facet.Availability] == value) {
-                                    onFacets(if (facets[Facet.Availability] == value) facets - Facet.Availability else facets + (Facet.Availability to value))
-                                }
-                            }
-                        }
-                        item { TvDivider() }
-                        item {
-                            val addonName = all.orEmpty().firstOrNull { it.addon.manifest.id == addonFilter }?.addon?.manifest?.name
-                            TvChip(addonName ?: "Every addon", null, addonFilter != null) { addonMenu = true }
-                        }
-                        listOf(Facet.Source, Facet.Codec, Facet.Hdr, Facet.Audio).forEach { facet ->
-                            val row = facetRows.firstOrNull { it.facet == facet } ?: return@forEach
-                            if (row.options.size < 2 && row.value == null) return@forEach
-                            item(key = "facet-${facet.name}") { TvChip(row.value ?: facet.label, null, row.value != null) { menu = facet } }
-                        }
-                        item { TvChip("Direct/debrid only", null, mode == SourceMode.Direct) { onMode(if (mode == SourceMode.Direct) SourceMode.Both else SourceMode.Direct) } }
-                        item { TvDivider() }
-                        item { TvChip("Refresh", null, false, icon = Icons.Rounded.Refresh, onClick = onRefresh) }
-                    }
-                }
-                error?.let { message -> item(key = "error") { Text(message, color = Color(0xFFE57373), fontSize = app.harbor.android.ui.tv.s(9.5f), modifier = Modifier.padding(bottom = app.harbor.android.ui.tv.u(6f))) } }
-                when {
-                    all == null || (loading && shown.isEmpty()) -> item(key = "loading") { Loading() }
-                    shown.isEmpty() -> item(key = "empty") {
-                        val offline = rememberOffline()
-                        Text(
-                            if (all.isNotEmpty()) "No source matches these filters." else if (offline) "$OFFLINE_TITLE. $OFFLINE_TEXT" else "Your stream addons found nothing for this title.",
-                            color = HarborColors.InkMuted, fontSize = app.harbor.android.ui.tv.s(11f), modifier = Modifier.padding(top = app.harbor.android.ui.tv.u(20f)),
-                        )
-                    }
-                    else -> items(shown.size, key = { i -> Playback.rowKey(shown[i]) }) { i ->
-                        val item = shown[i]
-                        val last = remembered != null && item.addon.manifest.id == remembered.first &&
-                            (remembered.second == null || Playback.streamKey(item.stream) == remembered.second) && i == 0
-                        TvSourceCard(item, last, debrid, if (i == 0) firstCard else null) { onPlay(item) }
-                    }
-                }
-            }
-            if (connecting != null || status != null) TvConnecting(meta, connecting?.stream, status, onCancel)
-        }
-    }
-    // The page opens on its first source, as Big Picture's.
-    androidx.compose.runtime.LaunchedEffect(shown.isNotEmpty()) { if (shown.isNotEmpty()) runCatching { firstCard.requestFocus() } }
-    menu?.let { facet ->
-        val row = facetRows.first { it.facet == facet }
-        val options = listOf(Triple("All", "${row.total}", row.value == null)) + row.options.map { (v, c) -> Triple(v, "$c", row.value == v) }
-        app.harbor.android.ui.tv.TvChoiceDialog(facet.label, options, onClose = { menu = null }) { i ->
-            onFacets(if (i == 0) facets - facet else (row.options.getOrNull(i - 1)?.let { facets + (facet to it.first) } ?: facets))
-            menu = null
-        }
-    }
-    if (addonMenu) {
-        val counts = all.orEmpty().groupBy { it.addon.manifest.id }
-        val ids = counts.keys.toList()
-        val options = listOf(Triple("Every addon", "${all.orEmpty().size}", addonFilter == null)) +
-            ids.map { id -> Triple(counts.getValue(id).first().addon.manifest.name, "${counts.getValue(id).size}", addonFilter == id) }
-        app.harbor.android.ui.tv.TvChoiceDialog("Addons", options, onClose = { addonMenu = false }) { i ->
-            onAddon(if (i == 0) null else ids.getOrNull(i - 1))
-            addonMenu = false
-        }
-    }
-}
-
-@Composable
-private fun TvDivider() {
-    Box(Modifier.width(1.dp).height(app.harbor.android.ui.tv.u(16f)).background(HarborColors.Ink.copy(alpha = 0.14f)))
-}
-
-/** A Big Picture chip: ringed at rest, solid white when it's the choice or holds focus. */
-@Composable
-private fun TvChip(label: String, count: Int?, on: Boolean, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, onClick: () -> Unit) {
-    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    val focused by source.collectIsFocusedAsState()
-    val fill = when {
-        focused -> HarborColors.Ink
-        on -> HarborColors.Ink.copy(alpha = 0.9f)
-        else -> Color.Transparent
-    }
-    val ink = if (focused || on) HarborColors.Canvas else HarborColors.InkMuted
-    Row(
-        Modifier.height(app.harbor.android.ui.tv.u(25f)).clip(RoundedCornerShape(50)).background(fill)
-            .then(if (!focused && !on) Modifier.border(1.dp, HarborColors.Ink.copy(alpha = 0.14f), RoundedCornerShape(50)) else Modifier)
-            .clickable(interactionSource = source, indication = null, onClick = onClick)
-            .padding(horizontal = app.harbor.android.ui.tv.u(12f)),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(app.harbor.android.ui.tv.u(5f)),
-    ) {
-        icon?.let { Icon(it, null, tint = ink, modifier = Modifier.size(app.harbor.android.ui.tv.u(11f))) }
-        Text(label, color = ink, fontSize = app.harbor.android.ui.tv.s(9f), fontWeight = FontWeight.SemiBold, maxLines = 1)
-        count?.let { Text("$it", color = ink.copy(alpha = 0.6f), fontSize = app.harbor.android.ui.tv.s(6.5f), fontWeight = FontWeight.SemiBold) }
-    }
-}
-
-/** bp-stream-row: the addon's mark, the quality, the addon, the format badges, the name and text; cached and Play at the end. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun TvSourceCard(item: RankedStream, last: Boolean, debrid: app.harbor.android.data.DebridAccount?, focus: androidx.compose.ui.focus.FocusRequester?, onPlay: () -> Unit) {
-    val stream = item.stream
-    val settings = HarborDisplay.settings
-    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    val focused by source.collectIsFocusedAsState()
-    val playable = stream.playable(debrid != null, app.harbor.android.data.TorrentEngine.localAllowed(settings))
-    val values = remember(stream) { facetValues(stream) }
-    val shape = RoundedCornerShape(app.harbor.android.ui.tv.u(8f))
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = app.harbor.android.ui.tv.u(2f)).alpha(if (playable) 1f else 0.5f)
-            .then(with(app.harbor.android.ui.tv.u(8f)) { Modifier.tvRing(focused, this) })
-            .then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
-            .clip(shape).background(app.harbor.android.ui.tv.Panel)
-            .clickable(interactionSource = source, indication = null, enabled = playable, onClick = onPlay)
-            .padding(app.harbor.android.ui.tv.u(12f)),
-        horizontalArrangement = Arrangement.spacedBy(app.harbor.android.ui.tv.u(12f)),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.align(Alignment.Top).size(app.harbor.android.ui.tv.u(27f)).clip(RoundedCornerShape(app.harbor.android.ui.tv.u(6f))).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
-            item.addon.manifest.logo?.let { AsyncImage(it, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize()) }
-                ?: Text(item.addon.manifest.name.take(1), color = HarborColors.InkMuted, fontSize = app.harbor.android.ui.tv.s(11f), fontWeight = FontWeight.Bold)
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(app.harbor.android.ui.tv.u(3f))) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(app.harbor.android.ui.tv.u(7f)), verticalArrangement = Arrangement.spacedBy(app.harbor.android.ui.tv.u(3f))) {
-                values[Facet.Resolution]?.let { res ->
-                    Text(
-                        resolutionLabel(res), color = HarborColors.Ink, fontSize = app.harbor.android.ui.tv.s(8.5f), fontWeight = FontWeight.Bold,
-                        modifier = Modifier.align(Alignment.CenterVertically).clip(RoundedCornerShape(app.harbor.android.ui.tv.u(4f))).background(HarborColors.Elevated)
-                            .padding(horizontal = app.harbor.android.ui.tv.u(6f), vertical = app.harbor.android.ui.tv.u(2f)),
-                    )
-                }
-                Text(
-                    item.addon.manifest.name.uppercase(), color = HarborColors.InkSubtle, fontSize = app.harbor.android.ui.tv.s(7f), fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.4.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.align(Alignment.CenterVertically).widthIn(max = app.harbor.android.ui.tv.u(130f)),
-                )
-                // bp-stream-row.tsx: the dub/sub pill, batch label, the format badges, rule badges, then the edition.
-                val anime = LocalAnimeStreams.current
-                (if (settings.showDubBadge) streamDubSub(stream, anime) else null)?.let { DubSubPill(it, app.harbor.android.ui.tv.u(13f), Modifier.align(Alignment.CenterVertically)) }
-                if (anime && StreamBatch.fromBatch(stream)) BatchBadge(app.harbor.android.ui.tv.u(13f), Modifier.align(Alignment.CenterVertically))
-                shownBadges(stream, settings).forEach { FormatBadge(it, app.harbor.android.ui.tv.u(13f), Modifier.align(Alignment.CenterVertically)) }
-                LibraryVerificationBadge(stream, app.harbor.android.ui.tv.u(13f))
-                RuleBadges(stream, settings, app.harbor.android.ui.tv.u(13f))
-                EditionChip(stream, app.harbor.android.ui.tv.u(13f), Modifier.align(Alignment.CenterVertically), shownBadges(stream, settings))
-            }
-            Text((stream.name ?: stream.behaviorHints?.filename ?: item.addon.manifest.name).trim(), color = HarborColors.Ink, fontSize = app.harbor.android.ui.tv.s(10.5f), fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            val body = listOfNotNull(stream.title, stream.description).joinToString("\n").trim()
-            if (body.isNotEmpty()) Text(body, color = HarborColors.InkMuted, fontSize = app.harbor.android.ui.tv.s(8f), lineHeight = app.harbor.android.ui.tv.s(11.5f), maxLines = if (settings.pickerFullDescription) Int.MAX_VALUE else 6, overflow = TextOverflow.Ellipsis)
-            if (!playable) Text(
-                if (stream.infoHash != null) "Torrent: enable Local P2P streaming or add a debrid account in Settings" else "Not playable in Harbor yet",
-                color = Color(0xFFE57373), fontSize = app.harbor.android.ui.tv.s(8.5f),
-            )
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(app.harbor.android.ui.tv.u(8f))) {
-            if (last) {
-                Row(
-                    Modifier.clip(RoundedCornerShape(50)).border(1.dp, HarborColors.Ink.copy(alpha = 0.18f), RoundedCornerShape(50))
-                        .padding(horizontal = app.harbor.android.ui.tv.u(7f), vertical = app.harbor.android.ui.tv.u(3f)),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(app.harbor.android.ui.tv.u(4f)),
-                ) {
-                    Icon(Icons.Rounded.History, null, tint = HarborColors.InkMuted, modifier = Modifier.size(app.harbor.android.ui.tv.u(9f)))
-                    Text("Played last", color = HarborColors.InkMuted, fontSize = app.harbor.android.ui.tv.s(7.5f), fontWeight = FontWeight.SemiBold)
-                }
-            }
-            val availability = values[Facet.Availability]
-            if (availability == "Cached") {
-                // Harbor PC's bp-stream-row: "In TorBox" for your own library, "Cached on TorBox" else. The
-                // service is your debrid account's, or the one the addon names ([TB⚡], [RD+]…).
-                val text = "${stream.name.orEmpty()} ${stream.title.orEmpty()} ${stream.description.orEmpty()}"
-                val service = stream.library?.service?.label ?: debrid?.service?.label ?: debridServiceIn(text)
-                val label = when {
-                    service == null -> "Cached"
-                    app.harbor.android.data.Ranking.inLibrary(stream) -> app.harbor.android.i18n.I18n.with("In {name}", service.toString())
-                    else -> "Cached on $service"
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(app.harbor.android.ui.tv.u(4f))) {
-                    Icon(Icons.Rounded.Check, null, tint = Color(0xFF4ADE80), modifier = Modifier.size(app.harbor.android.ui.tv.u(10f)))
-                    Text(label, color = HarborColors.Ink, fontSize = app.harbor.android.ui.tv.s(8f), fontWeight = FontWeight.Bold)
-                }
-            }
-            Box(
-                Modifier.size(app.harbor.android.ui.tv.u(26f)).clip(CircleShape).background(if (focused) HarborColors.Ink else HarborColors.Elevated),
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Rounded.PlayArrow, "Play", tint = if (focused) HarborColors.Canvas else HarborColors.Ink, modifier = Modifier.size(app.harbor.android.ui.tv.u(14f))) }
-        }
-    }
-}
-
 /** The debrid service an addon's stream names: [TB⚡] TorBox, [RD+] Real-Debrid and the rest (Harbor PC's service tags). */
 private val debridTags = listOf(
     "TB" to "TorBox", "RD" to "Real-Debrid", "AD" to "AllDebrid", "PM" to "Premiumize", "DL" to "Debrid-Link",
@@ -1144,15 +884,6 @@ private val debridTagPattern = Regex("""\[(TB|RD|AD|PM|DL|ED|OC|PKP|DR)\b""")
 internal fun debridServiceIn(text: String): String? {
     debridTagPattern.find(text)?.let { m -> return debridTags.firstOrNull { it.first == m.groupValues[1] }?.second }
     return debridTags.firstOrNull { (_, name) -> text.contains(name, ignoreCase = true) }?.second
-}
-
-/** The focused card's ring: a 2 dp gap in the void and a 2 dp light ring, no lift (a wide card would cover its neighbours). */
-private fun Modifier.tvRing(focused: Boolean, radius: androidx.compose.ui.unit.Dp): Modifier = drawBehind {
-    if (!focused) return@drawBehind
-    val gap = 2.dp.toPx()
-    val r = radius.toPx()
-    drawRoundRect(app.harbor.android.ui.tv.FocusStroke, androidx.compose.ui.geometry.Offset(-2 * gap, -2 * gap), androidx.compose.ui.geometry.Size(size.width + 4 * gap, size.height + 4 * gap), androidx.compose.ui.geometry.CornerRadius(r + 2 * gap))
-    drawRoundRect(app.harbor.android.ui.tv.Void, androidx.compose.ui.geometry.Offset(-gap, -gap), androidx.compose.ui.geometry.Size(size.width + 2 * gap, size.height + 2 * gap), androidx.compose.ui.geometry.CornerRadius(r + gap))
 }
 
 /**

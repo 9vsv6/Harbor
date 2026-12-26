@@ -127,12 +127,30 @@ internal class PluginArrangement(private val prefs: android.content.SharedPrefer
     }
 }
 
+/** The active profile's Continue watching cards from plugins. */
+@Composable
+internal fun rememberPluginCards(repository: app.harbor.android.data.Repository): List<app.harbor.android.data.CwItem> {
+    val history = app.harbor.android.data.plugins.PluginHistory
+    val profile by repository.activeProfile.collectAsState()
+    val all by history.state.collectAsState()
+    val plugins by app.harbor.android.data.plugins.Plugins.state.collectAsState()
+    val mine = all[profile?.id ?: app.harbor.android.data.MAIN_PROFILE].orEmpty()
+    return remember(mine, plugins, profile) { history.cards(mine, plugins) }
+}
+
+/** The X on a Continue watching card, whichever list it comes from. */
+internal fun dismissCard(repository: app.harbor.android.data.Repository, item: app.harbor.android.data.CwItem) {
+    val history = app.harbor.android.data.plugins.PluginHistory
+    if (history.isPlugin(item)) history.remove(repository.activeProfile.value?.id ?: app.harbor.android.data.MAIN_PROFILE, item.meta.id.removePrefix(history.PREFIX))
+    else repository.dismissContinueWatching(item)
+}
+
 /** Where View all reads its pages from: a row's later pages, or one provider's search answers. */
 internal class GridSource(val title: String, val first: List<PluginBrowse.Item>, val fetch: suspend (Int) -> List<PluginBrowse.Item>)
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun PluginsScreen(onBack: (() -> Unit)?, onOpen: (PluginBrowse.Item) -> Unit, onSettings: () -> Unit, topInset: androidx.compose.ui.unit.Dp = 0.dp) {
+fun PluginsScreen(repository: app.harbor.android.data.Repository, onResume: (app.harbor.android.data.CwItem) -> Unit, onBack: (() -> Unit)?, onOpen: (PluginBrowse.Item) -> Unit, onSettings: () -> Unit, topInset: androidx.compose.ui.unit.Dp = 0.dp) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val state by app.harbor.android.data.plugins.Plugins.state.collectAsState()
@@ -166,6 +184,7 @@ fun PluginsScreen(onBack: (() -> Unit)?, onOpen: (PluginBrowse.Item) -> Unit, on
         if (asked.isBlank()) return@LaunchedEffect
         results = PluginBrowse.search(context, asked) { partial -> results = partial }
     }
+    val watching = rememberPluginCards(repository)
     var grid by remember { mutableStateOf<GridSource?>(null) }
     var arranging by remember { mutableStateOf(false) }
     val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
@@ -199,6 +218,14 @@ fun PluginsScreen(onBack: (() -> Unit)?, onOpen: (PluginBrowse.Item) -> Unit, on
         item(key = "search") {
             PluginSearchBox(query, { query = it }, Modifier.padding(start = side, end = side, bottom = 6.dp),
                 onSubmit = { asked = query.trim(); askRun++ }, onClear = { query = ""; asked = "" })
+        }
+        // From every plugin, so above the switcher that picks one.
+        if (asked.isBlank() && watching.isNotEmpty()) item(key = "watching") {
+            Box(Modifier.padding(top = 10.dp, bottom = 8.dp)) {
+                ContinueWatchingRow(watching, onResume, { dismissCard(repository, it) }, side = side, onPluginPage = { card ->
+                    PluginBrowse.item(card.meta.id.removePrefix("plugin:"))?.let(onOpen)
+                })
+            }
         }
         // Kept in view as the page scrolls: the plugin whose rows these are, and the way to the others.
         stickyHeader(key = "tabs") {

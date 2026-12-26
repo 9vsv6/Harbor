@@ -185,8 +185,7 @@ private val Avc = Regex("""\b(x264|h\.?264|avc)\b""", RegexOption.IGNORE_CASE)
 private fun textOf(stream: Stream) = listOfNotNull(stream.name, stream.title, stream.description, stream.behaviorHints?.filename).joinToString(" ")
 
 /** A row's first line: where the picture comes from, its codec and HDR ("WEB-DL · HEVC · HDR10"). */
-internal fun pictureFacts(stream: Stream): List<String> {
-    val kinds = streamBadgeKinds(stream)
+internal fun pictureFacts(stream: Stream, kinds: List<BadgeKind> = streamBadgeKinds(stream)): List<String> {
     val text = textOf(stream)
     return listOfNotNull(
         kinds.firstOrNull { it.group == BadgeGroup.Source }?.let(::shortLabel),
@@ -199,14 +198,14 @@ internal fun pictureFacts(stream: Stream): List<String> {
  * A row's heading and what is left for the line under it. A source that names only one fact (or none)
  * goes by its release name: a list of rows that all say "10-bit" told them apart by size alone.
  */
-internal fun rowHeading(stream: Stream, fallback: String): Pair<String, List<String>> {
-    val facts = pictureFacts(stream)
+internal fun rowHeading(stream: Stream, fallback: String, kinds: List<BadgeKind> = streamBadgeKinds(stream)): Pair<String, List<String>> {
+    val facts = pictureFacts(stream, kinds)
     return if (facts.size >= 2) factLine(facts) to emptyList() else releaseTitle(stream, fallback).substringAfterLast('/') to facts
 }
 
 /** "AAC 5.1", "Dolby Atmos 7.1": the best sound a source names, with its channels. */
-internal fun soundLabel(stream: Stream): String? = listOfNotNull(
-    streamBadgeKinds(stream).firstOrNull { it.group == BadgeGroup.Audio }?.let(::shortLabel),
+internal fun soundLabel(stream: Stream, kinds: List<BadgeKind> = streamBadgeKinds(stream)): String? = listOfNotNull(
+    kinds.firstOrNull { it.group == BadgeGroup.Audio }?.let(::shortLabel),
     Channels.findAll(textOf(stream)).map { it.groupValues[1] }.maxOrNull(),
 ).distinct().joinToString(" ").ifEmpty { null }
 
@@ -228,10 +227,11 @@ internal class SourceLine(val tier: String?, val heading: String, val availabili
 
 internal fun sourceLine(item: RankedStream, hasDebrid: Boolean): SourceLine {
     val stream = item.stream
-    val (heading, rest) = rowHeading(stream, item.addon.manifest.name)
+    val kinds = streamBadgeKinds(stream)
+    val (heading, rest) = rowHeading(stream, item.addon.manifest.name, kinds)
     return SourceLine(
         tierOf(stream), isolateLatin(heading), availabilityLabel(stream, hasDebrid), sizeLabel(stream), Ranking.seeders(stream)?.takeIf { stream.p2p },
-        rest + listOfNotNull(soundLabel(stream), item.addon.manifest.name), streamEdition(stream),
+        rest + listOfNotNull(soundLabel(stream, kinds), item.addon.manifest.name), streamEdition(stream),
     )
 }
 

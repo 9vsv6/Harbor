@@ -9,7 +9,7 @@ object Ranking {
     // Language choices must not grow the shared pattern cache forever.
     private val patterns = object : LinkedHashMap<String, Regex>(32, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Regex>?): Boolean =
-            size > 128
+            size > 256
     }
 
     internal fun pattern(value: String): Regex = synchronized(patterns) {
@@ -50,31 +50,37 @@ object Ranking {
         RegexOption.IGNORE_CASE,
     )
 
-    fun traits(stream: Stream): Traits {
-        val text = listOfNotNull(stream.name, stream.title, stream.description, stream.behaviorHints?.filename)
-            .joinToString(" ")
-        fun has(value: String) = pattern(value).containsMatchIn(text)
+    // The signs in uncachedMarker.
+    private val uncachedSigns = listOf("⬇", "⏳", "⌛", "⏬", "☁", "🔽")
+
+    fun traits(stream: Stream): Traits = stream.notes.traits ?: read(stream).also { stream.notes.traits = it }
+
+    private fun read(stream: Stream): Traits {
+        val words = SourceText(stream)
+        val text = words.text
+        val uncached = (words.says("download") || words.says("cached") || uncachedSigns.any { it in text }) &&
+            uncachedMarker.containsMatchIn(text.libraryCloudRemoved())
         return Traits(
             resolution = resolutions.firstOrNull { it.first.containsMatchIn(text) }?.second ?: 0,
-            hdr = has("""\bhdr(10\+?)?\b"""),
-            dolbyVision = has("""\b(dv|dovi|dolby[ .]?vision)\b"""),
-            hevc = has("""\b(hevc|x265|h\.?265)\b"""),
-            av1 = has("""\bav1\b"""),
-            tenBitH264 = has("""\b(hi10p?|10[- ]?bit)\b""") && !has("""\b(hevc|x265|h\.?265|av1)\b"""),
-            remux = has("""\bremux\b"""),
-            bluray = has("""\b(blu-?ray|bdrip|brrip)\b"""),
-            web = has("""\bweb[- .]?(dl|rip)?\b"""),
+            hdr = words.has("""\bhdr(10\+?)?\b""", "hdr"),
+            dolbyVision = words.has("""\b(dv|dovi|dolby[ .]?vision)\b""", "dv", "dovi", "dolby"),
+            hevc = words.has("""\b(hevc|x265|h\.?265)\b""", "hevc", "265"),
+            av1 = words.has("""\bav1\b""", "av1"),
+            tenBitH264 = words.has("""\b(hi10p?|10[- ]?bit)\b""", "hi10", "bit") && !words.has("""\b(hevc|x265|h\.?265|av1)\b""", "hevc", "265", "av1"),
+            remux = words.has("""\bremux\b""", "remux"),
+            bluray = words.has("""\b(blu-?ray|bdrip|brrip)\b""", "blu", "bdrip", "brrip"),
+            web = words.has("""\bweb[- .]?(dl|rip)?\b""", "web"),
             // PC parser-source.ts: a bare "TS" is a telesync only beside a resolution or after a year,
             // so a ".ts" file or a release group or word "TS" doesn't hide a good source.
-            cam = has("""\bhc[\s._\-]?(?:hdrip|hd[\s._\-]?rip|cam(?:rip)?)\b|\b(?:hd|clean|new|hq|ts)[\s._\-]?cam(?:rip)?\b|\bcam(?:rip)?\b""") ||
-                has("""\bhd[\s._\-]?ts\b|\btelesync\b|\bts[\s._\-]?rip\b|\bpdvdrip\b""") ||
-                has("""\bts\b(?=[\s._\-]\d{3,4}[pi]\b)|(?<=\b(?:19|20)\d{2}[\s._\-])ts\b"""),
+            cam = words.has("""\bhc[\s._\-]?(?:hdrip|hd[\s._\-]?rip|cam(?:rip)?)\b|\b(?:hd|clean|new|hq|ts)[\s._\-]?cam(?:rip)?\b|\bcam(?:rip)?\b""", "cam", "hc") ||
+                words.has("""\bhd[\s._\-]?ts\b|\btelesync\b|\bts[\s._\-]?rip\b|\bpdvdrip\b""", "ts", "telesync", "pdvdrip") ||
+                words.has("""\bts\b(?=[\s._\-]\d{3,4}[pi]\b)|(?<=\b(?:19|20)\d{2}[\s._\-])ts\b""", "ts"),
             // Harbor PC's markers (streams/cached.ts): [RD+] / ⚡ / ✅ cached; [RD download] / ⏳ ⌛ ⬇ ⏬ 🔽 ☁
             // / "uncached" / "not cached" not. A stream saying both is not cached.
             // ☁ beside ⚡ / ✅ is AIOStreams' "in your debrid library": cached, not a download to wait for.
-            uncached = uncachedMarker.containsMatchIn(text.libraryCloudRemoved()),
-            cached = !uncachedMarker.containsMatchIn(text.libraryCloudRemoved()) &&
-                (cachedMarker.containsMatchIn(text) || has("""\[(realdebrid|real-debrid|torbox|alldebrid|all-debrid|premiumize|debridlink|debrid-link|easydebrid|offcloud|rd|ad|pm|dl|tb|trb|oc|ed|putio)\+""") || has("""\bcached\b""")),
+            uncached = uncached,
+            cached = !uncached &&
+                (cachedMarker.containsMatchIn(text) || words.has("""\[(realdebrid|real-debrid|torbox|alldebrid|all-debrid|premiumize|debridlink|debrid-link|easydebrid|offcloud|rd|ad|pm|dl|tb|trb|oc|ed|putio)\+""", "[") || words.has("""\bcached\b""", "cached")),
             sizeBytes = size(stream),
         )
     }
@@ -87,12 +93,15 @@ object Ranking {
         return (cachedMarker.containsMatchIn(text) && text.contains("☁")) || text.contains("library", ignoreCase = true)
     }
 
+    private val sizeSpaces = Regex("[ \u00a0\u202f]")
+    private val sizeThousands = Regex(""",\d{3}""")
+
     internal fun parseSize(text: String): Long? {
         val match = markedSizePattern.find(text) ?: sizePattern.find(text) ?: return null
-        val raw = match.groupValues[1].replace(Regex("[ \u00a0\u202f]"), "")
+        val raw = match.groupValues[1].replace(sizeSpaces, "")
         val number = when {
             raw.contains('.') && raw.lastIndexOf(',') > raw.indexOf('.') -> raw.replace(".", "").replace(',', '.')
-            Regex(""",\d{3}""").containsMatchIn(raw) -> raw.replace(",", "")
+            sizeThousands.containsMatchIn(raw) -> raw.replace(",", "")
             else -> raw.replace(',', '.')
         }
         val value = number.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 } ?: return null
@@ -115,7 +124,9 @@ object Ranking {
     /** Stable across addons; unknown sizes and seeder counts always go last. */
     fun sourceOrder(streams: List<RankedStream>, order: String): List<RankedStream> {
         if (order !in sourceSorts) return streams
-        val values = streams.associateWith { if (order == "seeders-desc") seeders(it.stream) else size(it.stream) }
+        // By identity: a source's hash reads its addon's whole manifest.
+        val values = java.util.IdentityHashMap<RankedStream, Long?>(streams.size)
+        streams.forEach { values[it] = if (order == "seeders-desc") seeders(it.stream) else size(it.stream) }
         return streams.sortedWith { a, b ->
             val av = values[a]
             val bv = values[b]
@@ -169,11 +180,14 @@ object Ranking {
 
     /** Whether the source names one of `languages` ("English", "Multi") or their usual tags. */
     fun mentionsLanguage(stream: Stream, languages: List<String>): Boolean {
-        val text = listOfNotNull(stream.name, stream.title, stream.description, stream.behaviorHints?.filename).joinToString(" ")
-        return languages.any { lang ->
-            val tags = languageTags[lang].orEmpty() + lang
-            tags.any { pattern("""(?<![A-Za-z])""" + Regex.escape(it) + """(?![A-Za-z])""").containsMatchIn(text) }
-        }
+        val text = SourceText(stream)
+        return languages.any { mentions(text, it) }
+    }
+
+    internal fun mentions(text: SourceText, language: String): Boolean {
+        fun tagged(tag: String) = text.says(tag.lowercase(java.util.Locale.ROOT)) &&
+            pattern("""(?<![A-Za-z])""" + Regex.escape(tag) + """(?![A-Za-z])""").containsMatchIn(text.text)
+        return languageTags[language]?.any(::tagged) == true || tagged(language)
     }
 
     private val languageTags = mapOf(

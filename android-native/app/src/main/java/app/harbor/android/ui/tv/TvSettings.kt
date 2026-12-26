@@ -303,9 +303,10 @@ fun TvSettings(repository: Repository, onOpenAddons: () -> Unit, onExit: () -> U
         val scope = androidx.compose.runtime.rememberCoroutineScope()
         val update = app.harbor.android.data.AppUpdate.status
         val identity by app.harbor.android.data.AnimeIdentity.state.collectAsState()
+        val plugins by app.harbor.android.data.plugins.Plugins.state.collectAsState()
         // Only once a category is open: on the list, every focus move would build options nobody sees.
-        val controls = if (depth != 2) emptyList() else remember(active, settings, prefs, autoPlay, connected, update, identity, trackers, keys, shared.provider) {
-            controlsFor(active, settings, prefs, autoPlay, connected) + (if (active == Cat.Subtitles && settings.subtitleAutoSync) listOf(
+        val controls = if (depth != 2) emptyList() else remember(active, settings, prefs, autoPlay, connected, update, identity, trackers, keys, shared.provider, plugins) {
+            controlsFor(active, settings, prefs, autoPlay, connected, plugins) + (if (active == Cat.Subtitles && settings.subtitleAutoSync) listOf(
                 Control.Push("whisper", "Speech models", "Moonshine, Whisper Tiny and Silero")) else emptyList()) + when (active) {
                 Cat.Subtitles -> subtitleSourceControls(settings)
                 Cat.Setup -> accountPages(shared.provider) + Control.Heading("trackersHeading", "Trackers") + trackerControls(trackers) + moreTrackerPages
@@ -449,7 +450,7 @@ private const val PREVIEW_STILL = "https://image.tmdb.org/t/p/w780/eGX66zonvc4bX
 
 private fun nearest(values: List<String>, px: Float) = values.minBy { kotlin.math.abs(it.toFloat() - px) }
 
-private fun controlsFor(cat: Cat, s: AppSettings, p: app.harbor.android.data.PlayerPrefs, autoPlay: Boolean, connected: List<String>): List<Control> = when (cat) {
+private fun controlsFor(cat: Cat, s: AppSettings, p: app.harbor.android.data.PlayerPrefs, autoPlay: Boolean, connected: List<String>, plugins: app.harbor.android.data.plugins.PluginState): List<Control> = when (cat) {
     Cat.Picture -> buildList {
         add(Control.Options("overscan", "Edge margin", Overscans.minBy { kotlin.math.abs(it - s.tvOverscan) }.toString(), Overscans.map { Opt(it.toString(), overscanLabel(it)) }))
         add(Control.Options("screensaver", "Screensaver", onOff(s.screensaver), OnOff, detail = "Shows artwork, a dark clock or your pictures when idle."))
@@ -515,7 +516,7 @@ private fun controlsFor(cat: Cat, s: AppSettings, p: app.harbor.android.data.Pla
             Control.Options("subDot", "Subtitle indicator dot", onOff(s.subIndicatorDot), OnOff),
         ) + Control.Heading("subLookHeading", "Subtitle style") + subtitleLook(s, p) + Control.Heading("subTimingHeading", "Subtitle timing") + subtitleTiming(s)
     }
-    else -> otherControls(cat, s, p, autoPlay, connected)
+    else -> otherControls(cat, s, p, autoPlay, connected, plugins)
 }
 
 /** How subtitles look (part of the one Subtitles page). */
@@ -557,7 +558,7 @@ private fun subtitleTiming(s: AppSettings): List<Control> = buildList {
         add(Control.Options("syncIndicator", "Show sync indicator", onOff(s.subSyncIndicator), OnOff))
 }
 
-private fun otherControls(cat: Cat, s: AppSettings, p: app.harbor.android.data.PlayerPrefs, autoPlay: Boolean, connected: List<String>): List<Control> = when (cat) {
+private fun otherControls(cat: Cat, s: AppSettings, p: app.harbor.android.data.PlayerPrefs, autoPlay: Boolean, connected: List<String>, plugins: app.harbor.android.data.plugins.PluginState): List<Control> = when (cat) {
     Cat.Playback -> listOf(
         Control.Options("engine", "Player engine", s.engine, listOf(Opt("auto", "Automatic"), Opt("mpv", "mpv"), Opt("media3", "Android (Media3)")), detail = app.harbor.android.player.PlayerEngineChoice.AUTOMATIC_DESCRIPTION_TV),
         Control.Options("switchEngine", "Try the other player if a video fails", onOff(s.switchEngineOnError), OnOff, detail = app.harbor.android.player.PlayerEngineChoice.SWITCH_ON_ERROR),
@@ -600,7 +601,7 @@ private fun otherControls(cat: Cat, s: AppSettings, p: app.harbor.android.data.P
         Control.Options("safetyFilter", "Stream safety filter", s.safetyFilter, listOf(Opt("off", "Off"), Opt("balanced", "Balanced"), Opt("strict", "Strict"))),
         Control.Action("resetFilters", "Reset source filters"),
     ) + sourceListControls(s)
-    Cat.Home -> homeRowControls(s) + continueControls(s) + listOf(
+    Cat.Home -> homeRowControls(s) + continueControls(s, plugins) + listOf(
         Control.Heading("cardsHeading", "Poster cards"),
         Control.Options("scaleTvScores", "Shrink ratings when there are several", onOff(s.tvScaleScoreBadges), OnOff, detail = "Shrink the score stack when several ratings are enabled."),
         Control.Multi("tvScores", "Ratings on posters", app.harbor.android.data.TvScores.sources.map { (key, label) -> Triple(key, label, if (key in s.tvScoreSources) 1 else 0) }, ranked = false),
@@ -827,7 +828,7 @@ private fun SubtitleSample(prefs: app.harbor.android.data.PlayerPrefs, settings:
         }
         val bottom = if (settings.subPosition.startsWith("bottom")) maxHeight * prefs.subBottom else u(8f)
         app.harbor.android.player.SubtitleText(
-            "This is how a subtitle will look.", prefs.copy(subScale = prefs.subScale * LocalUnit.current * 0.65f), settings,
+            app.harbor.android.i18n.I18n.tr("This is how a subtitle will look."), prefs.copy(subScale = prefs.subScale * LocalUnit.current * 0.65f), settings,
             Modifier.align(alignment).padding(start = u(12f), end = u(12f), top = u(8f), bottom = bottom),
         )
     }

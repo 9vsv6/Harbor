@@ -255,6 +255,9 @@ fun TvBigPictureHome(
     val band = remember(viewKey) { mutableStateOf<TvService?>(null) }
     // By key, not position: rows that arrive above (Continue watching, trackers) shift the positions.
     var activeKey by remember(viewKey) { mutableStateOf<String?>(null) }
+    // The row you opened a title from. Its card can be in several rows, so Back returns to the row, which knows its card.
+    var leftKey by androidx.compose.runtime.saveable.rememberSaveable(viewKey?.toString()) { mutableStateOf<String?>(null) }
+    val returning = remember(viewKey) { leftKey?.takeIf { key -> TvReturnFocus.target != null && shown.any { it.key == key } } }
     val activeRow = remember(shown, viewKey) {
         derivedStateOf(structuralEqualityPolicy()) {
             val key = activeKey
@@ -292,7 +295,7 @@ fun TvBigPictureHome(
             val listState = androidx.compose.runtime.saveable.rememberSaveable(viewKey?.toString(), saver = LazyListState.Saver) { LazyListState() }
             FollowActiveRow(activeRow, listState)
             val drawn = rememberRowsIn(shown, viewKey?.toString())
-            CompositionLocalProvider(LocalBringIntoViewSpec provides NoScroll) {
+            CompositionLocalProvider(LocalBringIntoViewSpec provides NoScroll, LocalHomeFocusRestore provides (LocalHomeFocusRestore.current && returning == null)) {
                 LazyColumn(
                     state = listState,
                     userScrollEnabled = false,
@@ -308,18 +311,16 @@ fun TvBigPictureHome(
                             derivedStateOf(structuralEqualityPolicy()) { focusRowAbove == row.key }
                         }
                         // Rows above step out of the way; rows below wait, dimmed, until the ring reaches them.
-                        val alpha by animateFloatAsState(
-                            when (position) {
-                                -1 -> 0f
-                                1 -> 0.42f
-                                else -> 1f
-                            },
-                            tween(if (Perf.motion) 160 else 0), label = "rowfade",
-                        )
+                        val shade = when (position) {
+                            -1 -> 0f
+                            1 -> 0.42f
+                            else -> 1f
+                        }
+                        val alpha = if (Perf.motion) animateFloatAsState(shade, tween(160), label = "rowfade").value else shade
                         // ModulateAlpha fades each drawing as it's made: no offscreen copy of the dimmed rows every frame.
                         Box(
                             Modifier.graphicsLayer { this.alpha = alpha; compositingStrategy = CompositingStrategy.ModulateAlpha }
-                                .onFocusChanged { if (it.hasFocus) activeKey = row.key }
+                                .onFocusChanged { if (it.hasFocus) { activeKey = row.key; leftKey = row.key } }
                                 .onPreviewKeyEvent { e ->
                                     if (index > 0 && e.type == KeyEventType.KeyDown && e.key.nativeKeyCode == KeyEvent.KEYCODE_DPAD_UP) {
                                         activeKey = shown[index - 1].key
@@ -349,12 +350,26 @@ fun TvBigPictureHome(
             HintBar(Modifier.align(Alignment.BottomEnd))
         }
     }
+    // A row drawn anew takes the ring with it (its titles changed, or it moved): back to where it was.
+    val nav = LocalTvNav.current
+    LaunchedEffect(nav?.stray) {
+        while (nav?.stray == true) {
+            delay(250)
+            if (nav.stray) activeKey?.let { focusRowAbove = it }
+        }
+    }
     // Home opens on the first card (bp-home's seed), unless a title opened from here takes it back. So does
     // each section: with its rows already in memory it opens within this same page.
     LaunchedEffect(viewKey) {
         // Back from a title opened elsewhere (a "More like this" pick): no card here claims it, so the
         // first card takes focus after all rather than leaving Home with no ring.
         val pending = TvReturnFocus.target
+        if (returning != null) {
+            TvReturnFocus.clearIf(pending)
+            activeKey = returning
+            focusRowAbove = returning
+            return@LaunchedEffect
+        }
         if (pending != null) {
             delay(400)
             if (TvReturnFocus.target != pending) return@LaunchedEffect
@@ -788,13 +803,13 @@ internal fun PosterTile(meta: Meta, focus: FocusRequester?, onFocused: () -> Uni
 }
 
 @Composable
-private fun CwTile(item: CwItem, focus: FocusRequester?, onFocused: () -> Unit, onClick: () -> Unit) {
+internal fun CwTile(item: CwItem, focus: FocusRequester?, onFocused: () -> Unit, onClick: () -> Unit) {
     val context = LocalContext.current
     val restore = LocalHomeFocusRestore.current
     val requester = focus ?: remember { FocusRequester() }
     val progress = item.fraction ?: if (item.durationMs > 0) (item.positionMs.toFloat() / item.durationMs).coerceIn(0f, 1f) else 0f
-    val episode = if (item.season != null && item.episode != null) {
-        if (item.meta.id.startsWith("kitsu:")) "Ep ${item.episode}" else "S${item.season} E${item.episode}"
+    val episode = if (item.episode != null && (item.season != null || app.harbor.android.data.plugins.PluginHistory.isPlugin(item))) {
+        if (item.meta.id.startsWith("kitsu:") || item.season == null) "Ep ${item.episode}" else "S${item.season} E${item.episode}"
     } else null
     val left = when {
         // As on phones and PC: a countdown on an anime episode that hasn't aired yet, else "Up next".

@@ -60,6 +60,7 @@ import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import app.harbor.android.i18n.appFont
 import app.harbor.android.ui.live.FormButton
+import app.harbor.android.ui.live.addPlaylist
 import app.harbor.android.ui.manga.addMangaStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -73,6 +74,7 @@ private val SourceKind.words get() = when (this) {
     SourceKind.HarborManga -> "Harbor manga store"
     SourceKind.MangayomiManga -> "Mangayomi manga store"
     SourceKind.Novels -> "Novel store"
+    SourceKind.LiveTv -> "M3U playlist"
 }
 
 /**
@@ -126,6 +128,7 @@ internal fun AddSourceSheet(
                 SourceKind.Mihon -> TachiyomiRepoManager.addRepo(address).map { it.name }
                 SourceKind.HarborManga -> addMangaStore(address, mangayomi = false)
                 SourceKind.MangayomiManga -> addMangaStore(address, mangayomi = true)
+                SourceKind.LiveTv -> Result.success(addPlaylist(address))
                 else -> addNovels(address)
             }
             busy = false

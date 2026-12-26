@@ -40,7 +40,7 @@ class HarborApp : Application(), coil.ImageLoaderFactory {
         .respectCacheHeaders(false)
         // TV boxes and low-memory phones: posters at half the memory, which on screen looks the same.
         .allowRgb565(app.harbor.android.perf.Perf.tier == app.harbor.android.perf.DeviceTier.LOW)
-        .components { add(coil.decode.SvgDecoder.Factory()) }
+        .components { add(coil.decode.SvgDecoder.Factory()); add(app.harbor.android.data.plugins.PluginArtHeaders()) }
         .build()
 
     @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
@@ -68,6 +68,7 @@ class HarborApp : Application(), coil.ImageLoaderFactory {
         app.harbor.android.ui.HarborDisplay.settings
         // Before anything reads the device profile (Coil's loader is built on the first image).
         app.harbor.android.perf.Perf.init(this)
+        app.harbor.android.perf.TvCompile.follow(this)
         app.harbor.android.data.Curated.init(this)
         // Start parsing curated lists before Home asks for them.
         Thread({
@@ -85,6 +86,7 @@ class HarborApp : Application(), coil.ImageLoaderFactory {
         // AnimeIdentity (a SQLite database, when installed) opens in Repository's background load.
         // Installed plugins (Cloudstream extensions) and their repositories.
         app.harbor.android.data.plugins.Plugins.init(this)
+        app.harbor.android.data.plugins.PluginHistory.init(this, repository.appScope)
         app.harbor.android.data.iptv.LiveTv.init(this, repository.appScope, repository.settings)
         app.harbor.android.data.radio.Radio.init(this, repository.appScope)
         // Manga section (phones and tablets only — hidden on Android TV).

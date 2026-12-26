@@ -148,7 +148,8 @@ object AddonClient {
 
     /** Full metadata from the first addon that has it. */
     suspend fun meta(addons: List<Addon>, type: String, id: String): Meta? = firstMetadata(
-        addons.filter { it.manifest.supports("meta", type, id) }, META_ADDON_TIMEOUT_MS, META_TIMEOUT_MS,
+        // A plugin's own title: an addon that takes any id would be asked for something it can't know.
+        if (id.startsWith("plugin:")) emptyList() else addons.filter { it.manifest.supports("meta", type, id) }, META_ADDON_TIMEOUT_MS, META_TIMEOUT_MS,
     ) { addon ->
         val url = path(addon, "meta", type, id)
         metaRequests.get(url) {

@@ -222,7 +222,7 @@ internal fun homeRowControls(s: AppSettings): List<Control> = buildList {
     if (Spooktober.inSeason()) add(Control.Options("spooktoberBanner", "Spooktober banner", s.spooktoberBanner ?: "small", options("disabled" to "Disabled", "small" to "Small - Top Right", "below-hero" to "Below hero")))
 }
 
-internal fun continueControls(s: AppSettings): List<Control> = listOf(
+internal fun continueControls(s: AppSettings, plugins: app.harbor.android.data.plugins.PluginState): List<Control> = listOfNotNull(
     Control.Heading("cwHeading", "Continue watching"),
     switch("cwAdvanceNext", "Move to the next episode", s.cwAdvanceNext),
     switch("cwHideCaughtUp", "Remove shows once you're caught up", s.cwHideCaughtUp),
@@ -230,6 +230,7 @@ internal fun continueControls(s: AppSettings): List<Control> = listOf(
     switch("cwPlayUnreleased", "Allow playing unreleased episodes", s.cwPlayUnreleased),
     switch("cwEpisodeStill", "Episode pictures on cards", s.cwPreferEpisodeStill, "The picture of the episode you're on, instead of the show's. Up next cards keep the show's picture, so nothing is spoiled."),
     switch("cwTrakt", "Trakt in Continue Watching", s.traktInContinueWatching, "Adds what you're watching elsewhere, from Trakt."),
+    if (plugins.installed.isEmpty()) null else switch("cwPlugins", "Plugins in Continue Watching", plugins.prefs.continueOnHome, "Home's Continue Watching row shows what you're watching from plugins too. They are always on the Plugins page."),
     switch("cwClear", "Also clear provider playback progress", s.cwClearProviderProgress, "When you dismiss a Continue Watching card, also delete its saved playback position from every connected provider. Watch history, ratings, and watchlist statuses are unchanged."),
 )
 
@@ -377,6 +378,7 @@ internal fun commitMore(repository: Repository, id: String, value: String): Bool
         "newEpisodesRow" -> set { it.copy(newEpisodesRow = on) }
         "hideUnreleased" -> set { it.copy(hideUnreleased = on) }
         "spooktoberBanner" -> set { it.copy(spooktoberBanner = value) }
+        "cwPlugins" -> app.harbor.android.data.plugins.Plugins.setPrefs { it.copy(continueOnHome = on) }
         "cwTrakt" -> set { it.copy(traktInContinueWatching = on) }
         "cwEpisodeStill" -> set { it.copy(homeGroup = it.homeGroup.copy(cwPreferEpisodeStill = on)) }
         "cwClear" -> set { it.copy(cwClearProviderProgress = on) }

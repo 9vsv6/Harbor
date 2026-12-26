@@ -37,8 +37,10 @@ internal class HarborRenderersFactory(context: Context, val cues: CueStore, val 
         // Decode supported audio to PCM with FFmpeg; video still uses the TV's hardware decoder.
         setExtensionRendererMode(if (app.harbor.android.perf.Perf.isTv && !settings.audioPassthrough) EXTENSION_RENDERER_MODE_PREFER else EXTENSION_RENDERER_MODE_ON)
         if (app.harbor.android.perf.Perf.isTv) {
+            val dolbyScreen = BaseLayer.screenShowsDolbyVision(context)
             setMediaCodecSelector { mimeType, secure, tunneling ->
                 val decoders = MediaCodecSelector.DEFAULT.getDecoderInfos(mimeType, secure, tunneling)
+                    .filterNot { !dolbyScreen && BaseLayer.hangsWithoutDolbyScreen(it.name) }
                 // Platform software video decoders can accept 4K/10-bit files yet play far too
                 // slowly on a TV. Use the native hardware here, and let mpv/FFmpeg handle the rest.
                 if (MimeTypes.isVideo(mimeType)) decoders.filterNot { it.softwareOnly } else decoders
@@ -72,6 +74,8 @@ internal class HarborRenderersFactory(context: Context, val cues: CueStore, val 
             allowedVideoJoiningTimeMs,
             out,
         )
+        val at = out.indexOfFirst { it.javaClass == androidx.media3.exoplayer.video.MediaCodecVideoRenderer::class.java }
+        if (at >= 0) out[at] = BaseLayerVideoRenderer(context, codecAdapterFactory, mediaCodecSelector, enableDecoderFallback, eventHandler, eventListener, allowedVideoJoiningTimeMs)
     }
 
     override fun buildTextRenderers(
@@ -158,10 +162,24 @@ class CueStore {
         entries.clear()
         longestMs = 0L
         sequence = 0L
+        pictures = false
         this.trackId = trackId
     }
 
+    private companion object { const val KEEP_PICTURES_MS = 90_000L }
+
+    // Blu-ray and DVD subtitles are pictures: a whole film's are far more than a TV's memory can hold.
+    // The ones long gone are dropped; going back to them reads them from the video again.
+    @Volatile private var pictures = false
+
+    private fun dropPicturesBefore(ms: Long) {
+        if (ms <= 0) return
+        val old = entries.headMap(ms * 64, false).values.iterator()
+        while (old.hasNext()) if (old.next().cues.any { it.bitmap != null }) old.remove()
+    }
+
     fun add(entry: TimedCues) {
+        if (entry.cues.any { it.bitmap != null }) pictures = true
         if (entry.endMs != C.TIME_UNSET) longestMs = maxOf(longestMs, entry.endMs - entry.startMs)
         // Keys are start * 64 + a sequence number, so events starting together are all kept.
         val base = entry.startMs * 64
@@ -183,6 +201,7 @@ class CueStore {
 
     /** The cues showing at `positionMs`. Open-ended events last until the next one starts. */
     fun at(positionMs: Long): List<Cue> {
+        if (pictures) dropPicturesBefore(positionMs - KEEP_PICTURES_MS)
         val result = ArrayList<Cue>()
         val head = entries.headMap(positionMs * 64 + 64, false).descendingMap()
         var nextStart = Long.MAX_VALUE

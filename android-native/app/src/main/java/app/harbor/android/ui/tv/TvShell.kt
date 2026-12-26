@@ -110,12 +110,21 @@ internal fun TvShell(
     val showBar = route in barRoutes
 
     // A removed bar sends no focus change, so forget its focus when it hides.
-    androidx.compose.runtime.LaunchedEffect(showBar) { if (!showBar) barFocused = false }
+    androidx.compose.runtime.LaunchedEffect(showBar) { if (!showBar) { barFocused = false; state.stray = false } }
+    // A page takes the ring itself once it has something to select. One that hasn't after a moment is given it.
+    androidx.compose.runtime.LaunchedEffect(state.stray, route) {
+        while (state.stray) {
+            kotlinx.coroutines.delay(1_000)
+            if (state.stray) runCatching { contentFocus.requestFocus() }
+        }
+    }
     // Registered before the page's own handlers, so a page's sheet or the NavHost's pop goes first.
-    BackHandler(enabled = route == Tab.Home.route && !barFocused) { state.focusActive() }
+    BackHandler(enabled = route == Tab.Home.route && (!barFocused || state.stray)) { state.focusActive() }
 
     Box(Modifier.fillMaxSize().onPreviewKeyEvent {
-        !Perf.motion && repeatGate.consume(it.nativeKeyEvent)
+        val key = it.nativeKeyEvent
+        if (key.action == android.view.KeyEvent.ACTION_DOWN) { if (key.keyCode in ARROWS) state.moving() else state.acting() }
+        !Perf.motion && repeatGate.consume(key)
     }) {
         // Each page takes its own margins (TvPage): a page on its way out keeps its layout, rather than
         // being drawn for a frame in the next page's (Discover filling the screen on the way to Home).
@@ -125,7 +134,7 @@ internal fun TvShell(
                 .focusGroup(),
         ) {
             // Lists follow the remote at once on a slow TV (see tvScrollSpec); pages with their own rule override it.
-            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides TvDefaultScroll) { content() }
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides TvDefaultScroll, LocalTvNav provides state) { content() }
         }
         if (showBar) TvSideBar(
             route, view, state,

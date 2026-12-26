@@ -65,9 +65,8 @@ class StreamBoost(context: Context) {
 
     /** Outside the app's own small heap where Android allows it (8.1 on). */
     private fun memory(small: Boolean): PieceStore {
-        if (small) return MemoryPieces(12, MB)
-        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O_MR1) return MemoryPieces(12, 2 * MB)
-        return MemoryPieces(if (totalMemory() >= 5_500L * MB) 32 else 16, 4 * MB, allocate = { bytes ->
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O_MR1) return MemoryPieces(12, if (small) MB else 2 * MB)
+        return MemoryPieces(if (small) 12 else if (totalMemory() >= 5_500L * MB) 32 else 16, if (small) MB else 4 * MB, allocate = { bytes ->
             // The mapping keeps the memory after the handle is closed.
             android.os.SharedMemory.create("stream", bytes).use { it.mapReadWrite() }
         }, free = android.os.SharedMemory::unmap)

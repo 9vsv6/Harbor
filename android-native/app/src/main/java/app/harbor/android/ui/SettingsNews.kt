@@ -45,6 +45,7 @@ internal object SettingsNews {
         Item("discord-server", "About", "Harbor for Android on Discord"),
         Item("user-agent", "UserAgent", "Default user agent"),
         Item("cw-episode-still", "ContinueWatching", "Episode pictures on cards"),
+        Item("cw-plugins", "ContinueWatching", "Plugins in Continue Watching"),
         Item("metron", "TrackMetron", "Metron"),
     )
 

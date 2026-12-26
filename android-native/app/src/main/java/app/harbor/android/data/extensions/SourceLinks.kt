@@ -12,7 +12,7 @@ import kotlinx.serialization.json.contentOrNull
 import java.net.URLDecoder
 
 /** What a pasted link can add to Harbor. */
-enum class SourceKind { Addon, Plugins, Mihon, HarborManga, MangayomiManga, Novels }
+enum class SourceKind { Addon, Plugins, Mihon, HarborManga, MangayomiManga, Novels, LiveTv }
 
 /** Works out what a pasted link is: from the link when that says it, else from the file it leads to. */
 object SourceLinks {
@@ -45,6 +45,8 @@ object SourceLinks {
             text.startsWith("cloudstreamrepo://", true) || Regex("^https://cs\\.repo/", RegexOption.IGNORE_CASE).containsMatchIn(text) -> SourceKind.Plugins
             APP_LINK.containsMatchIn(text) || path.endsWith("/index.min.json") || path.endsWith("/index.pb") -> SourceKind.Mihon
             path.endsWith("/novel_index.json") || path.endsWith("/plugins.min.json") -> SourceKind.Novels
+            // An IPTV provider's own link, or a playlist file.
+            path.endsWith(".m3u") || path.endsWith(".m3u8") || path.endsWith("/get.php") && "username=" in text -> SourceKind.LiveTv
             // CloudStream's short codes are a bare word.
             Plugins.isShortCode(text) && STARTS.none { it.startsWith(text, true) } -> SourceKind.Plugins
             else -> null

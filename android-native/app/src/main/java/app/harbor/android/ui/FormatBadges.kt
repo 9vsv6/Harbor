@@ -25,6 +25,7 @@ import app.harbor.android.data.AppSettings
 import app.harbor.android.data.BadgePacks
 import app.harbor.android.data.BadgeRule
 import app.harbor.android.data.Ranking
+import app.harbor.android.data.SourceText
 import app.harbor.android.data.Stream
 import app.harbor.android.data.StreamSound
 import coil.compose.AsyncImage
@@ -104,61 +105,61 @@ internal enum class BadgeKind(val id: String, val label: String, val group: Badg
 /** streamBadges(): a capture source or the resolution, then release source, codec, HDR, audio and edition. */
 internal fun streamBadgeKinds(stream: Stream): List<BadgeKind> {
     val t = Ranking.traits(stream)
-    val text = listOfNotNull(stream.name, stream.title, stream.description, stream.behaviorHints?.filename).joinToString(" ")
-    fun has(pattern: String) = Regex(pattern, RegexOption.IGNORE_CASE).containsMatchIn(text)
+    val text = SourceText(stream)
+    fun has(pattern: String, vararg words: String) = text.has(pattern, *words)
     val capture = when {
-        has("""\bhd-?cam\b""") -> BadgeKind.HdCam
-        has("""\b(hd-?ts|hdtelesync)\b""") -> BadgeKind.HdTs
-        has("""\b(telesync|ts-?rip)\b""") || has("""\bts\b""") && !has("""\bmpeg-?ts\b""") -> BadgeKind.Telesync
-        has("""\b(cam|camrip)\b""") -> BadgeKind.Cam
-        has("""\b(telecine|tc)\b""") -> BadgeKind.Telecine
-        has("""\b(dvd)?scr(eener)?\b""") -> BadgeKind.Scr
-        has("""\b(workprint|wp)\b""") -> BadgeKind.Wp
+        has("""\bhd-?cam\b""", "cam") -> BadgeKind.HdCam
+        has("""\b(hd-?ts|hdtelesync)\b""", "hd") -> BadgeKind.HdTs
+        has("""\b(telesync|ts-?rip)\b""", "telesync", "ts") || has("""\bts\b""", "ts") && !has("""\bmpeg-?ts\b""", "mpeg") -> BadgeKind.Telesync
+        has("""\b(cam|camrip)\b""", "cam") -> BadgeKind.Cam
+        has("""\b(telecine|tc)\b""", "telecine", "tc") -> BadgeKind.Telecine
+        has("""\b(dvd)?scr(eener)?\b""", "scr") -> BadgeKind.Scr
+        has("""\b(workprint|wp)\b""", "workprint", "wp") -> BadgeKind.Wp
         else -> null
     }
     return buildList {
         if (capture != null) add(capture)
         else when {
-            has("""\b(4320p|8k)\b""") -> add(BadgeKind.K8)
+            has("""\b(4320p|8k)\b""", "4320", "8") -> add(BadgeKind.K8)
             t.resolution >= 2160 -> add(BadgeKind.K4)
             t.resolution >= 1440 -> add(BadgeKind.Qhd)
-            has("""\b1080i\b""") -> add(BadgeKind.I1080)
+            has("""\b1080i\b""", "1080i") -> add(BadgeKind.I1080)
             t.resolution >= 1080 -> add(BadgeKind.P1080)
             t.resolution >= 720 -> add(BadgeKind.P720)
-            has("""\b576p\b""") -> add(BadgeKind.P576)
-            has("""\b480p\b""") -> add(BadgeKind.P480)
-            has("""\b(360p|240p)\b""") -> add(BadgeKind.P360)
+            has("""\b576p\b""", "576") -> add(BadgeKind.P576)
+            has("""\b480p\b""", "480") -> add(BadgeKind.P480)
+            has("""\b(360p|240p)\b""", "360", "240") -> add(BadgeKind.P360)
             t.resolution > 0 -> add(BadgeKind.Sd)
             else -> add(BadgeKind.NoLabel)
         }
         if (capture == null) when {
             t.remux -> add(BadgeKind.Remux)
             t.bluray -> add(BadgeKind.Bluray)
-            has("""\bweb-?rip\b""") -> add(BadgeKind.WebRip)
+            has("""\bweb-?rip\b""", "web") -> add(BadgeKind.WebRip)
             t.web -> add(BadgeKind.WebDl)
-            has("""\bhdtv\b""") -> add(BadgeKind.Hdtv)
-            has("""\bdvd(rip|5|9)?\b""") -> add(BadgeKind.Dvd)
+            has("""\bhdtv\b""", "hdtv") -> add(BadgeKind.Hdtv)
+            has("""\bdvd(rip|5|9)?\b""", "dvd") -> add(BadgeKind.Dvd)
         }
         if (t.hevc) add(BadgeKind.Hevc) else if (t.av1) add(BadgeKind.Av1)
         when {
             t.dolbyVision -> add(BadgeKind.Dv)
-            has("""\bhdr10(\+|plus)""") -> add(BadgeKind.Hdr10Plus)
-            has("""\bhdr10\b""") -> add(BadgeKind.Hdr10)
+            has("""\bhdr10(\+|plus)""", "hdr10") -> add(BadgeKind.Hdr10Plus)
+            has("""\bhdr10\b""", "hdr10") -> add(BadgeKind.Hdr10)
             t.hdr -> add(BadgeKind.Hdr)
-            has("""\bhlg\b""") -> add(BadgeKind.Hlg)
+            has("""\bhlg\b""", "hlg") -> add(BadgeKind.Hlg)
         }
         when {
-            has("""\batmos\b""") -> add(BadgeKind.Atmos)
-            has("""\btrue-?hd\b""") -> add(BadgeKind.TrueHd)
-            has("""\bdts-?hd[ .-]?ma\b""") -> add(BadgeKind.DtsHdMa)
-            has("""\bdts[ :-]?x\b""") -> add(BadgeKind.DtsX)
-            has("""\bdts-?hd\b""") -> add(BadgeKind.DtsHd)
-            has("""\bdts\b""") -> add(BadgeKind.Dts)
-            has("""\b(dd\+|ddp|e-?ac-?3)""") -> add(BadgeKind.Ddp)
-            has("""\b(dd|ac-?3)\b""") -> add(BadgeKind.Dd)
-            has("""\bflac\b""") -> add(BadgeKind.Flac)
-            has("""\baac""") -> add(BadgeKind.Aac)
-            has("""\bopus\b""") -> add(BadgeKind.Opus)
+            has("""\batmos\b""", "atmos") -> add(BadgeKind.Atmos)
+            has("""\btrue-?hd\b""", "true") -> add(BadgeKind.TrueHd)
+            has("""\bdts-?hd[ .-]?ma\b""", "dts") -> add(BadgeKind.DtsHdMa)
+            has("""\bdts[ :-]?x\b""", "dts") -> add(BadgeKind.DtsX)
+            has("""\bdts-?hd\b""", "dts") -> add(BadgeKind.DtsHd)
+            has("""\bdts\b""", "dts") -> add(BadgeKind.Dts)
+            has("""\b(dd\+|ddp|e-?ac-?3)""", "dd", "ac") -> add(BadgeKind.Ddp)
+            has("""\b(dd|ac-?3)\b""", "dd", "ac") -> add(BadgeKind.Dd)
+            has("""\bflac\b""", "flac") -> add(BadgeKind.Flac)
+            has("""\baac""", "aac") -> add(BadgeKind.Aac)
+            has("""\bopus\b""", "opus") -> add(BadgeKind.Opus)
         }
         // editionBadge(): IMAX first, then Extended, then Remastered.
         streamEdition(stream)?.let { e ->
@@ -168,7 +169,7 @@ internal fun streamBadgeKinds(stream: Stream): List<BadgeKind> {
                 "REMASTERED" in e -> add(BadgeKind.Remastered)
             }
         }
-        if (has("""\b(repack|proper)\d?\b""")) add(BadgeKind.Repack)
+        if (has("""\b(repack|proper)\d?\b""", "repack", "proper")) add(BadgeKind.Repack)
     }
 }
 

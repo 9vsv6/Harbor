@@ -16,8 +16,8 @@ internal enum class Facet(val label: String, val values: List<String>) {
 
 internal fun facetValues(stream: Stream): Map<Facet, String?> {
     val t = Ranking.traits(stream)
-    val text = listOfNotNull(stream.name, stream.title, stream.description, stream.behaviorHints?.filename).joinToString(" ")
-    fun has(pattern: String) = Ranking.pattern(pattern).containsMatchIn(text)
+    val text = app.harbor.android.data.SourceText(stream)
+    fun has(pattern: String, vararg words: String) = text.has(pattern, *words)
     return mapOf(
         Facet.Resolution to when {
             t.resolution >= 2160 -> "4K"
@@ -29,25 +29,25 @@ internal fun facetValues(stream: Stream): Map<Facet, String?> {
         Facet.Source to when {
             t.remux -> "Remux"
             t.bluray -> "BluRay"
-            has("""\bweb[- .]?rip\b""") -> "WEBRip"
+            has("""\bweb[- .]?rip\b""", "web") -> "WEBRip"
             t.web -> "WEB-DL"
-            has("""\bhdtv\b""") -> "HDTV"
+            has("""\bhdtv\b""", "hdtv") -> "HDTV"
             t.cam -> "CAM"
             else -> null
         },
         Facet.Codec to when {
             t.hevc -> "HEVC"
             t.av1 -> "AV1"
-            has("""\b(x264|h\.?264|avc)\b""") -> "AVC"
+            has("""\b(x264|h\.?264|avc)\b""", "264", "avc") -> "AVC"
             else -> null
         },
         Facet.Hdr to if (t.hdr || t.dolbyVision) "HDR" else "SDR",
         Facet.Audio to when {
-            has("""\batmos\b""") -> "Atmos"
-            has("""\btrue-?hd\b""") -> "TrueHD"
-            has("""\bdts[- ]?(hd|ma|x)\b""") -> "DTS-HD"
-            has("""\bdts\b""") -> "DTS"
-            has("""(\bdd\+|\bddp\b|\be-?ac-?3\b)""") -> "DD+"
+            has("""\batmos\b""", "atmos") -> "Atmos"
+            has("""\btrue-?hd\b""", "true") -> "TrueHD"
+            has("""\bdts[- ]?(hd|ma|x)\b""", "dts") -> "DTS-HD"
+            has("""\bdts\b""", "dts") -> "DTS"
+            has("""(\bdd\+|\bddp\b|\be-?ac-?3\b)""", "dd", "ac") -> "DD+"
             else -> null
         },
         // A torrent with no link is P2P; cached debrid sources say so; the rest go through debrid as they are.

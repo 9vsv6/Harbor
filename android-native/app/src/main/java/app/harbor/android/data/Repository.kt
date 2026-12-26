@@ -1513,6 +1513,7 @@ class Repository(private val context: Context) {
         _profiles.value = next
         pendingProfileWrites.keys.filter { it.endsWith("@$id") }.forEach { pendingProfileWrites.remove(it) }
         titlePostersPrefs.edit().remove(profileKeyFor(id, "titlePosters")).apply()
+        app.harbor.android.data.plugins.PluginHistory.forget(id)
         val updated = context.store.edit { prefs ->
             prefs[KEY_PROFILES] = Net.json.encodeToString(profileList, next)
             if (deletingActive) prefs[KEY_ACTIVE_PROFILE] = primary

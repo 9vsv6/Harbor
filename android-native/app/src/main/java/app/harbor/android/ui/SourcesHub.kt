@@ -7,7 +7,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -67,6 +66,7 @@ import app.harbor.android.ui.ebook.EbookOwnSources
 import app.harbor.android.ui.ebook.EbookSourceJump
 import app.harbor.android.ui.ebook.ebookSources
 import app.harbor.android.ui.ebook.rememberEbookEditor
+import app.harbor.android.ui.live.LivePlaylists
 import app.harbor.android.ui.manga.ExtensionStoresScreen
 import app.harbor.android.ui.manga.GItem
 import app.harbor.android.ui.manga.HeaderIcon
@@ -83,9 +83,10 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 
 /** The parts of the Addons & sources page. */
-enum class HubTab(val label: String, @DrawableRes val icon: Int) {
-    Video("Movies & shows", R.drawable.nav_movies),
+enum class HubTab(val label: String, @DrawableRes val icon: Int, /** On its narrow tile. */ val short: String = label) {
+    Video("Stremio addons", R.drawable.nav_movies),
     Plugins("Plugins", R.drawable.set_puzzle),
+    Live("Live TV", R.drawable.nav_live, "Live"),
     Manga("Manga", R.drawable.nav_manga),
     Books("eBooks", R.drawable.nav_ebook);
 
@@ -93,7 +94,15 @@ enum class HubTab(val label: String, @DrawableRes val icon: Int) {
         /** The ones for the sections that are on. */
         fun shown(): List<HubTab> {
             val kid = KidsFilter.activeKid != null
-            return entries.filter { it == Video || it == Plugins || !kid && (if (it == Manga) HarborDisplay.settings.mangaEnabled else HarborDisplay.settings.ebooksEnabled) }
+            val s = HarborDisplay.settings
+            return entries.filter {
+                when (it) {
+                    Video, Plugins -> true
+                    Live -> !kid && s.navShown("live")
+                    Manga -> !kid && s.mangaEnabled
+                    Books -> !kid && s.ebooksEnabled
+                }
+            }
         }
     }
 }
@@ -102,6 +111,7 @@ enum class HubTab(val label: String, @DrawableRes val icon: Int) {
 internal val SourceKind.tab get() = when (this) {
     SourceKind.Addon -> HubTab.Video
     SourceKind.Plugins -> HubTab.Plugins
+    SourceKind.LiveTv -> HubTab.Live
     SourceKind.Mihon, SourceKind.HarborManga, SourceKind.MangayomiManga -> HubTab.Manga
     SourceKind.Novels -> HubTab.Books
 }
@@ -111,8 +121,8 @@ private const val OPTIONS = "options"
 private const val OWN = "own"
 
 /**
- * Everything that brings Harbor content, on phones and tablets: Stremio addons, CloudStream plugins, and manga
- * and eBook extensions, a tab each and all laid out alike, with one Add for any link. In [pane] it is a page
+ * Everything that brings Harbor content, on phones and tablets: Stremio addons, CloudStream plugins, Live TV
+ * playlists, and manga and eBook extensions, a tab each and all laid out alike, with one Add for any link. In [pane] it is a page
  * beside Settings' sidebar, with that much room at its sides. TV has AddonsScreen and PluginExtensionsScreen.
  */
 @Composable
@@ -194,6 +204,7 @@ internal fun SourcesHub(
                         )
                         checked?.let { PluginCheckSheet(it) { checked = null } }
                     }
+                    HubTab.Live -> LivePlaylists(side) { openPage("live") }
                     HubTab.Manga -> {
                         val open = onOpenManga ?: { id -> MangaSources.setActiveSource(id); MangaSourceJump.value = true; openPage("manga") }
                         // Multi first, as Mihon does (the user's pick); a search looks through every language.
@@ -248,7 +259,7 @@ private fun HubTabs(tabs: List<HubTab>, current: HubTab, wide: Boolean, modifier
         val tile = Modifier.weight(1f).fillMaxHeight().clip(shape).background(if (on) HarborColors.Accent.copy(alpha = 0.13f) else HarborColors.Surface)
             .border(1.dp, if (on) HarborColors.Accent.copy(alpha = 0.7f) else HarborColors.EdgeSoft, shape).tabSelectable(on) { onPick(t) }
         val icon = @Composable { Icon(painterResource(t.icon), null, tint = ink, modifier = Modifier.size(21.dp)) }
-        val label = @Composable { size: Int -> Text(t.label, color = ink, fontSize = size.sp, lineHeight = (size + 3).sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+        val label = @Composable { size: Int -> Text(if (wide) t.label else t.short, color = ink, fontSize = size.sp, lineHeight = (size + 3).sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis) }
         if (wide) Row(tile.padding(horizontal = 10.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally)) { icon(); label(14) }
         else Column(tile.padding(horizontal = 4.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically)) { icon(); label(12) }
     }

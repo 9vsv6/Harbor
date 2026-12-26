@@ -46,7 +46,7 @@ private val TitleMenuTypes = setOf("movie", "series", "anime")
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun Modifier.titleClickable(meta: Meta, onClick: () -> Unit): Modifier {
-    val menu = LocalTitleMenu.current?.takeIf { !Perf.isTv && meta.type in TitleMenuTypes && !meta.id.startsWith("local:") }
+    val menu = LocalTitleMenu.current?.takeIf { !Perf.isTv && meta.type in TitleMenuTypes && !meta.id.startsWith("local:") && !meta.id.startsWith("plugin:") }
     return combinedClickable(
         onLongClickLabel = if (menu != null) I18n.tr("More actions") else null,
         onLongClick = menu?.let { open -> { open(meta) } },

@@ -39,8 +39,23 @@ internal object DebridLibrary {
     /** [titleYear]: a year before any season or episode code, so part of the name ("The.Show.2019.S01E01"). */
     private data class Parsed(val title: String, val year: Int?, val season: Int?, val episode: Int?, val titleYear: Int? = null)
 
-    private fun parse(text: String): Parsed {
-        val name = text.substringAfterLast('/').substringAfterLast('\\').replace(Regex("""^\[[^]]+]\s*"""), "")
+    private val groupInFront = Regex("""^\[[^]]+]\s*""")
+    private val extension = Regex("""\.[a-z0-9]{2,4}$""", RegexOption.IGNORE_CASE)
+    private val separators = Regex("""[\p{M}\s.\-_()\[\]:;,!?'"‘’“”–—]+""")
+
+    // Every file of a library is compared with each title you open, several times over: what a name says is
+    // worked out once. Reading a library again for each title kept a small TV busy for seconds.
+    private const val KEPT = 6000
+    private val parsedNames = java.util.concurrent.ConcurrentHashMap<String, Parsed>()
+    private val titleKeys = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    private inline fun <V : Any> java.util.concurrent.ConcurrentHashMap<String, V>.kept(key: String, read: () -> V): V =
+        this[key] ?: read().also { if (size >= KEPT) clear(); this[key] = it }
+
+    private fun parse(text: String): Parsed = parsedNames.kept(text) { readName(text) }
+
+    private fun readName(text: String): Parsed {
+        val name = text.substringAfterLast('/').substringAfterLast('\\').replace(groupInFront, "")
         val code = episodeCode.find(name)
         val season = code?.let { (it.groups[1] ?: it.groups[3])?.value?.toIntOrNull() } ?: seasonCode.find(name)?.groupValues?.get(1)?.toIntOrNull()
         val absolute = absoluteCode.find(name)
@@ -48,14 +63,15 @@ internal object DebridLibrary {
         // A year at the start can be the movie's title (1917, 2012).
         val year = yearCode.findAll(name).firstOrNull { name.substring(0, it.range.first).any(Char::isLetterOrDigit) }
         val end = listOfNotNull(code?.range?.first, seasonCode.find(name)?.range?.first, episodeOnly.find(name)?.range?.first, absolute?.range?.first, year?.range?.first, quality.find(name)?.range?.first).minOrNull()
-        val title = (end?.let { name.take(it) } ?: name.replace(Regex("""\.[a-z0-9]{2,4}$""", RegexOption.IGNORE_CASE), "")).trim(' ', '.', '-', '_', '(', '[', ')', ']')
+        val title = (end?.let { name.take(it) } ?: name.replace(extension, "")).trim(' ', '.', '-', '_', '(', '[', ')', ']')
         val codes = listOfNotNull(code?.range?.first, seasonCode.find(name)?.range?.first, episodeOnly.find(name)?.range?.first, absolute?.range?.first)
         val titleYear = year?.takeIf { y -> codes.all { y.range.first < it } }?.value?.toIntOrNull()
         return Parsed(title, year?.value?.toIntOrNull(), season, episode, titleYear)
     }
 
-    private fun normalize(text: String): String = Normalizer.normalize(text.lowercase(Locale.ROOT).replace("&", "and"), Normalizer.Form.NFKD)
-        .replace(Regex("""[\p{M}\s.\-_()\[\]:;,!?'"‘’“”–—]+"""), "")
+    private fun normalize(text: String): String = titleKeys.kept(text) {
+        Normalizer.normalize(text.lowercase(Locale.ROOT).replace("&", "and"), Normalizer.Form.NFKD).replace(separators, "")
+    }
 
     /**
      * The whole name must match the title or one of its aliases once case, accents and separators

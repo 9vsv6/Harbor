@@ -12,11 +12,16 @@ mod ext_audio;
 mod subsync;
 mod torrent_engine;
 
-use harbor_core::{parser, scoring, trust, Rejection, ScoreOptions, Stream, TrustOptions};
+use harbor_core::{parser, scoring, trust, ParsedStream, Rejection, ScoreOptions, Stream, TrustOptions};
 use jni::objects::{JClass, JString};
 use jni::sys::jstring;
 use jni::JNIEnv;
+use once_cell::sync::Lazy;
 use serde::Serialize;
+use std::collections::hash_map::DefaultHasher;
+use std::collections::HashMap;
+use std::hash::{Hash, Hasher};
+use std::sync::Mutex;
 
 #[derive(Serialize)]
 struct Ranked {
@@ -40,6 +45,45 @@ struct Answer {
     rejected: Vec<Rejected>,
 }
 
+/// What parsing found in each source, kept between calls: a source list is ranked again as every
+/// addon answers, and reading 1,300 names takes a small TV over three seconds each time.
+static PARSED: Lazy<Mutex<HashMap<(u64, u64), ParsedStream>>> = Lazy::new(|| Mutex::new(HashMap::new()));
+const PARSED_MAX: usize = 3000;
+
+/// Everything `parse_stream` reads, as two differently seeded hashes.
+fn parse_key(s: &Stream) -> (u64, u64) {
+    let hints = s.behavior_hints.as_ref().map(|v| v.to_string());
+    let one = |seed: u8| {
+        let mut h = DefaultHasher::new();
+        (seed, &s.name, &s.title, &s.description, &s.url, &s.info_hash, &s.addon_id, &s.addon_name, &hints).hash(&mut h);
+        h.finish()
+    };
+    (one(0), one(1))
+}
+
+fn parse_all(raw: Vec<Stream>) -> Vec<ParsedStream> {
+    let mut kept = PARSED.lock().unwrap_or_else(|e| e.into_inner());
+    if kept.len() > PARSED_MAX {
+        kept.clear();
+    }
+    raw.into_iter()
+        .map(|stream| {
+            let key = parse_key(&stream);
+            if let Some(found) = kept.get(&key) {
+                let mut parsed = found.clone();
+                parsed.stream = stream;
+                return parsed;
+            }
+            // Kept without the source itself: its place in the list changes from call to call.
+            let mut parsed = parser::parse_stream(stream);
+            let stream = std::mem::take(&mut parsed.stream);
+            kept.insert(key, parsed.clone());
+            parsed.stream = stream;
+            parsed
+        })
+        .collect()
+}
+
 fn index_of(extra: &std::collections::BTreeMap<String, serde_json::Value>) -> u64 {
     extra.get("nativeIndex").and_then(|v| v.as_u64()).unwrap_or(u64::MAX)
 }
@@ -57,7 +101,7 @@ fn rank(streams: &str, trust_opts: &str, score_opts: &str) -> Result<String, Str
     let trust_opts: TrustOptions = serde_json::from_value(trust_json).map_err(|e| format!("trust: {e}"))?;
     let score_opts: ScoreOptions = serde_json::from_str(score_opts).map_err(|e| format!("score: {e}"))?;
 
-    let mut parsed = raw.into_iter().map(parser::parse_stream).collect::<Vec<_>>();
+    let mut parsed = parse_all(raw);
     // As the desktop pipeline: anime filenames are read the anime way, then other episodes,
     // seasons and cours are dropped before the trust gate (unless the filter is off).
     let mut anime_rejected = Vec::new();
@@ -154,5 +198,21 @@ mod tests {
         let order: Vec<u64> = v["order"].as_array().unwrap().iter().map(|r| r["i"].as_u64().unwrap()).collect();
         assert_eq!(order.len(), 2);
         assert_eq!(order[0], 1, "the 4K remux should rank first: {out}");
+    }
+
+    #[test]
+    fn a_kept_source_follows_its_new_place() {
+        let list = |first: &str, a: u8, b: u8| format!(r#"[
+            {{"addonId":"a","addonName":"A","name":"X\n1080p","title":"{first}","infoHash":"cc","nativeIndex":{a}}},
+            {{"addonId":"a","addonName":"A","name":"X\n2160p","title":"Kept.2021.2160p.BluRay.REMUX.HEVC","infoHash":"dd","nativeIndex":{b}}}
+        ]"#);
+        let order = |json: &str| -> Vec<u64> {
+            let v: serde_json::Value = serde_json::from_str(&super::rank(json, r#"{"disabled":true}"#, "{}").unwrap()).unwrap();
+            v["order"].as_array().unwrap().iter().map(|r| r["i"].as_u64().unwrap()).collect()
+        };
+        assert_eq!(order(&list("Kept.2021.1080p.WEB-DL.x264", 0, 1)), [1, 0]);
+        assert_eq!(order(&list("Kept.2021.1080p.WEB-DL.x264", 5, 3)), [3, 5]);
+        // The same source with another name is read afresh.
+        assert_eq!(super::parse_all(serde_json::from_str(&list("Kept.2021.720p.WEB-DL.x264", 0, 1)).unwrap())[0].resolution, harbor_core::Resolution::P720);
     }
 }

@@ -691,9 +691,9 @@ fun ImdbBadge(rating: String) {
 }
 
 @Composable
-private fun RailHeader(title: String, onSeeAll: (() -> Unit)?) {
+private fun RailHeader(title: String, onSeeAll: (() -> Unit)?, side: androidx.compose.ui.unit.Dp = 16.dp) {
     Row(
-        Modifier.padding(horizontal = 16.dp).let { if (onSeeAll != null) it.clickable(onClick = onSeeAll) else it },
+        Modifier.padding(horizontal = side).let { if (onSeeAll != null) it.clickable(onClick = onSeeAll) else it },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(title, color = HarborColors.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
@@ -853,26 +853,31 @@ fun ContinueWatchingRow(
     items: List<CwItem>, onOpen: (CwItem) -> Unit, onDismiss: (CwItem) -> Unit, title: String = "Continue watching",
     /** Long-press the heading: "Copy CW" diagnostics (PC's right-click on the heading). */
     onCopyDiagnostics: (() -> Unit)? = null,
+    side: androidx.compose.ui.unit.Dp = 16.dp,
+    /** Long-press a plugin's card: its page, with its other episodes. The other cards have their menu. */
+    onPluginPage: (CwItem) -> Unit = {},
 ) {
     if (items.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (onCopyDiagnostics == null) RailHeader(title, null)
+        if (onCopyDiagnostics == null) RailHeader(title, null, side)
         else androidx.compose.foundation.layout.Box(
             Modifier.combinedClickable(onClickLabel = null, onLongClickLabel = "Copy CW diagnostics", onClick = {}, onLongClick = onCopyDiagnostics),
-        ) { RailHeader(title, null) }
-        LazyRow(state = rememberRowStart(items.firstOrNull()?.meta?.id), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(items, key = { it.meta.id }) { item -> CwCard(item, { onOpen(item) }, { onDismiss(item) }) }
+        ) { RailHeader(title, null, side) }
+        LazyRow(state = rememberRowStart(items.firstOrNull()?.meta?.id), contentPadding = PaddingValues(horizontal = side), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(items, key = { it.meta.id }) { item -> CwCard(item, { onOpen(item) }, { onDismiss(item) }, { onPluginPage(item) }) }
         }
     }
 }
 
 @Composable
-private fun CwCard(item: CwItem, onOpen: () -> Unit, onDismiss: () -> Unit) {
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private fun CwCard(item: CwItem, onOpen: () -> Unit, onDismiss: () -> Unit, onPluginPage: () -> Unit) {
+    val plugin = app.harbor.android.data.plugins.PluginHistory.isPlugin(item)
     val artwork = rememberContinueWatchingArtwork(item)
     val title = rememberContinueWatchingTitle(item.meta)
     val progress = item.fraction ?: if (item.durationMs > 0) (item.positionMs.toFloat() / item.durationMs).coerceIn(0f, 1f) else 0f
-    val episode = if (item.season != null && item.episode != null) {
-        if (item.meta.id.startsWith("kitsu:")) "Ep ${item.episode}" else "S${item.season} · E${item.episode}"
+    val episode = if (item.episode != null && (item.season != null || plugin)) {
+        if (item.meta.id.startsWith("kitsu:") || item.season == null) "Ep ${item.episode}" else "S${item.season} · E${item.episode}"
     } else null
     val remaining = when {
         // PC's countdown on an anime episode that hasn't aired yet, else "Up next".
@@ -886,7 +891,8 @@ private fun CwCard(item: CwItem, onOpen: () -> Unit, onDismiss: () -> Unit) {
     Column(Modifier.width(260.dp)) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(CwShape).background(HarborColors.Surface)
-                .border(1.dp, HarborColors.EdgeSoft, CwShape).titleClickable(item.meta, onOpen),
+                .border(1.dp, HarborColors.EdgeSoft, CwShape)
+                .then(if (plugin) Modifier.combinedClickable(onLongClick = onPluginPage, onClick = onOpen) else Modifier.titleClickable(item.meta, onOpen)),
         ) {
             val context = androidx.compose.ui.platform.LocalContext.current
             val art = artwork.image
