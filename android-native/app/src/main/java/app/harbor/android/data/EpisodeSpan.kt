@@ -58,6 +58,28 @@ object EpisodeSpans {
         return EpisodeSpan(season, episode).takeIf { season > 0 && episode > 0 }
     }
 
+    private val seasonNamed = Regex("""(?<![a-z0-9])(?:s\d{1,3}(?!\d)|season[ ._-]*\d|\d{1,2}(?:st|nd|rd|th)[ ._-]*season)""", RegexOption.IGNORE_CASE)
+    private val showNumbers = listOf(
+        Regex("""(?<![a-z0-9])(?:episode|ep|e)[ ._-]*0*(\d{1,4})(?:v\d)?(?![a-z0-9])""", RegexOption.IGNORE_CASE),
+        Regex("""\s[-–]\s*0*(\d{1,4})(?:v\d)?(?=\s|$)""", RegexOption.IGNORE_CASE),
+        // "Show 133" or "133": the last thing in the name.
+        Regex("""(?:^|[ ._])0*(\d{1,4})(?:v\d)?$""", RegexOption.IGNORE_CASE),
+    )
+
+    /** The episode number of a file that names no season, in its name or its folder; years and resolutions aren't one. */
+    fun showNumber(path: String): Int? {
+        val parts = path.replace('\\', '/').split('/').filter { it.isNotEmpty() }
+        val base = parts.lastOrNull() ?: return null
+        if (rejected(base) || parse(base) != null || parts.takeLast(2).any { seasonNamed.containsMatchIn(it) }) return null
+        val name = base.replace(Regex("""\.[a-z0-9]{2,4}$""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""\[[^]]*]|\([^)]*\)"""), " ").trim(' ', '.', '_', '-')
+        showNumbers.forEachIndexed { i, regex ->
+            val number = regex.findAll(name).lastOrNull()?.groupValues?.get(1)?.toIntOrNull() ?: return@forEachIndexed
+            return number.takeIf { it > 0 && (i < 2 || it !in 1900..2099 && it !in setOf(480, 576, 720, 1080, 1440, 2160)) }
+        }
+        return null
+    }
+
     fun match(path: String, expected: EpisodeSpan): IdentityMatch {
         if (rejected(path)) return IdentityMatch.Mismatch
         file(path)?.let { return if (it.contains(expected.season, expected.episode)) IdentityMatch.Match else IdentityMatch.Mismatch }

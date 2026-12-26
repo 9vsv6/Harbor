@@ -1,23 +1,15 @@
 package app.harbor.android.data.profilesync
 
-import app.harbor.android.data.Accounts
-import app.harbor.android.data.Net
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonArray
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 
 /**
- * Mirrors Harbor PC `src/lib/profile-sync/status.ts`, `engine.ts`, and `backup-payload.ts`.
+ * Mirrors Harbor PC `src/lib/profile-sync/status.ts`, `engine.ts`.
  */
 class ProfileSyncEngine(
-    private val accounts: Accounts,
     private val storage: ProfileSyncStorage,
     private val sections: ProfileSyncSections,
     private val revs: ProfileSyncRevs,
@@ -25,7 +17,7 @@ class ProfileSyncEngine(
     private val parked: ProfileSyncParked,
     private val idMap: ProfileSyncIdMap,
     private val rosterSection: ProfileSyncRosterSection,
-    private val client: ProfileSyncClient,
+    private val client: SyncRemote,
 ) {
     companion object {
         const val QUEUE_STALE_MS = 60_000L
@@ -63,7 +55,14 @@ class ProfileSyncEngine(
     fun rateLimitRemaining(now: Long = System.currentTimeMillis()): Long =
         (rateLimitedUntil - now).coerceAtLeast(0L)
 
-    fun syncAccountId(): String = accounts.harbor.value?.user?.id.orEmpty()
+    /** The account state the last full answer held: a quick check only asks whether anything is newer. */
+    @Volatile
+    private var seen: Pair<String, Long>? = null
+
+    /** What was too large or was refused, so the same bytes aren't offered again and again. */
+    private val withheld = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    fun syncAccountId(): String = client.accountId()
 
     fun patchStatus(change: (SyncStatus) -> SyncStatus) {
         _status.update(change)
@@ -77,6 +76,9 @@ class ProfileSyncEngine(
         revs.clearRevState()
         queue.clearQueue()
         parked.clearAllParked()
+        storage.clearBases()
+        withheld.clear()
+        seen = null
         rosterSection.clearRosterSectionState()
         storage.removeKey(ProfileSyncStorage.ACCOUNT_KEY)
         patchStatus {
@@ -92,8 +94,7 @@ class ProfileSyncEngine(
         }
     }
 
-    private fun serialize(value: JsonElement?): String =
-        runCatching { Net.json.encodeToString(JsonElement.serializer(), value ?: JsonNull) }.getOrDefault("")
+    private fun serialize(value: JsonElement?): String = ProfileSyncMerge.canonical(value)
 
     private fun resolveProfileId(scope: String, section: String): String? {
         if (sections.isAccountSection(section)) {
@@ -108,9 +109,9 @@ class ProfileSyncEngine(
     }
 
     private fun classify(e: Throwable): SyncErrorKind = when {
-        client.isRateLimited(e) -> SyncErrorKind.RateLimited
-        client.isAuthFailure(e) -> SyncErrorKind.Auth
-        client.isRejection(e) -> SyncErrorKind.Server
+        ProfileSyncClient.isRateLimited(e) -> SyncErrorKind.RateLimited
+        ProfileSyncClient.isAuthFailure(e) -> SyncErrorKind.Auth
+        ProfileSyncClient.isRejection(e) -> SyncErrorKind.Server
         else -> SyncErrorKind.Network
     }
 
@@ -139,20 +140,26 @@ class ProfileSyncEngine(
                 revs.markHydrated(doc.key)
                 continue
             }
-            val before = if (adopting && adapter.merge == null) safeRead(adapter, profileId) else null
-            val next = adapter.merge?.invoke(safeRead(adapter, profileId), doc.value) ?: doc.value
+            val base = storage.readBase(doc.key)
+            val before = when {
+                adapter.merge == null -> if (adopting) mine else null
+                adapter.replaced != null && base == null -> safeRead(adapter, profileId)
+                else -> null
+            }
+            val next = if (adapter.merge != null) adapter.merge.invoke(safeRead(adapter, profileId), doc.value, base) else doc.value
             val ok = runCatching { adapter.write(profileId, next) }.getOrDefault(false)
             if (!ok) continue
             if (
                 before != null &&
                 !sections.isStructurallyEmpty(before) &&
-                serialize(before) != serialize(doc.value)
+                (adapter.replaced?.invoke(before, next ?: before) ?: (serialize(before) != serialize(doc.value)))
             ) {
                 parked.park(doc.key, before, doc.rev)
             }
             revs.setRev(doc.key, doc.rev)
             // Stamped with the SERVER value so replace sections match and merge sections re-push.
             revs.markSent(doc.key, serialize(doc.value))
+            if (adapter.merge != null) storage.saveBase(doc.key, doc.value)
             // Empty here and empty there: a queued edit has nothing left to say.
             if (sections.isStructurallyEmpty(doc.value) && sections.isStructurallyEmpty(safeRead(adapter, profileId))) queue.dropFromQueue(doc.key)
             applied += doc.key
@@ -186,8 +193,12 @@ class ProfileSyncEngine(
         if (rosterSection.rosterWired()) queue.enqueueDirty(key)
     }
 
-    suspend fun runPull(): PullOutcome {
-        val arm = client.syncArm()
+    /**
+     * [quick] only asks whether anything is new. A full pull also retries documents that could not be
+     * applied before, so it still has to run now and then.
+     */
+    suspend fun runPull(quick: Boolean = false): PullOutcome {
+        val arm = client.arm()
         if (arm != ProfileSyncClient.SyncArm.Ok) {
             patchStatus {
                 it.copy(
@@ -208,12 +219,12 @@ class ProfileSyncEngine(
             it.copy(
                 armed = true,
                 rosterWired = rosterSection.rosterWired(),
-                phase = if (firstPull) SyncPhase.FirstPull else SyncPhase.Pulling,
+                phase = if (firstPull) SyncPhase.FirstPull else if (quick) it.phase else SyncPhase.Pulling,
             )
         }
 
         val state = try {
-            client.fetchSyncState()
+            client.fetchSyncState(seen?.takeIf { quick && !firstPull && it.first == account }?.second)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -225,10 +236,16 @@ class ProfileSyncEngine(
                 it.copy(
                     phase = if (firstPull) SyncPhase.FirstPullFailed else SyncPhase.Idle,
                     lastError = reason,
-                    lastErrorCode = client.httpStatusOf(e),
+                    lastErrorCode = ProfileSyncClient.httpStatusOf(e),
                 )
             }
             return PullOutcome.Failed(reason)
+        }
+
+        if (state.unchanged) {
+            revs.markPulledNow()
+            patchStatus { it.copy(phase = SyncPhase.Idle, everPulled = true, lastPullAt = System.currentTimeMillis(), lastError = null, lastErrorCode = 0) }
+            return PullOutcome.Ok(firstPull = false, appliedCount = 0)
         }
 
         // Only reset AFTER a successful fetch: an account switch discards prior account work,
@@ -246,6 +263,7 @@ class ProfileSyncEngine(
             sections.parseDocKey(key)?.let { resolveProfileId(it.scope, it.section) == null } == true
         }.forEach(queue::dropFromQueue)
         revs.bindAccount(account)
+        seen = account to state.rev
         revs.markPulledNow()
         if (firstPull) rosterSection.setRosterFirstPull(false)
         patchStatus {
@@ -260,6 +278,27 @@ class ProfileSyncEngine(
         }
         refreshQueueStatus()
         return PullOutcome.Ok(firstPull = firstPull, appliedCount = applied.size)
+    }
+
+    /** Queues everything whose value here is no longer the one last sent or received. */
+    fun queueChangedSections(): Boolean {
+        var changed = false
+        fun check(section: String, scope: String) {
+            val key = sections.docKey(section, scope)
+            if (!revs.isHydrated(key)) return
+            val adapter = sections.sectionAdapter(section) ?: return
+            val profileId = resolveProfileId(scope, section) ?: return
+            val value = safeRead(adapter, profileId)
+            if (sections.isStructurallyEmpty(value)) return
+            val serialized = serialize(value)
+            if (revs.matchesSent(key, serialized) || withheld[key] == serialized) return
+            queue.enqueueDirty(key)
+            changed = true
+        }
+        sections.registeredAccountSections().forEach { check(it, ProfileSyncTypes.ACCOUNT_SCOPE) }
+        for (scope in idMap.knownSyncIds()) sections.registeredProfileSections().forEach { check(it, scope) }
+        if (changed) refreshQueueStatus()
+        return changed
     }
 
     private data class Prepared(
@@ -279,9 +318,14 @@ class ProfileSyncEngine(
                 queue.dropFromQueue(key)
                 continue
             }
+            // A section an earlier version of the app sent and this one doesn't.
+            val adapter = sections.sectionAdapter(parsed.section)
+            if (adapter == null) {
+                queue.dropFromQueue(key)
+                continue
+            }
             // THE HYDRATION GATE. No push for a section this process has not pulled.
             if (!revs.isHydrated(key)) continue
-            val adapter = sections.sectionAdapter(parsed.section) ?: continue
             val profileId = resolveProfileId(parsed.scope, parsed.section) ?: continue
             val baseRev = revs.revOf(key)
             if (entry.clear) {
@@ -311,12 +355,17 @@ class ProfileSyncEngine(
                 queue.dropFromQueue(key)
                 continue
             }
-            val bytes = ProfileSyncLimits.byteLength(serialized)
-            if (bytes > ProfileSyncLimits.sectionLimit(parsed.section)) {
-                parked.park(key, value, revs.revOf(key))
+            if (withheld[key] == serialized) {
                 queue.dropFromQueue(key)
                 continue
             }
+            val bytes = ProfileSyncLimits.byteLength(value.toString())
+            if (bytes > ProfileSyncLimits.sectionLimit(parsed.section)) {
+                if (withheld.put(key, serialized) == null) parked.park(key, value, revs.revOf(key))
+                queue.dropFromQueue(key)
+                continue
+            }
+            withheld.remove(key)
             out += Prepared(
                 write = PushWrite.SetValue(key = key, baseRev = baseRev, value = value),
                 serialized = serialized,
@@ -345,7 +394,7 @@ class ProfileSyncEngine(
         val adapter = sections.sectionAdapter(prepared.section) ?: return
         val key = prepared.write.key
         val mine = (prepared.write as? PushWrite.SetValue)?.value
-        val next = adapter.merge?.invoke(safeRead(adapter, prepared.profileId), current.value) ?: current.value
+        val next = if (adapter.merge != null) adapter.merge.invoke(safeRead(adapter, prepared.profileId), current.value, storage.readBase(key)) else current.value
         val ok = runCatching { adapter.write(prepared.profileId, next) }.getOrDefault(false)
         if (!ok) {
             queue.dropFromQueue(key)
@@ -353,6 +402,7 @@ class ProfileSyncEngine(
         }
         revs.setRev(key, current.rev)
         revs.markSent(key, serialize(current.value))
+        if (adapter.merge != null) storage.saveBase(key, current.value)
         queue.dropFromQueue(key)
         if (prepared.section == "profiles" || adapter.merge != null) {
             queue.enqueueDirty(key)
@@ -363,7 +413,7 @@ class ProfileSyncEngine(
     }
 
     suspend fun runPush(): PushOutcome {
-        val arm = client.syncArm()
+        val arm = client.arm()
         if (arm != ProfileSyncClient.SyncArm.Ok) {
             patchStatus {
                 it.copy(
@@ -373,6 +423,10 @@ class ProfileSyncEngine(
             }
             return PushOutcome.Failed(SyncErrorKind.Auth)
         }
+        // What waits belongs to the account that was pulled last, until the pull of another one is through.
+        val account = syncAccountId()
+        if (account.isEmpty()) return PushOutcome.Failed(SyncErrorKind.Auth)
+        if (account != revs.boundAccount()) return PushOutcome.Failed(SyncErrorKind.Network)
         if (System.currentTimeMillis() < rateLimitedUntil) {
             return PushOutcome.Failed(SyncErrorKind.RateLimited)
         }
@@ -392,18 +446,19 @@ class ProfileSyncEngine(
                 rateLimitedUntil = System.currentTimeMillis() + RATE_LIMIT_BACKOFF_MS
             }
             if (reason == SyncErrorKind.Server) {
-                val named = client.rejectedKeyOf(e)
+                val named = ProfileSyncClient.rejectedKeyOf(e)
                 val victim = prepared.firstOrNull { it.write.key == named }
                     ?: prepared.maxByOrNull { it.bytes }
                 if (victim != null) {
                     val mine = (victim.write as? PushWrite.SetValue)?.value
+                    if (victim.serialized.isNotEmpty()) withheld[victim.write.key] = victim.serialized
                     if (mine != null) parked.park(victim.write.key, mine, revs.revOf(victim.write.key))
                     queue.dropFromQueue(victim.write.key)
                     refreshQueueStatus()
                 }
                 rateLimitedUntil = System.currentTimeMillis() + REJECT_BACKOFF_MS
             }
-            patchStatus { it.copy(phase = SyncPhase.Idle, lastError = reason, lastErrorCode = client.httpStatusOf(e)) }
+            patchStatus { it.copy(phase = SyncPhase.Idle, lastError = reason, lastErrorCode = ProfileSyncClient.httpStatusOf(e)) }
             return PushOutcome.Failed(reason)
         }
 
@@ -411,13 +466,16 @@ class ProfileSyncEngine(
         var accepted = 0
         var rejected = 0
         for ((index, result) in response.results.withIndex()) {
-            val entry = byKey[client.resultKey(result)] ?: prepared.getOrNull(index) ?: continue
+            val entry = byKey[ProfileSyncClient.resultKey(result)] ?: prepared.getOrNull(index) ?: continue
             val key = entry.write.key
             when (result) {
                 is PushResult.Accepted -> {
                     revs.setRev(key, result.rev)
                     if (entry.serialized.isNotEmpty()) revs.markSent(key, entry.serialized)
-                    parked.clearParked(key)
+                    val adapter = sections.sectionAdapter(entry.section)
+                    if (adapter?.merge != null) (entry.write as? PushWrite.SetValue)?.let { storage.saveBase(key, it.value) }
+                    // The settings a device had before joining stay restorable until used or dismissed.
+                    if (adapter?.replaced == null) parked.clearParked(key)
                     queue.dropFromQueue(key)
                     accepted += 1
                 }
@@ -430,43 +488,5 @@ class ProfileSyncEngine(
         patchStatus { it.copy(phase = SyncPhase.Idle, lastPushAt = System.currentTimeMillis(), lastError = null, lastErrorCode = 0) }
         refreshQueueStatus()
         return PushOutcome.Ok(accepted = accepted, rejected = rejected)
-    }
-
-    /** Mirrors PC `src/lib/profile-sync/backup-payload.ts` (`buildSyncBackup`). */
-    fun buildSyncBackup(): JsonObject = buildJsonObject {
-        put("account", revs.boundAccount())
-        put("lastPullAt", revs.lastPullAt())
-        put("revs", buildJsonObject { revs.readRevs().forEach { (k, v) -> put(k, v) } })
-        put("idMap", buildJsonObject { idMap.readIdMap().forEach { (k, v) -> put(k, v) } })
-        put("queued", buildJsonArray { queue.queueEntries().forEach { add(kotlinx.serialization.json.JsonPrimitive(it.key)) } })
-        put(
-            "parked",
-            buildJsonArray {
-                parked.allParked().forEach { p ->
-                    add(
-                        buildJsonObject {
-                            put("key", p.key)
-                            put("value", p.value)
-                            put("parkedAt", p.parkedAt)
-                        },
-                    )
-                }
-            },
-        )
-        put(
-            "sections",
-            buildJsonObject {
-                for (section in sections.registeredAccountSections()) {
-                    val adapter = sections.sectionAdapter(section) ?: continue
-                    runCatching { adapter.read("") }.getOrNull()?.let { put("account:$section", it) }
-                }
-                for (profile in rosterSection.readLocalRoster()) {
-                    for (section in sections.registeredProfileSections()) {
-                        val adapter = sections.sectionAdapter(section) ?: continue
-                        runCatching { adapter.read(profile.id) }.getOrNull()?.let { put("${profile.id}:$section", it) }
-                    }
-                }
-            },
-        )
     }
 }

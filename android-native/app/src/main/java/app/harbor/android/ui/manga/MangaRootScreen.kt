@@ -57,6 +57,7 @@ import app.harbor.android.data.manga.MangaTitleStatus
 import app.harbor.android.data.manga.isConfidentTitleMatch
 import app.harbor.android.data.manga.makePortableMangaId
 import app.harbor.android.data.manga.mangaCompletionContext
+import app.harbor.android.ui.follow
 import app.harbor.android.ui.HarborColors
 import app.harbor.android.ui.LocalBarInset
 import app.harbor.android.ui.PhoneTopBar
@@ -263,6 +264,20 @@ fun MangaRootScreen(
 
     BackHandler(enabled = trail.size > 1) { back() }
 
+    val jump by MangaSourceJump.collectAsState()
+    val reading = progressList.any { it.titleStatus != MangaTitleStatus.COMPLETED && it.chapterId.isNotBlank() }
+    // The banner, the three cards, and the rows that are there come before the source's own list.
+    val rowsBefore by androidx.compose.runtime.rememberUpdatedState(
+        2 + (if (popularItems.isNotEmpty()) 2 else 0) + (if (reading) 1 else 0) + (if (trackers.anilist?.accessToken != null || trackers.mal?.accessToken != null) 1 else 0),
+    )
+    val barRoom = with(androidx.compose.ui.platform.LocalDensity.current) { 84.dp.roundToPx() }
+    LaunchedEffect(jump) {
+        if (!jump) return@LaunchedEffect
+        while (trail.size > 1) back()
+        if (query.isNotBlank()) type("")
+        try { browseList.follow { rowsBefore to (if (wide && popularItems.isNotEmpty()) -barRoom else 0) } } finally { MangaSourceJump.value = false }
+    }
+
     Box(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
         pages.SaveableStateProvider(pageKey(trail.lastIndex)) { when (val m = mode) {
             is MangaScreenMode.Reader -> {
@@ -325,11 +340,12 @@ fun MangaRootScreen(
                 )
             }
             MangaScreenMode.Sources -> {
-                MangaSourcesScreen(
+                app.harbor.android.ui.SourcesHub(
+                    repository, start = app.harbor.android.ui.HubTab.Manga,
                     onBack = ::back,
-                    onBrowseSource = { sid ->
+                    onOpenManga = { sid ->
                         MangaSources.setActiveSource(sid)
-                        while (trail.size > 1) back()
+                        MangaSourceJump.value = true
                     },
                 )
             }

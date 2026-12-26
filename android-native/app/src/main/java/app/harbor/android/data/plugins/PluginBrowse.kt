@@ -116,6 +116,10 @@ object PluginBrowse {
     /** Without rows that hold just what an earlier one does: some sources answer every category with the same titles. */
     fun List<Row>.withoutRepeats(): List<Row> = distinctBy { row -> row.apiName to row.items.map { it.url } }
 
+    /** Whether Search asks plugins too. Never on a kids profile: plugins say nothing about a title's age. */
+    fun inSearch(state: PluginState): Boolean =
+        state.prefs.enabled && state.prefs.inSearch && app.harbor.android.data.KidsFilter.activeKid == null && state.installed.any { it.runs && it.format == FORMAT_ANDROID }
+
     private fun enabled() = Plugins.state.value.installed.filter { it.runs && it.format == FORMAT_ANDROID }
 
     /**

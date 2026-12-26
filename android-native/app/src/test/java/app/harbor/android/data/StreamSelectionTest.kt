@@ -14,6 +14,28 @@ class StreamSelectionTest {
         try { block(); fail("Expected $code") } catch (error: ResolveFailure) { assertEquals(code, error.code) }
     }
 
+    @Test fun filesNumberedAcrossTheShow() {
+        val seasons = mapOf(0 to 2, 1 to 58, 2 to 78)
+        assertEquals(133, EpisodeCounts.absolute(seasons, 2, 75))
+        assertEquals(4, EpisodeCounts.absolute(seasons, 1, 4))
+        assertNull(EpisodeCounts.absolute(seasons, 0, 1))
+        assertNull(EpisodeCounts.absolute(mapOf(2 to 10), 2, 1))
+        val request = StreamSelection(SelectionScope.Episode, true, EpisodeSpan(2, 75), absolute = 133)
+        val files = listOf(file("[Group] Show - 075 [1080p].mkv"), file("[Group] Show - 132 [1080p].mkv"), file("[Group] Show - 133v2 [1080p].mkv"))
+        assertEquals(files[2], pick(files, request))
+        // A file that names the season stays the better evidence, and the addon's own index is kept.
+        val scoped = files + file("Show.S02E75.mkv")
+        assertEquals(scoped[3], pick(scoped, request))
+        assertEquals(files[1], pick(files, request, index = 1))
+        fails("episode-unconfirmed") { pick(files.take(2), request) }
+        fails("episode-unconfirmed") { pick(listOf(file("Season 1/133.mkv"), file("Show.S01E133.mkv")), request) }
+    }
+
+    @Test fun showNumbersAreNotYearsOrResolutions() {
+        listOf("Show - 133.mkv", "Show/Show Ep 133 720p.mkv", "Show 133 (1080p).mkv", "[A] Show - 133 - The Name [ABCD1234].mkv", "133.mkv").forEach { assertEquals(it, 133, EpisodeSpans.showNumber(it)) }
+        listOf("Show 2011.mkv", "Show.1080.mkv", "Show S02 - 133.mkv", "Show Season 2/Show - 133.mkv", "2nd Season - 133.mkv", "Show S02E133.mkv", "Extras.mkv").forEach { assertNull(it, EpisodeSpans.showNumber(it)) }
+    }
+
     @Test fun sameSeasonRangesIncludeEveryContainedEpisode() {
         listOf("S01E01E03", "S01E01-E03", "S01E01-03", "1x01-03", "S01E01-S01E03").forEach { name ->
             assertEquals(name, EpisodeSpan(1, 1, 3), EpisodeSpans.parse(name))

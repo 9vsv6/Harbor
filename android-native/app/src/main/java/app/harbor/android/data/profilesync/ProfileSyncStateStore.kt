@@ -188,7 +188,7 @@ class ProfileSyncParked(
         storage.writeJson(
             ProfileSyncStorage.PARKED_PREFIX + key,
             ParkedRecord.serializer(),
-            ParkedRecord(value = value, parkedAt = System.currentTimeMillis(), lostToRev = lostToRev),
+            ParkedRecord(value = if (sections.parseDocKey(key)?.section == ProfileSyncPrefs.SHARED) ProfileSyncKeys.strip(value) else value, parkedAt = System.currentTimeMillis(), lostToRev = lostToRev),
         )
     }
 

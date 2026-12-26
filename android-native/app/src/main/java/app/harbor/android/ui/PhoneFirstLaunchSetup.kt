@@ -64,13 +64,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.harbor.android.R
 import app.harbor.android.data.Repository
+import app.harbor.android.data.SetupChoices
 import app.harbor.android.data.SetupProgress
+import app.harbor.android.data.SetupSteps
 import app.harbor.android.data.StreamingServices
 import app.harbor.android.i18n.I18n
 import app.harbor.android.i18n.Text
 import app.harbor.android.i18n.UiLanguages
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /*
  * Phone and tablet first-launch setup, laid out as Harbor PC's onboarding modal
@@ -92,6 +96,8 @@ private const val DONE = 7
 @Composable
 internal fun PhoneFirstLaunchSetup(repository: Repository, step: Int) {
     val scope = rememberCoroutineScope()
+    val choices by repository.profileSync.setupChoices.collectAsState()
+    val restoring by repository.profileSync.restoring.collectAsState()
     var pane by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -99,6 +105,7 @@ internal fun PhoneFirstLaunchSetup(repository: Repository, step: Int) {
     // A phone held sideways: a slim footer on one line and a wider card, or the page itself has no room left.
     val short = LocalConfiguration.current.screenHeightDp < 480
     val current = step.coerceIn(0, DONE)
+    val visible = remember(choices) { SetupSteps.visible(tv = false, choices) }
     fun go(next: Int) {
         if (busy) return
         scope.launch {
@@ -111,16 +118,40 @@ internal fun PhoneFirstLaunchSetup(repository: Repository, step: Int) {
             } finally { busy = false }
         }
     }
+    fun goNext() {
+        if (busy) return
+        scope.launch {
+            busy = true
+            error = null
+            try {
+                // Wait briefly for the first account pull before deciding which steps to skip.
+                if (current == WELCOME && repository.profileSync.restoring.value) {
+                    withTimeoutOrNull(8_000L) { repository.profileSync.restoring.first { !it } }
+                }
+                repository.setSetupStep(SetupSteps.next(current, tv = false, repository.profileSync.setupChoices.value))
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                error = "Couldn't save setup. Try again."
+            } finally { busy = false }
+        }
+    }
+    fun goBack() {
+        go(SetupSteps.previous(current, tv = false, repository.profileSync.setupChoices.value))
+    }
     LaunchedEffect(Unit) { LaunchGate.open() }
 
     when (val page = pane) {
+        "harbor" -> {
+            SetupHarborSignInPane(repository) { pane = null }
+            return
+        }
         "account", "sources" -> {
             SetupSettingsPage(repository, page) { pane = null }
             return
         }
     }
     // On the first step Back leaves Harbor, and setup is still there next time; the close button ends it.
-    BackHandler(enabled = current > 0) { go(current - 1) }
+    BackHandler(enabled = current > 0) { goBack() }
 
     Box(
         Modifier.fillMaxSize().background(HarborColors.Canvas).safeDrawingPadding().imePadding()
@@ -134,7 +165,7 @@ internal fun PhoneFirstLaunchSetup(repository: Repository, step: Int) {
                 .clip(shape).background(HarborColors.Elevated.copy(alpha = 0.95f)).border(1.dp, HarborColors.EdgeSoft, shape),
         ) {
             // Sideways, the first two pages have only the close button up there: it sits over the page instead.
-            if (!short || current >= TMDB) Header(current, busy, short, onSkip = { go(current + 1) }, onClose = { go(SetupProgress.COMPLETE) })
+            if (!short || current >= TMDB) Header(current, choices, busy, short, onSkip = ::goNext, onClose = { go(SetupProgress.COMPLETE) })
             Box(Modifier.weight(1f, fill = compact || short)) {
                 AnimatedContent(
                     targetState = current,
@@ -149,7 +180,7 @@ internal fun PhoneFirstLaunchSetup(repository: Repository, step: Int) {
                     ) {
                         when (s) {
                             LANGUAGE -> LanguageStep(repository, if (short) 3 else 2)
-                            WELCOME -> WelcomeStep(compact && !short)
+                            WELCOME -> WelcomeStep(repository, compact && !short, short, restoring) { pane = "harbor" }
                             TMDB -> TmdbStep(repository)
                             LIBRARY -> LibraryStep(repository) { pane = "account" }
                             STREAMING -> StreamingStep(repository, compact) { pane = "sources" }
@@ -162,13 +193,13 @@ internal fun PhoneFirstLaunchSetup(repository: Repository, step: Int) {
                 if (short && current < TMDB) Box(Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 10.dp)) { CloseSetup(busy) { go(SetupProgress.COMPLETE) } }
             }
             error?.let { Text(it, color = HarborColors.InkMuted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp)) }
-            Footer(current, compact && !short, short, busy, onJump = ::go, onBack = { go(current - 1) }, onNext = { go(current + 1) })
+            Footer(current, visible, compact && !short, short, busy, onJump = ::go, onBack = ::goBack, onNext = ::goNext)
         }
     }
 }
 
 @Composable
-private fun Footer(step: Int, compact: Boolean, short: Boolean, busy: Boolean, onJump: (Int) -> Unit, onBack: () -> Unit, onNext: () -> Unit) {
+private fun Footer(step: Int, visible: List<Int>, compact: Boolean, short: Boolean, busy: Boolean, onJump: (Int) -> Unit, onBack: () -> Unit, onNext: () -> Unit) {
     val back: @Composable () -> Unit = {
         if (step > LANGUAGE) Row(
             Modifier.height(44.dp).clip(RoundedCornerShape(50)).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(50))
@@ -198,7 +229,7 @@ private fun Footer(step: Int, compact: Boolean, short: Boolean, busy: Boolean, o
             Modifier.fillMaxWidth().background(HarborColors.Canvas.copy(alpha = 0.4f)).padding(horizontal = 18.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Dots(step, onJump) }
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Dots(step, visible, onJump) }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 back()
                 Spacer(Modifier.weight(1f))
@@ -211,28 +242,37 @@ private fun Footer(step: Int, compact: Boolean, short: Boolean, busy: Boolean, o
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { back() }
-            Dots(step, onJump)
+            Dots(step, visible, onJump)
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { next() }
         }
     }
 }
 
+private fun phoneStepHeader(step: Int, choices: SetupChoices): String {
+    val (defaultNumber, name) = when (step) {
+        TMDB -> 1 to "Metadata"
+        LIBRARY -> 2 to "Library"
+        STREAMING -> 3 to "Streaming"
+        PLAYBACK -> 4 to "Playback"
+        SUBTITLES -> 5 to "Subtitles"
+        else -> return ""
+    }
+    val number = (TMDB until step).count { !SetupSteps.covered(it, tv = false, choices) } + 1
+    // Keep exact existing strings when the step number didn't shift, so existing translations stay intact.
+    return if (number == defaultNumber) I18n.tr("Step $defaultNumber · $name")
+    else "${I18n.tr("Step $number")} · ${I18n.tr(name)}"
+}
+
 /** The card's top line, always in view: which step this is, "Skip for now" and PC's close button. */
 @Composable
-private fun Header(step: Int, busy: Boolean, short: Boolean, onSkip: () -> Unit, onClose: () -> Unit) {
+private fun Header(step: Int, choices: SetupChoices, busy: Boolean, short: Boolean, onSkip: () -> Unit, onClose: () -> Unit) {
     if (step >= DONE) return
+    val label = phoneStepHeader(step, choices)
     Row(Modifier.fillMaxWidth().height(if (short) 48.dp else 60.dp).padding(start = 24.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         // At a large text size only "Step 2" fits beside "Skip for now": that, rather than "Step 2 · Lib…".
-        var tight by remember(step) { mutableStateOf(false) }
+        var tight by remember(step, label) { mutableStateOf(false) }
         Text(
-            when (step) {
-                TMDB -> I18n.tr("Step 1 · Metadata")
-                LIBRARY -> I18n.tr("Step 2 · Library")
-                STREAMING -> I18n.tr("Step 3 · Streaming")
-                PLAYBACK -> I18n.tr("Step 4 · Playback")
-                SUBTITLES -> I18n.tr("Step 5 · Subtitles")
-                else -> ""
-            }.let { if (tight) it.substringBefore(" ·") else it }.uppercase(),
+            label.let { if (tight) it.substringBefore(" ·") else it }.uppercase(),
             onTextLayout = { if (it.hasVisualOverflow) tight = true },
             color = HarborColors.InkSubtle, fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.8.sp, maxLines = 1,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
@@ -282,18 +322,20 @@ internal fun AskForNotificationsAfterSetup(repository: Repository, step: Int) {
 
 /** PC's dots: the current step a long white bar, the others small and dim; each one jumps there. */
 @Composable
-private fun Dots(step: Int, onJump: (Int) -> Unit) {
+private fun Dots(step: Int, visible: List<Int>, onJump: (Int) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        repeat(SetupProgress.COMPLETE) { i ->
-            val width by animateDpAsState(if (i == step) 36.dp else 6.dp, tween(300), label = "dot")
-            Box(
-                Modifier.height(28.dp).clickable(onClickLabel = I18n.tr("Step ${i + 1}")) { onJump(i) }.padding(horizontal = 4.dp),
-                contentAlignment = Alignment.Center,
-            ) {
+        visible.forEachIndexed { index, target ->
+            key(target) {
+                val width by animateDpAsState(if (target == step) 36.dp else 6.dp, tween(300), label = "dot")
                 Box(
-                    Modifier.height(6.dp).width(width).clip(RoundedCornerShape(50))
-                        .background(if (i == step) HarborColors.Ink else HarborColors.InkSubtle.copy(alpha = 0.4f)),
-                )
+                    Modifier.height(28.dp).clickable(onClickLabel = I18n.tr("Step ${index + 1}")) { onJump(target) }.padding(horizontal = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        Modifier.height(6.dp).width(width).clip(RoundedCornerShape(50))
+                            .background(if (target == step) HarborColors.Ink else HarborColors.InkSubtle.copy(alpha = 0.4f)),
+                    )
+                }
             }
         }
     }
@@ -394,16 +436,16 @@ private fun Radio(on: Boolean, size: Int = 20) {
     ) { if (on) Box(Modifier.size((size / 2).dp).clip(CircleShape).background(HarborColors.Ink)) }
 }
 
-/** PC's welcome: the wordmark, one line about Harbor, and three small cards. */
+/** PC's welcome: the wordmark, one line about Harbor, three small cards, and Harbor account sign-in. */
 @Composable
-private fun WelcomeStep(compact: Boolean) {
-    Spacer(Modifier.height(8.dp))
-    Wordmark(if (compact) 40 else 44)
+private fun WelcomeStep(repository: Repository, compact: Boolean, short: Boolean, restoring: Boolean, onHarborSignIn: () -> Unit) {
+    Spacer(Modifier.height(if (short) 2.dp else 8.dp))
+    Wordmark(if (compact || short) 38 else 44)
     StepBody(
         "A client for the Stremio protocol. Two minutes to set up; most of it optional. You stay in control of every key.",
         Modifier.padding(top = 6.dp),
     )
-    Spacer(Modifier.height(26.dp))
+    Spacer(Modifier.height(if (short) 14.dp else 26.dp))
     val cards = listOf(
         "Current" to "Trending, in theaters, what's on every streamer.",
         "Yours" to "Your Stremio or Nuvio library and addons sync in untouched.",
@@ -422,6 +464,44 @@ private fun WelcomeStep(compact: Boolean) {
     }
     if (compact) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { cards.forEach { (t, b) -> Card(t, b, Modifier.fillMaxWidth()) } }
     else Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) { cards.forEach { (t, b) -> Card(t, b, Modifier.weight(1f).fillMaxHeight()) } }
+
+    Spacer(Modifier.height(if (short) 10.dp else 14.dp))
+    val harbor by repository.accounts.harbor.collectAsState()
+    val name = harbor?.user?.let { u -> u.handle?.takeIf { it.isNotBlank() }?.let { "@$it" } ?: u.username }
+    val signedIn = name != null
+    val tileShape = RoundedCornerShape(12.dp)
+    Row(
+        Modifier.fillMaxWidth().clip(tileShape).background(HarborColors.Canvas.copy(alpha = 0.6f))
+            .border(1.dp, HarborColors.EdgeSoft, tileShape)
+            .then(if (!signedIn) Modifier.clickable(role = Role.Button, onClick = onHarborSignIn) else Modifier)
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(painterResource(R.drawable.harbor_mark), null, tint = HarborColors.Ink, modifier = Modifier.size(22.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(
+                if (name != null) I18n.with("Signed in to Harbor as {name}", name) else "Sign in to Harbor",
+                color = HarborColors.Ink, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+            when {
+                !signedIn -> Text(
+                    "Already use Harbor? Sign in and skip what your account has set up.",
+                    color = HarborColors.InkMuted, fontSize = 12.5.sp, lineHeight = 17.sp,
+                )
+                restoring -> Text(
+                    "Bringing your settings…",
+                    color = HarborColors.InkMuted, fontSize = 12.5.sp, lineHeight = 17.sp,
+                )
+            }
+        }
+        when {
+            !signedIn -> Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(18.dp))
+            restoring -> CircularProgressIndicator(Modifier.size(18.dp), color = HarborColors.Accent, strokeWidth = 2.dp)
+            else -> Icon(Icons.Rounded.Check, null, tint = HarborColors.Accent, modifier = Modifier.size(18.dp))
+        }
+    }
 }
 
 /** PC's TMDB step: "Connect TMDB", the link for a free key, and the key field with Verify. */

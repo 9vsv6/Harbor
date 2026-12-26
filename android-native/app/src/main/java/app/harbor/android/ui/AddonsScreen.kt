@@ -104,20 +104,29 @@ private sealed interface InstallTarget {
     data class FromUrl(val url: String) : InstallTarget
 }
 
+/** Where the addons sit on a phone or tablet: under the header and tabs of SourcesHub.kt. */
+internal class AddonsInHub(
+    val side: androidx.compose.ui.unit.Dp, val wide: Boolean,
+    /** An addon link from the Add sheet, to install now. */
+    val install: String?, val onInstallTaken: () -> Unit,
+    /** Whether an addon's own page is open, which covers the hub's header. */
+    val onPage: (Boolean) -> Unit,
+)
+
 /**
  * Harbor's Addons page (`src/views/addons.tsx`): Discover, Browse and Installed, search
  * across stremio-addons.net, add by URL, an install sheet that sends configurable addons
  * to their configure page, and reordering and removing installed addons. Changes save to
- * the Stremio account when signed in, so Stremio sees them too.
+ * the Stremio account when signed in, so Stremio sees them too. A page of its own on TV; elsewhere it's in [hub].
  */
 @Composable
-fun AddonsScreen(repository: Repository, onBack: () -> Unit) {
+internal fun AddonsScreen(repository: Repository, onBack: () -> Unit, hub: AddonsInHub? = null) {
     val installed by repository.allAddons.collectAsState()
     val disabledAddons by repository.disabledAddons.collectAsState()
     val account by repository.account.collectAsState()
     val canUndo by repository.canUndoAddons.collectAsState()
     val pending by repository.pendingInstall.collectAsState()
-    var tab by rememberSaveable { mutableStateOf(AddonTab.Discover) }
+    var tab by rememberSaveable { mutableStateOf(if (hub == null) AddonTab.Discover else AddonTab.Installed) }
     var query by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf<String?>(null) }
     var sort by rememberSaveable { mutableStateOf(AddonCatalog.Sort.Top) }
@@ -130,11 +139,16 @@ fun AddonsScreen(repository: Repository, onBack: () -> Unit) {
 
     // A stremio:// link from a configure page lands here to be installed.
     LaunchedEffect(pending) {
-        pending?.let {
+        if (hub == null) pending?.let {
             addByUrl = it
             repository.pendingInstall.value = null
         }
     }
+    LaunchedEffect(hub?.install) {
+        hub?.install?.let { install = InstallTarget.FromUrl(it); hub.onInstallTaken() }
+    }
+    val pageOpen = detail != null || installedDetail != null
+    LaunchedEffect(pageOpen) { hub?.onPage(pageOpen) }
     LaunchedEffect(toast) {
         if (toast != null) {
             delay(3_500)
@@ -147,7 +161,9 @@ fun AddonsScreen(repository: Repository, onBack: () -> Unit) {
         scope.launch { toast = runCatching { block() }.getOrElse { it.message ?: "That didn't work" } }
     }
 
-    BackHandler(enabled = detail != null || installedDetail != null) {
+    // Browse opens on Discover; Back returns there from a category or the whole list.
+    BackHandler(enabled = hub != null && tab == AddonTab.Browse) { tab = AddonTab.Discover; category = null; query = "" }
+    BackHandler(enabled = pageOpen) {
         detail = null
         installedDetail = null
     }
@@ -172,30 +188,29 @@ fun AddonsScreen(repository: Repository, onBack: () -> Unit) {
                     act { repository.removeAddon(target); "Removed ${target.manifest.name}" }
                 },
             )
-            else -> Column(Modifier.fillMaxSize().statusBarsPadding()) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp)) {
+            else -> Column(Modifier.fillMaxSize().then(if (hub == null) Modifier.statusBarsPadding() else Modifier)) {
+                if (hub != null) HubBar(
+                    hub.side, hub.wide, browsing = tab != AddonTab.Installed, installed = installed.size, onBrowsing = { tab = if (it) (if (query.isBlank()) AddonTab.Discover else AddonTab.Browse) else AddonTab.Installed },
+                    query = query, onQuery = { query = it; if (it.isNotBlank() && tab == AddonTab.Discover) tab = AddonTab.Browse }, hint = "Search addons",
+                ) else Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp)) {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = HarborColors.Ink) }
                     Text("Addons", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = HarborColors.Ink, modifier = Modifier.weight(1f))
-                    if (app.harbor.android.perf.Perf.isTv) IconButton(onClick = { addByUrl = "" }) { Icon(Icons.Rounded.Link, contentDescription = "Add by URL", tint = HarborColors.Ink) }
-                    else if (!tabletLayout()) AddByUrlButton(Modifier.padding(end = 8.dp)) { addByUrl = "" }
+                    IconButton(onClick = { addByUrl = "" }) { Icon(Icons.Rounded.Link, contentDescription = "Add by URL", tint = HarborColors.Ink) }
                 }
-                SearchField(query) {
+                if (hub == null) SearchField(query) {
                     query = it
                     if (it.isNotBlank() && tab != AddonTab.Installed) tab = AddonTab.Browse
                 }
-                Row(Modifier.padding(horizontal = 16.dp).padding(top = 6.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (hub == null) Row(Modifier.padding(horizontal = 16.dp).padding(top = 6.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AddonTab.entries.forEach { entry ->
                         val label = if (entry == AddonTab.Installed) "Installed · ${installed.size}" else entry.label
                         Segment(label, entry == tab) { tab = entry }
                     }
-                    // Tablets: the app's search bar sits in the header's corner.
-                    if (!app.harbor.android.perf.Perf.isTv && tabletLayout()) {
-                        Spacer(Modifier.weight(1f))
-                        AddByUrlButton { addByUrl = "" }
-                    }
                 }
-                when (tab) {
+                // Its lists keep 16 dp at their sides themselves.
+                Box(Modifier.padding(horizontal = ((hub?.side ?: 16.dp) - 16.dp).coerceAtLeast(0.dp))) { when (tab) {
                     AddonTab.Discover -> DiscoverPane(
+                        everything = hub != null,
                         isInstalled = { repository.isInstalled(it.manifest.id, it.manifestUrl) },
                         onOpen = { detail = it },
                         onInstall = { install = InstallTarget.FromCatalog(it) },
@@ -225,7 +240,7 @@ fun AddonsScreen(repository: Repository, onBack: () -> Unit) {
                         nuvio = repository.accounts.nuvioActive,
                         origin = { AccountOriginBadge(repository, it.transportUrl) },
                     )
-                }
+                } }
             }
         }
 
@@ -254,7 +269,7 @@ fun AddonsScreen(repository: Repository, onBack: () -> Unit) {
         )
     }
     addByUrl?.let { initialUrl ->
-        AddByUrlDialog(initialUrl, onDismiss = { addByUrl = null }) { url ->
+        app.harbor.android.ui.tv.TvAddByUrlDialog(initialUrl, onDismiss = { addByUrl = null }) { url ->
             addByUrl = null
             install = InstallTarget.FromUrl(url)
         }
@@ -285,18 +300,6 @@ private fun SearchField(query: String, onChange: (String) -> Unit) {
 }
 
 @Composable
-private fun AddByUrlButton(modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Row(
-        modifier.height(40.dp).clip(RoundedCornerShape(50)).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(50))
-            .clickable(onClick = onClick).semantics { contentDescription = app.harbor.android.i18n.I18n.tr("Add by URL") }.padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
-    ) {
-        Icon(Icons.Rounded.Link, null, tint = HarborColors.Ink, modifier = Modifier.size(17.dp))
-        Text("Add", color = HarborColors.Ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
-    }
-}
-
-@Composable
 private fun Segment(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         Modifier.clip(RoundedCornerShape(50)).background(if (selected) HarborColors.Ink else HarborColors.Surface)
@@ -311,7 +314,9 @@ private fun DiscoverPane(
     isInstalled: (CatalogAddon) -> Boolean,
     onOpen: (CatalogAddon) -> Unit,
     onInstall: (CatalogAddon) -> Unit,
-    onCategory: (String) -> Unit,
+    onCategory: (String?) -> Unit,
+    /** Whether the categories start with one for them all. */
+    everything: Boolean = false,
 ) {
     var top by remember { mutableStateOf<List<CatalogAddon>?>(null) }
     var rising by remember { mutableStateOf<List<CatalogAddon>>(emptyList()) }
@@ -339,7 +344,7 @@ private fun DiscoverPane(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Categories", color = HarborColors.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 16.dp))
                 androidx.compose.foundation.layout.FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AddonCatalog.categories.forEach { (slug, label) ->
+                    ((if (everything) listOf(null to "All") else emptyList()) + AddonCatalog.categories).forEach { (slug, label) ->
                         Box(
                             Modifier.clip(RoundedCornerShape(12.dp)).background(HarborColors.Surface)
                                 .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp))
@@ -560,7 +565,7 @@ private fun InstalledPane(
         gridItemsIndexed(addons, key = { _, a -> a.transportUrl }) { index, addon ->
             val on = addon.transportUrl !in disabled
             if (!app.harbor.android.perf.Perf.isTv) {
-                InstalledCard(addon, index, addons.lastIndex, on, reorder, { onOpen(addon) }, { onMove(addon, it) }, { onToggle(addon, it) }, { origin(addon) })
+                InstalledCard(addon, index, addons.lastIndex, on, reorder, { onOpen(addon) }, { onMove(addon, it) }, { onToggle(addon, it) })
                 return@gridItemsIndexed
             }
             Row(
@@ -638,7 +643,6 @@ private fun InstalledCard(
     onOpen: () -> Unit,
     onMove: (Int) -> Unit,
     onToggle: (Boolean) -> Unit,
-    origin: @Composable () -> Unit,
 ) {
     val uri = LocalUriHandler.current
     val m = addon.manifest
@@ -651,10 +655,7 @@ private fun InstalledCard(
             if (reorder) Text("${index + 1}", color = HarborColors.InkMuted, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.widthIn(min = 18.dp))
             Box(Modifier.graphicsLayer { alpha = if (on) 1f else 0.45f }) { AddonLogo(m, 46) }
             Column(Modifier.weight(1f).graphicsLayer { alpha = if (on) 1f else 0.6f }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    NameText(m.name, color = HarborColors.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    origin()
-                }
+                NameText(m.name, color = HarborColors.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     if (on) versionAndHost(m, addon.transportUrl) else "Off · catalogs and streams hidden",
                     color = HarborColors.InkSubtle, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -1106,58 +1107,6 @@ private fun InstallNote(icon: androidx.compose.ui.graphics.vector.ImageVector, t
         Icon(icon, null, tint = tint, modifier = Modifier.size(18.dp))
         Text(text, color = tint, fontSize = 13.sp, lineHeight = 18.sp)
     }
-}
-
-/** Phones and tablets: Add by URL as a sheet, in the install sheet's style. */
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
-@Composable
-private fun AddByUrlSheet(initialUrl: String, onDismiss: () -> Unit, onSubmit: (String) -> Unit) {
-    var url by remember(initialUrl) { mutableStateOf(initialUrl) }
-    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
-    val ready = url.startsWith("http") || url.startsWith("stremio://")
-    androidx.compose.material3.ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = HarborColors.Surface,
-    ) {
-        Column(
-            Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp).padding(bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.Link, null, tint = HarborColors.Accent, modifier = Modifier.size(24.dp))
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("Add by URL", color = HarborColors.Ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Paste an addon's manifest link (…/manifest.json, or a stremio:// link).", color = HarborColors.InkMuted, fontSize = 13.5.sp, lineHeight = 19.sp)
-                }
-            }
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(14.dp)).padding(end = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                HTextField(
-                    url, { url = it.trim() }, Modifier.weight(1f), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                    label = { Text("https://…/manifest.json", maxLines = 1) },
-                )
-                if (url.isEmpty()) Text(
-                    "Paste", color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(HarborColors.Raised).clickable { clipboard.getText()?.text?.let { url = it.trim() } }.padding(horizontal = 14.dp, vertical = 9.dp),
-                ) else IconButton(onClick = { url = "" }) { Icon(Icons.Rounded.Close, "Clear", tint = HarborColors.InkMuted, modifier = Modifier.size(20.dp)) }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                HGhostButton(onClick = onDismiss, Modifier.weight(1f)) { Text("Cancel") }
-                HButton(onClick = { onSubmit(url) }, Modifier.weight(1f), enabled = ready) { Text("Continue") }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AddByUrlDialog(initialUrl: String, onDismiss: () -> Unit, onSubmit: (String) -> Unit) {
-    if (!app.harbor.android.perf.Perf.isTv) return AddByUrlSheet(initialUrl, onDismiss, onSubmit)
-    app.harbor.android.ui.tv.TvAddByUrlDialog(initialUrl, onDismiss, onSubmit)
 }
 
 // ---------------- Small pieces ----------------

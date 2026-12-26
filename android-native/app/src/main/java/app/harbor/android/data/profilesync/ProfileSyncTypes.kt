@@ -31,9 +31,16 @@ object ProfileSyncTypes {
         "settings",
         "theme",
         "playerlayout",
+        "prefs.shared",
+        "prefs.desktop",
+        "prefs.phone",
+        "prefs.tv",
+        "collections",
+        "mangalists",
+        "mangafav",
     )
 
-    val ACCOUNT_SECTIONS: List<String> = listOf("profiles", "watchedby")
+    val ACCOUNT_SECTIONS: List<String> = listOf("profiles", "watchedby", "devices")
 
     const val ACCOUNT_SCOPE = "account"
 }
@@ -49,6 +56,8 @@ data class SyncStateResponse(
     val rev: Long,
     val serverTime: String,
     val docs: List<SyncDoc>,
+    /** Nothing was written since the revision asked about, so [docs] is empty. */
+    val unchanged: Boolean = false,
 )
 
 sealed interface PushWrite {
@@ -89,13 +98,15 @@ data class PushResponse(
 /**
  * Mirrors PC `SectionAdapter` (`src/lib/profile-sync/types.ts`).
  *
- * A section without `merge` is replaced whole on pull. `merge` exists for `watchedby` alone.
- * Returning `false` from `write` withholds the rev so the next pull retries.
+ * A section without `merge` is replaced whole on pull. `base` is what this device and the account last
+ * agreed on, null before that. Returning `false` from `write` withholds the rev so the next pull retries.
  */
 data class SectionAdapter(
     val read: (profileId: String) -> JsonElement?,
     val write: (profileId: String, value: JsonElement?) -> Boolean,
-    val merge: ((local: JsonElement?, incoming: JsonElement?) -> JsonElement?)? = null,
+    val merge: ((local: JsonElement?, incoming: JsonElement?, base: JsonElement?) -> JsonElement?)? = null,
+    /** Set where the first merge also replaces this device's own values: whether it did, so a copy is kept to restore. */
+    val replaced: ((before: JsonElement, next: JsonElement) -> Boolean)? = null,
 )
 
 enum class SyncPhase {
@@ -204,11 +215,13 @@ sealed interface RosterPlan {
 object ProfileSyncLimits {
     private const val KB = 1024
     private const val DEFAULT_LIMIT = 96 * KB
+    const val RECORD_LIMIT = 160 * KB
 
     private val SECTION_LIMIT: Map<String, Int> = mapOf(
         "settings" to 32 * KB,
         "theme" to 8 * KB,
         "playerlayout" to 16 * KB,
+        "lists" to RECORD_LIMIT,
     )
 
     const val MAX_WRITES_PER_PUSH = 16
@@ -232,6 +245,8 @@ class ProfileSyncStorage(private val prefs: SharedPreferences) {
         const val SENT_KEY = "harbor.sync.sent"
         const val LAST_PULL_KEY = "harbor.sync.lastPullAt"
         const val PARKED_PREFIX = "harbor.sync.parked."
+        const val BASE_PREFIX = "harbor.sync.base."
+        const val OFF_KEY = "harbor.sync.off"
         const val TOMBSTONE_KEY = "harbor.sync.tombstones"
         const val KNOWN_ROSTER_KEY = "harbor.sync.roster.known"
         const val WATCHED_BY_KEY = "harbor.watchedby.v1"
@@ -247,6 +262,16 @@ class ProfileSyncStorage(private val prefs: SharedPreferences) {
     fun removeKey(key: String) {
         runCatching { prefs.edit().remove(key).apply() }
     }
+
+    /** What this device and the account last agreed on for a document, which a merge needs. */
+    fun readBase(key: String): JsonElement? =
+        getString(BASE_PREFIX + key)?.let { raw -> runCatching { Net.json.parseToJsonElement(raw) }.getOrNull() }
+
+    fun saveBase(key: String, value: JsonElement?) {
+        if (value == null) removeKey(BASE_PREFIX + key) else putString(BASE_PREFIX + key, value.toString())
+    }
+
+    fun clearBases() = keysWithPrefix(BASE_PREFIX).forEach(::removeKey)
 
     fun <T> readJson(key: String, serializer: KSerializer<T>, fallback: T): T {
         val raw = getString(key) ?: return fallback

@@ -82,6 +82,9 @@ object Mal {
         return auth.copy(user = me?.string("name"))
     }
 
+    /** Set where the sign-in is shared with other devices, which then renew it in turns. */
+    @Volatile var renewal: (suspend (TrackerAuth, suspend () -> TrackerAuth) -> TrackerAuth)? = null
+
     private val refreshing = kotlinx.coroutines.sync.Mutex()
     private var lastRefresh: Pair<String, TrackerAuth>? = null
 
@@ -97,7 +100,9 @@ object Mal {
         refreshing.lock()
         try {
             lastRefresh?.takeIf { it.first == refreshToken }?.let { return it.second }
-            return token(auth, mapOf("grant_type" to "refresh_token", "refresh_token" to refreshToken)).also { lastRefresh = refreshToken to it }
+            suspend fun exchange() = token(auth, mapOf("grant_type" to "refresh_token", "refresh_token" to refreshToken))
+            val renewed = renewal?.invoke(auth) { exchange() } ?: exchange()
+            return renewed.also { lastRefresh = refreshToken to it }
         } finally {
             refreshing.unlock()
         }

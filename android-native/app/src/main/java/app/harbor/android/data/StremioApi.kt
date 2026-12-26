@@ -43,13 +43,13 @@ object StremioApi {
         return Login(authKey, user?.string("email") ?: email)
     }
 
-    suspend fun logout(authKey: String) {
-        runCatching { call("logout", buildJsonObject { put("authKey", authKey) }) }
-    }
-
     /** The account's Stremio ID (user._id), which its library and addon collection are kept under. */
     suspend fun userId(authKey: String): String? =
         (call("getUser", buildJsonObject { put("authKey", authKey) }) as? JsonObject)?.string("_id")
+
+    /** Whose session [authKey] is: the account's id and address. */
+    suspend fun owner(authKey: String): Pair<String, String>? =
+        (call("getUser", buildJsonObject { put("authKey", authKey) }) as? JsonObject)?.let { user -> user.string("_id")?.let { it to user.string("email").orEmpty() } }
 
     suspend fun addons(authKey: String): List<Addon> {
         val result = call(

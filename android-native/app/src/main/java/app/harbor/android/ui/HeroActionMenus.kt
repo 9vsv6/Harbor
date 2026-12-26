@@ -330,6 +330,7 @@ private fun HeroTrackerControl(
     var loadedRefresh by remember(keys) { mutableStateOf<Pair<Int, Int>?>(null) }
     var error by remember(keys) { mutableStateOf<String?>(null) }
     var open by remember(keys) { mutableStateOf(false) }
+    var confirmRemove by remember(keys) { mutableStateOf(false) }
     var busy by remember(keys) { mutableStateOf(false) }
     var ratingBusy by remember(keys) { mutableStateOf(false) }
     val coroutine = rememberCoroutineScope()
@@ -433,7 +434,12 @@ private fun HeroTrackerControl(
             }
         }
         HorizontalDivider(Modifier.padding(vertical = 4.dp), color = HarborColors.EdgeSoft)
-        row("Remove from list", false, true, Icons.Rounded.DeleteOutline) { setStatus(null) }
+        row("Remove from list", false, true, Icons.Rounded.DeleteOutline) {
+            if (requiresListRemovalQuestion(provider)) {
+                open = false
+                confirmRemove = true
+            } else setStatus(null)
+        }
     }
     fun activate() {
         if (statuses.isEmpty()) setStatus(null)
@@ -467,5 +473,15 @@ private fun HeroTrackerControl(
             shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp), containerColor = HarborColors.Raised,
             tonalElevation = 0.dp, shadowElevation = 24.dp, border = androidx.compose.foundation.BorderStroke(1.dp, HeroMenuEdge),
         ) { menu() }
+    }
+    if (confirmRemove && current.status != null) {
+        ListRemovalQuestion(
+            service = provider,
+            onConfirm = {
+                confirmRemove = false
+                setStatus(null)
+            },
+            onDismiss = { confirmRemove = false },
+        )
     }
 }

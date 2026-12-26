@@ -24,6 +24,8 @@ class ProfileSyncSections {
     private val applyOrder = listOf(
         "profiles",
         "lists",
+        "mangalists",
+        "collections",
         "collrows",
         "pinned",
         "catalogs",

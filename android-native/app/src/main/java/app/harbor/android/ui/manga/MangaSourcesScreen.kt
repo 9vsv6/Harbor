@@ -93,256 +93,6 @@ import app.harbor.android.ui.LocalBarInset
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 
-@Composable
-fun MangaSourcesScreen(
-    onBack: () -> Unit,
-    onBrowseSource: (String) -> Unit,
-) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var tab by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
-    val barInset = LocalBarInset.current
-    // A tablet's floating search bar steps aside: this page has its own search and store in that corner.
-    androidx.compose.runtime.DisposableEffect(Unit) {
-        MangaChrome.ownHeader++
-        onDispose { MangaChrome.ownHeader-- }
-    }
-    // Mihon's way (the user's pick): search is an icon that opens a bar across the top, and the
-    // repositories live on their own Stores page.
-    var search by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
-    var searching by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-    var storesOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-    if (storesOpen) {
-        androidx.activity.compose.BackHandler { storesOpen = false }
-        StoresFor(tab, barInset) { storesOpen = false }
-        return
-    }
-    androidx.activity.compose.BackHandler(enabled = searching) { searching = false; search = "" }
-    val updates by MangaCatalogs.updates.collectAsState(listOf(0, 0, 0))
-    val loading by listOf(TachiyomiRepoManager.loading, MangaCatalogs.harbor.loading, MangaCatalogs.mangayomi.loading)[tab.coerceAtMost(2)].collectAsState()
-    val installedCount = when (tab) {
-        0 -> TachiyomiLoader.installed.collectAsState().value.size
-        1 -> MangaPluginStore.plugins.collectAsState().value.size
-        2 -> MangaPluginStore.mangayomiSources.collectAsState().value.size
-        else -> MangaSources.localConfigs.collectAsState().value.size + MangaSources.htmlConfigs.collectAsState().value.size
-    }
-
-    Column(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
-        if (searching) ExtensionSearchBar(search, { search = it }) { searching = false; search = "" }
-        else Row(
-            Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
-                Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(HarborColors.Surface)
-                    .border(1.dp, HarborColors.EdgeSoft, CircleShape)
-                    .clickable(onClick = onBack),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = HarborColors.Ink, modifier = Modifier.size(18.dp))
-            }
-            Column(Modifier.weight(1f)) {
-                Text("Extensions", color = HarborColors.Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(if (tab <= 2) "$installedCount installed" else "$installedCount added", color = HarborColors.InkSubtle, fontSize = 12.5.sp, maxLines = 1)
-            }
-            if (tab <= 2) {
-                HeaderIcon(Icons.Rounded.Search, "Search extensions") { searching = true }
-                RefreshIcon(loading) {
-                    scope.launch {
-                        when (tab) {
-                            0 -> TachiyomiRepoManager.refreshAvailable()
-                            1 -> MangaCatalogs.harbor.refresh(MangaPluginStore.pluginRepos.value)
-                            else -> MangaCatalogs.mangayomi.refresh(MangaPluginStore.mangayomiRepos.value)
-                        }
-                    }
-                }
-                HeaderIcon(Icons.Rounded.Storefront, "Extension stores") { storesOpen = true }
-            }
-        }
-
-        // Tabs
-        SegmentedTabs(
-            listOf("Mihon", "Harbor", "Mangayomi").mapIndexed { i, name -> name to updates[i].takeIf { it > 0 }?.let { if (it == 1) "1 update" else "$it updates" } } + ("Local" to null),
-            tab, Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-        ) { tab = it }
-
-        when (tab) {
-            0 -> TachiyomiTab(barInset, onBrowseSource, search)
-            1 -> HarborPluginsTab(barInset, onBrowseSource, search)
-            2 -> MangayomiTab(barInset, onBrowseSource, search)
-            else -> LocalAndHtmlTab(barInset, onBrowseSource)
-        }
-    }
-}
-
-@Composable
-private fun TachiyomiTab(
-    barInset: androidx.compose.ui.unit.Dp,
-    onBrowseSource: (String) -> Unit,
-    search: String,
-) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val repos by TachiyomiRepoManager.repos.collectAsState()
-    val available by TachiyomiRepoManager.available.collectAsState()
-    val loading by TachiyomiRepoManager.loading.collectAsState()
-    val error by TachiyomiRepoManager.error.collectAsState()
-    val installed by TachiyomiLoader.installed.collectAsState()
-    val active by TachiyomiInstaller.active.collectAsState()
-
-    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
-                TachiyomiLoader.reloadSoon(context)
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    LaunchedEffect(repos.size) {
-        if (repos.isNotEmpty()) TachiyomiRepoManager.refreshIfOld(MangaCatalogs.HOUR)
-    }
-
-    val installedByPkg = remember(installed) { installed.associateBy { it.pkgName } }
-    val availableByPkg = remember(available) { available.associateBy { it.ext.pkg } }
-    // Mihon's extensions list (the user's pick): updates first with Update all, then what's installed,
-    // then everything else grouped by language. Multi by default (the user's pick) unless you
-    // pick another; a search looks through every language.
-    var langFilter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("all") }
-    // Three filters (the user's pick): language, installed / not installed / both, and NSFW, off until it's turned on.
-    val nsfw = rememberNsfw()
-    val hideNsfw = !nsfw.value
-    var show by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("all") } // all | installed | available
-    val myLangs = remember { setOf(java.util.Locale.getDefault().language, "en", "all") }
-    val langs = remember(available) { available.map { it.ext.lang }.distinct().sortedWith(compareBy({ it != "all" }, { languageName(it) })) }
-    val q = search.trim().lowercase()
-    val updates = remember(installed, availableByPkg, q, show, hideNsfw) {
-        if (show == "available") emptyList()
-        else installed.mapNotNull { i ->
-            availableByPkg[i.pkgName]?.takeIf {
-                it.ext.code > i.versionCode && !(hideNsfw && (i.isNsfw || it.ext.nsfw == 1)) &&
-                    (q.isEmpty() || i.name.lowercase().contains(q) || it.ext.name.lowercase().contains(q))
-            }
-        }.sortedBy { it.ext.name.lowercase() }
-    }
-    val installedRows = remember(installed, updates, q, show, hideNsfw) {
-        val updating = updates.map { it.ext.pkg }.toSet()
-        if (show == "available") emptyList()
-        else installed.filter { it.pkgName !in updating && !(hideNsfw && it.isNsfw) && (q.isEmpty() || it.name.lowercase().contains(q)) }.sortedBy { it.name.lowercase() }
-    }
-    val groups = remember(available, installedByPkg, q, langFilter, show, hideNsfw) {
-        if (show == "installed") return@remember emptyList()
-        available.filter { a ->
-            a.ext.pkg !in installedByPkg && !(hideNsfw && a.ext.nsfw == 1) && (
-                if (q.isNotEmpty()) a.ext.name.lowercase().contains(q) || a.ext.lang.lowercase() == q
-                else when (if (langFilter == "all" && "all" !in langs) "any" else langFilter) { "any" -> true; else -> a.ext.lang == langFilter }
-            )
-        }.groupBy { it.ext.lang }.toList()
-            .sortedWith(compareBy({ it.first !in myLangs }, { it.first != "all" }, { languageName(it.first) }))
-    }
-    val install: (app.harbor.android.data.manga.tachiyomi.AvailableTachiyomiExtension) -> Unit = { avail ->
-        scope.launch {
-            TachiyomiInstaller.downloadAndInstall(context, avail).onFailure {
-                if (it !is TachiyomiInstaller.Declined) app.harbor.android.i18n.I18n.toast(context, it.message ?: "Install failed", Toast.LENGTH_LONG).show()
-            }
-        }
-    }
-
-    var detailsOf by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
-    detailsOf?.let { pkg ->
-        val ext = installedByPkg[pkg] ?: return@let
-        val offered = availableByPkg[pkg]
-        val icon = remember(pkg) { runCatching { context.packageManager.getApplicationIcon(pkg) }.getOrNull() }
-        ExtensionSheet(
-            ExtensionDetails(
-                name = ext.name, icon = icon ?: offered?.iconUrl, version = ext.versionName, lang = if (ext.sources.distinctBy { it.lang }.size > 1) "all" else ext.lang, nsfw = ext.isNsfw, error = ext.error,
-                store = offered?.let { o -> repos.firstOrNull { it.url.substringBeforeLast('/') == o.repoBaseUrl }?.name },
-                newVersion = offered?.takeIf { it.ext.code > ext.versionCode }?.ext?.version,
-                onSiteChanged = { siteChanged() },
-                sources = ext.sources.map { src ->
-                    SourceLine(src.name, src.lang, { onBrowseSource("tachi_${src.id}") }, (src as? eu.kanade.tachiyomi.source.ConfigurableSource)?.let { own ->
-                        SettingsSource({ at -> app.harbor.android.data.extensions.MihonSettings(at, own).let { SettingsRows(it::rows) } }) { TachiyomiLoader.reopen(context, pkg); siteChanged() }
-                    }, (src as? eu.kanade.tachiyomi.source.online.HttpSource)?.let { runCatching { it.baseUrl }.getOrNull() })
-                },
-                onUpdate = { offered?.let(install) },
-                onUninstall = { TachiyomiInstaller.uninstall(context, pkg) },
-            ),
-        ) { detailsOf = null }
-    }
-    LazyColumn(
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = barInset + 28.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        if (repos.isEmpty()) item(key = "norepo") {
-            Text("No extension store yet: add one with the store button at the top, or open a Mihon \"add repo\" link.",
-                color = HarborColors.InkMuted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp))
-        }
-        error?.let { names -> item(key = "error") { StoreTrouble(names) } }
-        if (available.isNotEmpty() || installed.isNotEmpty()) item(key = "filters") {
-            ExtensionPills(languageChoices(langs), langFilter, { langFilter = it }, show, { show = it }, nsfw.value, nsfw.turn)
-        }
-
-        // Installed, with the ones that have an update at the top (the user's pick) and Update all.
-        if (updates.isNotEmpty() || installedRows.isNotEmpty()) {
-            item(key = "h_installed") {
-                ExtensionHeader("Installed", action = if (updates.size > 1) "Update all" else null) {
-                    scope.launch {
-                        for (u in updates) TachiyomiInstaller.downloadAndInstall(context, u).onFailure {
-                            if (it !is TachiyomiInstaller.Declined) app.harbor.android.i18n.I18n.toast(context, "${u.ext.name}: ${it.message ?: "update failed"}", Toast.LENGTH_LONG).show()
-                        }
-                    }
-                }
-            }
-            items(updates, key = { "upd_${it.ext.pkg}" }) { avail ->
-                val inst = installedByPkg[avail.ext.pkg]
-                ExtensionRow(
-                    name = avail.ext.name, pkg = avail.ext.pkg, iconUrl = avail.iconUrl,
-                    detail = "${versionChange(inst?.versionName ?: "", avail.ext.version)} — ${languageName(avail.ext.lang)}",
-                    nsfw = avail.ext.nsfw == 1, error = inst?.error,
-                    busy = avail.ext.pkg in active, progress = (active[avail.ext.pkg] as? TachiyomiInstaller.InstallState.Downloading)?.progress, button = "Update", onButton = { install(avail) },
-                    menu = inst?.let { i -> extensionMenu(i, onBrowseSource) { TachiyomiInstaller.uninstall(context, i.pkgName) } },
-                    onDetails = { detailsOf = avail.ext.pkg },
-                    onClick = inst?.sources?.firstOrNull()?.let { src -> { onBrowseSource("tachi_${src.id}") } },
-                )
-            }
-            items(installedRows, key = { "inst_${it.pkgName}" }) { ext ->
-                ExtensionRow(
-                    name = ext.name, pkg = ext.pkgName, iconUrl = availableByPkg[ext.pkgName]?.iconUrl,
-                    detail = "${ext.versionName} \u2014 ${languageName(ext.lang)}",
-                    nsfw = ext.isNsfw, error = ext.error, busy = false,
-                    button = null, onButton = {},
-                    menu = extensionMenu(ext, onBrowseSource) { TachiyomiInstaller.uninstall(context, ext.pkgName) },
-                    onDetails = { detailsOf = ext.pkgName },
-                    onClick = ext.sources.firstOrNull()?.let { src -> { onBrowseSource("tachi_${src.id}") } },
-                )
-            }
-        }
-        groups.forEach { (lang, list) ->
-            item(key = "h_lang_$lang") { ExtensionHeader(languageName(lang), lang = lang) }
-            items(list, key = { "avail_${it.ext.pkg}" }) { avail ->
-                ExtensionRow(
-                    name = avail.ext.name, pkg = avail.ext.pkg, iconUrl = avail.iconUrl,
-                    detail = avail.ext.version, nsfw = avail.ext.nsfw == 1, error = null,
-                    busy = avail.ext.pkg in active, progress = (active[avail.ext.pkg] as? TachiyomiInstaller.InstallState.Downloading)?.progress, button = "Install", onButton = { install(avail) },
-                    menu = null,
-                )
-            }
-        }
-        if (repos.isNotEmpty() && loading && available.isEmpty()) item(key = "loading") {
-            Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = HarborColors.Accent) }
-        }
-    }
-}
-
 /**
  * Clickable, with a remote's ring in the control's own [shape]. The app's usual ring is a rectangle: cut
  * to a circle only slivers of it were left, and it lost its corners on rounded rows. Touch is unchanged.
@@ -410,84 +160,6 @@ private fun StoreTag(text: String, color: Color) = Text(
     modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(color.copy(alpha = 0.13f)).padding(horizontal = 7.dp, vertical = 2.dp),
 )
 
-/** Adding a store on a phone or tablet: a sheet with the link box, a Paste button, and Add. */
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
-@Composable
-private fun AddStoreSheet(title: String, onAdd: suspend (String) -> Result<String>, onClose: () -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var link by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    fun add() {
-        if (busy || link.isBlank()) return
-        busy = true
-        error = null
-        scope.launch {
-            onAdd(link.trim())
-                .onSuccess { app.harbor.android.i18n.I18n.toast(context, "Added $it", Toast.LENGTH_SHORT).show(); onClose() }
-                .onFailure { e ->
-                    val why = e.message.orEmpty()
-                    error = if (why.isBlank() || why.startsWith("HTTP")) "Couldn't find a store at that link. Check it and try again." + (if (why.isBlank()) "" else " ($why)") else why
-                }
-            busy = false
-        }
-    }
-    androidx.compose.material3.ModalBottomSheet(
-        onDismissRequest = { if (!busy) onClose() },
-        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = HarborColors.Surface,
-    ) {
-        Column(
-            Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.size(40.dp).clip(RoundedCornerShape(11.dp)).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.Storefront, null, tint = HarborColors.Ink, modifier = Modifier.size(20.dp))
-                }
-                Column {
-                    Text("Add store", color = HarborColors.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                    Text(title, color = HarborColors.InkSubtle, fontSize = 12.5.sp)
-                }
-            }
-            Text("Paste the store's link, the address of its index file or repository.", color = HarborColors.InkMuted, fontSize = 13.5.sp, lineHeight = 19.sp)
-            Row(
-                Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated)
-                    .border(1.dp, if (error != null) Color(0xFFEF4444) else HarborColors.EdgeSoft, RoundedCornerShape(12.dp)).padding(start = 14.dp, end = 6.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(Icons.Rounded.Link, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(18.dp))
-                Box(Modifier.weight(1f)) {
-                    if (link.isEmpty()) Text("https://…", color = HarborColors.InkSubtle, fontSize = 14.5.sp, maxLines = 1)
-                    androidx.compose.foundation.text.BasicTextField(
-                        link, { link = it; error = null }, singleLine = true,
-                        textStyle = androidx.compose.ui.text.TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 14.5.sp),
-                        cursorBrush = androidx.compose.ui.graphics.SolidColor(HarborColors.Accent),
-                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
-                        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { add() }),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                if (link.isEmpty()) Text(
-                    "Paste", color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(HarborColors.Surface).clickable {
-                        context.getSystemService(android.content.ClipboardManager::class.java)?.primaryClip?.takeIf { it.itemCount > 0 }
-                            ?.getItemAt(0)?.coerceToText(context)?.toString()?.trim()?.let { link = it }
-                    }.padding(horizontal = 12.dp, vertical = 8.dp),
-                ) else Icon(Icons.Rounded.Close, "Clear", tint = HarborColors.InkMuted, modifier = Modifier.padding(8.dp).size(18.dp).clickable { link = "" })
-            }
-            error?.let { Text(it, color = Color(0xFFEF4444), fontSize = 13.sp, lineHeight = 18.sp) }
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
-                app.harbor.android.ui.live.FormButton("Cancel", false, !busy, onClick = onClose)
-                if (busy) Box(Modifier.height(44.dp).padding(horizontal = 26.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = HarborColors.Accent, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
-                } else app.harbor.android.ui.live.FormButton("Add", true, link.isNotBlank()) { add() }
-            }
-        }
-    }
-}
-
 @Composable
 private fun StoreAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) =
     RoundIcon(icon, label, 40.dp, 20.dp, plain = true, onClick)
@@ -504,16 +176,6 @@ private fun languageName(code: String): String {
     val locale = java.util.Locale.forLanguageTag(code.replace('_', '-'))
     return locale.getDisplayName(locale).takeIf { it.isNotBlank() && !it.equals(code, true) }
         ?.replaceFirstChar { it.titlecase(locale) } ?: code.uppercase()
-}
-
-/** What an installed extension's ⋮ offers: open it, or uninstall. */
-private fun extensionMenu(
-    ext: app.harbor.android.data.manga.tachiyomi.InstalledTachiyomiExtension,
-    onBrowseSource: (String) -> Unit,
-    onUninstall: () -> Unit,
-): List<Pair<String, () -> Unit>> = buildList {
-    ext.sources.forEach { src -> add((if (ext.sources.size > 1) app.harbor.android.i18n.I18n.with("Open {name}", "${src.name} (${src.lang.uppercase()})") else "Open") to { onBrowseSource("tachi_${src.id}") }) }
-    add("Uninstall" to onUninstall)
 }
 
 @Composable
@@ -594,7 +256,7 @@ private fun ExtensionRow(
 }
 
 /** What was read from a source's old address, or with its old settings, is asked for again. */
-private fun siteChanged() {
+internal fun siteChanged() {
     app.harbor.android.data.manga.MangaApi.clearCache()
     MangaSources.bump()
 }
@@ -622,55 +284,16 @@ object MangaChrome {
 }
 
 /** One store on the Stores page. */
-internal class StoreInfo(val url: String, val name: String, val total: Int, val nsfw: Boolean, val installed: Int, val note: String? = null)
-
-/** The Stores page for whichever kind of extension the tab is on. */
-@Composable
-private fun StoresFor(tab: Int, barInset: androidx.compose.ui.unit.Dp, onBack: () -> Unit) {
-    when (tab) {
-        0 -> {
-            val repos by TachiyomiRepoManager.repos.collectAsState()
-            val available by TachiyomiRepoManager.available.collectAsState()
-            val installed by TachiyomiLoader.installed.collectAsState()
-            val pkgs = remember(installed) { installed.map { it.pkgName }.toSet() }
-            val stores = repos.map { repo ->
-                val base = repo.url.substringBeforeLast('/')
-                val mine = available.filter { it.repoBaseUrl == base }
-                StoreInfo(repo.url, repo.name, mine.size, mine.any { it.ext.nsfw == 1 }, mine.count { it.ext.pkg in pkgs })
-            }
-            ExtensionStoresScreen(barInset, stores, "Its extensions stay installed; you just won't see its others or their updates.",
-                onAdd = { link -> TachiyomiRepoManager.addRepo(link).map { it.name } },
-                onRemove = { url -> TachiyomiRepoManager.removeRepo(url) }, onBack = onBack)
-        }
-        1 -> {
-            val urls by MangaPluginStore.pluginRepos.collectAsState()
-            val cat by MangaCatalogs.harbor.stores.collectAsState()
-            val installed by MangaPluginStore.plugins.collectAsState()
-            val stores = urls.map { url ->
-                val repo = cat[url]
-                StoreInfo(url, repo?.name ?: storeName(url), repo?.plugins?.size ?: 0, repo?.plugins?.any { it.nsfw } == true, installed.count { it.repoUrl == url })
-            }
-            ExtensionStoresScreen(barInset, stores, "Its plugins are removed too.",
-                onAdd = { link -> MangaPluginStore.addPluginRepo(link).map { repo -> MangaCatalogs.harbor.put(repo.url, repo); repo.name } },
-                onRemove = { url -> MangaPluginStore.removePluginRepo(url); MangaCatalogs.harbor.remove(url); MangaSources.bump() }, onBack = onBack)
-        }
-        else -> {
-            val urls by MangaPluginStore.mangayomiRepos.collectAsState()
-            val cat by MangaCatalogs.mangayomi.stores.collectAsState()
-            val installed by MangaPluginStore.mangayomiSources.collectAsState()
-            val stores = urls.map { url ->
-                val list = cat[url].orEmpty()
-                StoreInfo(url, storeName(url), list.size, list.any { it.isNsfw }, installed.count { it.repoUrl == url })
-            }
-            ExtensionStoresScreen(barInset, stores, "Its sources stay installed; you just won't see its others or their updates.",
-                onAdd = { link -> MangaPluginStore.addMangayomiRepo(link).map { list -> MangaCatalogs.mangayomi.put(link.trim(), list); storeName(link.trim()) } },
-                onRemove = { url -> MangaPluginStore.removeMangayomiRepo(url); MangaCatalogs.mangayomi.remove(url) }, onBack = onBack)
-        }
-    }
-}
+internal class StoreInfo(
+    val url: String, val name: String, val total: Int, val nsfw: Boolean, val installed: Int, val note: String? = null,
+    /** What removing it does to what came from it. */
+    val removeNote: String? = null,
+    /** What kind of store it is, where several are listed together. */
+    val kind: String? = null,
+)
 
 /** A store with no name of its own: its site and folder ("keiyoushi/extensions"). */
-private fun storeName(url: String): String = runCatching {
+internal fun storeName(url: String): String = runCatching {
     val u = java.net.URI(url.trim())
     val parts = u.path.trim('/').split('/').filter { it.isNotBlank() }
     if (u.host?.contains("githubusercontent") == true && parts.size >= 2) "${parts[0]}/${parts[1]}"
@@ -682,12 +305,14 @@ private fun storeName(url: String): String = runCatching {
 internal fun ExtensionStoresScreen(
     barInset: androidx.compose.ui.unit.Dp,
     stores: List<StoreInfo>,
-    removeNote: String,
-    onAdd: suspend (String) -> Result<String>,
-    onRemove: suspend (String) -> Unit,
+    onRemove: suspend (StoreInfo) -> Unit,
+    /** Adds the link typed on a TV; phones and tablets have the Add sheet of SourcesHub.kt ([onAddPressed]). */
+    onAdd: suspend (String) -> Result<String> = { Result.failure(IllegalStateException()) },
+    onAddPressed: () -> Unit = {},
     /** More a store's own menu offers, beside its website, link and remove. */
     more: ((StoreInfo) -> List<Pair<String, () -> Unit>>)? = null,
     title: String = "Extension stores",
+    side: androidx.compose.ui.unit.Dp = 16.dp,
     /** What its stores hold, as counted under each. */
     items: String = "extensions",
     onBack: () -> Unit,
@@ -703,7 +328,7 @@ internal fun ExtensionStoresScreen(
     Box(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
         Column(Modifier.fillMaxSize()) {
             Row(
-                Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
+                Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = side, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -714,7 +339,7 @@ internal fun ExtensionStoresScreen(
                 }
                 // A TV keeps the big Add button in the corner, where a remote starts.
                 if (!tv) Row(
-                    Modifier.height(38.dp).clip(RoundedCornerShape(50)).background(HarborColors.Ink).ringClickable(RoundedCornerShape(50)) { adding = true }.padding(start = 12.dp, end = 16.dp),
+                    Modifier.height(38.dp).clip(RoundedCornerShape(50)).background(HarborColors.Ink).ringClickable(RoundedCornerShape(50), onAddPressed).padding(start = 12.dp, end = 16.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Icon(Icons.Rounded.Add, null, tint = HarborColors.Canvas, modifier = Modifier.size(18.dp))
@@ -722,7 +347,7 @@ internal fun ExtensionStoresScreen(
                 }
             }
             LazyColumn(
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = barInset + 96.dp),
+                contentPadding = PaddingValues(start = side, end = side, top = 4.dp, bottom = barInset + 96.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (stores.isEmpty()) item {
@@ -734,7 +359,7 @@ internal fun ExtensionStoresScreen(
                         Text("Add a store's link to see the $items it offers.", color = HarborColors.InkMuted, fontSize = 13.5.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     }
                 }
-                items(stores, key = { it.url }) { store ->
+                items(stores, key = { "${it.kind}${it.url}" }) { store ->
                     StoreRow(store, items, more?.invoke(store).orEmpty()) { removing = store }
                 }
             }
@@ -750,7 +375,6 @@ internal fun ExtensionStoresScreen(
             Text("Add", color = Color(0xFF1A1206), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         }
     }
-    if (adding && !tv) AddStoreSheet(title, onAdd) { adding = false }
     if (adding && tv) {
         var link by remember { mutableStateOf("") }
         var busy by remember { mutableStateOf(false) }
@@ -784,9 +408,9 @@ internal fun ExtensionStoresScreen(
             onDismissRequest = { removing = null },
             containerColor = HarborColors.Elevated,
             title = { Text("Remove ${store.name}?", color = HarborColors.Ink) },
-            text = { Text(removeNote, color = HarborColors.InkMuted) },
+            text = { Text(store.removeNote.orEmpty(), color = HarborColors.InkMuted) },
             confirmButton = {
-                StoreDialogButton(onClick = { scope.launch { onRemove(store.url) }; removing = null }) { Text("Remove", color = Color(0xFFEF4444)) }
+                StoreDialogButton(onClick = { scope.launch { onRemove(store) }; removing = null }) { Text("Remove", color = Color(0xFFEF4444)) }
             },
             dismissButton = { StoreDialogButton(onClick = { removing = null }) { Text("Cancel", color = HarborColors.InkMuted) } },
         )
@@ -813,6 +437,7 @@ private fun StoreRow(store: StoreInfo, items: String, more: List<Pair<String, ()
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             NameText(store.name, color = HarborColors.Ink, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (store.total > 0) androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                store.kind?.let { StoreTag(it, HarborColors.InkMuted) }
                 StoreTag("\u2068${app.harbor.android.i18n.I18n.tr("${"%,d".format(store.total)} $items")}\u2069", HarborColors.InkMuted)
                 if (store.installed > 0) StoreTag("\u2068${app.harbor.android.i18n.I18n.tr("${store.installed} installed")}\u2069", HarborColors.Accent)
                 if (store.nsfw) StoreTag("NSFW", Color(0xFFEF4444))
@@ -865,6 +490,10 @@ internal class GItem(
     val sites: List<Triple<String, String, String>> = emptyList(),
     /** What its store says it is. */
     val about: String? = null,
+    /** Its Android package, for one that is an app. */
+    val pkg: String? = null,
+    /** What it is, when that isn't its kind's own name ("Local folder"), and an icon for one without a picture. */
+    val kind: String? = null, val glyph: androidx.compose.ui.graphics.vector.ImageVector? = null,
 )
 
 /** Plugins count their versions 1, 2, 3…: a bare "52" beside a name says nothing. */
@@ -878,14 +507,14 @@ internal fun normLang(code: String?): String = code.orEmpty().trim().lowercase()
 
 internal fun languageChoices(langs: List<String>) = listOf("any" to "All languages") + langs.map { it to languageName(it) }
 
-private class NsfwFilter(val value: Boolean, val turn: (Boolean) -> Unit)
+internal class NsfwFilter(val value: Boolean, val turn: (Boolean) -> Unit)
 
 /**
  * Whether NSFW extensions are listed, kept for every tab: off until you turn it on. While "Hide adult
  * content" is on in Settings it stays off, and turning it on asks for your age and turns that off too.
  */
 @Composable
-private fun rememberNsfw(): NsfwFilter {
+internal fun rememberNsfw(): NsfwFilter {
     val context = LocalContext.current
     val repository = (context.applicationContext as app.harbor.android.HarborApp).repository
     val hidden = repository.settings.collectAsState().value.adultContent == app.harbor.android.data.AdultContent.HIDE
@@ -1001,53 +630,6 @@ internal fun GenericExtensionsList(
     }
 }
 
-@Composable
-private fun HarborPluginsTab(
-    barInset: androidx.compose.ui.unit.Dp,
-    onBrowseSource: (String) -> Unit,
-    search: String,
-) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val urls by MangaPluginStore.pluginRepos.collectAsState()
-    val installed by MangaPluginStore.plugins.collectAsState()
-    val cat by MangaCatalogs.harbor.stores.collectAsState()
-    val loading by MangaCatalogs.harbor.loading.collectAsState()
-    val missed by MangaCatalogs.harbor.missed.collectAsState()
-    var busy by remember { mutableStateOf(emptySet<String>()) }
-    androidx.compose.runtime.LaunchedEffect(urls) { MangaCatalogs.harbor.refresh(urls, MangaCatalogs.HOUR) }
-    val manifests = remember(cat, urls) {
-        val live = urls.toSet()
-        newestById(cat.values.filter { it.url in live }.flatMap { repo -> repo.plugins.map { it to repo.url } }, { it.first.id }, { it.first.version })
-    }
-    val byId = remember(manifests) { manifests.associateBy { it.first.id } }
-    val installedItems = installed.map { p ->
-        val newer = byId[p.id]?.first?.version?.takeIf { isNewerVersion(it, p.version) }
-        GItem(p.id, p.name, normLang(p.lang), p.version, p.nsfw, p.icon, newer, p.enabled, store = cat[p.repoUrl]?.name ?: storeName(p.repoUrl), site = p.baseUrl)
-    }
-    val availableItems = manifests.map { (m, _) -> GItem(m.id, m.name, normLang(m.lang), m.version, m.nsfw, m.icon) }
-    suspend fun installOne(e: GItem) {
-        val (m, repoUrl) = byId[e.key] ?: return
-        busy = busy + e.key
-        try {
-            MangaPluginStore.installPlugin(m, repoUrl)
-                .onSuccess { MangaSources.bump() }
-                .onFailure { app.harbor.android.i18n.I18n.toast(context, "${e.name}: ${it.message ?: "install failed"}", Toast.LENGTH_LONG).show() }
-        } finally { busy = busy - e.key }
-    }
-    GenericExtensionsList(
-        barInset, search, hasStores = urls.isNotEmpty(), loading = loading,
-        installed = installedItems, available = availableItems, busyKeys = busy,
-        onInstall = { e -> scope.launch { installOne(e) } },
-        onUpdateAll = { list -> scope.launch { for (e in list) installOne(e) } },
-        onOpen = { onBrowseSource(it.key) },
-        onToggle = { MangaPluginStore.togglePlugin(it.key, !it.enabled); MangaSources.bump() },
-        onUninstall = { MangaPluginStore.uninstallPlugin(it.key); MangaSources.bump() },
-        onSiteChanged = ::siteChanged,
-        top = { if (missed.isNotEmpty()) item(key = "missed") { StoreTrouble(missed.joinToString(", ") { storeName(it) }) } },
-    )
-}
-
 /** A Mangayomi extension's own settings. */
 internal fun mangayomiSettings(id: String) = SettingsSource({
     val source = MangaPluginStore.mangayomiSources.value.first { it.id == id }
@@ -1059,57 +641,8 @@ internal fun mangayomiSettings(id: String) = SettingsSource({
 }
 
 @Composable
-private fun MangayomiTab(
-    barInset: androidx.compose.ui.unit.Dp,
-    onBrowseSource: (String) -> Unit,
-    search: String,
-) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val urls by MangaPluginStore.mangayomiRepos.collectAsState()
-    val installed by MangaPluginStore.mangayomiSources.collectAsState()
-    val cat by MangaCatalogs.mangayomi.stores.collectAsState()
-    val loading by MangaCatalogs.mangayomi.loading.collectAsState()
-    val missed by MangaCatalogs.mangayomi.missed.collectAsState()
-    var busy by remember { mutableStateOf(emptySet<String>()) }
-    androidx.compose.runtime.LaunchedEffect(urls) { MangaCatalogs.mangayomi.refresh(urls, MangaCatalogs.HOUR) }
-    val entries = remember(cat, urls) {
-        val live = urls.toSet()
-        newestById(cat.filterKeys { it in live }.flatMap { (url, list) -> list.map { it to url } }, { it.first.id }, { it.first.version })
-    }
-    val byId = remember(entries) { entries.associateBy { it.first.id } }
-    val installedItems = installed.map { s ->
-        val newer = byId[s.id]?.first?.version?.takeIf { isNewerVersion(it, s.version) }
-        GItem(s.id, s.name, normLang(s.lang), s.version, s.isNsfw, s.iconUrl, newer, s.enabled, store = storeName(s.repoUrl), site = s.baseUrl)
-    }
-    val availableItems = entries.map { (e, _) -> GItem(e.id, e.name, normLang(e.lang), e.version, e.isNsfw, e.iconUrl) }
-    suspend fun installOne(item: GItem) {
-        val (e, repoUrl) = byId[item.key] ?: return
-        busy = busy + item.key
-        try {
-            MangaPluginStore.installMangayomi(e, repoUrl)
-                .onSuccess { MangaSources.bump() }
-                .onFailure { app.harbor.android.i18n.I18n.toast(context, "${item.name}: ${it.message ?: "install failed"}", Toast.LENGTH_LONG).show() }
-        } finally { busy = busy - item.key }
-    }
-    GenericExtensionsList(
-        barInset, search, hasStores = urls.isNotEmpty(), loading = loading,
-        installed = installedItems, available = availableItems, busyKeys = busy,
-        onInstall = { item -> scope.launch { installOne(item) } },
-        onUpdateAll = { list -> scope.launch { for (e in list) installOne(e) } },
-        onOpen = { onBrowseSource(it.key) },
-        onToggle = { MangaPluginStore.toggleMangayomi(it.key, !it.enabled); MangaSources.bump() },
-        onUninstall = { MangaPluginStore.removeMangayomi(it.key); MangaSources.bump() },
-        settings = { item ->
-            mangayomiSettings(item.key)
-        },
-        onSiteChanged = ::siteChanged,
-        top = { if (missed.isNotEmpty()) item(key = "missed") { StoreTrouble(missed.joinToString(", ") { storeName(it) }) } },
-    )
-}
-
-@Composable
-private fun LocalAndHtmlTab(
+internal fun LocalAndHtmlTab(
+    side: androidx.compose.ui.unit.Dp,
     barInset: androidx.compose.ui.unit.Dp,
     onBrowseSource: (String) -> Unit,
 ) {
@@ -1133,7 +666,7 @@ private fun LocalAndHtmlTab(
     }
 
     LazyColumn(
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = barInset + 28.dp),
+        contentPadding = PaddingValues(start = side, end = side, top = 10.dp, bottom = barInset + 28.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {

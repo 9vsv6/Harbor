@@ -218,6 +218,13 @@ fun stripColorTag(title: String): String {
     return stripped.ifEmpty { title }
 }
 
+/** The name as trackers search best: no colour tag, plain apostrophes, no commas (PC manga-match.ts mangaSearchTitle). */
+fun mangaSearchTitle(title: String): String = stripColorTag(title)
+    .replace(Regex("[\u2018\u2019\u02bc\u2032]"), "'")
+    .replace(Regex("[,;]+"), " ")
+    .replace(Regex("\\s+"), " ")
+    .trim()
+
 /** Mirrors PC src/lib/manga/chapter-identity.ts */
 fun chapterNumberKey(chapter: String?): String? {
     val raw = chapter?.lowercase(Locale.ROOT)?.replace(',', '.') ?: return null
@@ -277,11 +284,22 @@ fun resolveReaderChapters(
 /** A title that opens with its own chapter number: the word for chapter, if any, then the number on its own. */
 private val SAID_NUMBER = Regex("""^(?:(chapter|chap|ch|episode|ep|الفصل|فصل|الحلقة|cap[ií]tulo|cap|chapitre|kapitel|capitolo|глава|bölüm|rozdział|chương|第)[\s.:#-]*)?(\d+(?:\.\d+)?)(?![\p{L}\p{N}.%]| *[話话章화])""", RegexOption.IGNORE_CASE)
 
+/** "Vol.01" or "Volume 2 -" ahead of the chapter's own name. */
+private val VOLUME_LABEL = Regex("""^(?:volume|vol|tome|المجلد|مجلد)[\s.:#-]*\d+(?:\.\d+)?(?![\p{L}\p{N}.%])[\s,.:|·–—-]*""", RegexOption.IGNORE_CASE)
+
+/** A chapter's name without a volume label that only leads to its number: "Vol.01 Ch.011" is "Ch.011", "Vol. 2" is nothing. */
+private fun withoutVolume(title: String, number: Double): String? {
+    val rest = title.trim().let { full -> VOLUME_LABEL.find(full)?.let { full.substring(it.range.last + 1) } ?: return title }
+    if (rest.isEmpty()) return null
+    return if (SAID_NUMBER.find(rest)?.let { it.groupValues[1].isNotEmpty() && it.groupValues[2].toDoubleOrNull() == number } == true) rest else title
+}
+
 fun chapterLabel(c: MangaChapter): String {
     val num = c.chapter?.takeIf { it.isNotBlank() }?.let { "Ch. $it" }
     // "Chapter 29", "الفصل 29" or "29" after "Ch. 29" says the number twice: keep only what follows it.
-    val title = c.title?.takeIf { it.isNotBlank() }?.let { full ->
-        val said = c.chapter?.trim()?.toDoubleOrNull()?.let { n -> SAID_NUMBER.find(full.trim())?.takeIf { it.groupValues[2].toDoubleOrNull() == n } }
+    val number = c.chapter?.trim()?.toDoubleOrNull()
+    val title = c.title?.takeIf { it.isNotBlank() }?.let { if (number == null) it else withoutVolume(it, number) }?.let { full ->
+        val said = number?.let { n -> SAID_NUMBER.find(full.trim())?.takeIf { it.groupValues[2].toDoubleOrNull() == n } }
             // "3 Years Later" is a title; "3 - Years Later" isn't.
             ?.takeIf { it.groupValues[1].isNotEmpty() || full.trim().substring(it.range.last + 1).trimStart().let { rest -> rest.isEmpty() || rest[0] in "-–—:|·" } }
         if (said == null) full else full.trim().substring(said.range.last + 1).trimStart(' ', '-', '–', '—', ':', '.', '·', '|').takeIf { rest -> rest.any { it.isLetterOrDigit() } }

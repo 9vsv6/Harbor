@@ -285,7 +285,7 @@ class ProfileSyncRosterSection(
         storage.putString(ProfileSyncStorage.KNOWN_ROSTER_KEY, next)
     }
 
-    private fun tombstones(): List<WireProfile> =
+    internal fun tombstones(): List<WireProfile> =
         storage.readJson(ProfileSyncStorage.TOMBSTONE_KEY, wireListSerializer, emptyList())
             .filter { it.deletedAt != null }
 

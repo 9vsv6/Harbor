@@ -49,6 +49,7 @@ import app.harbor.android.data.Repository
 import app.harbor.android.data.ebook.*
 import app.harbor.android.data.manga.MangaSource
 import app.harbor.android.data.manga.MangaSourceKind
+import app.harbor.android.ui.follow
 import app.harbor.android.ui.manga.BrowseDropdownTrigger
 import app.harbor.android.ui.manga.SourcePickerSheet
 import app.harbor.android.ui.manga.cloudflare.CloudflareButton
@@ -192,22 +193,13 @@ private fun EbookProfileScreen(
         }
     }
 
-    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isNotEmpty()) work {
-            for (uri in uris) {
-                val parsed = EbookFiles.import(context, uri)
-                client.remember(parsed.book)
-                client.change { it.copy(library = it.library + parsed.book.id) }
-            }
-            // The page looks the same after an import: say where the book went.
-            app.harbor.android.i18n.I18n.toast(context, app.harbor.android.i18n.I18n.tr(if (uris.size == 1) "Book added to your shelf" else "Books added to your shelf"), android.widget.Toast.LENGTH_SHORT).show()
-        }
-    }
-    val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) work {
-            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            client.scanFolder(uri, "Local eBooks")
-        }
+    val import = rememberBookImport(rememberEbookEditor(repository) { busy = it })
+    // A source picked on the Addons & sources page of Settings.
+    val jump by EbookSourceJump.collectAsState()
+    fun openSource(id: String) { catalog.sourceId = id; catalog.page = 1; catalog.query = ""; catalog.toBrowse = true; subScreen = "browse"; selectedId = null }
+    LaunchedEffect(jump) {
+        jump?.let(::openSource)
+        EbookSourceJump.value = null
     }
 
     val pages = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
@@ -271,7 +263,7 @@ private fun EbookProfileScreen(
                         onTitleLanguageChange = { lang -> repository.updateSettings { it.copy(ebookReader = it.ebookReader.copy(titleLanguage = lang)) } },
                         onOpen = ::open,
                         onResume = ::read,
-                        onImport = { importer.launch(EbookFiles.importMimeTypes) },
+                        onImport = import,
                         onSources = { sourcesOpen = true },
                     )
                 }
@@ -280,31 +272,14 @@ private fun EbookProfileScreen(
     }
 
     if (sourcesOpen) {
-        EbookSources(
-            repository = repository,
-            state = state,
-            updates = pluginUpdates,
-            busy = busy,
-            onClose = { sourcesOpen = false },
-            onAdd = { source ->
-                work {
-                    client.change { it.copy(sources = it.sources.filterNot { old -> old.id == source.id } + source) }
-                }
-            },
-            onRemove = { source -> work { client.change { it.copy(sources = it.sources.filterNot { old -> old.id == source.id }) } } },
-            onSaveRepo = { url -> work { client.change { it.copy(repoUrls = (it.repoUrls + url).distinct()) } } },
-            onRemoveRepo = { url -> work { client.change { it.copy(repoUrls = it.repoUrls.filterNot { r -> r == url }) } } },
-            onCheckUpdates = {
-                work {
-                    EbookExtensions.stores.refresh(EbookExtensions.repositories(repository.ebooks.value))
-                    client.change { it.copy(lastRepoCheckAt = System.currentTimeMillis()) }
-                }
-            },
-            onOpen = { source -> catalog.sourceId = source.id; catalog.page = 1; subScreen = "browse"; sourcesOpen = false },
-            onImport = { importer.launch(EbookFiles.importMimeTypes) },
-            onFolder = { folder.launch(null) },
-            onRefresh = { source -> work { client.scanFolder(Uri.parse(source.location), source.name) } },
-        )
+        BackHandler { sourcesOpen = false }
+        // Drawn over the eBooks page, not in a window of its own: a full-screen dialog window took taps a row lower than it drew them.
+        Box(Modifier.fillMaxSize().background(HarborColors.Canvas).clickable(indication = null, interactionSource = null) {}) {
+            app.harbor.android.ui.SourcesHub(
+                repository, start = app.harbor.android.ui.HubTab.Books, onBack = { sourcesOpen = false },
+                onOpenBook = { id -> openSource(id); sourcesOpen = false },
+            )
+        }
     }
 
     if (!reading) pendingChallenge?.let { req -> EbookChallengeDialog(req) }
@@ -358,6 +333,8 @@ private class CatalogMemory(saved: List<String> = emptyList()) {
     var shelfTab by mutableStateOf(saved.getOrElse(0) { "Shelf" })
     var query by mutableStateOf(saved.getOrElse(1) { "" })
     var sourceId by mutableStateOf(saved.getOrElse(2) { "" })
+    /** A source was just opened: the page goes to its books, below the rails. */
+    var toBrowse by mutableStateOf(false)
     var categoryGroup by mutableStateOf(saved.getOrElse(3) { "All" })
     var category by mutableStateOf(saved.getOrElse(4) { "" })
     var statusFilter by mutableStateOf(saved.getOrElse(5) { "any" })
@@ -719,6 +696,15 @@ private fun EbookCatalog(
         val wide = maxWidth > 620.dp
         val columns = (maxWidth.value / 156).toInt().coerceIn(2, 8)
         val rows = remember(visible, columns) { visible.chunked(columns) }
+        val clearance = with(androidx.compose.ui.platform.LocalDensity.current) { (WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 72.dp).roundToPx() }
+        // Past the hero, the rails that are there, and the two cards.
+        val catalogRow by androidx.compose.runtime.rememberUpdatedState(2 + listOf(favoriteBooks, resumeBooks, nytItems, books).count { it.isNotEmpty() })
+        LaunchedEffect(memory.toBrowse) {
+            if (!memory.toBrowse) return@LaunchedEffect
+            list.follow { catalogRow to -clearance }
+            // Only now: the page can be built again as its books come in, and the new one has to carry on.
+            memory.toBrowse = false
+        }
         LazyColumn(
             Modifier.fillMaxSize(), list,
             contentPadding = PaddingValues(bottom = barInset + 36.dp),

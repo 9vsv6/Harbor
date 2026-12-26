@@ -157,6 +157,7 @@ object AddonClient {
                 withContext(Net.parseDispatcher) {
                     // Episode lists key on the id: an addon that repeats one would crash the title page.
                     body["meta"]?.let { Net.json.decodeFromJsonElement(Meta.serializer(), it) }?.let { m -> m.copy(videos = m.videos?.distinctBy { v -> v.id }) }
+                        ?.also { m -> EpisodeCounts.note(id, m.videos) }
                 }
             }
         }

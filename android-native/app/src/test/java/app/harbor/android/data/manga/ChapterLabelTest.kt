@@ -22,6 +22,18 @@ class ChapterLabelTest {
         assertEquals("Prologue", tidyChapterLabel(null, "Prologue"))
     }
 
+    @Test fun labelsAreNotNames() {
+        assertEquals("Ch. 11", label("11", "Vol.01 Ch.011"))
+        assertEquals("Ch. 11", label("11", "Volume 1 Chapter 11"))
+        assertEquals("Ch. 11 · The Door", label("11", "Vol. 1, Ch. 11 - The Door"))
+        assertEquals("Ch. 11", label("11", "Vol. 1"))
+        assertEquals("Ch. 11.5", label("11.5", "Vol.2 Ch.11.5"))
+        assertEquals("Ch. 11 · Vol. 1 Extras", label("11", "Vol. 1 Extras"))
+        assertEquals("Ch. 11 · Vol.1 Ch.12", label("11", "Vol.1 Ch.12"))
+        assertEquals("Ch. 11 · Volume Up", label("11", "Volume Up"))
+        assertEquals("Vol.01 Ch.011", label(null, "Vol.01 Ch.011"))
+    }
+
     @Test fun realTitlesStay() {
         assertEquals("Ch. 7 · 7th Heaven", label("7", "7th Heaven"))
         assertEquals("Ch. 3 · 3 Years Later", label("3", "3 Years Later"))

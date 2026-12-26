@@ -491,6 +491,7 @@ private fun TrackerAnimeTab(anilist: Boolean, repository: Repository, onOpen: (M
     var entries by remember { mutableStateOf<List<ListEntry>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    var pendingRemove by remember(anilist) { mutableStateOf<ListEntry?>(null) }
     var type by rememberSaveable { mutableStateOf(TrackerType.All) }
     var query by rememberSaveable { mutableStateOf("") }
     val statuses = if (anilist) listOf("CURRENT" to "Watching", "PLANNING" to "Plan to Watch", "COMPLETED" to "Completed", "REPEATING" to "Rewatching", "PAUSED" to "On Hold", "DROPPED" to "Dropped")
@@ -575,9 +576,19 @@ private fun TrackerAnimeTab(anilist: Boolean, repository: Repository, onOpen: (M
             items(items, key = { "$index:${it.mediaId}" }) { entry ->
                 TrackerAnimeCard(entry, repository, statuses, entry.mediaId in busy, anilist, onOpen,
                     onStatus = { update(entry, status = it) }, onProgress = { update(entry, progress = it) },
-                    onPrivate = { update(entry, isPrivate = it) }, onRemove = { update(entry, remove = true) })
+                    onPrivate = { update(entry, isPrivate = it) }, onRemove = { if (entry.mediaId !in busy) pendingRemove = entry })
             }
         }
+    }
+    pendingRemove?.let { entry ->
+        ListRemovalQuestion(
+            service = service,
+            onConfirm = {
+                pendingRemove = null
+                update(entry, remove = true)
+            },
+            onDismiss = { pendingRemove = null },
+        )
     }
 }
 

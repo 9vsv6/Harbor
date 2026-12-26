@@ -414,142 +414,37 @@ internal fun EbookDetail(
     }
 }
 
-/**
- * Mirrors PC src/views/ebook/ebook-sources-panel.tsx + plugins-panel:
- * explicit setup, local files/trees, PC HTML configs, saved plugin repositories,
- * repository update checking, and per-plugin settings modal.
- */
+/** Your own books and sites: import files, add a folder, or describe a site (PC's HTML config). */
 @Composable
-internal fun EbookSources(
-    repository: app.harbor.android.data.Repository,
-    state: EbookState,
-    updates: List<EbookPluginUpdate>,
-    busy: Boolean,
-    onClose: () -> Unit,
-    onAdd: (EbookSource) -> Unit,
-    onRemove: (EbookSource) -> Unit,
-    onSaveRepo: (String) -> Unit,
-    onRemoveRepo: (String) -> Unit,
-    onCheckUpdates: () -> Unit,
-    onOpen: (EbookSource) -> Unit,
-    onImport: () -> Unit,
-    onFolder: () -> Unit,
-    onRefresh: (EbookSource) -> Unit,
-) {
+internal fun EbookOwnSources(editor: EbookSourceEditor, busy: Boolean, side: androidx.compose.ui.unit.Dp) {
     var config by remember { mutableStateOf("") }
-    var search by remember { mutableStateOf("") }
-    var searching by remember { mutableStateOf(false) }
-    var storesOpen by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-
-    // Laid out like Manga's Sources & Extensions page (the user's pick): a full page with a back
-    // button, tabs, and each source as a row with its icon and one button.
-    var tab by remember { mutableStateOf(0) }
-    // Drawn over the eBooks page like the source settings page, not in a window of its own: a
-    // full-screen dialog window took taps a row lower than it drew them.
-    androidx.activity.compose.BackHandler { if (searching) { searching = false; search = "" } else onClose() }
-    androidx.compose.runtime.DisposableEffect(Unit) {
-        app.harbor.android.ui.manga.MangaChrome.ownHeader++
-        onDispose { app.harbor.android.ui.manga.MangaChrome.ownHeader-- }
-    }
     var folderHelp by remember { mutableStateOf(false) }
-    if (folderHelp) LocalFolderHelp({ folderHelp = false }, onFolder)
-    if (storesOpen) {
-        androidx.activity.compose.BackHandler { storesOpen = false }
-        EbookStores(state, onSaveRepo, onRemoveRepo) { storesOpen = false }
-        return
-    }
-    run {
-        // The search bar keeps clear of the status bar itself.
-        Column(Modifier.fillMaxSize().background(HarborColors.Canvas).clickable(indication = null, interactionSource = null) {}.then(if (searching) Modifier else Modifier.statusBarsPadding()).imePadding()) {
-            if (searching) app.harbor.android.ui.manga.ExtensionSearchBar(search, { search = it }) { searching = false; search = "" }
-            else Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Box(
-                    Modifier.size(38.dp).clip(CircleShape).background(HarborColors.Surface)
-                        .border(1.dp, HarborColors.EdgeSoft, CircleShape).clickable(onClick = onClose),
-                    contentAlignment = Alignment.Center,
-                ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = HarborColors.Ink, modifier = Modifier.size(18.dp)) }
-                Column(Modifier.weight(1f)) {
-                    Text(if (tab == 2) "Extensions" else "eBook Sources & Extensions", color = HarborColors.Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(if (tab == 2) "${state.sources.count { it.kind == "plugin" }} installed" else "Libraries, metadata & translation, extensions", color = HarborColors.InkSubtle, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                if (tab == 2) {
-                    app.harbor.android.ui.manga.HeaderIcon(Icons.Rounded.Search, "Search extensions") { searching = true }
-                    app.harbor.android.ui.manga.RefreshIcon(busy || EbookExtensions.stores.loading.collectAsState().value, onCheckUpdates)
-                    app.harbor.android.ui.manga.HeaderIcon(Icons.Rounded.Storefront, "Extension stores") { storesOpen = true }
-                } else if (busy) CircularProgressIndicator(color = HarborColors.Accent, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
-            }
-            // PC's section names, each with the same line under it as PC's contents rail.
-            if (!searching) app.harbor.android.ui.manga.SegmentedTabs(
-                listOf(
-                    "Library" to "${state.sources.size} connected",
-                    "Metadata & translation" to null,
-                    "Extensions" to if (updates.isEmpty()) "${state.sources.count { it.kind == "plugin" }} installed" else if (updates.size == 1) "1 update" else "${updates.size} updates",
-                ),
-                tab, Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            ) { tab = it }
-            if (tab == 2) EbookExtensionsList(state, search, { repository.ebooks.value }, onAdd, onRemove, onOpen)
-            else Column(
-                Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
-                    .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp + app.harbor.android.ui.LocalBarInset.current),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                error?.let { Text(it, color = Color(0xFFEF4444), fontSize = 12.5.sp) }
-                when (tab) {
-                    0 -> {
-                        SourcesHeader("Free libraries")
-                        listOf(
-                            // Each library's own logo, shipped with Harbor.
-                            Triple(EbookSource("gutenberg", "Project Gutenberg", "gutendex", "https://gutendex.com"), "file:///android_asset/ebook/gutenberg.png", "75,000 free public-domain books"),
-                            Triple(EbookSource("openlibrary", "Open Library", "openlibrary", "https://openlibrary.org"), "file:///android_asset/ebook/openlibrary.png", "Books from the Internet Archive"),
-                            Triple(EbookSource("anilist", "Light novels", "anilist", "https://anilist.co"), "file:///android_asset/ebook/anilist.png", "Light novel listings from AniList"),
-                        ).forEach { (source, logo, detail) ->
-                            val installed = state.sources.any { it.id == source.id }
-                            SourceRow(Icons.AutoMirrored.Rounded.MenuBook, source.name, detail, if (installed) "Remove" else "Add", !busy, outlined = installed, logo = logo, onButton = {
-                                if (installed) onRemove(source) else onAdd(source)
-                            })
-                        }
-                        SourcesHeader("Local files")
-                        SourceRow(Icons.Rounded.UploadFile, "Import local eBook", "EPUB, PDF and more from this device", "Import", !busy, onButton = onImport)
-                        SourceRow(Icons.Rounded.Folder, "Add local folder", "Every book in a folder, kept in sync", "Add", !busy, onButton = { folderHelp = true })
-                        state.sources.filter { it.kind == "local" }.forEach { source ->
-                            SourceRow(Icons.Rounded.Folder, source.name, "Local folder", null, !busy) {
-                                IconButton(onClick = { onRefresh(source) }, enabled = !busy) { Icon(Icons.Rounded.Refresh, "Rescan folder", tint = HarborColors.InkMuted) }
-                                IconButton(onClick = { onRemove(source) }, enabled = !busy) { Icon(Icons.Rounded.DeleteOutline, "Remove source", tint = HarborColors.InkMuted) }
-                            }
-                        }
-                        SourcesHeader("Custom HTML sources")
-                        state.sources.filter { it.kind == "html" }.forEach { source ->
-                            SourceRow(Icons.Rounded.Code, source.name, "HTML source", null, !busy) {
-                                IconButton(onClick = { onRemove(source) }, enabled = !busy) { Icon(Icons.Rounded.DeleteOutline, "Remove source", tint = HarborColors.InkMuted) }
-                            }
-                        }
-                        OutlinedTextField(config, { config = it; error = null }, label = { Text("Paste source config JSON") }, minLines = 4, modifier = Modifier.fillMaxWidth())
-                        SourcesPill("Add source", config.isNotBlank() && !busy) {
-                            runCatching { EbookHtmlSource.parse(config) }.onSuccess { onAdd(it); config = "" }.onFailure { error = it.message }
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        EbookLegalNote()
-                    }
-                    1 -> EbookMetadataAndTranslation(repository)
-                    else -> Unit
-                }
-            }
+    val import = rememberBookImport(editor)
+    val folder = rememberBookFolder(editor)
+    if (folderHelp) LocalFolderHelp({ folderHelp = false }, folder)
+    Column(
+        Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState())
+            .padding(start = side, end = side, top = 4.dp, bottom = 24.dp + app.harbor.android.ui.LocalBarInset.current),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        SourcesHeader("Local files")
+        SourceRow(Icons.Rounded.UploadFile, "Import local eBook", "EPUB, PDF and more from this device", "Import", !busy, onButton = import)
+        SourceRow(Icons.Rounded.Folder, "Add local folder", "Every book in a folder, kept in sync", "Add", !busy, onButton = { folderHelp = true })
+        SourcesHeader("Custom HTML sources")
+        error?.let { Text(it, color = Color(0xFFEF4444), fontSize = 12.5.sp) }
+        OutlinedTextField(config, { config = it; error = null }, label = { Text("Paste source config JSON") }, minLines = 4, modifier = Modifier.fillMaxWidth())
+        SourcesPill("Add source", config.isNotBlank() && !busy) {
+            runCatching { EbookHtmlSource.parse(config) }.onSuccess { editor.save(it); config = "" }.onFailure { error = it.message }
         }
+        Spacer(Modifier.height(10.dp))
+        EbookLegalNote()
     }
 }
 
 @Composable
-private fun SourcesHeader(title: String, action: String? = null, enabled: Boolean = true, onAction: () -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, color = HarborColors.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-        action?.let { SourcesPill(it, enabled, onAction) }
-    }
-}
+private fun SourcesHeader(title: String) =
+    Text(title, color = HarborColors.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 14.dp, bottom = 2.dp))
 
 @Composable
 private fun SourcesPill(label: String, enabled: Boolean, onClick: () -> Unit) {
@@ -558,53 +453,20 @@ private fun SourcesPill(label: String, enabled: Boolean, onClick: () -> Unit) {
             .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 14.dp, vertical = 7.dp))
 }
 
-/** An extension's own icon from its manifest (PC ebook.tsx shows it the same way); web addresses only. */
-private fun pluginIcon(manifest: JsonObject): String? =
-    (manifest["icon"] as? JsonPrimitive)?.content?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
-
-private fun pluginIcon(config: String): String? =
-    runCatching { pluginIcon(app.harbor.android.data.Net.json.parseToJsonElement(config).jsonObject) }.getOrNull()
-
-/** One source as Manga's Sources page lists an extension: icon, name, a line under it, and its button. */
+/** One way to add books: icon, name, a line under it, and its button. */
 @Composable
-private fun SourceRow(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    name: String,
-    detail: String,
-    button: String?,
-    enabled: Boolean,
-    outlined: Boolean = true,
-    /** The source's own picture; the icon shows until it loads, or if it can't. */
-    logo: String? = null,
-    onButton: () -> Unit = {},
-    trailing: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
-) {
+private fun SourceRow(icon: androidx.compose.ui.graphics.vector.ImageVector, name: String, detail: String, button: String, enabled: Boolean, onButton: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(HarborColors.Surface).padding(horizontal = 12.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Box(Modifier.size(42.dp).clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
-            var loaded by remember(logo) { mutableStateOf(false) }
-            if (!loaded) Icon(icon, null, tint = HarborColors.Accent, modifier = Modifier.size(22.dp))
-            if (logo != null) coil.compose.AsyncImage(
-                logo, null, contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                onSuccess = { loaded = true }, onError = { loaded = false },
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
+        Icon(icon, null, tint = HarborColors.Accent, modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated).padding(11.dp))
         Column(Modifier.weight(1f)) {
-            NameText(name, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (detail.isNotBlank()) Text(detail, color = HarborColors.InkMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(name, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(detail, color = HarborColors.InkMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        trailing()
-        button?.let {
-            val shape = RoundedCornerShape(8.dp)
-            Text(it, color = if (outlined) HarborColors.Accent else Color(0xFF1A1206), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.alpha(if (enabled) 1f else 0.45f).clip(shape)
-                    .then(if (outlined) Modifier.border(1.dp, HarborColors.Accent.copy(alpha = 0.6f), shape) else Modifier.background(HarborColors.Accent))
-                    .clickable(enabled = enabled, onClick = onButton).padding(horizontal = 14.dp, vertical = 7.dp))
-        }
+        SourcesPill(button, enabled, onButton)
     }
 }
 

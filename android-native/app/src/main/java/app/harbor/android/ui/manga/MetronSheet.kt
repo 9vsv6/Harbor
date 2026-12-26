@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -52,6 +54,8 @@ import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import app.harbor.android.ui.HarborColors
 import app.harbor.android.ui.live.FormButton
+import coil.compose.AsyncImage
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.IOException
@@ -107,6 +111,8 @@ internal fun MetronSheet(link: MetronLink, title: String, names: List<String>, f
     var searching by remember(link) { mutableStateOf(link.series == null) }
     TrackerSheetFrame(R.drawable.logo_metron, "Metron", title, searching, onClose) {
         val series = link.series
+        val scope = rememberCoroutineScope()
+        var pictures by remember { mutableStateOf<Job?>(null) }
         fun choose(picked: MetronSeries?) {
             // Issues still waiting were meant for the series it had.
             if (picked?.id != link.series?.id) MetronSync.forget(link.auth, title)
@@ -118,7 +124,13 @@ internal fun MetronSheet(link: MetronLink, title: String, names: List<String>, f
         if (searching || series == null) {
             TrackerSearch(
                 "Metron", title, names, MangaState.trackerMatch(Metron.KEY, title) == MangaTrackerMatches.NONE, Modifier.weight(1f),
-                search = { Metron.search(link.auth, it) },
+                search = { typed ->
+                    pictures?.cancel()
+                    Metron.search(link.auth, typed).also { hits ->
+                        // The names show at once; a list without its pictures is still a list.
+                        pictures = scope.launch { try { Metron.findCovers(link.auth, typed, hits) } catch (_: IOException) { } }
+                    }
+                },
                 key = { it.id },
                 chosen = series?.id,
                 onNone = { choose(null); onClose() },
@@ -132,7 +144,14 @@ internal fun MetronSheet(link: MetronLink, title: String, names: List<String>, f
 
 /** "Batman", then "2016 · DC Comics · 151 issues · Ongoing Series". */
 @Composable
-private fun SeriesText(series: MetronSeries, modifier: Modifier) = Column(modifier.padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+private fun SeriesText(series: MetronSeries, modifier: Modifier) = Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    val covers by Metron.covers.collectAsState()
+    AsyncImage(covers[series.id], null, Modifier.width(46.dp).height(65.dp).clip(RoundedCornerShape(8.dp)).background(HarborColors.Elevated), contentScale = ContentScale.Crop)
+    SeriesWords(series, Modifier.weight(1f))
+}
+
+@Composable
+private fun SeriesWords(series: MetronSeries, modifier: Modifier) = Column(modifier.padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
     NameText(series.name, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
     val issues = I18n.tr(if (series.issues == 1) "1 issue" else "${series.issues} issues")
     Text(listOfNotNull(series.year?.toString(), series.publisher, issues, series.type).joinToString(" · "), color = HarborColors.InkSubtle, fontSize = 12.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)

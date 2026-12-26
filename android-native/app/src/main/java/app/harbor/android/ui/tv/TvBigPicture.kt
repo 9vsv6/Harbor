@@ -679,7 +679,8 @@ private fun RowHeader(row: TvRow, active: Boolean, seeAll: FocusRequester, armed
             Row(
                 Modifier.graphicsLayer { alpha = if (active || focused) 1f else 0f }
                     .clip(RoundedCornerShape(50))
-                    .background(if (focused) HarborColors.Ink else Color.Transparent)
+                    // Its own dark ground: over a bright backdrop the words alone could not be read.
+                    .background(if (focused) HarborColors.Ink else HarborColors.Canvas.copy(alpha = 0.72f))
                     .focusRequester(seeAll)
                     .focusProperties { canFocus = armed }
                     .onFocusChanged { if (!it.isFocused && armed && !it.hasFocus) onArmed(false) }
@@ -687,12 +688,8 @@ private fun RowHeader(row: TvRow, active: Boolean, seeAll: FocusRequester, armed
                     .padding(horizontal = u(9f), vertical = u(3f)),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val tint = if (focused) HarborColors.Canvas else HarborColors.InkMuted
-                // A soft shadow keeps the grey link readable over a bright backdrop; nothing moves.
-                Text(
-                    action, color = tint, fontSize = s(13f), fontWeight = FontWeight.SemiBold, maxLines = 1,
-                    style = androidx.compose.ui.text.TextStyle(shadow = if (focused) null else androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.85f), blurRadius = 10f)),
-                )
+                val tint = if (focused) HarborColors.Canvas else HarborColors.Ink.copy(alpha = 0.86f)
+                Text(action, color = tint, fontSize = s(13f), fontWeight = FontWeight.SemiBold, maxLines = 1)
                 Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = tint, modifier = Modifier.size(u(13f)))
             }
         }

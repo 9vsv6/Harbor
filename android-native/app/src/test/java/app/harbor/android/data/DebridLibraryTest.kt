@@ -253,6 +253,13 @@ class DebridLibraryTest {
         assertNull(match(DebridLibrary.Query("movie", "The Movie Returns", 2024), "library", "The.Movie.2024.mkv"))
     }
 
+    @Test fun anEpisodeNumberedAcrossTheShowIsFound() {
+        val show = DebridLibrary.Query("series", "The Show", season = 2, episode = 75, absolute = 133)
+        assertEquals(1, match(show, "The Show (Complete)", "[Group] The Show - 132 [1080p].mkv", "[Group] The Show - 133 [1080p].mkv")?.fileIndex)
+        assertNull(match(show, "library", "[Group] The Other Show - 133 [1080p].mkv"))
+        assertNull(match(show.copy(absolute = null), "The Show (Complete)", "[Group] The Show - 132 [1080p].mkv", "[Group] The Show - 133 [1080p].mkv"))
+    }
+
     @Test fun seriesYearInTheNameMustBeCompatible() {
         val office = DebridLibrary.Query("series", "The Office", 2005, season = 1, episode = 1)
         assertNull(match(office, "library", "The.Office.2001.S01E01.mkv"))

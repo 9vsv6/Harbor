@@ -45,6 +45,26 @@ class MangaTrackerMatchesTest {
     }
 
     @Test
+    fun aNameWithPunctuationIsAskedForAgain() = kotlinx.coroutines.runBlocking {
+        val asked = mutableListOf<String>()
+        val other = mal("""{"id":1,"title":"Paradise"}""")
+        val right = mal("""{"id":2,"title":"Hell's Paradise Jigokuraku"}""")
+        val name = "Hell\u2019s Paradise, Jigokuraku"
+        val hits = MangaTrackerMatches.searchTwice(MangaTracker.MAL, name, name) { q -> asked += q; if (asked.size == 1) listOf(other) else listOf(other, right) }
+        assertEquals(listOf(name, "Hell's Paradise Jigokuraku"), asked)
+        assertEquals(listOf(1, 2), hits.map { it.item.mediaId })
+        // Found the first time, or nothing to simplify: asked once.
+        asked.clear()
+        MangaTrackerMatches.searchTwice(MangaTracker.MAL, "Paradise,", "Paradise,") { q -> asked += q; listOf(other) }
+        MangaTrackerMatches.searchTwice(MangaTracker.MAL, "Berserk", "Berserk") { q -> asked += q; emptyList() }
+        assertEquals(listOf("Paradise,", "Berserk"), asked)
+        // The second ask failing keeps what the first found.
+        var first = true
+        val kept = MangaTrackerMatches.searchTwice(MangaTracker.ANILIST, name, name) { if (first) { first = false; listOf(other) } else throw java.io.IOException("busy") }
+        assertEquals(listOf(1), kept.map { it.item.mediaId })
+    }
+
+    @Test
     fun refusalsSayWhatWentWrong() {
         assertEquals(37, (MangaTrackerMatches.failure(429, "", "37") as TrackerBusy).waitSeconds)
         assertEquals(60, (MangaTrackerMatches.failure(429, "", null) as TrackerBusy).waitSeconds)

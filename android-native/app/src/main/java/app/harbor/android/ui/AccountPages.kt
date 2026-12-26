@@ -434,11 +434,44 @@ private fun syncSectionLabel(section: String): String = when (section) {
     "catalogs" -> "catalogs"
     "theme" -> "theme"
     "playerlayout" -> "subtitle style"
-    "settings" -> "settings"
+    "settings", "prefs.shared" -> "settings"
+    "prefs.phone", "prefs.tv" -> "settings of this device"
     "page.movies" -> "Movies page"
     "page.shows" -> "Shows page"
     "page.discover" -> "Discover page"
     else -> section
+}
+
+/**
+ * PC's sync-tab.tsx: keys, sign-ins and paid keys, each with a switch that also takes them out of the account.
+ * The last two are the account's own and show once it has answered.
+ */
+@Composable
+private fun SecretSyncToggles(repository: Repository) {
+    val keys by repository.profileSync.syncKeys.collectAsState()
+    val switches by repository.profileSync.secrets.switches.collectAsState()
+    val primary = repository.accounts.isPrimary()
+    var warn by remember { mutableStateOf(false) }
+    if (primary) ToggleRow("Sync API keys", "Your TMDB, ratings, artwork and subtitle keys follow your Harbor account. Turning this off also removes them from it.", keys) {
+        repository.profileSync.setSyncKeys(it)
+    }
+    switches.signIns?.let { on ->
+        ToggleRow("Sync sign-ins", "Stremio, Trakt, AniList, MyAnimeList and Simkl stay signed in on every device. Your passwords are never stored. Turning this off also removes the sign-ins from your account.", on) {
+            repository.profileSync.secrets.setSignIns(it)
+        }
+    }
+    if (primary) switches.paid?.let { on ->
+        ToggleRow("Sync paid API keys", "Your debrid keys follow your Harbor account too. Off unless you turn it on; turning it off removes them from the account.", on) {
+            if (it) warn = true else repository.profileSync.secrets.setPaid(false)
+        }
+    }
+    if (warn) AlertDialog(
+        onDismissRequest = { warn = false }, containerColor = HarborColors.Canvas,
+        title = { Text("Sync paid API keys") },
+        text = { Text("Your debrid keys will be saved in your Harbor account, and anyone who can sign in to it can use them.") },
+        confirmButton = { HButton(onClick = { warn = false; repository.profileSync.secrets.setPaid(true) }) { Text("Turn on") } },
+        dismissButton = { HGhostButton(onClick = { warn = false }) { Text("Cancel") } },
+    )
 }
 
 /** What went wrong with cloud sync, with the server's status code when it gave one. */
@@ -463,6 +496,7 @@ private fun syncErrorLine(status: app.harbor.android.data.profilesync.SyncStatus
 private fun ProfileSyncStatusSection(repository: Repository) {
     val status by repository.profileSync.status.collectAsState()
     val stale = rememberSyncQueueStale(repository)
+    val enabled by repository.profileSync.enabled.collectAsState()
     val active by repository.activeProfile.collectAsState()
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     var parkedTick by remember { mutableStateOf(0) }
@@ -477,7 +511,7 @@ private fun ProfileSyncStatusSection(repository: Repository) {
     }
 
     val (tone, line) = when {
-        status.phase == app.harbor.android.data.profilesync.SyncPhase.Off ->
+        !enabled || status.phase == app.harbor.android.data.profilesync.SyncPhase.Off ->
             "off" to "Cloud sync is off. Changes stay saved on this device."
         status.phase == app.harbor.android.data.profilesync.SyncPhase.SignedOut ->
             "warn" to "Sign in to Harbor to sync these settings through your account."
@@ -533,6 +567,10 @@ private fun ProfileSyncStatusSection(repository: Repository) {
                 Text(if (busy) "Syncing…" else "Sync now")
             }
         }
+        ToggleRow("Sync this device", "Your settings and lists stay the same on every device signed in to your Harbor account.", enabled) {
+            repository.profileSync.setEnabled(it)
+        }
+        if (enabled) SecretSyncToggles(repository)
         if (parkedList.isNotEmpty()) {
             Column(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Danger.copy(alpha = 0.15f)).padding(horizontal = 16.dp, vertical = 14.dp),
@@ -592,7 +630,7 @@ private fun SignedOutHero(onSignIn: (String) -> Unit, onOpenStremio: () -> Unit)
 
 /** account-auth-form.tsx: Sign in / Create account, and "Forgot password?" with the recovery key. */
 @Composable
-private fun HarborAuthForm(repository: Repository, initialMode: String, onRecovery: (String) -> Unit, onClose: () -> Unit) {
+internal fun HarborAuthForm(repository: Repository, initialMode: String, onRecovery: (String) -> Unit, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     var mode by remember { mutableStateOf(initialMode) }
     var username by remember { mutableStateOf("") }
@@ -641,8 +679,8 @@ private fun HarborAuthForm(repository: Repository, initialMode: String, onRecove
                         error = null
                         runCatching {
                             when (mode) {
-                                "register" -> HarborAccount.register(trimmed, password).let { (s, code) -> repository.accounts.saveHarbor(s); onRecovery(code) }
-                                "recover" -> HarborAccount.recover(trimmed, recovery, password).let { (s, code) -> repository.accounts.saveHarbor(s); onRecovery(code) }
+                                "register" -> HarborAccount.register(trimmed, password).let { (s, code) -> onRecovery(code); repository.accounts.saveHarbor(s) }
+                                "recover" -> HarborAccount.recover(trimmed, recovery, password).let { (s, code) -> onRecovery(code); repository.accounts.saveHarbor(s) }
                                 else -> repository.accounts.saveHarbor(HarborAccount.login(trimmed, password))
                             }
                         }.onFailure { error = it.message ?: "Something went wrong. Try again." }
@@ -678,7 +716,7 @@ private fun PasswordField(value: String, onChange: (String) -> Unit, placeholder
 
 /** recovery-reveal.tsx: the recovery key, shown once, to copy and keep. */
 @Composable
-private fun RecoveryReveal(code: String, onDone: () -> Unit) {
+internal fun RecoveryReveal(code: String, onDone: () -> Unit) {
     val context = LocalContext.current
     var copied by remember { mutableStateOf(false) }
     AlertDialog(

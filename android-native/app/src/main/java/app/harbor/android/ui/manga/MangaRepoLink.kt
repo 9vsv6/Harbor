@@ -54,9 +54,9 @@ fun MangaRepoLinkPrompt() {
                 scope.launch {
                     if (!forManga) {
                         val failed = app.harbor.android.data.plugins.Plugins.addRepos(link)
-                        app.harbor.android.i18n.I18n.toast(context, if (failed.isEmpty()) "Repository added. Install its plugins in Plugin settings." else "Couldn't add the repository", Toast.LENGTH_LONG).show()
+                        app.harbor.android.i18n.I18n.toast(context, if (failed.isEmpty()) "Repository added. Install its plugins in Settings › Addons & sources." else "Couldn't add the repository", Toast.LENGTH_LONG).show()
                     } else TachiyomiRepoManager.addRepo(link)
-                        .onSuccess { app.harbor.android.i18n.I18n.toast(context, "Added ${it.name}. Install its extensions in Manga › Manage sources.", Toast.LENGTH_LONG).show() }
+                        .onSuccess { app.harbor.android.i18n.I18n.toast(context, app.harbor.android.i18n.I18n.with("Added {name}. Install its extensions in Settings › Addons & sources.", it.name), Toast.LENGTH_LONG).show() }
                         .onFailure { app.harbor.android.i18n.I18n.toast(context, it.message ?: "Couldn't add the repository", Toast.LENGTH_LONG).show() }
                     close()
                 }

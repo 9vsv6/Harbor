@@ -686,7 +686,8 @@ private fun HarborRoot(repository: Repository) {
                     app.harbor.android.ui.RowGridScreen(back.arguments?.getString("key").orEmpty(), onBack = { nav.popBackStack() }, onOpen = { open(it) })
                 }
                 tvPage("pluginsettings") {
-                    app.harbor.android.ui.PluginExtensionsScreen(
+                    if (!tv) app.harbor.android.ui.SourcesHub(repository, start = app.harbor.android.ui.HubTab.Plugins, onBack = { nav.popBackStack() })
+                    else app.harbor.android.ui.PluginExtensionsScreen(
                         onBack = { nav.popBackStack() },
                         onOpenPlugins = { nav.navigate("plugins") { popUpTo(Tab.Home.route); launchSingleTop = true } },
                     )
@@ -746,7 +747,7 @@ private fun HarborRoot(repository: Repository) {
                 tvPage(Tab.Home.route) { HomeScreen(repository, browse, browseView, { browseView = it }, showSwitcher = !wide) }
                 tvPage(Tab.Search.route) {
                     if (tv) app.harbor.android.ui.tv.TvSearch(repository) { open(it) }
-                    else SidewaysTopBar(sideways && !wide) { SearchScreen(repository, onOpen = { open(it) }, onPerson = { id, name -> nav.navigate(app.harbor.android.ui.PeopleRoutes.person(id, name)) }) { type, genre ->
+                    else SidewaysTopBar(sideways && !wide) { SearchScreen(repository, onOpen = { open(it) }, onPerson = { id, name -> nav.navigate(app.harbor.android.ui.PeopleRoutes.person(id, name)) }, onPlugin = { nav.navigate("plugintitle/${enc(it.key)}") }) { type, genre ->
                         nav.openCatalog(AddonClient.CINEMETA_ID, type, "top", genre, "$genre ${if (type == "movie") "Movies" else "Shows"}")
                     } }
                 }
@@ -782,7 +783,10 @@ private fun HarborRoot(repository: Repository) {
                     if (tv) app.harbor.android.ui.tv.TvSettings(repository, onOpenAddons = { nav.navigate("addons") }, onExit = { nav.selectTab(Tab.Home) })
                     else SidewaysTopBar(sideways && !wide) { SettingsScreen(repository, onOpenAddons = { nav.navigate("addons") }, onExit = { nav.selectTab(Tab.Home) }) }
                 }
-                tvPage("addons") { AddonsScreen(repository, onBack = { nav.popBackStack() }) }
+                tvPage("addons") {
+                    if (tv) AddonsScreen(repository, onBack = { nav.popBackStack() })
+                    else app.harbor.android.ui.SourcesHub(repository, onBack = { nav.popBackStack() }, takesLinks = true)
+                }
                 // Harbor's person and award pages; their links are plain pushes so one person leads to the next.
                 val peopleRoute: (String) -> Unit = { r -> if (r == Tab.Profile.route) nav.selectTab(Tab.Profile) else nav.navigate(r) }
                 tvPage(

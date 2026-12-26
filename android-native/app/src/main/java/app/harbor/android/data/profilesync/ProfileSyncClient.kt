@@ -24,13 +24,60 @@ import java.io.IOException
  * Endpoints hang off the authenticated themes API (`https://harborcommunity.site/themes/api`),
  * matching PC's `socialGet` / `socialPost` (never the anonymous subtitle autosync host).
  */
-class ProfileSyncClient(private val accounts: Accounts) {
+interface SyncRemote {
+    fun accountId(): String
+    fun arm(): ProfileSyncClient.SyncArm
+    /** With [since], a server that has nothing newer answers without the documents. */
+    suspend fun fetchSyncState(since: Long? = null): SyncStateResponse
+    suspend fun pushSyncWrites(writes: List<PushWrite>): PushResponse
+}
+
+class ProfileSyncClient(private val accounts: Accounts) : SyncRemote, SecretRemote {
     companion object {
         private const val API = "https://harborcommunity.site/themes/api"
         private const val STATE_PATH = "/sync/v1/state"
         private const val PUSH_PATH = "/sync/v1/push"
+        private const val SECRETS_PATH = "/identity/api/"
+        /** Secrets go to Harbor's own address or nowhere. */
+        private val direct by lazy { Net.client.newBuilder().followRedirects(false).followSslRedirects(false).callTimeout(15, java.util.concurrent.TimeUnit.SECONDS).build() }
         private val JSON_TYPE = "application/json".toMediaType()
+
+        fun httpStatusOf(e: Throwable): Int = when (e) {
+            is SyncHttpException -> e.status
+            is Net.HttpError -> e.code
+            else -> 0
+        }
+
+        fun isRateLimited(e: Throwable): Boolean = httpStatusOf(e) == 429
+
+        fun isAuthFailure(e: Throwable): Boolean = httpStatusOf(e).let { it == 401 || it == 403 }
+
+        fun isRejection(e: Throwable): Boolean = httpStatusOf(e).let { it == 422 || it == 413 }
+
+        fun rejectedKeyOf(e: Throwable): String = when (e) {
+            is SyncHttpException -> e.rejectedKey
+            is Net.HttpError -> parseRejectedKey(e.body)
+            else -> ""
+        }
+
+        private fun parseRejectedKey(body: String): String {
+            val obj = runCatching { Net.json.parseToJsonElement(body) as? JsonObject }.getOrNull() ?: return ""
+            return (obj["key"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+        }
+
+        fun resultKey(result: PushResult): String {
+            val k = result.key
+            if (!k.isNullOrEmpty()) return k
+            return when (result) {
+                is PushResult.Accepted -> ""
+                is PushResult.Rejected -> result.current.key
+            }
+        }
     }
+
+    override fun accountId(): String = accounts.harbor.value?.user?.id.orEmpty()
+
+    override fun arm(): SyncArm = syncArm()
 
     enum class SyncArm { Ok, SignedOut, NoRefresh }
 
@@ -48,35 +95,6 @@ class ProfileSyncClient(private val accounts: Accounts) {
         if (session == null || session.token.isBlank()) return SyncArm.SignedOut
         if (session.refresh.isNullOrBlank()) return SyncArm.NoRefresh
         return SyncArm.Ok
-    }
-
-    fun httpStatusOf(e: Throwable): Int = when (e) {
-        is SyncHttpException -> e.status
-        is Net.HttpError -> e.code
-        else -> 0
-    }
-
-    fun isRateLimited(e: Throwable): Boolean = httpStatusOf(e) == 429
-
-    fun isAuthFailure(e: Throwable): Boolean {
-        val status = httpStatusOf(e)
-        return status == 401 || status == 403
-    }
-
-    fun isRejection(e: Throwable): Boolean {
-        val status = httpStatusOf(e)
-        return status == 422 || status == 413
-    }
-
-    fun rejectedKeyOf(e: Throwable): String = when (e) {
-        is SyncHttpException -> e.rejectedKey
-        is Net.HttpError -> parseRejectedKey(e.body)
-        else -> ""
-    }
-
-    private fun parseRejectedKey(body: String): String {
-        val obj = runCatching { Net.json.parseToJsonElement(body) as? JsonObject }.getOrNull() ?: return ""
-        return (obj["key"] as? JsonPrimitive)?.contentOrNull.orEmpty()
     }
 
     private fun malformed(what: String): SyncHttpException =
@@ -104,6 +122,7 @@ class ProfileSyncClient(private val accounts: Accounts) {
             rev = (r["rev"] as? JsonPrimitive)?.longOrNull ?: 0L,
             serverTime = (r["serverTime"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
             docs = docs,
+            unchanged = (r["unchanged"] as? JsonPrimitive)?.booleanOrNull == true,
         )
     }
 
@@ -128,19 +147,10 @@ class ProfileSyncClient(private val accounts: Accounts) {
         )
     }
 
-    fun resultKey(result: PushResult): String {
-        val k = result.key
-        if (!k.isNullOrEmpty()) return k
-        return when (result) {
-            is PushResult.Accepted -> ""
-            is PushResult.Rejected -> result.current.key
-        }
-    }
-
-    suspend fun fetchSyncState(): SyncStateResponse {
+    override suspend fun fetchSyncState(since: Long?): SyncStateResponse {
         val text = accounts.withHarbor(renewOn = { (it as? SyncHttpException)?.status == 401 || (it as? Net.HttpError)?.code == 401 }) { session ->
             val request = Request.Builder()
-                .url(API + STATE_PATH)
+                .url(API + STATE_PATH + if (since != null && since > 0) "?since=$since" else "")
                 .header("Authorization", "Bearer ${session.token}")
                 .build()
             try {
@@ -153,7 +163,18 @@ class ProfileSyncClient(private val accounts: Accounts) {
         return asState(parsed)
     }
 
-    suspend fun pushSyncWrites(writes: List<PushWrite>): PushResponse {
+    override suspend fun postSecret(store: String, action: String, body: JsonObject, match: Long?): JsonObject = try {
+        val text = accounts.withHarbor(renewOn = { (it as? SecretError)?.status == 401 }) { session ->
+            val request = Request.Builder().url("$API$SECRETS_PATH$store/$action")
+                .header("Authorization", "Bearer ${session.token}").header("User-Agent", Net.USER_AGENT).header("Cache-Control", "no-store")
+                .apply { if (match != null) header("If-Match", "\"$match\"") }
+                .post(body.toString().toRequestBody(JSON_TYPE)).build()
+            with(Net) { direct.newCall(request).await { response -> if (response.isSuccessful) response.body?.string().orEmpty() else throw SecretError(response.code) } }
+        }
+        Net.json.parseToJsonElement(text) as JsonObject
+    } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: SecretError) { throw e } catch (_: Exception) { throw SecretError(0) }
+
+    override suspend fun pushSyncWrites(writes: List<PushWrite>): PushResponse {
         val payload = buildJsonObject {
             put(
                 "writes",

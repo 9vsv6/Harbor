@@ -56,7 +56,7 @@ data class MetronSeries(val id: Int, val name: String, val year: Int?, val issue
     }
 }
 
-data class MetronIssue(val id: Int, val number: String)
+data class MetronIssue(val id: Int, val number: String, val series: Int? = null, val cover: String? = null)
 
 /** An issue read on Metron. [itemId] is its place in the account's collection. */
 data class MetronRead(val itemId: Int, val issueId: Int, val number: String, val rating: Int?)
@@ -120,6 +120,37 @@ object Metron {
         return look(auth, bare, loose, 3).first
     }
 
+    private val _covers = MutableStateFlow<Map<Int, String>>(emptyMap())
+
+    /** A series' own first cover, by its id. */
+    val covers: StateFlow<Map<Int, String>> = _covers.asStateFlow()
+
+    private fun keepCovers(issues: List<MetronIssue>) {
+        val found = firstCovers(issues)
+        if (found.isNotEmpty()) _covers.update { found + it }
+    }
+
+    /** The first issue with a picture of each series. */
+    internal fun firstCovers(issues: List<MetronIssue>): Map<Int, String> =
+        issues.filter { it.series != null && it.cover != null }.groupBy { it.series!! }
+            .mapValues { (_, own) -> own.minBy { it.number.toDoubleOrNull() ?: Double.MAX_VALUE }.cover!! }
+
+    /**
+     * Pictures for the series a search found. Series have none on Metron, but every first issue by those
+     * names comes in one request. Only a few of the rest are asked for: an account gets 20 requests a minute.
+     */
+    suspend fun findCovers(auth: MetronAuth, typed: String, hits: List<MetronSeries>) {
+        fun missing() = hits.filter { it.issues > 0 && it.id !in _covers.value }
+        if (missing().isEmpty()) return
+        val words = searchWords(splitYear(stripColorTag(typed)).first)
+        if (words.isNotEmpty() && missing().size > 1) for (page in 1..2) {
+            val json = get(auth, "issue/", "series_q" to words, "number" to "1", "page" to page.takeIf { it > 1 }?.toString())
+            keepCovers(results(json).mapNotNull(::issue))
+            if (json["next"].isNothing() || missing().isEmpty()) break
+        }
+        for (series in missing().take(3)) keepCovers(results(get(auth, "issue/", "series_id" to "${series.id}")).mapNotNull(::issue))
+    }
+
     /** The series picked by hand for [title], else the only one with its name (and year), else null. */
     suspend fun find(auth: MetronAuth, title: String): MetronSeries? = when (val saved = MangaState.trackerMatch(KEY, title)) {
         MangaTrackerMatches.NONE -> null
@@ -139,7 +170,7 @@ object Metron {
         get(auth, "collection/", "issue__series" to "$series", "is_read" to "true").int("count") ?: 0
 
     suspend fun progress(auth: MetronAuth, series: Int): MetronProgress = MetronProgress(
-        all(auth, "issue/", "series_id" to "$series").mapNotNull(::issue),
+        all(auth, "issue/", "series_id" to "$series").mapNotNull(::issue).also(::keepCovers),
         all(auth, "collection/", "issue__series" to "$series", "is_read" to "true").mapNotNull(::read),
     )
 
@@ -208,7 +239,10 @@ object Metron {
     }
 
     internal fun issue(m: JsonObject): MetronIssue? {
-        return MetronIssue(m.int("id") ?: return null, m.text("number") ?: return null)
+        return MetronIssue(
+            m.int("id") ?: return null, m.text("number") ?: return null,
+            (m["series"] as? JsonObject)?.int("id"), m.text("image")?.takeIf { it.startsWith("https://") },
+        )
     }
 
     internal fun read(m: JsonObject): MetronRead? {

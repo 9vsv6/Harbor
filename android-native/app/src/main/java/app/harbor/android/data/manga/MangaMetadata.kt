@@ -92,7 +92,7 @@ object MangaUpdatesApi {
 
         runCatching {
             val payload = buildJsonObject {
-                put("search", clean)
+                put("search", mangaSearchTitle(clean))
                 put("perpage", 5)
             }.toString()
             val req = Request.Builder()

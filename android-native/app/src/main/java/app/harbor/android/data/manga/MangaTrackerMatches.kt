@@ -84,10 +84,28 @@ object MangaTrackerMatches {
         val key = "${tracker.key}:${auth.accessToken.hashCode()}:$q"
         val now = System.currentTimeMillis()
         if (!fresh) answers[key]?.takeIf { now - it.at < 120_000 }?.let { return it.hits }
-        return ask(tracker, auth, q).also {
+        return searchTwice(tracker, name, q) { ask(tracker, auth, it) }.also {
             answers.values.removeIf { a -> now - a.at >= 120_000 }
             answers[key] = Answer(it, now)
         }
+    }
+
+    /**
+     * Asks for [q], then for the simplified name when nothing is called [name]: a comma or a curly
+     * apostrophe can hide an entry (PC tracking-anilist.ts). If the second ask fails, the first answer stands.
+     */
+    internal suspend fun searchTwice(tracker: MangaTracker, name: String, q: String, ask: suspend (String) -> List<MangaTrackerHit>): List<MangaTrackerHit> {
+        val hits = ask(q)
+        val plain = mangaSearchTitle(name)
+        if (plain.equals(q, ignoreCase = true) || plain.length < (if (tracker == MangaTracker.ANILIST) 2 else 3) || pick(name, hits) != null) return hits
+        val more = try {
+            ask(plain)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return hits
+        }
+        return (hits + more).distinctBy { it.item.mediaId }
     }
 
     /** An entry was changed: what the searches said about it is out of date. */

@@ -1370,7 +1370,7 @@ fun SegmentedTabs(tabs: List<Pair<String, String?>>, selected: Int, modifier: Mo
     }
 }
 
-private fun Modifier.tabSelectable(on: Boolean, onClick: () -> Unit) =
+internal fun Modifier.tabSelectable(on: Boolean, onClick: () -> Unit) =
     selectable(selected = on, role = androidx.compose.ui.semantics.Role.Tab, onClick = onClick)
 
 @Composable

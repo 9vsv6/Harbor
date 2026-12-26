@@ -2,6 +2,7 @@ package app.harbor.android.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,10 +34,13 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.harbor.android.data.AddonClient
 import app.harbor.android.data.KidsFilter
 import app.harbor.android.data.Meta
+import app.harbor.android.data.plugins.PluginBrowse
+import app.harbor.android.data.plugins.Plugins
 import app.harbor.android.data.Repository
 import app.harbor.android.data.Tmdb
 import androidx.compose.foundation.focusable
@@ -63,6 +67,7 @@ fun SearchScreen(
     repository: Repository,
     onOpen: (Meta) -> Unit,
     onPerson: (id: Int, name: String) -> Unit,
+    onPlugin: (PluginBrowse.Item) -> Unit,
     onGenre: (type: String, genre: String) -> Unit,
 ) {
     val addons by repository.addons.collectAsState()
@@ -130,6 +135,24 @@ fun SearchScreen(
         if (grid.firstVisibleItemIndex == 0) found = sorted
     }
 
+    // Your plugins' own finds, each as it answers: beside the search, which never waits for them.
+    val pluginState by Plugins.state.collectAsState()
+    val askPlugins = PluginBrowse.inSearch(pluginState)
+    var fromPlugins by remember { mutableStateOf(SearchMemory.plugins(query).orEmpty()) }
+    var asking by remember { mutableStateOf(false) }
+    LaunchedEffect(query, askPlugins) {
+        val q = query.trim()
+        fromPlugins = if (askPlugins) SearchMemory.plugins(q).orEmpty() else emptyList()
+        asking = askPlugins && q.length >= 2 && SearchMemory.plugins(q) == null
+        if (!asking) return@LaunchedEffect
+        delay(TYPING_PAUSE)
+        val all = PluginBrowse.search(context, q) { some -> scope.launch { if (query.trim() == q && asking) fromPlugins = some } }
+        SearchMemory.putPlugins(q, all)
+        fromPlugins = all
+        asking = false
+    }
+    var grown by remember { mutableStateOf<GridSource?>(null) }
+
     // A new search starts at its top; coming back from a title keeps your place.
     var kind by rememberSaveable { mutableStateOf(SearchKind.All) }
     var shownFor by rememberSaveable { mutableStateOf("") }
@@ -138,10 +161,18 @@ fun SearchScreen(
         val q = query.trim()
         if (shownFor != q) { shownFor = q; kind = SearchKind.All; grid.scrollToItem(0) }
     }
-    val kinds = remember(shown) { shown?.let(::searchKinds).orEmpty() }
+    val kinds = remember(shown, fromPlugins, asking) {
+        val own = shown?.let(::searchKinds).orEmpty()
+        if (!asking && fromPlugins.isEmpty()) own
+        else own.ifEmpty { listOf(SearchKind.All to 0) }.let { list ->
+            val more = fromPlugins.sumOf { g -> g.providers.sumOf { it.second.size } }
+            list.map { (kind, count) -> kind to if (kind == SearchKind.All) count + more else count } + (SearchKind.Plugins to more)
+        }
+    }
     val picked = kind.takeIf { k -> kinds.any { it.first == k } } ?: SearchKind.All
 
     fun open(meta: Meta) { SearchBridge.remember(context, query); onOpen(meta) }
+    fun openPlugin(item: PluginBrowse.Item) { SearchBridge.remember(context, query); grown = null; onPlugin(item) }
     fun openPerson(person: Tmdb.PersonHit) { SearchBridge.remember(context, query); onPerson(person.id, person.name) }
 
     val wide = tabletLayout()
@@ -183,7 +214,7 @@ fun SearchScreen(
                 full("genres") { SearchHeading("Browse by Genre") }
                 items(GENRE_TILES, key = { it }) { genre -> GenreTile(genre, Modifier.fillMaxWidth()) { onGenre("movie", genre) } }
             }
-            shown.titles.isEmpty() && shown.people.isEmpty() -> SearchNothing(query.trim())
+            shown.titles.isEmpty() && shown.people.isEmpty() && fromPlugins.isEmpty() && !asking -> SearchNothing(query.trim())
             else -> LazyVerticalGrid(
                 columns = if (picked == SearchKind.People) GridCells.Adaptive(minSize = 100.dp) else posters,
                 state = grid,
@@ -192,13 +223,23 @@ fun SearchScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 // One kind alone needs no chips.
-                if (kinds.size > 2) full("kinds") { SearchKinds(kinds, picked, side) { kind = it } }
+                if (kinds.size > 2) full("kinds") { SearchKinds(kinds, picked, side, asking) { kind = it } }
+                val plugins: LazyGridScope.() -> Unit = {
+                    fromPlugins.forEach { group ->
+                        full("plugin:${group.pluginId}") {
+                            PluginFinds(group, side, ::openPlugin) { api, list ->
+                                grown = GridSource("${group.pluginName} · $api", list) { page -> PluginBrowse.searchPage(context, group.pluginId, api, query.trim(), page) }
+                            }
+                        }
+                    }
+                    if (asking && (fromPlugins.isEmpty() || picked == SearchKind.Plugins)) full("asking") { Box(Modifier.bleed(side)) { ShelfSkeleton(side, "Plugins") } }
+                }
                 when (picked) {
                     SearchKind.All -> {
                         val best = shown.titles.firstOrNull()
                         // Someone searched for by name comes before the titles that only mention it.
                         val nameFirst = shown.people.firstOrNull()?.let { sameName(it.name, query) } == true
-                        if (nameFirst || best == null) full("people") { SearchPeople(shown.people, side, ::openPerson) }
+                        if (nameFirst || best == null && shown.people.isNotEmpty()) full("people") { SearchPeople(shown.people, side, ::openPerson) }
                         if (best != null) full("best") { TopMatchCard(best, repository, wide) { open(best) } }
                         if (!nameFirst && best != null && shown.people.isNotEmpty()) full("people") { SearchPeople(shown.people, side, ::openPerson) }
                         val rest = shown.titles.drop(1)
@@ -206,7 +247,9 @@ fun SearchScreen(
                             full("rest") { SearchHeading("More results") }
                             items(rest, key = { it.type + it.id }, contentType = { "poster" }) { meta -> SearchPoster(meta, kindShown = true, Modifier.animateItem()) { open(meta) } }
                         }
+                        plugins()
                     }
+                    SearchKind.Plugins -> plugins()
                     SearchKind.People -> items(shown.people, key = { "person:${it.id}" }, contentType = { "person" }) { p -> PersonTile(p, Modifier.fillMaxWidth()) { openPerson(p) } }
                     else -> items(shown.titles.filter { searchKind(it) == picked }, key = { it.type + it.id }, contentType = { "poster" }) { meta ->
                         SearchPoster(meta, kindShown = false, Modifier.animateItem()) { open(meta) }
@@ -215,6 +258,16 @@ fun SearchScreen(
             }
         }
     }
+    grown?.let { g -> PluginGrid(g, onOpen = ::openPlugin, onClose = { grown = null }) }
+}
+
+/** What one plugin found: its name, then a row for each of its sites. */
+@Composable
+private fun PluginFinds(group: PluginBrowse.SearchGroup, side: Dp, onOpen: (PluginBrowse.Item) -> Unit, onAll: (String, List<PluginBrowse.Item>) -> Unit) {
+    Column(Modifier.bleed(side)) {
+        GroupHeader(group.pluginIcon, group.pluginName, "${group.providers.sumOf { it.second.size }} results", side)
+        group.providers.forEach { (api, list) -> Shelf(api, null, list, side, onOpen) { onAll(api, list) } }
+    }
 }
 
 /** The last search's results, kept while the app runs, so coming back from a title shows them again. */
@@ -222,6 +275,10 @@ internal object SearchMemory {
     private var last: Pair<String, SearchFound>? = null
     fun results(query: String): SearchFound? = last?.takeIf { it.first == query.trim() && query.trim().length >= 2 }?.second
     fun put(query: String, found: SearchFound) { last = query.trim() to found }
+
+    private var lastPlugins: Pair<String, List<PluginBrowse.SearchGroup>>? = null
+    fun plugins(query: String): List<PluginBrowse.SearchGroup>? = lastPlugins?.takeIf { it.first == query.trim() }?.second
+    fun putPlugins(query: String, found: List<PluginBrowse.SearchGroup>) { lastPlugins = query.trim() to found }
 }
 
 /** Actors, directors and writers by that name, from TMDB. A kids profile gets none. */

@@ -241,6 +241,9 @@ object Trakt {
     private suspend fun username(auth: TrackerAuth): String? =
         Net.json.parseToJsonElement(traktCall(request(auth, "/users/settings").build())).jsonObject["user"].objectOrNull?.string("username")
 
+    /** Set where the sign-in is shared with other devices, which then renew it in turns. */
+    @Volatile var renewal: (suspend (TrackerAuth, suspend () -> TrackerAuth) -> TrackerAuth)? = null
+
     private val refreshing = kotlinx.coroutines.sync.Mutex()
     private var lastRefresh: Pair<String, TrackerAuth>? = null
 
@@ -256,21 +259,26 @@ object Trakt {
         refreshing.lock()
         try {
             lastRefresh?.takeIf { it.first == refreshToken }?.let { return it.second }
-            val body = buildJsonObject {
-                put("refresh_token", refreshToken)
-                put("grant_type", "refresh_token")
-                if (!builtIn(auth)) {
-                    put("client_id", auth.clientId)
-                    put("client_secret", auth.clientSecret)
-                    put("redirect_uri", "urn:ietf:wg:oauth:2.0:oob")
-                }
-            }.toString().toRequestBody(jsonType)
-            val url = if (builtIn(auth)) "$PROXY/token" else "$API/oauth/token"
-            val json = Net.json.parseToJsonElement(Net.call(Request.Builder().url(url).post(body).build())).jsonObject
-            return tokens(auth, json).also { lastRefresh = refreshToken to it }
+            val renewed = renewal?.invoke(auth) { exchange(auth, refreshToken) } ?: exchange(auth, refreshToken)
+            return renewed.also { lastRefresh = refreshToken to it }
         } finally {
             refreshing.unlock()
         }
+    }
+
+    private suspend fun exchange(auth: TrackerAuth, refreshToken: String): TrackerAuth {
+        val body = buildJsonObject {
+            put("refresh_token", refreshToken)
+            put("grant_type", "refresh_token")
+            if (!builtIn(auth)) {
+                put("client_id", auth.clientId)
+                put("client_secret", auth.clientSecret)
+                put("redirect_uri", "urn:ietf:wg:oauth:2.0:oob")
+            }
+        }.toString().toRequestBody(jsonType)
+        val url = if (builtIn(auth)) "$PROXY/token" else "$API/oauth/token"
+        val json = Net.json.parseToJsonElement(Net.call(Request.Builder().url(url).post(body).build())).jsonObject
+        return tokens(auth, json)
     }
 
     /**

@@ -93,6 +93,8 @@ data class PluginPrefs(
      * streams stay on the Plugins page unless this is turned on.
      */
     val outsideTab: Boolean = false,
+    /** Show what plugins find on the Search page as well. Off: every plugin is asked for each search. */
+    val inSearch: Boolean = false,
     /** One source per repository in the picker instead of one per plugin. */
     val groupByRepo: Boolean = false,
     val posterLanguages: Boolean = true,

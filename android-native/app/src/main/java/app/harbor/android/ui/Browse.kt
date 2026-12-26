@@ -647,16 +647,19 @@ internal fun TitleArt(meta: Meta, maxHeight: Int, center: Boolean, text: HeroTex
     var failed by remember(meta.id, logo) { mutableStateOf(false) }
     if (logo != null && !failed) {
         val tone = rememberToneLogo(logo)
-        AsyncImage(
-            tone.request,
-            contentDescription = name,
-            contentScale = ContentScale.Fit,
-            alignment = if (center) Alignment.Center else Alignment.CenterStart,
-            colorFilter = tone.filter,
-            onSuccess = tone.onSuccess,
-            onError = { failed = true },
-            modifier = Modifier.heightIn(max = maxHeight.dp).fillMaxWidth(0.74f),
-        )
+        // As tall as the logo may get, so what's around it stays put when it arrives (PC hero.tsx).
+        Box(Modifier.height(maxHeight.dp), contentAlignment = if (center) Alignment.BottomCenter else Alignment.BottomStart) {
+            AsyncImage(
+                tone.request,
+                contentDescription = name,
+                contentScale = ContentScale.Fit,
+                alignment = if (center) Alignment.Center else Alignment.CenterStart,
+                colorFilter = tone.filter,
+                onSuccess = tone.onSuccess,
+                onError = { failed = true },
+                modifier = Modifier.heightIn(max = maxHeight.dp).fillMaxWidth(0.74f),
+            )
+        }
     } else {
         NameText(name, color = Color.White, fontSize = 30.sp, lineHeight = 31.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis,
             textAlign = if (center) androidx.compose.ui.text.style.TextAlign.Center else null)

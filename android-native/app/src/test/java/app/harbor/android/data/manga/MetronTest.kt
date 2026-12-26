@@ -81,4 +81,14 @@ class MetronTest {
         assertEquals(saved.metron, TrackerCopies.merge(saved, TrackerSettings()).metron)
         assertFalse(saved.metron!!.account.contains("abc"))
     }
+
+    @Test
+    fun aSeriesShowsItsFirstCover() {
+        fun issue(id: Int, series: Int, number: String, image: String?) = Metron.issue(json("""{"id":$id,"series":{"id":$series,"name":"Saga","year_began":2012},"number":"$number","image":${image?.let { "\"$it\"" }}}"""))!!
+        val covers = Metron.firstCovers(listOf(
+            issue(1, 7, "2", "https://static.metron.cloud/two.jpg"), issue(2, 7, "1", "https://static.metron.cloud/one.jpg"),
+            issue(3, 8, "1", null), issue(4, 9, "1", "http://elsewhere/plain.jpg"),
+        ))
+        assertEquals(mapOf(7 to "https://static.metron.cloud/one.jpg"), covers)
+    }
 }

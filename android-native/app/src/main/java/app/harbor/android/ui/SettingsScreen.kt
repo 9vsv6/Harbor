@@ -225,8 +225,8 @@ private enum class Section(
     SyncBadges("Sync status badges", "The small badge that appears when your progress or profile syncs.", R.drawable.set_refresh_cw, "sync indicator badge position anilist myanimelist harbor profile"),
     About("About", "This build and reporting a problem.", R.drawable.set_info, "version report bug github discord community server"),
     Support("Support", "Who keeps Harbor running, and where to give instead.", R.drawable.set_heart, "support donate elfhosted stremio charity"),
-    InstalledPlugins("Installed plugins", "The plugins you installed: turn them on or off, or remove them.", R.drawable.set_puzzle, "plugins installed extensions cloudstream providers enable disable remove"),
-    PluginRepos("Plugin repositories", "Add plugin repositories and install their plugins.", R.drawable.set_package, "plugins repositories repo add install cloudstream extensions cs3 manifest"),
+    AddonsAndSources("Addons & sources", "Stremio addons, plugins, and manga and eBook extensions, in one place.", R.drawable.set_package, "addons add-ons stremio install manifest url plugins installed extensions cloudstream providers enable disable remove manga mihon tachiyomi mangayomi novels ebooks lnreader sources"),
+    PluginRepos("Plugin repositories", "Add plugin repositories and install their plugins.", R.drawable.set_puzzle, "plugins repositories repo add install cloudstream extensions cs3 manifest"),
     UserAgent("Default user agent", "The browser manga, eBook and plugin extensions say they are.", R.drawable.set_globe, "user agent browser string cloudflare extensions mihon mangayomi lnreader cloudstream chrome firefox"),
     Licences("Licences", "Harbor's licence, acknowledgements and what it's built on.", R.drawable.set_scale, "licences licenses open source acknowledgements credits mit gpl"),
 }
@@ -256,7 +256,7 @@ private enum class Group(val label: String, val section: String, @androidx.annot
         listOf(Section.HomeRows, Section.ContinueWatching, Section.PosterCards, Section.DetailPages, Section.LibraryContent, Section.Downloads, Section.AnimeContent, Section.Manga, Section.Metadata)
             .filterNot { app.harbor.android.perf.Perf.isTv && it == Section.Manga },
     ),
-    Plugins("Plugins", "Plugins", R.drawable.set_puzzle, listOf(Section.InstalledPlugins, Section.PluginRepos)),
+    Extras("Addons & sources", "Content", R.drawable.set_package, listOf(Section.AddonsAndSources, Section.PluginRepos)),
     Appearance("Appearance", "Look & feel", R.drawable.set_palette, listOf(Section.Theme, Section.NavSections, Section.StreamBadges, Section.BadgeRules, Section.BadgePacks)
         // TV's navigation is Big Picture's own.
         .filterNot { app.harbor.android.perf.Perf.isTv && it == Section.NavSections }),
@@ -300,6 +300,7 @@ private fun narrowPage() = LocalNarrowPage.current || androidx.compose.ui.platfo
 
 @Composable
 fun SettingsScreen(repository: Repository, onOpenAddons: () -> Unit, onExit: () -> Unit = {}) {
+    val addonsRoute = onOpenAddons
     // Phones: "" is the home rail, else an open group. Tablets: the open sub-page.
     var groupName by rememberSaveable { mutableStateOf("") }
     // Phones: the page open inside a group ("" lists the group's pages, as the tablet's sidebar does).
@@ -339,6 +340,8 @@ fun SettingsScreen(repository: Repository, onOpenAddons: () -> Unit, onExit: () 
             if (wide) sectionName = (s ?: g.shown.first()).name
             target = s
         }
+        // Phones and tablets have the addons right here; TV opens its own page.
+        val onOpenAddons: () -> Unit = if (app.harbor.android.perf.Perf.isTv) addonsRoute else ({ open(Group.Extras, Section.AddonsAndSources) })
         // Another screen asked for a page, e.g. the library's "Connect TorBox".
         val jump by SettingsJump.collectAsState()
         LaunchedEffect(jump) {
@@ -352,7 +355,7 @@ fun SettingsScreen(repository: Repository, onOpenAddons: () -> Unit, onExit: () 
             when {
                 query.isNotEmpty() -> query = ""
                 // Back from a page goes to its group's list, then out to Settings.
-                phoneSection.isNotEmpty() && group != null && group.shown.size > 1 -> phoneSection = ""
+                phoneSection.isNotEmpty() && group != null && group != Group.Extras && group.shown.size > 1 -> phoneSection = ""
                 else -> { groupName = ""; phoneSection = "" }
             }
         }
@@ -384,8 +387,8 @@ fun SettingsScreen(repository: Repository, onOpenAddons: () -> Unit, onExit: () 
                         onOpen = { s -> open(groupOf(s), s) },
                     )
                 }
-                if (group == Group.Plugins) Box(Modifier.weight(1f).fillMaxHeight()) {
-                    PluginsPage(section, if (snug) 20.dp else 40.dp) {}
+                if (group == Group.Extras) Box(Modifier.weight(1f).fillMaxHeight()) {
+                    SourcesPage(repository, section, if (snug) 20.dp else 40.dp) {}
                 }
                 // Harbor's page: the group's title, then the open sub-page, in a readable column.
                 else Column(
@@ -401,8 +404,8 @@ fun SettingsScreen(repository: Repository, onOpenAddons: () -> Unit, onExit: () 
                     }
                 }
             }
-        } else if (group == Group.Plugins) {
-            PluginsPage(section.takeIf { phoneSection.isNotEmpty() } ?: Section.InstalledPlugins, null) { groupName = ""; phoneSection = "" }
+        } else if (group == Group.Extras) {
+            SourcesPage(repository, if (phoneSection == Section.PluginRepos.name) Section.PluginRepos else Section.AddonsAndSources, null) { groupName = ""; phoneSection = "" }
         } else if (group == null) {
             Column(Modifier.fillMaxSize()) {
                 // The rail is hidden here on tablets, so the way out is this Back.
@@ -435,12 +438,12 @@ fun SettingsScreen(repository: Repository, onOpenAddons: () -> Unit, onExit: () 
     }
 }
 
-/** Plugins' page: its own list and tabs, so it scrolls itself. A search for the stores opens them. */
+/** The Addons & sources page: its own lists and tabs, so it scrolls itself. A search for plugin repositories opens them. */
 @Composable
-private fun PluginsPage(section: Section, pane: androidx.compose.ui.unit.Dp?, onBack: () -> Unit) {
-    val openPage = LocalOpenPage.current
+private fun SourcesPage(repository: Repository, section: Section, pane: androidx.compose.ui.unit.Dp?, onBack: () -> Unit) {
     androidx.compose.runtime.key(section) {
-        PluginExtensionsScreen(onBack = onBack, onOpenPlugins = { openPage("plugins") }, pane = pane, startOnStores = section == Section.PluginRepos)
+        val stores = section == Section.PluginRepos
+        SourcesHub(repository, if (stores) HubTab.Plugins else HubTab.Video, onBack, pane, startOnStores = stores)
     }
 }
 
@@ -465,18 +468,14 @@ private fun TabletRail(repository: Repository, onOpenAddons: () -> Unit, current
                 Text(if (harbor != null) "Signed in to Harbor" else "Signed out of Harbor", color = HarborColors.InkMuted, fontSize = 13.sp, maxLines = 1)
             }
         }
-        // As on phones: Switch profile and Addons right under who you are.
+        // As on phones: Switch profile and Addons & sources right under who you are.
         RailAction(Icons.Outlined.Group, "Switch profile") { repository.showProfilePicker() }
-        RailAction(Icons.Outlined.Inventory2, "Addons", onClick = onOpenAddons)
-        shownGroups.forEach { g ->
+        BandHeader(Group.Extras, on = current in Group.Extras.children, caret = null, onClick = onOpenAddons)
+        shownGroups.filter { it != Group.Extras }.forEach { g ->
             val single = g.children.singleOrNull()
             if (single != null) {
                 // A band of one page: the page itself.
                 BandHeader(g, on = current == single, caret = null) { onOpen(single) }
-                return@forEach
-            }
-            if (g == Group.Plugins) {
-                BandHeader(g, on = current in g.children, caret = null) { onOpen(g.children.first()) }
                 return@forEach
             }
             val isOpen = g in open
@@ -620,9 +619,9 @@ private fun SettingsRail(repository: Repository, onOpenAddons: () -> Unit, selec
                 Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(20.dp))
             }
             PageRow(androidx.compose.ui.graphics.vector.rememberVectorPainter(Icons.Outlined.Group), "Switch profile", null) { repository.showProfilePicker() }
-            PageRow(androidx.compose.ui.graphics.vector.rememberVectorPainter(Icons.Outlined.Inventory2), "Addons", null, onClick = onOpenAddons)
+            PageRow(androidx.compose.ui.graphics.vector.rememberVectorPainter(Icons.Outlined.Inventory2), "Addons & sources", null, onClick = onOpenAddons)
             SettingsLabel("Settings")
-            shownGroups.forEach { g ->
+            shownGroups.filter { it != Group.Extras }.forEach { g ->
                 val pages = g.shown
                 PageRow(painterResource(g.icon), g.label, if (pages.size > 1) pages.joinToString(", ") { I18n.tr(it.label) } else pages.firstOrNull()?.sub, isNew = g.isNew) { onOpen(g, null) }
             }
@@ -867,7 +866,7 @@ private fun SectionBody(
             Section.Motion -> MotionPage(settings, set)
             Section.Support -> SupportPage()
             Section.Licences -> LicencesPage()
-            Section.InstalledPlugins, Section.PluginRepos -> Unit // PluginExtensionsScreen, a page of its own
+            Section.AddonsAndSources, Section.PluginRepos -> Unit // SourcesHub, a page of its own
             Section.UserAgent -> UserAgentSettings()
             Section.Metadata -> ProvidersSection(repository, settings, set)
             Section.Storage -> StorageSection(repository, set)
@@ -2621,7 +2620,7 @@ internal fun SetupSettingsPage(repository: Repository, page: String, onBack: () 
     LaunchedEffect(addons) { if (!addons) runCatching { backFocus.requestFocus() } }
     androidx.activity.compose.BackHandler { if (addons) addons = false else onBack() }
     if (addons) {
-        AddonsScreen(repository, onBack = { addons = false })
+        if (app.harbor.android.perf.Perf.isTv) AddonsScreen(repository, onBack = { addons = false }) else SourcesHub(repository, onBack = { addons = false })
         return
     }
     Column(Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding().navigationBarsPadding()) {

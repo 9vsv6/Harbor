@@ -60,7 +60,6 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Close
@@ -89,7 +88,13 @@ internal class PluginArrangement(private val prefs: android.content.SharedPrefer
     private fun list(key: String) = prefs.getString(key, null)?.split('\n')?.filter { it.isNotBlank() }.orEmpty()
     private fun put(key: String, value: Collection<String>) = prefs.edit().putString(key, value.joinToString("\n")).apply()
 
-    fun pick(id: String) { selected = id; prefs.edit().putString("selected", id).apply() }
+    /** The ones you opened last, newest first. */
+    var recent by mutableStateOf(list("recent"))
+
+    fun pick(id: String) {
+        selected = id; prefs.edit().putString("selected", id).apply()
+        recent = (listOf(id) + (recent - id)).take(12); put("recent", recent)
+    }
 
     /** Installed plugins, the ones you moved first in your order, the rest as installed. */
     fun <T> sortPlugins(list: List<T>, id: (T) -> String): List<T> =
@@ -195,17 +200,12 @@ fun PluginsScreen(onBack: (() -> Unit)?, onOpen: (PluginBrowse.Item) -> Unit, on
             PluginSearchBox(query, { query = it }, Modifier.padding(start = side, end = side, bottom = 6.dp),
                 onSubmit = { asked = query.trim(); askRun++ }, onClear = { query = ""; asked = "" })
         }
-        // Your plugins along the top, kept in view as the page scrolls: pick one to see its rows.
+        // Kept in view as the page scrolls: the plugin whose rows these are, and the way to the others.
         stickyHeader(key = "tabs") {
-            LazyRow(
-                Modifier.fillMaxWidth().background(HarborColors.Canvas).padding(end = if (beside && topInset > 0.dp) 112.dp else 0.dp),
-                contentPadding = PaddingValues(horizontal = side, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                items(installed, key = { it.id }) { p ->
-                    PluginTab(p, p.id == current?.id && asked.isBlank(), p.id in loadingIds) { arrangement.pick(p.id); asked = ""; query = "" }
-                }
-            }
+            if (current != null) PluginSwitcher(
+                installed, current, arrangement.recent, loadingIds, showing = asked.isBlank(),
+                Modifier.background(HarborColors.Canvas).padding(start = side, end = if (beside && topInset > 0.dp) 112.dp else side, top = 8.dp, bottom = 8.dp),
+            ) { arrangement.pick(it); asked = ""; query = "" }
         }
         if (asked.isBlank() && shownRows.isNotEmpty()) item(key = "hero:${current?.id}") {
             PluginHero(shownRows, Modifier.padding(start = side, end = side, top = 6.dp, bottom = 10.dp), wide, onOpen)
@@ -249,31 +249,8 @@ fun PluginsScreen(onBack: (() -> Unit)?, onOpen: (PluginBrowse.Item) -> Unit, on
     )
 }
 
-/** One of your plugins in the row at the top: its picture, name and language, ringed while it's the open one. */
 @Composable
-private fun PluginTab(p: app.harbor.android.data.plugins.InstalledPlugin, on: Boolean, loading: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(14.dp)
-    Row(
-        Modifier.height(56.dp).widthIn(max = 230.dp).clip(shape).background(if (on) HarborColors.Raised else HarborColors.Surface)
-            .border(if (on) 1.5.dp else 1.dp, if (on) HarborColors.Accent else HarborColors.EdgeSoft, shape)
-            .clickable(onClick = onClick).padding(start = 9.dp, end = 16.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp),
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            PluginIcon(p.icon, p.name, 38.dp)
-            if (loading) Box(Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(Color(0x99000000)), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
-            }
-        }
-        Column(Modifier.weight(1f, fill = false)) {
-            NameText(p.name, color = if (on) HarborColors.Ink else HarborColors.InkMuted, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(langLabel(app.harbor.android.ui.manga.normLang(p.lang.singleOrNull())), color = HarborColors.InkSubtle, fontSize = 12.sp, maxLines = 1)
-        }
-    }
-}
-
-@Composable
-private fun PluginIcon(url: String?, name: String, size: androidx.compose.ui.unit.Dp) {
+internal fun PluginIcon(url: String?, name: String, size: androidx.compose.ui.unit.Dp) {
     Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.26f)).background(HarborColors.Raised), contentAlignment = Alignment.Center) {
         Text(name.take(1).uppercase(), color = HarborColors.InkSubtle, fontSize = (size.value * 0.45f).sp, fontWeight = FontWeight.Bold)
         if (url != null) AsyncImage(url, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
@@ -281,7 +258,7 @@ private fun PluginIcon(url: String?, name: String, size: androidx.compose.ui.uni
 }
 
 @Composable
-private fun GroupHeader(icon: String?, name: String, count: String, side: androidx.compose.ui.unit.Dp) {
+internal fun GroupHeader(icon: String?, name: String, count: String, side: androidx.compose.ui.unit.Dp) {
     Row(Modifier.padding(start = side, end = side, top = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         PluginIcon(icon, name, 26.dp)
         Text(name, color = HarborColors.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
@@ -301,7 +278,7 @@ private fun Note(text: String, side: androidx.compose.ui.unit.Dp) {
 
 /** One row: its title, a line under it, View all, and its posters. */
 @Composable
-private fun Shelf(title: String, kicker: String?, items: List<PluginBrowse.Item>, side: androidx.compose.ui.unit.Dp, onOpen: (PluginBrowse.Item) -> Unit, onAll: () -> Unit) {
+internal fun Shelf(title: String, kicker: String?, items: List<PluginBrowse.Item>, side: androidx.compose.ui.unit.Dp, onOpen: (PluginBrowse.Item) -> Unit, onAll: () -> Unit) {
     Column(Modifier.padding(top = 14.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = side), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -322,7 +299,7 @@ private fun Shelf(title: String, kicker: String?, items: List<PluginBrowse.Item>
 }
 
 @Composable
-private fun ShelfSkeleton(side: androidx.compose.ui.unit.Dp, title: String?) {
+internal fun ShelfSkeleton(side: androidx.compose.ui.unit.Dp, title: String?) {
     val pulse = androidx.compose.animation.core.rememberInfiniteTransition(label = "pulse")
     val alpha by pulse.animateFloat(0.25f, 0.5f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(800), androidx.compose.animation.core.RepeatMode.Reverse), label = "a")
     Column(Modifier.padding(horizontal = side, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
@@ -434,7 +411,7 @@ private fun PluginHero(rows: List<PluginBrowse.Row>, modifier: Modifier, wide: B
 
 /** View all: the row's posters in a grid, reading more pages as you near the end. */
 @Composable
-private fun PluginGrid(source: GridSource, onOpen: (PluginBrowse.Item) -> Unit, onClose: () -> Unit) {
+internal fun PluginGrid(source: GridSource, onOpen: (PluginBrowse.Item) -> Unit, onClose: () -> Unit) {
     var items by remember(source) { mutableStateOf(source.first) }
     var page by remember(source) { mutableStateOf(1) }
     var busy by remember(source) { mutableStateOf(false) }

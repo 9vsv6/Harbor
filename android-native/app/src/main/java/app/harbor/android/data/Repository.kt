@@ -553,6 +553,7 @@ class Repository(private val context: Context) {
         if (_settings.value.animeIdentityEnabled) AnimeIdentity.refreshIfStale(context)
         scope.launch { refreshTrackers(); runCatching { syncTrackerAvatar() } }
         accounts.load(prefs)
+        readPrimaryHarbor(prefs)
         profileLoaded.forEach { it(prefs) }
     }
 
@@ -600,7 +601,7 @@ class Repository(private val context: Context) {
 
     /** Trakt refused the renewal: that sign-in is spent, so Settings offers Connect again (as PC). */
     private fun traktSignedOut(spent: TrackerAuth) {
-        updateTrackers { if (it.trakt?.accessToken == spent.accessToken) it.copy(trakt = null) else it }
+        updateTrackers(byUser = false) { if (it.trakt?.accessToken == spent.accessToken) it.copy(trakt = null) else it }
     }
 
     /**
@@ -614,14 +615,14 @@ class Repository(private val context: Context) {
         // Leaving the page must not stop a renewal halfway: Trakt has already spent the old token by then.
         val auth = kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
             runCatching { Trakt.fresh(saved) }.getOrDefault(saved).also { auth ->
-                if (auth != saved) updateTrackers { if (it.trakt?.refreshToken == saved.refreshToken) it.copy(trakt = auth) else it }
+                if (auth != saved) updateTrackers(byUser = false) { if (it.trakt?.refreshToken == saved.refreshToken) it.copy(trakt = auth) else it }
             }
         }
         return try { block(auth) } catch (e: Net.HttpError) {
             if (e.code != 401) throw e
             val renewed = kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
                 renew(e, auth, { Trakt.fresh(it, force = true) }, ::traktSignedOut, "Your Trakt sign-in has expired. Connect Trakt again in Settings → Trakt.").also { renewed ->
-                    updateTrackers { if (it.trakt?.refreshToken == auth.refreshToken) it.copy(trakt = renewed) else it }
+                    updateTrackers(byUser = false) { if (it.trakt?.refreshToken == auth.refreshToken) it.copy(trakt = renewed) else it }
                 }
             }
             block(renewed)
@@ -651,7 +652,7 @@ class Repository(private val context: Context) {
         Simkl.appVersion = appVersion
         return try { block(auth) } catch (e: Net.HttpError) {
             if (e.code == 401 && Simkl.tokenRejected(auth)) {
-                updateTrackers { if (it.simkl?.accessToken == auth.accessToken) it.copy(simkl = null) else it }
+                updateTrackers(byUser = false) { if (it.simkl?.accessToken == auth.accessToken) it.copy(simkl = null) else it }
                 error("Your Simkl sign-in has expired. Connect Simkl again in Settings → Simkl.")
             }
             throw e
@@ -672,23 +673,24 @@ class Repository(private val context: Context) {
         // Leaving the page must not stop a renewal halfway, as with Trakt.
         val auth = kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
             runCatching { Mal.fresh(saved) }.getOrDefault(saved).also { auth ->
-                if (auth != saved) updateTrackers { if (it.mal?.accessToken == saved.accessToken) it.copy(mal = auth) else it }
+                if (auth != saved) updateTrackers(byUser = false) { if (it.mal?.accessToken == saved.accessToken) it.copy(mal = auth) else it }
             }
         }
         return try { block(auth) } catch (e: Net.HttpError) {
             if (e.code != 401) throw e
             val renewed = kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
                 renew(e, auth, { Mal.fresh(it, force = true) }, { spent ->
-                    updateTrackers { if (it.mal?.accessToken == spent.accessToken) it.copy(mal = null) else it }
+                    updateTrackers(byUser = false) { if (it.mal?.accessToken == spent.accessToken) it.copy(mal = null) else it }
                 }, "Your MyAnimeList sign-in has expired. Connect MyAnimeList again in Settings → MyAnimeList.").also { renewed ->
-                    updateTrackers { if (it.mal?.accessToken == auth.accessToken) it.copy(mal = renewed) else it }
+                    updateTrackers(byUser = false) { if (it.mal?.accessToken == auth.accessToken) it.copy(mal = renewed) else it }
                 }
             }
             block(renewed)
         }
     }
 
-    fun updateTrackers(change: (TrackerSettings) -> TrackerSettings) {
+    /** [byUser]: signed in or out by hand, which the Harbor account's other devices follow; a renewal isn't. */
+    fun updateTrackers(byUser: Boolean = true, change: (TrackerSettings) -> TrackerSettings) {
         val before = _trackers.value
         val next = change(before)
         _trackers.value = next
@@ -697,6 +699,10 @@ class Repository(private val context: Context) {
         if (next.refract != before.refract) { refract.refresh(); refract.flush() }
         val key = keyTrackers
         queueProfileWrite(key.name) { it[key] = Net.json.encodeToString(TrackerSettings.serializer(), next) }
+        if (byUser) for (service in app.harbor.android.data.profilesync.SignInService.entries) {
+            val token = next.signIn(service)?.accessToken
+            if (token != before.signIn(service)?.accessToken) profileSync.secrets.trackerEdited(service, token != null)
+        }
         if (next.trakt?.accessToken == null) _traktCw.value = emptyList()
         if (before.trakt?.accountIdentity != next.trakt?.accountIdentity) _traktWatchlist.value = emptyList()
         // A queue belongs to the account that missed the write (pending-sync.ts clearPending…).
@@ -762,7 +768,7 @@ class Repository(private val context: Context) {
             // As Trakt's below: once renewed, the old key is spent, so the new one must be kept.
             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
                 val fresh = runCatching { Mal.fresh(mal) }.getOrDefault(mal)
-                if (fresh != mal && profile == keyTrackers) updateTrackers { if (it.mal?.accessToken == mal.accessToken) it.copy(mal = fresh) else it }
+                if (fresh != mal && profile == keyTrackers) updateTrackers(byUser = false) { if (it.mal?.accessToken == mal.accessToken) it.copy(mal = fresh) else it }
             }
             if (profile != keyTrackers) return
         }
@@ -774,7 +780,7 @@ class Repository(private val context: Context) {
                 .getOrDefault(trakt).also { fresh ->
                     // Trakt's refresh token works once: the renewed sign-in must be kept, or Trakt is lost
                     // for good. It goes to the profile still holding the old token.
-                    if (fresh != trakt && profile == keyTrackers) updateTrackers { if (it.trakt?.refreshToken == trakt.refreshToken) it.copy(trakt = fresh) else it }
+                    if (fresh != trakt && profile == keyTrackers) updateTrackers(byUser = false) { if (it.trakt?.refreshToken == trakt.refreshToken) it.copy(trakt = fresh) else it }
                 }
         }
         if (profile != keyTrackers || _trackers.value.trakt != fresh) return
@@ -796,6 +802,7 @@ class Repository(private val context: Context) {
         accounts = accounts,
         activeProfileId = { profileId },
         notifications = trackerSyncEvents,
+        isTv = app.harbor.android.perf.Perf.isTv,
     )
 
     private val settingsCache = java.util.concurrent.ConcurrentHashMap<String, AppSettings>()
@@ -807,7 +814,93 @@ class Repository(private val context: Context) {
         profileSync.onAccountChanged()
     }
 
+    /** The primary profile's Harbor account, for when another profile is open. */
+    @Volatile private var primaryHarborId = ""
+
+    private fun primaryId() = primaryAmong(accounts.shared.value.primaryProfileId, _profiles.value)
+
+    private fun readPrimaryHarbor(prefs: Preferences) {
+        val saved = prefs[stringPreferencesKey(profileKeyFor(primaryId(), "harborAccount"))]
+        primaryHarborId = saved?.let { runCatching { Net.json.decodeFromString(HarborSession.serializer(), it) }.getOrNull() }?.user?.id.orEmpty()
+    }
+
+    private fun TrackerSettings.signIn(service: app.harbor.android.data.profilesync.SignInService): TrackerAuth? = when (service) {
+        app.harbor.android.data.profilesync.SignInService.Trakt -> trakt
+        app.harbor.android.data.profilesync.SignInService.Mal -> mal
+        app.harbor.android.data.profilesync.SignInService.AniList -> anilist
+        app.harbor.android.data.profilesync.SignInService.Simkl -> simkl
+    }
+
+    private val secretHost = object : app.harbor.android.data.profilesync.SecretHost {
+        override fun profile(): app.harbor.android.data.profilesync.SecretProfile? {
+            val id = profileId
+            // While a profile is being opened its sign-ins are still the last one's.
+            if (_activeProfile.value?.id != id || accounts.nuvioActive) return null
+            val primary = id == primaryId()
+            val account = accounts.harbor.value?.user?.id.orEmpty()
+            return app.harbor.android.data.profilesync.SecretProfile(
+                id, primary, if (app.harbor.android.perf.Perf.isTv) !primary else stremioOwner != id, account, if (primary) account else primaryHarborId,
+            )
+        }
+
+        override fun stremio() = _account.value?.let { app.harbor.android.data.profilesync.StremioSignIn(it.authKey, it.email) }
+
+        override suspend fun stremioOwner(authKey: String): app.harbor.android.data.profilesync.StremioOwner {
+            val (id, email) = StremioApi.owner(authKey) ?: throw java.io.IOException("Stremio didn't answer")
+            return app.harbor.android.data.profilesync.StremioOwner(id, email)
+        }
+
+        override suspend fun installStremio(profileId: String, session: app.harbor.android.data.profilesync.StremioSignIn): Boolean {
+            val was = _account.value
+            val authPref = keyProfileAuth
+            val emailPref = keyProfileEmail
+            if (profile()?.id != profileId) return false
+            var kept = false
+            context.store.edit {
+                // Signed in or out by hand in the meantime: that stays.
+                if (it[authPref] != was?.authKey) return@edit
+                it[authPref] = session.authKey
+                it[emailPref] = session.email
+                kept = true
+            }
+            if (!kept || profile()?.id != profileId || _account.value != was) return false
+            _account.value = Account(session.authKey, session.email)
+            scope.launch { runCatching { refresh() } }
+            return true
+        }
+
+        override fun tracker(service: app.harbor.android.data.profilesync.SignInService) = _trackers.value.signIn(service)
+
+        override fun installTracker(profileId: String, service: app.harbor.android.data.profilesync.SignInService, was: TrackerAuth?, next: TrackerAuth): Boolean {
+            if (profile()?.id != profileId) return false
+            var done = false
+            updateTrackers(byUser = false) { t ->
+                if (t.signIn(service)?.accessToken != was?.accessToken) t
+                else {
+                    done = true
+                    when (service) {
+                        app.harbor.android.data.profilesync.SignInService.Trakt -> t.copy(trakt = next)
+                        app.harbor.android.data.profilesync.SignInService.Mal -> t.copy(mal = next)
+                        app.harbor.android.data.profilesync.SignInService.AniList -> t.copy(anilist = next)
+                        app.harbor.android.data.profilesync.SignInService.Simkl -> t.copy(simkl = next)
+                    }
+                }
+            }
+            return done
+        }
+
+        override fun paidKeys() = PAID_KEYS.entries.associate { (service, name) -> name to _debridKeys.value[service].orEmpty() }
+
+        override fun writePaidKeys(patch: Map<String, String>) {
+            val next = _debridKeys.value.toMutableMap()
+            for ((service, name) in PAID_KEYS) patch[name]?.let { if (it.isBlank()) next.remove(service) else next[service] = it }
+            applyDebridKeys(next)
+            scope.launch { saveDebridKeys(next) }
+        }
+    }
+
     private fun wireProfileSync() {
+        profileSync.configureSecretHost(secretHost)
         profileSync.configureRosterStore(
             object : app.harbor.android.data.profilesync.RosterStore {
                 override fun read(): List<app.harbor.android.data.profilesync.LocalProfileLike> {
@@ -956,6 +1049,36 @@ class Repository(private val context: Context) {
 
                 override fun readLists(profileId: String): List<UserList>? =
                     if (profileId == this@Repository.profileId) _shelves.value.lists else listsCache[profileId]
+
+                override fun primaryId() = this@Repository.primaryId()
+
+                override fun readKeys(): Map<String, String> = buildMap {
+                    put("tmdbKey", _tmdbKey.value.orEmpty())
+                    put("omdbKey", _omdbKey.value.orEmpty())
+                    put("rpdbKey", _rpdbKey.value.orEmpty())
+                    for ((name, ours) in SYNCED_PROVIDER_KEYS) put(name, _providerKeys.value[ours].orEmpty())
+                    readSettings(primaryId())?.let { put("seekrApiKey", it.seekrApiKey) }
+                }
+
+                /** They were checked with their service where they were typed. */
+                override fun writeKeys(patch: Map<String, String>) {
+                    fun value(name: String) = patch[name]?.takeIf { it.isNotBlank() }
+                    if ("tmdbKey" in patch) _tmdbKey.value = value("tmdbKey")
+                    if ("omdbKey" in patch) _omdbKey.value = value("omdbKey")
+                    if ("rpdbKey" in patch) _rpdbKey.value = value("rpdbKey")
+                    val providers = _providerKeys.value.toMutableMap()
+                    for ((name, ours) in SYNCED_PROVIDER_KEYS) if (name in patch) value(name)?.let { providers[ours] = it } ?: providers.remove(ours)
+                    _providerKeys.value = providers
+                    patch["seekrApiKey"]?.let { key -> writeSettings(primaryId()) { it.copy(seekrApiKey = key) } }
+                    scope.launch {
+                        context.store.edit { prefs ->
+                            for ((name, pref) in listOf("tmdbKey" to KEY_TMDB, "omdbKey" to KEY_OMDB, "rpdbKey" to KEY_RPDB)) {
+                                if (name in patch) value(name)?.let { prefs[pref] = it } ?: prefs.remove(pref)
+                            }
+                            prefs[providerKeysPref] = Net.json.encodeToString(stringMap, providers)
+                        }
+                    }
+                }
 
                 override fun writeLists(profileId: String, lists: List<UserList>): Boolean {
                     listsCache[profileId] = lists
@@ -1655,9 +1778,9 @@ class Repository(private val context: Context) {
         val key = keySettings
         settingsCache[profileId] = next
         queueProfileWrite(key.name) { it[key] = encodeSettings(next) }
+        if (before.seekrApiKey != next.seekrApiKey) profileSync.keyEdited("seekrApiKey", next.seekrApiKey.isBlank())
         // PC settings.tsx: mark every synced profile section touched by this change.
-        app.harbor.android.data.profilesync.ProfileSyncAdapters.changedSettingsSections(before, next)
-            .forEach { profileSync.markSectionDirty(it) }
+        markPrefsChanged(settings = before to next)
     }
 
     private val _rpdbKey = MutableStateFlow<String?>(null)
@@ -1672,6 +1795,7 @@ class Repository(private val context: Context) {
         }
         context.store.edit { if (clean == null) it.remove(KEY_RPDB) else it[KEY_RPDB] = clean }
         _rpdbKey.value = clean
+        profileSync.keyEdited("rpdbKey", clean == null)
     }
 
     /** Keys for the other metadata providers (TheTVDB, MDBList, Fanart.tv) and the custom poster URL, by name. */
@@ -1685,6 +1809,7 @@ class Repository(private val context: Context) {
         val next = if (clean == null) _providerKeys.value - name else _providerKeys.value + (name to clean)
         context.store.edit { it[providerKeysPref] = Net.json.encodeToString(stringMap, next) }
         _providerKeys.value = next
+        SYNCED_PROVIDER_KEYS.entries.firstOrNull { it.value == name }?.let { profileSync.keyEdited(it.key, clean == null) }
     }
 
     private val _omdbKey = MutableStateFlow<String?>(null)
@@ -1696,6 +1821,7 @@ class Repository(private val context: Context) {
         if (clean != null) Omdb.verify(clean)
         context.store.edit { if (clean == null) it.remove(KEY_OMDB) else it[KEY_OMDB] = clean }
         _omdbKey.value = clean
+        profileSync.keyEdited("omdbKey", clean == null)
     }
 
     /** The source you last played for each title: "addonId|stream name". */
@@ -1840,6 +1966,7 @@ class Repository(private val context: Context) {
             it[emailPref] = login.email
         }
         _account.value = Account(login.authKey, login.email)
+        profileSync.secrets.stremioEdited(true)
         refresh()
     }
 
@@ -1855,17 +1982,19 @@ class Repository(private val context: Context) {
             it[emailPref] = email.orEmpty()
         }
         _account.value = Account(authKey, email.orEmpty())
+        profileSync.secrets.stremioEdited(true)
         refresh()
     }
 
     suspend fun signOut() {
         check(app.harbor.android.perf.Perf.isTv || accounts.canSignOutRoot()) { "Only the primary profile can sign out of the root account." }
-        _account.value?.let { StremioApi.logout(it.authKey) }
+        // Only this device forgets the session (PC auth.tsx): ending it at Stremio would sign out every device it came along to.
         context.store.edit {
             it.remove(keyProfileAuth)
             it.remove(keyProfileEmail)
         }
         _account.value = null
+        profileSync.secrets.stremioEdited(false)
         refresh()
     }
 
@@ -1873,12 +2002,15 @@ class Repository(private val context: Context) {
     suspend fun setDebrid(account: DebridAccount): String {
         val name = Debrid.verify(account)
         saveDebridKeys(_debridKeys.value + (account.service to account.apiKey))
+        profileSync.secrets.paidEdited(mapOf(PAID_KEYS.getValue(account.service) to account.apiKey))
         return name
     }
 
     /** Removes one service's key, or every key with no service named. */
     suspend fun clearDebrid(service: DebridService? = null) {
+        val gone = _debridKeys.value.keys.filter { service == null || it == service }
         saveDebridKeys(if (service == null) emptyMap() else _debridKeys.value - service)
+        profileSync.secrets.paidEdited(gone.associate { PAID_KEYS.getValue(it) to "" })
     }
 
     fun debridAccounts(): List<DebridAccount> = DebridService.entries.mapNotNull { service ->
@@ -1907,6 +2039,7 @@ class Repository(private val context: Context) {
         if (clean != null) Tmdb.verify(clean)
         context.store.edit { if (clean == null) it.remove(KEY_TMDB) else it[KEY_TMDB] = clean }
         _tmdbKey.value = clean
+        profileSync.keyEdited("tmdbKey", clean == null)
     }
 
     fun setAutoPlay(enabled: Boolean) {
@@ -1915,7 +2048,7 @@ class Repository(private val context: Context) {
         autoPlayCache[profileId] = enabled
         val key = keyAutoPlay
         queueProfileWrite(key.name) { it[key] = enabled }
-        if (before != enabled) profileSync.markSectionDirty("settings")
+        markPrefsChanged(autoPlay = before to enabled)
     }
 
     fun updatePlayerPrefs(change: (PlayerPrefs) -> PlayerPrefs) {
@@ -1925,8 +2058,24 @@ class Repository(private val context: Context) {
         playerPrefsCache[profileId] = next
         val key = keyPlayer
         queueProfileWrite(key.name) { it[key] = Net.json.encodeToString(PlayerPrefs.serializer(), next) }
-        app.harbor.android.data.profilesync.ProfileSyncAdapters.changedPlayerPrefsSections(before, next)
-            .forEach { profileSync.markSectionDirty(it) }
+        markPrefsChanged(player = before to next)
+    }
+
+    /** Queues the synced documents a change belongs to, off the main thread: a slider makes many of them. */
+    private fun markPrefsChanged(
+        settings: Pair<AppSettings, AppSettings> = _settings.value.let { it to it },
+        player: Pair<PlayerPrefs, PlayerPrefs> = _playerPrefs.value.let { it to it },
+        autoPlay: Pair<Boolean, Boolean> = _autoPlay.value.let { it to it },
+    ) {
+        if (settings.first == settings.second && player.first == player.second && autoPlay.first == autoPlay.second) return
+        val profile = profileId
+        scope.launch {
+            app.harbor.android.data.profilesync.ProfileSyncPrefs.changed(
+                app.harbor.android.data.profilesync.SyncPrefs(settings.first, player.first, autoPlay.first),
+                app.harbor.android.data.profilesync.SyncPrefs(settings.second, player.second, autoPlay.second),
+                profileSync.adapters.platform,
+            ).forEach { profileSync.markSectionDirty(it, profile) }
+        }
     }
 
     // ---- My List (Harbor's watchlist), kept on this device ----
@@ -2548,6 +2697,16 @@ class Repository(private val context: Context) {
         val KEY_DEBRID_KEY: Preferences.Key<String> = stringPreferencesKey("debridKey")
         val KEY_DEBRID_KEYS: Preferences.Key<String> = stringPreferencesKey("debridKeys")
         val KEY_PROFILES: Preferences.Key<String> = stringPreferencesKey("profiles")
+        /** Harbor PC's names for the keys kept by provider, and for the debrid keys. */
+        val SYNCED_PROVIDER_KEYS = mapOf(
+            "tvdbKey" to ProviderKey.TVDB, "mdblistKey" to ProviderKey.MDBLIST, "fanartKey" to ProviderKey.FANART, "subdlApiKey" to ProviderKey.SUBDL,
+            "subsourceApiKey" to ProviderKey.SUBSOURCE, "wyzieApiKey" to ProviderKey.WYZIE, "opensubtitlesApiKey" to ProviderKey.OPENSUBTITLES,
+            "theIntroDbKey" to ProviderKey.THEINTRODB,
+        )
+        val PAID_KEYS = mapOf(
+            DebridService.RealDebrid to "rdKey", DebridService.TorBox to "tbKey", DebridService.AllDebrid to "adKey",
+            DebridService.Premiumize to "pmKey", DebridService.DebridLink to "dlKey",
+        )
         val KEY_TMDB: Preferences.Key<String> = stringPreferencesKey("tmdbKey")
         val KEY_RPDB: Preferences.Key<String> = stringPreferencesKey("rpdbKey")
         val KEY_DISABLED_ADDONS: Preferences.Key<String> = stringPreferencesKey("disabledAddons")

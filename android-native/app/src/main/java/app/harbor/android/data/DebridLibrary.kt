@@ -19,7 +19,7 @@ internal data class LibraryEntry(val id: String, val name: String, val files: Li
 
 internal object DebridLibrary {
     /** [aliases]: other names the title is known by (an anime's romaji and English titles), matched exactly like [title]. */
-    data class Query(val type: String, val title: String, val year: Int? = null, val season: Int? = null, val episode: Int? = null, val aliases: List<String> = emptyList())
+    data class Query(val type: String, val title: String, val year: Int? = null, val season: Int? = null, val episode: Int? = null, val aliases: List<String> = emptyList(), val absolute: Int? = null)
     data class Match(val fileIndex: Int, val unverified: Boolean = false)
 
     fun query(type: String, id: String, title: String, year: Int?): Query {
@@ -98,6 +98,12 @@ internal object DebridLibrary {
                     (sameTitle(query, parsed.title) || (sameTitle(query, parent.title) && compatible(parent, titleQuery)))
             }
             if (confirmed != null) return Match(confirmed.index)
+            // "Show - 133" is S2E75 when the season before it had 58 episodes.
+            if (query.absolute != null) vids.firstOrNull {
+                val name = it.value.name
+                EpisodeSpans.match(name, expected) == IdentityMatch.Unknown && EpisodeSpans.showNumber(name) == query.absolute &&
+                    compatible(parse(name).copy(episode = null), titleQuery) && (sameTitle(query, parse(name).title) || sameTitle(query, parent.title))
+            }?.let { return Match(it.index) }
             // Mirrors PC episode-file.ts: no position guessing within an episode pack.
             if (vids.any { EpisodeSpans.match(it.value.name, expected) != IdentityMatch.Unknown }) return null
             if (vids.size != 1) return null

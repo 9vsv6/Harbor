@@ -82,7 +82,7 @@ import coil.compose.AsyncImage
 import androidx.compose.material3.Text as Words
 
 /** The kinds a search's results are narrowed to. */
-internal enum class SearchKind(val label: String) { All("All"), Movies("Movies"), Shows("Shows"), Anime("Anime"), People("People") }
+internal enum class SearchKind(val label: String) { All("All"), Movies("Movies"), Shows("Shows"), Anime("Anime"), People("People"), Plugins("Plugins") }
 
 /** A result's kind; null for an addon's own types, which only All shows. */
 internal fun searchKind(meta: Meta): SearchKind? = when {
@@ -99,6 +99,8 @@ internal fun searchKinds(found: SearchFound): List<Pair<SearchKind, Int>> {
         val count = when (kind) {
             SearchKind.All -> found.titles.size + found.people.size
             SearchKind.People -> found.people.size
+            // Plugins answer on their own time: the page adds them.
+            SearchKind.Plugins -> 0
             else -> counts[kind] ?: 0
         }
         if (count > 0) kind to count else null
@@ -158,7 +160,7 @@ internal fun SearchHeading(text: String) {
 }
 
 @Composable
-internal fun SearchKinds(kinds: List<Pair<SearchKind, Int>>, picked: SearchKind, side: Dp, onPick: (SearchKind) -> Unit) {
+internal fun SearchKinds(kinds: List<Pair<SearchKind, Int>>, picked: SearchKind, side: Dp, waiting: Boolean = false, onPick: (SearchKind) -> Unit) {
     LazyRow(Modifier.bleed(side), contentPadding = PaddingValues(horizontal = side), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(kinds, key = { it.first.name }) { (kind, count) ->
             val on = kind == picked
@@ -170,7 +172,8 @@ internal fun SearchKinds(kinds: List<Pair<SearchKind, Int>>, picked: SearchKind,
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
             ) {
                 Text(kind.label, color = if (on) HarborColors.Canvas else HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                Text("$count", color = if (on) HarborColors.Canvas.copy(alpha = 0.6f) else HarborColors.InkSubtle, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                if (kind == SearchKind.Plugins && waiting) CircularProgressIndicator(Modifier.size(13.dp), color = if (on) HarborColors.Canvas else HarborColors.InkMuted, strokeWidth = 1.8.dp)
+                else Text("$count", color = if (on) HarborColors.Canvas.copy(alpha = 0.6f) else HarborColors.InkSubtle, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             }
         }
     }

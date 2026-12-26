@@ -203,8 +203,8 @@ internal fun TvSideBar(
     // Picking a page folds the bar at once. The page usually takes the ring; one with nothing to select
     // leaves it here, on the slim bar, until the next press opens it again.
     var picked by remember { mutableStateOf(false) }
-    val open = held && !picked
     var more by remember { mutableStateOf(false) }
+    val open = (held || more) && !picked
     val inMore = items.more.any { it.on }
     state.activeKey = when {
         inMore && !more -> KEY_MORE
@@ -230,7 +230,11 @@ internal fun TvSideBar(
 
     @Composable
     fun Item(item: NavItem) = SideRow(item.label, item.on, open, state.requester(item.key), { tint -> Icon(painterResource(item.glyph), null, tint = tint, modifier = Modifier.size(22.dp)) }) {
-        if (item.on) onExit() else { picked = true; item.onClick() }
+        if (item.on) onExit() else {
+            // The slim bar has no room for More's pages: the ring moves to More before its item goes.
+            if (more && items.more.any { it.key == item.key }) runCatching { state.requester(KEY_MORE).requestFocus() }
+            picked = true; more = false; item.onClick()
+        }
     }
 
     if (open) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)))

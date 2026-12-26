@@ -19,7 +19,10 @@ data class FileIdentity(
 
 enum class IdentityMatch { Match, Mismatch, Unknown }
 enum class SelectionScope { Title, Episode, File }
-data class StreamSelection(val scope: SelectionScope = SelectionScope.Title, val series: Boolean = false, val expected: EpisodeSpan? = null, val file: FileIdentity? = null, val alternateEpisodes: List<EpisodeSpan> = emptyList()) {
+data class StreamSelection(val scope: SelectionScope = SelectionScope.Title, val series: Boolean = false, val expected: EpisodeSpan? = null, val file: FileIdentity? = null, val alternateEpisodes: List<EpisodeSpan> = emptyList(),
+    /** The episode's number across the whole show, for files that name no season ("Show - 133"). */
+    val absolute: Int? = null,
+) {
     fun episodeMatch(path: String): IdentityMatch {
         val matches = (listOfNotNull(expected) + alternateEpisodes).map { EpisodeSpans.match(path, it) }
         return when {
@@ -95,6 +98,10 @@ object FileSelection {
         val unnumbered = videos.size == 1 || videos.all { selection.episodeMatch(it.path) == IdentityMatch.Unknown }
         if (unnumbered) {
             (indexed?.takeIf { it in videos } ?: videos.singleOrNull())?.takeIf { selection.episodeMatch(it.path) == IdentityMatch.Unknown }?.let { return it }
+        }
+        // Two files with the number (two qualities, say) are as good as each other; the bigger one is the episode, not a sample.
+        selection.absolute?.let { number ->
+            videos.filter { selection.episodeMatch(it.path) == IdentityMatch.Unknown && EpisodeSpans.showNumber(it.path) == number }.maxByOrNull { it.size }?.let { return it }
         }
         throw ResolveFailure("episode-unconfirmed", AttemptStage.Select)
     }

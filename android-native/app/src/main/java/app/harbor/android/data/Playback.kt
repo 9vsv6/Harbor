@@ -1,6 +1,7 @@
 package app.harbor.android.data
 
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.withLock
 
@@ -55,11 +56,17 @@ object Playback {
                 if (accounts.isEmpty() && !app.harbor.android.data.plugins.Plugins.hasEnabled) null
                 else app.harbor.android.data.plugins.Plugins.titleFor(type, id)
             }
+            // Which number S2E75 has in the whole show, when no page has loaded the title; only the debrid library waits a moment for it.
+            val counting = if (type == "movie" || !EpisodeCounts.needed(id) || EpisodeCounts.knows(id)) null
+                else launch { runCatching { AddonClient.meta(addons, "series", id.substringBefore(':')) } }
             val fromLibrary = async {
                 val name = title.await()
+                if (accounts.isNotEmpty()) kotlinx.coroutines.withTimeoutOrNull(3_000) { counting?.join() }
                 val query = (name?.name ?: anime?.titles?.firstOrNull())?.let {
                     DebridLibrary.query(type, id, it, name?.year).let { q ->
                         if (anime == null) q else q.copy(season = anime.season, episode = anime.episode, aliases = anime.titles)
+                    }.let { q ->
+                        q.copy(absolute = EpisodeCounts.absolute(id))
                     }
                 }
                 if (accounts.isEmpty() || query == null) emptyList()
@@ -73,7 +80,7 @@ object Playback {
             }
             val each: (suspend (AddonClient.AddonStreams) -> Unit)? = partial?.let { p -> { group -> if (group.streams.isNotEmpty()) p(listOf(group)) } }
             val fromAddons = if (anime != null) AddonClient.streams(addons, each) { anime.idsFor(it, type) } else AddonClient.streams(addons, type, id, each)
-            fromAddons + fromPlugins.await() + fromLibrary.await()
+            (fromAddons + fromPlugins.await() + fromLibrary.await()).also { counting?.cancel() }
         }
         onFailures?.invoke(groups.filter { it.error != null }.map { it.addon.manifest.name to it.error!! })
         return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
@@ -97,7 +104,8 @@ object Playback {
     ): List<RankedStream> {
         val rank = addons.withIndex().associate { it.value to it.index }
         // An addon can list a source twice (asked under two ids for anime, say): one row each, as lists key on it.
-        val all = groups.sortedBy { rank[it.addon] ?: Int.MAX_VALUE }.flatMap { group -> group.streams.map { RankedStream(group.addon, it.copy(fileIdentity = null), StreamSelection.forVideo(type, videoId).let { request ->
+        val absolute = if (type == "movie") null else EpisodeCounts.absolute(videoId)
+        val all = groups.sortedBy { rank[it.addon] ?: Int.MAX_VALUE }.flatMap { group -> group.streams.map { RankedStream(group.addon, it.copy(fileIdentity = null), StreamSelection.forVideo(type, videoId).copy(absolute = absolute).let { request ->
             if (anime == null) request else request.copy(series = true, scope = SelectionScope.Episode, expected = anime.season?.let { season -> anime.episode?.let { episode -> EpisodeSpan(season, episode) } }, alternateEpisodes = anime.coordinates.drop(1).map { (season, episode) -> EpisodeSpan(season, episode) })
         }) } }.distinctBy(::rowKey)
         val kept = all.filter { allowed(it.stream, settings) }
