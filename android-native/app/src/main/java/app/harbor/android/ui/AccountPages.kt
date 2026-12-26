@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import kotlinx.coroutines.CoroutineScope
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -79,7 +80,7 @@ import kotlinx.coroutines.launch
  * belong to the primary profile unless it grants secondary profiles access (Privileges).
  */
 
-private val Danger = Color(0xFFE5484D)
+internal val AccountDanger = Color(0xFFE5484D)
 private val NuvioCyan = Color(0xFF67E8F9)
 
 /** Which administrative tab a gate guards, with Harbor's wording for the locked message. */
@@ -181,10 +182,10 @@ fun PhoneStremioPage(repository: Repository, onOpenAddons: () -> Unit) {
                     catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
                     catch (_: Exception) { error = "Could not sign out. Try again." }
                     finally { busy = false }
-                } }, enabled = !busy) { Text("Sign out", color = Danger) }
+                } }, enabled = !busy) { Text("Sign out", color = AccountDanger) }
             }
         }
-        error?.let { Text(it, color = Danger, fontSize = 14.sp) }
+        error?.let { Text(it, color = AccountDanger, fontSize = 14.sp) }
     }
     SettingsSection("Synced addons", "Harbor pulls your addon collection from Stremio. Manage individual addons in Streaming sources.") {
         if (account == null) AccountRow(R.drawable.set_puzzle, false, "Your collection", "Sign in to Stremio first. Your installed addons sync from there.") {}
@@ -329,13 +330,13 @@ private fun PhoneIdentityPage(repository: Repository) {
                 if (name.trim() != identity.name) HButton(onClick = { save { it.copy(name = name.trim()) } }, enabled = !busy && name.isNotBlank()) { Text(if (busy) "Saving…" else "Save") }
             }
         }
-        error?.let { Text(it, color = Danger, fontSize = 14.sp) }
+        error?.let { Text(it, color = AccountDanger, fontSize = 14.sp) }
         IdentitySyncStatus(repository)
         run {
             AccountRow(R.drawable.set_image, false, "Avatar", "Upload a picture of your own, or pick one from the Harbor catalog.") {
                 HGhostButton(onClick = { upload.launch("image/*") }, enabled = !busy) { Text("Upload photo") }
                 AccountAvatarFan(onOpen = { catalog = true }, onRandomize = { avatar -> save { it.copy(avatar = avatar) } }, enabled = !busy, label = "or use one of our avatars")
-                if (identity.avatar != null) HLinkButton(onClick = { save { it.copy(avatar = null) } }, enabled = !busy) { Text("Reset to default", color = Danger) }
+                if (identity.avatar != null) HLinkButton(onClick = { save { it.copy(avatar = null) } }, enabled = !busy) { Text("Reset to default", color = AccountDanger) }
             }
             RowRule()
             RowText("Your color", "Colors your name, your cursor in Watch Together, and the ring around your avatar.")
@@ -533,7 +534,7 @@ private fun ProfileSyncStatusSection(repository: Repository) {
 
     val dotColor = when (tone) {
         "on" -> HarborColors.Accent
-        "warn" -> Danger
+        "warn" -> AccountDanger
         else -> HarborColors.InkSubtle
     }
     val busy = status.phase == app.harbor.android.data.profilesync.SyncPhase.Pushing ||
@@ -573,13 +574,13 @@ private fun ProfileSyncStatusSection(repository: Repository) {
         if (enabled) SecretSyncToggles(repository)
         if (parkedList.isNotEmpty()) {
             Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Danger.copy(alpha = 0.15f)).padding(horizontal = 16.dp, vertical = 14.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(AccountDanger.copy(alpha = 0.15f)).padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-                    Icon(painterResource(R.drawable.set_cloud_off), null, tint = Danger, modifier = Modifier.padding(top = 3.dp).size(18.dp))
+                    Icon(painterResource(R.drawable.set_cloud_off), null, tint = AccountDanger, modifier = Modifier.padding(top = 3.dp).size(18.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Local changes were kept aside", color = Danger, fontSize = 16.5.sp, fontWeight = FontWeight.Medium)
+                        Text("Local changes were kept aside", color = AccountDanger, fontSize = 16.5.sp, fontWeight = FontWeight.Medium)
                         Text(
                             "A newer copy from another device replaced your local ${parkedList.joinToString(", ") { syncSectionLabel(it.section) }}. You can restore your version once.",
                             color = HarborColors.InkMuted,
@@ -628,71 +629,102 @@ private fun SignedOutHero(onSignIn: (String) -> Unit, onOpenStremio: () -> Unit)
     }
 }
 
-/** account-auth-form.tsx: Sign in / Create account, and "Forgot password?" with the recovery key. */
-@Composable
-internal fun HarborAuthForm(repository: Repository, initialMode: String, onRecovery: (String) -> Unit, onClose: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    var mode by remember { mutableStateOf(initialMode) }
-    var username by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var recovery by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    val trimmed = username.trim()
-    val usernameOk = HarborAccount.USERNAME.matches(trimmed)
-    val ready = usernameOk && when (mode) {
+/** account-auth-form.tsx's state: signing in, creating an account and resetting a password with the recovery key. */
+internal class HarborAuthState(private val repository: Repository, private val scope: CoroutineScope, initialMode: String, private val onRecovery: (String) -> Unit) {
+    var mode by mutableStateOf(initialMode)
+        private set
+    var username by mutableStateOf("")
+        private set
+    var password by mutableStateOf("")
+        private set
+    var recovery by mutableStateOf("")
+        private set
+    var busy by mutableStateOf(false)
+        private set
+    var error by mutableStateOf<String?>(null)
+        private set
+    val trimmed get() = username.trim()
+    val usernameOk get() = HarborAccount.USERNAME.matches(trimmed)
+    val ready get() = usernameOk && when (mode) {
         "register" -> password.length >= 8
         "recover" -> password.length >= 8 && recovery.isNotBlank()
         else -> password.isNotEmpty()
     }
-    val heading = when (mode) {
+    val heading get() = when (mode) {
         "register" -> "Create your Harbor account"
         "recover" -> "Reset your password"
         else -> "Sign in to Harbor"
     }
-    val sub = when (mode) {
+    val sub get() = when (mode) {
         "register" -> "One free account for your handle, themes, and sync."
         "recover" -> "Use the recovery key you saved when you made your account."
         else -> "Sign in to pick up where you left off."
     }
-    SettingsSection(heading, sub) {
-        if (mode != "recover") {
-            OptionScale(listOf("signin" to "Sign in", "register" to "Create account"), { it == mode }) { mode = it; error = null }
+    val action get() = when (mode) {
+        "register" -> "Create my account"
+        "recover" -> "Reset password"
+        else -> "Sign in"
+    }
+
+    fun open(next: String) { mode = next; error = null }
+    fun typeUsername(value: String) { username = value; error = null }
+    fun typePassword(value: String) { password = value; error = null }
+    fun typeRecovery(value: String) { recovery = value.trim(); error = null }
+
+    fun submit() {
+        if (!ready || busy) return
+        scope.launch {
+            busy = true
+            error = null
+            runCatching {
+                when (mode) {
+                    "register" -> HarborAccount.register(trimmed, password).let { (s, code) -> onRecovery(code); repository.accounts.saveHarbor(s) }
+                    "recover" -> HarborAccount.recover(trimmed, recovery, password).let { (s, code) -> onRecovery(code); repository.accounts.saveHarbor(s) }
+                    else -> repository.accounts.saveHarbor(HarborAccount.login(trimmed, password))
+                }
+            }.onFailure { error = it.message ?: "Something went wrong. Try again." }
+            busy = false
+        }
+    }
+}
+
+@Composable
+internal fun rememberHarborAuth(repository: Repository, initialMode: String, onRecovery: (String) -> Unit): HarborAuthState {
+    val scope = rememberCoroutineScope()
+    val recovered by androidx.compose.runtime.rememberUpdatedState(onRecovery)
+    return remember { HarborAuthState(repository, scope, initialMode) { recovered(it) } }
+}
+
+/** account-auth-form.tsx: Sign in / Create account, and "Forgot password?" with the recovery key. */
+@Composable
+@OptIn(ExperimentalLayoutApi::class)
+internal fun HarborAuthForm(repository: Repository, initialMode: String, onRecovery: (String) -> Unit, onClose: () -> Unit) {
+    val form = rememberHarborAuth(repository, initialMode, onRecovery)
+    SettingsSection(form.heading, form.sub) {
+        if (form.mode != "recover") {
+            OptionScale(listOf("signin" to "Sign in", "register" to "Create account"), { it == form.mode }, form::open)
         }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             FieldLabel("Username")
-            HTextField(username, { username = it; error = null }, Modifier.fillMaxWidth(), label = { Text("yourname") }, singleLine = true)
-            if (mode == "register" && trimmed.isNotEmpty() && !usernameOk) Text("3 to 24 letters, numbers, or underscores.", color = HarborColors.InkSubtle, fontSize = 14.sp)
-            if (mode == "recover") {
+            HTextField(form.username, form::typeUsername, Modifier.fillMaxWidth(), label = { Text("yourname") }, singleLine = true)
+            if (form.mode == "register" && form.trimmed.isNotEmpty() && !form.usernameOk) Text("3 to 24 letters, numbers, or underscores.", color = HarborColors.InkSubtle, fontSize = 14.sp)
+            if (form.mode == "recover") {
                 FieldLabel("Recovery key")
-                HTextField(recovery, { recovery = it.trim(); error = null }, Modifier.fillMaxWidth(), label = { Text("XXXX-XXXX-XXXX-XXXX") }, singleLine = true)
+                HTextField(form.recovery, form::typeRecovery, Modifier.fillMaxWidth(), label = { Text("XXXX-XXXX-XXXX-XXXX") }, singleLine = true)
             }
-            FieldLabel(if (mode == "recover") "New password" else "Password")
-            PasswordField(password, { password = it; error = null }, if (mode == "signin") "Your password" else "At least 8 characters")
+            FieldLabel(if (form.mode == "recover") "New password" else "Password")
+            PasswordField(form.password, form::typePassword, if (form.mode == "signin") "Your password" else "At least 8 characters")
         }
-        error?.let { Text(it, color = Danger, fontSize = 14.5.sp) }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        form.error?.let { Text(it, color = AccountDanger, fontSize = 14.5.sp) }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             HButton(
-                onClick = {
-                    scope.launch {
-                        busy = true
-                        error = null
-                        runCatching {
-                            when (mode) {
-                                "register" -> HarborAccount.register(trimmed, password).let { (s, code) -> onRecovery(code); repository.accounts.saveHarbor(s) }
-                                "recover" -> HarborAccount.recover(trimmed, recovery, password).let { (s, code) -> onRecovery(code); repository.accounts.saveHarbor(s) }
-                                else -> repository.accounts.saveHarbor(HarborAccount.login(trimmed, password))
-                            }
-                        }.onFailure { error = it.message ?: "Something went wrong. Try again." }
-                        busy = false
-                    }
-                },
-                enabled = ready && !busy,
-            ) { Text(if (busy) "Working…" else when (mode) { "register" -> "Create my account"; "recover" -> "Reset password"; else -> "Sign in" }) }
+                onClick = form::submit,
+                enabled = form.ready && !form.busy,
+            ) { Text(if (form.busy) "Working…" else form.action) }
             HLinkButton(onClick = onClose) { Text("Cancel") }
+            if (form.mode == "signin") HLinkButton(onClick = { form.open("recover") }) { Text("Forgot password?") }
+            if (form.mode == "recover") HLinkButton(onClick = { form.open("signin") }) { Text("Back to sign in") }
         }
-        if (mode == "signin") HLinkButton(onClick = { mode = "recover"; error = null }) { Text("Forgot password?") }
-        if (mode == "recover") HLinkButton(onClick = { mode = "signin"; error = null }) { Text("Back to sign in") }
     }
 }
 
@@ -773,8 +805,8 @@ private fun HarborIdentityCard(repository: Repository, author: app.harbor.androi
                 Text(if (author.handle != null) "Change handle" else "Claim a handle")
             }
             HGhostButton(onClick = { signingOut = true; scope.launch { repository.accounts.harborSignOut() } }, enabled = !signingOut) {
-                Icon(painterResource(R.drawable.set_log_out), null, Modifier.size(16.dp), tint = Danger)
-                Text("Sign out", color = Danger)
+                Icon(painterResource(R.drawable.set_log_out), null, Modifier.size(16.dp), tint = AccountDanger)
+                Text("Sign out", color = AccountDanger)
             }
         }
         if (editing) HandleClaim(repository, author)
@@ -803,10 +835,10 @@ private fun HandleClaim(repository: Repository, author: app.harbor.android.data.
             val ok = s == "available"
             Text(
                 if (ok) "@${handle.trim().lowercase()} is available" else reason ?: when (s) { "taken" -> "That handle is taken."; "reserved" -> "That handle is reserved."; else -> "That handle can't be used." },
-                color = if (ok) Success else Danger, fontSize = 14.sp,
+                color = if (ok) Success else AccountDanger, fontSize = 14.sp,
             )
         }
-        error?.let { Text(it, color = Danger, fontSize = 14.sp) }
+        error?.let { Text(it, color = AccountDanger, fontSize = 14.sp) }
         HButton(
             onClick = {
                 scope.launch {
@@ -1039,11 +1071,11 @@ fun NuvioAuthDialog(repository: Repository, onDismiss: () -> Unit, onSuccess: ()
                 }
                 Text("Opens nuvio.tv/link in your browser. Enter code or approve online.", color = HarborColors.InkSubtle, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                 if (l != null) HLinkButton(onClick = { uri.openUri(l.url) }) { Text("Open nuvio.tv/link again") }
-                webError?.let { Text(it, color = Danger, fontSize = 13.sp) }
+                webError?.let { Text(it, color = AccountDanger, fontSize = 13.sp) }
                 Text("OR USE EMAIL", color = HarborColors.InkSubtle, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.9.sp)
                 HTextField(email, { email = it; error = null }, Modifier.fillMaxWidth(), label = { Text("Email") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
                 PasswordField(password, { password = it; error = null }, "Password")
-                error?.let { Text(it, color = Danger, fontSize = 13.sp) }
+                error?.let { Text(it, color = AccountDanger, fontSize = 13.sp) }
                 HButton(
                     onClick = ::signIn,
                     modifier = Modifier.fillMaxWidth(),
@@ -1100,10 +1132,10 @@ private fun NuvioAccountCard(repository: Repository) {
             Text(session.userId, color = HarborColors.InkSubtle, fontSize = 13.sp)
         }
         AccountRow(R.drawable.set_log_out, false, if (app.harbor.android.perf.Perf.isTv) "Disconnect Nuvio" else "Sign out of Nuvio", "Stops syncing with your Nuvio account on this device.") {
-            HGhostButton(onClick = { scope.launch { repository.accounts.nuvioSignOut() } }) { Text(if (app.harbor.android.perf.Perf.isTv) "Disconnect" else "Sign out", color = Danger) }
+            HGhostButton(onClick = { scope.launch { repository.accounts.nuvioSignOut() } }) { Text(if (app.harbor.android.perf.Perf.isTv) "Disconnect" else "Sign out", color = AccountDanger) }
         }
     }
-    error?.let { Text(it, color = Danger, fontSize = 14.sp) }
+    error?.let { Text(it, color = AccountDanger, fontSize = 14.sp) }
     if (auth) NuvioAuthDialog(repository, onDismiss = { auth = false }) { auth = false }
 }
 
@@ -1293,7 +1325,7 @@ private fun PhoneNuvioAddonsCard(repository: Repository, onOpenAddons: () -> Uni
             RowRule()
             RowText("Addon collection mode", "Choose whether Nuvio operates with its own isolated addons or merges with your Stremio library.")
             NuvioAddonModeCards(settings.nuvioAddonMode) { mode -> repository.updateSettings { it.copy(nuvioAddonMode = mode) } }
-            error?.let { Text(it, color = Danger, fontSize = 14.sp) }
+            error?.let { Text(it, color = AccountDanger, fontSize = 14.sp) }
         }
     }
 }

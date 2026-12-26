@@ -103,6 +103,7 @@ class HarborApp : Application(), coil.ImageLoaderFactory {
         app.harbor.android.ui.HarborFonts.assets = assets
         app.harbor.android.data.PlayQueue.init(this)
         app.harbor.android.data.StremioSync.init(this)
+        repository.appScope.launch { repository.followSyncedMedia() }
         app.harbor.android.data.TitleSubs.init(this)
         // Look-and-feel settings reach every screen, the player's too, through HarborDisplay.
         val main = MainScope()

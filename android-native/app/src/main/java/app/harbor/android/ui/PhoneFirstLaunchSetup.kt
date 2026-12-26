@@ -78,8 +78,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /*
  * Phone and tablet first-launch setup, laid out as Harbor PC's onboarding modal
- * (components/onboarding.tsx): one rounded card, the step's label, "Skip for now" and the close button
- * across its top, and a footer with "Back", the progress dots and the white pill button. TV keeps its own setup.
+ * (components/onboarding.tsx): the drifting posters first, then one rounded card. A tablet has PC's footer, the
+ * dots at the left and "Skip for now", "Back" and the white pill at the right; a phone hasn't the width, so its
+ * step label and "Skip for now" are across the top. TV's own is FirstLaunchSetup.
  *
  * Steps, in PC's order: language, welcome, TMDB, library, streaming, playback (Android's own), subtitles, done.
  */
@@ -104,6 +105,7 @@ internal fun PhoneFirstLaunchSetup(repository: Repository, step: Int) {
     val compact = LocalConfiguration.current.screenWidthDp < 600 || !tabletLayout()
     // A phone held sideways: a slim footer on one line and a wider card, or the page itself has no room left.
     val short = LocalConfiguration.current.screenHeightDp < 480
+    val narrow = compact || short
     val current = step.coerceIn(0, DONE)
     val visible = remember(choices) { SetupSteps.visible(tv = false, choices) }
     fun go(next: Int) {
@@ -141,10 +143,6 @@ internal fun PhoneFirstLaunchSetup(repository: Repository, step: Int) {
     LaunchedEffect(Unit) { LaunchGate.open() }
 
     when (val page = pane) {
-        "harbor" -> {
-            SetupHarborSignInPane(repository) { pane = null }
-            return
-        }
         "account", "sources" -> {
             SetupSettingsPage(repository, page) { pane = null }
             return
@@ -152,6 +150,12 @@ internal fun PhoneFirstLaunchSetup(repository: Repository, step: Int) {
     }
     // On the first step Back leaves Harbor, and setup is still there next time; the close button ends it.
     BackHandler(enabled = current > 0) { goBack() }
+    // Only where setup begins: coming back to a later step goes straight to it.
+    var opening by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(step == LANGUAGE) }
+    if (opening) {
+        SetupSplash(Modifier.fillMaxSize().background(HarborColors.Canvas)) { opening = false }
+        return
+    }
 
     Box(
         Modifier.fillMaxSize().background(HarborColors.Canvas).safeDrawingPadding().imePadding()
@@ -165,7 +169,7 @@ internal fun PhoneFirstLaunchSetup(repository: Repository, step: Int) {
                 .clip(shape).background(HarborColors.Elevated.copy(alpha = 0.95f)).border(1.dp, HarborColors.EdgeSoft, shape),
         ) {
             // Sideways, the first two pages have only the close button up there: it sits over the page instead.
-            if (!short || current >= TMDB) Header(current, choices, busy, short, onSkip = ::goNext, onClose = { go(SetupProgress.COMPLETE) })
+            if (narrow && (!short || current >= TMDB)) Header(current, choices, busy, short, onSkip = ::goNext, onClose = { go(SetupProgress.COMPLETE) })
             Box(Modifier.weight(1f, fill = compact || short)) {
                 AnimatedContent(
                     targetState = current,
@@ -176,8 +180,11 @@ internal fun PhoneFirstLaunchSetup(repository: Repository, step: Int) {
                 ) { s ->
                     Column(
                         Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-                            .padding(horizontal = if (compact) 24.dp else 48.dp, vertical = if (short) 12.dp else if (compact) 22.dp else 32.dp),
+                            .padding(horizontal = if (compact) 24.dp else 48.dp, vertical = if (short) 12.dp else if (compact) 22.dp else 40.dp),
                     ) {
+                        if (!narrow) phoneStepHeader(s, choices).takeIf { it.isNotEmpty() }?.let {
+                            Text(it.uppercase(), color = HarborColors.InkSubtle, fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.8.sp, modifier = Modifier.padding(bottom = 12.dp))
+                        }
                         when (s) {
                             LANGUAGE -> LanguageStep(repository, if (short) 3 else 2)
                             WELCOME -> WelcomeStep(repository, compact && !short, short, restoring) { pane = "harbor" }
@@ -190,19 +197,21 @@ internal fun PhoneFirstLaunchSetup(repository: Repository, step: Int) {
                         }
                     }
                 }
-                if (short && current < TMDB) Box(Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 10.dp)) { CloseSetup(busy) { go(SetupProgress.COMPLETE) } }
+                if (current < DONE && (!narrow || short && current < TMDB)) Box(Modifier.align(Alignment.TopEnd).padding(top = if (narrow) 6.dp else 12.dp, end = if (narrow) 10.dp else 12.dp)) { CloseSetup(busy) { go(SetupProgress.COMPLETE) } }
             }
             error?.let { Text(it, color = HarborColors.InkMuted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp)) }
             Footer(current, visible, compact && !short, short, busy, onJump = ::go, onBack = ::goBack, onNext = ::goNext)
         }
     }
+    if (pane == "harbor") SetupHarborDialog(repository) { pane = null }
 }
 
 @Composable
 private fun Footer(step: Int, visible: List<Int>, compact: Boolean, short: Boolean, busy: Boolean, onJump: (Int) -> Unit, onBack: () -> Unit, onNext: () -> Unit) {
     val back: @Composable () -> Unit = {
         if (step > LANGUAGE) Row(
-            Modifier.height(44.dp).clip(RoundedCornerShape(50)).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(50))
+            Modifier.height(44.dp).clip(RoundedCornerShape(50))
+                .then(if (compact || short) Modifier.border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(50)) else Modifier)
                 .clickable(enabled = !busy, role = Role.Button, onClick = onBack).padding(start = 14.dp, end = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -241,9 +250,21 @@ private fun Footer(step: Int, visible: List<Int>, compact: Boolean, short: Boole
             Modifier.fillMaxWidth().background(HarborColors.Canvas.copy(alpha = 0.4f)).padding(horizontal = if (short) 18.dp else 32.dp, vertical = if (short) 7.dp else 20.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { back() }
-            Dots(step, visible, onJump)
-            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { next() }
+            if (short) {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { back() }
+                Dots(step, visible, onJump)
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { next() }
+            } else {
+                Dots(step, visible, onJump)
+                Spacer(Modifier.weight(1f))
+                if (step in TMDB..SUBTITLES) Box(
+                    Modifier.height(44.dp).clip(RoundedCornerShape(50)).clickable(enabled = !busy, role = Role.Button, onClick = onNext).padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text("Skip for now", color = HarborColors.InkMuted, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
+                back()
+                Spacer(Modifier.width(8.dp))
+                next()
+            }
         }
     }
 }
@@ -356,17 +377,6 @@ private fun StepBody(text: String, modifier: Modifier = Modifier) {
     Text(text, color = HarborColors.InkMuted, fontSize = 15.sp, lineHeight = 24.sp, modifier = modifier.padding(top = 12.dp))
 }
 
-@Composable
-private fun Wordmark(size: Int) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(painterResource(R.drawable.harbor_mark), null, tint = HarborColors.Ink, modifier = Modifier.size((size * 1.1f).dp))
-        Text(
-            "Harbor", color = HarborColors.Ink, fontSize = size.sp, fontWeight = FontWeight.Medium,
-            fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair), modifier = Modifier.padding(start = 8.dp),
-        )
-    }
-}
-
 // ---------------- Steps ----------------
 
 /** PC's language step: a greeting that cycles through every language, then a two-column choice. */
@@ -440,7 +450,7 @@ private fun Radio(on: Boolean, size: Int = 20) {
 @Composable
 private fun WelcomeStep(repository: Repository, compact: Boolean, short: Boolean, restoring: Boolean, onHarborSignIn: () -> Unit) {
     Spacer(Modifier.height(if (short) 2.dp else 8.dp))
-    Wordmark(if (compact || short) 38 else 44)
+    HarborWordmark(if (compact || short) 38 else 44)
     StepBody(
         "A client for the Stremio protocol. Two minutes to set up; most of it optional. You stay in control of every key.",
         Modifier.padding(top = 6.dp),

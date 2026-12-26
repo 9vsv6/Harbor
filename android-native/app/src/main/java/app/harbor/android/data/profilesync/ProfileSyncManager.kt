@@ -299,8 +299,23 @@ class ProfileSyncManager(
     fun onBackground() {
         foreground = false
         if (!started) return
-        flushSyncNow()
+        flushJob?.cancel()
+        if (engine.rateLimitRemaining() > 0L) return
+        flushJob = scope.launch {
+            opMutex.withLock { engine.queueChangedSections() }
+            flush(notify = false)
+        }
     }
+
+    /** Something this device keeps in the account may have changed: what did is sent without waiting for the next pull. */
+    fun contentChanged() {
+        if (!started || queueJob?.isActive == true) return
+        queueJob = scope.launch {
+            opMutex.withLock { engine.queueChangedSections() }
+            if (queue.queueSize() > 0) scheduleFlush()
+        }
+    }
+    @Volatile private var queueJob: Job? = null
 
     /** Mirrors PC `harbor:active-profile-changed` listener in `scheduler.ts`. */
     fun onProfileChanged() {

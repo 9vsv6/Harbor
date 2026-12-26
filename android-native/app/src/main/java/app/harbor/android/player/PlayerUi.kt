@@ -370,7 +370,7 @@ fun PlayerUi(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions, can
             }
         } else {
             // Gone while you style the subtitles: they sit under the controls, dimmed, where the change can't be seen.
-            AnimatedVisibility(state.controlsVisible && (state.subtitlesLift || state.panel != Panel.SubStyle) && state.endScreen == null && !state.stillWatching && !state.tvCovered && !(state.tv && (state.panel == Panel.Subtitles || state.panel == Panel.Audio || state.panel == Panel.Sources || state.liveSync != null)),
+            AnimatedVisibility(state.controlsVisible && (state.subtitlesLift || state.panel != Panel.SubStyle) && state.endScreen == null && !state.stillWatching && !state.tvCovered && !(state.tv && (state.panel == Panel.Subtitles || state.panel == Panel.Audio || state.panel == Panel.Picture || state.panel == Panel.Sources || state.liveSync != null)),
                 // A fade draws the whole screen twice over the video, more than a weak TV can do in a frame.
                 enter = if (state.tv && !app.harbor.android.perf.Perf.motion) androidx.compose.animation.EnterTransition.None else fadeIn(),
                 exit = if (state.tv && !app.harbor.android.perf.Perf.motion) androidx.compose.animation.ExitTransition.None else fadeOut()) {
@@ -448,6 +448,7 @@ fun PlayerUi(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions, can
         if (!state.tv && state.showStats) SmartPictureStats(state, actions, Modifier.align(Alignment.TopEnd).padding(16.dp))
         if (state.tv && state.panel == Panel.Subtitles) TvSubtitlePanel(state, prefs, actions)
         if (state.tv && state.panel == Panel.Audio) TvAudioPanel(state, actions)
+        if (state.tv && state.panel == Panel.Picture) TvPicturePanel(state, actions)
         if (state.panel == Panel.SubStyle) SubStyleBar(state, prefs, actions)
         SubSyncBar(state, actions)
         AutoSyncPill(state, actions)

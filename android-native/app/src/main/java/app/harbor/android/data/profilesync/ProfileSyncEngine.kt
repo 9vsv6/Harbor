@@ -288,6 +288,7 @@ class ProfileSyncEngine(
             if (!revs.isHydrated(key)) return
             val adapter = sections.sectionAdapter(section) ?: return
             val profileId = resolveProfileId(scope, section) ?: return
+            if (!adapter.canPush(profileId)) return
             val value = safeRead(adapter, profileId)
             if (sections.isStructurallyEmpty(value)) return
             val serialized = serialize(value)
@@ -328,6 +329,10 @@ class ProfileSyncEngine(
             if (!revs.isHydrated(key)) continue
             val profileId = resolveProfileId(parsed.scope, parsed.section) ?: continue
             val baseRev = revs.revOf(key)
+            if (!adapter.canPush(profileId)) {
+                queue.dropFromQueue(key)
+                continue
+            }
             if (entry.clear) {
                 out += Prepared(
                     write = PushWrite.Clear(key = key, baseRev = baseRev),

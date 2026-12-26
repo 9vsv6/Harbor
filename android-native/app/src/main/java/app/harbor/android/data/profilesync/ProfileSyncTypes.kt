@@ -38,6 +38,22 @@ object ProfileSyncTypes {
         "collections",
         "mangalists",
         "mangafav",
+        "ebooks",
+        "ebookreader",
+        "ebookextensions",
+        "music",
+        "musicprefs",
+        "videolists",
+        "watchstate",
+        "watchqueue",
+        "discovery",
+        "reminders",
+        "livetv",
+        "gameprefs",
+        "gamenotes",
+        "readerprefs",
+        "annotations",
+        "presets",
     )
 
     val ACCOUNT_SECTIONS: List<String> = listOf("profiles", "watchedby", "devices")
@@ -107,6 +123,8 @@ data class SectionAdapter(
     val merge: ((local: JsonElement?, incoming: JsonElement?, base: JsonElement?) -> JsonElement?)? = null,
     /** Set where the first merge also replaces this device's own values: whether it did, so a copy is kept to restore. */
     val replaced: ((before: JsonElement, next: JsonElement) -> Boolean)? = null,
+    /** Whether what [read] says may be sent now; it is merged with the account's either way. */
+    val canPush: (profileId: String) -> Boolean = { true },
 )
 
 enum class SyncPhase {
@@ -215,14 +233,15 @@ sealed interface RosterPlan {
 object ProfileSyncLimits {
     private const val KB = 1024
     private const val DEFAULT_LIMIT = 96 * KB
-    const val RECORD_LIMIT = 160 * KB
+    const val RECORD_LIMIT = 4 * 1024 * KB
 
     private val SECTION_LIMIT: Map<String, Int> = mapOf(
         "settings" to 32 * KB,
         "theme" to 8 * KB,
         "playerlayout" to 16 * KB,
-        "lists" to RECORD_LIMIT,
-    )
+    ) + listOf(
+        "lists", "collections", "mangalists", "mangafav", "manga", "ebooks", "ebookreader", "videolists", "watchstate", "watchqueue", "reminders", "livetv", "readerprefs",
+    ).associateWith { RECORD_LIMIT }
 
     const val MAX_WRITES_PER_PUSH = 16
     const val MAX_PUSH_BYTES = 192 * KB
@@ -264,8 +283,14 @@ class ProfileSyncStorage(private val prefs: SharedPreferences) {
     }
 
     /** What this device and the account last agreed on for a document, which a merge needs. */
-    fun readBase(key: String): JsonElement? =
-        getString(BASE_PREFIX + key)?.let { raw -> runCatching { Net.json.parseToJsonElement(raw) }.getOrNull() }
+    fun readBase(key: String): JsonElement? {
+        val raw = getString(BASE_PREFIX + key) ?: return null
+        parsedBases[key]?.takeIf { it.first == raw }?.let { return it.second }
+        return runCatching { Net.json.parseToJsonElement(raw) }.getOrNull()?.also { parsedBases[key] = raw to it }
+    }
+
+    /** Every look for changes needs them all, and a library's is big. */
+    private val parsedBases = java.util.concurrent.ConcurrentHashMap<String, Pair<String, JsonElement>>()
 
     fun saveBase(key: String, value: JsonElement?) {
         if (value == null) removeKey(BASE_PREFIX + key) else putString(BASE_PREFIX + key, value.toString())

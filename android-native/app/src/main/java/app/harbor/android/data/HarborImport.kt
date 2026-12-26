@@ -266,7 +266,8 @@ class HarborImport(private val repository: Repository, private val context: Cont
                 animeRoomOnly = s.bool("animeOnlyInAnimeRoom") ?: a.animeRoomOnly,
                 hideWatched = s.bool("hideWatchedInCatalogs") ?: a.hideWatched,
                 newEpisodesRow = s.bool("homeNewEpisodes") ?: a.newEpisodesRow,
-                watchlistBookmark = s.bool("watchlistBadge") ?: a.watchlistBookmark,
+                // A corner or "off"; older PC versions wrote a switch.
+                watchlistBookmark = s.bool("watchlistBadge") ?: s.str("watchlistBadge")?.let { it != "off" } ?: a.watchlistBookmark,
                 watchedBadge = s.bool("showWatchedBadge") ?: a.watchedBadge,
                 deleteAfterWatching = s.bool("deleteWatchedDownloads") ?: a.deleteAfterWatching,
                 episodesNewestFirst = s.str("episodeSort")?.let { it == "desc" || it == "newest" } ?: a.episodesNewestFirst,

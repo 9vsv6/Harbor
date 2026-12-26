@@ -378,6 +378,20 @@ class IptvStore(private val context: Context, private val scope: CoroutineScope)
         persistState(FILE_EPG_OVERRIDES, epgOverridesSer, next)
     }
 
+    /** What was chosen in Live TV, as the Harbor account has it now. The playlists themselves never leave the device. */
+    fun replaceChoices(next: app.harbor.android.data.profilesync.LiveTvState) {
+        fun <T> put(flow: MutableStateFlow<T>, file: String, ser: KSerializer<T>, value: T) {
+            if (flow.value == value) return
+            flow.value = value
+            persistState(file, ser, value)
+        }
+        put(_favorites, FILE_FAVORITES, favoritesSer, next.favorites)
+        put(_pins, FILE_PINS, pinsSer, next.pins)
+        put(_groupPrefs, FILE_GROUP_PREFS, groupPrefsSer, next.groups)
+        put(_countryPrefs, FILE_COUNTRY_PREFS, countryPrefsSer, next.countries)
+        put(_epgOverrides, FILE_EPG_OVERRIDES, epgOverridesSer, next.guide)
+    }
+
     fun recordPlay(sourceId: String, channel: IptvChannel) {
         if (channel.url.isEmpty()) return
         val prev = _stats.value[channel.id]

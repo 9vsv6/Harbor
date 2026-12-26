@@ -1,7 +1,5 @@
 package app.harbor.android.data
 
-import app.harbor.android.data.profilesync.ProfileSyncPrefs
-import app.harbor.android.data.profilesync.SyncPrefs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -51,15 +49,9 @@ class PageRowsTest {
         assertEquals("mal-watching", PageRows.id("mal-watching", null))
     }
 
-    @Test fun arrangementsAreSavedAndTravel() {
+    @Test fun arrangementsAreSaved() {
         val mine = AppSettings().withPageLayout("home", PageLayout(listOf("b", "a"), listOf("cw")))
         assertEquals(mine.pageLayout("home"), savedSettings(encodeSettings(mine)).pageLayout("home"))
         assertEquals(AppSettings(), mine.withPageLayout("home", PageLayout()))
-        fun prefs(s: AppSettings) = SyncPrefs(s, PlayerPrefs(), false)
-        val doc = ProfileSyncPrefs.read(prefs(mine), false, null)
-        assertEquals(mine.pageLayout("home"), ProfileSyncPrefs.apply(prefs(AppSettings()), doc, false).settings.pageLayout("home"))
-        // Back to Harbor's own order travels too.
-        val reset = ProfileSyncPrefs.read(prefs(AppSettings()), false, doc)
-        assertFalse(ProfileSyncPrefs.apply(prefs(mine), reset, false).settings.pageLayout("home").changed)
     }
 }

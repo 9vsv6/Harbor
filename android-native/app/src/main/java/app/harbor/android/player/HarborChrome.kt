@@ -530,7 +530,7 @@ private val LocalCompactMenu = androidx.compose.runtime.staticCompositionLocalOf
 @Composable
 internal fun HarborPopovers(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions) {
     // On a TV, Subtitles is Big Picture's own panel (TvSubtitlePanel).
-    val panel = state.panel.takeUnless { state.tv && (it == Panel.Subtitles || it == Panel.Audio) }
+    val panel = state.panel.takeUnless { state.tv && (it == Panel.Subtitles || it == Panel.Audio || it == Panel.Picture) }
     // The menu the popover shows: the open one, or while it fades out, the one that was open.
     // (Falling back to Audio here flashed the Audio menu whenever a menu opened or closed.)
     var shown by remember { mutableStateOf(Panel.Audio) }

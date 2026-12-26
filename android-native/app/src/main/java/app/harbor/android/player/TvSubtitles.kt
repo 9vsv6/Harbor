@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.ClosedCaption
 import androidx.compose.material.icons.outlined.ClosedCaptionDisabled
 import androidx.compose.material.icons.rounded.Add
@@ -699,6 +702,62 @@ internal fun TvAudioPanel(state: PlayerState, actions: PlayerActions) {
             }
         }
         LaunchedEffect(Unit) { delay(60); runCatching { seed.requestFocus() } }
+    }
+}
+
+/**
+ * How the picture fits the screen, over the film itself: OK tries a shape and the panel stays, so you can
+ * compare them; Back closes. The fixed shapes are mpv's, so only its videos offer them.
+ */
+@Composable
+internal fun TvPicturePanel(state: PlayerState, actions: PlayerActions) {
+    val unit = (LocalConfiguration.current.screenHeightDp / 540f).coerceIn(0.8f, 2.2f)
+    CompositionLocalProvider(LocalUnit provides unit) {
+        val seed = remember { FocusRequester() }
+        val shapes = Fit.entries.filter { it.aspect == null || state.engineName == "mpv" }
+        val seeded = remember { state.fit.takeIf { it in shapes } ?: shapes.first() }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
+            Column(
+                Modifier.padding(end = u(36f)).width(u(250f)).heightIn(max = u(470f)).clip(RoundedCornerShape(u(12f))).background(PanelColor.copy(alpha = 0.96f))
+                    .border(1.dp, Edge, RoundedCornerShape(u(12f))).padding(vertical = u(14f)),
+            ) {
+                Row(Modifier.padding(horizontal = u(16f)), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u(7f))) {
+                    Icon(Icons.Outlined.AspectRatio, null, tint = HarborColors.Ink, modifier = Modifier.size(u(14f)))
+                    Text("Aspect ratio", color = HarborColors.Ink, fontSize = s(15f), fontWeight = FontWeight.SemiBold, fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair))
+                }
+                LazyColumn(
+                    Modifier.weight(1f, fill = false), contentPadding = PaddingValues(horizontal = u(14f), vertical = u(10f)),
+                    verticalArrangement = Arrangement.spacedBy(u(5f)),
+                ) {
+                    items(shapes, key = { it.name }) { fit ->
+                        val on = state.fit == fit
+                        SubLine(
+                            fit.label,
+                            when (fit) { Fit.Fit -> "Whole picture"; Fit.Fill -> "No black bars"; Fit.Stretch -> "Fills by stretching"; else -> null },
+                            emptyList(), on = on, requester = if (fit == seeded) seed else null,
+                            icon = { ink -> if (on) Icon(Icons.Rounded.Check, null, tint = ink, modifier = Modifier.size(u(11f))) else FitShape(fit, ink) },
+                        ) { actions.setFit(fit) }
+                    }
+                }
+                Text("Harbor keeps your choice for the next video.", color = HarborColors.InkSubtle, fontSize = s(8.5f), fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = u(16f)))
+            }
+        }
+        LaunchedEffect(Unit) { delay(60); runCatching { seed.requestFocus() } }
+    }
+}
+
+/** A small screen with the picture's shape inside it. */
+@Composable
+private fun FitShape(fit: Fit, ink: Color) {
+    val ratio = fit.aspect?.split(":")?.let { it[0].toFloat() / it[1].toFloat() }
+    Box(Modifier.width(u(15f)).height(u(10f)).border(1.dp, ink.copy(alpha = 0.45f), RoundedCornerShape(u(1.5f))), contentAlignment = Alignment.Center) {
+        val (w, h) = when {
+            ratio != null && ratio < 1.6f -> 0.7f to 0.8f
+            ratio != null -> 0.8f to (0.8f * 1.5f / ratio).coerceAtMost(0.8f)
+            fit == Fit.Fit -> 0.8f to 0.5f
+            else -> 1f to 1f
+        }
+        Box(Modifier.fillMaxWidth(w).fillMaxHeight(h).background(ink.copy(alpha = 0.7f)))
     }
 }
 

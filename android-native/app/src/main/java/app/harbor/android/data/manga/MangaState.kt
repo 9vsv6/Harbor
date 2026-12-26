@@ -83,6 +83,8 @@ data class MangaCustomList(
     val name: String,
     val items: List<MangaCustomListItem> = emptyList(),
     val createdAt: Long = System.currentTimeMillis(),
+    /** When it last changed; 0 since it was made. */
+    val updatedAt: Long = 0,
 )
 
 @Serializable
@@ -271,12 +273,39 @@ object MangaState {
         _savedPages.value = load("saved_pages.json", ListSerializer(SavedIndividualPage.serializer()), emptyList())
         _trackerMatches.value = load("tracker_matches.json", MapSerializer(String.serializer(), Int.serializer()), emptyMap())
         _prefs.value = load("reader_prefs.json", ReaderPrefs.serializer(), ReaderPrefs())
+        loaded = !damaged
+    }
+
+    /** Everything saved was read. Until then, and when a file was damaged, an empty library says nothing to the account. */
+    @Volatile var loaded = false
+        private set
+    private var damaged = false
+
+    // ---- What the Harbor account brings (ProfileSyncMedia) ----
+
+    fun replaceReading(progress: List<MangaProgressEntry>, read: Map<String, Set<String>>) {
+        _progress.value = progress
+        _readChapters.value = read
+        saveProgress()
+        save("read_chapters.json", MapSerializer(String.serializer(), SetSerializer(String.serializer())), read)
+    }
+
+    fun replaceMarks(favorites: List<MangaFavorite>, bookmarks: List<MangaBookmark>) {
+        _favorites.value = favorites
+        _bookmarks.value = bookmarks
+        save("favorites.json", ListSerializer(MangaFavorite.serializer()), favorites)
+        save("bookmarks.json", ListSerializer(MangaBookmark.serializer()), bookmarks)
+    }
+
+    fun replaceLists(lists: List<MangaCustomList>) {
+        _lists.value = lists
+        save("lists.json", ListSerializer(MangaCustomList.serializer()), lists)
     }
 
     private fun <T> load(name: String, ser: kotlinx.serialization.KSerializer<T>, default: T): T = runCatching {
         val f = File(dir, name)
         if (!f.exists()) default else Net.json.decodeFromString(ser, f.readText())
-    }.getOrDefault(default)
+    }.getOrElse { damaged = true; default }
 
     private fun <T> save(name: String, ser: kotlinx.serialization.KSerializer<T>, value: T) {
         runCatching { File(dir, name).writeText(Net.json.encodeToString(ser, value)) }
@@ -523,7 +552,7 @@ object MangaState {
                 val present = list.items.any { it.id == summary.id }
                 val updatedItems = if (present) list.items.filterNot { it.id == summary.id }
                 else list.items + MangaCustomListItem(summary.id, summary.title, summary.cover)
-                list.copy(items = updatedItems)
+                list.copy(items = updatedItems, updatedAt = System.currentTimeMillis())
             }
         }
         _lists.value = next

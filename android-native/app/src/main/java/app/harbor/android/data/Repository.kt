@@ -1,5 +1,15 @@
 package app.harbor.android.data
 
+import kotlinx.coroutines.flow.debounce
+import app.harbor.android.data.profilesync.MediaStore
+import app.harbor.android.data.profilesync.MediaSyncHost
+import app.harbor.android.data.profilesync.ProfileSyncMedia
+import app.harbor.android.data.profilesync.QueueState
+import app.harbor.android.data.profilesync.LiveTvState
+import app.harbor.android.data.profilesync.WatchState
+import app.harbor.android.data.profilesync.MangaReading
+import app.harbor.android.data.profilesync.MangaMarks
+import app.harbor.android.data.profilesync.ReaderChoices
 import android.content.Context
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -506,6 +516,7 @@ class Repository(private val context: Context) {
     }
 
     private fun loadProfile(prefs: Preferences) {
+        synchronized(mediaLock) { loadedMedia = "" }
         if (!app.harbor.android.perf.Perf.isTv) _account.value = prefs[keyProfileAuth]?.let { Account(it, prefs[keyProfileEmail].orEmpty()) }
         // PC resets tracker notification ownership with the active profile.
         for (service in listOf("AniList", "MyAnimeList", "Trakt", "Simkl")) trackerSyncEvents.tryEmit(TrackerSyncEvent(service, TrackerSyncEvent.Kind.Idle))
@@ -554,6 +565,7 @@ class Repository(private val context: Context) {
         scope.launch { refreshTrackers(); runCatching { syncTrackerAvatar() } }
         accounts.load(prefs)
         readPrimaryHarbor(prefs)
+        loadedMedia = profileId
         profileLoaded.forEach { it(prefs) }
     }
 
@@ -569,7 +581,13 @@ class Repository(private val context: Context) {
     /** False until someone picks a profile on "Who's watching?". */
     val profileChosen: StateFlow<Boolean> = _profileChosen.asStateFlow()
 
+    /** Held while the account's copy is written into a profile, so the profile can't be switched halfway. */
+    private val mediaLock = Any()
     private var profileId = MAIN_PROFILE
+        set(value) = synchronized(mediaLock) {
+            if (value != field) loadedMedia = ""
+            field = value
+        }
     private val profileList = ListSerializer(Profile.serializer())
 
     /** Other per-profile state (trackers) reloads through these when the profile changes. */
@@ -979,6 +997,8 @@ class Repository(private val context: Context) {
         )
         profileSync.configureHost(
             object : app.harbor.android.data.profilesync.ProfileSyncHost {
+                override val media = syncedMedia
+
                 override fun readSettings(profileId: String): AppSettings? =
                     if (profileId == this@Repository.profileId) _settings.value else settingsCache[profileId]
 
@@ -2089,6 +2109,129 @@ class Repository(private val context: Context) {
     fun inMyList(id: String): Boolean = if (accounts.nuvioActive) accounts.inNuvioLibrary(id) else _myList.value.any { it.id == id }
 
     // ---- Favourites, lists, ratings and watched marks (Harbor's hero actions) ----
+
+    /** The profile whose libraries are in memory, "" while they are being read: half a profile must not reach the account. */
+    @Volatile private var loadedMedia = ""
+    private val syncPrefs by lazy { context.getSharedPreferences("harbor-sync-media", android.content.Context.MODE_PRIVATE) }
+    @Volatile private var askingOwner = 0L
+
+    /** PC's mark of the signed-in Stremio account, or null while it isn't known. "guest" without one. */
+    private fun syncOwner(): String? {
+        val media = ProfileSyncMedia
+        val key = _account.value?.authKey ?: return "guest"
+        val saved = "owner." + media.hash(key)
+        syncPrefs.getString(saved, null)?.let { return it }
+        val now = System.currentTimeMillis()
+        if (now - askingOwner > 10 * 60_000L) {
+            askingOwner = now
+            scope.launch {
+                val id = runCatching { StremioApi.owner(key)?.first }.getOrNull() ?: return@launch
+                syncPrefs.edit().putString(saved, media.hash(id)).apply()
+                profileSync.requestSyncPull()
+            }
+        }
+        return null
+    }
+
+    /** What the Harbor account keeps of this profile's libraries and progress (see ProfileSyncMedia). */
+    private val syncedMedia = object : MediaSyncHost {
+        override var waitingTv: Set<String>
+            get() = syncPrefs.getStringSet("waitingTv", null)?.toSet().orEmpty()
+            set(value) { if (value != waitingTv) syncPrefs.edit().putStringSet("waitingTv", value).apply() }
+
+        private fun ready(profile: String) = profile == profileId && loadedMedia == profile
+
+        @Suppress("UNCHECKED_CAST")
+        override fun <T> read(store: MediaStore<T>, profileId: String): T? {
+            if (!ready(profileId)) return null
+            val value = current(store, profileId)
+            // The profile may have been switched while this was read.
+            return if (ready(profileId)) value as T? else null
+        }
+
+        private fun current(store: MediaStore<*>, id: String): Any? {
+            // Kept once for all profiles, or only for the first on PC: one profile carries them.
+            val first = id == primaryId()
+            val manga = app.harbor.android.data.manga.MangaState
+            return when (store) {
+                MediaStore.Favorites -> _shelves.value.favorites
+                MediaStore.Characters -> CharacterFavorites.observe(context, id).value.values.toList()
+                MediaStore.Queue ->
+                    if (PlayQueue.owner == id) QueueState(PlayQueue.items.value, PlayQueue.resumeId.value) else null
+                MediaStore.Reminders -> _reminders.value.takeIf { first }
+                MediaStore.LiveTv -> app.harbor.android.data.iptv.LiveTv.store.takeIf { first && it.ready.value }?.let {
+                    LiveTvState(it.sources.value, it.favorites.value, it.pins.value, it.groupPrefs.value, it.countryPrefs.value, it.epgOverrides.value)
+                }
+                // A profile that shares another's Stremio account shares its places there, and Nuvio keeps its own.
+                MediaStore.Watch -> if (accounts.nuvioActive || stremioOwner != id) null else syncOwner()?.let {
+                    WatchState(it, _myList.value, _resume.value, _shelves.value.watched)
+                }
+                MediaStore.Manga ->
+                    if (first && manga.loaded) MangaReading(manga.progress.value, manga.readChapters.value) else null
+                MediaStore.MangaMarked ->
+                    if (first && manga.loaded) MangaMarks(manga.favorites.value, manga.bookmarks.value) else null
+                MediaStore.MangaLists -> manga.lists.value.takeIf { first && manga.loaded }
+                MediaStore.Books -> _ebooks.value
+                MediaStore.Reader ->
+                    if (first && manga.loaded) ReaderChoices(manga.prefs.value, _settings.value.ebookReader) else null
+            }
+        }
+
+        override fun <T> update(store: MediaStore<T>, profileId: String, change: (T) -> T): Boolean = synchronized(mediaLock) {
+            val next = change(read(store, profileId) ?: return false)
+            val manga = app.harbor.android.data.manga.MangaState
+            @Suppress("UNCHECKED_CAST")
+            when (store) {
+                MediaStore.Favorites -> editShelves { it.copy(favorites = next as List<Meta>) }
+                MediaStore.Characters -> CharacterFavorites.replace(context, profileId, next as List<CharacterFavoriteEntry>)
+                MediaStore.Queue -> (next as QueueState).let { if (!PlayQueue.replace(profileId, it.items, it.resumeId)) return false }
+                MediaStore.Reminders -> editReminders { next as List<app.harbor.android.data.notifications.Reminder> }
+                MediaStore.LiveTv -> app.harbor.android.data.iptv.LiveTv.store.replaceChoices(next as LiveTvState)
+                MediaStore.Watch -> {
+                    next as WatchState
+                    if (next.list != _myList.value) {
+                        _myList.value = next.list
+                        val key = keyMyList
+                        queueProfileWrite(key.name) { it[key] = Net.json.encodeToString(metaListSerializer, next.list) }
+                    }
+                    if (next.resume != _resume.value) {
+                        _resume.value = next.resume
+                        val key = keyResume
+                        queueProfileWrite(key.name) { it[key] = Net.json.encodeToString(resumeSerializer, next.resume) }
+                    }
+                    if (next.watched != _shelves.value.watched) editShelves { it.copy(watched = next.watched) }
+                }
+                MediaStore.Manga -> (next as MangaReading).let { manga.replaceReading(it.progress, it.read) }
+                MediaStore.MangaMarked -> (next as MangaMarks).let { manga.replaceMarks(it.favorites, it.bookmarks) }
+                MediaStore.MangaLists -> manga.replaceLists(next as List<app.harbor.android.data.manga.MangaCustomList>)
+                MediaStore.Books -> {
+                    next as app.harbor.android.data.ebook.EbookState
+                    _ebooks.value = next
+                    val key = stringPreferencesKey(profileKeyFor(profileId, "ebooks"))
+                    val text = Net.json.encodeToString(app.harbor.android.data.ebook.EbookState.serializer(), next)
+                    queueProfileWrite(key.name) { it[key] = text }
+                }
+                MediaStore.Reader -> {
+                    next as ReaderChoices
+                    if (next.manga != manga.prefs.value) manga.updatePrefs { next.manga }
+                    if (next.books != _settings.value.ebookReader) updateSettings { it.copy(ebookReader = next.books) }
+                }
+            }
+            return true
+        }
+    }
+
+    /** Sends a change to the account a few seconds after the last one, not at the next look every two minutes. */
+    @OptIn(kotlinx.coroutines.FlowPreview::class)
+    internal suspend fun followSyncedMedia() {
+        ready.first { it }
+        val manga = app.harbor.android.data.manga.MangaState
+        val tv = app.harbor.android.data.iptv.LiveTv.store
+        kotlinx.coroutines.flow.merge(
+            _shelves, _myList, _resume, _reminders, _ebooks, PlayQueue.items, PlayQueue.resumeId, tv.favorites, tv.pins, tv.groupPrefs, tv.countryPrefs, tv.epgOverrides,
+            manga.progress, manga.readChapters, manga.favorites, manga.bookmarks, manga.lists, manga.prefs,
+        ).debounce(5_000L).collect { profileSync.contentChanged() }
+    }
 
     fun setReminder(reminder: app.harbor.android.data.notifications.Reminder) = editReminders { list -> listOf(reminder) + list.filterNot { it.id == reminder.id } }
 

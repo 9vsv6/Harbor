@@ -34,6 +34,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.ClosedCaption
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.rounded.FastForward
@@ -88,7 +89,7 @@ import coil.compose.AsyncImage
 /**
  * Big Picture's controls: the title's logo and the stream's quality, a thin scrub bar, the time and
  * when it ends, then every button in one row (Back at the left, back / play / forward in the
- * middle, Subtitles, Audio, Sources and Sound at the right), so Left and Right reach all of them.
+ * middle, Subtitles, Audio, Sources, Aspect ratio and Sound at the right), so Left and Right reach all of them.
  * Play takes focus when they appear.
  */
 @Composable
@@ -142,6 +143,7 @@ internal fun TvPlayerControls(state: PlayerState, actions: PlayerActions, onTouc
                             state.panel = Panel.Sources
                             actions.loadSources()
                         }
+                        RoundButton(Icons.Outlined.AspectRatio, "Aspect ratio", u(32f)) { state.panel = Panel.Picture }
                         RoundButton(if (state.muted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp, if (state.muted) "Sound off" else "Sound on", u(32f), onClick = actions::toggleMute)
                     }
                 }
@@ -261,7 +263,7 @@ private fun Pill(icon: ImageVector, label: String, onClick: () -> Unit) {
     val focused by source.collectIsFocusedAsState()
     // At least one width in every language, but the whole label always shows ("Cycle audio tracks").
     Row(
-        Modifier.widthIn(min = u(94f)).height(u(32f)).clip(RoundedCornerShape(50)).background(if (focused) HarborColors.Ink else Color.Transparent)
+        Modifier.widthIn(min = u(84f)).height(u(32f)).clip(RoundedCornerShape(50)).background(if (focused) HarborColors.Ink else Color.Transparent)
             .then(if (!focused) Modifier.border(1.dp, HarborColors.Ink.copy(alpha = 0.22f), RoundedCornerShape(50)) else Modifier)
             .clickable(interactionSource = source, indication = null, onClick = onClick)
             .padding(horizontal = u(8f)),

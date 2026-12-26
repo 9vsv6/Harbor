@@ -57,6 +57,7 @@ object PlayQueue {
     }
 
     /** Each profile has its own queue (PC: harbor.queue.v2.profile.<id>). */
+    @Synchronized
     fun useProfile(id: String?) {
         val next = id ?: MAIN_PROFILE
         if (next == profile && loaded) return
@@ -72,6 +73,17 @@ object PlayQueue {
     }
 
     private fun key(id: String) = "queue.$id"
+
+    /** The profile whose queue this is, or null before one was opened. */
+    val owner: String? get() = profile.takeIf { loaded }
+
+    /** [profileId]'s queue as the Harbor account has it now. False when another profile's is open by now. */
+    @Synchronized
+    fun replace(profileId: String, items: List<Item>, resumeId: String?): Boolean {
+        if (owner != profileId) return false
+        save(items, resumeId)
+        return true
+    }
 
     private fun save(items: List<Item>, resumeId: String?) {
         // A removed item hands Resume to the one after it (PC replaceQueueItems).

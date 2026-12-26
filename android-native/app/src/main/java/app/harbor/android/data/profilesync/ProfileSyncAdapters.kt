@@ -30,15 +30,18 @@ interface ProfileSyncHost {
     /** The lookup keys this app has a use for, under PC's names, "" where there is none. One set for all profiles. */
     fun readKeys(): Map<String, String>
     fun writeKeys(patch: Map<String, String>)
+    /** The libraries and progress of [ProfileSyncMedia]. */
+    val media: MediaSyncHost? get() = null
 }
 
 /**
  * The profile sections this app syncs, in the documents Harbor PC reads and writes: its lists
- * (`src/lib/layout-sync/stores.ts`) and its settings ([ProfileSyncPrefs]).
+ * (`src/lib/layout-sync/stores.ts`), its settings ([ProfileSyncPrefs]) and its libraries ([ProfileSyncMedia]).
  *
  * The one-document-per-page sections of earlier versions (`home`, `nav`, `theme`, `settings`, …) are no
- * longer sent, as on PC. Left to PC because this app has nothing like them: pinned catalogs, collections
- * and their rows.
+ * longer sent, as on PC. Left to PC because this app has nothing like them or keeps them in another form: pinned
+ * catalogs, collections and their rows, music, games, annotations, presets, the discovery queue, and installed
+ * manga and eBook sources (others' code, which is only ever installed by hand here).
  */
 class ProfileSyncAdapters(
     private val sections: ProfileSyncSections,
@@ -53,6 +56,8 @@ class ProfileSyncAdapters(
         sections.registerSection(ProfileSyncPrefs.SHARED, prefsAdapter(ProfileSyncPrefs.SHARED, shared = true))
         sections.registerSection(platform, prefsAdapter(platform, shared = false))
         sections.registerSection("lists", listsAdapter())
+        for (parts in ProfileSyncMedia.everywhere + if (platform == ProfileSyncPrefs.PHONE) ProfileSyncMedia.handheld else emptyList())
+            sections.registerSection(parts.first().name, ProfileSyncMedia.adapter(parts, { hostProvider()?.media }, baseOf))
     }
 
     // ---- Settings (PC settings-sync/prefs-sections.ts) ----
@@ -106,19 +111,19 @@ class ProfileSyncAdapters(
 /** A profile's own lists, to and from PC's records. */
 object SyncedLists {
     /** PC keeps manga in lists of their own; an old one among these is handed back but not shown. */
-    private fun shown(item: JsonObject) = item.text("type") != "manga"
+    private fun shown(item: JsonObject, manga: Boolean) = (item.text("type") == "manga") == manga
 
-    private fun list(id: String, raw: JsonObject): UserList? {
+    private fun list(id: String, raw: JsonObject, manga: Boolean): UserList? {
         val name = raw.text("name")?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         return UserList(
             id = id,
             name = name.take(60),
             description = raw.text("description").orEmpty().take(240),
             updatedAt = raw.number("updatedAt") ?: raw.number("createdAt") ?: 0L,
-            items = ProfileSyncMerge.itemsOf(raw).filter(::shown).map { item ->
+            items = ProfileSyncMerge.itemsOf(raw).filter { shown(it, manga) }.map { item ->
                 Meta(
                     id = item.text("id")!!,
-                    type = if (item.text("type") == "series") "series" else "movie",
+                    type = typeOf(item.text("type")),
                     name = item.text("name").orEmpty(),
                     poster = item.text("poster"),
                 )
@@ -126,41 +131,44 @@ object SyncedLists {
         )
     }
 
-    private fun sameList(a: UserList, b: UserList) =
-        a.name == b.name && a.description == b.description && a.items.map { it.id } == b.items.map { it.id }
+    private fun typeOf(type: String?) = when (type) { "series", "manga" -> type; else -> "movie" }
+
+    private fun sameList(a: UserList, b: UserList, manga: Boolean) =
+        a.name == b.name && (manga || a.description == b.description) && a.items.map { it.id } == b.items.map { it.id }
 
     /** Null when there never was a list here or in the account: that is nothing to say, not "no lists". */
-    fun read(lists: List<UserList>, base: JsonElement?): JsonObject? {
+    fun read(lists: List<UserList>, base: JsonElement?, manga: Boolean = false): JsonObject? {
         val known = ProfileSyncMerge.recordDoc(base)
         if (lists.isEmpty() && known == null) return null
         val items = LinkedHashMap<String, JsonObject>()
         // One this app can't show isn't one that was deleted here.
-        known?.items?.forEach { (id, raw) -> if (list(id, raw) == null) items[id] = raw }
+        known?.items?.forEach { (id, raw) -> if (list(id, raw, manga) == null) items[id] = raw }
         lists.forEachIndexed { index, own ->
             val raw = known?.items?.get(own.id)
-            items[own.id] = if (raw != null && list(own.id, raw)?.let { sameList(it, own) } == true) raw else record(own, raw, index)
+            items[own.id] = if (raw != null && list(own.id, raw, manga)?.let { sameList(it, own, manga) } == true) raw else record(own, raw, index, manga)
         }
         return ProfileSyncMerge.fit(ProfileSyncMerge.RecordDoc(items), ProfileSyncLimits.RECORD_LIMIT).toJson()
     }
 
-    private fun record(own: UserList, raw: JsonObject?, index: Int): JsonObject {
+    private fun record(own: UserList, raw: JsonObject?, index: Int, manga: Boolean): JsonObject {
         val held = raw?.let(ProfileSyncMerge::itemsOf).orEmpty()
         val byId = held.associateBy { it.text("id") }
         val out = LinkedHashMap<String, JsonElement>(raw.orEmpty())
         out["id"] = JsonPrimitive(own.id)
         out["name"] = JsonPrimitive(own.name)
-        out["description"] = JsonPrimitive(own.description)
+        // Manga lists have no description here: the account's stays.
+        if (!manga) out["description"] = JsonPrimitive(own.description) else out.getOrPut("description") { JsonPrimitive("") }
         out.getOrPut("createdAt") { JsonPrimitive(own.updatedAt) }
         out["updatedAt"] = JsonPrimitive(own.updatedAt)
         out.getOrPut("order") { JsonPrimitive(index) }
-        out["items"] = JsonArray(own.items.map { byId[it.id] ?: item(it, own.updatedAt) } + held.filterNot(::shown))
+        out["items"] = JsonArray(own.items.map { byId[it.id] ?: item(it, own.updatedAt) } + held.filterNot { shown(it, manga) })
         return JsonObject(out)
     }
 
     private fun item(meta: Meta, addedAt: Long) = JsonObject(
         buildMap {
             put("id", JsonPrimitive(meta.id))
-            put("type", JsonPrimitive(if (meta.type == "series") "series" else "movie"))
+            put("type", JsonPrimitive(typeOf(meta.type)))
             put("name", JsonPrimitive(meta.name))
             ProfileSyncMerge.portableImage(meta.poster)?.let { put("poster", JsonPrimitive(it)) }
             put("addedAt", JsonPrimitive(addedAt))
@@ -168,12 +176,12 @@ object SyncedLists {
     )
 
     /** The account's lists as this device's, keeping what it already knows about a title. */
-    fun apply(own: List<UserList>, doc: ProfileSyncMerge.RecordDoc): List<UserList> {
+    fun apply(own: List<UserList>, doc: ProfileSyncMerge.RecordDoc, manga: Boolean = false): List<UserList> {
         val mine = own.associateBy { it.id }
         val next = doc.items.entries.sortedBy { it.value.number("order") ?: Long.MAX_VALUE }.mapNotNull { (id, raw) ->
-            val list = list(id, raw) ?: return@mapNotNull null
+            val list = list(id, raw, manga) ?: return@mapNotNull null
             val held = mine[id] ?: return@mapNotNull list
-            if (sameList(held, list)) return@mapNotNull held
+            if (sameList(held, list, manga)) return@mapNotNull held
             val titles = held.items.associateBy { it.id }
             list.copy(items = list.items.map { titles[it.id] ?: it })
         }

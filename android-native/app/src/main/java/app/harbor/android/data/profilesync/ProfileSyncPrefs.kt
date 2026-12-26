@@ -7,9 +7,10 @@ import app.harbor.android.data.LetterboxdSettings
 import app.harbor.android.data.LibraryGroups
 import app.harbor.android.data.LibraryGroupSection
 import app.harbor.android.data.LibraryTabs
-import app.harbor.android.data.PageLayout
 import app.harbor.android.data.PlaybackSteps
 import app.harbor.android.data.PlayerPrefs
+import app.harbor.android.data.Moonshine
+import app.harbor.android.data.Ranking
 import app.harbor.android.data.profilesync.ProfileSyncMerge.same
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -22,6 +23,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Everything a profile's synced settings are read from and written to. */
@@ -31,6 +33,9 @@ data class SyncPrefs(val settings: AppSettings, val player: PlayerPrefs, val aut
  * The settings that travel with the Harbor account, under Harbor PC's own names
  * (`src/lib/settings-sync/{scopes,fields,prefs-sections}.ts`): `prefs.shared` is one set for every device,
  * `prefs.phone` and `prefs.tv` one each per kind of device.
+ *
+ * Only what Harbor PC syncs is in here: what this app adds of its own (its accent and fonts, how you arranged
+ * the pages and the sections) stays on the device.
  *
  * What this app doesn't know keeps the account's value. Sign-ins and debrid keys are never put in here; the
  * free lookup keys are added by [ProfileSyncKeys]. The menu language and whether Manga is on stay
@@ -46,7 +51,11 @@ object ProfileSyncPrefs {
      * One setting. [get] is its value in PC's form, null when there is nothing to say; [set] applies a
      * received one, null when this app can't show it.
      */
-    class Field(val name: String, val shared: Boolean, val get: (SyncPrefs) -> JsonElement?, val set: (SyncPrefs, JsonElement) -> SyncPrefs?)
+    class Field(
+        val name: String, val shared: Boolean, val get: (SyncPrefs) -> JsonElement?, val set: (SyncPrefs, JsonElement) -> SyncPrefs?,
+        /** PC's whole value, for a setting this app has only some switches of: PC takes a received value as it is. */
+        val whole: JsonObject? = null,
+    )
 
     // ---- The two documents ----
 
@@ -73,7 +82,9 @@ object ProfileSyncPrefs {
             val applied = field.set(state, received)
             if (applied == null || applied == state) return received
         }
-        val own = field.get(state) ?: return received
+        val own = field.get(state)?.let { mine ->
+            if (field.whole != null && mine is JsonObject) JsonObject((received as? JsonObject ?: field.whole) + mine) else mine
+        } ?: return received
         return if (same(own, received)) received else own
     }
 
@@ -168,6 +179,15 @@ object ProfileSyncPrefs {
         fun text(name: String, get: (AppSettings) -> String, set: AppSettings.(String) -> AppSettings) =
             of(name, { s -> get(s).takeIf { it.isNotBlank() }?.let(::JsonPrimitive) }) { s, v -> v.text()?.takeIf { it.isNotBlank() }?.let { s.set(it) } }
 
+        /** Some of a group of switches, by PC's names. */
+        fun switches(name: String, whole: Map<String, Boolean>, get: (AppSettings) -> Map<String, Boolean>, set: AppSettings.(Map<String, Boolean>) -> AppSettings) {
+            fields += Field(
+                name, shared, { s -> JsonObject(get(s.settings).mapValues { JsonPrimitive(it.value) }) },
+                { s, v -> (v as? JsonObject)?.let { o -> s.copy(settings = s.settings.set(get(s.settings) + o.mapNotNull { (k, on) -> on.bool()?.let { k to it } })) } },
+                JsonObject(whole.mapValues { JsonPrimitive(it.value) }),
+            )
+        }
+
         fun player(name: String, get: (PlayerPrefs) -> JsonElement?, set: (PlayerPrefs, JsonElement) -> PlayerPrefs?) =
             raw(name, { get(it.player) }) { s, v -> set(s.player, v)?.let { s.copy(player = it) } }
     }
@@ -213,6 +233,12 @@ object ProfileSyncPrefs {
         bool("malCountRewatches", { it.malCountRewatches }) { copy(malCountRewatches = it) }
         bool("simklScrobbleEnabled", { it.simklScrobble }) { copy(simklScrobble = it) }
         bool("publicmetadbScrobbleEnabled", { it.pmdbScrobble }) { copy(pmdbScrobble = it) }
+        // Trakt stays out: PC has it off until asked for, this app shows it as soon as you sign in.
+        switches(
+            "cwSources", mapOf("library" to true, "trakt" to false, "simkl" to false, "local" to true, "publicmetadb" to false),
+            { mapOf("publicmetadb" to it.pmdbInContinueWatching) },
+        ) { copy(pmdbInContinueWatching = it.getValue("publicmetadb")) }
+        choice("tvdbSeasonType", "aired", "official", "dvd", "absolute", "alternate", get = { it.tvdbSeasonType }) { copy(tvdbSeasonType = it) }
         bool("contentAdvisoryToast", { it.contentAdvisoryToast }) { copy(contentAdvisoryToast = it) }
         of("simklGranularFilters", { s ->
             buildJsonObject {
@@ -286,7 +312,10 @@ object ProfileSyncPrefs {
         bool("showCardBadges", { it.showCardBadges }) { copy(showCardBadges = it) }
         bool("showDubBadge", { it.showDubBadge }) { copy(showDubBadge = it) }
         bool("showQualityBadge", { it.showQualityBadge }) { copy(showQualityBadge = it) }
-        bool("showSimklBadge", { it.showSimklBadge }) { copy(showSimklBadge = it) }
+        // Two switches here, on posters and on a title's page; PC's one is both.
+        bool("showSimklBadge", { it.showSimklBadge && "simkl" in it.tvScoreSources }) { on ->
+            copy(showSimklBadge = on, tvScoreSources = if (on) tvScoreSources + "simkl" else tvScoreSources - "simkl")
+        }
         bool("simklEnableUserRatings", { it.simklEnableUserRatings }) { copy(simklEnableUserRatings = it) }
         bool("simklHomeRailsEnabled", { it.simklHomeRails }) { copy(simklHomeRails = it) }
         bool("simklUpNextRailEnabled", { it.simklUpNextRail }) { copy(simklUpNextRail = it) }
@@ -297,25 +326,21 @@ object ProfileSyncPrefs {
         float("cardTitleScale", 0.5f..2f, { it.cardTitleScale }) { copy(cardTitleScale = it) }
         bool("hidePosterTitles", { it.hidePosterTitles }) { copy(hidePosterTitles = it) }
         bool("top10Ribbon", { it.showTop10 }) { copy(showTop10 = it) }
-        bool("watchlistBadge", { it.watchlistBookmark }) { copy(watchlistBookmark = it) }
+        // PC also says which corner; this app has one.
+        of("watchlistBadge", { JsonPrimitive(if (it.watchlistBookmark) "topEnd" else "off") }) { s, v -> v.text()?.let { s.copy(watchlistBookmark = it != "off") } }
+        score("showTmdbBadge", "tmdb"); score("showRtBadge", "rt"); score("showPopcornBadge", "audience"); score("showMalBadge", "mal")
+        score("showMetacriticBadge", "metacritic"); score("showLetterboxdBadge", "letterboxd"); score("showMdblistBadge", "mdblist"); score("showTraktBadge", "trakt")
+        bool("showSimklCard", { it.showSimklCard }) { copy(showSimklCard = it) }
+        bool("showLetterboxdCard", { it.showLetterboxdCard }) { copy(showLetterboxdCard = it) }
+        bool("animeIdentityEnabled", { it.animeIdentityEnabled }) { copy(animeIdentityEnabled = it) }
+        bool("animeIdentityRepairEnabled", { it.animeIdentityRepairEnabled }) { copy(animeIdentityRepairEnabled = it) }
+        bool("animeIdentityLiveScrobbleEnabled", { it.animeIdentityLiveScrobbleEnabled }) { copy(animeIdentityLiveScrobbleEnabled = it) }
         bool("showWatchedBadge", { it.watchedBadge }) { copy(watchedBadge = it) }
         bool("hideUnreleased", { it.hideUnreleased }) { copy(hideUnreleased = it) }
         bool("hideWatchedInCatalogs", { it.hideWatched }) { copy(hideWatched = it) }
         bool("hideWatchedInMoreLikeThis", { it.hideWatchedRecommendations }) { copy(hideWatchedRecommendations = it) }
         bool("moreLikeThisOnAiringSeries", { it.moreLikeThisOnAiringSeries }) { copy(moreLikeThisOnAiringSeries = it) }
         bool("homeNewEpisodes", { it.newEpisodesRow }) { copy(newEpisodesRow = it) }
-        // This app's own name: PC calls its rows differently, so its arrangement would mean nothing here, nor this one there.
-        of("androidPageRows", { s ->
-            JsonObject(s.homeGroup.pageLayouts.mapValues { (_, l) -> buildJsonObject { put("order", json(l.order)); put("hidden", json(l.hidden)) } })
-        }) { s, v ->
-            (v as? JsonObject)?.let { o ->
-                val pages = o.mapNotNull { (page, raw) ->
-                    val layout = raw as? JsonObject ?: return@mapNotNull null
-                    page to PageLayout(layout["order"]?.texts().orEmpty().distinct(), layout["hidden"]?.texts().orEmpty().distinct())
-                }.filter { it.second.changed }.toMap()
-                s.copy(homeGroup = s.homeGroup.copy(pageLayouts = pages))
-            }
-        }
         bool("cwPreferEpisodeStill", { it.cwPreferEpisodeStill }) { copy(homeGroup = homeGroup.copy(cwPreferEpisodeStill = it)) }
         bool("cwAdvanceNext", { it.cwAdvanceNext }) { copy(cwAdvanceNext = it) }
         bool("cwHideCaughtUp", { it.cwHideCaughtUp }) { copy(cwHideCaughtUp = it) }
@@ -339,6 +364,11 @@ object ProfileSyncPrefs {
         bool("showEpisodeDescription", { it.showEpisodeDescription }) { copy(showEpisodeDescription = it) }
         choice("episodeLayout", "list", "strip", "grid", get = { it.episodeLayout }) { copy(episodeLayout = it) }
         choice("episodeSort", "oldest", "newest", get = { if (it.episodesNewestFirst) "newest" else "oldest" }) { copy(episodesNewestFirst = it == "newest") }
+        of("episodeCardScale", { JsonPrimitive(EPISODE_SCALES[it.episodeCardSize.coerceIn(0, 2)]) }) { s, v ->
+            v.number()?.let { n -> s.copy(episodeCardSize = EPISODE_SCALES.indices.minBy { abs(EPISODE_SCALES[it] - n) }) }
+        }
+        choice("trailerQuality", "auto", "360p", "720p", "1080p", get = { it.trailerQuality }) { copy(trailerQuality = it) }
+        bool("detailTrailerAudio", { it.trailerAudio }) { copy(trailerAudio = it) }
         bool("detailTrailerAutoplay", { it.detailTrailerAutoplay }) { copy(detailTrailerAutoplay = it) }
 
         // Playing
@@ -381,6 +411,13 @@ object ProfileSyncPrefs {
             (v as? JsonArray)?.mapNotNull { it.number()?.roundToInt()?.takeIf { x -> x in 1..1440 } }?.takeIf { it.isNotEmpty() }?.let { s.copy(sleepMinutes = it) }
         }
         int("volumeBoostMax", 1..10, { it.volumeBoostMax }) { copy(volumeBoostMax = it) }
+        choice("cropMode", *CROPS.keys.toTypedArray(), get = { s -> CROPS.entries.firstOrNull { it.value == s.defaultFit }?.key }) { copy(defaultFit = CROPS.getValue(it)) }
+        bool("playerScreenLockEnabled", { it.screenLock }) { copy(screenLock = it) }
+        bool("playerVolumeHud", { it.volumePopup }) { copy(volumePopup = it) }
+        bool("playerTitleLogo", { it.playerTitleArtwork }) { copy(playerTitleArtwork = it) }
+        bool("showQualityInfo", { it.qualityInPlayer }) { copy(qualityInPlayer = it) }
+        bool("playerAnime4kIndicator", { it.anime4kIndicator }) { copy(anime4kIndicator = it) }
+        bool("playerP2pChip", { it.torrentGroup.playerP2pChip }) { copy(torrentGroup = torrentGroup.copy(playerP2pChip = it)) }
         bool("audioNormalize", { it.audioNormalize }) { copy(audioNormalize = it) }
         choice("audioProfile", "off", "bass", "voice", "bass-reduce", "night", get = { it.audioProfile }) { copy(audioProfile = it) }
         bool("seekBarChapters", { it.seekBarChapters }) { copy(seekBarChapters = it) }
@@ -394,6 +431,12 @@ object ProfileSyncPrefs {
         // Picking a stream
         choice("pickerLayout", "stremio", "condensed", get = { it.pickerLayout }) { copy(pickerLayout = it) }
         choice("streamSort", "harbor", "addon", get = { it.streamSort }) { copy(streamSort = it) }
+        // PC keeps its order and a sort over it apart; here they're one choice.
+        choice("sourceSort", *(Ranking.sourceSorts.keys + "default").toTypedArray(), get = { s -> s.streamSort.takeIf { it in Ranking.sourceSorts } ?: "default" }) {
+            if (it != "default") copy(streamSort = it) else if (streamSort in Ranking.sourceSorts) copy(streamSort = "addon") else this
+        }
+        choice("streamFilterLevel", "strict", "balanced", "off", get = { it.safetyFilter }) { copy(safetyFilter = it) }
+        bool("animePreferImdbStreams", { it.animePreferImdbStreams }) { copy(animePreferImdbStreams = it) }
         bool("pickerShowFilename", { it.showFilename }) { copy(showFilename = it) }
         bool("pickerRefreshNextToBack", { it.pickerRefreshNextToBack }) { copy(pickerRefreshNextToBack = it) }
         bool("fullStreamDescription", { it.pickerFullDescription }) { copy(pickerFullDescription = it) }
@@ -422,25 +465,43 @@ object ProfileSyncPrefs {
         bool("subtitleAutoUpgrade", { it.upgradeSubtitles }) { copy(upgradeSubtitles = it) }
         bool("subtitlePreselect", { it.chooseSubsBeforePlayback }) { copy(chooseSubsBeforePlayback = it) }
         bool("forcedSubsWhenNativeAudio", { it.forcedSubsNativeAudio }) { copy(forcedSubsNativeAudio = it) }
+        switches(
+            "subProvidersEnabled",
+            mapOf("wyzie" to false, "opensubtitles" to true, "jimaku" to false, "addons" to true, "subdl" to false, "subsource" to false),
+            {
+                mapOf("wyzie" to it.wyzieEnabled, "opensubtitles" to it.openSubtitlesEnabled, "addons" to it.subtitleAddons,
+                    "subdl" to it.subdlEnabled, "subsource" to it.subsourceEnabled)
+            },
+        ) {
+            copy(wyzieEnabled = it.getValue("wyzie"), openSubtitlesEnabled = it.getValue("opensubtitles"), subtitleAddons = it.getValue("addons"),
+                subdlEnabled = it.getValue("subdl"), subsourceEnabled = it.getValue("subsource"))
+        }
+        bool("subtitleAutoSync", { it.subtitleAutoSync }) { copy(subtitleAutoSync = it) }
+        bool("subtitleAutoSyncAsr", { it.subtitleAutoSyncAsr }) { copy(subtitleAutoSyncAsr = it) }
+        bool("autoSyncApplyStructural", { it.autoSyncApplyCorrections }) { copy(autoSyncApplyCorrections = it) }
+        choice("subtitleMoonshineLanguage", "auto", *Moonshine.LANGUAGES.map { it.first }.toTypedArray(), get = { it.subtitleMoonshineLanguage }) {
+            copy(subtitleMoonshineLanguage = it)
+        }
 
-        // This app's own, which PC hands back untouched. They went between Android devices before too.
-        color("android.accent", { it.accent }) { copy(accent = it) }
-        font("android.fontPair", { it.fontPair }) { copy(fontPair = it) }
-        font("android.subFont", { it.subFont }) { copy(subFont = it) }
-        int("android.episodeCardSize", 0..2, { it.episodeCardSize }) { copy(episodeCardSize = it) }
-        bool("android.fullDescriptions", { it.fullDescriptions }) { copy(fullDescriptions = it) }
-        bool("android.heroAutoRotate", { it.heroAutoRotate }) { copy(heroAutoRotate = it) }
-        bool("android.hideAnime", { it.hideAnime }) { copy(hideAnime = it) }
-        bool("android.mangaEnabled", { it.mangaEnabled }) { copy(mangaGroup = mangaGroup.copy(mangaEnabled = it)) }
-        bool("android.ebooksEnabled", { it.ebooksEnabled }) { copy(mangaGroup = mangaGroup.copy(ebooksEnabled = it)) }
-        of("android.navHidden", { json(it.navHidden) }) { s, v -> v.texts()?.let { s.copy(mangaGroup = s.mangaGroup.copy(navHidden = it)) } }
+        // Big Picture's screensaver
+        bool("screensaver", { it.screenGroup.screensaver }) { copy(screenGroup = screenGroup.copy(screensaver = it)) }
+        choice("screensaverStyle", "ambient", "dark", "custom", get = { it.screenGroup.screensaverStyle }) { copy(screenGroup = screenGroup.copy(screensaverStyle = it)) }
+        int("screensaverDelayMin", 1..240, { it.screenGroup.screensaverDelayMin }) { copy(screenGroup = screenGroup.copy(screensaverDelayMin = it)) }
+        bool("screensaverShuffle", { it.screenGroup.screensaverShuffle }) { copy(screenGroup = screenGroup.copy(screensaverShuffle = it)) }
+
     }.fields
 
-    /** A font added on this device is a file here, so its choice stays here too. */
-    private fun Builder.font(name: String, get: (AppSettings) -> String, set: AppSettings.(String) -> AppSettings) =
-        of(name, { s -> get(s).takeUnless { it.isBlank() || it.startsWith("file:") }?.let(::JsonPrimitive) }) { s, v ->
-            v.text()?.takeUnless { it.isBlank() || it.startsWith("file:") }?.let { s.set(it) }
-        }
+    /** PC's "Card size" for episodes, by this app's three sizes. */
+    private val EPISODE_SCALES = listOf(1.0, 1.2, 1.45)
+
+    /** PC's crop modes (use-video-fill.ts) and the player's Fit that is the same shape. */
+    private val CROPS = mapOf(
+        "fit" to "Fit", "fill" to "Fill", "stretch" to "Stretch", "16:9" to "Wide", "4:3" to "Classic", "21:9" to "Ultrawide", "1.85:1" to "Flat", "original" to "Scope",
+    )
+
+    /** One rating on posters: PC has a switch for each, this app a set of them. */
+    private fun Builder.score(name: String, key: String) =
+        bool(name, { key in it.tvScoreSources }) { on -> copy(tvScoreSources = if (on) tvScoreSources + key else tvScoreSources - key) }
 
     private fun Builder.step(name: String, parse: (String) -> Float?, get: (AppSettings) -> Float, set: AppSettings.(Float) -> AppSettings) =
         of(name, { json(get(it)) }) { s, v -> v.number()?.toString()?.let(parse)?.let { s.set(it) } }

@@ -22,7 +22,7 @@ class ProfileSyncTest {
     private fun json(text: String) = Json.parseToJsonElement(text)
 
     /** Harbor's sync service: one revision counter, and a write on an old revision is refused with the current copy. */
-    private class Server {
+    internal class Server {
         var rev = 0L
         val docs = LinkedHashMap<String, SyncDoc>()
         var pushes = 0
@@ -82,12 +82,13 @@ class ProfileSyncTest {
         }
     }
 
-    private class Device(server: Server, platform: String = ProfileSyncPrefs.PHONE) : ProfileSyncHost {
+    internal class Device(server: Server, platform: String = ProfileSyncPrefs.PHONE) : ProfileSyncHost {
         var settings = AppSettings()
         var player = PlayerPrefs()
         var auto = true
         var lists = emptyList<UserList>()
         var loaded = true
+        override var media: MediaSyncHost? = null
         private var profiles = listOf(LocalProfileLike(id = "p1", name = "Sam", isPrimary = true))
 
         var keys = mapOf("tmdbKey" to "", "fanartKey" to "")
@@ -231,6 +232,62 @@ class ProfileSyncTest {
         val names = ProfileSyncPrefs.FIELDS.map { it.name }
         assertTrue(names.none { it in ProfileSyncPrefs.KEYS })
         assertEquals(names.size, names.toSet().size)
+    }
+
+    @Test
+    fun onlyWhatPcSyncsIsSent() {
+        val server = Server()
+        val a = Device(server).apply {
+            settings = settings.copy(accent = 0xFF123456, hideAnime = true, heroAutoRotate = false).withPageLayout("home", app.harbor.android.data.PageLayout(listOf("b")))
+        }
+        a.sync()
+        val names = ProfileSyncPrefs.FIELDS.map { it.name }.toSet()
+        assertTrue(names.none { it.startsWith("android") })
+        assertTrue(server.docs.filterKeys { "prefs" in it }.keys.all { key -> server.fields(key).keys.all { it in names || it == ProfileSyncKeys.SWITCH } })
+        assertFalse(server.docs.values.any { "123456" in it.value.toString() })
+    }
+
+    /** PC takes a group of switches as it is received, so the ones this app hasn't got must be in it. */
+    @Test
+    fun switchesPcHasMoreOfKeepTheOthers() {
+        val server = Server()
+        server.put("S:prefs.phone", json("""{"v":1,"fields":{"subProvidersEnabled":{"wyzie":true,"opensubtitles":true,"jimaku":true,"addons":true}}}"""))
+        val a = Device(server)
+        a.sync()
+        a.settings = a.settings.copy(openSubtitlesEnabled = false)
+        a.sync()
+        val sent = server.fields("S:prefs.phone")["subProvidersEnabled"]!!.jsonObject
+        assertEquals(JsonPrimitive(true), sent["jimaku"])
+        assertEquals(JsonPrimitive(false), sent["opensubtitles"])
+        val fresh = Server()
+        Device(fresh).sync()
+        assertEquals(setOf("wyzie", "opensubtitles", "jimaku", "addons", "subdl", "subsource"), fresh.fields("S:prefs.phone")["subProvidersEnabled"]!!.jsonObject.keys)
+        assertEquals(setOf("library", "trakt", "simkl", "local", "publicmetadb"), fresh.fields("S:prefs.shared")["cwSources"]!!.jsonObject.keys)
+    }
+
+    @Test
+    fun choicesPcNamesDifferentlyTravel() {
+        val server = Server()
+        val a = Device(server)
+        val b = Device(server)
+        a.sync(); b.sync()
+        a.settings = a.settings.copy(
+            defaultFit = "Scope", streamSort = "size-desc", episodeCardSize = 2, watchlistBookmark = false, safetyFilter = "strict", tvScoreSources = setOf("imdb", "trakt"), showSimklBadge = false,
+        )
+        a.sync(); b.sync()
+        val sent = server.fields("S:prefs.phone")
+        assertEquals(JsonPrimitive("original"), sent["cropMode"])
+        assertEquals(JsonPrimitive("size-desc"), sent["sourceSort"])
+        assertEquals(JsonPrimitive("off"), sent["watchlistBadge"])
+        assertEquals(a.settings.copy(), b.settings)
+        a.settings = a.settings.copy(streamSort = "harbor")
+        a.sync(); b.sync()
+        assertEquals("harbor", b.settings.streamSort)
+        // A corner chosen on PC isn't answered with this app's own.
+        val pc = Server()
+        pc.put("S:prefs.phone", json("""{"v":1,"fields":{"watchlistBadge":"bottomStart"}}"""))
+        Device(pc).apply { sync(); settings = settings.copy(hideSdh = !settings.hideSdh) }.sync()
+        assertEquals(JsonPrimitive("bottomStart"), pc.fields("S:prefs.phone")["watchlistBadge"])
     }
 
     @Test

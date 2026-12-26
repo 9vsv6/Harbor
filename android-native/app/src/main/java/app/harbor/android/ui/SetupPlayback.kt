@@ -89,7 +89,7 @@ private fun PictureChoice(title: String, body: String, on: Boolean, modifier: Mo
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Box(Modifier.fillMaxWidth().height(84.dp).clip(RoundedCornerShape(9.dp)).background(HarborColors.Canvas), contentAlignment = Alignment.Center, content = picture)
+        Box(Modifier.fillMaxWidth().height(if (Perf.isTv) 54.dp else 84.dp).clip(RoundedCornerShape(9.dp)).background(HarborColors.Canvas), contentAlignment = Alignment.Center, content = picture)
         Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title, color = HarborColors.Ink, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             if (on) Icon(Icons.Rounded.Check, null, tint = HarborColors.Accent, modifier = Modifier.size(17.dp))

@@ -2541,7 +2541,7 @@ internal fun maskEmail(email: String): String {
 @Composable
 fun KeyCard(
     title: String,
-    body: String,
+    body: String?,
     label: String,
     current: String?,
     linkLabel: String,

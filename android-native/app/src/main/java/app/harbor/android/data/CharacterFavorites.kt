@@ -78,6 +78,14 @@ object CharacterFavorites {
         flow.value = next
     }
 
+    /** The favorites as the Harbor account has them now. */
+    fun replace(context: Context, profileId: String, entries: List<CharacterFavoriteEntry>) {
+        val pid = profileId.ifBlank { MAIN_PROFILE }
+        val next = entries.associateBy { it.id }
+        writeMap(context, pid, next)
+        flowFor(context, pid).value = next
+    }
+
     fun removeProfile(context: Context, profileId: String) {
         val pid = profileId.ifBlank { MAIN_PROFILE }
         context.applicationContext
