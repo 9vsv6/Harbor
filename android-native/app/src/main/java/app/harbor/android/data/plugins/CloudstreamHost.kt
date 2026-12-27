@@ -77,6 +77,8 @@ object CloudstreamHost {
 
     /** The providers an installed extension registers, loading it the first time (or after an update). */
     fun load(context: Context, plugin: InstalledPlugin): Result<List<MainAPI>> = synchronized(this) {
+        // Connected (the client's interceptors) before any extension runs.
+        Plugins.ensureLoaded()
 
 
         val file = File(plugin.file)

@@ -45,17 +45,34 @@ object PluginHistory {
     private lateinit var app: Context
     private lateinit var scope: CoroutineScope
     private lateinit var prefs: SharedPreferences
-    private val _state = MutableStateFlow<Map<String, List<Entry>>>(emptyMap())
+    private val stored = MutableStateFlow<Map<String, List<Entry>>>(emptyMap())
+    private val stateView = stored.asStateFlow()
+
+    /** Every read goes through here, so nothing sees the history before it is read (see [ensureLoaded]). */
+    private val _state: MutableStateFlow<Map<String, List<Entry>>> get() { ensureLoaded(); return stored }
     /** Every profile's titles, by profile. */
-    val state: StateFlow<Map<String, List<Entry>>> = _state.asStateFlow()
+    val state: StateFlow<Map<String, List<Entry>>> get() { ensureLoaded(); return stateView }
 
     fun init(context: Context, scope: CoroutineScope) {
         app = context.applicationContext
         this.scope = scope
         prefs = app.getSharedPreferences("plugin-history", Context.MODE_PRIVATE)
-        _state.value = prefs.all.mapNotNull { (profile, saved) ->
-            runCatching { profile to Net.json.decodeFromString(serializer, saved as String) }.getOrNull()
-        }.toMap()
+        // Read and decoded off the main thread at launch; anything that asks sooner waits for it.
+        Thread({ ensureLoaded() }, "harbor-plugin-history").apply { isDaemon = true }.start()
+    }
+
+    @Volatile private var loaded = false
+    private val loading = Any()
+
+    private fun ensureLoaded() {
+        if (loaded || !::prefs.isInitialized) return
+        synchronized(loading) {
+            if (loaded) return
+            stored.value = prefs.all.mapNotNull { (profile, saved) ->
+                runCatching { profile to Net.json.decodeFromString(serializer, saved as String) }.getOrNull()
+            }.toMap()
+            loaded = true
+        }
     }
 
     /** Your place in what the player has open. [checkpoint]: only written to disk, as it plays on. */
