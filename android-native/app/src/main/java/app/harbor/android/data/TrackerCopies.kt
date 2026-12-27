@@ -20,6 +20,7 @@ internal object TrackerCopies {
             mal = part("mal", TrackerAuth.serializer()),
             refract = part("refract", RefractAuth.serializer()),
             metron = part("metron", app.harbor.android.data.manga.MetronAuth.serializer()),
+            comicVine = part("comicVine", app.harbor.android.data.manga.ComicVineAuth.serializer()),
         )
     }
 
@@ -60,6 +61,7 @@ internal object TrackerCopies {
             mal = renewing(own.mal, incoming.mal),
             refract = incoming.refract ?: own.refract,
             metron = incoming.metron ?: own.metron,
+            comicVine = incoming.comicVine ?: own.comicVine,
         )
     }
 }

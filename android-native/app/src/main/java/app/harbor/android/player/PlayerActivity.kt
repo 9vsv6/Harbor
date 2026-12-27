@@ -62,7 +62,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -335,9 +337,42 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
 
     /** Opens the video, over several connections or through the storage cache when those are on. */
     private fun loadVideo(url: String, headers: Map<String, String>, startMs: Long, filename: String?, subtitles: List<ExternalSubtitleTrack> = emptyList()) {
+        if (currentOffline == null && unprocessedUrl != url && app.harbor.android.data.devices.VideoProcessing.device(url, headers) != null) {
+            boost.close()
+            if (engine !is ProcessedEngine) replaceEngine(ProcessedEngine(createMedia3(), screenForProcessing(), ::playUnprocessed))
+            engine.setAudioDelay(state.audioDelayMs)
+            engine.load(url, headers, startMs, filename)
+            return
+        }
+        if (engine is ProcessedEngine) replaceEngine(createMedia3())
         val manifest = streamTypes[StreamProbeKey(url, headers)].let { it != null && it != StreamType.DEFAULT }
         val address = if (manifest) { boost.close(); url } else boost.open(url, headers, state.settings.loadingGroup, filename)
         engine.load(address, headers, startMs, filename, subtitles)
+    }
+
+    /** The address a paired computer couldn't process: it plays as it is. */
+    private var unprocessedUrl: String? = null
+
+    private fun playUnprocessed(reason: String?, positionMs: Long) {
+        val failed = engine
+        val attempt = playbackAttempt
+        // Posted: this can come from inside the engine that is about to be released.
+        ticker.post {
+            if (isFinishing || isDestroyed || attempt != playbackAttempt || engine !== failed) return@post
+            unprocessedUrl = state.currentUrl
+            state.hint = app.harbor.android.data.devices.VideoProcessing.explain(reason)
+            state.hintIcon = 0
+            replaceEngine(createMedia3())
+            begin(state.videoId, state.currentUrl, positionMs)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun screenForProcessing(): app.harbor.android.data.devices.VideoProcessing.Screen {
+        val display = windowManager.defaultDisplay
+        val mode = display.mode
+        val hdr = display.hdrCapabilities?.supportedHdrTypes?.contains(android.view.Display.HdrCapabilities.HDR_TYPE_HDR10) == true
+        return app.harbor.android.data.devices.VideoProcessing.Screen(maxOf(mode.physicalWidth, mode.physicalHeight), minOf(mode.physicalWidth, mode.physicalHeight), hdr)
     }
 
     private fun createMedia3(setup: EngineSetup = engineSetup) = ExoEngine(this, setup, streamTypes)
@@ -347,6 +382,16 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         state.engineName = engine.name
         androidx.core.content.ContextCompat.registerReceiver(this, noisy, android.content.IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
         state.anime4kAvailable = false // Set once the title is known to be anime (updateAnime4KButton).
+        // Turning processing on or off in the player changes the video on screen.
+        app.harbor.android.data.devices.DeviceNetwork.instance?.records?.let { records ->
+            lifecycleScope.launch {
+                records.map { it.options.process }.distinctUntilChanged().drop(1).collect { on ->
+                    if (preparingSource || waitingForTitle || preparingPlayback || state.castingTo != null || state.currentUrl.isEmpty()) return@collect
+                    if (on) unprocessedUrl = null
+                    if (on != (engine is ProcessedEngine)) begin(state.videoId, state.currentUrl, engine.positionMs.takeIf { it > 0 } ?: loadStartMs)
+                }
+            }
+        }
         lifecycleScope.launch { repository.settings.collect { next ->
             val old = state.settings
             state.settings = next
@@ -404,6 +449,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             }
         }
         mediaSession = PlaybackMediaSession(this, lifecycleScope, isTv = state.tv, callbacks = mediaSessionCallbacks)
+        app.harbor.android.data.devices.RemoteControl.player = remotePlayer
         start(intent)
         syncMediaSession()
         ticker.post(tick)
@@ -664,6 +710,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
                 if (engine !is MpvEngine || audioChanged) createMpv(setup) ?: createMedia3(setup) else null
             } else if (engine is MpvEngine || audioChanged) createMedia3(setup) else null
         } else if (state.tv && engine is MpvEngine) createMedia3(setup)
+        else if (engine is ProcessedEngine) null
         else if (audioChanged) {
             val mpv = if (engine is MpvEngine) createMpv(setup) else null
             mpv ?: createMedia3(setup)
@@ -1835,7 +1882,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
 
     /** The Anime4K button shows for anime only, as Harbor's. */
     private fun updateAnime4KButton() {
-        state.anime4kAvailable = (engine.supportsShaders || state.settings.engine == "auto") && (state.settings.smartPicture || isAnime() || anime4kChosenHere)
+        state.anime4kAvailable = engine !is ProcessedEngine && (engine.supportsShaders || state.settings.engine == "auto") && (state.settings.smartPicture || isAnime() || anime4kChosenHere)
     }
 
     private fun needsShaders() = PlayerEngineChoice.needsShaders(state.settings, prefs.anime4kMode, isAnime(), anime4kChosenHere, app.harbor.android.perf.Perf.playerLowEnd)
@@ -1942,7 +1989,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     private fun applyAnime4K() {
         if (preparingSource) return
         // Metadata may only now identify an IMDb title as anime, or the user just enabled Anime4K.
-        if (state.settings.engine == "auto" && engine !is MpvEngine && needsShaders()) {
+        if (state.settings.engine == "auto" && engine !is MpvEngine && engine !is ProcessedEngine && needsShaders()) {
             if (!triedMpv) {
                 triedMpv = true
                 switchToMpv()
@@ -3101,7 +3148,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
                 }
                 var ranked = Playback.ranked(repository.addons.value, type, video.id, debrid, settings, media3 = engine is ExoEngine, prefer = prefer, preferred = repository.preferredRelease(metaId, video.id), accounts = repository.debridAccounts())
                 // Harbor keeps the addon, quality, release group and dub you chose (or switched to).
-                if (keep) ranked = Playback.preferSource(ranked, repository.seasonSource(metaId, video.id) ?: currentRef(), debrid != null, app.harbor.android.data.TorrentEngine.localAllowed(settings))
+                if (keep) ranked = Playback.preferSource(ranked, repository.seasonSource(metaId, video.id) ?: currentRef(), debrid != null, app.harbor.android.data.TorrentEngine.canPlay(settings))
                 Playback.best(ranked, debrid, accounts = repository.debridAccounts(), preferred = remembered?.takeIf { !keep || it.videoId == video.id }, videoId = video.id, settings = settings)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -3243,7 +3290,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             return rank(plugins.links(this, item, videoId.removePrefix("plugin:")) { onPartial(rank(it)) })
         }
         val debrid = repository.debrid.value
-        val localTorrent = app.harbor.android.data.TorrentEngine.localAllowed(state.settings)
+        val localTorrent = app.harbor.android.data.TorrentEngine.canPlay(state.settings)
         return Playback.ranked(repository.addons.value, type, videoId, debrid, state.settings, media3 = engine is ExoEngine, preferred = repository.preferredRelease(metaId, videoId), accounts = repository.debridAccounts())
             .filter { it.stream.playable(debrid != null, localTorrent) }
     }
@@ -3569,6 +3616,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
      */
     override fun finish() {
         mediaSession?.release()
+        app.harbor.android.data.devices.RemoteControl.run { if (player === remotePlayer) player = null }
         mediaSession = null
         heldForSync = false
         cancelAutoSync()
@@ -3816,6 +3864,41 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         }
     }
 
+    /** Your Devices: a paired device's remote. It uses the same doors as the media notification. */
+    private val remotePlayer = object : app.harbor.android.data.devices.RemotePlayer {
+        private val usable get() = ::engine.isInitialized && !state.locked && state.castingTo == null
+        override fun now(): app.harbor.android.data.devices.RemoteNow {
+            val episode = episodeOnScreen()
+            return app.harbor.android.data.devices.RemoteNow(
+                title = state.title.ifEmpty { "Harbor" }, poster = meta?.poster ?: meta?.background, mediaId = metaId.ifEmpty { null },
+                season = episode?.season, episode = episode?.episode, episodeName = episode?.title,
+                positionSec = state.positionMs / 1000.0, durationSec = state.durationMs.coerceAtLeast(0) / 1000.0,
+                playing = !state.ended && (state.playing || state.buffering && ::engine.isInitialized && engine.wantsPlay),
+                volume = state.volume.toDouble(), muted = state.muted, speed = state.speed.toDouble(),
+                hasNext = state.next != null, hasPrevious = state.previous != null,
+                subtitlesOn = state.subChoice != SubChoice.Off,
+                canToggleSubtitles = state.subChoice != SubChoice.Off || lastRemoteSub != null || state.embeddedSubs.isNotEmpty() || !state.addonSubs.isNullOrEmpty(),
+            )
+        }
+        override fun play() = mediaSessionCallbacks.onPlay()
+        override fun pause() = mediaSessionCallbacks.onPause()
+        override fun toggle() = mediaSessionCallbacks.onTogglePlay()
+        override fun seek(positionMs: Long) = mediaSessionCallbacks.onSeekTo(positionMs)
+        override fun setVolume(volume: Float) { if (usable) setVolumeLevel(volume) }
+        override fun setMuted(muted: Boolean) { if (usable && state.muted != muted) toggleMute() }
+        override fun next() = mediaSessionCallbacks.onSkipToNext()
+        override fun previous() = mediaSessionCallbacks.onSkipToPrevious()
+        override fun setSpeed(speed: Float) { if (usable) this@PlayerActivity.setSpeed(speed) }
+        override fun setSleep(minutes: Int?) = this@PlayerActivity.setSleep(minutes)
+        override fun toggleSubtitles() {
+            if (!usable) return
+            val on = state.subChoice
+            if (on != SubChoice.Off) { lastRemoteSub = on; selectSubtitle(SubChoice.Off) }
+            else (lastRemoteSub ?: state.embeddedSubs.firstOrNull()?.let { SubChoice.Embedded(it.key) } ?: state.addonSubs?.firstOrNull()?.let { SubChoice.Addon(it) })?.let(::selectSubtitle)
+        }
+    }
+    private var lastRemoteSub: SubChoice? = null
+
     private var episodeOf: Pair<Any?, String>? = null
     private var episodeFound: app.harbor.android.data.Video? = null
 
@@ -3863,6 +3946,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     override fun onDestroy() {
         scrobbleHandler.removeCallbacks(scrobbleSettled)
         mediaSession?.release()
+        app.harbor.android.data.devices.RemoteControl.run { if (player === remotePlayer) player = null }
         mediaSession = null
         if (!state.tv) repository.profilePresence.update()
         p2pStatsJob?.cancel()

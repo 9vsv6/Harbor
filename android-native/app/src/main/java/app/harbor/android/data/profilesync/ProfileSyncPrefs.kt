@@ -341,6 +341,7 @@ object ProfileSyncPrefs {
         bool("hideWatchedInMoreLikeThis", { it.hideWatchedRecommendations }) { copy(hideWatchedRecommendations = it) }
         bool("moreLikeThisOnAiringSeries", { it.moreLikeThisOnAiringSeries }) { copy(moreLikeThisOnAiringSeries = it) }
         bool("homeNewEpisodes", { it.newEpisodesRow }) { copy(newEpisodesRow = it) }
+        bool("libraryBookmarkedOnly", { it.libraryBookmarkedOnly }) { copy(homeGroup = homeGroup.copy(libraryBookmarkedOnly = it)) }
         bool("cwPreferEpisodeStill", { it.cwPreferEpisodeStill }) { copy(homeGroup = homeGroup.copy(cwPreferEpisodeStill = it)) }
         bool("cwAdvanceNext", { it.cwAdvanceNext }) { copy(cwAdvanceNext = it) }
         bool("cwHideCaughtUp", { it.cwHideCaughtUp }) { copy(cwHideCaughtUp = it) }

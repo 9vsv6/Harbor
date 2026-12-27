@@ -48,6 +48,24 @@ class SourcePreferenceTest {
         assertEquals(ref, Net.json.decodeFromString(Playback.SourceRef.serializer(), encoded))
     }
 
+    @Test fun automaticPlayStartsOnceTheChosenAddonAnswered() {
+        val chosen = source("chosen")
+        val other = source("other", hash = "other", group = "Else")
+        val ref = Playback.sourceRef(chosen.stream, "chosen", "show:1:2")
+        fun ready(list: List<RankedStream>, to: Playback.SourceRef?, waited: Boolean) = Playback.autoReady(list, to, true, "show:1:2", false, waited)
+        assertTrue(ready(listOf(other, chosen), ref, false))
+        // The same file from another addon first, while the chosen one is still out: worth waiting for.
+        assertFalse(ready(listOf(source("aggregator")), ref, true))
+        // The chosen addon answered without it: the best of the rest, after the wait.
+        val changed = listOf(other, source("chosen", hash = "new", quality = "2160p", group = "New"))
+        assertFalse(ready(changed, ref, false))
+        assertTrue(ready(changed, ref, true))
+        // Never watched before: a hanging addon holds it back for the wait only.
+        assertFalse(ready(listOf(other), null, false))
+        assertTrue(ready(listOf(other), null, true))
+        assertFalse(ready(emptyList(), null, true))
+    }
+
     @Test fun missingSourceKeepsExistingOrderAndLegacyNamesStillMatch() {
         val first = source("first")
         val last = source("chosen")

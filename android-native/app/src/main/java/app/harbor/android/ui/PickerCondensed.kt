@@ -432,7 +432,7 @@ internal fun CondensedPick(
 }
 
 internal fun playableHere(stream: Stream, settings: AppSettings, hasDebrid: Boolean) =
-    stream.playable(hasDebrid, app.harbor.android.data.TorrentEngine.localAllowed(settings))
+    stream.playable(hasDebrid, app.harbor.android.data.TorrentEngine.canPlay(settings))
 
 @Composable
 private fun CantPlay(stream: Stream) = Text(

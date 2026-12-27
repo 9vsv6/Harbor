@@ -270,17 +270,15 @@ private fun StreamsScreenBody(
             autoStart(ranked.orEmpty())
             return@LaunchedEffect
         }
-        val list = Playback.ranked(addons, type, videoId, debrid, settings, prefer = remembered, preferred = repository.preferredRelease(metaId, videoId), onFailures = { failures = it }, onPartial = { showSources(it) }, accounts = repository.debridAccounts())
-        showSources(list)
-        loading = false
-        val localTorrent = app.harbor.android.data.TorrentEngine.localAllowed(settings)
-        // Nothing that can play here: the empty list says so, without a "wouldn't open" error on top.
-        if ((autoPlay || forceAutoPlay) && !autoPlayed && list.any { it.stream.playable(debrid != null, localTorrent) }) {
+        val release = repository.preferredRelease(metaId, videoId)
+        val accounts = repository.debridAccounts()
+        val localTorrent = app.harbor.android.data.TorrentEngine.canPlay(settings)
+        fun autoStart(list: List<RankedStream>) {
             autoPlayed = true
             status = "Playing the best source…"
             job = scope.launch {
                 val best = try {
-                    Playback.best(list, debrid, accounts = repository.debridAccounts(), preferred = repository.preferredRelease(metaId, videoId), videoId = videoId, settings = settings)
+                    Playback.best(list, debrid, accounts = accounts, preferred = release, videoId = videoId, settings = settings)
                 } catch (e: kotlinx.coroutines.CancellationException) { throw e }
                 catch (e: Exception) { error = e.message; status = null; return@launch }
                 if (best != null) {
@@ -292,6 +290,18 @@ private fun StreamsScreenBody(
                 status = null
             }
         }
+        var waited = false
+        fun autoStartEarly(list: List<RankedStream>) {
+            if ((autoPlay || forceAutoPlay) && !autoPlayed && Playback.autoReady(list, release, debrid != null || accounts.isNotEmpty(), videoId, localTorrent, waited)) autoStart(list)
+        }
+        // One addon that hangs (some may take a minute) doesn't hold back the rest.
+        val wait = launch { kotlinx.coroutines.delay(Playback.AUTO_WAIT_MS); waited = true; autoStartEarly(ranked.orEmpty()) }
+        val list = Playback.ranked(addons, type, videoId, debrid, settings, prefer = remembered, preferred = release, onFailures = { failures = it }, onPartial = { showSources(it); autoStartEarly(it) }, accounts = accounts)
+        wait.cancel()
+        showSources(list)
+        loading = false
+        // Nothing that can play here: the empty list says so, without a "wouldn't open" error on top.
+        if ((autoPlay || forceAutoPlay) && !autoPlayed && list.any { it.stream.playable(debrid != null, localTorrent) }) autoStart(list)
     }
 
     val all = ranked

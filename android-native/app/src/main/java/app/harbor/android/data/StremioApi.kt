@@ -94,7 +94,10 @@ object StremioApi {
 
     suspend fun library(authKey: String): List<LibraryItem> = library(authKey, strict = false)
 
-    internal suspend fun library(authKey: String, strict: Boolean): List<LibraryItem> {
+    internal suspend fun library(authKey: String, strict: Boolean): List<LibraryItem> = libraryIfChanged(authKey, null, strict).second.orEmpty()
+
+    /** The library with its mark (every id and when it changed); null in place of the titles while the mark is still [seen]. */
+    internal suspend fun libraryIfChanged(authKey: String, seen: JsonElement?, strict: Boolean = true): Pair<JsonElement, List<LibraryItem>?> {
         val meta = call(
             "datastoreMeta",
             buildJsonObject {
@@ -103,8 +106,9 @@ object StremioApi {
             },
         )
         val ids = (meta as? JsonArray)?.mapNotNull { (it as? JsonArray)?.firstOrNull()?.jsonPrimitive?.content }
-            ?: if (strict) throw StremioException("Couldn't read the library.") else return emptyList()
-        if (ids.isEmpty()) return emptyList()
+            ?: if (strict) throw StremioException("Couldn't read the library.") else return meta to emptyList()
+        if (meta == seen) return meta to null
+        if (ids.isEmpty()) return meta to emptyList()
         val items = call(
             "datastoreGet",
             buildJsonObject {
@@ -114,9 +118,9 @@ object StremioApi {
                 putJsonArray("ids") { ids.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } }
             },
         )
-        return (items as? JsonArray)?.mapNotNull {
+        return meta to ((items as? JsonArray)?.mapNotNull {
             runCatching { Net.json.decodeFromJsonElement(LibraryItem.serializer(), it) }.getOrNull()
-        } ?: if (strict) throw StremioException("Couldn't read the library.") else emptyList()
+        } ?: if (strict) throw StremioException("Couldn't read the library.") else emptyList())
     }
 
     /** One library item as Stremio stores it, every field kept (PC stremio.ts libraryGetOneStrict). */

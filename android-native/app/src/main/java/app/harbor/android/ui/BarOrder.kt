@@ -43,7 +43,7 @@ internal object BarSections {
     private const val MENU = "menu"
 
     /** In your picture's menu until you move them into the bar. */
-    private val menuFirst = listOf(PhoneSection.Library, PhoneSection.Calendar, PhoneSection.Collections, PhoneSection.Downloads)
+    private val menuFirst = listOf(PhoneSection.Library, PhoneSection.Calendar, PhoneSection.Collections, PhoneSection.Downloads, PhoneSection.Devices)
 
     /** The bar's sections and the menu's, hidden ones too; one the order doesn't name keeps its usual place, after those it does. */
     fun arranged(order: List<String>): Pair<List<PhoneSection>, List<PhoneSection>> {

@@ -108,11 +108,9 @@ fun HeroActions(
     reviews: app.harbor.android.data.HarborReviews.Target? = null,
     onOpenProfile: (String) -> Unit = {},
 ) {
-    val myList by repository.myList.collectAsState()
-    val nuvioLibrary by repository.accounts.nuvioLibrary.collectAsState()
     val shelves by repository.shelves.collectAsState()
     val queue by app.harbor.android.data.PlayQueue.items.collectAsState()
-    val listed = (if (repository.accounts.nuvioActive) nuvioLibrary else myList).any { it.id == meta.id }
+    val listed = rememberSaved(repository, meta)
     val favourite = shelves.favorites.any { it.id == meta.id }
     val watched = meta.id in shelves.watched
     val rating = shelves.ratings[meta.id]
@@ -468,11 +466,9 @@ fun TvHeroActions(
     download: () -> Unit,
     playFocus: androidx.compose.ui.focus.FocusRequester? = null,
 ) {
-    val myList by repository.myList.collectAsState()
-    val nuvioLibrary by repository.accounts.nuvioLibrary.collectAsState()
     val shelves by repository.shelves.collectAsState()
     val queue by app.harbor.android.data.PlayQueue.items.collectAsState()
-    val listed = (if (repository.accounts.nuvioActive) nuvioLibrary else myList).any { it.id == meta.id }
+    val listed = rememberSaved(repository, meta)
     val favourite = shelves.favorites.any { it.id == meta.id }
     val watched = meta.id in shelves.watched
     val rating = shelves.ratings[meta.id]

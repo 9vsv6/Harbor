@@ -35,6 +35,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.outlined.AspectRatio
+import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.ClosedCaption
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.rounded.FastForward
@@ -122,8 +123,10 @@ internal fun TvPlayerControls(state: PlayerState, actions: PlayerActions, onTouc
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     // The two sides share what's left equally, which keeps Play in the middle of the screen.
-                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(u(8f)), verticalAlignment = Alignment.CenterVertically) {
                         Pill(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onClick = actions::back)
+                        // There is no room left at the right.
+                        if (processorChosen()) RoundButton(Icons.Outlined.Devices, "Video processing", u(32f)) { state.panel = Panel.Processing }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(u(12f)), verticalAlignment = Alignment.CenterVertically) {
                         RoundButton(Icons.Rounded.FastRewind, "Back ${app.harbor.android.data.PlaybackSteps.label(state.settings.seekBackSec)} seconds", u(32f),

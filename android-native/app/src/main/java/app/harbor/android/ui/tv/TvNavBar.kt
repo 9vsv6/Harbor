@@ -188,6 +188,7 @@ private fun navItems(
             add(page(ExtraPage.CollectionsPage))
             add(page(ExtraPage.CalendarPage))
             add(page(ExtraPage.DownloadsPage))
+            if (app.harbor.android.data.KidsFilter.activeKid == null) add(page(ExtraPage.DevicesPage))
             // As the phone's bar: shown unless turned off (Settings → Home → Menu · Plugins), so a TV can
             // reach the page, and its setup, before anything is installed.
             if (HarborDisplay.settings.navShown("plugins")) add(page(ExtraPage.PluginsPage))

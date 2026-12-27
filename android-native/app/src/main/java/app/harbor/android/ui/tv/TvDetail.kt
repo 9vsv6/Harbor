@@ -529,9 +529,7 @@ fun TvMoreActionsDialog(repository: app.harbor.android.data.Repository, meta: Me
     val settings by repository.settings.collectAsState()
     val trackers by repository.trackers.collectAsState()
     val pmdb by repository.accounts.pmdb.collectAsState()
-    val myList by repository.myList.collectAsState()
-    val nuvioLibrary by repository.accounts.nuvioLibrary.collectAsState()
-    val listed = (if (repository.accounts.nuvioActive) nuvioLibrary else myList).any { it.id == meta.id }
+    val listed = app.harbor.android.ui.rememberSaved(repository, meta)
     val scope = app.harbor.android.data.libraryScope(settings.libraryAddScope)
     val coroutine = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }

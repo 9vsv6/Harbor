@@ -60,6 +60,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.outlined.AspectRatio
+import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.ClosedCaption
 import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material.icons.outlined.Speed
@@ -107,6 +108,7 @@ import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -289,6 +291,7 @@ internal fun HarborControls(
                     ToolIcon(Icons.Outlined.Speed, "Speed", state.panel == Panel.Speed, dot = state.speed != 1f) { onTouch(); toggle(state, Panel.Speed) }
                     // Harbor's Picture menu: Fit, Fill (no bars), Stretch and fixed shapes.
                     ToolIcon(Icons.Outlined.AspectRatio, "Picture", state.panel == Panel.Picture, dot = state.fit != Fit.Fit) { onTouch(); toggle(state, Panel.Picture) }
+                    if (processorChosen()) ToolIcon(Icons.Outlined.Devices, "Video processing", state.panel == Panel.Processing) { onTouch(); toggle(state, Panel.Processing) }
                     ToolIcon(Icons.Outlined.PictureInPictureAlt, "Picture in picture", false) { actions.enterPip() }
                     if (canCast) ToolIcon(Icons.Rounded.Cast, "Cast", state.panel == Panel.Cast) { onTouch(); toggle(state, Panel.Cast) }
                 }
@@ -530,7 +533,7 @@ private val LocalCompactMenu = androidx.compose.runtime.staticCompositionLocalOf
 @Composable
 internal fun HarborPopovers(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions) {
     // On a TV, Subtitles is Big Picture's own panel (TvSubtitlePanel).
-    val panel = state.panel.takeUnless { state.tv && (it == Panel.Subtitles || it == Panel.Audio || it == Panel.Picture) }
+    val panel = state.panel.takeUnless { state.tv && (it == Panel.Subtitles || it == Panel.Audio || it == Panel.Picture || it == Panel.Processing) }
     // The menu the popover shows: the open one, or while it fades out, the one that was open.
     // (Falling back to Audio here flashed the Audio menu whenever a menu opened or closed.)
     var shown by remember { mutableStateOf(Panel.Audio) }
@@ -556,7 +559,7 @@ internal fun HarborPopovers(state: PlayerState, prefs: PlayerPrefs, actions: Pla
             val current = shown
             val width = when (current) {
                 Panel.Subtitles, Panel.Episodes, Panel.XRay -> minOf(640.dp, maxW - 36.dp)
-                Panel.Audio, Panel.SubStyle, Panel.Chapters, Panel.Cast -> minOf(360.dp, maxW - 36.dp)
+                Panel.Audio, Panel.SubStyle, Panel.Chapters, Panel.Cast, Panel.Processing -> minOf(360.dp, maxW - 36.dp)
                 else -> minOf(300.dp, maxW - 36.dp)
             }
             androidx.compose.runtime.CompositionLocalProvider(LocalCompactMenu provides (maxH < 480.dp)) {
@@ -601,6 +604,9 @@ internal fun HarborPopovers(state: PlayerState, prefs: PlayerPrefs, actions: Pla
                     Panel.XRay -> XrayPanel(state)
                     Panel.Chapters -> ChaptersPopover(state, actions)
                     Panel.Cast -> CastPanel { state.panel = null }
+                    Panel.Processing -> PopoverFrame("Video processing", null, onClose = { state.panel = null }) {
+                        app.harbor.android.ui.devices.ProcessingControls(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp))
+                    }
                     Panel.Sources -> {}
                 }
             }
@@ -618,6 +624,11 @@ internal fun HarborPopovers(state: PlayerState, prefs: PlayerPrefs, actions: Pla
 }
 
 /** Header (title, count, close) over a scrolling body, as Harbor's menu headers. */
+/** A paired computer is chosen for video processing (Your Devices). */
+@Composable
+internal fun processorChosen(): Boolean =
+    app.harbor.android.data.devices.DeviceNetwork.instance?.records?.collectAsState()?.value?.options?.processingPeers?.isNotEmpty() == true
+
 @Composable
 internal fun ColumnScope.PopoverFrame(
     title: String,

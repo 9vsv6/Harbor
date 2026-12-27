@@ -99,8 +99,8 @@ internal fun LibraryFeaturedHero(repository: Repository, metas: List<Meta>, tab:
                         MetaLine(meta)
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             LibraryHeroAction("Play", Icons.Rounded.PlayArrow, primary = true) { onOpen(meta) }
-                            val listed = HarborDisplay.myListIds.contains(meta.id)
-                            LibraryHeroAction(if (listed) "In library" else "Save to library", if (listed) Icons.Rounded.Check else Icons.Rounded.Add) { repository.toggleMyList(meta) }
+                            val listed = app.harbor.android.data.SavedTitles.has(HarborDisplay.myListIds, meta)
+                            LibraryHeroAction(if (listed) "In library" else "Save to library", if (listed) Icons.Rounded.Check else Icons.Rounded.Add) { repository.toggleSaved(meta) }
                         }
                     }
                 }

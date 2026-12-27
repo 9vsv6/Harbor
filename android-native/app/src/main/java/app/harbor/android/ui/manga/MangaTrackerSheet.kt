@@ -37,6 +37,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SyncDisabled
@@ -134,29 +135,55 @@ private val MangaTracker.logo: Int get() = if (this == MangaTracker.ANILIST) R.d
 private fun TrackerLogo(logo: Int, label: String, size: Dp) =
     Image(painterResource(logo), label, Modifier.size(size).clip(RoundedCornerShape(size / 5)))
 
-/** The tracker's logo and where you are: "Reading · Ch. 10/112", or "Add to AniList". */
-@Composable
-internal fun TrackerPill(link: TrackerLink, onClick: () -> Unit) {
-    val entry = link.hit?.item?.takeIf { it.status.isNotBlank() }
-    val status = entry?.let { e -> link.tracker.statuses.firstOrNull { it.first == e.status }?.second ?: e.status }
-    val label = when {
-        entry != null -> I18n.tr(status.orEmpty()) + " · " + I18n.tr("Ch.") + " ${entry.progress}" + (entry.totalChapters?.let { "/$it" } ?: "")
-        link.known -> app.harbor.android.i18n.I18n.with("Add to {name}", link.tracker.label)
-        else -> link.tracker.label
-    }
-    TrackerPill(link.tracker.logo, link.tracker.label, label, entry != null, onClick)
+/** A tracker on the manga page. [detail] is where you are there ("Reading · Ch. 10/112"), null when the title isn't on it, or until it has answered ([known]). */
+internal class TrackerPlace(val logo: Int, val name: String, val detail: String?, val known: Boolean, val add: String, val open: () -> Unit)
+
+internal fun TrackerLink.place(open: () -> Unit): TrackerPlace {
+    val entry = hit?.item?.takeIf { it.status.isNotBlank() }
+    return TrackerPlace(
+        tracker.logo, tracker.label,
+        entry?.let { e ->
+            val status = tracker.statuses.firstOrNull { it.first == e.status }?.second ?: e.status
+            I18n.tr(status) + " · " + I18n.tr("Ch.") + " ${e.progress}" + (e.totalChapters?.let { "/$it" } ?: "")
+        },
+        known, I18n.with("Add to {name}", tracker.label), open,
+    )
 }
 
+/** Every tracker in one button: where you are on the first that has the title, or their logos. */
 @Composable
-internal fun TrackerPill(logo: Int, tracker: String, label: String, on: Boolean, onClick: () -> Unit) {
+internal fun TrackersButton(places: List<TrackerPlace>, modifier: Modifier = Modifier) {
+    var choosing by remember { mutableStateOf(false) }
+    val on = places.firstOrNull { it.detail != null }
+    val only = places.singleOrNull()
     Row(
-        Modifier.height(34.dp).clip(CircleShape).background(if (on) HarborColors.Accent.copy(alpha = 0.16f) else HarborColors.Elevated)
-            .border(1.dp, if (on) HarborColors.Accent.copy(alpha = 0.5f) else HarborColors.EdgeSoft, CircleShape)
-            .clickable(onClick = onClick).padding(start = 9.dp, end = 13.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier.height(MANGA_ACTION).clip(CircleShape).background(if (on != null) HarborColors.Accent.copy(alpha = 0.16f) else HarborColors.Elevated)
+            .border(1.dp, if (on != null) HarborColors.Accent.copy(alpha = 0.45f) else HarborColors.EdgeSoft, CircleShape)
+            .clickable { if (only != null) only.open() else choosing = true }.padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
-        TrackerLogo(logo, tracker, 18.dp)
-        Text(label, color = if (on) HarborColors.Accent else HarborColors.Ink, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            (on?.let(::listOf) ?: places).forEach { TrackerLogo(it.logo, it.name, 19.dp) }
+        }
+        val ink = if (on != null) HarborColors.Accent else HarborColors.Ink
+        Text(on?.detail ?: only?.let { if (it.known) it.add else it.name } ?: "Trackers", color = ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+    }
+    if (choosing) app.harbor.android.ui.profile.ProfileModal("Trackers", { choosing = false }) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            places.forEach { place ->
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(HarborColors.Elevated).clickable { choosing = false; place.open() }.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    TrackerLogo(place.logo, place.name, 30.dp)
+                    Column(Modifier.weight(1f)) {
+                        NameText(place.name, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        Text(place.detail ?: if (place.known) "Not added" else "No answer yet", color = if (place.detail != null) HarborColors.Accent else HarborColors.InkSubtle, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    app.harbor.android.i18n.Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(20.dp))
+                }
+            }
+        }
     }
 }
 
@@ -213,7 +240,7 @@ internal fun TrackerSheetFrame(logo: Int, tracker: String, title: String, tall: 
 @Composable
 internal fun <T : Any> TrackerSearch(
     tracker: String, title: String, names: List<String>, none: Boolean, modifier: Modifier,
-    search: suspend (String) -> List<T>, key: (T) -> Any, chosen: Any?, onNone: () -> Unit, onPick: (T) -> Unit, row: @Composable RowScope.(T) -> Unit,
+    search: suspend (String) -> List<T>, key: (T) -> Any, chosen: Any?, onNone: () -> Unit, onPick: (T) -> Unit, noneLabel: String = "Don't sync this manga", row: @Composable RowScope.(T) -> Unit,
 ) {
     var query by remember { mutableStateOf(title) }
     var hits by remember { mutableStateOf<List<T>?>(null) }
@@ -300,7 +327,7 @@ internal fun <T : Any> TrackerSearch(
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Icon(Icons.Rounded.SyncDisabled, null, tint = HarborColors.InkMuted, modifier = Modifier.size(20.dp))
-                    Text("Don't sync this manga", color = HarborColors.Ink, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                    Text(noneLabel, color = HarborColors.Ink, fontSize = 14.sp, modifier = Modifier.weight(1f))
                     if (none) Icon(Icons.Rounded.Check, "Selected", tint = HarborColors.Accent, modifier = Modifier.size(20.dp))
                 }
             }

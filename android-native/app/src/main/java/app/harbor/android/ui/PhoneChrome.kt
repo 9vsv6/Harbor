@@ -57,6 +57,7 @@ enum class PhoneSection(val id: String, val label: String, val glyph: Int) {
     Calendar("calendar", "Calendar", R.drawable.nav_calendar),
     Collections("collections", "Collections", R.drawable.nav_collections),
     Downloads("downloads", "Downloads", R.drawable.nav_download),
+    Devices("devices", "Your Devices", R.drawable.nav_devices),
 }
 
 /** The top bar's height under the status bar. */

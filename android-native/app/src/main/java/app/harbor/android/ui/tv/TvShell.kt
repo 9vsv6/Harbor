@@ -21,7 +21,7 @@ import app.harbor.android.perf.Perf
 import app.harbor.android.ui.BrowseView
 
 /** The pages with the side bar: its own destinations, title pages and services. Sub-pages keep their headers. */
-private val barRoutes = setOf(Tab.Home.route, Tab.Search.route, Tab.MyStuff.route, "discover", "collections", "calendar", "downloads", "plugins", "live", DETAIL_ROUTE, SERVICE_ROUTE, Tab.Profile.route)
+private val barRoutes = setOf(Tab.Home.route, Tab.Search.route, Tab.MyStuff.route, "discover", "collections", "calendar", "downloads", "devices", "plugins", "live", DETAIL_ROUTE, SERVICE_ROUTE, Tab.Profile.route)
 
 /** The title page: the bar stays beside it. */
 private const val DETAIL_ROUTE = "detail/{type}/{id}"

@@ -90,9 +90,11 @@ class ExoEngine internal constructor(
     private val connectionDrop = ConnectionDrop()
     private val connectionWatch = ConnectionWatch(context, connectionDrop)
     override val waitingForConnection: Boolean get() = connectionDrop.waiting
+    private val dataSources = DefaultDataSource.Factory(context, http)
+    private val loadErrors = DropTolerantLoads(connectionDrop)
     private val player: ExoPlayer = ExoPlayer.Builder(context, renderers)
         .setTrackSelector(trackSelector)
-        .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, http)).setLoadErrorHandlingPolicy(DropTolerantLoads(connectionDrop)))
+        .setMediaSourceFactory(DefaultMediaSourceFactory(dataSources).setLoadErrorHandlingPolicy(loadErrors))
         .setLoadControl(streamLoadControl(context, setup.settings.bufferSize))
         .build()
     private val playerView = PlayerView(context).apply {
@@ -321,7 +323,9 @@ class ExoEngine internal constructor(
         renderedFirstFrame = false
         try {
             // Below zero: a live channel, which starts where the broadcast is rather than at the oldest part kept.
-            if (startMs < 0) player.setMediaItem(item) else player.setMediaItem(item, startMs)
+            pairedStream = PairedHls.matches(item.localConfiguration?.uri)
+            if (pairedStream) player.setMediaSource(PairedHls.factory(dataSources, loadErrors).createMediaSource(item), startMs.coerceAtLeast(0))
+            else if (startMs < 0) player.setMediaItem(item) else player.setMediaItem(item, startMs)
             player.prepare()
             player.play()
         } catch (error: IllegalStateException) {
@@ -337,11 +341,19 @@ class ExoEngine internal constructor(
     override val isPlaying get() = player.isPlaying
     override val wantsPlay get() = player.playWhenReady && player.playbackState != androidx.media3.common.Player.STATE_ENDED
     override val ended get() = player.playbackState == Player.STATE_ENDED
-    override val positionMs get() = player.currentPosition
+    private var pairedStream = false
+    private val period = androidx.media3.common.Timeline.Period()
+    /** A paired computer deletes the pieces already shown; Media3 then counts from the oldest one left. This much was dropped. */
+    private val droppedMs: Long get() {
+        val timeline = if (pairedStream) player.currentTimeline else return 0
+        return if (timeline.isEmpty) 0 else -timeline.getPeriod(player.currentPeriodIndex, period).positionInWindowMs
+    }
+    override val positionMs get() = player.currentPosition + droppedMs
     override val durationMs get() = player.duration.takeIf { it != C.TIME_UNSET } ?: 0
-    override val bufferedMs get() = player.bufferedPosition
+    override val bufferedMs get() = player.bufferedPosition + droppedMs
+    override val earliestMs get() = droppedMs
     override val loading get() = player.isLoading
-    override fun seekTo(positionMs: Long) = player.seekTo(positionMs.coerceAtLeast(0))
+    override fun seekTo(positionMs: Long) = player.seekTo((positionMs - droppedMs).coerceAtLeast(0))
     override fun setSpeed(speed: Float) = player.setPlaybackSpeed(speed)
     override fun setFit(fit: Fit) {
         playerView.resizeMode = fit.mode

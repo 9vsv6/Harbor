@@ -114,7 +114,7 @@ fun TvMidwinterScreen(
     val screenH = LocalConfiguration.current.screenHeightDp.toFloat()
     val unit = (screenH / 540f).coerceIn(0.8f, 2.2f)
     val today = remember { LocalDate.now() }
-    val myList by repository.myList.collectAsState()
+    val savedIds by repository.savedIds.collectAsState()
     val data = loaded
     val pick = remember(data, today) { data?.let { Midwinter.todayPick(it, today) } }
     var focusedMeta by remember(pick?.id) { mutableStateOf(pick) }
@@ -165,11 +165,11 @@ fun TvMidwinterScreen(
                             pick = pick,
                             today = today,
                             isDoor = Midwinter.todaysDoor(data.advent.size, today) > 0,
-                            inList = pick != null && myList.any { it.id == pick.id },
+                            inList = pick != null && app.harbor.android.data.SavedTitles.has(savedIds, pick),
                             heroFocus = heroFocus,
                             onFocus = { if (pick != null) focusedMeta = pick },
                             onOpen = { pick?.let(onOpen) },
-                            onToggleList = { pick?.let(repository::toggleMyList) },
+                            onToggleList = { pick?.let(repository::toggleSaved) },
                         )
                         LaunchedEffect(Unit) { runCatching { heroFocus.requestFocus() } }
                     }

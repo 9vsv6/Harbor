@@ -210,7 +210,6 @@ fun HeroCarousel(
     if (slides.isEmpty()) return
     var index by remember(slides) { mutableIntStateOf(0) }
     var pausedUntil by remember { mutableLongStateOf(0L) }
-    var listVersion by remember { mutableIntStateOf(0) }
     var trailerOn by remember { mutableStateOf(false) }
     // A focused hero control holds the slide still, like a playing trailer: rotating would dispose
     // the focused button and send the next D-pad press to the top-left.
@@ -264,7 +263,7 @@ fun HeroCarousel(
             // Two full-size slides are drawn while they fade; without motion the slide switches at once.
             val slide: @Composable (Int) -> Unit = { i ->
                 val meta = slides[i.coerceIn(0, slides.lastIndex)]
-                if ((wide && !fullBleed) || (fullBleed && tabletUpright)) TabletHeroSlide(i, meta, tabletUpright, badge, inMyList, onPlay, onOpen, listVersion, { onToggleList(meta); listVersion++ }) { on -> trailerOn = on }
+                if ((wide && !fullBleed) || (fullBleed && tabletUpright)) TabletHeroSlide(i, meta, tabletUpright, badge, inMyList, onPlay, onOpen, { onToggleList(meta) }) { on -> trailerOn = on }
                 else if (fullBleed && !landscape) PosterSlide(meta, onOpen) else Box(Modifier.fillMaxSize().clickable { onOpen(meta) }) {
                     val art = meta.background ?: meta.poster
                     // Sideways on a phone the art is as wide as the screen: 960 px of it was blurred. It ends just inside
@@ -307,10 +306,9 @@ fun HeroCarousel(
                                 Icon(Icons.Rounded.PlayArrow, null, tint = Color.Black, modifier = Modifier.size(24.dp))
                                 Text("Play", color = Color.Black, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                             }
-                            val listed = remember(meta.id, listVersion) { inMyList(meta) }
+                            val listed = inMyList(meta)
                             GlassCircle(if (listed) Icons.Rounded.Check else Icons.Rounded.Add, if (listed) "In My List" else "Add to My List", if (listed) HarborColors.Accent else Color.White) {
                                 onToggleList(meta)
-                                listVersion++
                             }
                             GlassCircle(Icons.Rounded.Info, "More info", Color.White) { onOpen(meta) }
                         }
@@ -370,7 +368,6 @@ private fun TabletHeroSlide(
     inMyList: (Meta) -> Boolean,
     onPlay: (Meta) -> Unit,
     onOpen: (Meta) -> Unit,
-    listVersion: Int,
     onToggleList: () -> Unit,
     onTrailer: (Boolean) -> Unit,
 ) {
@@ -434,7 +431,7 @@ private fun TabletHeroSlide(
                     Icon(Icons.Rounded.PlayArrow, null, tint = HarborColors.Canvas, modifier = Modifier.size(22.dp))
                     Text("Play", color = HarborColors.Canvas, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 }
-                val listed = remember(meta.id, listVersion) { inMyList(meta) }
+                val listed = inMyList(meta)
                 Row(
                     Modifier.height(48.dp).clip(RoundedCornerShape(50)).background(canvas.copy(alpha = 0.8f)).clickable(onClick = onToggleList).padding(horizontal = 24.dp),
                     verticalAlignment = Alignment.CenterVertically,

@@ -23,6 +23,7 @@ internal data class HeroTrackerState(
     val status: String? = null,
     val entryId: Int? = null,
     val watched: Boolean = false,
+    val rated: Boolean = false,
     val rating: Double? = null,
     val isPrivate: Boolean = false,
     val lists: List<String> = emptyList(),
@@ -35,6 +36,7 @@ internal fun simklLibraryIssue(state: HeroTrackerState, adding: Boolean): String
     state.status != null && state.status != "plantowatch" -> "Unchanged: Simkl already has a status (${HeroTrackerActions.simklStatuses.firstOrNull { it.first == state.status }?.second ?: state.status})."
     !adding && state.status == null -> "Unchanged: this title is not on Simkl."
     !adding && state.watched -> "Unchanged: Simkl removal also deletes watched history. Manage this title in Simkl."
+    !adding && state.rated -> "Unchanged: Simkl removal also deletes your rating. Manage this title in Simkl."
     else -> null
 }
 
@@ -87,7 +89,7 @@ internal object HeroTrackerActions {
             (entry["seasons"] as? JsonArray).orEmpty().any { season ->
                 (season.jsonObject["episodes"] as? JsonArray).orEmpty().any { it.jsonObject.string("watched_at") != null }
             }
-        return HeroTrackerState(status, watched = watched)
+        return HeroTrackerState(status, watched = watched, rated = (entry["user_rating"]?.jsonPrimitive?.intOrNull ?: 0) > 0)
     }
 
     suspend fun simklState(auth: TrackerAuth, meta: Meta): HeroTrackerState {
@@ -97,7 +99,7 @@ internal object HeroTrackerActions {
         val anime = simklState(data, target, "anime")
         // The same identity may appear in both feeds. Conflicting statuses must never erase history.
         check(primary.status == null || anime.status == null || primary.status == anime.status) { "Provider could not identify the requested content." }
-        return (if (primary.status != null) primary else anime).copy(watched = primary.watched || anime.watched)
+        return (if (primary.status != null) primary else anime).copy(watched = primary.watched || anime.watched, rated = primary.rated || anime.rated)
     }
 
     suspend fun setSimkl(auth: TrackerAuth, meta: Meta, status: String?, guard: () -> Unit) {
@@ -217,7 +219,7 @@ internal object HeroTrackerActions {
     suspend fun pmdbTarget(session: PmdbSession, meta: Meta): PmdbTarget? =
         PublicMetaDb.target(session, meta.id, meta.type) ?: AnimeInfo.imdbFor(meta.id)?.let { PublicMetaDb.target(session, it, meta.type) }
 
-    suspend fun membership(repository: Repository, meta: Meta, adding: Boolean, scope: String): List<HeroActionOutcome> {
+    suspend fun membership(repository: Repository, meta: Meta, adding: Boolean, scope: String, remember: Boolean = true, changedHere: Boolean? = null): List<HeroActionOutcome> {
         val profile = repository.profileKey("heroAction")
         val trackers = repository.trackers.value
         var expectedTrackers = trackers
@@ -239,23 +241,29 @@ internal object HeroTrackerActions {
             catch (e: Exception) { results += HeroActionOutcome(provider, if (e is IllegalStateException) e.message else "The action could not be completed.") }
         }
         guard()
-        val changed = repository.inMyList(meta.id) != adding
-        if (changed) repository.toggleMyList(meta)
+        val changed = changedHere ?: repository.setSavedHere(meta, adding)
         if (nuvio || !changed) repository.refract.watchlist(meta.id, meta.type, meta.id.takeIf { it.startsWith("tt") }, adding)
         results += HeroActionOutcome("Harbor")
+        if (!nuvio && repository.account.value != null) run("Stremio") { repository.saveInStremio(meta, adding) { guard() } }
         // PC's base library action syncs these providers; 'all' adds the anime list entries too.
         trackers.trakt?.takeIf { it.accessToken != null }?.let { run("Trakt") {
-            repository.withTrakt { auth ->
-                val refreshed = expectedTrackers.copy(trakt = auth)
-                guard(refreshed)
-                expectedTrackers = refreshed
-                setTrakt(auth, meta, adding) { guard() }
+            try {
+                repository.withTrakt { auth ->
+                    val refreshed = expectedTrackers.copy(trakt = auth)
+                    guard(refreshed)
+                    expectedTrackers = refreshed
+                    setTrakt(auth, meta, adding) { guard() }
+                }
+            } finally {
+                // Also when Trakt refused: what it still has shows again.
+                repository.savedEverywhere(meta)
+                try { repository.refreshTraktWatchlist() }
+                catch (e: CancellationException) { throw e }
+                catch (_: Exception) { /* Keep the last snapshot until the next refresh. */ }
             }
-            try { repository.refreshTraktWatchlist() }
-            catch (e: CancellationException) { throw e }
-            catch (_: Exception) { /* Keep the last snapshot until the next refresh. */ }
             null
         } }
+        repository.savedEverywhere(meta)
         trackers.simkl?.takeIf { it.accessToken != null }?.let { run("Simkl") { repository.withSimkl { auth ->
             val state = simklState(auth, meta)
             simklLibraryIssue(state, adding) ?: run { setSimkl(auth, meta, if (adding) "plantowatch" else null) { guard() }; null }
@@ -293,7 +301,7 @@ internal object HeroTrackerActions {
             } }
         }
         guard()
-        repository.updateSettings { it.copy(libraryAddScope = rememberedLibraryScope(it.libraryAddScope, adding, scope)) }
+        if (remember) repository.updateSettings { it.copy(libraryAddScope = rememberedLibraryScope(it.libraryAddScope, adding, scope)) }
         return results
     }
 }

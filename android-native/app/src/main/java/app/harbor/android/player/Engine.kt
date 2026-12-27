@@ -77,6 +77,8 @@ interface Engine {
     /** 0 while unknown. */
     val durationMs: Long
     val bufferedMs: Long
+    /** Where what is still there of a stream begins; later than 0 only once a paired computer deleted what was shown. */
+    val earliestMs: Long get() = 0
     /** Whether the engine is fetching video right now (so what arrives meanwhile is the connection's speed). */
     val loading: Boolean get() = false
     fun seekTo(positionMs: Long)

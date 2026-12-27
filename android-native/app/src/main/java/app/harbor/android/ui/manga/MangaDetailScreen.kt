@@ -4,6 +4,15 @@
 
 package app.harbor.android.ui.manga
 
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.VerifiedUser
+import app.harbor.android.data.manga.MangaAdaptation
+import app.harbor.android.data.manga.MangaRelations
+import app.harbor.android.data.manga.MangaSources
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.material.icons.rounded.DoneAll
 import app.harbor.android.data.manga.readThroughPlan
@@ -24,6 +33,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -40,6 +50,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
@@ -113,6 +124,7 @@ fun MangaDetailScreen(
     onRead: (MangaSummary, List<MangaChapter>, Int, Int?, MangaCompletionContext?) -> Unit,
     onOpenDownloads: () -> Unit,
     onManageSources: () -> Unit = {},
+    onOpenTitle: (app.harbor.android.data.Meta) -> Unit = {},
     repository: app.harbor.android.data.Repository? = null,
 ) {
     val scope = rememberCoroutineScope()
@@ -126,12 +138,20 @@ fun MangaDetailScreen(
 
     var selectedLang by rememberSaveable(mangaId) { mutableStateOf<String?>(null) }
     var ascending by rememberSaveable { mutableStateOf(false) }
+    var scanlator by rememberSaveable(mangaId) { mutableStateOf<String?>(null) }
+    var chapterQuery by rememberSaveable(mangaId) { mutableStateOf("") }
+    var searchingChapters by rememberSaveable(mangaId) { mutableStateOf(false) }
+    var searchOpened by remember(mangaId) { mutableStateOf(false) }
     var expandedDesc by rememberSaveable { mutableStateOf(false) }
     var showListDialog by remember { mutableStateOf(false) }
     val tracking = rememberMangaTracking(detail?.title, trackers)
     var trackerOpen by remember(mangaId) { mutableStateOf<TrackerLink?>(null) }
     val metron = rememberMetron(detail?.title, trackers.metron)
     var metronOpen by remember(mangaId) { mutableStateOf(false) }
+    // Whether MangaUpdates, which only has manga, knows the title; null until it has answered.
+    var isManga by remember(mangaId) { mutableStateOf<Boolean?>(null) }
+    val comicVine = rememberComicVine(detail?.title, trackers.comicVine, isManga)
+    var comicVineOpen by remember(mangaId) { mutableStateOf(false) }
 
     val favorites by MangaState.favorites.collectAsState()
     val readMap by MangaState.readChapters.collectAsState()
@@ -186,21 +206,32 @@ fun MangaDetailScreen(
         val titleForMu = (loadedDetail ?: detail)?.title
         if (!titleForMu.isNullOrBlank()) {
             muInfo = MangaUpdatesApi.lookup(titleForMu) ?: muInfo
+            isManga = muInfo?.let { isConfidentTitleMatch(titleForMu, it.title, it.altTitles) } == true
         }
     }
     // MangaUpdates has no comics, so for one it answers with some manga's picture and story.
-    LaunchedEffect(metron?.series, muInfo) {
+    LaunchedEffect(metron?.series, comicVine?.volume, muInfo) {
         val info = muInfo ?: return@LaunchedEffect
         val title = detail?.title ?: return@LaunchedEffect
-        if (metron?.series != null && !isConfidentTitleMatch(title, info.title, info.altTitles)) muInfo = null
+        if ((metron?.series != null || comicVine?.volume != null) && !isConfidentTitleMatch(title, info.title, info.altTitles)) muInfo = null
     }
     LaunchedEffect(mangaId, chapters, muInfo) {
         if (chapters.isNotEmpty()) keptDetails[mangaId] = KeptDetail(chapters, muInfo)
     }
 
+    // The numbers of the comic issues read in Harbor.
+    val finishedIssues = remember(chapters, readSet, detail?.title) {
+        val title = detail?.title.orEmpty()
+        chapters.filter { it.id in readSet }.mapNotNull { Metron.issueNumber(title, it) }.toSet()
+    }
     val langs = remember(chapters) { chapterLanguages(chapters) }
-    val filteredChapters = remember(chapters, selectedLang, ascending) {
-        val base = if (selectedLang == null) chapters else chapters.filter { it.language == selectedLang }
+    // Who translated them, when more than one group did.
+    val groups = remember(chapters, selectedLang) {
+        chapters.filter { selectedLang == null || it.language == selectedLang }.mapNotNull { it.group?.trim()?.takeIf(String::isNotEmpty) }
+            .groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key to it.value }
+    }
+    val filteredChapters = remember(chapters, selectedLang, scanlator, ascending) {
+        val base = chapters.filter { (selectedLang == null || it.language == selectedLang) && (scanlator == null || it.group?.trim() == scanlator) }
         if (ascending) base.reversed() else base
     }
     // Looked up once per change, not once per row: a long manga has thousands of chapters.
@@ -209,12 +240,44 @@ fun MangaDetailScreen(
     val afterAnime = remember(animeEnding, filteredChapters) { animeEnding?.resumeIndex(filteredChapters) }
     val badges = remember(detail?.title) { detail?.title?.let(::collectionsForTitle).orEmpty() }
     val barInset = LocalBarInset.current
+    var related by remember(detail?.title) { mutableStateOf(MangaRelations.known(detail?.title)) }
+    LaunchedEffect(detail?.title) { detail?.title?.let { title -> MangaRelations.of(title)?.let { related = it } } }
+    var topManga by remember { mutableStateOf(false) }
+    var findSource by remember { mutableStateOf(false) }
+    var sharing by remember { mutableStateOf(false) }
+    val sourceName = remember(detail?.id, mangaId) { MangaSources.routeById(detail?.id ?: mangaId)?.first?.name }
+    val batches by MangaState.batches.collectAsState()
+    // The last chapter the anime adapts.
+    val animeEndId = remember(animeEnding, filteredChapters) {
+        animeEnding?.let { end -> filteredChapters.mapNotNull { c -> c.chapter?.trim()?.toDoubleOrNull()?.let { c.id to it } }.filter { it.second <= end.chapter }.maxByOrNull { it.second }?.first }
+    }
+    val shownChapters = remember(filteredChapters, chapterQuery) {
+        val q = chapterQuery.trim()
+        if (q.isEmpty()) filteredChapters else filteredChapters.filter { chapterLabel(it).contains(q, ignoreCase = true) || it.title?.contains(q, ignoreCase = true) == true }
+    }
+    val resumeIdx = remember(filteredChapters, canResume, progress?.chapterId) {
+        if (canResume) filteredChapters.indexOfFirst { it.id == progress?.chapterId }.takeIf { it >= 0 } else null
+    }
+    fun readOn() {
+        if (resumeIdx != null) openReader(filteredChapters, resumeIdx, if (progress?.upNext != true) ((progress?.page ?: 1) - 1).coerceAtLeast(0) else 0)
+        else openReader(filteredChapters, if (ascending) 0 else filteredChapters.lastIndex, 0)
+    }
 
+    // The keyboard covers the lower half: the search moves above it.
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val keyboard = with(density) { androidx.compose.foundation.layout.WindowInsets.ime.getBottom(density).toDp() }
+    LaunchedEffect(searchOpened) {
+        if (!searchOpened) return@LaunchedEffect
+        list.animateScrollToItem(if (related?.similar.isNullOrEmpty()) 1 else 2, -with(density) { 32.dp.roundToPx() })
+        searchOpened = false
+    }
     LazyColumn(
         Modifier
             .fillMaxSize()
             .background(HarborColors.Canvas),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = barInset + 32.dp),
+        state = list,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = maxOf(barInset, keyboard) + 32.dp),
     ) {
         // Hero header
         item {
@@ -290,11 +353,12 @@ fun MangaDetailScreen(
                                 detail?.author ?: muInfo?.authors?.firstOrNull()?.name,
                                 (detail?.status ?: muInfo?.status)?.lineSequence()?.firstOrNull { it.isNotBlank() }?.trim()?.let { app.harbor.android.i18n.I18n.tr(it) },
                                 detail?.year?.toString() ?: muInfo?.year,
+                                sourceName,
                             ).joinToString(" · ")
                             if (metaLine.isNotEmpty()) {
                                 Text(metaLine, color = HarborColors.InkMuted, fontSize = 13.sp, maxLines = 2)
                             }
-                            if (muInfo?.rating != null || tracking.isNotEmpty() || metron != null) FlowRow(
+                            if (muInfo?.rating != null || muInfo?.rankYear != null) FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
@@ -302,15 +366,30 @@ fun MangaDetailScreen(
                                     Row(Modifier.align(Alignment.CenterVertically), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Icon(Icons.Rounded.Star, null, tint = HarborColors.Accent, modifier = Modifier.size(15.dp))
                                         Text(
-                                            String.format("%.2f", rating) + (muInfo?.rankYear?.let { " · #$it" } ?: ""),
+                                            String.format("%.2f", rating),
                                             color = HarborColors.Ink,
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.SemiBold,
                                         )
                                     }
                                 }
-                                tracking.forEach { link -> TrackerPill(link) { trackerOpen = link } }
-                                metron?.let { MetronPill(it) { metronOpen = true } }
+                                muInfo?.rankYear?.let { rank ->
+                                    Text(
+                                        "#$rank", color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.align(Alignment.CenterVertically).clip(CircleShape).background(HarborColors.Elevated)
+                                            .border(1.dp, HarborColors.EdgeSoft, CircleShape).clickable { topManga = true }.padding(horizontal = 11.dp, vertical = 6.dp),
+                                    )
+                                }
+                            }
+                            // The switch itself is in the ⋯ menu; while it is on, it shows here too.
+                            if (prefs.privateReading) Row(
+                                Modifier.clip(CircleShape).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, CircleShape)
+                                    .clickable { MangaState.setPrivateReading(false) }.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                Icon(Icons.Rounded.VerifiedUser, null, tint = HarborColors.Accent, modifier = Modifier.size(13.dp))
+                                Text("Private reading", color = HarborColors.Ink, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                Icon(Icons.Rounded.Close, "Turn off", tint = HarborColors.InkMuted, modifier = Modifier.size(13.dp))
                             }
                             if (progress != null) {
                                 val statusLabel = when (titleStatus) {
@@ -365,158 +444,75 @@ fun MangaDetailScreen(
                         }
                     }
 
-                    // Action buttons: Read / Resume, Favorite, Add to List
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        val resumeIdx = if (canResume) {
-                            progress?.let { p -> filteredChapters.indexOfFirst { it.id == p.chapterId }.takeIf { it >= 0 } }
-                        } else null
+                    // One button to read, a short row, and the rest behind ⋯.
+                    val canRead = filteredChapters.isNotEmpty() && detail != null
+                    val places = tracking.map { link -> link.place { trackerOpen = link } } +
+                        listOfNotNull(metron?.place { metronOpen = true }, comicVine?.place(finishedIssues.size) { comicVineOpen = true })
+                    val readButton: @Composable (Modifier) -> Unit = { modifier ->
                         val readLabel = when {
                             resumeIdx != null -> "${app.harbor.android.i18n.I18n.tr("Resume")} ${progress?.chapterLabel ?: ""}"
-                            filteredChapters.isNotEmpty() -> "Start reading"
+                            filteredChapters.isNotEmpty() -> "Start from beginning"
                             else -> "No chapters"
                         }
                         Row(
-                            Modifier
-                                .weight(1f)
-                                .height(46.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(if (filteredChapters.isNotEmpty()) HarborColors.Ink else HarborColors.Elevated)
-                                .clickable(enabled = filteredChapters.isNotEmpty() && detail != null) {
-                                    val idx = resumeIdx ?: if (ascending) 0 else filteredChapters.lastIndex
-                                    val startPage = if (resumeIdx != null && progress?.upNext != true) {
-                                        ((progress?.page ?: 1) - 1).coerceAtLeast(0)
-                                    } else 0
-                                    openReader(filteredChapters, idx, startPage)
-                                },
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
+                            modifier.height(MANGA_ACTION).clip(CircleShape).background(if (canRead) HarborColors.Ink else HarborColors.Elevated)
+                                .clickable(enabled = canRead) { readOn() }.padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                         ) {
-                            Icon(
-                                Icons.AutoMirrored.Rounded.MenuBook,
-                                null,
-                                tint = if (filteredChapters.isNotEmpty()) HarborColors.Canvas else HarborColors.InkSubtle,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                readLabel,
-                                color = if (filteredChapters.isNotEmpty()) HarborColors.Canvas else HarborColors.InkSubtle,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            val ink = if (canRead) HarborColors.Canvas else HarborColors.InkSubtle
+                            Icon(Icons.AutoMirrored.Rounded.MenuBook, null, tint = ink, modifier = Modifier.size(19.dp))
+                            Text(readLabel, color = ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-
-                        // PC's row: Favorite (heart), Rate, Add to list, Downloads.
-                        Box(
-                            Modifier
-                                .size(46.dp)
-                                .clip(CircleShape)
-                                .background(if (isFav) HarborColors.Accent.copy(alpha = 0.2f) else HarborColors.Elevated)
-                                .border(1.dp, HarborColors.EdgeSoft, CircleShape)
-                                .clickable(enabled = detail != null) { detail?.let { MangaState.toggleFavorite(it) } },
-                            contentAlignment = Alignment.Center,
+                    }
+                    val shortRow: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
+                        if (places.isNotEmpty()) TrackersButton(places, Modifier.weight(1f))
+                        else Row(
+                            Modifier.weight(1f).height(MANGA_ACTION).clip(CircleShape).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, CircleShape)
+                                .clickable(enabled = detail != null) { showListDialog = true }.padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally),
                         ) {
-                            Icon(
-                                androidx.compose.ui.res.painterResource(if (isFav) app.harbor.android.R.drawable.ui_unfavorite else app.harbor.android.R.drawable.ui_favorite),
-                                if (isFav) "Remove favorite" else "Add favorite",
-                                tint = if (isFav) HarborColors.Accent else HarborColors.Ink,
-                                modifier = Modifier.size(20.dp),
-                            )
+                            Icon(Icons.Rounded.BookmarkAdd, null, tint = HarborColors.Ink, modifier = Modifier.size(19.dp))
+                            Text("Add to list", color = HarborColors.Ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-
+                        MangaRoundButton(
+                            androidx.compose.ui.res.painterResource(if (isFav) app.harbor.android.R.drawable.ui_unfavorite else app.harbor.android.R.drawable.ui_favorite),
+                            if (isFav) "Remove favorite" else "Add favorite", on = isFav,
+                        ) { detail?.let { MangaState.toggleFavorite(it) } }
                         if (repository != null) {
                             val myRating = repository.shelves.collectAsState().value.ratings[mangaId]
-                            Box(
-                                Modifier
-                                    .size(46.dp)
-                                    .clip(CircleShape)
-                                    .background(if (myRating != null) HarborColors.Ink.copy(alpha = 0.15f) else HarborColors.Elevated)
-                                    .border(1.dp, HarborColors.EdgeSoft, CircleShape)
-                                    .clickable(enabled = detail != null) { showRateDialog = true },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (myRating != null) Text("$myRating", color = HarborColors.Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                                else Icon(androidx.compose.ui.res.painterResource(app.harbor.android.R.drawable.ui_rate), "Rate this", tint = HarborColors.Ink, modifier = Modifier.size(20.dp))
-                            }
-                            if (showRateDialog && detail != null) {
-                                val d = detail!!
+                            MangaRoundButton(androidx.compose.ui.res.painterResource(app.harbor.android.R.drawable.ui_rate), "Rate this", text = myRating?.toString()) { if (detail != null) showRateDialog = true }
+                            if (showRateDialog) detail?.let { d ->
                                 app.harbor.android.ui.RatingDialog(d.title, d.cover, myRating, onClose = { showRateDialog = false }) { value ->
                                     repository.rate(app.harbor.android.data.Meta(id = mangaId, type = "manga", name = d.title, poster = d.cover), value)
                                     showRateDialog = false
                                 }
                             }
                         }
-
-                        Box(
-                            Modifier
-                                .size(46.dp)
-                                .clip(CircleShape)
-                                .background(HarborColors.Elevated)
-                                .border(1.dp, HarborColors.EdgeSoft, CircleShape)
-                                .clickable(enabled = detail != null) { showListDialog = true },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(Icons.Rounded.BookmarkAdd, "Add to list", tint = HarborColors.Ink, modifier = Modifier.size(20.dp))
-                        }
-
-                        Box(
-                            Modifier
-                                .size(46.dp)
-                                .clip(CircleShape)
-                                .background(HarborColors.Elevated)
-                                .border(1.dp, HarborColors.EdgeSoft, CircleShape)
-                                .clickable(onClick = onOpenDownloads),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(Icons.Rounded.Download, "Downloads", tint = HarborColors.Ink, modifier = Modifier.size(20.dp))
-                        }
-                    }
-
-                    // Manual reading-status toggle (mirrors PC manga-detail.tsx)
-                    if (detail != null) {
                         val isCompleted = titleStatus == MangaTitleStatus.COMPLETED
-                        val toggleEnabled = !prefs.privateReading
-                        Row(
-                            Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(if (isCompleted) HarborColors.Accent.copy(alpha = 0.16f) else HarborColors.Elevated)
-                                .border(
-                                    1.dp,
-                                    if (isCompleted) HarborColors.Accent.copy(alpha = 0.4f) else HarborColors.EdgeSoft,
-                                    RoundedCornerShape(50),
-                                )
-                                .clickable(enabled = toggleEnabled) {
-                                    MangaState.setTitleStatus(
-                                        manga = detail!!,
-                                        status = if (isCompleted) MangaTitleStatus.READING else MangaTitleStatus.COMPLETED,
-                                    )
+                        MangaMoreButton(detail?.title.orEmpty(), listOfNotNull(
+                            MangaAction(Icons.AutoMirrored.Rounded.MenuBook, "Read latest") { openReader(filteredChapters, if (ascending) filteredChapters.lastIndex else 0, 0) }.takeIf { canRead },
+                            MangaAction(Icons.Rounded.BookmarkAdd, "Add to list") { showListDialog = true }.takeIf { places.isNotEmpty() && detail != null },
+                            // Reading status by hand, and reading without a trace (PC manga-detail.tsx).
+                            detail?.let { d ->
+                                MangaAction(Icons.Rounded.CheckCircle, if (isCompleted) "Mark as reading" else "Mark as completed", on = isCompleted, enabled = !prefs.privateReading) {
+                                    MangaState.setTitleStatus(manga = d, status = if (isCompleted) MangaTitleStatus.READING else MangaTitleStatus.COMPLETED)
                                 }
-                                .padding(horizontal = 14.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(
-                                Icons.Rounded.CheckCircle,
-                                contentDescription = null,
-                                tint = when {
-                                    !toggleEnabled -> HarborColors.InkSubtle
-                                    isCompleted -> HarborColors.Accent
-                                    else -> HarborColors.Ink
-                                },
-                                modifier = Modifier.size(17.dp),
-                            )
-                            Text(
-                                if (isCompleted) "Mark as reading" else "Mark as completed",
-                                color = when {
-                                    !toggleEnabled -> HarborColors.InkSubtle
-                                    isCompleted -> HarborColors.Accent
-                                    else -> HarborColors.Ink
-                                },
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
+                            },
+                            MangaAction(Icons.Rounded.VerifiedUser, if (prefs.privateReading) "Private reading" else "Read privately", on = prefs.privateReading, enabled = prefs.privateReading || canRead) {
+                                if (prefs.privateReading) MangaState.setPrivateReading(false)
+                                else { MangaState.setPrivateReading(true); readOn() }
+                            },
+                            MangaAction(Icons.Rounded.Repeat, "Find on your sources") { findSource = true }.takeIf { detail != null },
+                            MangaAction(Icons.AutoMirrored.Rounded.Send, "Send to a friend") { sharing = true }.takeIf { detail != null && repository != null },
+                            MangaAction(Icons.Rounded.Download, "Downloads", run = onOpenDownloads),
+                        ))
+                    }
+                    androidx.compose.foundation.layout.BoxWithConstraints {
+                        // Side by side where there is room: tablets and phones on their side.
+                        if (maxWidth >= 560.dp) Row(Modifier.widthIn(max = 720.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) { readButton(Modifier.weight(1f)); shortRow() }
+                        else Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            readButton(Modifier.fillMaxWidth())
+                            Row(horizontalArrangement = Arrangement.spacedBy(9.dp), content = shortRow)
                         }
                     }
 
@@ -544,77 +540,22 @@ fun MangaDetailScreen(
                         }
                     }
 
-                    // Anime adaptation coverage card (mirrors PC anime-coverage.tsx)
-                    if (animeEnding != null && filteredChapters.isNotEmpty() && detail != null) {
-                        val nextChIdx = afterAnime
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(HarborColors.Elevated.copy(alpha = 0.65f))
-                                .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(14.dp))
-                                .clickable(enabled = nextChIdx != null) {
-                                    if (nextChIdx != null) openReader(filteredChapters, nextChIdx, 0)
-                                }
-                                .padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Icon(Icons.Rounded.Tv, null, tint = HarborColors.Accent, modifier = Modifier.size(22.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text("Continue from Anime", color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                                Text(
-                                    "Anime adapts up to Ch. ${animeEnding.label}" + (if (nextChIdx != null) " · Tap to start Ch. ${filteredChapters[nextChIdx].chapter}" else ""),
-                                    color = HarborColors.InkMuted,
-                                    fontSize = 12.5.sp,
-                                )
-                            }
-                        }
-                    }
-
-                    // MangaUpdates genres & related
-                    muInfo?.let { mu ->
-                        if (mu.genres.isNotEmpty()) {
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                mu.genres.take(10).forEach { g ->
-                                    Box(
-                                        Modifier
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(HarborColors.Surface)
-                                            .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(8.dp))
-                                            .padding(horizontal = 9.dp, vertical = 4.dp),
-                                    ) {
-                                        Text(g, color = HarborColors.InkMuted, fontSize = 11.5.sp)
-                                    }
-                                }
-                            }
-                        }
-                        if (mu.recommendations.isNotEmpty()) {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text("Related & Recommended", color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                                Row(
-                                    Modifier.horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    mu.recommendations.take(10).forEach { rec ->
-                                        Box(
-                                            Modifier
-                                                .clip(RoundedCornerShape(50))
-                                                .background(HarborColors.Elevated)
-                                                .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(50))
-                                                .clickable { onOpenManga(makePortableMangaId(rec.title)) }
-                                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                                        ) {
-                                            NameText(rec.title, color = HarborColors.Ink, fontSize = 12.sp, maxLines = 1)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    val animeStart = muInfo?.animeStart?.trim()?.takeIf { it.isNotEmpty() }
+                    val animeEnd = muInfo?.animeEnd?.trim()?.takeIf { it.isNotEmpty() }
+                    MangaAdaptationCard(
+                        related?.anime, animeStart, animeEnd, upTo = animeEnding?.label,
+                        nextLabel = animeEnding?.let { end ->
+                            afterAnime?.let { filteredChapters[it].chapter } ?: if (end.partway) end.label else (kotlin.math.floor(end.chapter).toInt() + 1).toString()
+                        },
+                        onWatch = { a -> scope.launch { onOpenTitle(animeTitle(a)) } },
+                        onReadNext = afterAnime?.takeIf { detail != null }?.let { at -> { openReader(filteredChapters, at, 0) } },
+                    )
+                    muInfo?.let { MangaAboutCard(it, detail?.title, detail?.altTitle, onOpenManga) }
                 }
             }
         }
+
+        related?.similar?.takeIf { it.isNotEmpty() }?.let { list -> item(key = "similar") { MangaSimilarRail(list, onOpenManga) } }
 
         // Chapters header & language filter
         item {
@@ -631,6 +572,14 @@ fun MangaDetailScreen(
                         fontWeight = FontWeight.SemiBold,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val batch = batches[effectiveId]
+                        if (filteredChapters.isNotEmpty() && detail != null) {
+                            ChapterTool(Icons.Rounded.Search, "Search chapters", on = searchingChapters) { searchingChapters = !searchingChapters; searchOpened = searchingChapters; chapterQuery = "" }
+                            ChapterTool(if (batch != null) Icons.Rounded.Pause else Icons.Rounded.Download, if (batch != null) "Pause downloads" else "Download all", on = batch != null) {
+                                if (batch != null) MangaState.pauseBatch(effectiveId)
+                                else MangaState.downloadAll(effectiveId, detail!!.title, detail?.cover, if (ascending) filteredChapters else filteredChapters.reversed())
+                            }
+                        }
                         Box(
                             Modifier
                                 .size(36.dp)
@@ -655,18 +604,28 @@ fun MangaDetailScreen(
                         }
                     }
                 }
+                batches[effectiveId]?.let { Text("Downloading ${it.done + 1} of ${it.total}", color = HarborColors.InkMuted, fontSize = 12.5.sp) }
+                if (searchingChapters) app.harbor.android.ui.profile.ProfileTextField(
+                    chapterQuery, { chapterQuery = it }, Modifier.fillMaxWidth(), placeholder = "Search chapters...", singleLine = true, leading = Icons.Rounded.Search,
+                    startEditing = searchOpened,
+                )
                 if (langs.size > 1) {
                     Row(
                         Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        FilterPill("All (${chapters.size})", active = selectedLang == null) { selectedLang = null }
+                        FilterPill("All (${chapters.size})", active = selectedLang == null) { selectedLang = null; scanlator = null }
                         langs.forEach { l ->
                             FilterPill("${languageFlag(l.code)} ${languageName(l.code)} (${l.count})", active = selectedLang == l.code) {
                                 selectedLang = l.code
+                                scanlator = null
                             }
                         }
                     }
+                }
+                if (groups.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterPill("All scanlators", active = scanlator == null) { scanlator = null }
+                    groups.take(20).forEach { (name, count) -> FilterPill("$name ($count)", active = scanlator == name) { scanlator = name } }
                 }
             }
         }
@@ -694,7 +653,8 @@ fun MangaDetailScreen(
                 }
             }
         } else {
-            itemsIndexed(filteredChapters, key = { idx, c -> "${c.id}_$idx" }) { idx, ch ->
+            if (shownChapters.isEmpty()) item { Text("No chapter matches your search.", color = HarborColors.InkSubtle, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp)) }
+            itemsIndexed(shownChapters, key = { idx, c -> "${c.id}_$idx" }) { idx, ch ->
                 val isRead = ch.id in readSet
                 val isDownloaded = ch.id in downloadedIds
                 val activeDl = activeDownloads[ch.id]
@@ -704,7 +664,7 @@ fun MangaDetailScreen(
                         .fillMaxWidth()
                         // Long-press: PC's chapter menu (use-manga-chapter-context.tsx).
                         .combinedClickable(
-                            onClick = { openReader(filteredChapters, idx, 0) },
+                            onClick = { openReader(filteredChapters, if (shownChapters === filteredChapters) idx else filteredChapters.indexOf(ch), 0) },
                             onLongClick = { chapterMenu = true },
                         )
                         .padding(horizontal = 16.dp, vertical = 11.dp),
@@ -724,6 +684,7 @@ fun MangaDetailScreen(
                         onReadThrough = { manga -> MangaState.markReadThrough(manga.copy(id = effectiveId), chapters, ch) },
                     )
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        if (ch.id == animeEndId) AnimeEndsTag()
                         Text(
                             chapterLabel(ch),
                             color = if (isRead) HarborColors.InkSubtle else HarborColors.Ink,
@@ -786,8 +747,17 @@ fun MangaDetailScreen(
 
     if (metronOpen) metron?.let { link ->
         val title = detail?.title ?: return@let
-        val finished = remember(chapters, readSet) { chapters.filter { it.id in readSet }.mapNotNull { Metron.issueNumber(title, it) }.toSet() }
-        MetronSheet(link, title, listOfNotNull(title, detail?.altTitle), finished) { metronOpen = false }
+        MetronSheet(link, title, listOfNotNull(title, detail?.altTitle), finishedIssues) { metronOpen = false }
+    }
+
+    if (comicVineOpen) comicVine?.let { link ->
+        val title = detail?.title ?: return@let
+        val listed = remember(filteredChapters) { filteredChapters.mapNotNull { Metron.issueNumber(title, it) }.toSet() }
+        ComicVineSheet(link, title, listOfNotNull(title, detail?.altTitle), finishedIssues, listed, onRead = { number ->
+            comicVineOpen = false
+            filteredChapters.indexOfFirst { ch -> Metron.issueNumber(title, ch)?.let { Metron.sameNumber(it, number) } == true }
+                .takeIf { it >= 0 }?.let { openReader(filteredChapters, it) }
+        }) { comicVineOpen = false }
     }
 
     trackerOpen?.let { link ->
@@ -797,10 +767,30 @@ fun MangaDetailScreen(
         TrackerSheet(link, title, listOfNotNull(title, detail?.altTitle) + others) { trackerOpen = null }
     }
 
+    if (topManga) TopMangaSheet(onOpenManga = { topManga = false; onOpenManga(it) }) { topManga = false }
+    if (findSource) detail?.let { d -> FindOnSourcesSheet(d.title, onPick = { findSource = false; if (it != mangaId) onOpenManga(it) }) { findSource = false } }
+    if (sharing && repository != null) detail?.let { d ->
+        app.harbor.android.ui.HeroShareDialog(repository, app.harbor.android.data.Meta(id = mangaId, type = "manga", name = d.title, poster = d.cover)) { sharing = false }
+    }
+
     if (showListDialog && detail != null) {
         AddToListSheet(detail!!, customLists) { showListDialog = false }
     }
 }
+
+/** The anime's own page, by the id the addons know best. */
+private suspend fun animeTitle(a: MangaAdaptation): app.harbor.android.data.Meta {
+    val own = "anilist:${a.anilistId}"
+    val ids = runCatching { app.harbor.android.data.AnimeInfo.ids(own) }.getOrNull()
+    return app.harbor.android.data.Meta(id = ids?.kitsu?.let { "kitsu:$it" } ?: own, type = if (a.format == "MOVIE") "movie" else "series", name = a.title, poster = a.cover, background = a.banner)
+}
+
+@Composable
+private fun ChapterTool(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, on: Boolean, onClick: () -> Unit) = Box(
+    Modifier.size(36.dp).clip(CircleShape).background(if (on) HarborColors.Accent.copy(alpha = 0.16f) else HarborColors.Surface)
+        .border(1.dp, if (on) HarborColors.Accent.copy(alpha = 0.4f) else HarborColors.EdgeSoft, CircleShape).clickable(onClick = onClick),
+    contentAlignment = Alignment.Center,
+) { Icon(icon, label, tint = if (on) HarborColors.Accent else HarborColors.Ink, modifier = Modifier.size(18.dp)) }
 
 /** Your manga lists, ticked where this title is in them, and a place to start another. */
 @Composable

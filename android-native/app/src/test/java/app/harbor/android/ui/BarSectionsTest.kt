@@ -16,7 +16,7 @@ class BarSectionsTest {
         val (bar, more) = BarSections.split(BarSections.shown(settings()))
         assertEquals(listOf(Home, Discover, Movies, Shows), bar)
         assertEquals(listOf(Anime, Manga, Ebooks, Plugins, Live), more)
-        assertEquals(listOf(Library, Calendar, Collections, Downloads), BarSections.menu(settings()))
+        assertEquals(listOf(Library, Calendar, Collections, Downloads, Devices), BarSections.menu(settings()))
     }
 
     @Test
@@ -29,7 +29,7 @@ class BarSectionsTest {
     fun anOrderFromBeforeTheMenuHadOneStillHolds() {
         val old = settings(listOf("home", "library", "discover", "movies", "shows", "anime", "manga", "ebook", "plugins", "live"))
         assertEquals(listOf(Home, Library, Discover), BarSections.shown(old).take(3))
-        assertEquals(listOf(Calendar, Collections, Downloads), BarSections.menu(old))
+        assertEquals(listOf(Calendar, Collections, Downloads, Devices), BarSections.menu(old))
     }
 
     @Test

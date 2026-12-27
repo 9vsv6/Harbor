@@ -21,7 +21,7 @@ private val settingsGroups = mapOf(
     "screenGroup" to listOf("screensaver", "screensaverDelayMin", "screensaverStyle", "screensaverPictures", "screensaverPictureSec", "screensaverShuffle"),
     "loadingGroup" to listOf("parallelConnections", "parallelConnectionCount", "streamDiskCache", "streamDiskCacheGb", "seasonSourceLock"),
     "policyGroup" to listOf("adultContent", "autoSyncOnV1"),
-    "homeGroup" to listOf("cwPreferEpisodeStill", "pageLayouts"),
+    "homeGroup" to listOf("cwPreferEpisodeStill", "libraryBookmarkedOnly", "pageLayouts"),
     "notificationGroup" to listOf("notifyEpisodes", "notifyMessages", "notifySocial", "notifyUpdates"),
 )
 
@@ -568,6 +568,7 @@ data class AppSettings(
     /** AdultContent.HIDE, SHOW or BEFORE. */
     val adultContent: String get() = policyGroup.adultContent
     val cwPreferEpisodeStill: Boolean get() = homeGroup.cwPreferEpisodeStill
+    val libraryBookmarkedOnly: Boolean get() = homeGroup.libraryBookmarkedOnly
     fun pageLayout(page: String): PageLayout = homeGroup.pageLayouts[page] ?: PageLayout()
     fun withPageLayout(page: String, layout: PageLayout): AppSettings =
         copy(homeGroup = homeGroup.copy(pageLayouts = if (layout.changed) homeGroup.pageLayouts + (page to layout) else homeGroup.pageLayouts - page))
@@ -664,6 +665,8 @@ data class PolicySettings(
 data class HomeSettings(
     /** PC's "Prefer episode still artwork": a card you're partway through shows its episode's picture (CwEpisodeStill). */
     val cwPreferEpisodeStill: Boolean = false,
+    /** The Library tab lists only what you saved, not what Stremio added when you pressed play. */
+    val libraryBookmarkedOnly: Boolean = true,
     /** How you arranged Home, Movies, Shows and Anime, by "home", "movies", "shows" and "anime" ([PageRows]). */
     val pageLayouts: Map<String, PageLayout> = emptyMap(),
 )

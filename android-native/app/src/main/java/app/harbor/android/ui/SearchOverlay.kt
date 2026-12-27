@@ -157,6 +157,7 @@ fun SearchOverlay(jumps: List<JumpTo>, onSearch: (String) -> Unit, onGenre: (Str
                 Row(Modifier.fillMaxWidth().padding(horizontal = side, vertical = if (narrow) 16.dp else 22.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (narrow) 12.dp else 16.dp)) {
                     Icon(Icons.Rounded.Search, null, tint = HarborColors.InkMuted, modifier = Modifier.size(if (narrow) 22.dp else 28.dp))
                     Box(Modifier.weight(1f)) {
+                        app.harbor.android.ui.devices.RemoteTypable(true, query, "Search", { query = it }, { search(query) }) { onClose() }
                         if (query.isEmpty()) Text(if (narrow) "Search movies, shows, people..." else "Search movies, shows, people, genres, years...", color = HarborColors.InkSubtle, fontSize = big, maxLines = 1)
                         BasicTextField(
                             query, { query = it },

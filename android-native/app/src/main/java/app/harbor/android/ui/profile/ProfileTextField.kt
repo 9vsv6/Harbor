@@ -5,6 +5,7 @@ import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalFocusManager
@@ -34,6 +35,8 @@ internal fun ProfileTextField(
     compact: Boolean = false, placeholder: String = "",
     selection: TextRange? = null, onSelectionChange: ((TextRange) -> Unit)? = null, monospace: Boolean = false,
     leading: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    /** Turning true puts the cursor in it, for a field a button just opened. */
+    startEditing: Boolean = false,
 ) {
     var editing by remember { mutableStateOf(false) }
     val interactions = remember { MutableInteractionSource() }
@@ -42,8 +45,10 @@ internal fun ProfileTextField(
     LaunchedEffect(interactions, enabled) {
         interactions.interactions.collect { if (it is PressInteraction.Release && enabled) editing = true }
     }
+    val requester = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(startEditing) { if (startEditing && enabled) { requester.requestFocus(); editing = true } }
     LaunchedEffect(editing, enabled) { if (editing && enabled) keyboard?.show() }
-    val keys = Modifier.onFocusChanged { if (!it.isFocused) editing = false }.onPreviewKeyEvent { event ->
+    val keys = Modifier.focusRequester(requester).onFocusChanged { if (!it.isFocused) editing = false }.onPreviewKeyEvent { event ->
             if (!enabled || editing) false
             else if (event.key == Key.Enter || event.key == Key.NumPadEnter || event.key == Key.DirectionCenter) {
                 if (event.type == KeyEventType.KeyUp) editing = true

@@ -64,13 +64,22 @@ internal fun rememberCanDrop(repository: Repository, meta: Meta, ask: Boolean): 
     return can == true
 }
 
+/** In your library here, in Stremio or on Trakt, under this id or its IMDb one. */
+@Composable
+internal fun rememberSaved(repository: Repository, meta: Meta): Boolean {
+    val saved by repository.savedIds.collectAsState()
+    val key by repository.tmdbKey.collectAsState()
+    var imdb by remember(meta.id) { mutableStateOf(app.harbor.android.data.CardIds.knownImdb(meta)) }
+    LaunchedEffect(meta.id, key) { if (imdb == null) imdb = app.harbor.android.data.CardIds.imdbFor(meta, key) }
+    FollowStremioLibrary(repository)
+    return meta.id in saved || imdb?.let { it in saved } == true
+}
+
 /** PC's card menu (context-menu.tsx), as a sheet: details, library, favourite, list, watched and Drop show. */
 @Composable
 fun TitleMenuSheet(repository: Repository, meta: Meta, onOpen: (Meta) -> Unit, onClose: () -> Unit) {
     val shelves by repository.shelves.collectAsState()
-    val myList by repository.myList.collectAsState()
-    val nuvioLibrary by repository.accounts.nuvioLibrary.collectAsState()
-    val listed = (if (repository.accounts.nuvioActive) nuvioLibrary else myList).any { it.id == meta.id }
+    val listed = rememberSaved(repository, meta)
     val favourite = shelves.favorites.any { it.id == meta.id }
     val watched = meta.id in shelves.watched
     val canDrop = rememberCanDrop(repository, meta, ask = true)

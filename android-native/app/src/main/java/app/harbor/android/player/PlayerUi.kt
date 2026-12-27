@@ -449,6 +449,7 @@ fun PlayerUi(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions, can
         if (state.tv && state.panel == Panel.Subtitles) TvSubtitlePanel(state, prefs, actions)
         if (state.tv && state.panel == Panel.Audio) TvAudioPanel(state, actions)
         if (state.tv && state.panel == Panel.Picture) TvPicturePanel(state, actions)
+        if (state.tv && state.panel == Panel.Processing) app.harbor.android.ui.tv.TvVideoProcessing { state.panel = null }
         if (state.panel == Panel.SubStyle) SubStyleBar(state, prefs, actions)
         SubSyncBar(state, actions)
         AutoSyncPill(state, actions)
@@ -606,6 +607,10 @@ fun subFontFamily(name: String): androidx.compose.ui.text.font.FontFamily = if (
     "system" -> androidx.compose.ui.text.font.FontFamily.Default
     else -> androidx.compose.ui.text.font.FontFamily.SansSerif
 }
+
+/** Which of the nine places shows: the older alignment setting still moves "bottom" to a side. */
+fun subPlace(style: app.harbor.android.data.AppSettings): String =
+    if (style.subPosition == "bottom" && style.subAlignX in setOf("left", "right")) "bottom-${style.subAlignX}" else style.subPosition
 
 /** left / center / right, from Harbor's nine places (or the older alignment setting). */
 fun subHorizontal(style: app.harbor.android.data.AppSettings): String = when {

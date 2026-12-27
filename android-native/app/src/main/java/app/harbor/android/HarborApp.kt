@@ -77,6 +77,20 @@ class HarborApp : Application(), coil.ImageLoaderFactory {
         app.harbor.android.data.StreamFit.init(this)
         app.harbor.android.data.CardLocalStore.init(this)
         repository = Repository(this)
+        app.harbor.android.data.devices.DeviceNetwork.start(this, repository.appScope, repository.accounts, repository.profileSync, packageManager.getPackageInfo(packageName, 0).versionName.orEmpty(), repository.ready)
+        if (!app.harbor.android.perf.Perf.isTv) app.harbor.android.data.devices.RemoteControl.casting = app.harbor.android.player.RemoteCaster(this)
+        app.harbor.android.data.devices.DeviceSettings.host = object : app.harbor.android.data.devices.DeviceSettings.Host {
+            override fun state(): app.harbor.android.data.profilesync.SyncPrefs? =
+                if (app.harbor.android.data.KidsFilter.activeKid != null) null
+                else app.harbor.android.data.profilesync.SyncPrefs(repository.settings.value, repository.playerPrefs.value, repository.autoPlay.value)
+            override fun write(change: (app.harbor.android.data.profilesync.SyncPrefs) -> app.harbor.android.data.profilesync.SyncPrefs) {
+                val before = state() ?: return
+                val after = change(before)
+                if (after.settings != before.settings) repository.updateSettings { change(before.copy(settings = it)).settings }
+                if (after.player != before.player) repository.updatePlayerPrefs { change(before.copy(player = it)).player }
+                if (after.autoPlay != before.autoPlay) repository.setAutoPlay(after.autoPlay)
+            }
+        }
         repository.appScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             runCatching { app.harbor.android.data.Downloads.resume(this@HarborApp) }
         }
@@ -103,6 +117,7 @@ class HarborApp : Application(), coil.ImageLoaderFactory {
         app.harbor.android.ui.HarborFonts.assets = assets
         app.harbor.android.data.PlayQueue.init(this)
         app.harbor.android.data.StremioSync.init(this)
+        app.harbor.android.data.CardIds.init(this)
         repository.appScope.launch { repository.followSyncedMedia() }
         app.harbor.android.data.TitleSubs.init(this)
         // Look-and-feel settings reach every screen, the player's too, through HarborDisplay.
@@ -148,17 +163,13 @@ class HarborApp : Application(), coil.ImageLoaderFactory {
             }
         }
         main.launch {
-            // In Nuvio mode My List is the Nuvio profile's library.
-            kotlinx.coroutines.flow.combine(repository.myList, repository.accounts.nuvioLibrary, repository.accounts.nuvio, repository.accounts.shared) { list, nuvio, _, _ ->
-                (if (repository.accounts.nuvioActive) nuvio else list).map { it.id }.toSet()
-            }.distinctUntilChanged()
-                .flowOn(kotlinx.coroutines.Dispatchers.Default)
-                .collect { HarborDisplay.myListIds = it }
+            repository.savedIds.collect { HarborDisplay.myListIds = it }
         }
+        main.launch { repository.followSavedTwins() }
         main.launch {
             // Watched: the Stremio library's, films marked watched on their page, and PublicMetaDB's history.
             kotlinx.coroutines.flow.combine(repository.library, repository.shelves, repository.accounts.pmdbWatched) { items, shelves, pmdb ->
-                items.filter { !it.removed && ((it.state?.timesWatched ?: 0) > 0 || (it.state?.flaggedWatched ?: 0) > 0) }.map { it.id }.toSet() + shelves.watched + pmdb
+                items.filter { (!it.removed || it.temp) && ((it.state?.timesWatched ?: 0) > 0 || (it.state?.flaggedWatched ?: 0) > 0) }.map { it.id }.toSet() + shelves.watched + pmdb
             }.distinctUntilChanged()
                 .flowOn(kotlinx.coroutines.Dispatchers.Default)
                 .collect { HarborDisplay.watchedIds = it }

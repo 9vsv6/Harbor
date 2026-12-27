@@ -17,6 +17,22 @@ object CardIds {
     private val rating = ConcurrentHashMap<String, String>()
     private val gate = Semaphore(4)
 
+    private var kept: android.content.SharedPreferences? = null
+
+    /** The pairs of your own saved titles outlive the app, so a TMDB title and its IMDb twin stay one. */
+    fun init(context: android.content.Context) {
+        kept = context.getSharedPreferences("harbor-card-ids", android.content.Context.MODE_PRIVATE)
+            .also { saved -> saved.all.forEach { (id, tt) -> (tt as? String)?.let { imdb[id] = it } } }
+    }
+
+    /** Learns the IMDb ids of [saved] titles that have none yet. True when there was something new. */
+    suspend fun learn(saved: List<Meta>, tmdbKey: String?): Boolean {
+        val found = saved.filter { it.id.startsWith("tmdb:") && kept?.contains(it.id) != true }.mapNotNull { meta -> imdbFor(meta, tmdbKey)?.let { meta.id to it } }
+        if (found.isEmpty()) return false
+        kept?.edit()?.apply { found.forEach { (id, tt) -> putString(id, tt) } }?.apply()
+        return true
+    }
+
     fun knownImdb(meta: Meta): String? =
         meta.id.substringBefore(':').takeIf { it.startsWith("tt") } ?: imdb[meta.id]?.ifEmpty { null }
 
@@ -24,7 +40,8 @@ object CardIds {
     suspend fun imdbFor(meta: Meta, tmdbKey: String?): String? {
         knownImdb(meta)?.let { return it }
         if (!meta.id.startsWith("tmdb:") || tmdbKey.isNullOrBlank() || imdb.containsKey(meta.id)) return null
-        val found = gate.withPermit { runCatching { Tmdb.imdbId(tmdbKey, meta) }.getOrNull() }
+        // No answer isn't "it has none": the next look asks again.
+        val found = gate.withPermit { runCatching { Tmdb.imdbId(tmdbKey, meta) }.getOrElse { return null } }
         imdb[meta.id] = found.orEmpty()
         return found
     }

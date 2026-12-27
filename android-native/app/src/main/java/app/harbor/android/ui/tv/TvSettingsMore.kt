@@ -228,6 +228,7 @@ internal fun continueControls(s: AppSettings, plugins: app.harbor.android.data.p
     switch("cwHideCaughtUp", "Remove shows once you're caught up", s.cwHideCaughtUp),
     Control.Options("cwEnd", "When the latest episode ends", s.cwEnd, options("hide" to "Hide", "timer" to "Timer")),
     switch("cwPlayUnreleased", "Allow playing unreleased episodes", s.cwPlayUnreleased),
+    switch("libraryBookmarkedOnly", "Library shows only saved titles", s.libraryBookmarkedOnly, "Turn this off to also see what Stremio added by itself when you pressed play. The Watchlist tab always shows only what you saved."),
     switch("cwEpisodeStill", "Episode pictures on cards", s.cwPreferEpisodeStill, "The picture of the episode you're on, instead of the show's. Up next cards keep the show's picture, so nothing is spoiled."),
     switch("cwTrakt", "Trakt in Continue Watching", s.traktInContinueWatching, "Adds what you're watching elsewhere, from Trakt."),
     if (plugins.installed.isEmpty()) null else switch("cwPlugins", "Plugins in Continue Watching", plugins.prefs.continueOnHome, "Home's Continue Watching row shows what you're watching from plugins too. They are always on the Plugins page."),
@@ -380,6 +381,7 @@ internal fun commitMore(repository: Repository, id: String, value: String): Bool
         "spooktoberBanner" -> set { it.copy(spooktoberBanner = value) }
         "cwPlugins" -> app.harbor.android.data.plugins.Plugins.setPrefs { it.copy(continueOnHome = on) }
         "cwTrakt" -> set { it.copy(traktInContinueWatching = on) }
+        "libraryBookmarkedOnly" -> set { it.copy(homeGroup = it.homeGroup.copy(libraryBookmarkedOnly = on)) }
         "cwEpisodeStill" -> set { it.copy(homeGroup = it.homeGroup.copy(cwPreferEpisodeStill = on)) }
         "cwClear" -> set { it.copy(cwClearProviderProgress = on) }
         "hideAdult" -> set { it.withAdultContent(!on) }

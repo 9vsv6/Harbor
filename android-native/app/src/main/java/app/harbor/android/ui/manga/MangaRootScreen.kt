@@ -87,6 +87,7 @@ fun MangaRootScreen(
     repository: Repository,
     wide: Boolean,
     onFullscreenChange: (Boolean) -> Unit = {},
+    onOpenTitle: (app.harbor.android.data.Meta) -> Unit = {},
 ) {
     // Hard guard: Manga is strictly phones & tablets only.
     if (app.harbor.android.perf.Perf.isTv) return
@@ -110,7 +111,12 @@ fun MangaRootScreen(
     val syncToast by MangaState.syncToast.collectAsState()
 
     // The pages opened, the one showing last. Each keeps its place, so going back finds it as it was left.
-    val trail = remember { mutableStateListOf<MangaScreenMode>(MangaScreenMode.Browse) }
+    // Leaving for a manga's anime keeps the mangas opened, so Back returns to the one you came from.
+    var leftAt by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<ArrayList<String>?>(null) }
+    val trail = remember {
+        mutableStateListOf<MangaScreenMode>(MangaScreenMode.Browse).apply { leftAt?.forEach { add(MangaScreenMode.Detail(it)) } }
+    }
+    LaunchedEffect(Unit) { leftAt = null }
     val mode = trail.last()
     val pages = rememberSaveableStateHolder()
     val browseList = rememberLazyListState()
@@ -303,6 +309,10 @@ fun MangaRootScreen(
                     },
                     onOpenDownloads = { go(MangaScreenMode.Downloads) },
                     onManageSources = { go(MangaScreenMode.Sources) },
+                    onOpenTitle = { title ->
+                        leftAt = ArrayList(trail.filterIsInstance<MangaScreenMode.Detail>().map { it.mangaId })
+                        onOpenTitle(title)
+                    },
                 )
             }
             MangaScreenMode.Library -> {

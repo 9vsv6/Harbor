@@ -534,7 +534,7 @@ private fun subtitleLook(s: AppSettings, p: app.harbor.android.data.PlayerPrefs)
             add(Control.Options("subBoxColor", "Box color", s.subBoxColor.toString(), colorOptions(s.subBoxColor)))
             add(Control.Options("subBoxOpacity", "Background opacity", s.subBoxOpacity.toString(), opacityOptions(s.subBoxOpacity, 2)))
         }
-        add(Control.Options("subPosition", "Position", s.subPosition, listOf(
+        add(Control.Options("subPosition", "Position", app.harbor.android.player.subPlace(s), listOf(
             Opt("top-left", "Top left"), Opt("top", "Top"), Opt("top-right", "Top right"),
             Opt("left", "Left"), Opt("center", "Center"), Opt("right", "Right"),
             Opt("bottom-left", "Bottom left"), Opt("bottom", "Bottom"), Opt("bottom-right", "Bottom right"),
@@ -815,7 +815,7 @@ private fun SubtitleSample(prefs: app.harbor.android.data.PlayerPrefs, settings:
     BoxWithConstraints(modifier.clip(RoundedCornerShape(u(6f))).background(Panel)) {
         AsyncImage(PREVIEW_STILL, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Color(0x33000000)))
-        val alignment = when (settings.subPosition) {
+        val alignment = when (app.harbor.android.player.subPlace(settings)) {
             "top-left" -> Alignment.TopStart
             "top" -> Alignment.TopCenter
             "top-right" -> Alignment.TopEnd

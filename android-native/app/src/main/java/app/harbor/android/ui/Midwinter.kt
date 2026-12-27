@@ -663,8 +663,7 @@ fun MidwinterScreen(repository: Repository, onBack: () -> Unit, onOpen: (Meta) -
     val loaded by produceState<MidwinterData?>(null) {
         value = withContext(Dispatchers.IO) { Midwinter.load(context) }
     }
-    val myList by repository.myList.collectAsState()
-    val myListIds = remember(myList) { myList.map { it.id }.toSet() }
+    val myListIds by repository.savedIds.collectAsState()
     val today = remember { LocalDate.now() }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -737,7 +736,7 @@ fun MidwinterScreen(repository: Repository, onBack: () -> Unit, onOpen: (Meta) -
                         ebooksOn = ebooksOn && data.books.isNotEmpty(),
                         mangaOn = mangaOn && data.manga.isNotEmpty(),
                         onOpen = onOpen,
-                        onToggleList = repository::toggleMyList,
+                        onToggleList = repository::toggleSaved,
                         onJump = ::scrollToSection,
                     )
                 }
@@ -759,7 +758,7 @@ fun MidwinterScreen(repository: Repository, onBack: () -> Unit, onOpen: (Meta) -
                             myListIds = myListIds,
                             onOpen = onOpen,
                             onSaveAll = { picks ->
-                                for (m in picks) if (m.id !in myListIds) repository.toggleMyList(m)
+                                for (m in picks) if (!repository.isSaved(m)) repository.toggleSaved(m)
                             },
                         )
                     }
@@ -986,7 +985,7 @@ private fun FestivalFrostHero(
 ) {
     val pick = remember(data, today) { Midwinter.todayPick(data, today) } ?: return
     val isDoor = remember(data.advent.size, today) { Midwinter.todaysDoor(data.advent.size, today) > 0 }
-    val saved = pick.id in myListIds
+    val saved = app.harbor.android.data.SavedTitles.has(myListIds, pick)
     val (displayName, story) = rememberMidwinterPickCopy(repository, pick)
 
     val numberSize = when {
@@ -1540,7 +1539,7 @@ private fun FestivalNightPlanner(
     val safePlanIdx = if (plans.isEmpty()) 0 else planIndex % plans.size
     val picks = plans.getOrNull(safePlanIdx).orEmpty()
     val total = remember(picks) { picks.sumOf { Midwinter.runtimeMinutes(it) } }
-    val allAlreadySaved = picks.isNotEmpty() && picks.all { it.id in myListIds }
+    val allAlreadySaved = picks.isNotEmpty() && picks.all { app.harbor.android.data.SavedTitles.has(myListIds, it) }
     val shape = RoundedCornerShape(10.dp)
 
     val formColumn: @Composable (Modifier) -> Unit = { mod ->

@@ -93,6 +93,7 @@ enum class Tracker(val label: String, val logo: Int, val blurb: String, val site
     PublicMetaDb("PublicMetaDB", R.drawable.logo_publicmetadb, "Tracks watch history, syncs resume points and keeps a watchlist on PublicMetaDB.", "https://publicmetadb.com"),
     Refract("Refract", R.drawable.logo_refract, "Sends watched movies, episodes and watchlist changes to Refract.", "https://getrefract.app"),
     Metron("Metron", R.drawable.logo_metron, "Marks the comic issues you finish as read on Metron.", app.harbor.android.data.manga.Metron.SITE),
+    ComicVine("Comic Vine", R.drawable.logo_comicvine, "Covers, names and release dates for the issues of your comics.", app.harbor.android.data.manga.ComicVine.SITE),
 }
 
 @Composable
@@ -104,7 +105,7 @@ fun TrackersPanel(repository: Repository, settings: AppSettings, set: ((AppSetti
         Tracker.Simkl -> trackers.simkl
         Tracker.AniList -> trackers.anilist
         Tracker.Mal -> trackers.mal
-        Tracker.Letterboxd, Tracker.PublicMetaDb, Tracker.Refract, Tracker.Metron -> null
+        Tracker.Letterboxd, Tracker.PublicMetaDb, Tracker.Refract, Tracker.Metron, Tracker.ComicVine -> null
     }
     val pmdb by repository.accounts.pmdb.collectAsState()
     fun connected(t: Tracker) = when (t) {
@@ -112,6 +113,7 @@ fun TrackersPanel(repository: Repository, settings: AppSettings, set: ((AppSetti
         Tracker.PublicMetaDb -> pmdb != null
         Tracker.Refract -> trackers.refract != null
         Tracker.Metron -> trackers.metron != null
+        Tracker.ComicVine -> trackers.comicVine != null
         else -> authOf(t)?.accessToken != null
     }
     var picked by rememberSaveable { mutableStateOf(Tracker.Trakt) }
@@ -141,6 +143,7 @@ fun TrackersPanel(repository: Repository, settings: AppSettings, set: ((AppSetti
                 Tracker.PublicMetaDb -> PublicMetaDbPage(repository, settings, set)
                 Tracker.Refract -> RefractPage(repository)
                 Tracker.Metron -> MetronPage(repository)
+                Tracker.ComicVine -> ComicVinePage(repository)
             }
         }
     }
@@ -332,6 +335,7 @@ private fun signOut(repository: Repository, t: Tracker, auth: TrackerAuth) {
             Tracker.Letterboxd, Tracker.PublicMetaDb -> it
             Tracker.Refract -> it.copy(refract = null)
             Tracker.Metron -> it.copy(metron = null)
+            Tracker.ComicVine -> it.copy(comicVine = null)
         }
     }
 }
@@ -666,6 +670,8 @@ private fun TrackerConnectCard(tracker: Tracker, onConnect: () -> Unit) {
         Tracker.Simkl -> "Keep your movie, show, and anime lists in sync. Connect with a short code to update Simkl as you watch."
         Tracker.AniList -> "Browse your anime lists in Harbor and update your episode progress as you watch. Sign in to AniList to connect."
         Tracker.Mal -> "Bring your anime list into Harbor and update your episode count as you watch. Your existing progress is kept."
+        Tracker.Metron -> "Comics have issues, not chapters, so they get their own tracker. Finish an issue in Manga and Harbor marks it read on Metron."
+        Tracker.ComicVine -> "See a comic's issues with their covers, names and dates, and open one straight from there. Connect with your own API key."
         else -> tracker.blurb
     }
     val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 420
@@ -724,7 +730,7 @@ private fun TrackerIdentity(tracker: Tracker, handle: String?, avatar: String?, 
             Row(Modifier.widthIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 48).dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 Box(Modifier.size(56.dp)) {
                     Box(Modifier.matchParentSize().clip(CircleShape).background(HarborColors.Canvas), contentAlignment = Alignment.Center) {
-                        Image(painterResource(tracker.logo), null, Modifier.size(28.dp))
+                        Image(painterResource(tracker.logo), null, Modifier.size(28.dp).clip(RoundedCornerShape(7.dp)))
                         if (showAvatar) AsyncImage(avatar, null, Modifier.matchParentSize().alpha(opacity), contentScale = ContentScale.Crop, onSuccess = { ready = true }, onError = { broken = true })
                     }
                     if (showAvatar) Box(Modifier.align(Alignment.BottomEnd).offset(2.dp, 2.dp).size(24.dp).clip(CircleShape).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
@@ -768,6 +774,8 @@ private fun TrackerIdentity(tracker: Tracker, handle: String?, avatar: String?, 
             Tracker.Simkl -> "Disconnect Simkl? Syncing will stop until you reconnect."
             Tracker.AniList -> "Disconnect AniList? Your lists will stop showing on the Anime page until you reconnect."
             Tracker.Mal -> "Disconnect MyAnimeList? Your progress will stop syncing until you reconnect."
+            Tracker.Metron -> "Disconnect Metron? Issues you finish won't be marked read there until you reconnect."
+            Tracker.ComicVine -> "Disconnect Comic Vine? Covers, names and dates of issues will stop showing until you reconnect."
             else -> "Disconnect ${tracker.label}?"
         }, color = HarborColors.InkMuted, fontSize = 15.5.sp, lineHeight = 22.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -930,66 +938,104 @@ private fun AniListConnect(repository: Repository) {
     }
 }
 
-// ---------------- Metron ----------------
+// ---------------- Metron and Comic Vine ----------------
+
+/** The connect card and its window for a service that hands out a key: get it there, paste it here. */
+@Composable
+private fun KeyConnect(
+    tracker: Tracker, keyPage: String, getTitle: String, getBody: String, label: String, refused: String,
+    connect: suspend (String) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val uri = LocalUriHandler.current
+    var open by rememberSaveable { mutableStateOf(false) }
+    var input by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var attempt by remember { mutableStateOf<Job?>(null) }
+    val busy = attempt != null
+    fun send() {
+        if (busy || input.isBlank()) return
+        error = null
+        attempt = scope.launch {
+            try {
+                connect(input)
+            } catch (_: app.harbor.android.data.manga.TrackerSignedOut) {
+                error = refused
+            } catch (_: java.io.IOException) {
+                error = "Couldn't reach ${tracker.label}"
+            } finally {
+                attempt = null
+            }
+        }
+    }
+
+    TrackerConnectCard(tracker) { open = true }
+    if (!open) return
+    TrackerModal(app.harbor.android.i18n.I18n.with("Connect {name}", tracker.label), { attempt?.cancel(); input = ""; error = null; open = false }) {
+        SettingsSection(getTitle, getBody) {
+            HGhostButton(onClick = { uri.openUri(keyPage) }) {
+                Text("Open ${tracker.label}")
+                Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(15.dp))
+            }
+            HTextField(
+                input, { input = it; error = null }, Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+            )
+            error?.let { Text(it, color = Color(0xFFE57373), fontSize = 14.sp) }
+            HButton(enabled = !busy && input.isNotBlank(), onClick = ::send) { Text(if (busy) "Checking…" else "Connect") }
+        }
+    }
+}
 
 /** Metron, for comics: a token made on the account's own page there. */
 @Composable
 private fun MetronPage(repository: Repository) {
     val trackers by repository.trackers.collectAsState()
     val auth = trackers.metron
+    if (auth == null) {
+        KeyConnect(
+            Tracker.Metron, app.harbor.android.data.manga.Metron.TOKENS,
+            "Paste your API token", "Sign in on Metron, open API Tokens on your account page and create one for Harbor. Harbor only sends it to Metron.",
+            "API token", "Metron didn't accept this token.",
+        ) { typed ->
+            val signed = app.harbor.android.data.manga.Metron.verify(typed)
+            repository.updateTrackers { it.copy(metron = signed) }
+        }
+        return
+    }
     val pending by app.harbor.android.data.manga.MetronSync.pending.collectAsState()
-    val scope = rememberCoroutineScope()
-    val uri = LocalUriHandler.current
-    var input by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-
-    SettingsSection("Metron", "Comics have issues, not chapters, so they get their own tracker. Finish an issue in Manga and Harbor marks it read on Metron.") {
-        if (auth == null) {
-            RowText("1. Make a token", "Sign in on Metron, open API Tokens on your account page and create one for Harbor.")
-            HGhostButton(onClick = { uri.openUri(app.harbor.android.data.manga.Metron.TOKENS) }) {
-                Text("Open Metron")
-                Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(15.dp))
-            }
-            RowText("2. Paste it here", "Harbor only sends it to Metron.")
-            HTextField(
-                input, { input = it; error = null }, Modifier.fillMaxWidth(), label = { Text("API token") }, singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-            )
-            error?.let { Text(it, color = Color(0xFFE57373), fontSize = 14.sp) }
-            HButton(enabled = !busy && input.isNotBlank(), onClick = {
-                busy = true
-                error = null
-                scope.launch {
-                    try {
-                        val signed = app.harbor.android.data.manga.Metron.verify(input)
-                        repository.updateTrackers { it.copy(metron = signed) }
-                        input = ""
-                    } catch (_: app.harbor.android.data.manga.TrackerSignedOut) {
-                        error = "Metron didn't accept this token."
-                    } catch (_: java.io.IOException) {
-                        error = "Couldn't reach Metron"
-                    } finally {
-                        busy = false
-                    }
-                }
-            }) { Text(if (busy) "Checking…" else app.harbor.android.i18n.I18n.with("Connect {name}", "Metron")) }
-        } else {
-            RowText("Connected", auth.user)
-            val waiting = pending.count { it.account == auth.account }
-            if (waiting > 0) {
-                RowText("Issues waiting to be sent", "$waiting")
-                HGhostButton(onClick = { app.harbor.android.data.manga.MetronSync.send(auth) }) { Text("Send now") }
-            }
-            HGhostButton(onClick = {
-                app.harbor.android.data.manga.MetronSync.forget(auth)
-                repository.updateTrackers { it.copy(metron = null) }
-            }) {
-                Icon(Icons.AutoMirrored.Rounded.Logout, null, Modifier.size(16.dp))
-                Text("Disconnect")
-            }
+    val waiting = pending.count { it.account == auth.account }
+    SettingsSection("Connected", "Finish an issue in Manga and Harbor marks it read on Metron.") {
+        TrackerIdentity(Tracker.Metron, auth.user, null, null) {
+            app.harbor.android.data.manga.MetronSync.forget(auth)
+            repository.updateTrackers { it.copy(metron = null) }
+        }
+        if (waiting > 0) {
+            RowText("Issues waiting to be sent", "$waiting")
+            HGhostButton(onClick = { app.harbor.android.data.manga.MetronSync.send(auth) }) { Text("Send now") }
         }
         RowText("Your Metron collection", "Metron adds every issue you mark read to your collection there.")
+    }
+}
+
+/** Comic Vine: each person's own API key, only for reading. */
+@Composable
+private fun ComicVinePage(repository: Repository) {
+    val trackers by repository.trackers.collectAsState()
+    if (trackers.comicVine == null) {
+        KeyConnect(
+            Tracker.ComicVine, app.harbor.android.data.manga.ComicVine.KEYS,
+            "Paste your API key", "Sign in on Comic Vine. Your API key is on the page that opens. Harbor only sends it to Comic Vine.",
+            "API key", "Comic Vine didn't accept this key.",
+        ) { typed ->
+            val signed = app.harbor.android.data.manga.ComicVine.verify(typed)
+            repository.updateTrackers { it.copy(comicVine = signed) }
+        }
+        return
+    }
+    SettingsSection("Connected", "See a comic's issues with their covers, names and dates, and open one straight from there.") {
+        TrackerIdentity(Tracker.ComicVine, null, null, null) { repository.updateTrackers { it.copy(comicVine = null) } }
+        RowText("Marking issues read", "Comic Vine can't be told what you read. Connect Metron for that; both work together.")
     }
 }
 

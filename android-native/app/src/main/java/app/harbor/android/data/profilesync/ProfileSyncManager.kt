@@ -133,6 +133,10 @@ class ProfileSyncManager(
         markKeysDirty()
     }
 
+    /** An account section as it last came from the account that is signed in now. */
+    fun accountBase(section: String): JsonElement? =
+        if (client.accountId().let { it.isNotEmpty() && it == revs.boundAccount() }) storage.readBase(sections.docKey(section, ProfileSyncTypes.ACCOUNT_SCOPE)) else null
+
     /** A lookup key was typed or removed here. */
     fun keyEdited(name: String, emptied: Boolean) {
         keys.noteEdit(name, emptied)

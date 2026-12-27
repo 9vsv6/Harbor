@@ -113,7 +113,7 @@ object Playback {
             if (anime == null) request else request.copy(series = true, scope = SelectionScope.Episode, expected = anime.season?.let { season -> anime.episode?.let { episode -> EpisodeSpan(season, episode) } }, alternateEpisodes = anime.coordinates.drop(1).map { (season, episode) -> EpisodeSpan(season, episode) })
         }) } }.distinctBy(::rowKey)
         val kept = all.filter { allowed(it.stream, settings) }
-        val localTorrent = TorrentEngine.localAllowed(settings)
+        val localTorrent = TorrentEngine.canPlay(settings)
         val playable = { s: Stream -> s.playable(debrid != null || accounts.isNotEmpty(), localTorrent) }
         // Harbor's own core (the PC app's Rust ranking) when it's here; the Kotlin one otherwise.
         val core = HarborCore.rank(kept, addons, type, settings, (accounts.map { it.service } + listOfNotNull(debrid?.service)).distinct(), anime)
@@ -233,6 +233,20 @@ object Playback {
         return listOf(pick) + (ordered - pick)
     }
 
+    /**
+     * Whether automatic play can start while other addons are still answering, as PC's use-auto-fire.ts: at once when
+     * the source you last chose came back from its own addon, else after [AUTO_WAIT_MS], unless that addon is still out.
+     */
+    fun autoReady(list: List<RankedStream>, ref: SourceRef?, debrid: Boolean, videoId: String?, localTorrent: Boolean, waited: Boolean): Boolean {
+        if (list.none { it.stream.playable(debrid, localTorrent) }) return false
+        val own = ref?.addonId ?: return waited
+        val matched = preferRemembered(list, ref, debrid, videoId, localTorrent)
+        if (matched !== list && matched.first().addon.manifest.id == own) return true
+        return waited && list.any { it.addon.manifest.id == own }
+    }
+
+    const val AUTO_WAIT_MS = 10_000L
+
     private val groupInFront = Regex("""^\[([^\]]{2,30})\]""")
     private val groupAtEnd = Regex("""-([A-Za-z0-9]{2,20})(?:\.(?:mkv|mp4|avi|ts|m4v))?\s*$""")
 
@@ -341,7 +355,7 @@ object Playback {
             val services = (listOfNotNull(debrid) + accounts).distinctBy { it.service }
             if (services.isEmpty()) {
                 // No debrid service: Harbor's built-in torrent engine streams it locally (PC local P2P).
-                if (TorrentEngine.localAllowed(settings)) return Ready(stream.copy(fileIdentity = null), TorrentEngine.resolve(stream, settings, selection), addonId)
+                if (TorrentEngine.canPlay(settings)) return Ready(stream.copy(fileIdentity = null), TorrentEngine.resolve(stream, settings, selection), addonId)
                 throw ResolveFailure("unauthorized", AttemptStage.Provider, message = "Enable Local P2P streaming or add a debrid account in Settings.")
             }
             val failures = mutableListOf<ResolveFailure>()
@@ -358,7 +372,7 @@ object Playback {
             // PC resolve.ts allowP2pFallback: when you picked the source yourself and no debrid had it ready,
             // Harbor's own engine streams it, as long as Local P2P is on. Automatic play moves on to the next
             // source instead (PC "uncached-not-committed"), and a source listed as cached isn't retried over P2P.
-            if (userPicked && TorrentEngine.localAllowed(settings) && !Ranking.traits(stream).cached) {
+            if (userPicked && TorrentEngine.canPlay(settings) && !Ranking.traits(stream).cached) {
                 try {
                     return Ready(stream.copy(fileIdentity = null), TorrentEngine.resolve(stream, settings, selection), addonId)
                 } catch (e: kotlinx.coroutines.CancellationException) {
@@ -396,7 +410,7 @@ object Playback {
      * order, so one uncached torrent doesn't stop auto-play.
      */
     suspend fun best(ranked: List<RankedStream>, debrid: DebridAccount?, attempts: Int = 3, accounts: List<DebridAccount> = listOfNotNull(debrid), addons: List<Addon> = ranked.map { it.addon }.distinct(), preferred: SourceRef? = null, videoId: String? = preferred?.videoId, settings: AppSettings = AppSettings()): Ready? {
-        val localTorrent = TorrentEngine.localAllowed(settings)
+        val localTorrent = TorrentEngine.canPlay(settings)
         // Picker sorting changes the rows, never the remembered first choice for automatic play.
         val candidates = autoCandidates(ranked, preferred, debrid != null || accounts.isNotEmpty(), videoId, localTorrent)
         val failures = mutableListOf<ResolveFailure>()

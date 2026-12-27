@@ -8,6 +8,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -247,6 +248,9 @@ fun TvSearch(repository: Repository, onOpen: (Meta) -> Unit) = withUnit {
         onOpen(meta)
     }
     BackHandler(enabled = typing) { typing = false }
+    app.harbor.android.ui.devices.RemoteTypable(typing, query, "Search", { query = it }, { submit(query) }) { typing = false }
+    val asked by app.harbor.android.data.devices.RemoteTyping.asked.collectAsState()
+    LaunchedEffect(asked) { if (asked) typing = true }
     // Closing the keyboard puts the ring back on the field, not the side bar.
     // (Unless a result is getting the ring back after Back.)
     LaunchedEffect(typing) {
@@ -567,6 +571,8 @@ fun TvLibrary(repository: Repository, onOpen: (Meta) -> Unit) = withUnit {
     val trackers by repository.trackers.collectAsState()
     val pmdb by repository.accounts.pmdb.collectAsState()
     val pmdbListId by repository.accounts.pmdbListId.collectAsState()
+    val traktWatchlist by repository.traktWatchlist.collectAsState()
+    app.harbor.android.ui.FollowStremioLibrary(repository)
     var tab by rememberSaveable { mutableStateOf(LibTab.Saved) }
     val available = app.harbor.android.data.LibraryTabs.available(trackers, settings, pmdb != null).map { it.first }
     val tabs = LibTab.entries.filter { !it.remote || it.id in available }
@@ -597,12 +603,12 @@ fun TvLibrary(repository: Repository, onOpen: (Meta) -> Unit) = withUnit {
     val first = remember { FocusRequester() }
     fun time(s: String?) = s?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() } ?: 0L
     val watched = HarborDisplay.watchedIds
-    val entries: List<Pair<Meta, Long>> = remember(tab, library, myList, nuvioLibrary, continuing, shelves, watched) {
-        val saved = (library.filter { !it.removed || it.temp }.map { it.toMeta() to maxOf(time(it.state?.lastWatched), time(it.mtime)) } +
-            (if (repository.accounts.nuvioActive) nuvioLibrary else myList).map { it to 0L }).distinctBy { it.first.id }
+    val entries: List<Pair<Meta, Long>> = remember(tab, library, myList, nuvioLibrary, traktWatchlist, continuing, shelves, watched, HarborDisplay.settings.libraryBookmarkedOnly, HarborDisplay.myListIds) {
+        val saved = (library.filter { !repository.accounts.nuvioActive && app.harbor.android.data.SavedTitles.listed(it, HarborDisplay.settings.libraryBookmarkedOnly) }.map { it.toMeta() to maxOf(time(it.state?.lastWatched), time(it.mtime)) } +
+            (if (repository.accounts.nuvioActive) nuvioLibrary else myList).map { it to 0L } + traktWatchlist.map { it to 0L }).distinctBy { app.harbor.android.data.CardIds.knownImdb(it.first) ?: it.first.id }
         when (tab) {
             LibTab.Saved -> saved
-            LibTab.Watchlist -> saved.filter { it.first.id !in watched }
+            LibTab.Watchlist -> saved.filter { it.first.id !in watched && (HarborDisplay.settings.libraryBookmarkedOnly || repository.isSaved(it.first)) }
             // What you've played: watched library titles and everything in Continue Watching.
             LibTab.History -> (continuing.map { it.meta to it.updatedAt } +
                 library.filter { (it.state?.timesWatched ?: 0) > 0 || (it.state?.flaggedWatched ?: 0) > 0 }
@@ -668,19 +674,23 @@ fun TvLibrary(repository: Repository, onOpen: (Meta) -> Unit) = withUnit {
             },
             color = HarborColors.InkMuted, fontSize = s(10f), modifier = Modifier.padding(top = u(20f)),
         )
-        LazyColumn(contentPadding = PaddingValues(bottom = u(50f)), verticalArrangement = Arrangement.spacedBy(u(8f))) {
-            groups.forEachIndexed { g, (label, list) ->
-                item(key = "h-$g-$label", contentType = "library-heading") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(u(4f)), verticalAlignment = Alignment.CenterVertically) {
-                        Text(label, color = HarborColors.InkSubtle, fontSize = s(6.5f), fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
-                        Text("${list.size}", color = HarborColors.InkSubtle.copy(alpha = 0.6f), fontSize = s(6.5f), fontWeight = FontWeight.Bold)
+        BoxWithConstraints {
+            // Eight in a row, whatever the side bar leaves.
+            val poster = minOf(u(97f), (maxWidth - u(10f) * 7) / 8)
+            LazyColumn(contentPadding = PaddingValues(bottom = u(50f)), verticalArrangement = Arrangement.spacedBy(u(8f))) {
+                groups.forEachIndexed { g, (label, list) ->
+                    item(key = "h-$g-$label", contentType = "library-heading") {
+                        Row(horizontalArrangement = Arrangement.spacedBy(u(4f)), verticalAlignment = Alignment.CenterVertically) {
+                            Text(label, color = HarborColors.InkSubtle, fontSize = s(6.5f), fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                            Text("${list.size}", color = HarborColors.InkSubtle.copy(alpha = 0.6f), fontSize = s(6.5f), fontWeight = FontWeight.Bold)
+                        }
                     }
-                }
-                itemsIndexed(chunks[g], key = { i, _ -> "r-$g-$label-$i" }, contentType = { _, _ -> "library-row" }) { _, row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(u(10f)), modifier = Modifier.padding(vertical = u(3f))) {
-                        // Back from a title, its poster takes the ring again (as on Home).
-                        CompositionLocalProvider(LocalHomeFocusRestore provides true) {
-                            row.forEach { m -> PosterTile(m, null, {}, width = u(97f), onClick = { onOpen(m) }) }
+                    itemsIndexed(chunks[g], key = { i, _ -> "r-$g-$label-$i" }, contentType = { _, _ -> "library-row" }) { _, row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(u(10f)), modifier = Modifier.padding(vertical = u(3f))) {
+                            // Back from a title, its poster takes the ring again (as on Home).
+                            CompositionLocalProvider(LocalHomeFocusRestore provides true) {
+                                row.forEach { m -> PosterTile(m, null, {}, width = poster, onClick = { onOpen(m) }) }
+                            }
                         }
                     }
                 }

@@ -89,6 +89,7 @@ enum class ExtraPage(val route: String, val label: String, val icon: androidx.co
     CalendarPage("calendar", "Calendar", Icons.Outlined.CalendarMonth, app.harbor.android.R.drawable.nav_calendar),
     CollectionsPage("collections", "Collections", Icons.Outlined.CollectionsBookmark, app.harbor.android.R.drawable.nav_collections),
     DownloadsPage("downloads", "Downloads", Icons.Outlined.CollectionsBookmark, app.harbor.android.R.drawable.nav_download),
+    DevicesPage("devices", "Your Devices", Icons.Outlined.CollectionsBookmark, app.harbor.android.R.drawable.nav_devices),
     /** Harbor's Plugins page: each installed plugin's own rows. */
     PluginsPage("plugins", "Plugins", Icons.Outlined.CollectionsBookmark, app.harbor.android.R.drawable.set_puzzle),
     LivePage("live", "Live TV", Icons.Outlined.CollectionsBookmark, app.harbor.android.R.drawable.nav_live),

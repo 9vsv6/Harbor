@@ -53,6 +53,8 @@ data class TrackerSettings(
     val refract: RefractAuth? = null,
     /** Metron, for comics, with a token from the account's page. */
     val metron: app.harbor.android.data.manga.MetronAuth? = null,
+    /** Comic Vine's API key, for the issues of a comic. */
+    val comicVine: app.harbor.android.data.manga.ComicVineAuth? = null,
 )
 
 /** What a device sign-in shows the user: a code to type on the tracker's site. */

@@ -100,6 +100,18 @@ object StremioSync {
 
     private fun mtime(item: JsonObject?): Long = item?.string("_mtime")?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() } ?: 0L
 
+    /** lib/stremio-bookmark.ts: saves a title in the Stremio library or takes it off. The item as it is now, null when there is none. */
+    internal suspend fun bookmark(authKey: String, id: String, meta: Meta, adding: Boolean, validate: () -> Unit): JsonObject? = lock.withLock {
+        // Progress still waiting goes first: it would look older than this change and be dropped.
+        runCatching { flushPending(authKey) }
+        check(prefs?.contains("$authKey|$id") != true) { "The action could not be completed." }
+        val live = StremioApi.libraryItems(authKey, listOf(id)).firstOrNull { it.string("_id") == id }
+        validate()
+        val next = SavedTitles.change(live, id, meta, adding, Instant.now().toString()) ?: return@withLock live
+        StremioApi.putLibraryItem(authKey, next)
+        next
+    }
+
     /** lib/stremio-history.ts: serialize with progress saves and keep live membership unchanged. */
     internal suspend fun clearTitleHistory(authKey: String, id: String, validate: () -> Unit) = lock.withLock {
         require(id.startsWith("tt") || id.startsWith("tmdb:")) { "Clearing Stremio history is not supported for this title ID." }
@@ -123,7 +135,14 @@ object StremioSync {
     private fun keepMembership(item: JsonObject, live: JsonObject?): JsonObject {
         val removed = live?.get("removed")?.let { (it as? JsonPrimitive)?.booleanOrNull } ?: true
         val temp = removed || (live?.get("temp")?.let { (it as? JsonPrimitive)?.booleanOrNull } ?: true)
-        return JsonObject(item + mapOf("removed" to JsonPrimitive(removed), "temp" to JsonPrimitive(temp)))
+        // Written while the item couldn't be read: the marked episodes and counts it didn't know stay.
+        val was = live?.get("state") as? JsonObject
+        val state = (item["state"] as? JsonObject)?.let { mine ->
+            fun most(key: String) = JsonPrimitive(maxOf((mine[key] as? JsonPrimitive)?.longOrNull ?: 0L, (was?.get(key) as? JsonPrimitive)?.longOrNull ?: 0L))
+            if (was == null || mine["watched"].let { it != null && it !is JsonNull }) mine
+            else JsonObject(mine + mapOf("watched" to (was["watched"] ?: JsonNull), "timesWatched" to most("timesWatched"), "overallTimeWatched" to most("overallTimeWatched")))
+        }
+        return JsonObject(item + mapOf("removed" to JsonPrimitive(removed), "temp" to JsonPrimitive(temp)) + listOfNotNull(state?.let { "state" to it }))
     }
 
     private fun build(

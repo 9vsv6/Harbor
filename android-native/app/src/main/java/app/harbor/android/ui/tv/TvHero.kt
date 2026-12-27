@@ -154,7 +154,6 @@ private fun TvHeroSlide(
         art?.let { ImageRequest.Builder(context).data(it).size(960, 540).precision(Precision.INEXACT).build() }
     }
     val playFocus = remember { FocusRequester() }
-    var listVersion by remember { mutableIntStateOf(0) }
     val copyWidth = (LocalConfiguration.current.screenWidthDp * 0.4f).dp.coerceAtMost(418.dp)
 
     Box(Modifier.fillMaxWidth().height(BarBottom + 300.dp)) {
@@ -210,10 +209,9 @@ private fun TvHeroSlide(
                     Icon(Icons.Rounded.PlayArrow, null, tint = Color.Black, modifier = Modifier.size(22.dp))
                     Text("Play", color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 }
-                val listed = remember(meta.id, listVersion) { inMyList(meta) }
+                val listed = inMyList(meta)
                 TvIconButton(if (listed) Icons.Rounded.Check else Icons.Rounded.Add, if (listed) "In My List" else "Add to My List", if (listed) HarborColors.Accent else Color.White) {
                     onToggleList(meta)
-                    listVersion++
                 }
                 TvIconButton(Icons.Rounded.Info, "More info", Color.White) {
                     onOpen(meta)

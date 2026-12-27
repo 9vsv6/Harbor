@@ -85,6 +85,7 @@ object PhoneSetup {
     @Synchronized
     fun startReceiving(context: Context, onSetup: suspend (String) -> Unit) {
         if (session != null) return
+        app.harbor.android.data.devices.DeviceNetwork.instance?.lendPort(true)
         val code = PhoneSetupProtocol.mintCode()
         val host = lanAddress()
         val server = host?.let {
@@ -113,6 +114,7 @@ object PhoneSetup {
         }
         session = null
         _offer.value = null
+        app.harbor.android.data.devices.DeviceNetwork.instance?.lendPort(false)
     }
 
     private fun closeListener(current: Session) {

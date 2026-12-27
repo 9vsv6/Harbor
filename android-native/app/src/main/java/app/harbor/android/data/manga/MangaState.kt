@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -591,6 +592,39 @@ object MangaState {
             }
         }
     }
+
+    /** "Download all" of a manga: one chapter after another, so the source isn't flooded. */
+    data class DownloadBatch(val done: Int, val total: Int)
+    private val _batches = MutableStateFlow<Map<String, DownloadBatch>>(emptyMap())
+    val batches: StateFlow<Map<String, DownloadBatch>> = _batches
+    private val batchJobs = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Job>()
+
+    /** Downloads what isn't here yet; asked again after [pauseBatch], it carries on. */
+    fun downloadAll(mangaId: String, mangaTitle: String, mangaCover: String?, chapters: List<MangaChapter>) {
+        if (batchJobs[mangaId]?.isActive == true) return
+        val missing = chapters.filterNot { isChapterDownloaded(it.id) || it.id in _activeDownloads.value }
+        if (missing.isEmpty()) return
+        val job = downloadScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            var failed = 0
+            try {
+                missing.forEachIndexed { i, chapter ->
+                    _batches.update { it + (mangaId to DownloadBatch(i, missing.size)) }
+                    val result = downloadChapter(mangaId, mangaTitle, mangaCover, chapter)
+                    kotlinx.coroutines.yield()
+                    failed = if (result.isFailure) failed + 1 else 0
+                    // The source stopped answering: asking for hundreds more won't help.
+                    if (failed == 3) { emitToast("Downloads stopped: the source isn't answering."); return@launch }
+                }
+            } finally {
+                batchJobs.remove(mangaId)
+                _batches.update { it - mangaId }
+            }
+        }
+        batchJobs[mangaId] = job
+        job.start()
+    }
+
+    fun pauseBatch(mangaId: String) { batchJobs[mangaId]?.cancel() }
 
     suspend fun downloadChapter(
         mangaId: String,

@@ -364,7 +364,7 @@ private fun HarborRoot(repository: Repository) {
             val meta = item.meta
             if (meta.type == "movie") {
                 app.harbor.android.data.PlayQueue.markPlaying(item)
-                nav.openStreams(meta.type, meta.id, meta.id, meta.name, item.id)
+                nav.playHere(meta.type, meta.id, meta.id, meta.name, item.id)
                 return@launch
             }
             val videos = if (item.videoId != null) emptyList()
@@ -381,7 +381,7 @@ private fun HarborRoot(repository: Repository) {
             }
             app.harbor.android.data.PlayQueue.markPlaying(item)
             val code = if (video.season != null && video.episode != null) " · S${video.season} · E${video.episode}" else ""
-            nav.openStreams(meta.type, meta.id, video.id, meta.name + code, item.id)
+            nav.playHere(meta.type, meta.id, video.id, meta.name + code, item.id)
         }
     }
 
@@ -417,7 +417,47 @@ private fun HarborRoot(repository: Repository) {
     LaunchedEffect(pendingOpen) {
         val (meta, play) = pendingOpen ?: return@LaunchedEffect
         repository.pendingOpen.value = null
-        if (play && meta.type == "movie") resolve(meta) { nav.openStreams(it.type, it.id, it.id, it.name) } else open(meta)
+        if (play && meta.type == "movie") resolve(meta) { nav.playHere(it.type, it.id, it.id, it.name) } else open(meta)
+    }
+
+    // Your Devices: a title or page a paired device asked for. A kids profile's pages stay its own.
+    val remoteOpen by app.harbor.android.data.devices.RemoteControl.open.collectAsState()
+    LaunchedEffect(remoteOpen) {
+        val target = remoteOpen ?: return@LaunchedEffect
+        nav.currentBackStackEntryFlow.first()
+        app.harbor.android.data.devices.RemoteControl.open.value = null
+        if (app.harbor.android.data.KidsFilter.activeKid != null || !repository.profileChosen.value) return@LaunchedEffect
+        when (target) {
+            is app.harbor.android.data.devices.RemoteOpen.Search -> if (tv) nav.selectTab(Tab.Search) else searchOpen = true
+            is app.harbor.android.data.devices.RemoteOpen.Service -> nav.navigate("service/${enc(target.key)}") { launchSingleTop = true }
+            is app.harbor.android.data.devices.RemoteOpen.Section -> when (target.name) {
+                "home" -> { browseView = BrowseView.Home; nav.selectTab(Tab.Home) }
+                "movies" -> { browseView = BrowseView.Movies; nav.selectTab(Tab.Home) }
+                "shows" -> { browseView = BrowseView.Shows; nav.selectTab(Tab.Home) }
+                "anime" -> { browseView = BrowseView.Anime; nav.selectTab(Tab.Home) }
+                "library" -> nav.selectTab(Tab.MyStuff)
+                "discover", "calendar", "collections", "downloads", "live" -> nav.navigate(target.name) { popUpTo(Tab.Home.route); launchSingleTop = true }
+            }
+            is app.harbor.android.data.devices.RemoteOpen.Title -> {
+                val meta = target.meta
+                val season = target.season
+                val episode = target.episode
+                when {
+                    !target.play -> open(meta)
+                    meta.type == "movie" -> resolve(meta) { nav.openStreams(it.type, it.id, it.id, it.name) }
+                    season == null || episode == null -> open(meta)
+                    else -> resolve(meta) { found ->
+                        scope.launch {
+                            val videos = kotlinx.coroutines.withTimeoutOrNull(10_000) { runCatching { AddonClient.meta(repository.metaAddons(), found.type, found.id)?.videos }.getOrNull() }
+                            val video = videos?.firstOrNull { it.season == season && it.episode == episode }
+                            // An IMDb title's episodes are named the same everywhere; any other needs its own list.
+                            val id = video?.id ?: "${found.id}:$season:$episode".takeIf { found.id.startsWith("tt") }
+                            if (id == null) open(found) else nav.openStreams(found.type, found.id, id, found.name)
+                        }
+                    }
+                }
+            }
+        }
     }
 
     // Harbor's bell: kept fresh while the app is on screen. Not on TV, nor on a kids profile.
@@ -458,7 +498,7 @@ private fun HarborRoot(repository: Repository) {
         override fun openMeta(meta: Meta) = open(meta)
 
         override fun playMeta(meta: Meta) {
-            if (meta.type == "movie") resolve(meta) { nav.openStreams(it.type, it.id, it.id, it.name) }
+            if (meta.type == "movie") resolve(meta) { nav.playHere(it.type, it.id, it.id, it.name) }
             else open(meta)
         }
 
@@ -477,7 +517,7 @@ private fun HarborRoot(repository: Repository) {
                 return
             }
             val episode = if (item.season != null && item.episode != null) " · S${item.season} · E${item.episode}" else ""
-            nav.openStreams(item.meta.type, item.meta.id, item.videoId, item.meta.name + episode)
+            nav.playHere(item.meta.type, item.meta.id, item.videoId, item.meta.name + episode)
         }
 
         override fun openCatalog(row: CatalogRow) {
@@ -525,7 +565,7 @@ private fun HarborRoot(repository: Repository) {
             app.harbor.android.ui.PhoneSection.Anime -> BrowseView.Anime
             app.harbor.android.ui.PhoneSection.Discover -> null
             app.harbor.android.ui.PhoneSection.Manga, app.harbor.android.ui.PhoneSection.Ebooks, app.harbor.android.ui.PhoneSection.Plugins, app.harbor.android.ui.PhoneSection.Live, app.harbor.android.ui.PhoneSection.Library,
-            app.harbor.android.ui.PhoneSection.Calendar, app.harbor.android.ui.PhoneSection.Collections, app.harbor.android.ui.PhoneSection.Downloads -> null
+            app.harbor.android.ui.PhoneSection.Calendar, app.harbor.android.ui.PhoneSection.Collections, app.harbor.android.ui.PhoneSection.Downloads, app.harbor.android.ui.PhoneSection.Devices -> null
         }
         when {
             section == app.harbor.android.ui.PhoneSection.Manga && !tv ->
@@ -535,7 +575,8 @@ private fun HarborRoot(repository: Repository) {
             section == app.harbor.android.ui.PhoneSection.Live ->
                 nav.navigate("live") { popUpTo(Tab.Home.route); launchSingleTop = true }
             section == app.harbor.android.ui.PhoneSection.Library -> nav.selectTab(Tab.MyStuff)
-            section == app.harbor.android.ui.PhoneSection.Calendar || section == app.harbor.android.ui.PhoneSection.Collections || section == app.harbor.android.ui.PhoneSection.Downloads ->
+            section == app.harbor.android.ui.PhoneSection.Calendar || section == app.harbor.android.ui.PhoneSection.Collections || section == app.harbor.android.ui.PhoneSection.Downloads ||
+                section == app.harbor.android.ui.PhoneSection.Devices ->
                 nav.navigate(section.id) { popUpTo(Tab.Home.route); launchSingleTop = true }
             section == app.harbor.android.ui.PhoneSection.Plugins ->
                 nav.navigate("plugins") { popUpTo(Tab.Home.route); launchSingleTop = true }
@@ -547,6 +588,8 @@ private fun HarborRoot(repository: Repository) {
     }
     // The app rail stays on every page except full-screen readers (PC setChromeHidden).
     val railWidth = if (!tv && wide && !readerFullscreen) SideRailWidth else 0.dp
+    // A paired device's remote covers everything, the bars too.
+    val remote by remember { app.harbor.android.data.devices.RemoteSession.state.map { it?.visible == true }.distinctUntilChanged() }.collectAsState(false)
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = Color.Transparent,
@@ -554,7 +597,7 @@ private fun HarborRoot(repository: Repository) {
             // Hidden while the account menu or a full-screen reader is open, and in a tablet's Settings,
             // which has its own sidebar and Back (as the rail is there).
             val tabletSettings = route == Tab.Profile.route && app.harbor.android.ui.tabletLayout()
-            if (phoneBar && !wide && !sideways && !accountOpen && !readerFullscreen && !tabletSettings) TabBar(route, browseView, onSelect = onSection)
+            if (phoneBar && !wide && !sideways && !accountOpen && !readerFullscreen && !tabletSettings && !remote) TabBar(route, browseView, onSelect = onSection)
         },
     ) { padding ->
         // The phone's floating bar sits over the page: pages run underneath it and leave this much
@@ -564,7 +607,7 @@ private fun HarborRoot(repository: Repository) {
             // in the rail's place, as on PC, so it and the pages it opens are full width and fade in over the
             // rail: no page changes its width while another fades in.
             val shownPages by nav.visibleEntries.collectAsState()
-            if (railWidth > 0.dp && (route !in SettingsPages || shownPages.any { it.destination.route !in SettingsPages })) SideRail(route, browseView, onSelect = { nav.selectTab(it) }, onView = { v ->
+            if (railWidth > 0.dp && !remote && (route !in SettingsPages || shownPages.any { it.destination.route !in SettingsPages })) SideRail(route, browseView, onSelect = { nav.selectTab(it) }, onView = { v ->
                 browseView = v
                 if (route != Tab.Home.route) nav.selectTab(Tab.Home)
             }, onPage = { nav.navigate(it) { popUpTo(Tab.Home.route); launchSingleTop = true } }, onOpenProfile = { myProfile = it })
@@ -630,7 +673,7 @@ private fun HarborRoot(repository: Repository) {
                     )
                 }
                 if (!tv) tvPage("manga") {
-                    app.harbor.android.ui.manga.MangaRootScreen(repository, wide, onFullscreenChange = { readerFullscreen = it })
+                    app.harbor.android.ui.manga.MangaRootScreen(repository, wide, onFullscreenChange = { readerFullscreen = it }, onOpenTitle = { open(it) })
                 }
                 // PC nav-items.tsx / view.tsx: ebooks is registered only for phones/tablets.
                 if (!tv) composable("ebooks") {
@@ -680,6 +723,10 @@ private fun HarborRoot(repository: Repository) {
                         val uri = android.net.Uri.fromFile(java.io.File(d.file)).toString()
                         context.startActivity(PlayerActivity.intent(context, app.harbor.android.data.Ready(d.sourceStream?.copy(url = uri, fileIdentity = d.fileIdentity) ?: app.harbor.android.data.Stream(url = uri, infoHash = d.fileIdentity?.infoHash, name = "Downloaded", fileIdentity = d.fileIdentity), uri), d.type, d.metaId, d.videoId, d.title))
                     }
+                }
+                tvPage("devices") {
+                    if (tv) app.harbor.android.ui.tv.TvDevices()
+                    else app.harbor.android.ui.devices.DevicesPage(onBack = if (wide) null else ({ nav.popBackStack() }))
                 }
                 tvPage("collections") {
                     if (tv) app.harbor.android.ui.tv.TvCollections(repository)
@@ -835,7 +882,7 @@ private fun HarborRoot(repository: Repository) {
                         type,
                         id,
                         onBack = { nav.popBackStack() },
-                        onStreams = { videoId, title -> nav.openStreams(type, id, videoId, title) },
+                        onStreams = { videoId, title -> nav.playHere(type, id, videoId, title) },
                         onOpen = { open(it) },
                     )
                 }
@@ -998,6 +1045,8 @@ private fun HarborRoot(repository: Repository) {
                     },
                 ) { myProfile = null }
             }
+            if (tv) app.harbor.android.ui.tv.TvDeviceRemoteHost() else app.harbor.android.ui.devices.DeviceRemoteHost()
+            app.harbor.android.ui.devices.DeviceNotices()
             if (rootSignOut) app.harbor.android.ui.RootSignOutDialog(repository) { rootSignOut = false }
             if (nuvioSignOut) app.harbor.android.ui.NuvioSignOutDialog(repository) { nuvioSignOut = false }
             // PC app-wide tracker toasts; the player owns its host while this activity is paused.
@@ -1021,6 +1070,7 @@ private fun HarborRoot(repository: Repository) {
                         app.harbor.android.ui.JumpTo("My Library", G.library) { nav.selectTab(Tab.MyStuff) },
                         app.harbor.android.ui.JumpTo("Collections", G.collections, page("collections")),
                         app.harbor.android.ui.JumpTo("Downloads", G.downloads, page("downloads")),
+                        app.harbor.android.ui.JumpTo("Your Devices", R.drawable.nav_devices, page("devices")).takeIf { app.harbor.android.ui.HarborDisplay.settings.navShown("devices") },
                     ),
                     // Results open over the page you searched from, so Back returns there (not to Home).
                     onSearch = { q -> app.harbor.android.ui.SearchBridge.pending.value = q; nav.navigate(Tab.Search.route) { launchSingleTop = true } },
@@ -1086,6 +1136,7 @@ private fun TabBar(route: String?, view: BrowseView, inTopBar: Boolean = false, 
         route == "calendar" -> PhoneSection.Calendar
         route == "collections" -> PhoneSection.Collections
         route == "downloads" -> PhoneSection.Downloads
+        route == "devices" -> PhoneSection.Devices
         route == "plugins" || route?.startsWith("plugintitle") == true -> PhoneSection.Plugins
         route != Tab.Home.route -> null
         view == BrowseView.Movies -> PhoneSection.Movies
@@ -1239,6 +1290,13 @@ private fun NavHostController.selectTab(tab: Tab) = navigate(tab.route) {
 
 private fun NavHostController.openDetail(meta: Meta) = app.harbor.android.ui.MetaPreview.put(meta).let { navigate("detail/${enc(meta.type)}/${enc(meta.id)}") }
 
+/** Plays a title: on the device a remote is open for, as PC's phone app does, or else here. */
+private fun NavHostController.playHere(type: String, metaId: String, videoId: String, title: String, queueItem: String? = null) {
+    if (app.harbor.android.data.devices.RemoteSession.play(type, metaId, videoId, title)) {
+        app.harbor.android.i18n.I18n.toast(context, "Sent to remote device", android.widget.Toast.LENGTH_SHORT).show()
+    } else openStreams(type, metaId, videoId, title, queueItem)
+}
+
 private fun NavHostController.openStreams(type: String, metaId: String, videoId: String, title: String, queueItem: String? = null) =
     navigate("streams/${enc(type)}/${enc(metaId)}/${enc(videoId)}?title=${enc(title)}&queue=${enc(queueItem.orEmpty())}")
 
@@ -1297,6 +1355,7 @@ private fun SideRail(route: String?, view: BrowseView, onSelect: (Tab) -> Unit, 
             Item("library", Tab.MyStuff.glyph, "Library", route == Tab.MyStuff.route) { onSelect(Tab.MyStuff) },
             page(app.harbor.android.ui.ExtraPage.CollectionsPage).takeIf { shown.navShown("collections") },
             page(app.harbor.android.ui.ExtraPage.DownloadsPage).takeIf { shown.navShown("downloads") },
+            page(app.harbor.android.ui.ExtraPage.DevicesPage).takeIf { shown.navShown("devices") },
         )
         app.harbor.android.ui.BarSections.rail(items, shown) { it.id }.takeIf { phoneOnly && !kids }.orEmpty().ifEmpty { items }.forEach { RailIcon(it.glyph, it.label, it.on, onClick = it.open) }
         // Settings closes the list, where Community was (Community moved into the picture's menu).

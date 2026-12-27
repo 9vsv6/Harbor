@@ -117,6 +117,8 @@ internal fun SearchField(
     modifier: Modifier = Modifier, fieldModifier: Modifier = Modifier,
 ) {
     val focused by source.collectIsFocusedAsState()
+    val manager = androidx.compose.ui.platform.LocalFocusManager.current
+    app.harbor.android.ui.devices.RemoteTypable(focused, query, "Search", onQuery, onSearch) { manager.clearFocus() }
     // Beside the search glyph whatever is typed: an English title in an Arabic app would sit at the far side.
     val side = if (LocalLayoutDirection.current == LayoutDirection.Rtl) TextAlign.Right else TextAlign.Left
     BasicTextField(

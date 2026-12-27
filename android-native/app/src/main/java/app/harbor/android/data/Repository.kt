@@ -1,5 +1,6 @@
 package app.harbor.android.data
 
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.debounce
 import app.harbor.android.data.profilesync.MediaStore
 import app.harbor.android.data.profilesync.MediaSyncHost
@@ -267,6 +268,8 @@ class Repository(private val context: Context) {
     internal val deviceHistory = _resume.asStateFlow()
     private val _traktWatchlist = MutableStateFlow<List<Meta>>(emptyList())
     internal val traktWatchlist = _traktWatchlist.asStateFlow()
+    /** Each title of Simkl's Plan to Watch by its ids: it counts as saved, and has its own Library tab. */
+    private val _simklPlanned = MutableStateFlow<List<Set<String>>>(emptyList())
     private val _traktCw = MutableStateFlow<List<CwItem>>(emptyList())
 
     // Declared early: the Continue watching flow below reads it while the class is still being built.
@@ -538,6 +541,7 @@ class Repository(private val context: Context) {
         }
         _traktCw.value = emptyList()
         _traktWatchlist.value = emptyList()
+        _simklPlanned.value = emptyList()
         // Trakt/Simkl watched history belongs to the profile's tracker accounts (PC keys it by owner).
         trackerWatchedCache = null
         val profileSettings = prefs[keySettings]?.let { runCatching { savedSettings(it) }.getOrNull() }
@@ -723,6 +727,7 @@ class Repository(private val context: Context) {
         }
         if (next.trakt?.accessToken == null) _traktCw.value = emptyList()
         if (before.trakt?.accountIdentity != next.trakt?.accountIdentity) _traktWatchlist.value = emptyList()
+        if (before.simkl?.accountIdentity != next.simkl?.accountIdentity) _simklPlanned.value = emptyList()
         // A queue belongs to the account that missed the write (pending-sync.ts clearPending…).
         if (before.trakt?.accessToken != null && next.trakt?.accessToken == null) pending.clear("trakt")
         if (before.simkl?.accessToken != null && next.simkl?.accessToken == null) pending.clear("simkl")
@@ -1395,8 +1400,9 @@ class Repository(private val context: Context) {
         if (id != previous) {
             // PC rebuilds Home on harbor:active-profile-changed. Without this the last profile's Stremio
             // library (and its Continue watching) and addons stayed until a restart, kids profiles included.
-            if (libraryAuth != _account.value?.authKey) _library.value = emptyList()
+            if (libraryAuth != _account.value?.authKey) { _library.value = emptyList(); libraryAuth = null; libraryMark = null }
             libraryLoadedAt = 0L
+            traktLoadedAt = 0L
             scope.launch { runCatching { refresh() } }
         }
     }
@@ -1608,29 +1614,100 @@ class Repository(private val context: Context) {
      * Your Stremio library again (only it: no addons), when Harbor comes back to the front, so
      * Continue watching shows where you got to on another device. At most every 30 seconds.
      */
-    fun refreshLibraryIfStale() {
+    fun refreshLibraryIfStale(force: Boolean = false) {
+        // Trakt's list counts as saved too: a title taken off elsewhere has to go from this one as well.
+        if (_trackers.value.trakt?.accessToken != null && (force || System.currentTimeMillis() - traktLoadedAt >= 30_000)) {
+            traktLoadedAt = System.currentTimeMillis()
+            scope.launch { runCatching { refreshTraktWatchlist() }.onFailure { traktLoadedAt = 0L } }
+        }
+        // Simkl sends its whole list each time, so it is asked less often.
+        if (_trackers.value.simkl?.accessToken != null && System.currentTimeMillis() - simklLoadedAt >= 10 * 60_000) {
+            simklLoadedAt = System.currentTimeMillis()
+            scope.launch { runCatching { refreshSimklPlanned() }.onFailure { simklLoadedAt = 0L } }
+        }
         val account = _account.value.takeUnless { accounts.nuvioActive } ?: return
-        if (System.currentTimeMillis() - libraryLoadedAt < 30_000) return
+        if (!force && System.currentTimeMillis() - libraryLoadedAt < 30_000) return
         libraryLoadedAt = System.currentTimeMillis()
         scope.launch {
             // Offline: forget the attempt, so coming back later tries again instead of waiting 30 s.
-            val library = runCatching { StremioApi.library(account.authKey) }.getOrNull() ?: run { libraryLoadedAt = 0L; return@launch }
-            if (_account.value?.authKey == account.authKey) _library.value = library
+            if (!loadLibrary(account.authKey)) libraryLoadedAt = 0L
         }
+    }
+
+    /** Counts what this device saved and took off, so a library asked for before that doesn't undo it on screen. */
+    private val libraryEdits = java.util.concurrent.atomic.AtomicInteger()
+    /** Taken off here while Stremio is still being told: a library read meanwhile has them yet. */
+    private val leaving: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    /** Stremio's mark of the library in [_library], and whose it is: the same mark isn't fetched again. */
+    @Volatile private var libraryMark: Pair<String, kotlinx.serialization.json.JsonElement>? = null
+
+    /** The titles that were saved in Stremio when this profile last looked, kept over restarts. */
+    private val stremioKnown by lazy { context.getSharedPreferences("harbor-stremio-saved", android.content.Context.MODE_PRIVATE) }
+    private fun knownKey(authKey: String) = "$profileId|${authKey.hashCode()}"
+    private fun editKnown(authKey: String, change: (Set<String>) -> Set<String>) = synchronized(stremioKnown) {
+        val key = knownKey(authKey)
+        val before = stremioKnown.getStringSet(key, null).orEmpty()
+        val next = change(before)
+        if (next != before) stremioKnown.edit().putStringSet(key, next).apply()
+        before
+    }
+
+    /** What another device took off goes from this one's own list as well. */
+    private fun followRemovals(authKey: String, items: List<LibraryItem>) {
+        if (accounts.nuvioActive) return
+        val known = editKnown(authKey) { items.filter(SavedTitles::bookmarked).mapTo(HashSet()) { it.id } - leaving }
+        val gone = SavedTitles.takenOff(known, items) - leaving
+        if (gone.isNotEmpty()) _myList.value.filter { SavedTitles.ids(it).any(gone::contains) }.forEach(::toggleMyList)
+    }
+
+    private suspend fun loadLibrary(authKey: String): Boolean {
+        repeat(3) {
+            val edits = libraryEdits.get()
+            val seen = libraryMark?.takeIf { it.first == authKey && libraryAuth == authKey }?.second
+            val (mark, items) = runCatching { StremioApi.libraryIfChanged(authKey, seen) }.getOrNull() ?: return false
+            if (_account.value?.authKey != authKey) return true
+            if (edits == libraryEdits.get()) {
+                if (items != null) { _library.value = items.map { if (it.id in leaving) it.copy(removed = true, temp = true) else it }; libraryAuth = authKey; followRemovals(authKey, items) }
+                libraryMark = authKey to mark
+                return true
+            }
+        }
+        return false
     }
 
     /** Reloads the addon collection and the library for the current account (one refresh at a time). */
     suspend fun refresh() = refreshLock.withLock {
         refreshNow()
-        refreshTraktWatchlist()
+        kotlinx.coroutines.supervisorScope {
+            launch { runCatching { refreshSimklPlanned() } }
+            refreshTraktWatchlist()
+        }
     }
 
-    internal suspend fun refreshTraktWatchlist() {
+    @Volatile private var simklLoadedAt = 0L
+    private val simklLock = kotlinx.coroutines.sync.Mutex()
+
+    /** watchlist-sync.tsx: Simkl's Plan to Watch is part of what is saved. */
+    internal suspend fun refreshSimklPlanned() = simklLock.withLock {
+        val profile = keyTrackers
+        val identity = _trackers.value.simkl?.takeIf { it.accessToken != null }?.accountIdentity
+        val loaded = if (identity == null) emptyList() else withSimkl { Simkl.listEntries(it, SimklListStatus.Plan) }.map(SavedTitles::ids).filter { it.isNotEmpty() }
+        if (profile == keyTrackers && identity == _trackers.value.simkl?.takeIf { it.accessToken != null }?.accountIdentity) {
+            simklLoadedAt = System.currentTimeMillis()
+            _simklPlanned.value = loaded.filterNot { it.any(leaving::contains) }
+        }
+    }
+
+    @Volatile private var traktLoadedAt = 0L
+    private val traktLock = kotlinx.coroutines.sync.Mutex()
+
+    /** One at a time, so an older answer never lands on a newer one. */
+    internal suspend fun refreshTraktWatchlist() = traktLock.withLock {
         val profile = keyTrackers
         val identity = _trackers.value.trakt?.takeIf { it.accessToken != null }?.accountIdentity
         val loaded = if (identity == null) emptyList() else withTrakt { Trakt.watchlist(it) }
         if (profile == keyTrackers && identity == _trackers.value.trakt?.takeIf { it.accessToken != null }?.accountIdentity) {
-            _traktWatchlist.value = loaded
+            _traktWatchlist.value = loaded.filterNot { SavedTitles.ids(it).any(leaving::contains) }
         }
     }
 
@@ -1663,15 +1740,8 @@ class Repository(private val context: Context) {
         if (fetched.isNotEmpty() || (accounts.nuvioActive && remote != null)) runCatching { cache.writeText(kotlinx.serialization.json.JsonArray(fetched).toString()) }
         _addons.value = decodeCollection(rawCollection)
         // A failed library fetch keeps the library you had (same account), instead of emptying it.
-        val library = account?.let { runCatching { StremioApi.library(it.authKey) }.getOrNull() }
-        _library.value = when {
-            account == null -> emptyList()
-            library != null -> library
-            libraryAuth == account.authKey -> _library.value
-            else -> emptyList()
-        }
-        libraryAuth = account?.authKey
-        if (library != null) libraryLoadedAt = System.currentTimeMillis()
+        if (libraryAuth != account?.authKey) { _library.value = emptyList(); libraryAuth = account?.authKey; libraryMark = null }
+        if (account != null && loadLibrary(account.authKey)) libraryLoadedAt = System.currentTimeMillis()
         if (remote != null) _addonsSyncedAt.value = System.currentTimeMillis()
     }
 
@@ -1956,7 +2026,7 @@ class Repository(private val context: Context) {
                     scope.launch {
                         if (_builtins.value.size < AddonClient.builtins.size) loadBuiltins()
                         // "Available" can come before names can be looked up.
-                        if (_addons.value.isEmpty()) runCatching { refresh() }
+                        if (_addons.value.isEmpty()) runCatching { refresh() } else refreshLibraryIfStale()
                     }
                     // pending-sync.ts armOnlineFlush: watches missed while offline go as soon as the connection is back.
                     scope.launch { kotlinx.coroutines.delay(3_000); runCatching { flushPendingWatches() } }
@@ -2106,6 +2176,89 @@ class Repository(private val context: Context) {
         _library.value = items + _library.value.filterNot { it.id in ids }
     }
 
+    /** Goes up when the IMDb id of a saved TMDB title becomes known. */
+    private val savedTwins = MutableStateFlow(0)
+    internal suspend fun followSavedTwins() = combine(_myList, _tmdbKey) { list, key -> list to key }
+        .collect { (list, key) -> if (CardIds.learn(list, key)) savedTwins.update { it + 1 } }
+
+    /** Every id of what is in your library here: your list, what is saved in Stremio, Trakt's watchlist and Simkl's Plan to Watch. */
+    val savedIds: StateFlow<Set<String>> by lazy {
+        combine(
+            combine(_myList, _library, _traktWatchlist, savedTwins) { list, library, trakt, _ -> Triple(list, library, trakt) },
+            combine(accounts.nuvioLibrary, accounts.nuvio, accounts.shared) { nuvio, _, _ -> nuvio },
+            _simklPlanned,
+        ) { (list, library, trakt), nuvio, simkl -> SavedTitles.allIds((if (accounts.nuvioActive) nuvio else list + library.filter(SavedTitles::bookmarked).map { it.toMeta() }) + trakt) + simkl.flatten() }
+            .flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, emptySet())
+    }
+
+    /** As the buttons show it, so pressing one never does the opposite. */
+    fun isSaved(meta: Meta): Boolean = SavedTitles.has(savedIds.value, meta)
+
+    private val savingLock = kotlinx.coroutines.sync.Mutex()
+
+    /** Saves a title or takes it off everywhere it is kept (watchlist.ts toggleWatchlist), without waiting for the services. */
+    fun toggleSaved(meta: Meta) {
+        val adding = !isSaved(meta)
+        val owner = profileKey("heroAction")
+        val changed = setSavedHere(meta, adding)
+        scope.launch {
+            savingLock.withLock {
+                // Another profile by now: its accounts have nothing to do with this.
+                if (profileKey("heroAction") == owner) runCatching { HeroTrackerActions.membership(this@Repository, meta, adding, "library", remember = false, changedHere = changed) }
+                else savedEverywhere(meta)
+            }
+        }
+    }
+
+    /** What is on this device changes at once; [saveInStremio] follows. True when the title was, or wasn't, in Harbor's own list. */
+    internal fun setSavedHere(meta: Meta, adding: Boolean): Boolean {
+        val ids = SavedTitles.ids(meta)
+        // Decided here now: an older removal elsewhere has no say over it any more.
+        _account.value?.authKey?.let { key -> editKnown(key) { it - ids } }
+        val mine = (if (accounts.nuvioActive) accounts.nuvioLibrary.value else _myList.value).filter { SavedTitles.ids(it).any(ids::contains) }
+        if (adding) { if (mine.isEmpty()) toggleMyList(meta); return mine.isEmpty() }
+        mine.forEach(::toggleMyList)
+        _traktWatchlist.update { all -> all.filterNot { SavedTitles.ids(it).any(ids::contains) } }
+        _simklPlanned.update { all -> all.filterNot { it.any(ids::contains) } }
+        if (accounts.nuvioActive) return mine.isNotEmpty()
+        leaving += ids
+        libraryEdits.incrementAndGet()
+        _library.update { all -> all.map { if (it.id in ids && SavedTitles.bookmarked(it)) it.copy(removed = true, temp = true) else it } }
+        return mine.isNotEmpty()
+    }
+
+    /** Stremio has been told, or refused: what it says about the title counts again. */
+    internal fun savedEverywhere(meta: Meta) {
+        if (leaving.removeAll(SavedTitles.ids(meta))) libraryEdits.incrementAndGet()
+    }
+
+    /** The same change in the Stremio library, so Harbor PC and Stremio have it too. What went wrong, or null. */
+    internal suspend fun saveInStremio(meta: Meta, adding: Boolean, validate: () -> Unit): String? {
+        val key = _account.value?.authKey ?: return null
+        val imdb = CardIds.imdbFor(meta, _tmdbKey.value)
+        val own = SavedTitles.cloudId(meta.id, imdb)
+        // Off: also under its other id, and an anime Stremio's own apps saved.
+        val held = SavedTitles.ids(meta, imdb)
+        val ids = if (adding) setOfNotNull(own) else setOfNotNull(own, SavedTitles.cloudId(meta.id, null)) + _library.value.map { it.id }.filter { it in held }
+        if (ids.isEmpty()) return "This title cannot be synced to Stremio's watchlist."
+        try {
+            for (id in ids) {
+                val item = StremioSync.bookmark(key, id, meta, adding) { validate(); check(_account.value?.authKey == key) { "Stremio account changed." } } ?: continue
+                val saved = Net.json.decodeFromJsonElement(LibraryItem.serializer(), item)
+                libraryEdits.incrementAndGet()
+                if (adding && _account.value?.authKey == key) editKnown(key) { it + id }
+                if (_account.value?.authKey == key) _library.update { all -> listOf(saved) + all.filterNot { it.id == id } }
+            }
+        } catch (e: Exception) {
+            // Nothing may look saved, or gone, that isn't.
+            savedEverywhere(meta)
+            libraryMark = null
+            refreshLibraryIfStale(force = true)
+            throw e
+        }
+        return null
+    }
+
     fun inMyList(id: String): Boolean = if (accounts.nuvioActive) accounts.inNuvioLibrary(id) else _myList.value.any { it.id == id }
 
     // ---- Favourites, lists, ratings and watched marks (Harbor's hero actions) ----
@@ -2193,6 +2346,8 @@ class Repository(private val context: Context) {
                         _myList.value = next.list
                         val key = keyMyList
                         queueProfileWrite(key.name) { it[key] = Net.json.encodeToString(metaListSerializer, next.list) }
+                        // Another device saved or removed something: Stremio and Trakt have it as well.
+                        refreshLibraryIfStale(force = true)
                     }
                     if (next.resume != _resume.value) {
                         _resume.value = next.resume

@@ -499,18 +499,18 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
                                 if (Perf.isTv) {
                                     TvHero(
                                         slides = heroSlides,
-                                        inMyList = { repository.inMyList(it.id) },
+                                        inMyList = { app.harbor.android.data.SavedTitles.has(HarborDisplay.myListIds, it) },
                                         onPlay = browse::playMeta,
-                                        onToggleList = repository::toggleMyList,
+                                        onToggleList = repository::toggleSaved,
                                         onOpen = browse::openMeta,
                                     )
                                 } else {
                                     HeroCarousel(
                                         slides = heroSlides,
                                         badge = { i, meta -> if (view == BrowseView.Anime && current.any { it.key == "anilist:trending" }) "Trending on AniList" else app.harbor.android.i18n.I18n.tr("#{rank} in ${typeLabel(meta.type, view)} Today").replace("{rank}", "${i + 1}") },
-                                        inMyList = { repository.inMyList(it.id) },
+                                        inMyList = { app.harbor.android.data.SavedTitles.has(HarborDisplay.myListIds, it) },
                                         onPlay = browse::playMeta,
-                                        onToggleList = repository::toggleMyList,
+                                        onToggleList = repository::toggleSaved,
                                         onOpen = browse::openMeta,
                                         fullBleed = phoneHero,
                                     )

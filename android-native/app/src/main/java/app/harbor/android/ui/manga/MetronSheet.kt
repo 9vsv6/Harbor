@@ -93,17 +93,8 @@ internal fun rememberMetron(title: String?, auth: MetronAuth?): MetronLink? {
     return link
 }
 
-/** "Metron · 12/50", or "Add to Metron". */
-@Composable
-internal fun MetronPill(link: MetronLink, onClick: () -> Unit) {
-    val series = link.series
-    val label = when {
-        series != null -> link.read?.let { "Metron · $it/${series.issues}" } ?: "Metron"
-        link.known -> I18n.with("Add to {name}", "Metron")
-        else -> "Metron"
-    }
-    TrackerPill(R.drawable.logo_metron, "Metron", label, series != null, onClick)
-}
+internal fun MetronLink.place(open: () -> Unit) =
+    TrackerPlace(R.drawable.logo_metron, "Metron", series?.let { s -> read?.let { "Metron · $it/${s.issues}" } ?: "Metron" }, known, I18n.with("Add to {name}", "Metron"), open)
 
 /** [finished] are the numbers of the issues read in Harbor. */
 @Composable

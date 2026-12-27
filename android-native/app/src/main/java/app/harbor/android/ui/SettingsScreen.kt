@@ -179,6 +179,7 @@ private enum class Section(
     TrackPmdb("PublicMetaDB", "Watch history, resume points and a watchlist on PublicMetaDB.", R.drawable.logo_publicmetadb, "publicmetadb pmdb history resume watchlist", logo = true),
     TrackRefract("Refract", "Watched movies, episodes and watchlist changes, sent to Refract.", R.drawable.logo_refract, "refract history watchlist plan to watch api key", logo = true),
     TrackMetron("Metron", "Marks the comic issues you finish as read on Metron.", R.drawable.logo_metron, "metron comics comic issues manga read tracker token", logo = true),
+    TrackComicVine("Comic Vine", "Covers, names and release dates for the issues of your comics.", R.drawable.logo_comicvine, "comic vine comicvine comics issues covers metadata api key", logo = true),
     Play("When you press Play", "What Play does, resuming, and which source plays.", R.drawable.set_play_start, "play button instant manual picker resume start over remember source stalled", setOf("Play")),
     Engine("Player engine", "Automatic, mpv or Android's player, decoding and mpv.conf.", R.drawable.set_cpu, "engine automatic auto mpv media3 player quality hwdec hardware acceleration decoding options advanced conf mpv.conf", setOf("Engine", "Quality", "mpv.conf")),
     Audio("Audio", "Passthrough, downmix, loudness, sound profiles and volume boost.", R.drawable.set_volume2, "passthrough surround dolby atmos ac3 eac3 dts truehd downmix stereo volume boost loudness sound profile bass night vocal", setOf("Player audio")),
@@ -238,7 +239,7 @@ private enum class Group(val label: String, val section: String, @androidx.annot
         "Account & setup", "Setup", R.drawable.set_account_setup,
         listOf(
             Section.Essentials, Section.YourProfile, Section.Profiles, Section.HarborAccount, Section.Provider, Section.Stremio, Section.Nuvio,
-            Section.TrackTrakt, Section.TrackSimkl, Section.TrackAniList, Section.TrackMal, Section.TrackLetterboxd, Section.TrackPmdb, Section.TrackRefract, Section.TrackMetron,
+            Section.TrackTrakt, Section.TrackSimkl, Section.TrackAniList, Section.TrackMal, Section.TrackLetterboxd, Section.TrackPmdb, Section.TrackRefract, Section.TrackMetron, Section.TrackComicVine,
         ),
     ),
     Playback(
@@ -727,7 +728,7 @@ private val SELF_TITLED = setOf(
     Section.Services, Section.HomeServers, Section.TorrentEngine, Section.SourcePreferences, Section.Sorting, Section.Picker,
     Section.HomeRows, Section.ContinueWatching, Section.PosterCards, Section.DetailPages, Section.LibraryContent, Section.Downloads, Section.AnimeContent, Section.Theme, Section.StreamBadges, Section.BadgeRules, Section.BadgePacks,
     Section.Profiles, Section.Manga, Section.NavSections, Section.PageRows,
-    Section.TrackTrakt, Section.TrackSimkl, Section.TrackAniList, Section.TrackMal, Section.TrackLetterboxd, Section.TrackPmdb, Section.TrackRefract, Section.TrackMetron,
+    Section.TrackTrakt, Section.TrackSimkl, Section.TrackAniList, Section.TrackMal, Section.TrackLetterboxd, Section.TrackPmdb, Section.TrackRefract, Section.TrackMetron, Section.TrackComicVine,
     Section.Essentials, Section.MoreShaders, Section.Motion, Section.Support, Section.Licences,
     Section.Play, Section.Engine, Section.Audio, Section.OnScreen, Section.Intros, Section.UpNext, Section.Trailers,
     Section.Picture, Section.Network, Section.Shaders,
@@ -848,6 +849,7 @@ private fun SectionBody(
             Section.TrackPmdb -> TrackersPanel(repository, settings, set, Tracker.PublicMetaDb)
             Section.TrackRefract -> TrackersPanel(repository, settings, set, Tracker.Refract)
             Section.TrackMetron -> TrackersPanel(repository, settings, set, Tracker.Metron)
+            Section.TrackComicVine -> TrackersPanel(repository, settings, set, Tracker.ComicVine)
             Section.Play, Section.Engine, Section.Audio, Section.OnScreen, Section.UpNext, Section.Trailers,
             Section.Picture, Section.Network, Section.Shaders -> PlayerSection(repository, settings, set)
             Section.Intros -> {
@@ -1809,7 +1811,7 @@ private fun SubtitlesSection(repository: Repository, settings: AppSettings, set:
             if (settings.assOverride == "force") ToggleRow("Remove hardcoded styling", "Also strips inline formatting. Can change signs and karaoke (mpv).", settings.assStripStyles) { on -> set { it.copy(assStripStyles = on) } }
         }
         SettingsLabel("Position")
-        PositionGrid(settings.subPosition) { v -> set { it.copy(subPosition = v, subAlignX = "center") } }
+        PositionGrid(app.harbor.android.player.subPlace(settings)) { v -> set { it.copy(subPosition = v, subAlignX = "center") } }
         if (settings.subPosition.startsWith("bottom")) {
             RowText("Distance from bottom", "How far above the bottom edge subtitles sit.")
             TickSlider(prefs.subBottom, listOf(0.02f, 0.04f, 0.06f, 0.08f, 0.1f, 0.12f, 0.15f, 0.2f, 0.25f, 0.3f), { "${(it * 100).toInt()}%" }, 0.08f) { v ->
@@ -1858,7 +1860,9 @@ private fun SubtitlePreview(prefs: app.harbor.android.data.PlayerPrefs, settings
             else -> Alignment.BottomCenter
         }
         Box(Modifier.align(align).fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp)) {
-            app.harbor.android.player.SubtitleText(I18n.tr("This is how your\nsubtitles will look."), prefs, settings, Modifier.align(Alignment.Center))
+            app.harbor.android.player.SubtitleText(I18n.tr("This is how your\nsubtitles will look."), prefs, settings, Modifier.align(
+                when (app.harbor.android.player.subHorizontal(settings)) { "left" -> androidx.compose.ui.AbsoluteAlignment.CenterLeft; "right" -> androidx.compose.ui.AbsoluteAlignment.CenterRight; else -> Alignment.Center },
+            ))
         }
     }
 }
@@ -2050,6 +2054,7 @@ private fun LibrarySection(repository: Repository, settings: AppSettings, set: (
     Part("Library") {
         val trackers by repository.trackers.collectAsState()
         val pmdb by repository.accounts.pmdb.collectAsState()
+        ToggleRow("Library shows only saved titles", "Turn this off to also see what Stremio added by itself when you pressed play. The Watchlist tab always shows only what you saved.", settings.libraryBookmarkedOnly) { v -> set { it.copy(homeGroup = it.homeGroup.copy(libraryBookmarkedOnly = v)) } }
         HarborHeading("Show tabs", null)
         app.harbor.android.data.LibraryTabs.available(trackers, settings, pmdb != null).forEach { (id, label) ->
             ToggleRow(app.harbor.android.i18n.I18n.sense(label, "watched"), null, id !in settings.libraryHiddenTabs) { shown ->

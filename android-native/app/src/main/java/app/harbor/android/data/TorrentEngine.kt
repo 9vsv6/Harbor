@@ -17,6 +17,9 @@ import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -56,10 +59,10 @@ object TorrentEngine {
 
     @Serializable
     data class EngineFile(
-        val idx: Int,
-        val name: String,
-        val path: String,
-        val length: Long,
+        val idx: Int = -1,
+        val name: String = "",
+        val path: String = "",
+        val length: Long = 0,
     )
 
     @Serializable
@@ -135,6 +138,50 @@ object TorrentEngine {
     /** True when local P2P playback is permitted by settings and the native library is available. */
     fun localAllowed(settings: AppSettings): Boolean =
         available && !settings.torrentsDisabled && settings.directTorrentStream
+
+    /** P2P can play: here, or on a device chosen for it on the Your Devices page. */
+    fun canPlay(settings: AppSettings): Boolean = localAllowed(settings).let { local ->
+        local || app.harbor.android.data.devices.DeviceNetwork.instance?.engine(false).let {
+            it is app.harbor.android.data.devices.P2pEngine.Device || it is app.harbor.android.data.devices.P2pEngine.Server && !settings.torrentsDisabled
+        }
+    }
+
+    private val PAIRED_STREAM_URL = Regex("^http://[0-9.]+:[0-9]+/paired-engine/[0-9a-f]{32}/")
+
+    @Serializable
+    private data class CreateReply(val files: List<EngineFile> = emptyList())
+
+    /** The same file choice as [resolve], played by another device's engine (PC stremio-stream.ts). */
+    private suspend fun resolveOn(base: String, stream: Stream, selection: StreamSelection): String {
+        val hash = stream.infoHash?.trim()?.lowercase()?.takeIf { HEX40.matches(it) } ?: error("Invalid torrent infoHash.")
+        val body = kotlinx.serialization.json.buildJsonObject {
+            put("torrent", kotlinx.serialization.json.buildJsonObject { put("infoHash", kotlinx.serialization.json.JsonPrimitive(hash)) })
+            put("peerSearch", kotlinx.serialization.json.buildJsonObject {
+                put("sources", kotlinx.serialization.json.JsonArray((listOf("dht:$hash") + stream.sources.orEmpty()).distinct().map { kotlinx.serialization.json.JsonPrimitive(it) }))
+                put("min", kotlinx.serialization.json.JsonPrimitive(40))
+                put("max", kotlinx.serialization.json.JsonPrimitive(200))
+            })
+        }.toString().toRequestBody("application/json".toMediaType())
+        val request = okhttp3.Request.Builder().url("$base/$hash/create").post(body).build()
+        val text = with(Net) {
+            pairedClient.newCall(request).await { response ->
+                if (!response.isSuccessful) error("The other device couldn't open this torrent (${response.code}).")
+                response.body?.byteStream()?.readBoundedText(4L * 1024 * 1024, "The other device's answer is too large.").orEmpty()
+            }
+        }
+        // A Stremio server doesn't number its files: their order is their number.
+        val files = Net.json.decodeFromString(CreateReply.serializer(), text).files.mapIndexed { i, file ->
+            file.copy(idx = if (file.idx >= 0) file.idx else i, name = file.name.ifEmpty { file.path.substringAfterLast('/') })
+        }
+        if (files.isEmpty()) error("The other device: the torrent lists no files.")
+        return "$base/$hash/${pickFileIdx(AddResult(hash, files, base), stream, selection)}"
+    }
+
+    // Finding the torrent's peers can take a minute.
+    private val pairedClient by lazy {
+        Net.client.newBuilder().proxy(java.net.Proxy.NO_PROXY).followRedirects(false)
+            .connectTimeout(5, java.util.concurrent.TimeUnit.SECONDS).readTimeout(75, java.util.concurrent.TimeUnit.SECONDS).callTimeout(90, java.util.concurrent.TimeUnit.SECONDS).build()
+    }
 
     /** Configures the engine with Android's `filesDir` (not `cacheDir`, matching PC's `p2p_android.rs`). */
     fun configure(context: Context, settings: AppSettings) {
@@ -237,7 +284,7 @@ object TorrentEngine {
     }
 
     /** True when `url` is served by Harbor's local torrent HTTP server. */
-    fun isLocalEngineUrl(url: String?): Boolean = url != null && LOCAL_STREAM_URL.containsMatchIn(url)
+    fun isLocalEngineUrl(url: String?): Boolean = url != null && (LOCAL_STREAM_URL.containsMatchIn(url) || PAIRED_STREAM_URL.containsMatchIn(url))
 
     /** Extracts `(infoHash, fileIdx)` from a local torrent engine stream URL. */
     fun parseLocalEngineUrl(url: String?): StreamRef? {
@@ -257,6 +304,21 @@ object TorrentEngine {
      * torrent this call added if the pick fails or the caller cancels.
      */
     suspend fun resolve(stream: Stream, settings: AppSettings, selection: StreamSelection = StreamSelection()): String = withContext(Dispatchers.IO) {
+        when (val engine = app.harbor.android.data.devices.DeviceNetwork.instance?.engine(localAllowed(settings))) {
+            is app.harbor.android.data.devices.P2pEngine.Device -> return@withContext resolveOn(engine.url, stream, selection)
+            is app.harbor.android.data.devices.P2pEngine.Away -> error("${engine.name} is offline. It is chosen for P2P playback in Your Devices.")
+            is app.harbor.android.data.devices.P2pEngine.Server -> if (!settings.torrentsDisabled) {
+                val reachable = app.harbor.android.data.devices.StreamServer.probe(engine.url)
+                if (reachable) try {
+                    return@withContext resolveOn(engine.url, stream, selection)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (engine.only) throw e
+                } else if (engine.only) error("Your streaming server can't be reached.")
+            }
+            else -> Unit
+        }
         if (!available) error("Local torrent engine is unavailable on this device.")
         if (settings.torrentsDisabled) error("P2P streaming is disabled in Settings.")
         if (!settings.directTorrentStream) error("Local P2P streaming is turned off in Settings.")

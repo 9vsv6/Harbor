@@ -2,6 +2,7 @@
 
 package app.harbor.android.ui
 
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.clipToBounds
@@ -154,8 +155,7 @@ fun LibraryScreen(
         catch (e: CancellationException) { throw e }
         catch (_: Exception) { }
     }
-    // What you've played on this device, even titles never added to the Stremio library.
-    val continuing by repository.continueWatching.collectAsState()
+    FollowStremioLibrary(repository)
     val preferences = libraryPreferences(repository)
     var tab by remember(preferences) { mutableStateOf(LibTab.entries.firstOrNull { it.id == preferences.getString("tab", "library") } ?: LibTab.Library) }
     LaunchedEffect(tab) { preferences.edit().putString("tab", tab.id).apply() }
@@ -183,9 +183,9 @@ fun LibraryScreen(
     val addons by repository.addons.collectAsState()
     val builtins by repository.builtins.collectAsState()
     var finishedSeries by remember(library, shelves.watched, myList, nuvioLibrary) { mutableStateOf<Set<String>>(emptySet()) }
-    LaunchedEffect(tab, library, shelves.watched, myList, nuvioLibrary, addons, builtins) {
+    LaunchedEffect(tab, library, shelves.watched, myList, nuvioLibrary, traktWatchlist, addons, builtins) {
         if (tab != LibTab.Watchlist) return@LaunchedEffect
-        val candidates = (library.filter { !it.removed || it.temp }.map { it.toMeta() } + myList + nuvioLibrary).distinctBy { it.id }
+        val candidates = (library.filter { !it.removed || it.temp }.map { it.toMeta() } + myList + nuvioLibrary + traktWatchlist).distinctBy { it.id }
             .filter { it.type in setOf("series", "anime") && (it.id in shelves.watched ||
                 shelves.watched.any { watched -> watched.startsWith(it.id + ":") } ||
                 library.firstOrNull { entry -> entry.id == it.id }?.state?.let { state -> !state.watched.isNullOrEmpty() } == true) }
@@ -202,14 +202,13 @@ fun LibraryScreen(
         }
         finishedSeries = finished
     }
-    // Library: Stremio's library (what you added or played) and your watchlist on this device.
-    // In Nuvio mode the watchlist is the Nuvio profile's library.
-    val all = remember(library, myList, nuvioLibrary, continuing, traktWatchlist) {
-        (library.filter { !it.removed || it.temp }.map {
+    // Library: what you saved, in Stremio, on Trakt or on this device (watchlist-tab.tsx filterLibrary).
+    // What you only played is in History. In Nuvio mode the watchlist is the Nuvio profile's library.
+    val all = remember(library, myList, nuvioLibrary, traktWatchlist, settings.libraryBookmarkedOnly, HarborDisplay.myListIds) {
+        (library.filter { !repository.accounts.nuvioActive && app.harbor.android.data.SavedTitles.listed(it, settings.libraryBookmarkedOnly) }.map {
             Entry(it.toMeta(), time(it.mtime ?: it.state?.lastWatched), it.state?.timesWatched ?: 0, (it.state?.timesWatched ?: 0) > 0 || (it.state?.flaggedWatched ?: 0) > 0)
         } +
-            continuing.map { Entry(it.meta, it.updatedAt) } +
-            (if (repository.accounts.nuvioActive) nuvioLibrary else myList).map { Entry(it, 0L) } + traktWatchlist.map { Entry(it, 0L) }).distinctBy { it.meta.id }
+            (if (repository.accounts.nuvioActive) nuvioLibrary else myList).map { Entry(it, 0L) } + traktWatchlist.map { Entry(it, 0L) }).distinctBy { app.harbor.android.data.CardIds.knownImdb(it.meta) ?: it.meta.id }
     }
 
     // Phone and tablet: the header (title, words, tabs) slides away as the list scrolls up and comes
@@ -262,6 +261,8 @@ fun LibraryScreen(
             LibTab.Library -> LibraryCollectionTab(repository, all.map { LibraryTitle(it.meta, it.at) }, "library", onOpen)
             LibTab.Watchlist -> LibraryCollectionTab(repository, all.filter { entry ->
                 val meta = entry.meta
+                // Only ever what you saved, also while the Library tab lists more.
+                (settings.libraryBookmarkedOnly || repository.isSaved(meta)) &&
                 if (meta.type == "movie") meta.id !in watchedIds && !app.harbor.android.data.LibraryProgress.movieFinished(library.firstOrNull { it.id == meta.id })
                 else meta.id !in shelves.watched && meta.id !in finishedSeries
             }.map { LibraryTitle(it.meta, it.at) }, "watchlist", onOpen)
@@ -279,6 +280,17 @@ fun LibraryScreen(
             LibTab.Mal -> LibraryTrackerTab("mal", repository, onOpen)
         }
         }
+        }
+    }
+}
+
+/** While the library or a title is open, what was saved or removed on another device shows up here too. */
+@Composable
+internal fun FollowStremioLibrary(repository: Repository) {
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(owner) {
+        owner.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            while (true) { repository.refreshLibraryIfStale(); kotlinx.coroutines.delay(30_500L) }
         }
     }
 }
