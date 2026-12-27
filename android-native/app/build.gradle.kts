@@ -198,6 +198,9 @@ android {
         versionName = "1.0.25.1"
         // Phones (arm64), 32-bit TVs (armeabi-v7a) and the x86_64 emulator; mpv adds about 25 MB per ABI.
         if (!splitAbis) ndk { abiFilters += abis }
+        // Only the languages Harbor has (assets/i18n; "in" is Android's old code for Indonesian), so the
+        // libraries' own strings in some 60 other languages don't ship. Those devices get their English.
+        resourceConfigurations += listOf("en", "ar", "de", "es", "fr", "hi", "id", "in", "it", "ja", "ko", "pl", "pt", "ru", "tr", "vi", "zh")
     }
 
     // Release builds come as one APK per ABI, so a phone downloads only arm64's
@@ -262,6 +265,9 @@ android {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
         // OkHttp 5 add-ons each ship the same OSGi manifest.
         resources.excludes += "/META-INF/versions/9/OSGI-INF/MANIFEST.MF"
+        // Bouncy Castle's data files (post-quantum key tables, about 4 MB): R8 removes every Bouncy Castle
+        // class, so nothing can read them.
+        resources.excludes += "org/bouncycastle/**"
         // libmpv and the FFmpeg audio decoder both ship the C++ runtime.
         jniLibs.pickFirsts += "**/libc++_shared.so"
         // Moonshine voice and the manga upscaler both bundle ONNX Runtime; one copy ships.
