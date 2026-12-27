@@ -31,6 +31,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.HorizontalDivider
 import app.harbor.android.i18n.Icon
@@ -226,6 +229,8 @@ private class CloudflareSolver(val request: MangaCloudflare.Request) {
     var webView: WebView? = null
     var completed = false
     var currentUrl: String = request.url
+    var canGoBack by mutableStateOf(false)
+    var canGoForward by mutableStateOf(false)
     private val initialClearance = runCatching { extractCfClearance(CookieManager.getInstance().getCookie(request.url)) }.getOrNull()
 
     fun finish(solved: Boolean) {
@@ -278,6 +283,12 @@ private fun SolverWebView(request: MangaCloudflare.Request, solver: CloudflareSo
                 solver.webView = this
                 configureSolverWebView(this)
                 webViewClient = object : WebViewClient() {
+                    // Also for the sites that change page without loading a new one.
+                    override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+                        solver.canGoBack = view.canGoBack()
+                        solver.canGoForward = view.canGoForward()
+                    }
+
                     override fun onPageFinished(view: WebView, url: String?) {
                         if (!url.isNullOrBlank()) solver.currentUrl = url
                         solver.check(url)
@@ -297,20 +308,28 @@ private fun SolverWebView(request: MangaCloudflare.Request, solver: CloudflareSo
 }
 
 @Composable
+internal fun WebBarButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean = true, onClick: () -> Unit) {
+    androidx.compose.material3.IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(44.dp)) {
+        Icon(icon, label, tint = if (enabled) HarborColors.Ink else HarborColors.Ink.copy(alpha = 0.28f), modifier = Modifier.size(22.dp))
+    }
+}
+
+@Composable
 private fun MangaCloudflareDialog(request: MangaCloudflare.Request, solver: CloudflareSolver) {
     Dialog(
-        onDismissRequest = { solver.cancel() },
+        // The system's Back goes back through the site first, then closes it.
+        onDismissRequest = { if (solver.canGoBack) solver.webView?.goBack() else solver.cancel() },
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = true, dismissOnClickOutside = false),
     ) {
         Column(
             modifier = Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding().navigationBarsPadding(),
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth().background(HarborColors.Surface).padding(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth().background(HarborColors.Surface).padding(horizontal = 4.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(imageVector = Icons.Rounded.VerifiedUser, contentDescription = null, tint = HarborColors.Accent, modifier = Modifier.size(20.dp))
-                Column(modifier = Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                WebBarButton(Icons.Rounded.Close, "Close") { solver.cancel() }
+                Column(modifier = Modifier.weight(1f).padding(horizontal = 6.dp)) {
                     if (request.manual) {
                         // You opened the site: it may have no check at all.
                         app.harbor.android.i18n.NameText(request.host, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = HarborColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -320,8 +339,9 @@ private fun MangaCloudflareDialog(request: MangaCloudflare.Request, solver: Clou
                         Text(text = request.host, fontSize = 12.sp, color = HarborColors.InkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
+                WebBarButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", solver.canGoBack) { solver.webView?.goBack() }
+                WebBarButton(Icons.AutoMirrored.Rounded.ArrowForward, "Forward", solver.canGoForward) { solver.webView?.goForward() }
                 if (request.manual) TextButton(onClick = { solver.finish(solved = true) }) { Text("Done") }
-                TextButton(onClick = { solver.cancel() }) { Text("Cancel") }
             }
             HorizontalDivider(color = HarborColors.EdgeSoft)
             SolverWebView(request, solver, Modifier.weight(1f).fillMaxWidth())
