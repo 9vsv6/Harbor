@@ -305,14 +305,18 @@ fun TvEpisodes(
                 Icon(Icons.Rounded.KeyboardArrowDown, null, tint = if (focused) HarborColors.Canvas else HarborColors.InkSubtle, modifier = Modifier.size(u(14f)))
             }
         }
+        // The page of cards and the stand-in art, worked out once rather than on every pass.
+        val shown = remember(episodes, page) { app.harbor.android.data.EpisodePages.slice(episodes, page) }
+        // Only a stand-in where an episode has no still: TMDB's w780 is plenty for a card, and a slow TV decodes it far faster than w1280.
+        val stand = remember(backdrop) { backdrop?.replace("/w1280/", "/w780/") }
         GutterRow {
             LazyRow(
                 contentPadding = PaddingValues(horizontal = TvInsets.Gutter, vertical = u(8f)),
                 horizontalArrangement = Arrangement.spacedBy(u(10f)),
             ) {
-                items(app.harbor.android.data.EpisodePages.slice(episodes, page), key = { it.id }) { ep ->
+                items(shown, key = { it.id }, contentType = { "episode" }) { ep ->
                     Column {
-                        EpisodeCard(ep, backdrop, rating(ep), HarborDisplay.settings.hideSpoilers && (ep.season ?: 0) > 0 && place(ep) > upTo) { if (app.harbor.android.ui.HarborDisplay.settings.allowFutureEpisodes || !app.harbor.android.data.ReleaseCountdowns.upcoming(ep.released)) onPlay(ep) }
+                        EpisodeCard(ep, stand, rating(ep), HarborDisplay.settings.hideSpoilers && (ep.season ?: 0) > 0 && place(ep) > upTo) { if (app.harbor.android.ui.HarborDisplay.settings.allowFutureEpisodes || !app.harbor.android.data.ReleaseCountdowns.upcoming(ep.released)) onPlay(ep) }
                         if (reviewMeta != null) EpisodeReviewsButton { reviewVideo = ep }
                     }
                 }
@@ -340,20 +344,12 @@ private fun EpisodeReviewsButton(onClick: () -> Unit) {
 @Composable
 private fun EpisodeCard(ep: app.harbor.android.data.Video, backdrop: String?, rating: String?, spoiler: Boolean, onClick: () -> Unit) {
     val display = HarborDisplay.settings
-    val source = remember { MutableInteractionSource() }
-    val focused by source.collectIsFocusedAsState()
-    val shape = RoundedCornerShape(u(8f))
     val upcoming = app.harbor.android.data.ReleaseCountdowns.upcoming(ep.released)
     val available = !upcoming || HarborDisplay.settings.allowFutureEpisodes
-    Column(
-        Modifier.width(u(168f)).bpFocus(focused, u(8f)).clip(shape).background(Panel)
-            .clickable(enabled = available, interactionSource = source, indication = null, onClick = onClick),
-    ) {
+    EpisodeFrame(available, onClick) { source ->
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(HarborColors.Elevated)) {
             (ep.thumbnail?.takeUnless { spoiler && display.spoilerThumbnails } ?: backdrop)?.let { AsyncImage(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
-            if (focused) Box(Modifier.fillMaxSize().background(Void.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.PlayArrow, "Play", tint = HarborColors.Ink, modifier = Modifier.size(u(16f)))
-            }
+            EpisodePlayOverlay(source)
             rating?.takeIf { display.showEpisodeRating }?.let {
                 Row(
                     Modifier.align(Alignment.BottomStart).padding(u(5f)).clip(RoundedCornerShape(50)).background(Void.copy(alpha = 0.8f))
@@ -382,6 +378,28 @@ private fun EpisodeCard(ep: app.harbor.android.data.Video, backdrop: String?, ra
     }
 }
 
+/**
+ * An episode card's frame: the focus ring, the lift and OK. Focus is read here and in the play
+ * overlay alone, so moving along the strip redraws the frame, not the still and the text inside it.
+ */
+@Composable
+private fun EpisodeFrame(available: Boolean, onClick: () -> Unit, content: @Composable (MutableInteractionSource) -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    Column(
+        Modifier.width(u(168f)).bpFocus(focused, u(8f)).clip(RoundedCornerShape(u(8f))).background(Panel)
+            .clickable(enabled = available, interactionSource = source, indication = null, onClick = onClick),
+    ) { content(source) }
+}
+
+@Composable
+private fun EpisodePlayOverlay(source: MutableInteractionSource) {
+    val focused by source.collectIsFocusedAsState()
+    if (focused) Box(Modifier.fillMaxSize().background(Void.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {
+        Icon(Icons.Rounded.PlayArrow, "Play", tint = HarborColors.Ink, modifier = Modifier.size(u(16f)))
+    }
+}
+
 private fun shortDate(iso: String?): String? = iso?.take(10)?.let {
     runCatching { java.time.LocalDate.parse(it).format(java.time.format.DateTimeFormatter.ofPattern("MMM d, yyyy", app.harbor.android.i18n.I18n.locale)) }.getOrNull()
 }
@@ -401,7 +419,7 @@ private fun SeasonPicker(seasons: List<Int>, counts: Map<Int, Int>, current: Int
                     fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
                 )
                 LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(u(5f))) {
-                    items(seasons) { season ->
+                    items(seasons, key = { it }) { season ->
                         PickerRow(
                             if (season == current) Modifier.focusRequester(first) else Modifier,
                             seasonName(season), "${counts[season] ?: 0} episodes", picked = season == current,
