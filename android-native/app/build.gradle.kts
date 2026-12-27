@@ -270,6 +270,10 @@ android {
         resources.excludes += "org/bouncycastle/**"
         // libmpv and the FFmpeg audio decoder both ship the C++ runtime.
         jniLibs.pickFirsts += "**/libc++_shared.so"
+        // Native libraries go in the APK compressed. Stored as they are, arm64's came to 76 MB of a 113 MB
+        // APK; compressed they are about 34 MB, so every download and in-app update is about 43 MB smaller.
+        // Android unpacks them once at install, which takes about 33 MB more storage and a few seconds.
+        jniLibs.useLegacyPackaging = true
         // Moonshine voice and the manga upscaler both bundle ONNX Runtime; one copy ships.
         jniLibs.pickFirsts += "**/libonnxruntime.so"
         jniLibs.pickFirsts += "**/libmoonshine.so"
