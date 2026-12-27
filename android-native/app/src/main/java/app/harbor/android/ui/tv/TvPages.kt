@@ -282,29 +282,32 @@ fun TvSearch(repository: Repository, onOpen: (Meta) -> Unit) = withUnit {
                     hints.forEach { h -> HintRow(h) { submit(h) } }
                 }
             } else if (shown == null) {
+                // One measurement for the whole page, not a measuring pass for every row as it scrolls in.
+                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+                // Four across whatever the menu leaves: set widths cut the fourth one short beside the side menu.
+                val card = (maxWidth - u(10f) * 3) / 4
+                val suggestedRows = remember(suggested) { suggested.chunked(4) }
                 LazyColumn(contentPadding = PaddingValues(top = u(12f), bottom = u(60f)), verticalArrangement = Arrangement.spacedBy(u(10f))) {
-                    if (recent.isNotEmpty()) item {
+                    if (recent.isNotEmpty()) item(key = "recent") {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u(6f))) {
                             Text("RECENT", color = HarborColors.InkSubtle, fontSize = s(6.5f), fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(u(5f))) {
-                                items(recent) { r -> TvPill(r, false) { submit(r) } }
+                                items(recent, key = { it }) { r -> TvPill(r, false) { submit(r) } }
                             }
                         }
                     }
                     if (suggested.isNotEmpty()) {
-                        item { Text("SUGGESTED", color = HarborColors.InkSubtle, fontSize = s(6.5f), fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp) }
-                        items(suggested.chunked(4)) { row ->
-                            // Four across whatever the menu leaves: set widths cut the fourth one short beside the side menu.
-                            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
-                                val card = (maxWidth - u(10f) * 3) / 4
-                                Row(horizontalArrangement = Arrangement.spacedBy(u(10f))) { row.forEach { m -> TvWideCard(m, card) { open(m) } } }
-                            }
+                        item(key = "suggested") { Text("SUGGESTED", color = HarborColors.InkSubtle, fontSize = s(6.5f), fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp) }
+                        itemsIndexed(suggestedRows, key = { i, row -> "s-$i-${row.first().id}" }, contentType = { _, _ -> "suggested-row" }) { _, row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(u(10f))) { row.forEach { m -> TvWideCard(m, card) { open(m) } } }
                         }
                     }
                 }
+                }
             } else {
-                val movies = shown.filter { it.type == "movie" }
-                val series = shown.filter { it.type != "movie" }
+                // Split once per search, so the rows keep the same lists while you move through them.
+                val movies = remember(shown) { shown.filter { it.type == "movie" } }
+                val series = remember(shown) { shown.filter { it.type != "movie" } }
                 Row(Modifier.padding(top = u(10f), bottom = u(8f)), horizontalArrangement = Arrangement.spacedBy(u(5f)), verticalAlignment = Alignment.CenterVertically) {
                     TvPill("All", kind == SearchKind.All, shown.size) { kind = SearchKind.All }
                     TvPill("Movies", kind == SearchKind.Movies, movies.size) { kind = SearchKind.Movies }
@@ -313,7 +316,7 @@ fun TvSearch(repository: Repository, onOpen: (Meta) -> Unit) = withUnit {
                     Text(if (loading) "SEARCHING" else "${shown.size} RESULTS", color = HarborColors.InkSubtle, fontSize = s(6.5f), fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
                 }
                 LazyColumn(contentPadding = PaddingValues(bottom = u(60f)), verticalArrangement = Arrangement.spacedBy(u(12f))) {
-                    if (shown.isEmpty() && !loading) item {
+                    if (shown.isEmpty() && !loading) item(key = "empty") {
                         Text(
                             if (searchFailed) "Couldn't search right now. Check the connection, then press Search again."
                             else "Nothing found for “${submitted.trim()}”.",
@@ -321,14 +324,15 @@ fun TvSearch(repository: Repository, onOpen: (Meta) -> Unit) = withUnit {
                         )
                     }
                     val top = when (kind) { SearchKind.All -> shown; SearchKind.Movies -> movies; SearchKind.Series -> series }.firstOrNull()
-                    if (top != null) item {
+                    if (top != null) item(key = "top") {
                         Column(verticalArrangement = Arrangement.spacedBy(u(6f))) {
                             SectionTitle("Top match")
                             TvWideCard(top, u(200f)) { open(top) }
                         }
                     }
-                    if (kind != SearchKind.Series && movies.isNotEmpty()) item { ResultRow("Movies", movies, ::open) }
-                    if (kind != SearchKind.Movies && series.isNotEmpty()) item { ResultRow("Series", series, ::open) }
+                    // Keyed, so switching All, Movies and Series never hands one row's place in the list to the other.
+                    if (kind != SearchKind.Series && movies.isNotEmpty()) item(key = "movies") { ResultRow("Movies", movies, ::open) }
+                    if (kind != SearchKind.Movies && series.isNotEmpty()) item(key = "series") { ResultRow("Series", series, ::open) }
                 }
             }
         } }
@@ -344,9 +348,12 @@ fun TvSearch(repository: Repository, onOpen: (Meta) -> Unit) = withUnit {
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(u(64f))
                 .background(Brush.verticalGradient(0f to HarborColors.Canvas.copy(alpha = 0f), 0.55f to HarborColors.Canvas.copy(alpha = 0.85f), 1f to HarborColors.Canvas)),
         )
-        HintBar(Modifier.align(Alignment.BottomEnd), listOf("OK" to (if (typing) "Type" else "Select"), "Back" to "Back"))
+        HintBar(Modifier.align(Alignment.BottomEnd), if (typing) TypingHints else BrowsingHints)
     }
 }
+
+private val TypingHints = listOf("OK" to "Type", "Back" to "Back")
+private val BrowsingHints = listOf("OK" to "Select", "Back" to "Back")
 
 /** One text suggestion while typing: OK searches for it. */
 @Composable
@@ -384,7 +391,7 @@ private fun ResultRow(title: String, metas: List<Meta>, open: (Meta) -> Unit) {
         SectionTitle(title, metas.size)
         CompositionLocalProvider(LocalBringIntoViewSpec provides TvDefaultScroll) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(u(10f)), contentPadding = PaddingValues(vertical = u(4f))) {
-                items(metas.take(30), key = { it.id }) { m -> TvWideCard(m, u(160f)) { open(m) } }
+                items(remember(metas) { metas.take(30) }, key = { it.id }) { m -> TvWideCard(m, u(160f)) { open(m) } }
             }
         }
     }
@@ -721,7 +728,8 @@ fun TvCollections(repository: Repository) = withUnit {
     val open = app.harbor.android.ui.LocalOpenPage.current
     var category by rememberSaveable { mutableStateOf<String?>(null) }
     val first = remember { FocusRequester() }
-    val shown = app.harbor.android.data.Discover.collections.filter { it.id > 0 && (category == null || category in it.cats) }
+    // Filtered and split into rows once per category, not on every pass.
+    val rows = remember(category) { app.harbor.android.data.Discover.collections.filter { it.id > 0 && (category == null || category in it.cats) }.chunked(5) }
     Column(Modifier.fillMaxSize().padding(top = u(6f))) {
         if (tmdbKey == null) {
             app.harbor.android.ui.EmptyState("Collections need a TMDB key", "Add your free TMDB key in Settings > Metadata providers to browse franchises.")
@@ -729,10 +737,10 @@ fun TvCollections(repository: Repository) = withUnit {
         }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(u(5f)), modifier = Modifier.padding(bottom = u(10f))) {
             item { TvPill("All", category == null, focus = first) { category = null } }
-            items(app.harbor.android.data.Discover.collectionCategories) { c -> TvPill(c, category == c) { category = c } }
+            items(app.harbor.android.data.Discover.collectionCategories, key = { it }) { c -> TvPill(c, category == c) { category = c } }
         }
         LazyColumn(contentPadding = PaddingValues(bottom = u(50f)), verticalArrangement = Arrangement.spacedBy(u(10f))) {
-            items(shown.chunked(5), key = { it.first().id }) { row ->
+            items(rows, key = { it.first().id }, contentType = { "collection-row" }) { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(u(10f))) {
                     row.forEach { c -> CollectionTile(c, tmdbKey) { open("collection/${c.id}") } }
                 }
@@ -747,7 +755,8 @@ internal fun CollectionTile(c: app.harbor.android.data.CatalogCollection, tmdbKe
     var data by remember(c.id) { mutableStateOf<app.harbor.android.data.Tmdb.Collection?>(null) }
     if (tmdbKey != null) LaunchedEffect(c.id, tmdbKey) { data = runCatching { app.harbor.android.data.Tmdb.collection(tmdbKey, c.id) }.getOrNull() }
     TvTileBox(u(162f), 16f / 9f, u(6f), focus, onFocused, onClick = onClick) { _ ->
-        data?.backdrop?.let { AsyncImage(it, c.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+        // A tile is a fifth of the screen: TMDB's w780 backdrop is plenty, and a slow TV decodes it far faster than w1280.
+        data?.backdrop?.let { AsyncImage(it.replace("/w1280/", "/w780/"), c.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Void.copy(alpha = 0.92f))))
         Column(Modifier.align(Alignment.BottomStart).padding(u(7f))) {
             data?.parts?.size?.takeIf { it > 0 }?.let {
