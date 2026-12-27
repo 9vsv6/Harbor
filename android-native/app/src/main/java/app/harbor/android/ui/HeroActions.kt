@@ -465,6 +465,9 @@ fun TvHeroActions(
     trailer: (() -> Unit)?,
     download: () -> Unit,
     playFocus: androidx.compose.ui.focus.FocusRequester? = null,
+    trailerOpen: Boolean = false,
+    /** Looks the trailer up while its button has the ring. */
+    prepareTrailer: suspend () -> Unit = {},
 ) {
     val shelves by repository.shelves.collectAsState()
     val queue by app.harbor.android.data.PlayQueue.items.collectAsState()
@@ -480,6 +483,7 @@ fun TvHeroActions(
     val kids = repository.activeKidConfig() != null
     val moreFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     val libraryFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    val trailerFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     var opener by remember { mutableStateOf(moreFocus) }
     val settings by repository.settings.collectAsState()
     val saveScope = app.harbor.android.data.libraryScope(settings.libraryAddScope)
@@ -505,6 +509,11 @@ fun TvHeroActions(
             }
         }
         if (!isSeries) BpAction(h, if (watched) "Watched" else "Mark watched", painterResource(if (watched) R.drawable.ui_mark_unwatched else R.drawable.ui_mark_watched), active = watched) { repository.toggleWatched(meta) }
+        trailer?.let { watch ->
+            var onIt by remember(meta.id) { mutableStateOf(false) }
+            androidx.compose.runtime.LaunchedEffect(onIt) { if (onIt) { kotlinx.coroutines.delay(350); prepareTrailer() } }
+            BpAction(h, "Trailer", painterResource(R.drawable.ui_trailer), requester = trailerFocus, onFocus = { onIt = it }) { opener = trailerFocus; watch() }
+        }
         BpAction(h, "More", rememberVectorPainter(Icons.Rounded.MoreHoriz), requester = moreFocus) { opener = moreFocus; moreOpen = true }
     }
     if (moreOpen) {
@@ -514,7 +523,6 @@ fun TvHeroActions(
         app.harbor.android.ui.tv.TvTitleMenu(
             meta.name,
             buildList {
-                trailer?.let { add(app.harbor.android.ui.tv.TvMenuItem("Watch trailer", R.drawable.ui_trailer, onClick = away(it))) }
                 add(app.harbor.android.ui.tv.TvMenuItem("Favorites", if (favourite) R.drawable.ui_unfavorite else R.drawable.ui_favorite, picked = favourite) { repository.toggleFavorite(meta) })
                 add(app.harbor.android.ui.tv.TvMenuItem("Rate this", R.drawable.ui_rate, detail = rating?.let { "$it / 10" }, onClick = away { rateOpen = true }))
                 add(app.harbor.android.ui.tv.TvMenuItem("Add to list", R.drawable.ui_list, onClick = away { listOpen = true }))
@@ -527,7 +535,7 @@ fun TvHeroActions(
     }
     // A window that closes leaves the ring nowhere on some TVs: it goes back to the button that opened it.
     var opened by remember(meta.id) { mutableStateOf(false) }
-    val anyOpen = moreOpen || libraryOpen || rateOpen || listOpen || posterOpen
+    val anyOpen = trailerOpen || moreOpen || libraryOpen || rateOpen || listOpen || posterOpen
     androidx.compose.runtime.LaunchedEffect(anyOpen) {
         if (anyOpen) opened = true
         else if (opened) { opened = false; androidx.compose.runtime.withFrameNanos { }; runCatching { opener.requestFocus() } }
@@ -550,10 +558,12 @@ private fun BpAction(
     active: Boolean = false,
     progress: Float = 0f,
     requester: androidx.compose.ui.focus.FocusRequester? = null,
+    onFocus: ((Boolean) -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
+    if (onFocus != null) androidx.compose.runtime.LaunchedEffect(focused) { onFocus(focused) }
     val targetScale = if (focused) 1.03f else 1f
     val scale = if (app.harbor.android.perf.Perf.motion) {
         androidx.compose.animation.core.animateFloatAsState(

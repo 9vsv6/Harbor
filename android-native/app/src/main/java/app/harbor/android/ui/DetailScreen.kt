@@ -854,6 +854,8 @@ private fun DetailBody(
                         TvHeroActions(
                             repository, meta, details, isSeries, playLabel, 0f, play,
                             trailer = { trailersOpen = true },
+                            trailerOpen = trailersOpen,
+                            prepareTrailer = { app.harbor.android.data.Trailers.prepare(meta, repository.tmdbKey.value, repository.metaAddons(), season, app.harbor.android.data.Trailers.height(HarborDisplay.settings.trailerQuality)) },
                             download = { onStreams(meta.id, meta.name) },
                             playFocus = tvPlay,
                         )

@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -47,7 +49,7 @@ import kotlinx.coroutines.delay
  * is on, cropped to fill. A speaker button toggles sound. Nothing shows if YouTube won't say.
  */
 @Composable
-fun BoxScope.HeroTrailer(meta: Meta, enabled: Boolean, startDelayMs: Long = 2_500, showMute: Boolean = true, youtubeId: String? = null, loop: Boolean = true, underStatusBar: Boolean = false, crop: Boolean = true, onError: (String) -> Unit = {}, onPlayer: (Player?) -> Unit = {}, onEnded: () -> Unit = {}, onPlaying: (Boolean) -> Unit = {}) {
+fun BoxScope.HeroTrailer(meta: Meta, enabled: Boolean, startDelayMs: Long = 2_500, showMute: Boolean = true, youtubeId: String? = null, others: List<String> = emptyList(), ownLayer: Boolean = false, sound: Boolean = HarborDisplay.settings.trailerAudio, loop: Boolean = true, underStatusBar: Boolean = false, crop: Boolean = true, onError: (String) -> Unit = {}, onPlayer: (Player?) -> Unit = {}, onEnded: () -> Unit = {}, onPlaying: (Boolean) -> Unit = {}) {
     // Only while this page is in front: a trailer lookup that finished after the film's player opened
     // built a second player (and hardware decoder) behind the film, which a TV box can't spare.
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
@@ -60,13 +62,13 @@ fun BoxScope.HeroTrailer(meta: Meta, enabled: Boolean, startDelayMs: Long = 2_50
     var attempt by remember(meta.id, youtubeId) { mutableStateOf(0) }
     var resolvedId by remember(meta.id, youtubeId) { mutableStateOf<String?>(null) }
     var playing by remember(meta.id, youtubeId) { mutableStateOf(false) }
-    var muted by remember(meta.id) { mutableStateOf(!HarborDisplay.settings.trailerAudio) }
+    var muted by remember(meta.id) { mutableStateOf(!sound) }
     LaunchedEffect(meta.id, tmdbKey, youtubeId, attempt, HarborDisplay.settings.trailerQuality) {
         delay(if (attempt == 0) startDelayMs else 500)
         onPlaying(true) // Hold the hero while the trailer loads.
-        val candidates = if (youtubeId != null) listOf(youtubeId) else Trailers.candidates(meta, tmdbKey, repository.metaAddons()).map { it.youtubeId }
+        val candidates = if (youtubeId != null) (listOf(youtubeId) + others).distinct() else Trailers.candidates(meta, tmdbKey, repository.metaAddons()).map { it.youtubeId }
         val yt = candidates.getOrNull(attempt.coerceAtMost(candidates.lastIndex.coerceAtLeast(0))) ?: run { onPlaying(false); onError("No trailer is available."); return@LaunchedEffect }
-        val height = when (HarborDisplay.settings.trailerQuality) { "360p" -> 360; "1080p" -> 1080; else -> 720 }
+        val height = Trailers.height(HarborDisplay.settings.trailerQuality)
         resolvedId = yt
         url = Trailers.playable(yt, height)
         if (url == null) {
@@ -77,7 +79,7 @@ fun BoxScope.HeroTrailer(meta: Meta, enabled: Boolean, startDelayMs: Long = 2_50
     }
     val source = url ?: return
     val player = remember(source) {
-        ExoPlayer.Builder(context).build().apply {
+        ExoPlayer.Builder(context).setLoadControl(Trailers.loadControl()).build().apply {
             val http = androidx.media3.datasource.DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true).setUserAgent(app.harbor.android.data.Net.USER_AGENT)
             val factory = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(app.harbor.android.data.YoutubeChunkedDataSource.Factory(androidx.media3.datasource.DefaultDataSource.Factory(context, http)))
             fun media(uri: String, mime: String?) = factory.createMediaSource(MediaItem.Builder().setUri(uri).apply { if (mime != null) setMimeType(mime) }.build())
@@ -95,7 +97,7 @@ fun BoxScope.HeroTrailer(meta: Meta, enabled: Boolean, startDelayMs: Long = 2_50
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                 playing = false; onPlaying(false)
                 if (attempt < 2) {
-                    resolvedId?.let { Trailers.invalidate(it, when (HarborDisplay.settings.trailerQuality) { "360p" -> 360; "1080p" -> 1080; else -> 720 }) }
+                    resolvedId?.let { Trailers.invalidate(it, Trailers.height(HarborDisplay.settings.trailerQuality)) }
                     url = null; attempt++
                 } else { url = null; onError("Couldn't play this trailer. Try another trailer.") }
             }
@@ -120,7 +122,23 @@ fun BoxScope.HeroTrailer(meta: Meta, enabled: Boolean, startDelayMs: Long = 2_50
         onPlayer(player)
         onDispose { onPlayer(null); lifecycle.removeObserver(observer); player.removeListener(listener); player.release(); onPlaying(false) }
     }
-    LaunchedEffect(muted) { player.volume = if (muted) 0f else 1f }
+    LaunchedEffect(muted) {
+        // Without sound the audio isn't downloaded or decoded either.
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_AUDIO, muted).build()
+        player.volume = if (muted) 0f else 1f
+    }
+    if (ownLayer) {
+        // Full screen on a TV: the video on a layer of its own, which the TV's video chip draws without the interface's help.
+        val ratio = if (videoSize.width > 0 && videoSize.height > 0) videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height else 16f / 9f
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
+            AndroidView(
+                factory = { android.view.SurfaceView(it).also(player::setVideoSurfaceView) },
+                // Clipped: Android 9's SurfaceView clears all it may draw on, which took the black beside the picture too.
+                modifier = Modifier.aspectRatio(ratio, matchHeightConstraintsFirst = maxWidth / maxHeight > ratio).clipToBounds(),
+            )
+        }
+        return
+    }
     val alpha by animateFloatAsState(if (playing) 1f else 0f, tween(900), label = "trailer")
     // Read during composition so the video-size callback schedules a new transform.
     val transformSize = videoSize

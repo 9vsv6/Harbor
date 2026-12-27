@@ -167,7 +167,7 @@ private fun TrailerOverlay(
     val scope = rememberCoroutineScope()
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     val player = remember {
-        ExoPlayer.Builder(context).build().apply {
+        ExoPlayer.Builder(context).setLoadControl(Trailers.loadControl()).build().apply {
             setAudioAttributes(androidx.media3.common.AudioAttributes.Builder().setUsage(androidx.media3.common.C.USAGE_MEDIA).setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             setHandleAudioBecomingNoisy(true)
         }
@@ -194,7 +194,7 @@ private fun TrailerOverlay(
     var scrubbing by remember { mutableStateOf(false) }
     var wake by remember { mutableIntStateOf(0) }
     val quality = HarborDisplay.settings.trailerQuality
-    val height = when (quality) { "360p" -> 360; "1080p", "best" -> 1080; else -> 720 }
+    val height = Trailers.height(quality)
     val dismiss: () -> Unit = {
         if (!closing) {
             closing = true
@@ -328,8 +328,6 @@ private fun TrailerOverlay(
     val closeOpacity by animateFloatAsState(if (open) 1f else 0f, tween(320, delayMillis = 60), label = "trailer close")
     val closeScale by animateFloatAsState(if (open) 1f else 0.85f, tween(360, delayMillis = 60, easing = easing), label = "trailer close scale")
     val hintOpacity by animateFloatAsState(if (open) 1f else 0f, tween(320, delayMillis = 220), label = "trailer hint")
-    val loader = rememberInfiniteTransition(label = "trailer loader")
-    val pulse by loader.animateFloat(0.42f, 1f, infiniteRepeatable(tween(1200), RepeatMode.Reverse), label = "trailer pulse")
     val controlsAlpha by animateFloatAsState(if (chrome) 1f else 0f, tween(200), label = "trailer controls")
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (pip) 1f else backdrop)).clickable(enabled = !pip, onClick = dismiss).pointerInput(Unit) {
         awaitPointerEventScope {
@@ -404,6 +402,8 @@ private fun TrailerOverlay(
                     Text("Watch on YouTube", color = HarborColors.Ink, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                 }
             } else Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 28.dp)) {
+                val loader = rememberInfiniteTransition(label = "trailer loader")
+                val pulse by loader.animateFloat(0.42f, 1f, infiniteRepeatable(tween(1200), RepeatMode.Reverse), label = "trailer pulse")
                 if (logo != null) AsyncImage(logo, title, modifier = Modifier.graphicsLayer { alpha = pulse }.widthIn(max = cardWidth * 0.6f).heightIn(max = if (compact) 48.dp else 128.dp))
                 else NameText(title, modifier = Modifier.graphicsLayer { alpha = pulse }, fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair), color = Color.White, fontSize = if (compact) 24.sp else 56.sp, maxLines = 2)
                 Text("LOADING TRAILER", color = Color.White.copy(alpha = 0.45f), fontSize = 11.sp, letterSpacing = 3.52.sp)

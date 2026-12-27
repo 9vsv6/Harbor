@@ -183,6 +183,40 @@ object TorrentEngine {
             .connectTimeout(5, java.util.concurrent.TimeUnit.SECONDS).readTimeout(75, java.util.concurrent.TimeUnit.SECONDS).callTimeout(90, java.util.concurrent.TimeUnit.SECONDS).build()
     }
 
+    fun isPairedUrl(url: String?): Boolean = url != null && PAIRED_STREAM_URL.containsMatchIn(url)
+
+    /** The torrent and file a paired computer's address plays. */
+    internal fun pairedFile(url: String): StreamRef? {
+        if (!isPairedUrl(url)) return null
+        val parts = url.substringBefore('?').split('/').takeLast(2)
+        return StreamRef(parts[0].lowercase().takeIf { HEX40.matches(it) } ?: return null, parts[1].toIntOrNull() ?: return null)
+    }
+
+    /**
+     * A paired computer's address only lasts as long as the connection it was given on. Once that is
+     * back, this asks for the same file again; null when the computer doesn't return in time.
+     */
+    suspend fun renewPaired(url: String, stream: Stream, settings: AppSettings): String? = withContext(Dispatchers.IO) {
+        val file = pairedFile(url) ?: return@withContext null
+        val same = stream.copy(infoHash = file.infoHash, fileIdx = file.fileIdx)
+        val until = android.os.SystemClock.elapsedRealtime() + PAIRED_RETURN_MS
+        while (android.os.SystemClock.elapsedRealtime() < until) {
+            val engine = app.harbor.android.data.devices.DeviceNetwork.instance?.engine(localAllowed(settings))
+            if (engine is app.harbor.android.data.devices.P2pEngine.Device) try {
+                resolveOn(engine.url, same, StreamSelection())
+                return@withContext "${engine.url}/${file.infoHash}/${file.fileIdx}"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Still the old connection, or the computer isn't ready yet.
+            }
+            kotlinx.coroutines.delay(1_000)
+        }
+        null
+    }
+
+    private const val PAIRED_RETURN_MS = 40_000L
+
     /** Configures the engine with Android's `filesDir` (not `cacheDir`, matching PC's `p2p_android.rs`). */
     fun configure(context: Context, settings: AppSettings) {
         if (!available) return

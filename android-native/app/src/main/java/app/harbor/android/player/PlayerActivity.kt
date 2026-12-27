@@ -1183,6 +1183,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
 
     override fun onError(message: String) {
         if (preparingSource || fallbackPending) return
+        if (recoverPaired(message)) return
         // Slow-swarm reopen (PC commits f63fb0316 / d1e258c08 / a64cdf7ea): keep reopening a
         // manually picked local P2P torrent after startup timeouts while THAT selected file keeps
         // gaining bytes, within a 120s budget; other files in the same torrent don't count.
@@ -3217,6 +3218,33 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     private var exactRecoveryJob: Job? = null
     private var exactRecoveryAttempts = 0
 
+    private var pairedRecoveredAt = 0L
+
+    /** A torrent played through a paired computer goes on where it was after the connection dropped. */
+    private fun recoverPaired(message: String? = null): Boolean {
+        val stream = currentStream ?: return false
+        val url = state.currentUrl
+        if (!app.harbor.android.data.TorrentEngine.isPairedUrl(url)) return false
+        if (exactRecoveryJob?.isActive == true) return true
+        val now = android.os.SystemClock.elapsedRealtime()
+        // A file it can't play fails again at once.
+        if (message != null && pairedRecoveredAt > 0 && now - pairedRecoveredAt < 15_000) return false
+        val attempt = playbackAttempt
+        val videoId = state.videoId
+        val position = engine.positionMs.takeIf { it > 0 } ?: loadStartMs.takeIf { it > 0 }
+        state.error = null
+        state.buffering = true
+        exactRecoveryJob = lifecycleScope.launch {
+            val renewed = app.harbor.android.data.TorrentEngine.renewPaired(url, stream, state.settings)
+            if (attempt != playbackAttempt || currentStream !== stream || isFinishing || isDestroyed) return@launch
+            exactRecoveryJob = null
+            pairedRecoveredAt = android.os.SystemClock.elapsedRealtime()
+            if (renewed == null) showError(message ?: "The other device can't be reached.")
+            else begin(videoId, renewed, position)
+        }
+        return true
+    }
+
     private fun recoverExactFile(automatic: Boolean = false): Boolean {
         val stream = currentStream?.takeIf { it.fileIdentity != null } ?: return false
         if (exactRecoveryJob?.isActive == true) return true
@@ -3541,7 +3569,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
 
     override fun retry() {
         if (waitingForTitle || preparingSource) return
-        if (recoverExactFile()) return
+        if (recoverExactFile() || recoverPaired()) return
         playbackJob?.cancel()
         mpvSwitchJob?.cancel()
         (engine as? ExoEngine)?.cancelSourcePreparation()

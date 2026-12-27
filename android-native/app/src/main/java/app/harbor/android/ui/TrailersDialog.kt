@@ -57,7 +57,7 @@ fun TrailersDialog(repository: Repository, meta: Meta, season: Int?, onClose: ()
         }
     }
     if (!tv) return
-    if (tv) { TvTrailer(meta, videos.firstOrNull()?.youtubeId, loading, onClose); return }
+    if (tv) { TvTrailer(meta, videos.map { it.youtubeId }, loading, onClose); return }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         app.harbor.android.ui.FillDialogWindow()
         Column(Modifier.fillMaxWidth(0.92f).widthIn(max = 850.dp).fillMaxHeight(0.92f).background(HarborColors.Canvas).padding(12.dp)) {
@@ -107,7 +107,8 @@ fun TrailersDialog(repository: Repository, meta: Meta, season: Int?, onClose: ()
  * and it closes itself at the end. The controls show on any key and fade after a few seconds of play.
  */
 @Composable
-private fun TvTrailer(meta: Meta, youtubeId: String?, loading: Boolean, onClose: () -> Unit) {
+private fun TvTrailer(meta: Meta, ids: List<String>, loading: Boolean, onClose: () -> Unit) {
+    val youtubeId = ids.firstOrNull()
     var player by remember { mutableStateOf<androidx.media3.common.Player?>(null) }
     // Paused or playing, from the player (the trailer view's own flag means "frames are showing").
     var playing by remember { mutableStateOf(true) }
@@ -146,7 +147,7 @@ private fun TvTrailer(meta: Meta, youtubeId: String?, loading: Boolean, onClose:
             contentAlignment = Alignment.Center,
         ) {
             if (youtubeId != null && !failed) {
-                HeroTrailer(meta, true, startDelayMs = 0, showMute = false, youtubeId = youtubeId, loop = false, crop = false,
+                HeroTrailer(meta, true, startDelayMs = 0, showMute = false, youtubeId = youtubeId, others = ids.drop(1).take(2), ownLayer = true, sound = true, loop = false, crop = false,
                     onError = { failed = true }, onPlaying = { if (it) started = true }, onPlayer = { player = it }, onEnded = onClose)
             }
             if (!started) Text(
@@ -166,7 +167,7 @@ private fun TvTrailer(meta: Meta, youtubeId: String?, loading: Boolean, onClose:
     }
     LaunchedEffect(player) {
         while (true) {
-            player?.let { p -> position = p.currentPosition; duration = p.duration.coerceAtLeast(0L); playing = p.playWhenReady }
+            player?.let { p -> if (uiShown) { position = p.currentPosition; duration = p.duration.coerceAtLeast(0L) }; playing = p.playWhenReady }
             kotlinx.coroutines.delay(500)
         }
     }

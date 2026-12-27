@@ -1,6 +1,7 @@
 package app.harbor.android.data
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -83,13 +84,15 @@ object Trailers {
 
     suspend fun playable(id: String, height: Int = 720): TrailerStream? = withContext(Dispatchers.IO) {
         val key = "$id@$height"
+        // One at a time: a press while the button's own preparation runs takes that answer instead of asking again.
+        extracting.withLock {
         playableCache[key]?.takeIf { System.currentTimeMillis() - it.first < 300_000 }?.let { return@withContext it.second }
         val found = runCatching {
             init()
             val info = StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$id")
             val muxed = info.videoStreams.filter { !it.isVideoOnly && it.content.isNotBlank() }
-            val videos = (muxed + info.videoOnlyStreams.filter { it.content.isNotBlank() })
-                .sortedBy { kotlin.math.abs(it.height - height) }
+            val videos = (muxed + info.videoOnlyStreams.filter { it.content.isNotBlank() }).sortedWith(
+                lightest(height, hardware = ::hardware) { Format(it.height, it.fps, it.codec) })
             val audio = info.audioStreams.filter { it.content.isNotBlank() }.maxByOrNull { it.averageBitrate }
             val video = videos.firstOrNull { !it.isVideoOnly || audio != null } ?: return@runCatching null
             TrailerStream(video.content, if (video.isVideoOnly) audio?.content else null,
@@ -98,7 +101,52 @@ object Trailers {
         }.getOrNull()
         if (found != null) playableCache[key] = System.currentTimeMillis() to found
         found
+        }
     }
+
+    private val extracting = kotlinx.coroutines.sync.Mutex()
+
+    /** The height "Trailer quality" asks for. */
+    fun height(quality: String): Int = when (quality) { "360p" -> 360; "1080p", "best" -> 1080; else -> 720 }
+
+    /** Looks the trailer up ahead (its button has the ring), so a press starts it at once. */
+    suspend fun prepare(meta: Meta, key: String?, addons: List<Addon>, season: Int?, height: Int) {
+        candidates(meta, key, addons, season).firstOrNull()?.let { playable(it.youtubeId, height) }
+    }
+
+    internal data class Format(val height: Int, val fps: Int, val codec: String?)
+
+    /**
+     * The format that plays smoothest: one this device's video chip decodes, nearest the height asked for,
+     * at 30 frames rather than 60, H.264 before VP9 before AV1. A slow box decoding AV1 in software stutters.
+     */
+    internal fun <T> lightest(height: Int, hardware: (String) -> Boolean, of: (T) -> Format): Comparator<T> =
+        compareBy<T> { if (mimeOf(of(it).codec)?.let(hardware) != false) 0 else 1 }
+            .thenBy { kotlin.math.abs(of(it).height - height) }
+            .thenBy { if (of(it).fps > 30) 1 else 0 }
+            .thenBy { when (mimeOf(of(it).codec)) { "video/avc", null -> 0; "video/x-vnd.on2.vp9" -> 1; else -> 2 } }
+
+    private fun mimeOf(codec: String?): String? = when {
+        codec == null -> null
+        codec.startsWith("avc") -> "video/avc"
+        codec.startsWith("vp9") || codec.startsWith("vp09") -> "video/x-vnd.on2.vp9"
+        codec.startsWith("av01") -> "video/av01"
+        else -> null
+    }
+
+    private val hardwareDecoders = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    private fun hardware(mime: String): Boolean = hardwareDecoders.getOrPut(mime) {
+        runCatching { androidx.media3.exoplayer.mediacodec.MediaCodecUtil.getDecoderInfos(mime, false, false).any { it.hardwareAccelerated } }.getOrDefault(mime == "video/avc")
+    }
+
+    /** A trailer is two minutes: a short buffer starts sooner and takes little memory. */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    fun loadControl(): androidx.media3.exoplayer.LoadControl = androidx.media3.exoplayer.DefaultLoadControl.Builder()
+        .setBufferDurationsMs(12_000, 24_000, 1_000, 2_500)
+        .setTargetBufferBytes(16 * 1024 * 1024)
+        .build()
 
     /** The live stream behind a channel's page or a video's, or null when it isn't live. Throws when YouTube can't be read. */
     suspend fun liveStream(page: String, videoId: String?): String? = withContext(Dispatchers.IO) {
@@ -121,7 +169,14 @@ object Trailers {
         }.getOrNull()
     }
 
+    private val candidateCache = java.util.concurrent.ConcurrentHashMap<String, List<TrailerVideo>>()
+
     suspend fun candidates(meta: Meta, key: String?, addons: List<Addon>, season: Int? = null): List<TrailerVideo> {
+        val known = "${meta.id}|$season|${key != null}"
+        return candidateCache[known] ?: lookUp(meta, key, addons, season).also { if (it.isNotEmpty()) { if (candidateCache.size > 60) candidateCache.clear(); candidateCache[known] = it } }
+    }
+
+    private suspend fun lookUp(meta: Meta, key: String?, addons: List<Addon>, season: Int?): List<TrailerVideo> {
         val local = (meta.trailers as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { element ->
             val o = element as? kotlinx.serialization.json.JsonObject ?: return@mapNotNull null
             val id = o.string("source") ?: o.string("ytId") ?: return@mapNotNull null
