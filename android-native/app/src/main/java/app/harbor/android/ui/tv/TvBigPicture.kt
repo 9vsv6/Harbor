@@ -1,7 +1,7 @@
 package app.harbor.android.ui.tv
 
 import android.view.KeyEvent
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -57,6 +57,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.structuralEqualityPolicy
@@ -84,7 +85,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.nativeKeyCode
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -106,6 +106,7 @@ import coil.size.Precision
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 // Harbor PC's Big Picture (src/views/big-picture: bp-home, bp-spotlight, bp-rail, bp-row, bp-tile,
 // bp-cw-row, bp-service-row, bp-hint-bar, bp-ambient-layers), drawn for a 960 x 540 dp television
@@ -122,6 +123,9 @@ class TvRow(
     val action: String? = null,
     val onAction: (() -> Unit)? = null,
 )
+
+/** Which cards a row holds: Continue watching, services or posters. */
+private val TvRow.kind: Int get() = when { cw.isNotEmpty() -> 0; services.isNotEmpty() -> 1; else -> 2 }
 
 class TvService(val key: String, val name: String, val logo: String, val tint: Color, val onOpen: () -> Unit)
 
@@ -303,7 +307,8 @@ fun TvBigPictureHome(
                     contentPadding = PaddingValues(bottom = maxHeight),
                     modifier = Modifier.fillMaxSize().padding(top = railTop).onPreviewKeyEvent { untouched = false; false },
                 ) {
-                    itemsIndexed(drawn, key = { _, row -> row.key }) { index, row ->
+                    // By kind, so a row scrolled away is reused only for a row of the same cards.
+                    itemsIndexed(drawn, key = { _, row -> row.key }, contentType = { _, row -> row.kind }) { index, row ->
                         val position by remember(index, activeRow) {
                             derivedStateOf(structuralEqualityPolicy()) { index.compareTo(activeRow.value) }
                         }
@@ -316,10 +321,11 @@ fun TvBigPictureHome(
                             1 -> 0.42f
                             else -> 1f
                         }
-                        val alpha = if (Perf.motion) animateFloatAsState(shade, tween(160), label = "rowfade").value else shade
+                        // Read while drawing: read here, each frame of the fade composed the row again.
+                        val alpha = if (Perf.motion) animateFloatAsState(shade, tween(160), label = "rowfade") else null
                         // ModulateAlpha fades each drawing as it's made: no offscreen copy of the dimmed rows every frame.
                         Box(
-                            Modifier.graphicsLayer { this.alpha = alpha; compositingStrategy = CompositingStrategy.ModulateAlpha }
+                            Modifier.graphicsLayer { this.alpha = alpha?.value ?: shade; compositingStrategy = CompositingStrategy.ModulateAlpha }
                                 .onFocusChanged { if (it.hasFocus) { activeKey = row.key; leftKey = row.key } }
                                 .onPreviewKeyEvent { e ->
                                     if (index > 0 && e.type == KeyEventType.KeyDown && e.key.nativeKeyCode == KeyEvent.KEYCODE_DPAD_UP) {
@@ -395,12 +401,19 @@ private fun TvHomeSpotlight(
     val requestedService = band.value
     val low = Perf.tier == app.harbor.android.perf.DeviceTier.LOW
     var settled by remember { mutableStateOf(requested to requestedService) }
+    // When the subject last changed. A press after a pause shows its title at once; a held key or quick
+    // presses settle first, so the logo, the story and the backdrop are laid out once for the card you
+    // stop on instead of once for every card the ring passes.
+    val lastMove = remember { longArrayOf(0L) }
     LaunchedEffect(requested, requestedService) {
         // Let the ring move immediately; settle all spotlight content together.
-        if (low) delay(200)
+        val now = android.os.SystemClock.uptimeMillis()
+        val scrubbing = now - lastMove[0] < SPOTLIGHT_SCRUB_MS
+        lastMove[0] = now
+        if (low) delay(200) else if (scrubbing) delay(SPOTLIGHT_SETTLE_MS)
         settled = requested to requestedService
     }
-    val (current, service) = if (low) settled else requested to requestedService
+    val (current, service) = settled
     if (subject.value == null && seed != null) {
         SideEffect { if (subject.value == null) subject.value = seed }
     }
@@ -411,6 +424,12 @@ private fun TvHomeSpotlight(
     if (service != null) ServiceSpotlight(service, spotlight)
     else Spotlight(enriched.first, spotlight, waiting = enriched.second)
 }
+
+/** Presses closer together than this count as passing over cards rather than stopping on one. */
+private const val SPOTLIGHT_SCRUB_MS = 400L
+
+/** How long the ring rests on a card, while passing over cards, before the spotlight describes it. */
+private const val SPOTLIGHT_SETTLE_MS = 160L
 
 @Composable
 private fun FollowActiveRow(activeRow: State<Int>, listState: LazyListState) {
@@ -466,13 +485,11 @@ internal fun TvAmbient(meta: Meta?, headers: Map<String, String> = emptyMap(), w
     Box(Modifier.fillMaxSize()) {
         // The art takes the right 76 % of the screen.
         Box(Modifier.fillMaxHeight().fillMaxWidth(0.76f).align(Alignment.TopEnd)) {
-            val layer: @Composable (String?) -> Unit = { url ->
-                if (url != null) {
-                    val request = remember(url) { ImageRequest.Builder(context).data(url).size(1280, 720).precision(Precision.INEXACT).apply { headers.forEach { (k, v) -> addHeader(k, v) } }.build() }
-                    AsyncImage(request, null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize())
-                }
+            val layer: @Composable (String, Modifier, () -> Unit) -> Unit = { url, modifier, onLoaded ->
+                val request = remember(url) { ImageRequest.Builder(context).data(url).size(1280, 720).precision(Precision.INEXACT).apply { headers.forEach { (k, v) -> addHeader(k, v) } }.build() }
+                AsyncImage(request, null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, onSuccess = { onLoaded() }, modifier = modifier.fillMaxSize())
             }
-            if (Perf.motion) Crossfade(art, animationSpec = tween(520), label = "ambient") { layer(it) } else layer(art)
+            if (Perf.motion) AmbientFade(art, layer) else art?.let { androidx.compose.runtime.key(it) { layer(it, Modifier) {} } }
         }
         // The art fading in from its left edge (ENVELOPE), scrim-side, the page fade at the bottom, the
         // top fade and the void behind the copy.
@@ -509,6 +526,43 @@ internal fun TvAmbient(meta: Meta?, headers: Map<String, String> = emptyMap(), w
                 }
             },
         )
+    }
+}
+
+/**
+ * The next backdrop fading in over the one on screen, once it has loaded (never through an empty frame).
+ * Crossfade faded each picture through its layer's alpha, which put both near full-screen pictures
+ * through offscreen buffers on every frame of the fade; here only the new one fades, by drawing itself
+ * at that alpha (ModulateAlpha), and the old one stays opaque under it.
+ */
+@Composable
+private fun AmbientFade(art: String?, layer: @Composable (String, Modifier, () -> Unit) -> Unit) {
+    var under by remember { mutableStateOf(art) }
+    var over by remember { mutableStateOf<String?>(null) }
+    val fade = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(art) {
+        when {
+            art == under -> over = null
+            art == null -> { under = null; over = null }
+            else -> {
+                // A fade more than half done is kept: the next one starts from it.
+                if (over != null && fade.value >= 0.5f) under = over
+                fade.snapTo(0f)
+                over = art
+            }
+        }
+    }
+    val fading = Modifier.graphicsLayer { alpha = fade.value; compositingStrategy = CompositingStrategy.ModulateAlpha }
+    // By address, so the picture that finishes fading in keeps its image as it becomes the one under.
+    for (url in listOfNotNull(under, over).distinct()) androidx.compose.runtime.key(url) {
+        layer(url, if (url == over) fading else Modifier) {
+            if (url == over) scope.launch {
+                // Interrupted by a newer backdrop (snapTo above), which then fades in from this one.
+                fade.animateTo(1f, tween(520))
+                if (over == url) { under = url; over = null }
+            }
+        }
     }
 }
 
@@ -769,11 +823,6 @@ internal fun PosterTile(meta: Meta, focus: FocusRequester?, onFocused: () -> Uni
     val waiting = service.pending || (service.url == null || serviceFailed) && local.pending
     val poster = if (waiting) null else if (serviceFailed) ownPoster else service.url ?: ownPoster
     val title = local.title ?: meta.name
-    var scoreHeight by remember(meta.id) { mutableIntStateOf(0) }
-    LaunchedEffect(HarborDisplay.settings.tvScoreSources) {
-        if (HarborDisplay.settings.tvScoreSources.isEmpty()) scoreHeight = 0
-    }
-    val density = LocalDensity.current
     // The card's grey shows only until its poster arrives: under a loaded poster it would be one more
     // full-card pass for the TV's GPU on every frame.
     TvTileBox(
@@ -789,18 +838,24 @@ internal fun PosterTile(meta: Meta, focus: FocusRequester?, onFocused: () -> Uni
         )
         CardTag(meta, Modifier.align(Alignment.TopStart))
         // The title shows on the focused card (or a card with no art), over a fade (bp-tile).
-        if (poster == null && !waiting || focused && !HarborDisplay.settings.hidePosterTitles) {
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Void)))
-            NameText(
+        val titled = poster == null && !waiting || focused && !HarborDisplay.settings.hidePosterTitles
+        if (titled) Box(Modifier.fillMaxSize().background(PosterTitleFade))
+        // The title sits on the score badges by layout. Measuring the badges into a state and padding the
+        // title by it composed each card twice as it scrolled in, and again as each score arrived.
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(bottom = u(5f))) {
+            if (titled) NameText(
                 title, color = HarborColors.Ink, fontSize = s(9f), fontWeight = FontWeight.Bold, lineHeight = s(11f),
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.align(Alignment.BottomStart).padding(bottom = with(density) { scoreHeight.toDp() }).padding(horizontal = u(6f), vertical = u(5f)),
+                modifier = Modifier.padding(start = u(6f), end = u(6f), top = u(5f)),
             )
+            TvScoreBadges(meta, Modifier.align(Alignment.End).padding(horizontal = u(5f)))
         }
-        TvScoreBadges(meta, Modifier.align(Alignment.BottomEnd).padding(u(5f)).onSizeChanged { scoreHeight = it.height })
     }
     if (restore) LaunchedEffect(meta.id) { if (TvReturnFocus.consume(meta.id)) runCatching { requester.requestFocus() } }
 }
+
+/** The fade under a card's title, made once rather than on every recomposition of a card. */
+private val PosterTitleFade = Brush.verticalGradient(0.5f to Color.Transparent, 1f to Void)
 
 @Composable
 internal fun CwTile(item: CwItem, focus: FocusRequester?, onFocused: () -> Unit, onClick: () -> Unit) {

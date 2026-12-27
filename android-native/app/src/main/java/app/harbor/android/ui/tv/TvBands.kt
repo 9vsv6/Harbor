@@ -149,9 +149,10 @@ internal fun TvBandPage(bands: List<TvBand>) {
                 itemsIndexed(drawn, key = { _, b -> b.key }) { index, band ->
                     val position by remember(index) { derivedStateOf { index.compareTo(activeRow.value) } }
                     val shade = if (position < 0) 0f else if (position > 0) 0.42f else 1f
-                    val alpha = if (Perf.motion) animateFloatAsState(shade, tween(160), label = "bandfade").value else shade
+                    // Read while drawing: read here, each frame of the fade composed the band again.
+                    val alpha = if (Perf.motion) animateFloatAsState(shade, tween(160), label = "bandfade") else null
                     Box(
-                        Modifier.graphicsLayer { this.alpha = alpha; compositingStrategy = CompositingStrategy.ModulateAlpha }
+                        Modifier.graphicsLayer { this.alpha = alpha?.value ?: shade; compositingStrategy = CompositingStrategy.ModulateAlpha }
                             .onFocusChanged { if (it.hasFocus) activeKey = band.key }
                             .onPreviewKeyEvent { e ->
                                 // The band above has scrolled out of the rail, so it's asked for the ring by hand.
