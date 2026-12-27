@@ -123,7 +123,8 @@ fun TvMidwinterScreen(
 
     CompositionLocalProvider(LocalUnit provides unit) {
         Box(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
-            TvAmbient(focusedMeta ?: pick)
+            // Read inside its own scope: a focus move changes the backdrop, not the whole page.
+            MidwinterAmbient { focusedMeta ?: pick }
             if (data == null) {
                 Loading()
                 return@Box
@@ -152,6 +153,8 @@ fun TvMidwinterScreen(
             val classics = remember(data) { data.row("classics") }
             val family = remember(data) { data.row("family") }
             val shows = remember(data) { data.shows.ifEmpty { data.row("series") } }
+            val creatorMetas = remember(data) { data.creators.flatMap { it.items }.distinctBy { it.id } }
+            val postcardMetas = remember(data) { data.postcards.map { it.second } }
 
             CompositionLocalProvider(LocalBringIntoViewSpec provides pageScroll) {
                 LazyColumn(
@@ -210,7 +213,6 @@ fun TvMidwinterScreen(
                     }
 
                     if (data.creators.isNotEmpty()) {
-                        val creatorMetas = data.creators.flatMap { it.items }.distinctBy { it.id }
                         item(key = "midwinter-creators") {
                             TvMidwinterPosterRow("Behind the Christmas classics", creatorMetas, onFocus = { focusedMeta = it }, onOpen = onOpen)
                         }
@@ -232,7 +234,7 @@ fun TvMidwinterScreen(
                         item(key = "midwinter-postcards") {
                             TvMidwinterPosterRow(
                                 "Postcards from Christmas",
-                                data.postcards.map { it.second },
+                                postcardMetas,
                                 onFocus = { focusedMeta = it },
                                 onOpen = onOpen,
                             )
@@ -273,6 +275,11 @@ fun TvMidwinterScreen(
             HintBar(Modifier.align(Alignment.BottomEnd), listOf("OK" to "Select", "Back" to "Back"))
         }
     }
+}
+
+@Composable
+private fun MidwinterAmbient(meta: () -> Meta?) {
+    TvAmbient(meta())
 }
 
 @Composable

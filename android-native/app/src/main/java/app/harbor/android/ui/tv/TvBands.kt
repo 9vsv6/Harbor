@@ -121,8 +121,10 @@ internal fun TvBandPage(bands: List<TvBand>) {
         focusBand = saved?.takeIf { key -> current.any { it.key == key } } ?: current.first().key
         settled = true
     }
-    // The band holding the ring went away (a search was cleared): the first takes it.
-    LaunchedEffect(settled, bands.any { it.key == activeKey }) {
+    // The band holding the ring went away (a search was cleared): the first takes it. Asked through
+    // derivedStateOf, so a move to another band doesn't build the whole page again.
+    val activePresent by remember { derivedStateOf { current.any { it.key == activeKey } } }
+    LaunchedEffect(settled, activePresent) {
         if (settled && activeKey != null && current.none { it.key == activeKey }) {
             activeKey = null
             focusBand = current.first().key

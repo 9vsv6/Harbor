@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Sort
@@ -360,8 +359,9 @@ fun TvPluginTitle(key: String, onLinks: (label: String, data: String) -> Unit) =
     }
     val shown = title
     val name = shown?.name ?: item?.name.orEmpty()
-    val seasons = shown?.episodes.orEmpty().mapNotNull { it.season }.distinct().sorted()
-    val episodes = shown?.episodes.orEmpty().let { all -> if (seasons.size > 1) all.filter { it.season == season } else all }
+    // Kept between focus moves: each episode the ring lands on used to sort and filter them all again.
+    val seasons = remember(shown) { shown?.episodes.orEmpty().mapNotNull { it.season }.distinct().sorted() }
+    val episodes = remember(shown, seasons, season) { shown?.episodes.orEmpty().let { all -> if (seasons.size > 1) all.filter { it.season == season } else all } }
     val art = remember(shown) { Meta(id = "plugin:$key", type = "movie", name = name, background = shown?.background ?: shown?.poster ?: item?.poster) }
     val first = remember { FocusRequester() }
     Box(Modifier.fillMaxSize()) {
@@ -400,7 +400,10 @@ fun TvPluginTitle(key: String, onLinks: (label: String, data: String) -> Unit) =
                         itemsIndexed(seasons, key = { _, n -> n }) { _, n -> TvPill("Season $n", n == season) { season = n; last = 0 } }
                     }
                     // Starts at the episode you left when you come back from its sources.
-                    val row = rememberLazyListState(initialFirstVisibleItemIndex = last.coerceAtMost(episodes.lastIndex))
+                    // Where it starts is read once, inside remember: read as an argument, every focus move built the page again.
+                    val row = rememberSaveable(saver = androidx.compose.foundation.lazy.LazyListState.Saver) {
+                        androidx.compose.foundation.lazy.LazyListState(last.coerceAtMost(episodes.lastIndex).coerceAtLeast(0))
+                    }
                     LaunchedEffect(season) { if (last == 0) row.scrollToItem(0) }
                     CompositionLocalProvider(LocalBringIntoViewSpec provides remember { startAligned(0f) }) {
                         LazyRow(state = row, contentPadding = PaddingValues(horizontal = TvInsets.Gutter, vertical = u(6f)), horizontalArrangement = Arrangement.spacedBy(u(12f))) {
@@ -411,12 +414,8 @@ fun TvPluginTitle(key: String, onLinks: (label: String, data: String) -> Unit) =
                             }
                         }
                     }
-                    episodes.getOrNull(last)?.description?.takeIf { it.isNotBlank() }?.let {
-                        Text(
-                            it, color = HarborColors.InkMuted, fontSize = s(9.5f), lineHeight = s(13.5f), maxLines = 2, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(start = TvInsets.Gutter, top = u(4f)).widthIn(max = u(520f)),
-                        )
-                    }
+                    // Read in its own scope: moving along the episodes changes this line, not the whole page.
+                    EpisodeBlurb { episodes.getOrNull(last)?.description }
                 }
             }
         }
@@ -428,6 +427,16 @@ fun TvPluginTitle(key: String, onLinks: (label: String, data: String) -> Unit) =
             if (runCatching { first.requestFocus() }.isSuccess) break
             delay(16)
         }
+    }
+}
+
+@Composable
+private fun EpisodeBlurb(description: () -> String?) {
+    description()?.takeIf { it.isNotBlank() }?.let {
+        Text(
+            it, color = HarborColors.InkMuted, fontSize = s(9.5f), lineHeight = s(13.5f), maxLines = 2, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = TvInsets.Gutter, top = u(4f)).widthIn(max = u(520f)),
+        )
     }
 }
 
