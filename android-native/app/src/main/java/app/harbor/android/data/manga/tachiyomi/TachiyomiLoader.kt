@@ -363,10 +363,16 @@ class TachiyomiMangaProvider(
         val hdrs = headersMap()
         val pages = logged("pages") { source.getPageList(ch) }
         pages.mapNotNull { page ->
-            val img = page.imageUrl ?: runCatching {
-                (source as? HttpSource)?.getImageUrl(page)
-            }.getOrNull()
-            img?.takeIf { it.isNotBlank() }?.let { url ->
+            val img = page.imageUrl
+            if (img.isNullOrBlank()) {
+                val http = source as? HttpSource ?: return@mapNotNull null
+                val address = ExtensionPages.later("${source.id}|$chapterId|${page.index}|${page.url}", http.client) {
+                    page.imageUrl = kotlinx.coroutines.runBlocking { http.getImageUrl(page) }
+                    http.imageRequest(page)
+                }
+                return@mapNotNull MangaPage(url = address, headers = hdrs)
+            }
+            img.takeIf { it.isNotBlank() }?.let { url ->
                 (source as? HttpSource)?.let { http ->
                     page.imageUrl = url
                     try {

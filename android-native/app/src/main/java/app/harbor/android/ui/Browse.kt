@@ -264,7 +264,7 @@ fun HeroCarousel(
             val slide: @Composable (Int) -> Unit = { i ->
                 val meta = slides[i.coerceIn(0, slides.lastIndex)]
                 if ((wide && !fullBleed) || (fullBleed && tabletUpright)) TabletHeroSlide(i, meta, tabletUpright, badge, inMyList, onPlay, onOpen, { onToggleList(meta) }) { on -> trailerOn = on }
-                else if (fullBleed && !landscape) PosterSlide(meta, onOpen) else Box(Modifier.fillMaxSize().clickable { onOpen(meta) }) {
+                else if (fullBleed && !landscape) PosterSlide(meta, onOpen) { on -> trailerOn = on } else Box(Modifier.fillMaxSize().clickable { onOpen(meta) }) {
                     val art = meta.background ?: meta.poster
                     // Sideways on a phone the art is as wide as the screen: 960 px of it was blurred. It ends just inside
                     // the shade, whose own last row is half a pixel: the art showed there as a line.
@@ -272,7 +272,7 @@ fun HeroCarousel(
                     AsyncImage(remember(art, sideways) { if (sideways) tabletHeroRequest(context, art) else heroRequest(context, art) }, null, contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize().padding(bottom = if (sideways) 1.dp else 0.dp))
                     // Harbor's hero trailer: the slide holds still while it plays.
-                    HeroTrailer(meta, HarborDisplay.settings.heroTrailers, startDelayMs = 1_500, loop = false) { on -> trailerOn = on }
+                    HeroTrailer(meta, HarborDisplay.settings.heroTrailers, startDelayMs = 1_500, loop = false, muteAt = if (fullBleed) Alignment.CenterEnd else Alignment.TopEnd) { on -> trailerOn = on }
                     // Edge to edge, the art fades into the page below it.
                     Box(Modifier.fillMaxSize().let { if (!Perf.gradientScrims) it.background(HeroScrimFlat) else it.background(if (fullBleed) HeroScrimBleed else HeroScrim) })
                     // …and darkens on the side the words are on, as a tablet's does: signs and lights in the art ran through the logo.
@@ -375,8 +375,10 @@ private fun TabletHeroSlide(
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     Box(Modifier.fillMaxSize().clickable { onOpen(meta) }) {
         val canvas = HarborColors.Canvas
-        if (upright) TabletHeroArt(meta.background, rememberTitlePoster(meta).url)
-        else {
+        if (upright) {
+            TabletHeroArt(meta.background, rememberTitlePoster(meta).url)
+            UprightHeroTrailer(meta, HarborDisplay.settings.heroTrailers, 4f / 3f, startDelayMs = 1_500, loop = false, onPlaying = onTrailer)
+        } else {
             val art = meta.background ?: meta.poster
             AsyncImage(remember(art) { tabletHeroRequest(context, art) }, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             HeroTrailer(meta, HarborDisplay.settings.heroTrailers, startDelayMs = 1_500, loop = false, onPlaying = onTrailer)
@@ -491,7 +493,7 @@ private fun HeroFacts(meta: Meta, oneLine: Boolean = false, rank: String? = null
  * a type · genre · year line, status / IMDb / language, and View details, all centred.
  */
 @Composable
-private fun PosterSlide(meta: Meta, onOpen: (Meta) -> Unit) {
+private fun PosterSlide(meta: Meta, onOpen: (Meta) -> Unit, onTrailer: (Boolean) -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     Box(Modifier.fillMaxSize().clickable { onOpen(meta) }) {
         // A poster without text when TMDB has one: the logo goes on top, so a titled poster would show it twice.
@@ -502,6 +504,7 @@ private fun PosterSlide(meta: Meta, onOpen: (Meta) -> Unit) {
             remember(art) { art?.let { ImageRequest.Builder(context).data(it).size(720, 1080).precision(Precision.INEXACT).build() } },
             null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize(),
         )
+        UprightHeroTrailer(meta, HarborDisplay.settings.heroTrailers, 1.1f, startDelayMs = 1_500, loop = false, onPlaying = onTrailer)
         Box(Modifier.fillMaxSize().background(PosterScrim))
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 8.dp),

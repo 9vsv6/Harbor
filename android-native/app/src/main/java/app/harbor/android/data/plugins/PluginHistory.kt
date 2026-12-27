@@ -33,6 +33,8 @@ object PluginHistory {
         val positionMs: Long = 0, val durationMs: Long = 0, val updatedAt: Long = 0,
         /** The episode after one you finished: not started yet. */
         val upNext: Boolean = false,
+        /** The server it last played from ([PluginServers.of]). */
+        val server: String? = null,
     )
 
     const val PREFIX = "plugin:"
@@ -57,13 +59,15 @@ object PluginHistory {
     }
 
     /** Your place in what the player has open. [checkpoint]: only written to disk, as it plays on. */
-    fun played(profile: String, metaId: String, videoId: String, positionMs: Long, durationMs: Long, checkpoint: Boolean = false) {
+    fun played(profile: String, metaId: String, videoId: String, positionMs: Long, durationMs: Long, checkpoint: Boolean = false, server: String? = null) {
         if (!::prefs.isInitialized || !metaId.startsWith(PREFIX) || !videoId.startsWith(PREFIX)) return
         if (durationMs <= 0 || positionMs < STARTED_MS) return
         val key = metaId.removePrefix(PREFIX)
         val data = videoId.removePrefix(PREFIX)
         val list = _state.value[profile].orEmpty()
-        val now = entry(key, data, positionMs, durationMs, list.firstOrNull { it.key == key }, PluginBrowse.item(key), PluginBrowse.opened(key), System.currentTimeMillis()) ?: return
+        val before = list.firstOrNull { it.key == key }
+        val now = entry(key, data, positionMs, durationMs, before, PluginBrowse.item(key), PluginBrowse.opened(key), System.currentTimeMillis())
+            ?.copy(server = server ?: before?.server) ?: return
         val finished = positionMs >= durationMs * LibraryProgress.FINISHED
         if (checkpoint) {
             if (!finished) write(profile, with(list, now))
@@ -149,6 +153,9 @@ object PluginHistory {
     internal fun item(key: String): PluginBrowse.Item? = _state.value.values.asSequence().flatten().firstOrNull { it.key == key }?.let {
         PluginBrowse.Item(it.key, it.pluginId, it.apiName, it.url, it.name, it.poster, it.headers, it.series)
     }
+
+    /** The server this title last played from. */
+    fun server(profile: String, key: String): String? = _state.value[profile].orEmpty().firstOrNull { it.key == key }?.server
 
     /** The season and episode of a card's link, to find it again once that link is too old. */
     internal fun episodeOf(key: String, data: String): Entry? = _state.value.values.asSequence().flatten().firstOrNull { it.key == key && it.data == data }

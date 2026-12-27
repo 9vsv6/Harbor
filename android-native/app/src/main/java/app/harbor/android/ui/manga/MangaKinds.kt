@@ -1,5 +1,11 @@
 package app.harbor.android.ui.manga
 
+import app.harbor.android.ui.HButton
+import androidx.compose.material3.AlertDialog
+import app.harbor.android.i18n.Text
+import app.harbor.android.ui.HGhostButton
+import app.harbor.android.i18n.NameText
+import app.harbor.android.ui.HarborColors
 import android.widget.Toast
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Code
@@ -84,9 +90,17 @@ private fun mihonSources(onOpen: (String) -> Unit): SourceSet {
             StoreInfo(repo.url, repo.name, list.size, list.any { it.ext.nsfw == 1 }, list.count { it.ext.pkg in haveByPkg }, removeNote = KEPT, kind = "Mihon")
         }
     }
-    suspend fun install(item: GItem) {
-        TachiyomiInstaller.downloadAndInstall(context, byPkg[item.key] ?: return).onFailure {
-            if (it !is TachiyomiInstaller.Declined) I18n.toast(context, "${item.name}: ${it.message ?: "Install failed"}", Toast.LENGTH_LONG).show()
+    var otherStore by remember { mutableStateOf(emptyList<GItem>()) }
+    suspend fun install(item: GItem, replace: Boolean = false) {
+        TachiyomiInstaller.downloadAndInstall(context, byPkg[item.key] ?: return, replace).onFailure {
+            if (it is TachiyomiInstaller.OtherSigner) otherStore = otherStore.filterNot { o -> o.key == item.key } + item
+            else if (it !is TachiyomiInstaller.Declined) I18n.toast(context, "${item.name}: ${it.message ?: "Install failed"}", Toast.LENGTH_LONG).show()
+        }
+    }
+    otherStore.firstOrNull()?.let { item ->
+        ReplaceExtensionDialog(item.name, onDismiss = { otherStore = otherStore - item }) {
+            otherStore = otherStore - item
+            scope.launch { install(item, replace = true) }
         }
     }
     fun open(item: GItem) { haveByPkg[item.key]?.sources?.firstOrNull()?.let { onOpen("tachi_${it.id}") } }
@@ -94,7 +108,7 @@ private fun mihonSources(onOpen: (String) -> Unit): SourceSet {
         "mihon", "Mihon", installed, available, active.keys,
         progress = active.mapNotNull { (pkg, state) -> (state as? TachiyomiInstaller.InstallState.Downloading)?.progress?.let { pkg to it } }.toMap(),
         loading = loading, missed = listOfNotNull(missed), stores = stores,
-        install = ::install, refresh = { TachiyomiRepoManager.refreshAvailable() }, open = ::open,
+        install = { install(it) }, refresh = { TachiyomiRepoManager.refreshAvailable() }, open = ::open,
         remove = { TachiyomiInstaller.uninstall(context, it.key) },
         details = { item ->
             val ext = haveByPkg.getValue(item.key)
@@ -114,6 +128,20 @@ private fun mihonSources(onOpen: (String) -> Unit): SourceSet {
         removeStore = { TachiyomiRepoManager.removeRepo(it) },
     )
 }
+
+@Composable
+private fun ReplaceExtensionDialog(name: String, onDismiss: () -> Unit, onReplace: () -> Unit) = AlertDialog(
+    onDismissRequest = onDismiss, containerColor = HarborColors.Raised,
+    title = { NameText("Replace $name?", color = HarborColors.Ink) },
+    text = {
+        Text(
+            "Your copy came from another store, so Android can't update it. Harbor can remove it and install this store's version. Android asks you about both. Your library and reading progress stay.",
+            color = HarborColors.InkMuted,
+        )
+    },
+    confirmButton = { HButton(onClick = onReplace) { Text("Replace") } },
+    dismissButton = { HGhostButton(onClick = onDismiss) { Text("Cancel") } },
+)
 
 /** The sheet of an extension that is one source with one site. */
 internal fun oneSourceDetails(e: GItem, settings: SettingsSource?, onOpen: () -> Unit, onUpdate: () -> Unit, onToggle: () -> Unit, onUninstall: () -> Unit, onSiteChanged: () -> Unit = {}) = ExtensionDetails(

@@ -250,6 +250,19 @@ object PluginBrowse {
         }.recoverCatching { throw if (it is Exception) it else RuntimeException(it.toString(), it) }
     }
 
+    private class Found(val at: Long, val streams: List<Stream>)
+    private val found = ConcurrentHashMap<String, Found>()
+
+    /** The links found lately for a film or episode, so the player needn't ask for them all again. */
+    fun found(item: Item, data: String): List<Stream> =
+        found["${item.key}|$data"]?.takeIf { System.currentTimeMillis() - it.at < 30 * 60_000L }?.streams.orEmpty()
+
+    private fun keep(item: Item, data: String, streams: List<Stream>) {
+        if (streams.isEmpty()) return
+        if (found.size > 20) found.clear()
+        found["${item.key}|$data"] = Found(System.currentTimeMillis(), streams)
+    }
+
     /**
      * Every link the plugin has for a film's or an episode's data, as streams to play.
      * `onPartial` gets the links found so far each time one arrives: a provider runs every server's
@@ -266,7 +279,7 @@ object PluginBrowse {
             withTimeoutOrNull(40_000) {
                 api.loadLinks(from, false, { file -> PluginSubtitles.add("plugin:$data", file, api.name) }, { link ->
                     synchronized(links) { links.add(link) }
-                    runCatching { onPartial(snapshot()) }
+                    runCatching { snapshot().let { keep(item, data, it); onPartial(it) } }
                 })
             }
         } catch (t: Throwable) {
@@ -281,7 +294,7 @@ object PluginBrowse {
             val fresh = if (card.series) page.episodes.firstOrNull { card.episode != null && it.season == card.season && it.episode == card.episode }?.data else page.movieData
             if (fresh != null && fresh != data) ask(fresh)
         }
-        snapshot().also { android.util.Log.i("HarborPlugins", "links: ${item.apiName} ${links.size} links -> ${it.size} streams in ${System.currentTimeMillis() - started} ms") }
+        snapshot().also { keep(item, data, it) }.also { android.util.Log.i("HarborPlugins", "links: ${item.apiName} ${links.size} links -> ${it.size} streams in ${System.currentTimeMillis() - started} ms") }
     }
 
     /** The installed plugin's icon, for the sources page's addon logo. */

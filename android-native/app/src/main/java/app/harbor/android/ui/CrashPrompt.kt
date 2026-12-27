@@ -37,7 +37,10 @@ import app.harbor.android.data.CrashReport
 fun CrashPrompt() {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
-    var report by remember { mutableStateOf(CrashReport.pending(context)) }
+    var report by remember { mutableStateOf<String?>(null) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        report = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { CrashReport.pending(context) }
+    }
     val text = report ?: return
     fun close() {
         CrashReport.clear(context)

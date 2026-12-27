@@ -48,6 +48,9 @@ object TachiyomiInstaller {
     /** You said no to Android's question: nothing to report. */
     class Declined : Exception("Install cancelled")
 
+    /** The installed copy was signed by another store: Android only takes this one once that is removed. */
+    class OtherSigner : Exception("Installed from another store")
+
     fun canInstall(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || context.packageManager.canRequestPackageInstalls()) {
             return true
@@ -61,8 +64,11 @@ object TachiyomiInstaller {
         return false
     }
 
-    /** Downloads and installs an extension or its update, and answers once Android has. */
-    suspend fun downloadAndInstall(context: Context, ext: AvailableTachiyomiExtension): Result<Unit> =
+    /**
+     * Downloads and installs an extension or its update, and answers once Android has. With [replace], a copy
+     * from another store is removed first; without it, that one is left alone and the answer is [OtherSigner].
+     */
+    suspend fun downloadAndInstall(context: Context, ext: AvailableTachiyomiExtension, replace: Boolean = false): Result<Unit> =
         withContext(Dispatchers.IO) {
             val app = context.applicationContext
             if (!canInstall(app)) {
@@ -98,23 +104,40 @@ object TachiyomiInstaller {
                         }
                     }
                 }
+                val installed = ExtensionSigner.ofInstalled(app, pkg)
+                val offered = ExtensionSigner.ofFile(app, apkFile)
+                val otherSigner = installed != null && offered != null && installed != offered
+                if (otherSigner && !replace) throw OtherSigner()
                 _active.update { it + (pkg to InstallState.Installing) }
                 asking.withLock {
-                    val answer = CompletableDeferred<Result<Unit>>()
-                    answers[pkg] = answer
-                    commitSession(app, apkFile, pkg)
-                    // A question left unanswered must not hold the next one back for good.
-                    (withTimeoutOrNull(ANSWER_MS) { answer.await() } ?: Result.failure(Declined())).getOrThrow()
+                    if (otherSigner) answerTo(pkg) { removeForAnother(app, pkg) }
+                    answerTo(pkg) { commitSession(app, apkFile, pkg) }
                 }
             }.onFailure { err ->
                 if (err is CancellationException) throw err
-                if (err !is Declined) Log.w(TAG, "Extension install failed for $pkg", err)
+                if (err !is Declined && err !is OtherSigner) Log.w(TAG, "Extension install failed for $pkg", err)
             }.also {
                 answers.remove(pkg)
                 _active.update { it - pkg }
                 apkFile.delete()
             }
         }
+
+    private suspend fun answerTo(pkg: String, ask: () -> Unit) {
+        val answer = CompletableDeferred<Result<Unit>>()
+        answers[pkg] = answer
+        ask()
+        // A question left unanswered must not hold the next one back for good.
+        (withTimeoutOrNull(ANSWER_MS) { answer.await() } ?: Result.failure(Declined())).getOrThrow()
+    }
+
+    private fun removeForAnother(context: Context, pkgName: String) {
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
+        val intent = Intent(context, InstallReceiver::class.java).setAction("remove").putExtra("pkg", pkgName)
+        val callback = PendingIntent.getBroadcast(context, pkgName.hashCode(), intent, flags)
+        context.packageManager.packageInstaller.uninstall(pkgName, callback.intentSender)
+    }
 
     private fun commitSession(context: Context, apk: File, pkgName: String) {
         val installer = context.packageManager.packageInstaller

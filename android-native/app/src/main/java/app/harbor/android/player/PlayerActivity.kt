@@ -1307,7 +1307,10 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
 
     /** Without a network every source fails, so that says nothing about this one. */
     private fun markDead(status: Int = 0, stub: Boolean = false) {
-        if (getSystemService(android.net.ConnectivityManager::class.java).activeNetwork != null) currentStream?.let { DeadSources.mark(it, status, stub) }
+        if (getSystemService(android.net.ConnectivityManager::class.java).activeNetwork != null) currentStream?.let {
+            DeadSources.mark(it, status, stub)
+            if (metaId.startsWith("plugin:")) app.harbor.android.data.plugins.PluginServers.fail(it)
+        }
     }
 
     /** Once per source: a fresh link for the same file from your debrid service, or the same address again. */
@@ -1331,7 +1334,12 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             when {
                 ready != null -> switchTo(videoId, ready.copy(auto = autoPicked), place, sourceAttempt, again = true)
                 renew -> { markDead(status); if (autoPicked) nextSource(place) else tellFailure(status) }
-                else -> begin(videoId, state.currentUrl, place)
+                else -> {
+                    // The same address: it doesn't get all of its time to start over again.
+                    val since = openedAt
+                    begin(videoId, state.currentUrl, place)
+                    openedAt = since
+                }
             }
         }
         return true
@@ -1366,9 +1374,10 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         state.sourceTry = sourceAttempt + 2
         nextSourceJob = lifecycleScope.launch {
             val ready = try {
-                val candidates = (state.sources ?: rankedHere(videoId).also { if (attempt == playbackAttempt) state.sources = it })
+                val candidates = (state.sources ?: pluginLinks(videoId) ?: rankedHere(videoId).also { if (attempt == playbackAttempt) state.sources = it })
                     .filterNot { DeadSources.has(it.stream) }
                     .let { list -> app.harbor.android.data.StreamFit.comfortableFirst(list) { it.stream } }
+                    .let { list -> if (metaId.startsWith("plugin:")) app.harbor.android.data.plugins.PluginServers.inOrder(list, null) { it.stream } else list }
                     .let { list -> if (cachedFirst) list.sortedByDescending { Ranking.traits(it.stream).cached } else list }
                 Playback.best(candidates, repository.debrid.value, accounts = repository.debridAccounts(), videoId = videoId, settings = state.settings)
             } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
@@ -3410,15 +3419,27 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     private fun pluginSubtitles(videoId: String): List<app.harbor.android.data.Subtitle> =
         app.harbor.android.data.plugins.PluginSubtitles.get(videoId, listOf(currentStream?.url, currentStream?.infoHash, state.currentUrl))
 
+    /** The other links the plugin gave for this just now; null once none of them is left to try. */
+    private fun pluginLinks(videoId: String): List<RankedStream>? {
+        if (!metaId.startsWith("plugin:") || !videoId.startsWith("plugin:")) return null
+        val plugins = app.harbor.android.data.plugins.PluginBrowse
+        val item = plugins.item(metaId.removePrefix("plugin:")) ?: return null
+        return plugins.found(item, videoId.removePrefix("plugin:")).map { RankedStream(pluginSource(item), it) }
+            .filter { it.stream.playable(false) && !DeadSources.has(it.stream) }.ifEmpty { null }
+    }
+
+    /** The plugin in an addon's place. */
+    private fun pluginSource(item: app.harbor.android.data.plugins.PluginBrowse.Item) = app.harbor.android.data.Addon(
+        "plugin:${item.pluginId}",
+        app.harbor.android.data.Manifest(id = "plugin:${item.apiName}", name = item.apiName, logo = app.harbor.android.data.plugins.PluginBrowse.iconOf(item)),
+    )
+
     private suspend fun rankedHere(videoId: String, onPartial: (List<RankedStream>) -> Unit = {}): List<RankedStream> {
         // A CloudStream plugin title: its links come from the plugin, not from Stremio add-ons.
         if (metaId.startsWith("plugin:") && videoId.startsWith("plugin:")) {
             val plugins = app.harbor.android.data.plugins.PluginBrowse
             val item = plugins.item(metaId.removePrefix("plugin:")) ?: return emptyList()
-            val source = app.harbor.android.data.Addon(
-                "plugin:${item.pluginId}",
-                app.harbor.android.data.Manifest(id = "plugin:${item.apiName}", name = item.apiName, logo = plugins.iconOf(item)),
-            )
+            val source = pluginSource(item)
             fun rank(links: List<app.harbor.android.data.Stream>) = links.map { RankedStream(source, it) }.filter { it.stream.playable(false) }
             // Links arrive one extractor at a time; the list fills in as they do.
             return rank(plugins.links(this, item, videoId.removePrefix("plugin:")) { onPartial(rank(it)) })
@@ -4200,7 +4221,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             repository.saveResume(state.videoId, pos, duration, meta, meta?.videos?.firstOrNull { it.id == state.videoId }, currentStream?.fileIdentity)
             syncStremio()
             val pid = repository.activeProfile.value?.id ?: app.harbor.android.data.MAIN_PROFILE
-            app.harbor.android.data.plugins.PluginHistory.played(pid, metaId, state.videoId, pos, duration)
+            app.harbor.android.data.plugins.PluginHistory.played(pid, metaId, state.videoId, pos, duration, server = playedServer())
             app.harbor.android.data.mediaserver.MediaServerProgressSync.report(
                 context = applicationContext,
                 profileId = pid,
@@ -4225,8 +4246,11 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         if (!ResumeGuard.canSave(preparingPlayback, waitingForTitle, loadedVideoId, state.videoId)) return
         val duration = progressLength().takeIf { it > 0 } ?: return
         repository.checkpointResume(state.videoId, nowMs(), duration, meta, meta?.videos?.firstOrNull { it.id == state.videoId })
-        app.harbor.android.data.plugins.PluginHistory.played(repository.activeProfile.value?.id ?: app.harbor.android.data.MAIN_PROFILE, metaId, state.videoId, nowMs(), duration, checkpoint = true)
+        app.harbor.android.data.plugins.PluginHistory.played(repository.activeProfile.value?.id ?: app.harbor.android.data.MAIN_PROFILE, metaId, state.videoId, nowMs(), duration, checkpoint = true, server = playedServer())
     }
+
+    private fun playedServer(): String? = currentStream?.takeIf { state.hasPlayed && metaId.startsWith("plugin:") }
+        ?.also(app.harbor.android.data.plugins.PluginServers::worked)?.let(app.harbor.android.data.plugins.PluginServers::of)
 
     /** Your place in this title, written to your Stremio library too (StremioSync), as Harbor PC does. */
     private fun syncStremio() {

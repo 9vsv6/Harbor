@@ -1121,7 +1121,7 @@ private fun Hero(
             modifier = Modifier.fillMaxSize(),
         )
         // Harbor's detail trailer: plays over the backdrop after a moment.
-        HeroTrailer(meta, HarborDisplay.settings.detailTrailerAutoplay, youtubeId = meta.trailerYouTube ?: details?.trailerYouTube, underStatusBar = true)
+        HeroTrailer(meta, HarborDisplay.settings.detailTrailerAutoplay, youtubeId = meta.trailerYouTube ?: details?.trailerYouTube, underStatusBar = true, alternatives = true)
         // Harbor's scrims: down into the page, and from the left behind the text.
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color(0x33000000), 0.45f to Color.Transparent, 1f to HarborColors.Canvas)))
         Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0f to Color(0xCC121316), if (wide) 0.55f to Color.Transparent else 0.9f to Color(0x33121316))))
@@ -1234,6 +1234,7 @@ private fun PhoneHero(
             // Ends just inside the shade, whose own last row is half a pixel: the poster showed there as a line.
             modifier = Modifier.fillMaxSize().padding(bottom = 1.dp),
         )
+        UprightHeroTrailer(meta, HarborDisplay.settings.detailTrailerAutoplay, if (tablet) 4f / 3f else 1.1f, youtubeId = meta.trailerYouTube ?: details?.trailerYouTube)
         if (!tablet) Box(Modifier.matchParentSize().background(Brush.verticalGradient(
             0f to Color(0x66000000), 0.16f to Color.Transparent, 0.42f to Color.Transparent,
             0.66f to HarborColors.Canvas.copy(alpha = 0.86f), 0.8f to HarborColors.Canvas.copy(alpha = 0.96f), 0.98f to HarborColors.Canvas,

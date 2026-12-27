@@ -259,12 +259,24 @@ private fun StreamsScreenBody(
             fun rank(streams: List<app.harbor.android.data.Stream>) = streams.map { RankedStream(source, it) }
             val partial = kotlinx.coroutines.channels.Channel<List<app.harbor.android.data.Stream>>(kotlinx.coroutines.channels.Channel.CONFLATED)
             // Auto-play starts the first link that arrives: a provider's slowest server can take 40 s.
+            // The server that played this title last gets a few seconds to be among them.
+            val servers = app.harbor.android.data.plugins.PluginServers
+            val lastServer = app.harbor.android.data.plugins.PluginHistory.server(repository.activeProfile.value?.id ?: app.harbor.android.data.MAIN_PROFILE, plugin.key)
+            var waited = false
             fun autoStart(list: List<RankedStream>) {
-                if ((autoPlay || forceAutoPlay) && !autoPlayed) list.firstOrNull { it.stream.playable(false) }?.let { autoPlayed = true; play(it, auto = true) }
+                if ((autoPlay || forceAutoPlay) && !autoPlayed) servers.pick(list.filter { it.stream.playable(false) }, lastServer, waited) { it.stream }
+                    ?.let { autoPlayed = true; play(it, auto = true) }
             }
-            val shower = launch { for (links in partial) rank(links).also { showSources(it); autoStart(it) } }
+            var wait: Job? = null
+            val shower = launch {
+                for (links in partial) {
+                    rank(links).also { showSources(it); autoStart(it) }
+                    if (wait == null) wait = this@LaunchedEffect.launch { kotlinx.coroutines.delay(4_000); waited = true; autoStart(ranked.orEmpty()) }
+                }
+            }
             val links = app.harbor.android.data.plugins.PluginBrowse.links(downloadContext, item, plugin.data) { partial.trySend(it) }
             partial.close(); shower.join()
+            wait?.cancel(); waited = true
             showSources(rank(links))
             loading = false
             autoStart(ranked.orEmpty())

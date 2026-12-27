@@ -66,6 +66,10 @@
 -keep class ai.moonshine.voice.** { *; }
 -dontwarn ai.moonshine.voice.**
 
+# ONNX Runtime's native code (manga page upscaling) looks its Java classes up by name: with one renamed,
+# Android ends the whole app.
+-keep class ai.onnxruntime.** { *; }
+
 # zstd-jni's native code reaches its Java classes by name (anime identity database).
 -keep class com.github.luben.zstd.** { *; }
 -dontwarn com.github.luben.zstd.**

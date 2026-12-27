@@ -2,6 +2,23 @@
 // and src/components/reader-background/*.
 package app.harbor.android.ui.manga
 
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.asAndroidColorFilter
+import androidx.compose.ui.geometry.Size
+import coil.size.Dimension
+import coil.size.Precision
+import coil.size.Scale
+import app.harbor.android.data.manga.MangaPageLoads
+import app.harbor.android.data.manga.MangaPageLoads.forManga
+import app.harbor.android.data.manga.MangaPageLoads.mangaPage
+import app.harbor.android.data.manga.TallPages
+import kotlin.math.roundToInt
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import android.widget.Toast
@@ -238,7 +255,16 @@ fun MangaReaderScreen(
         loading = false
     }
 
+    val view = androidx.compose.ui.platform.LocalView.current
+    val screen = androidx.compose.ui.unit.IntSize(view.width, view.height)
+    // Asked for already in this chapter: turning a page must not start the same downloads again.
+    val askedAhead = remember(pages) { mutableSetOf<Pair<Int, MangaPageLoads.Use>>() }
+    val loadsAhead = remember(pages) { mutableListOf<coil.request.Disposable>() }
+    androidx.compose.runtime.DisposableEffect(pages) { onDispose { loadsAhead.forEach { it.dispose() } } }
+    val preparing = remember { mutableSetOf<String>() }
+
     // Adaptive page preloading + foreground ONNX upscaling + next-chapter preparation
+    val latestPage by androidx.compose.runtime.rememberUpdatedState(currentPage)
     LaunchedEffect(currentPage, pages, appSettings.mangaUpscaleEnabled, appSettings.mangaUpscaleQuality) {
         val ch = currentChapter ?: return@LaunchedEffect
         if (pages.isEmpty()) return@LaunchedEffect
@@ -251,34 +277,41 @@ fun MangaReaderScreen(
             ),
         )
         val loader = context.imageLoader
-        for (offset in 1..plan.pages) {
-            val idx = currentPage + offset
-            if (idx in pages.indices) {
-                val p = pages[idx]
-                val req = ImageRequest.Builder(context)
-                    .data(p.url)
-                    .apply { p.headers?.forEach { (k, v) -> addHeader(k, v) } }
-                    .build()
-                loader.enqueue(req)
-            }
+        fun load(idx: Int, use: MangaPageLoads.Use) {
+            val p = pages.getOrNull(idx) ?: return
+            if (!askedAhead.add(idx to use)) return
+            loadsAhead += loader.enqueue(
+                ImageRequest.Builder(context)
+                    .mangaPage(p, use)
+                    .apply { if (use == MangaPageLoads.Use.NEXT) drawnAs(prefs.readerMode, prefs.readerFit, screen) }
+                    .listener(
+                        onCancel = { askedAhead.remove(idx to use) },
+                        onError = { _, _ -> askedAhead.remove(idx to use) },
+                    )
+                    .build(),
+            )
+        }
+        // The next one ready to draw (two in a spread), the ones after it as files.
+        val ready = if (prefs.readerMode == ReaderMode.DOUBLE || prefs.readerMode == ReaderMode.BOOK) 3 else 1
+        for (offset in 1..maxOf(plan.pages, MIN_PAGES_AHEAD)) {
+            load(currentPage + offset, if (offset <= ready) MangaPageLoads.Use.NEXT else MangaPageLoads.Use.AHEAD)
         }
         // Prepare next chapter when nearing the end of the current chapter
         if (currentPage >= (pages.size - plan.leadPages).coerceAtLeast(0)) {
             val nextIdx = (if (chapters.size < 2 || (chapters.first().chapter?.toDoubleOrNull() ?: 0.0) >= (chapters.last().chapter?.toDoubleOrNull() ?: 0.0)) chapterIdx - 1 else chapterIdx + 1)
                 .takeIf { it in chapters.indices }
             val nextCh = nextIdx?.let { chapters[it] }
-            if (nextCh != null) {
+            if (nextCh != null && preparing.add(nextCh.id)) {
                 scope.launch {
+                    // The page on screen has only just been asked for.
+                    delay(NEXT_CHAPTER_AFTER_MS)
+                    MangaPageLoads.afterShown()
                     val nextPages = MangaApi.pageUrls(nextCh.id)
                     if (nextPages.isNotEmpty()) {
                         preparedChapters.put(nextCh.id, nextPages)
-                        val first = nextPages.first()
-                        loader.enqueue(
-                            ImageRequest.Builder(context)
-                                .data(first.url)
-                                .apply { first.headers?.forEach { (k, v) -> addHeader(k, v) } }
-                                .build(),
-                        )
+                        loader.enqueue(ImageRequest.Builder(context).mangaPage(nextPages.first(), MangaPageLoads.Use.AHEAD).build())
+                    } else {
+                        preparing.remove(nextCh.id)
                     }
                 }
             }
@@ -290,8 +323,7 @@ fun MangaReaderScreen(
             } else {
                 app.harbor.android.data.manga.upscale.RequestedUpscaleQuality.FAST
             }
-            app.harbor.android.data.manga.upscale.MangaUpscaleEngine.readerForegroundActive = true
-            try {
+            app.harbor.android.data.manga.upscale.MangaUpscaleEngine.whileReading {
                 for (offset in 0..2) {
                     val idx = currentPage + offset
                     if (idx !in pages.indices) break
@@ -304,11 +336,11 @@ fun MangaReaderScreen(
                             headers = p.headers,
                             quality = reqQuality,
                             autoDownload = appSettings.mangaUpscaleAutoDownload,
+                            // Once the reader has moved on, the page being worked on makes room for the one on screen.
+                            isValid = { idx in latestPage..latestPage + 2 },
                         )
-                    }
+                    }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
                 }
-            } finally {
-                app.harbor.android.data.manga.upscale.MangaUpscaleEngine.readerForegroundActive = false
             }
         }
     }
@@ -1089,6 +1121,39 @@ private fun ChapterEndFooter(
     }
 }
 
+/** As Mihon keeps ahead of the page being read. */
+private const val MIN_PAGES_AHEAD = 4
+
+private const val NEXT_CHAPTER_AFTER_MS = 500L
+
+/** Decoded the way the reader is about to draw it, so the copy in memory is the one it uses. */
+private fun ImageRequest.Builder.drawnAs(mode: ReaderMode, fit: ReaderFit, screen: androidx.compose.ui.unit.IntSize) = apply {
+    if (screen.width <= 0 || screen.height <= 0) return@apply
+    when (mode) {
+        ReaderMode.LONG -> size(Dimension(screen.width), Dimension.Undefined)
+        ReaderMode.LONG_H -> size(Dimension.Undefined, Dimension(screen.height))
+        else -> size(screen.width, screen.height)
+    }
+    val fills = fit == ReaderFit.WIDTH && (mode == ReaderMode.LONG || mode == ReaderMode.PAGED)
+    scale(if (fills) Scale.FILL else Scale.FIT)
+    precision(Precision.INEXACT)
+}
+
+/** Draws a cropped page that is too tall for one bitmap. */
+private class SlicedPainter(private val page: android.graphics.drawable.Drawable) : Painter() {
+    override val intrinsicSize = Size(page.intrinsicWidth.toFloat(), page.intrinsicHeight.toFloat())
+
+    override fun applyColorFilter(colorFilter: ColorFilter?): Boolean {
+        page.colorFilter = colorFilter?.asAndroidColorFilter()
+        return true
+    }
+
+    override fun DrawScope.onDraw() {
+        page.setBounds(0, 0, size.width.roundToInt(), size.height.roundToInt())
+        drawIntoCanvas { page.draw(it.nativeCanvas) }
+    }
+}
+
 @Composable
 private fun ReaderPageBitmap(
     nightFilter: ColorFilter?,
@@ -1105,6 +1170,7 @@ private fun ReaderPageBitmap(
      */
     waiting: Modifier = modifier,
 ) {
+    val view = androidx.compose.ui.platform.LocalView.current
     val context = LocalContext.current
     val appSettings = app.harbor.android.ui.HarborDisplay.settings
     val preferredQuality = if (appSettings.mangaUpscaleQuality == "best") {
@@ -1137,24 +1203,34 @@ private fun ReaderPageBitmap(
     val displayModel: Any = enhancedFile ?: page.url
     val displayHeaders: Map<String, String>? = if (enhancedFile != null) null else page.headers
 
-    var cropped by remember(displayModel, cropBorders) { mutableStateOf<Bitmap?>(null) }
+    // Kept from the original to its upscaled copy, which takes its place without a blank moment.
+    var loaded by remember(pageKey) { mutableStateOf(false) }
+    var shownKey by remember(pageKey) { mutableStateOf<coil.memory.MemoryCache.Key?>(null) }
+    var cropped by remember(displayModel, cropBorders) { mutableStateOf<Painter?>(null) }
 
     LaunchedEffect(displayModel, cropBorders) {
         if (!cropBorders) {
             cropped = null
             return@LaunchedEffect
         }
+        // A software copy to look for borders in; the page shows uncropped meanwhile, from the same file.
         val req = ImageRequest.Builder(context)
             .data(displayModel)
             .allowHardware(false)
-            .apply { displayHeaders?.forEach { (k, v) -> addHeader(k, v) } }
+            // As wide as it is drawn; fitted to the screen, a tall page would be a blur.
+            .size(Dimension(view.width.coerceAtLeast(1)), Dimension.Undefined)
+            .scale(Scale.FILL)
+            .precision(Precision.INEXACT)
+            .apply { displayHeaders?.forEach { (k, v) -> setHeader(k, v) } }
             .build()
+        snapshotFlow { loaded }.first { it }
         val res = context.imageLoader.execute(req)
         val bmp = ((res as? SuccessResult)?.drawable as? BitmapDrawable)?.bitmap ?: return@LaunchedEffect
         onMeasured(bmp.width, bmp.height)
         val result = withContext(Dispatchers.Default) {
             val rect = BorderCrop.detect(bmp)
-            if (rect != null) BorderCrop.applyCrop(bmp, rect) else bmp
+            val page = if (rect != null) BorderCrop.applyCrop(bmp, rect) else bmp
+            TallPages.of(page)?.let(::SlicedPainter) ?: BitmapPainter(page.asImageBitmap())
         }
         cropped = result
     }
@@ -1165,13 +1241,12 @@ private fun ReaderPageBitmap(
         ReaderFit.ORIGINAL -> ContentScale.Inside
     }
 
-    var loaded by remember(displayModel) { mutableStateOf(false) }
     val room = if (loaded || cropped != null) modifier else waiting
     val zoomMod = if (zoom != 1f) room.graphicsLayer(scaleX = zoom, scaleY = zoom) else room
 
     if (cropBorders && cropped != null) {
         Image(
-            bitmap = cropped!!.asImageBitmap(),
+            painter = cropped!!,
             contentDescription = null,
             contentScale = scale,
             modifier = zoomMod,
@@ -1181,9 +1256,12 @@ private fun ReaderPageBitmap(
         val request = remember(displayModel, displayHeaders) {
             ImageRequest.Builder(context)
                 .data(displayModel)
-                .apply { displayHeaders?.forEach { (k, v) -> addHeader(k, v) } }
+                .apply { displayHeaders?.forEach { (k, v) -> setHeader(k, v) } }
+                .forManga(MangaPageLoads.Use.SHOWN)
+                .placeholderMemoryCacheKey(shownKey)
                 .listener(onSuccess = { _, result ->
                     loaded = true
+                    shownKey = result.memoryCacheKey
                     val d = result.drawable
                     if (d.intrinsicWidth > 0 && d.intrinsicHeight > 0) {
                         onMeasured(d.intrinsicWidth, d.intrinsicHeight)

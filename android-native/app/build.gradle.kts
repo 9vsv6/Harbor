@@ -21,10 +21,16 @@ val keyProperties = Properties().apply {
 val abis = listOf("arm64-v8a", "armeabi-v7a", "x86_64")
 val splitAbis = gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
 
-// ---- Full ONNX Runtime for the manga upscaler (Moonshine bundles a slim build of the same version) ----
+// ---- Full ONNX Runtime for the manga upscaler and Moonshine ----
+// Moonshine is built against 1.23.2, which crashes on chips with SME but not SME2 such as the Snapdragon 8
+// Elite Gen 5 (microsoft/onnxruntime#26377). Newer versions still answer to 1.23's C API; only the version
+// name Moonshine's library asks for has to follow.
+val ortVersion = "1.25.1"
+val moonshineVersion = "0.1.6"
+val moonshineOrtVersion = "1.23.2"
 val ortFullDir = layout.buildDirectory.dir("ort-full").get().asFile
 val extractOrtFull by tasks.registering(Copy::class) {
-    val aar = configurations.detachedConfiguration(dependencies.create("com.microsoft.onnxruntime:onnxruntime-android:1.23.2@aar"))
+    val aar = configurations.detachedConfiguration(dependencies.create("com.microsoft.onnxruntime:onnxruntime-android:$ortVersion@aar"))
     from({ zipTree(aar.singleFile) }) {
         include("jni/**/libonnxruntime.so")
         eachFile { path = path.removePrefix("jni/") }
@@ -32,7 +38,38 @@ val extractOrtFull by tasks.registering(Copy::class) {
     includeEmptyDirs = false
     into(ortFullDir)
 }
-tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach { dependsOn(extractOrtFull) }
+val moonshineLibsDir = layout.buildDirectory.dir("moonshine-libs").get().asFile
+val linkMoonshineToOrt by tasks.registering {
+    val aar = configurations.detachedConfiguration(dependencies.create("ai.moonshine:moonshine-voice:$moonshineVersion@aar"))
+    inputs.files(aar)
+    inputs.property("versions", "$moonshineOrtVersion>$ortVersion")
+    outputs.dir(moonshineLibsDir)
+    doLast {
+        fun elfHash(name: String): ByteArray {
+            var h = 0L
+            for (c in name) {
+                h = ((h shl 4) + c.code) and 0xffffffffL
+                val g = h and 0xf0000000L
+                h = (h xor (g shr 24)) and g.inv()
+            }
+            return ByteArray(4) { (h shr (8 * it)).toByte() }
+        }
+        fun replaceOnce(bytes: ByteArray, from: ByteArray, to: ByteArray) {
+            val at = (0..bytes.size - from.size).filter { i -> bytes[i] == from[0] && from.indices.all { bytes[i + it] == from[it] } }
+            check(from.size == to.size && at.size == 1) { "Moonshine's link to ONNX Runtime changed (${at.size} matches)" }
+            to.copyInto(bytes, at.single())
+        }
+        val from = "VERS_$moonshineOrtVersion"
+        val to = "VERS_$ortVersion"
+        zipTree(aar.singleFile).matching { include("jni/**/libmoonshine.so") }.forEach { lib ->
+            val bytes = lib.readBytes()
+            replaceOnce(bytes, from.toByteArray(), to.toByteArray())
+            replaceOnce(bytes, elfHash(from), elfHash(to))
+            File(moonshineLibsDir, "${lib.parentFile.name}/${lib.name}").apply { parentFile.mkdirs() }.writeBytes(bytes)
+        }
+    }
+}
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach { dependsOn(extractOrtFull, linkMoonshineToOrt) }
 
 // ---- Harbor's shared core (../../harbor-core), built for Android through harbor-core-jni ----
 // The same Rust crate the desktop app links, so ranking matches it exactly. Needs rustup with
@@ -157,8 +194,8 @@ android {
         // Whisper has a private C++ runtime. mpv's newer shared runtime must keep winning
         // its existing dependency merge; substituting the NDK's can prevent mpv loading.
         externalNativeBuild { cmake { arguments += listOf("-DANDROID_STL=c++_static") } }
-        versionCode = 42
-        versionName = "1.0.25"
+        versionCode = 45
+        versionName = "1.0.25.1"
         // Phones (arm64), 32-bit TVs (armeabi-v7a) and the x86_64 emulator; mpv adds about 25 MB per ABI.
         if (!splitAbis) ndk { abiFilters += abis }
     }
@@ -211,6 +248,7 @@ android {
     sourceSets["main"].jniLibs.srcDir(coreLibsDir)
     // The full ONNX Runtime (loads .onnx upscaler models) wins over Moonshine's slim copy.
     sourceSets["main"].jniLibs.srcDir(ortFullDir)
+    sourceSets["main"].jniLibs.srcDir(moonshineLibsDir)
     sourceSets["main"].assets.srcDir(fontshareDir)
 
     compileOptions {
@@ -226,8 +264,9 @@ android {
         resources.excludes += "/META-INF/versions/9/OSGI-INF/MANIFEST.MF"
         // libmpv and the FFmpeg audio decoder both ship the C++ runtime.
         jniLibs.pickFirsts += "**/libc++_shared.so"
-        // Moonshine voice and the manga upscaler both bundle ONNX Runtime 1.23.2; one copy ships.
+        // Moonshine voice and the manga upscaler both bundle ONNX Runtime; one copy ships.
         jniLibs.pickFirsts += "**/libonnxruntime.so"
+        jniLibs.pickFirsts += "**/libmoonshine.so"
     }
 }
 
@@ -283,7 +322,7 @@ dependencies {
     // Lets the Cloudflare WebView drop its "X-Requested-With: app.harbor.android" header, a tell of an app WebView.
     implementation("androidx.webkit:webkit:1.12.1")
     // Manga page upscaling: ONNX Runtime (NNAPI/GPU where available, CPU fallback) + WorkManager for persistent queue.
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.23.2")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:$ortVersion")
     // Mihon extensions built on tachiyomix 1.6 expect kotlin-stdlib 2.3+ from the host app.
     implementation("org.jetbrains.kotlin:kotlin-stdlib:2.3.0")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
@@ -315,7 +354,7 @@ dependencies {
     // mpv, the main player engine (libmpv-android, MIT; mpv and FFmpeg inside are LGPL/GPL).
     implementation("dev.jdtech.mpv:libmpv:1.0.0")
     // Moonshine speech recognition for subtitle Auto sync (MIT; models downloaded per language on request).
-    implementation("ai.moonshine:moonshine-voice:0.1.6")
+    implementation("ai.moonshine:moonshine-voice:$moonshineVersion")
     // Reads the optional offline anime identity dataset (.jsonl.zst); BSD licence.
     implementation("com.github.luben:zstd-jni:1.5.7-6@aar")
     // Plays PC's Harbor boat loader (assets/lottie/harbor-loader.json); Apache 2.0.

@@ -40,7 +40,10 @@ class HarborApp : Application(), coil.ImageLoaderFactory {
         .respectCacheHeaders(false)
         // TV boxes and low-memory phones: posters at half the memory, which on screen looks the same.
         .allowRgb565(app.harbor.android.perf.Perf.tier == app.harbor.android.perf.DeviceTier.LOW)
-        .components { add(coil.decode.SvgDecoder.Factory()); add(app.harbor.android.data.plugins.PluginArtHeaders()) }
+        .components { add(coil.decode.SvgDecoder.Factory()); add(app.harbor.android.data.plugins.PluginArtHeaders())
+            add(app.harbor.android.data.manga.MangaPageLoads)
+            add(app.harbor.android.data.manga.TallPages.Factory())
+        }
         .build()
 
     @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")

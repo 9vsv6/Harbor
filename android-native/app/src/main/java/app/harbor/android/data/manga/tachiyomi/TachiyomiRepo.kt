@@ -48,7 +48,7 @@ data class TachiyomiRepoExtension(
 )
 
 /** One repository's extensions, and its own name when it gives one. */
-private class RepoIndex(val name: String?, val extensions: List<TachiyomiRepoExtension>)
+private class RepoIndex(val name: String?, val signer: String?, val extensions: List<TachiyomiRepoExtension>)
 
 @Serializable
 data class AvailableTachiyomiExtension(
@@ -56,11 +56,14 @@ data class AvailableTachiyomiExtension(
     val repoBaseUrl: String,
     val apkUrl: String,
     val iconUrl: String,
+    /** SHA-256 of the key its store signs with, when the store says. */
+    val signer: String? = null,
 )
 
 object TachiyomiRepoManager {
     private const val FILE_NAME = "tachiyomi_repos.json"
     private lateinit var storeFile: File
+    private lateinit var app: Context
     /** The stores' lists as last read: shown at once, and all there is while a store can't be reached. */
     private lateinit var listFile: File
     private val refreshing = kotlinx.coroutines.sync.Mutex()
@@ -79,6 +82,7 @@ object TachiyomiRepoManager {
     val error: StateFlow<String?> = _error.asStateFlow()
 
     fun init(context: Context) {
+        app = context.applicationContext
         storeFile = File(context.filesDir, FILE_NAME)
         listFile = File(context.filesDir, "tachiyomi_extensions.json")
         _repos.value = loadSaved()
@@ -152,11 +156,12 @@ object TachiyomiRepoManager {
         val body = Net.get(indexUrl, maxBytes = 16L * 1024 * 1024)
         val list = Net.json.decodeFromString(ListSerializer(TachiyomiRepoExtension.serializer()), body)
             .filterNot { it.pkg in PLACEHOLDERS }
-        val name = runCatching {
-            val meta = Net.json.parseToJsonElement(Net.get("$base/repo.json", maxBytes = 1024 * 1024)) as? kotlinx.serialization.json.JsonObject
-            ((meta?.get("meta") as? kotlinx.serialization.json.JsonObject)?.get("name") as? kotlinx.serialization.json.JsonPrimitive)?.content
+        val meta = runCatching {
+            val root = Net.json.parseToJsonElement(Net.get("$base/repo.json", maxBytes = 1024 * 1024)) as? kotlinx.serialization.json.JsonObject
+            root?.get("meta") as? kotlinx.serialization.json.JsonObject
         }.getOrNull()
-        return RepoIndex(name, list)
+        fun said(key: String) = (meta?.get(key) as? kotlinx.serialization.json.JsonPrimitive)?.content
+        return RepoIndex(said("name"), ExtensionSigner.plain(said("signingKeyFingerprint")), list)
     }
 
     /** The "update your app" entries a Mihon 0.20 repo shows older apps; never real extensions. */
@@ -191,7 +196,7 @@ object TachiyomiRepoManager {
                 iconUrl = res.str("iconUrl"),
             )
         }.filterNot { it.pkg in PLACEHOLDERS }
-        return RepoIndex(root.str("name"), extensions)
+        return RepoIndex(root.str("name"), ExtensionSigner.plain(root.str("signingKey")), extensions)
     }
 
     /** The saved lists at once, then the stores' own when those are older than [maxAgeMs]. */
@@ -224,9 +229,10 @@ object TachiyomiRepoManager {
                     async {
                         val base = repoBaseUrl(repo.url)
                         runCatching {
-                            fetchIndex(repo.url).extensions.map { ext ->
+                            val index = fetchIndex(repo.url)
+                            index.extensions.map { ext ->
                                 val apkUrl = ext.apkUrl ?: if (ext.apk.startsWith("http")) ext.apk else "$base/apk/${ext.apk}"
-                                AvailableTachiyomiExtension(ext, base, apkUrl, ext.iconUrl ?: "$base/icon/${ext.pkg}.png")
+                                AvailableTachiyomiExtension(ext, base, apkUrl, ext.iconUrl ?: "$base/icon/${ext.pkg}.png", index.signer)
                             }
                         }.getOrElse {
                             if (it is kotlinx.coroutines.CancellationException) throw it
@@ -236,7 +242,7 @@ object TachiyomiRepoManager {
                     }
                 }.awaitAll()
             }
-            val next = newestOf(read)
+            val next = newestOf(read) { ExtensionSigner.ofInstalled(app, it) }
             _available.value = next
             if (missed.isNotEmpty()) _error.value = missed.joinToString(", ")
             else runCatching { listFile.writeText(Net.json.encodeToString(ListSerializer(AvailableTachiyomiExtension.serializer()), next)) }
@@ -245,12 +251,26 @@ object TachiyomiRepoManager {
         }
     }
 
-    /** One entry per extension: the newest version among the stores, the first store's when they're equal. */
-    internal fun newestOf(stores: List<List<AvailableTachiyomiExtension>>): List<AvailableTachiyomiExtension> {
+    /**
+     * One entry per extension: the newest version among the stores, the first store's when they're equal.
+     * One that is installed comes from the store that signed it, if that is among them: only its updates install.
+     */
+    internal fun newestOf(
+        stores: List<List<AvailableTachiyomiExtension>>,
+        installedSigner: (String) -> String? = { null },
+    ): List<AvailableTachiyomiExtension> {
         val out = LinkedHashMap<String, AvailableTachiyomiExtension>()
+        val signers = HashMap<String, String?>()
         for (item in stores.flatten()) {
             val existing = out[item.ext.pkg]
-            if (existing == null || item.ext.code > existing.ext.code) out[item.ext.pkg] = item
+            if (existing == null) {
+                out[item.ext.pkg] = item
+                continue
+            }
+            val installed = signers.getOrPut(item.ext.pkg) { installedSigner(item.ext.pkg) }
+            val fits = installed != null && item.signer == installed
+            val existingFits = installed != null && existing.signer == installed
+            if (if (fits == existingFits) item.ext.code > existing.ext.code else fits) out[item.ext.pkg] = item
         }
         return out.values.sortedBy { it.ext.name.lowercase() }
     }

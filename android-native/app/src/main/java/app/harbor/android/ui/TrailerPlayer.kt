@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -31,6 +32,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -44,12 +46,30 @@ import app.harbor.android.data.Trailers
 import kotlinx.coroutines.delay
 
 /**
+ * The trailer of a banner held upright, whose picture is a tall poster: across the top at [ratio], fading
+ * into the page where the words stand. The poster goes while it plays.
+ */
+@Composable
+internal fun BoxScope.UprightHeroTrailer(meta: Meta, enabled: Boolean, ratio: Float, startDelayMs: Long = 2_500, youtubeId: String? = null, loop: Boolean = true, onPlaying: (Boolean) -> Unit = {}) {
+    if (!enabled) return
+    var shown by remember(meta.id) { mutableStateOf(false) }
+    val cover by animateFloatAsState(if (shown) 1f else 0f, tween(900), label = "poster")
+    Box(Modifier.matchParentSize().graphicsLayer { alpha = cover }.background(HarborColors.Canvas))
+    Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().aspectRatio(ratio)) {
+        HeroTrailer(meta, true, startDelayMs, youtubeId = youtubeId, alternatives = true, loop = loop, muteAt = Alignment.CenterEnd, onShown = { shown = it }, onPlaying = onPlaying)
+        Box(Modifier.matchParentSize().graphicsLayer { alpha = cover }.background(UprightFade))
+    }
+}
+
+private val UprightFade = androidx.compose.ui.graphics.Brush.verticalGradient(0.6f to Color.Transparent, 0.97f to HarborColors.Canvas)
+
+/**
  * Harbor's hero trailer (components/cinema-hero.tsx, views/detail): after a moment on the
  * backdrop, the title's trailer fades in over it, muted unless "Start trailers with audio"
  * is on, cropped to fill. A speaker button toggles sound. Nothing shows if YouTube won't say.
  */
 @Composable
-fun BoxScope.HeroTrailer(meta: Meta, enabled: Boolean, startDelayMs: Long = 2_500, showMute: Boolean = true, youtubeId: String? = null, others: List<String> = emptyList(), ownLayer: Boolean = false, sound: Boolean = HarborDisplay.settings.trailerAudio, loop: Boolean = true, underStatusBar: Boolean = false, crop: Boolean = true, onError: (String) -> Unit = {}, onPlayer: (Player?) -> Unit = {}, onEnded: () -> Unit = {}, onPlaying: (Boolean) -> Unit = {}) {
+fun BoxScope.HeroTrailer(meta: Meta, enabled: Boolean, startDelayMs: Long = 2_500, showMute: Boolean = true, youtubeId: String? = null, others: List<String> = emptyList(), ownLayer: Boolean = false, sound: Boolean = HarborDisplay.settings.trailerAudio, loop: Boolean = true, underStatusBar: Boolean = false, crop: Boolean = true, onError: (String) -> Unit = {}, onPlayer: (Player?) -> Unit = {}, onEnded: () -> Unit = {}, muteAt: Alignment = Alignment.TopEnd, /** The title's other trailers when [youtubeId] won't play: some are blocked in some countries. */ alternatives: Boolean = false, onShown: (Boolean) -> Unit = {}, onPlaying: (Boolean) -> Unit = {}) {
     // Only while this page is in front: a trailer lookup that finished after the film's player opened
     // built a second player (and hardware decoder) behind the film, which a TV box can't spare.
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
@@ -66,7 +86,9 @@ fun BoxScope.HeroTrailer(meta: Meta, enabled: Boolean, startDelayMs: Long = 2_50
     LaunchedEffect(meta.id, tmdbKey, youtubeId, attempt, HarborDisplay.settings.trailerQuality) {
         delay(if (attempt == 0) startDelayMs else 500)
         onPlaying(true) // Hold the hero while the trailer loads.
-        val candidates = if (youtubeId != null) (listOf(youtubeId) + others).distinct() else Trailers.candidates(meta, tmdbKey, repository.metaAddons()).map { it.youtubeId }
+        val named = listOfNotNull(youtubeId) + others
+        val candidates = (if (youtubeId != null && (!alternatives || attempt == 0)) named
+            else named + Trailers.candidates(meta, tmdbKey, repository.metaAddons()).map { it.youtubeId }).distinct()
         val yt = candidates.getOrNull(attempt.coerceAtMost(candidates.lastIndex.coerceAtLeast(0))) ?: run { onPlaying(false); onError("No trailer is available."); return@LaunchedEffect }
         val height = Trailers.height(HarborDisplay.settings.trailerQuality)
         resolvedId = yt
@@ -120,8 +142,9 @@ fun BoxScope.HeroTrailer(meta: Meta, enabled: Boolean, startDelayMs: Long = 2_50
         }
         lifecycle.addObserver(observer)
         onPlayer(player)
-        onDispose { onPlayer(null); lifecycle.removeObserver(observer); player.removeListener(listener); player.release(); onPlaying(false) }
+        onDispose { onPlayer(null); lifecycle.removeObserver(observer); player.removeListener(listener); player.release(); onPlaying(false); onShown(false) }
     }
+    LaunchedEffect(playing) { onShown(playing) }
     LaunchedEffect(muted) {
         // Without sound the audio isn't downloaded or decoded either.
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_AUDIO, muted).build()
@@ -162,11 +185,13 @@ fun BoxScope.HeroTrailer(meta: Meta, enabled: Boolean, startDelayMs: Long = 2_50
                 view.setTransform(matrix)
             }
         } },
-        modifier = Modifier.matchParentSize().alpha(alpha),
+        // Clipped: the picture is larger than its box, and showed over the page below it. It ends just
+        // inside the shade, whose own last row is half a pixel.
+        modifier = Modifier.matchParentSize().padding(bottom = 1.dp).clipToBounds().alpha(alpha),
     )
     if (showMute && playing) {
         Box(
-            Modifier.align(Alignment.TopEnd).then(if (underStatusBar) Modifier.statusBarsPadding() else Modifier).padding(14.dp).size(38.dp).clip(CircleShape).background(Color(0x66000000)).clickable { muted = !muted },
+            Modifier.align(muteAt).then(if (underStatusBar) Modifier.statusBarsPadding() else Modifier).padding(14.dp).size(38.dp).clip(CircleShape).background(Color(0x66000000)).clickable { muted = !muted },
             contentAlignment = Alignment.Center,
         ) {
             Icon(if (muted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp, if (muted) "Sound on" else "Sound off", tint = Color.White, modifier = Modifier.size(20.dp))

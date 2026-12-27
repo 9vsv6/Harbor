@@ -1,6 +1,6 @@
 // Mirrors PC src/lib/manga/upscale/model.ts, best.ts, eligibility.ts, chapter-model-plan.ts,
 // worker-engine.ts, page-cache.ts, export-page.ts, events.ts, and index.ts.
-// Runs Waifu2x Fast 2x and MangaJaNai V1 ONNX models via ONNX Runtime for Android (NNAPI/GPU + CPU fallback).
+// Runs Waifu2x Fast 2x and MangaJaNai V1 ONNX models via ONNX Runtime for Android on the CPU.
 package app.harbor.android.data.manga.upscale
 
 import ai.onnxruntime.OnnxTensor
@@ -15,6 +15,8 @@ import android.graphics.Rect
 import android.net.Uri
 import android.util.Log
 import app.harbor.android.data.Net
+import app.harbor.android.data.manga.MangaPage
+import app.harbor.android.data.manga.MangaPageLoads
 import app.harbor.android.data.Net.await
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -89,6 +91,12 @@ object MangaUpscaleModels {
 object UpscaleEligibility {
     const val MAX_PAGE_PIXELS = 1_200_000L
     const val MAX_GPU_PAGE_PIXELS = 9_000_000L
+    /** Android refuses to draw a picture over 100 MB. Height is no limit: tall pages are drawn in slices. */
+    private const val MAX_DRAWN_PIXELS = 25_000_000L
+
+    /** Whether the page still fits what Android can draw once it is twice the size. */
+    fun fitsWhenDoubled(width: Int, height: Int): Boolean = width.toLong() * height * 4 <= MAX_DRAWN_PIXELS
+
     const val MIN_STRETCH = 1.05f
     const val MIN_PAGE_WIDTH = 200
 
@@ -170,10 +178,20 @@ object MangaUpscaleEngine {
     private var ortEnv: OrtEnvironment? = null
     private var activeSession: OrtSession? = null
     private var activeModelKey: String? = null
-    private var activeProvider: String = "CPU"
+    private const val PROVIDER = "CPU"
 
-    @Volatile
-    var readerForegroundActive: Boolean = false
+    private val readersAtWork = java.util.concurrent.atomic.AtomicInteger()
+    val readerForegroundActive: Boolean get() = readersAtWork.get() > 0
+
+    /** Counted, since turning a page starts the next work before the last has quite ended. */
+    suspend fun <T> whileReading(work: suspend () -> T): T {
+        readersAtWork.incrementAndGet()
+        try {
+            return work()
+        } finally {
+            readersAtWork.decrementAndGet()
+        }
+    }
 
     @Volatile
     var lastPageHeight: Int = 0
@@ -225,7 +243,7 @@ object MangaUpscaleEngine {
         _status.value = UpscaleModelStatus(
             fastInstalled = isFastInstalled(),
             bestHeights = heights,
-            providerLabel = activeProvider,
+            providerLabel = PROVIDER,
             pageCacheBytes = cacheBytes,
         )
     }
@@ -389,7 +407,7 @@ object MangaUpscaleEngine {
         return if (MangaPageTone.hasSmoothMonochromeShading(px, size, size)) MangaPageType.SMOOTH else MangaPageType.MONO
     }
 
-    // ---- ONNX Session lifecycle (NNAPI/GPU where available, CPU fallback) ----
+    // ---- ONNX Session lifecycle ----
 
     private fun releaseSessionIf(key: String) {
         if (activeModelKey == key) releaseSession()
@@ -407,26 +425,17 @@ object MangaUpscaleEngine {
         if (existing != null && activeModelKey == key) return env to existing
         releaseSession()
 
-        // Try NNAPI (hardware GPU/NPU acceleration on Android) first, then fall back to CPU.
-        val nnapiSession = runCatching {
-            val opts = OrtSession.SessionOptions().apply {
-                setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
-                addNnapi()
-            }
-            env.createSession(modelFile.absolutePath, opts)
-        }.getOrNull()
-
-        val session = if (nnapiSession != null) {
-            activeProvider = "NNAPI / GPU"
-            nnapiSession
-        } else {
-            activeProvider = "CPU"
-            val opts = OrtSession.SessionOptions().apply {
-                setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
-                setIntraOpNumThreads(max(2, Runtime.getRuntime().availableProcessors() / 2))
-            }
-            env.createSession(modelFile.absolutePath, opts)
+        // Not NNAPI: it can't take these models (their input size is open), and Android has retired it.
+        val opts = OrtSession.SessionOptions().apply {
+            setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+            setIntraOpNumThreads(max(2, Runtime.getRuntime().availableProcessors() / 2))
+            // Tiles differ in size, and ONNX would hold on to memory for each size it has seen.
+            setCPUArenaAllocator(false)
+            setMemoryPatternOptimization(false)
+            // Arm's SME code has crashed on chips with only part of SME.
+            addConfigEntry("mlas.disable_kleidiai", "1")
         }
+        val session = env.createSession(modelFile.absolutePath, opts)
         activeSession = session
         activeModelKey = key
         refreshStatus()
@@ -444,7 +453,8 @@ object MangaUpscaleEngine {
     ): Bitmap {
         val (env, session) = ensureSession(modelFile, modelKey)
         val inputName = session.inputNames.first()
-        val tile = if (quality == UpscaleQuality.FAST) 512 else 384
+        // Fast at half of PC's 512: the same picture, with about a fifth of the memory.
+        val tile = if (quality == UpscaleQuality.FAST) 256 else 384
         val overlap = if (quality == UpscaleQuality.FAST) 24 else 48
         val scale = 2
 
@@ -551,18 +561,24 @@ object MangaUpscaleEngine {
                     }
                     File(url).exists() -> BitmapFactory.decodeFile(url)
                     else -> {
-                        val req = Request.Builder().url(url).header("User-Agent", Net.USER_AGENT).apply {
-                            headers?.forEach { (k, v) -> header(k, v) }
-                        }.build()
-                        val bytes = Net.client.newCall(req).await { resp ->
-                            if (!resp.isSuccessful) throw java.io.IOException("HTTP ${resp.code}")
-                            resp.body?.bytes() ?: ByteArray(0)
-                        }
-                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                        val page = MangaPage(url, mapOf("User-Agent" to Net.USER_AGENT) + headers.orEmpty())
+                        MangaPageLoads.withFile(appContext, page) { BitmapFactory.decodeFile(it.path) }
                     }
                 }
             }.getOrNull()
         }
+
+    /** Under its own name only once it is whole: a page cut short by the app closing would stay broken. */
+    private fun savePage(page: Bitmap, file: File) {
+        val part = File(file.path + ".part")
+        try {
+            part.outputStream().use { check(page.compress(Bitmap.CompressFormat.PNG, 100, it)) { "The page could not be saved" } }
+            check(part.renameTo(file)) { "The page could not be saved" }
+        } finally {
+            page.recycle()
+            part.delete()
+        }
+    }
 
     suspend fun enhancePage(
         key: String,
@@ -588,8 +604,7 @@ object MangaUpscaleEngine {
 
         val bitmap = loadSourceBitmap(url, headers) ?: throw IllegalStateException("Original page is no longer available")
         try {
-            val pixels = bitmap.width.toLong() * bitmap.height.toLong()
-            if (pixels > UpscaleEligibility.MAX_GPU_PAGE_PIXELS) {
+            if (!UpscaleEligibility.fitsWhenDoubled(bitmap.width, bitmap.height)) {
                 throw IllegalStateException("Page is too large to upscale")
             }
             // Color and smooth gray shading go to Fast: MangaJaNai flattens color and adds tone to gradients.
@@ -607,13 +622,10 @@ object MangaUpscaleEngine {
                         downloadBestModel(h).getOrThrow()
                     }
                     val outFile = pageFile(UpscaleQuality.BEST, key)
-                    val resultBmp = inferenceMutex.withLock {
-                        upscaleTiled(bitmap, UpscaleQuality.BEST, bestModelFile(h), "best:$h", isValid)
-                    }
-                    try {
-                        outFile.outputStream().use { resultBmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
-                    } finally {
-                        resultBmp.recycle()
+                    inferenceMutex.withLock {
+                        // Finished meanwhile by an earlier ask for the same page.
+                        cachedPageExact(key, UpscaleQuality.BEST)?.let { return@withContext EnhancedPageResult(it, UpscaleQuality.BEST) }
+                        savePage(upscaleTiled(bitmap, UpscaleQuality.BEST, bestModelFile(h), "best:$h", isValid), outFile)
                     }
                     refreshStatus()
                     _pageCached.tryEmit(key)
@@ -630,13 +642,10 @@ object MangaUpscaleEngine {
                 downloadFastModel().getOrThrow()
             }
             val outFile = pageFile(UpscaleQuality.FAST, key)
-            val resultBmp = inferenceMutex.withLock {
-                upscaleTiled(bitmap, UpscaleQuality.FAST, fastModelFile(), "fast", isValid)
-            }
-            try {
-                outFile.outputStream().use { resultBmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            } finally {
-                resultBmp.recycle()
+            inferenceMutex.withLock {
+                // Finished meanwhile by an earlier ask for the same page.
+                cachedPageExact(key, UpscaleQuality.FAST)?.let { return@withContext EnhancedPageResult(it, UpscaleQuality.FAST) }
+                savePage(upscaleTiled(bitmap, UpscaleQuality.FAST, fastModelFile(), "fast", isValid), outFile)
             }
             refreshStatus()
             _pageCached.tryEmit(key)
