@@ -111,14 +111,18 @@ internal fun SubStyleBar(state: PlayerState, prefs: PlayerPrefs, actions: Player
     fun settings(change: (AppSettings) -> AppSettings) { touched++; actions.updateSettings(change) }
     fun size(n: Int) = prefs { it.copy(subScale = n.coerceIn(16, 120) / BASE_PX) }
 
-    Box(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 54.dp, start = 10.dp, end = 10.dp), contentAlignment = Alignment.TopCenter) {
-        FlowRow(
+    Box(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 54.dp, start = 4.dp, end = 4.dp), contentAlignment = Alignment.TopCenter) {
+        // Close keeps its own place at the end: it dropped to a row of its own on a phone.
+        Row(
             Modifier.widthIn(max = 1100.dp).clip(RoundedCornerShape(10.dp)).background(BarBg).border(1.dp, Edge, RoundedCornerShape(10.dp))
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { touched++ }
                 .padding(6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-            verticalArrangement = Arrangement.spacedBy(7.dp),
         ) {
+            FlowRow(
+                Modifier.weight(1f, fill = false),
+                horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
             // Font · size · bold.
             Group {
                 FontMenu(
@@ -150,8 +154,9 @@ internal fun SubStyleBar(state: PlayerState, prefs: PlayerPrefs, actions: Player
             }
             // Edge, thickness, position, embedded styles.
             Advanced(prefs, s, onOpen = { menuOpen = it }, onPrefs = ::prefs, onSettings = ::settings)
+            }
             Box(
-                Modifier.size(36.dp, 44.dp).clip(RoundedCornerShape(8.dp)).clickable { state.panel = null },
+                Modifier.size(30.dp, 44.dp).clip(RoundedCornerShape(8.dp)).clickable { state.panel = null },
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Rounded.Close, "Done", tint = InkSubtle, modifier = Modifier.size(18.dp)) }
         }
@@ -184,7 +189,7 @@ private fun FontMenu(
     val label = FONTS.firstOrNull { it.first == value }?.second ?: value.substringAfterLast('/').substringBeforeLast('.')
     Box {
         Row(
-            Modifier.height(44.dp).widthIn(min = 96.dp).clickable { open = true }.padding(horizontal = 10.dp),
+            Modifier.height(44.dp).widthIn(min = 72.dp).clickable { open = true }.padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {

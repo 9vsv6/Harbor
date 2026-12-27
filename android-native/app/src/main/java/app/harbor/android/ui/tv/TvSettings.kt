@@ -598,8 +598,8 @@ private fun otherControls(cat: Cat, s: AppSettings, p: app.harbor.android.data.P
         Control.Multi("passthroughFormats", "Passthrough formats", app.harbor.android.player.AudioPassthrough.formats.map { (key, label) -> Triple(key, label, if (key in s.audioPassthroughFormats) 1 else 0) }, ranked = false, detail = app.harbor.android.player.AudioPassthrough.PROCESSING_NOTE),
     ) else emptyList()) + mpvAudioControls(s)
     Cat.Sources -> listOf(
-        Control.Options("switchStalled", "Automatically switch stalled sources", onOff(s.autoNextStreamOnStall), OnOff),
-    ) + (if (s.autoNextStreamOnStall) listOf(Control.Options("stallWait", "Buffering time before switching", s.stallSec.toString(), secondsOptions(listOf(5, 10, 15, 30), s.stallSec))) else emptyList()) + listOf(
+        Control.Options("switchStalled", "Auto-skip stalled streams", onOff(s.autoNextStreamOnStall), OnOff, detail = "If a stream hasn't started playing in time (a dead source or an addon that's down), automatically try the next available stream. Off by default."),
+    ) + (if (s.autoNextStreamOnStall) listOf(Control.Options("stallWait", "How long to wait first", s.stallSec.toString(), secondsOptions(app.harbor.android.player.SourceRetry.STALL_WAITS, s.stallSec))) else emptyList()) + listOf(
         Control.Options("streamSort", "Source order", s.streamSort, listOf(Opt("addon", "Addon order"), Opt("harbor", "Harbor ranking")) + app.harbor.android.data.Ranking.sourceSorts.map { Opt(it.key, it.value) }),
         Control.Options("animeImdb", "Prefer IMDb IDs for anime", onOff(s.animePreferImdbStreams), OnOff),
         Control.Multi("filterResolution", "Resolutions", filterItems(listOf("2160" to "4K", "1080" to "1080p", "720" to "720p", "480" to "SD"), s.streamFilter.resolutions.map { it.toString() }.toSet()), ranked = false),
@@ -1094,7 +1094,7 @@ private fun SettingsPane(
                     )
                     Cat.Sources -> listOf(
                         "Source order" to (app.harbor.android.data.Ranking.sourceSorts[s.streamSort] ?: if (s.streamSort == "addon") "Addon order" else "Harbor ranking"),
-                        "Switch stalled sources" to if (s.autoNextStreamOnStall) "After ${s.stallSec} s" else "Off",
+                        "Auto-skip stalled streams" to if (s.autoNextStreamOnStall) "After ${s.stallSec} s" else "Off",
                         "Resolutions" to s.streamFilter.resolutions.sortedDescending().joinToString(" / ") { if (it == 2160) "4K" else "${it}p" }.ifEmpty { "Any" },
                         "Codecs" to s.streamFilter.codecs.sorted().joinToString(" / ").ifEmpty { "Any" },
                         "Cached only" to if (s.streamFilter.cachedOnly) "On" else "Off",

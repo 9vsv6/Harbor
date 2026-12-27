@@ -183,6 +183,15 @@ class MainActivity : ComponentActivity() {
                     val chosen by repository.profileChosen.collectAsState()
                     val loaded by repository.ready.collectAsState()
                     val setupStep by repository.setupStep.collectAsState()
+                    if (app.harbor.android.perf.Perf.isTv) {
+                        // Behind every TV page: the window's own color was gone on an Android 9 TV once the screensaver
+                        // had shown, which left Settings and Search pure black. In its place, so the screen is filled once.
+                        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(app.harbor.android.ui.HarborColors.Canvas))
+                        androidx.compose.runtime.LaunchedEffect(Unit) {
+                            androidx.compose.runtime.withFrameNanos { }
+                            window.setBackgroundDrawable(null)
+                        }
+                    }
                     if (loaded && !app.harbor.android.perf.Perf.isTv) app.harbor.android.ui.AskForNotificationsAfterSetup(repository, setupStep)
                     if (loaded && setupStep < app.harbor.android.data.SetupProgress.COMPLETE) androidx.compose.runtime.LaunchedEffect(Unit) {
                         app.harbor.android.ui.SettingsNews.markAllSeen(this@MainActivity)

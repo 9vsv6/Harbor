@@ -314,9 +314,9 @@ internal fun TvPlayerConnecting(state: PlayerState, actions: PlayerActions) {
     val unit = (LocalConfiguration.current.screenHeightDp / 540f).coerceIn(0.8f, 2.2f)
     CompositionLocalProvider(LocalUnit provides unit) {
         app.harbor.android.ui.TvConnecting(
-            state.meta, null, null, onCancel = actions::back, extra = state.quality,
+            state.meta, null, state.sourceTry.takeIf { it > 1 }?.let { app.harbor.android.i18n.I18n.tr("Trying source") + " $it" }, onCancel = actions::back, extra = state.quality,
             failure = state.error?.let { message ->
-                app.harbor.android.ui.TvConnectFailure(message, onRetry = actions::retry) {
+                app.harbor.android.ui.TvConnectFailure(message, title = state.errorTitle, onRetry = actions::retry) {
                     state.panel = Panel.Sources
                     actions.loadSources()
                 }

@@ -539,7 +539,7 @@ internal fun RemoteKeyboardOverlay(
 
         val submit: () -> Unit = {
             keyboard?.hide()
-            RemoteSession.send("submitText")
+            RemoteSession.send("submitText") { with(app.harbor.android.data.devices.RemoteControl) { typed(value) } }
             onSubmit()
         }
 
@@ -607,7 +607,7 @@ internal fun RemoteKeyboardOverlay(
                     value = value,
                     onValueChange = { next ->
                         value = next
-                        RemoteSession.send("setText") { put("text", next) }
+                        RemoteSession.send("setText") { with(app.harbor.android.data.devices.RemoteControl) { typed(next) } }
                     },
                     singleLine = true,
                     textStyle = TextStyle(

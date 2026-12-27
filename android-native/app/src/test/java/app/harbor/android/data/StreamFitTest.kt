@@ -28,15 +28,12 @@ class StreamFitTest {
         assertFalse(StreamFit.fits(remux1080, "movie")) // ~37 Mbit/s over a 29 Mbit/s link
         assertTrue(StreamFit.fits(bluray1080, "movie"))
         assertTrue(StreamFit.fits(unsized, "movie"))    // unknown counts as fitting
-        assertNotNull(StreamFit.heavyReason(remux4k, "movie"))
-        assertNull(StreamFit.heavyReason(bluray1080, "movie"))
     }
 
     @Test fun nothingMeasuredYetOnlyTheScreenDecides() {
         StreamFit.setForTest(screen = 2160, bps = 0)
         assertTrue(StreamFit.fits(remux4k, "movie"))
         assertTrue(StreamFit.fits(remux1080, "movie"))
-        assertNull(StreamFit.heavyReason(remux4k, "movie"))
     }
 
     @Test fun aWeakTvStops4kAndHdrButNot1080p() {

@@ -1307,6 +1307,7 @@ private fun PhoneHero(
                 reviews = reviewTarget,
                 onOpenProfile = onOpenProfile,
                 playDetail = target?.takeIf { resuming }?.let { repository.remainingFor(it, meta.id) }?.let { remainingText(it) },
+                playDetailShort = target?.takeIf { resuming }?.let { repository.remainingFor(it, meta.id) }?.let { remainingLabel(it) },
             )
         }
     }

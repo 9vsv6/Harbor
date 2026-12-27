@@ -952,7 +952,7 @@ private fun CwCard(item: CwItem, onOpen: () -> Unit, onDismiss: () -> Unit, onPl
     }
 }
 
-private fun remainingLabel(ms: Long): String {
+internal fun remainingLabel(ms: Long): String {
     // Rounded up: the last seconds read "1m left", never "0m left".
     val minutes = ((ms + 59_999) / 60_000).coerceAtLeast(1)
     if (minutes < 60) return "${minutes}m left"

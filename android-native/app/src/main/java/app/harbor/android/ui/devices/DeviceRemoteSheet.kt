@@ -168,7 +168,7 @@ fun DeviceRemoteHost() {
         voiceJob = scope.launch {
             RemoteSession.send("openSearch")
             delay(700L)
-            RemoteSession.send("setText") { put("text", spoken) }
+            RemoteSession.send("setText") { with(app.harbor.android.data.devices.RemoteControl) { typed(spoken) } }
             delay(200L)
             RemoteSession.send("submitText")
         }

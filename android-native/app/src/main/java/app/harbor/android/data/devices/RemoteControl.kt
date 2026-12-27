@@ -187,6 +187,8 @@ object RemoteControl {
     @Volatile var player: RemotePlayer? = null
     /** Presses a direction, OK or Back on the screen in front. */
     @Volatile var press: ((keyCode: Int) -> Unit)? = null
+    /** Ends the screensaver, which would cover the page or text asked for. Arrows end it as a real remote's do, and Search and the rest go through here. */
+    @Volatile var wake: (() -> Unit)? = null
     /** Leaves the player, so the page asked for can show. */
     @Volatile var showPages: (() -> Unit)? = null
     val open = MutableStateFlow<RemoteOpen?>(null)
@@ -205,6 +207,12 @@ object RemoteControl {
         "select" to android.view.KeyEvent.KEYCODE_DPAD_CENTER,
         "back" to android.view.KeyEvent.KEYCODE_BACK,
     )
+
+    /** Typed text: PC calls it "value"; Harbor for Android up to 1.0.24.1 sent only "text". */
+    internal fun typed(command: JsonObject): String? = (command.text("value") ?: command.text("text"))?.take(500)
+
+    /** The same the other way round, so that both PC and an older Harbor for Android can read it. */
+    fun kotlinx.serialization.json.JsonObjectBuilder.typed(text: String) { put("value", text); put("text", text) }
 
     /** A title another device named: only something this one can look up itself, never a file or an address. */
     internal fun title(command: JsonObject, play: Boolean): RemoteOpen.Title? {
@@ -239,6 +247,7 @@ object RemoteControl {
     }
 
     private fun show(target: RemoteOpen) {
+        wake?.invoke()
         open.value = target
         showPages?.invoke()
     }
@@ -261,8 +270,9 @@ object RemoteControl {
             "nav" -> KEYS[command.text("key")]?.let { press?.invoke(it) }
             "openSearch" -> { RemoteTyping.ask(); show(RemoteOpen.Search) }
             "openService" -> command.text("service")?.takeIf { app.harbor.android.data.StreamingServices.all.any { s -> s.key == it } }?.let { show(RemoteOpen.Service(it)) }
-            "setText" -> command.text("text")?.take(500)?.let(RemoteTyping::set)
-            "submitText" -> RemoteTyping.submit()
+            "setText" -> typed(command)?.let { wake?.invoke(); RemoteTyping.set(it) }
+            // PC sends the whole text along with Enter, so its last letters can't be missed.
+            "submitText" -> { wake?.invoke(); typed(command)?.let(RemoteTyping::set); RemoteTyping.submit() }
             "blurText" -> RemoteTyping.current()?.done?.invoke()
             "castDiscover" -> casting?.search()
             "castStop" -> casting?.choose(null)

@@ -346,4 +346,13 @@ class DevicesTest {
         org.junit.Assert.assertEquals("Dexter: Resurrection", RemoteSession.ownName("series", "Dexter: Resurrection"))
         org.junit.Assert.assertEquals("Movie · Part 2", RemoteSession.ownName("movie", "Movie · Part 2"))
     }
+
+    @Test fun `text typed on PC's remote arrives, and what this app types reaches PC and older versions`() {
+        val pc = kotlinx.serialization.json.buildJsonObject { put("action", kotlinx.serialization.json.JsonPrimitive("setText")); put("value", kotlinx.serialization.json.JsonPrimitive("dune")) }
+        assertEquals("dune", RemoteControl.typed(pc))
+        val sent = kotlinx.serialization.json.buildJsonObject { with(RemoteControl) { typed("dune") } }
+        assertEquals(setOf("value", "text"), sent.keys)
+        assertEquals("dune", RemoteControl.typed(kotlinx.serialization.json.JsonObject(sent - "value")))
+        assertEquals(null, RemoteControl.typed(kotlinx.serialization.json.JsonObject(emptyMap())))
+    }
 }

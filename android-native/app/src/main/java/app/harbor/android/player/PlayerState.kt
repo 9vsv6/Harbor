@@ -239,6 +239,10 @@ class PlayerState {
     var sleepAt by mutableStateOf<Long?>(null)
     var stillWatching by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
+    /** The failure page's heading, for a source that failed. */
+    var errorTitle by mutableStateOf<String?>(null)
+    /** Which source autoplay is on after others failed (2, 3…); 0 for the first. */
+    var sourceTry by mutableStateOf(0)
     var resumedFromMs by mutableLongStateOf(0)
     /** Short-lived feedback from gestures: "+10s", "Volume 60%". */
     var hint by mutableStateOf<String?>(null)

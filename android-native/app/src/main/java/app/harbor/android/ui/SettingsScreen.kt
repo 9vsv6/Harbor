@@ -1138,10 +1138,10 @@ private fun PlayerSection(repository: Repository, settings: AppSettings, set: ((
         ToggleRow("Look for sources before the release date", "Look for a source even when the listed release date is in the future. The countdown remains visible.", settings.allowFutureEpisodes) { on -> set { it.copy(allowFutureEpisodes = on) } }
         ToggleRow("Stay on one source for a season", "For series and anime, keep playing the rest of the season from the release you first picked. Applies whether Play is instant or manual.", settings.seasonSourceLock) { on -> set { it.copy(loadingGroup = it.loadingGroup.copy(seasonSourceLock = on)) } }
         HarborHeading("Sources", "Which source plays, and what happens when it struggles.")
-        ToggleRow("Auto-skip stalled streams", "Moves to the next source when a stream keeps buffering.", settings.autoNextStreamOnStall) { v -> set { it.copy(autoNextStreamOnStall = v) } }
+        ToggleRow("Auto-skip stalled streams", "If a stream hasn't started playing in time (a dead source or an addon that's down), automatically try the next available stream. Off by default.", settings.autoNextStreamOnStall) { v -> set { it.copy(autoNextStreamOnStall = v) } }
         if (settings.autoNextStreamOnStall) {
-            RowText("How long to wait first", "How long a stream may buffer before Harbor tries the next one.")
-            PillChoice(listOf(5 to "5 s", 10 to "10 s", 15 to "15 s", 30 to "30 s"), settings.stallSec) { v -> set { it.copy(stallSec = v) } }
+            RowText("How long to wait first", "Slow addons and P2P sources often need more than 10 seconds to start. Raise this if streams are being skipped before they get a fair chance.")
+            PillChoice((app.harbor.android.player.SourceRetry.STALL_WAITS + settings.stallSec).distinct().sorted().map { it to "$it s" }, settings.stallSec) { v -> set { it.copy(stallSec = v) } }
         }
     }
     // ---- Engine ----

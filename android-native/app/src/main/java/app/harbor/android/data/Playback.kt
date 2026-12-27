@@ -6,7 +6,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.withLock
 
 /** A stream ready to hand to the player: where it came from and the URL to open. */
-data class Ready(val stream: Stream, val url: String, val addonId: String? = null)
+data class Ready(val stream: Stream, val url: String, val addonId: String? = null, /** Harbor chose it, not you (PC's autoFired). */ val auto: Boolean = false)
 
 data class RankedStream(val addon: Addon, val stream: Stream, val selection: StreamSelection = StreamSelection())
 
@@ -412,14 +412,15 @@ object Playback {
     suspend fun best(ranked: List<RankedStream>, debrid: DebridAccount?, attempts: Int = 3, accounts: List<DebridAccount> = listOfNotNull(debrid), addons: List<Addon> = ranked.map { it.addon }.distinct(), preferred: SourceRef? = null, videoId: String? = preferred?.videoId, settings: AppSettings = AppSettings()): Ready? {
         val localTorrent = TorrentEngine.canPlay(settings)
         // Picker sorting changes the rows, never the remembered first choice for automatic play.
-        val candidates = autoCandidates(ranked, preferred, debrid != null || accounts.isNotEmpty(), videoId, localTorrent)
+        val alive = ranked.filterNot { app.harbor.android.player.DeadSources.has(it.stream) }.ifEmpty { ranked }
+        val candidates = autoCandidates(alive, preferred, debrid != null || accounts.isNotEmpty(), videoId, localTorrent)
         val failures = mutableListOf<ResolveFailure>()
         for (candidate in candidates.filter { it.stream.playable(debrid != null || accounts.isNotEmpty(), localTorrent) }.take(attempts)) {
             // Cancelled (you picked another source meanwhile): stop, rather than open the next candidate too.
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
             runCatching { resolve(candidate.stream, debrid, candidate.addon.manifest.id, accounts, candidate.selection, settings) }
                 .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it else failures += providerFailure(it as Exception) }
-                .getOrNull()?.let { ready -> return redirected(ready, addons) }
+                .getOrNull()?.let { ready -> return redirected(ready, addons).copy(auto = true) }
         }
         if (failures.isNotEmpty()) throw chooseResolveFailure(failures, candidates.firstOrNull()?.selection ?: StreamSelection.forVideo(null, videoId))
         return null

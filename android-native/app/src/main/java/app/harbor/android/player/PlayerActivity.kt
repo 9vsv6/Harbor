@@ -200,7 +200,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     /** When buffering started, for switching source on a stall; 0 when not buffering. */
     private var bufferingSince = 0L
     private var fitSavedAt = 0L
-    private var heavyToldFor: String? = "none"
+    private var slowToldFor: String? = "none"
     private var rebuffers = 0
     private var bestBandwidth = 0L
     private var rxFrom = 0L
@@ -216,7 +216,17 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
 
     /** The source as Harbor fingerprints it for ad skip (ih_hash_file), null for direct links. */
     private var currentSource: String? = null
-    private val stalledKeys = mutableSetOf<String>()
+    /** Autoplay chose what plays now, not you (PC's autoFired): it may give way to the next one by itself. */
+    private var autoPicked = false
+    /** How many sources failed for this video before this one. */
+    private var sourceAttempt = 0
+    /** This source was opened a second time already. */
+    private var reopened = false
+    /** It answered, but nothing in it could be played. */
+    private var unplayable = false
+    /** When this source began to open; 0 until it does. */
+    private var openedAt = 0L
+    private var nextSourceJob: Job? = null
     private var activeTorrentRef: app.harbor.android.data.TorrentEngine.StreamRef? = null
     private var p2pStatsJob: Job? = null
     private var p2pReopening = false
@@ -260,7 +270,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         activeTorrentRef = next
         p2pStatsJob?.cancel()
         p2pReopening = false
-        slowSwarmReopen.reset(url, instantPlay = repository.autoPlay.value)
+        slowSwarmReopen.reset(url, instantPlay = autoPicked)
         if (next == null) {
             state.p2pStats = null
             return
@@ -337,6 +347,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
 
     /** Opens the video, over several connections or through the storage cache when those are on. */
     private fun loadVideo(url: String, headers: Map<String, String>, startMs: Long, filename: String?, subtitles: List<ExternalSubtitleTrack> = emptyList()) {
+        if (openedAt == 0L) openedAt = System.currentTimeMillis()
         if (currentOffline == null && unprocessedUrl != url && app.harbor.android.data.devices.VideoProcessing.device(url, headers) != null) {
             boost.close()
             if (engine !is ProcessedEngine) replaceEngine(ProcessedEngine(createMedia3(), screenForProcessing(), ::playUnprocessed))
@@ -482,7 +493,8 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         if (intent.getStringExtra(EXTRA_URL) == null) return finish()
         exactRecoveryJob?.cancel()
         exactRecoveryJob = null
-        exactRecoveryAttempts = 0
+        nextSourceJob?.cancel()
+        newSource(auto = intent.getBooleanExtra(EXTRA_AUTO, false), attempt = 0)
         mediaSession?.withdraw()
         playbackJob?.cancel()
         mpvSwitchJob?.cancel()
@@ -625,6 +637,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         val sameVideo = state.videoId == videoId
         playbackAttempt++
         growing.reset()
+        openedAt = 0L
         val attempt = playbackAttempt
         val openingMeta = metaId
         val openingType = type
@@ -671,6 +684,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             if (required && offline == null) {
                 preparingPlayback = false
                 state.buffering = false
+                state.errorTitle = null
                 state.error = "Saved download is no longer available"
                 return@launch
             }
@@ -733,12 +747,6 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         state.currentUrl = openingUrl
         externalAudio.reset()
         trackTorrentStream(openingUrl)
-        // A weak TV warns before 4K, Dolby Vision or HDR: one froze a 1.5 GB box once (watchdog reboot).
-        // It still plays: any source you pick is yours to try.
-        currentStream?.let(app.harbor.android.data.StreamFit::tooHeavy)?.let { warning ->
-            state.hint = warning
-            state.hintIcon = 0
-        }
         val openingHeaders = if (currentOffline != null) emptyMap() else headers
         val filename = currentStream?.behaviorHints?.filename
         val sourceProbe = (engine as? ExoEngine)?.prepareSource(openingUrl, openingHeaders, filename)
@@ -1063,21 +1071,16 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             if (offline && !toldOffline) { state.hint = app.harbor.android.ui.OFFLINE_TITLE; state.hintIcon = 0 }
             toldOffline = offline
             if (offline && bufferingSince > 0) bufferingSince = now
-            // A source too heavy for the connection stalls again and again: say so once, with what would play.
-            if (!offline && state.buffering && state.hasPlayed && (rebuffers >= 3 || bufferingSince in 1 until now - 6_000) && heavyToldFor != currentStreamKey) {
-                heavyToldFor = currentStreamKey
+            if (offline && openedAt > 0) openedAt = now
+            // A source too heavy for the connection stalls again and again: that is the connection's real limit.
+            if (!offline && state.buffering && state.hasPlayed && (rebuffers >= 3 || bufferingSince in 1 until now - 6_000) && slowToldFor != currentStreamKey) {
+                slowToldFor = currentStreamKey
                 app.harbor.android.data.StreamFit.remember(bestBandwidth, stalled = true)
-                currentStream?.let { app.harbor.android.data.StreamFit.heavyReason(it, type) }?.let { state.hint = it; state.hintIcon = 0 }
             }
-
-            // Harbor's "next source when a stream stalls".
             if (state.buffering && !state.ended && state.error == null && state.castingTo == null) {
-                if (bufferingSince == 0L) bufferingSince = System.currentTimeMillis()
-                else if (settings.autoNextStreamOnStall && System.currentTimeMillis() - bufferingSince > settings.stallSec * 1_000L) {
-                    bufferingSince = Long.MAX_VALUE / 2 // Once per stall.
-                    switchOnStall()
-                }
+                if (bufferingSince == 0L) bufferingSince = now
             } else bufferingSince = 0L
+            watchStart(now)
 
             maybeAutomaticSubtitleSync()
             prepareNextDownload()
@@ -1182,7 +1185,8 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     }
 
     override fun onError(message: String) {
-        if (preparingSource || fallbackPending) return
+        if (preparingSource || fallbackPending || nextSourceJob?.isActive == true) return
+        if ((engine as? ExoEngine)?.cantPlay == true) unplayable = true
         if (recoverPaired(message)) return
         // Slow-swarm reopen (PC commits f63fb0316 / d1e258c08 / a64cdf7ea): keep reopening a
         // manually picked local P2P torrent after startup timeouts while THAT selected file keeps
@@ -1271,10 +1275,114 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             }
             return
         }
-        showError(message)
+        sourceFailed()
     }
 
-    private fun showError(message: String) {
+    private fun newSource(auto: Boolean, attempt: Int, again: Boolean = false) {
+        autoPicked = auto
+        sourceAttempt = attempt
+        reopened = again
+        unplayable = false
+        state.sourceTry = if (attempt > 0) attempt + 1 else 0
+    }
+
+    /** Neither player could go on with this source. */
+    private fun sourceFailed() {
+        val status = (engine as? ExoEngine)?.httpStatus ?: 0
+        val place = engine.positionMs.takeIf { it > 0 } ?: loadStartMs.takeIf { it > 0 }
+        if (state.hasPlayed && !unplayable && (place ?: 0) > SourceRetry.PLAYED_MS) {
+            if (status > 0) markDead(status)
+            tellFailure(status, brokeOff = true)
+            return
+        }
+        if (reopen(place, status)) return
+        markDead(status)
+        if (autoPicked) nextSource(place) else tellFailure(status)
+    }
+
+    private fun tellFailure(status: Int = 0, brokeOff: Boolean = false, exhausted: Boolean = false) {
+        val message = SourceRetry.describe(status, brokeOff, exhausted, opened = unplayable)
+        showError(message.detail, message.title)
+    }
+
+    /** Without a network every source fails, so that says nothing about this one. */
+    private fun markDead(status: Int = 0, stub: Boolean = false) {
+        if (getSystemService(android.net.ConnectivityManager::class.java).activeNetwork != null) currentStream?.let { DeadSources.mark(it, status, stub) }
+    }
+
+    /** Once per source: a fresh link for the same file from your debrid service, or the same address again. */
+    private fun reopen(place: Long?, status: Int): Boolean {
+        val stream = currentStream ?: return false
+        if (reopened || unplayable || activeTorrentRef != null) return false
+        val renew = stream.fileIdentity != null
+        // Both players had this address already, or its provider no longer has the file.
+        if (!renew && (triedMpv && triedMedia3 || SourceRetry.gone(status))) return false
+        reopened = true
+        val attempt = playbackAttempt
+        val videoId = state.videoId
+        state.error = null
+        state.buffering = true
+        nextSourceJob = lifecycleScope.launch {
+            val ready = if (!renew) null else try {
+                Playback.retryExact(stream, repository.debrid.value, currentAddonId, repository.debridAccounts())
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+            if (attempt != playbackAttempt || currentStream !== stream || isFinishing || isDestroyed) return@launch
+            nextSourceJob = null
+            when {
+                ready != null -> switchTo(videoId, ready.copy(auto = autoPicked), place, sourceAttempt, again = true)
+                renew -> { markDead(status); if (autoPicked) nextSource(place) else tellFailure(status) }
+                else -> begin(videoId, state.currentUrl, place)
+            }
+        }
+        return true
+    }
+
+    /** A source that hasn't started: autoplay's pick makes way in time, your own says so in the end. */
+    private fun watchStart(now: Long) {
+        if (openedAt == 0L || state.hasPlayed || state.error != null || state.ended || state.castingTo != null || preparingPlayback || preparingSource ||
+            engine.durationMs > 0 || engine is ProcessedEngine || nextSourceJob?.isActive == true || exactRecoveryJob?.isActive == true || p2pReopening ||
+            state.panel == Panel.Sources || (engine as? ExoEngine)?.wantsPlay == false || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) ||
+            !state.currentUrl.startsWith("http") || app.harbor.android.data.TorrentEngine.isPairedUrl(state.currentUrl)
+        ) return
+        val moving = state.p2pStats?.let { it.downloadSpeed > 0 || it.unchoked > 0 } == true
+        when (SourceRetry.step(now - openedAt, autoPicked, sourceAttempt, state.settings.autoNextStreamOnStall, state.settings.stallSec, activeTorrentRef != null, moving)) {
+            SourceRetry.Step.Wait -> Unit
+            SourceRetry.Step.Next -> { markDead(); nextSource(loadStartMs.takeIf { it > 0 }) }
+            // It may still come: playback that starts takes this page away.
+            SourceRetry.Step.Tell -> tellFailure()
+        }
+    }
+
+    /** Autoplay goes on with the source after this one, from the same place (PC's openNextSource). */
+    private fun nextSource(place: Long?, cachedFirst: Boolean = false) {
+        if (nextSourceJob?.isActive == true) return
+        if (sourceAttempt >= SourceRetry.MAX_ATTEMPTS) { tellFailure(exhausted = true); return }
+        val attempt = playbackAttempt
+        val videoId = state.videoId
+        engine.pause()
+        state.hasPlayed = false
+        state.error = null
+        state.buffering = true
+        state.sourceTry = sourceAttempt + 2
+        nextSourceJob = lifecycleScope.launch {
+            val ready = try {
+                val candidates = (state.sources ?: rankedHere(videoId).also { if (attempt == playbackAttempt) state.sources = it })
+                    .filterNot { DeadSources.has(it.stream) }
+                    .let { list -> app.harbor.android.data.StreamFit.comfortableFirst(list) { it.stream } }
+                    .let { list -> if (cachedFirst) list.sortedByDescending { Ranking.traits(it.stream).cached } else list }
+                Playback.best(candidates, repository.debrid.value, accounts = repository.debridAccounts(), videoId = videoId, settings = state.settings)
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+            if (attempt != playbackAttempt || isFinishing || isDestroyed) return@launch
+            nextSourceJob = null
+            if (ready == null) { tellFailure(exhausted = true); return@launch }
+            val sources = state.sources
+            switchTo(videoId, ready, place, sourceAttempt + 1)
+            state.sources = sources
+        }
+    }
+
+    private fun showError(message: String, title: String? = null) {
+        state.errorTitle = title
         state.error = message
         state.buffering = false
         syncMediaSession()
@@ -3221,7 +3329,6 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
 
     // Mirrors PC src/views/player/hooks/use-auto-retry.ts: recovery cannot select another physical file.
     private var exactRecoveryJob: Job? = null
-    private var exactRecoveryAttempts = 0
 
     private var pairedRecoveredAt = 0L
 
@@ -3250,14 +3357,9 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         return true
     }
 
-    private fun recoverExactFile(automatic: Boolean = false): Boolean {
+    private fun recoverExactFile(): Boolean {
         val stream = currentStream?.takeIf { it.fileIdentity != null } ?: return false
         if (exactRecoveryJob?.isActive == true) return true
-        if (automatic && exactRecoveryAttempts >= 5) {
-            showError(app.harbor.android.data.ResolveFailure.messageFor("exact-file-unavailable"))
-            return true
-        }
-        if (automatic) exactRecoveryAttempts++ else exactRecoveryAttempts = 0
         val attempt = playbackAttempt
         val videoId = state.videoId
         val position = engine.positionMs.takeIf { it > 0 } ?: loadStartMs.takeIf { it > 0 }
@@ -3271,7 +3373,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
                 val ready = Playback.retryExact(stream, repository.debrid.value, currentAddonId, repository.debridAccounts())
                 if (attempt == playbackAttempt && currentStream === stream && state.videoId == videoId && !isFinishing && !isDestroyed) {
                     exactRecoveryJob = null
-                    switchTo(videoId, ready, position)
+                    switchTo(videoId, ready.copy(auto = autoPicked), position, sourceAttempt)
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -3285,7 +3387,8 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     private fun currentRef(): Playback.SourceRef =
         Playback.sourceRef(currentStream ?: app.harbor.android.data.Stream(name = currentStreamKey), currentAddonId)
 
-    private fun switchTo(videoId: String, ready: Ready, startAt: Long?) {
+    private fun switchTo(videoId: String, ready: Ready, startAt: Long?, attempt: Int = 0, again: Boolean = false) {
+        newSource(ready.auto, attempt, again)
         if (!ready.url.startsWith("file:")) ready.addonId?.let { repository.rememberRelease(metaId, videoId, ready.stream, it) }
         currentStream = ready.stream
         headers = ready.stream.behaviorHints?.proxyHeaders?.request.orEmpty()
@@ -3297,8 +3400,6 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         // Another file: other subtitles are now the ones made for it.
         if (state.addonSubs != null) showSubs(state.allAddonSubs)
         if (videoId != state.videoId) {
-            exactRecoveryAttempts = 0
-            stalledKeys.clear()
             // "Off for this video": the next episode tries Anime4K again at its size's level.
             anime4kOffHere = false
         }
@@ -3351,7 +3452,6 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         lifecycleScope.launch {
             runCatching { Playback.redirected(Playback.resolve(source.stream, repository.debrid.value, source.addon.manifest.id, repository.debridAccounts(), source.selection, state.settings, userPicked = true), sourceAddons(source)) }
                 .onSuccess { ready ->
-                    exactRecoveryAttempts = 0
                     val sources = state.sources
                     repository.rememberRelease(metaId, state.videoId, source.stream, source.addon.manifest.id)
                     repository.seasonPlayed(metaId, state.videoId, source.stream, source.addon.manifest.id, picked = true)
@@ -3365,31 +3465,6 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     /** The addons behind this episode's sources, whose hosts the redirect step may follow. */
     private fun sourceAddons(source: RankedStream): List<app.harbor.android.data.Addon> =
         (state.sources.orEmpty().map { it.addon } + source.addon).distinct()
-
-    /** The stream has buffered for too long: move to the next source that opens, from the same spot. */
-    private fun switchOnStall() {
-        if (recoverExactFile(automatic = true)) return
-        val videoId = state.videoId
-        val position = engine.positionMs.takeIf { it > 0 }
-        currentStreamKey?.let { stalledKeys += "$currentAddonId|$it" }
-        state.hint = "Slow source: trying the next one…"
-        state.hintIcon = 0
-        lifecycleScope.launch {
-            val candidates = (state.sources ?: rankedHere(videoId).also { state.sources = it })
-                .filter { "${it.addon.manifest.id}|${Playback.streamKey(it.stream)}" !in stalledKeys }
-                .let { list -> app.harbor.android.data.StreamFit.comfortableFirst(list) { it.stream } }
-            val debrid = repository.debrid.value
-            for (candidate in candidates.take(3)) {
-                val ready = runCatching { Playback.redirected(Playback.resolve(candidate.stream, debrid, candidate.addon.manifest.id, repository.debridAccounts(), candidate.selection, state.settings), sourceAddons(candidate)) }.getOrNull() ?: continue
-                if (state.videoId != videoId || !state.buffering) return@launch
-                val sources = state.sources
-                switchTo(videoId, ready, startAt = position)
-                state.sources = sources
-                return@launch
-            }
-            state.hint = "No other source to try"
-        }
-    }
 
     override fun enterPip() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -4100,34 +4175,14 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         val key = state.videoId + "|" + state.currentUrl
         if (stubNoticeFor == key) return
         stubNoticeFor = key
-        if (currentStream?.fileIdentity != null) {
-            showError(app.harbor.android.data.ResolveFailure.messageFor("stub-or-error-video"))
+        // Autoplay goes straight on to a source that's ready, cached ones first, from your saved place and not the stand-in clip's.
+        if (autoPicked) {
+            markDead(stub = true)
+            nextSource(null, cachedFirst = true)
             return
         }
-        // Instant play: straight on to a source that's ready (cached ones first), as a stalled one does.
-        if (repository.autoPlay.value) {
-            val videoId = state.videoId
-            currentStreamKey?.let { stalledKeys += "$currentAddonId|$it" }
-            state.hint = "That source isn't ready yet (still downloading on your debrid service): trying a ready one…"
-            state.hintIcon = 0
-            lifecycleScope.launch {
-                val candidates = (state.sources ?: rankedHere(videoId).also { state.sources = it })
-                    .filter { "${it.addon.manifest.id}|${Playback.streamKey(it.stream)}" !in stalledKeys }
-                    .let { list -> app.harbor.android.data.StreamFit.comfortableFirst(list) { it.stream } }
-                    .sortedByDescending { app.harbor.android.data.Ranking.traits(it.stream).cached }
-                val debrid = repository.debrid.value
-                for (candidate in candidates.take(3)) {
-                    val ready = runCatching { Playback.redirected(Playback.resolve(candidate.stream, debrid, candidate.addon.manifest.id, repository.debridAccounts(), candidate.selection, state.settings), sourceAddons(candidate)) }.getOrNull() ?: continue
-                    if (state.videoId != videoId) return@launch
-                    val sources = state.sources
-                    // From your saved place in the episode, not the stand-in clip's.
-                    switchTo(videoId, ready, startAt = null)
-                    state.sources = sources
-                    return@launch
-                }
-                state.hint = "This source isn't ready yet: your debrid service is still downloading it. Pick another source."
-                state.panel = Panel.Sources
-            }
+        if (currentStream?.fileIdentity != null) {
+            showError(app.harbor.android.data.ResolveFailure.messageFor("stub-or-error-video"))
             return
         }
         state.hint = "This source isn't ready yet: your debrid service is still downloading it. Pick another source."
@@ -4205,6 +4260,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
 
     companion object {
         private const val EXTRA_URL = "url"
+        private const val EXTRA_AUTO = "auto"
         /** One real seek this long after the last press of a run. */
         private const val SEEK_SETTLE_MS = 200L
         private const val SUBTITLE_GLIDE_MS = 240f
@@ -4242,6 +4298,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         ): Intent =
             Intent(context, PlayerActivity::class.java)
                 .putExtra(EXTRA_URL, ready.url)
+                .putExtra(EXTRA_AUTO, ready.auto)
                 .putExtra(EXTRA_TYPE, type)
                 .putExtra(EXTRA_META, metaId)
                 .putExtra(EXTRA_METADATA, meta?.let { Net.json.encodeToString(Meta.serializer(), it) })

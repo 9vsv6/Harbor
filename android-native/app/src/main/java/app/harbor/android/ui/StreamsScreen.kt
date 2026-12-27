@@ -198,7 +198,7 @@ private fun StreamsScreenBody(
     // TV: the source whose link is being fetched, for Big Picture's Connecting screen.
     var connecting by remember { mutableStateOf<RankedStream?>(null) }
 
-    fun play(item: RankedStream) {
+    fun play(item: RankedStream, auto: Boolean = false) {
         val stream = item.stream
         // You chose one: Instant play mustn't start another over it when the last addon answers.
         autoPlayed = true
@@ -221,7 +221,7 @@ private fun StreamsScreenBody(
             // Cancelled (Cancel, or another source tapped meanwhile): not an error, and the newer
             // play's Connecting state is left alone.
             if (!isActive) return@launch
-            result.onSuccess { onPlay(it) }.onFailure { if (it !is kotlinx.coroutines.CancellationException) error = it.message }
+            result.onSuccess { onPlay(it.copy(auto = auto)) }.onFailure { if (it !is kotlinx.coroutines.CancellationException) error = it.message }
             // The Connecting screen stays up until the player covers it, so the list doesn't flash.
             if (result.isSuccess && !app.harbor.android.perf.Perf.isTv) kotlinx.coroutines.delay(1500)
             status = null
@@ -260,7 +260,7 @@ private fun StreamsScreenBody(
             val partial = kotlinx.coroutines.channels.Channel<List<app.harbor.android.data.Stream>>(kotlinx.coroutines.channels.Channel.CONFLATED)
             // Auto-play starts the first link that arrives: a provider's slowest server can take 40 s.
             fun autoStart(list: List<RankedStream>) {
-                if ((autoPlay || forceAutoPlay) && !autoPlayed) list.firstOrNull { it.stream.playable(false) }?.let { autoPlayed = true; play(it) }
+                if ((autoPlay || forceAutoPlay) && !autoPlayed) list.firstOrNull { it.stream.playable(false) }?.let { autoPlayed = true; play(it, auto = true) }
             }
             val shower = launch { for (links in partial) rank(links).also { showSources(it); autoStart(it) } }
             val links = app.harbor.android.data.plugins.PluginBrowse.links(downloadContext, item, plugin.data) { partial.trySend(it) }
@@ -950,7 +950,7 @@ internal fun TvConnecting(
             val facts = listOfNotNull(stream?.let { facetValues(it)[Facet.Resolution] }, stream?.let { streamSize(it) }).ifEmpty { listOfNotNull(extra) }
             if (facts.isNotEmpty()) Text(facts.joinToString("  ·  ").uppercase(), color = HarborColors.InkSubtle, fontSize = app.harbor.android.ui.tv.s(8.5f), fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
             if (failure != null) {
-                Text("This source didn't play", color = HarborColors.Ink, fontSize = app.harbor.android.ui.tv.s(15f), fontWeight = FontWeight.SemiBold)
+                Text(failure.title ?: "This source didn't play", color = HarborColors.Ink, fontSize = app.harbor.android.ui.tv.s(15f), fontWeight = FontWeight.SemiBold)
                 Text(failure.message, color = HarborColors.InkMuted, fontSize = app.harbor.android.ui.tv.s(9.5f), maxLines = 3)
             } else {
                 // A bar that runs while the link is fetched: there is no real percentage to show.
@@ -978,7 +978,7 @@ internal fun TvConnecting(
 }
 
 /** Why the source on the TV's Connecting page failed, and what can be done about it. */
-internal class TvConnectFailure(val message: String, val onRetry: () -> Unit, val onSources: () -> Unit)
+internal class TvConnectFailure(val message: String, val title: String? = null, val onRetry: () -> Unit, val onSources: () -> Unit)
 
 @Composable
 private fun TvConnectButton(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, focus: androidx.compose.ui.focus.FocusRequester?, onClick: () -> Unit) {

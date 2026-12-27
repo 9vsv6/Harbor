@@ -139,6 +139,8 @@ class ExoEngine internal constructor(
                 }
                 cantPlay = error.errorCode in UNPLAYABLE
                 refused = error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS
+                httpStatus = generateSequence(error.cause) { it.cause }.take(6)
+                    .firstNotNullOfOrNull { (it as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)?.responseCode } ?: 0
                 listener?.onError(
                     when (error.errorCode) {
                         PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> "The server refused the video (${error.cause?.message?.take(60) ?: "HTTP error"})."
@@ -193,6 +195,9 @@ class ExoEngine internal constructor(
         private set
     /** The server answered, and said no (404, 403…): asking again with another player won't change it. */
     var refused = false
+        private set
+    /** What the server answered with the last error; 0 when that wasn't it. */
+    var httpStatus = 0
         private set
 
     private val main = Handler(Looper.getMainLooper())

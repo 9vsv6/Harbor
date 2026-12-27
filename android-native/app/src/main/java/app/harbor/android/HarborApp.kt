@@ -79,6 +79,7 @@ class HarborApp : Application(), coil.ImageLoaderFactory {
         repository = Repository(this)
         app.harbor.android.data.devices.DeviceNetwork.start(this, repository.appScope, repository.accounts, repository.profileSync, packageManager.getPackageInfo(packageName, 0).versionName.orEmpty(), repository.ready)
         if (!app.harbor.android.perf.Perf.isTv) app.harbor.android.data.devices.RemoteControl.casting = app.harbor.android.player.RemoteCaster(this)
+        else app.harbor.android.data.devices.RemoteControl.wake = { app.harbor.android.ui.tv.TvScreensaver.wake() }
         app.harbor.android.data.devices.DeviceSettings.host = object : app.harbor.android.data.devices.DeviceSettings.Host {
             override fun state(): app.harbor.android.data.profilesync.SyncPrefs? =
                 if (app.harbor.android.data.KidsFilter.activeKid != null) null

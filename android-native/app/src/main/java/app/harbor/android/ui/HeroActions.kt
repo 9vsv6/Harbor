@@ -104,6 +104,8 @@ fun HeroActions(
     extra: @Composable () -> Unit = {},
     /** A line under Play on a phone: how long is left ("1h 12m remaining"). */
     playDetail: String? = null,
+    /** The same in fewer letters, for a button too narrow for it. */
+    playDetailShort: String? = playDetail,
     /** An upright phone: the star opens your rating, Harbor's rating and review, and everyone's reviews. */
     reviews: app.harbor.android.data.HarborReviews.Target? = null,
     onOpenProfile: (String) -> Unit = {},
@@ -168,9 +170,14 @@ fun HeroActions(
             with(density) { measurer.measure(label, androidx.compose.ui.text.TextStyle(fontFamily = font, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold), maxLines = 1).size.width.toDp() }
         }
         val stacked = narrow && labelWidth + 60.dp > maxWidth - 213.dp
+        // "2h 3m remaining" touched both ends of the button on most phones: "2h 3m left" there.
+        val detail = remember(playDetail, playDetailShort, font, density, maxWidth, stacked) {
+            val width = playDetail?.let { with(density) { measurer.measure(I18n.tr(it), androidx.compose.ui.text.TextStyle(fontFamily = font, fontSize = 12.sp), maxLines = 1).size.width.toDp() } } ?: 0.dp
+            if (narrow && !stacked && width + 58.dp > maxWidth - 213.dp) playDetailShort else playDetail
+        }
         val playButton: @Composable (Modifier) -> Unit = { modifier ->
             Row(
-                modifier.height(if (playDetail != null) 56.dp else 48.dp).clip(CircleShape).background(HarborColors.Ink).clickable(onClick = play),
+                modifier.height(if (playDetail != null) 56.dp else 48.dp).clip(CircleShape).background(HarborColors.Ink).clickable(onClick = play).padding(horizontal = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -178,7 +185,7 @@ fun HeroActions(
                 Column {
                     Text(playLabel, color = HarborColors.Canvas, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     // Resuming: how long is left, under the label (the user's pick).
-                    playDetail?.let { Text(it, color = HarborColors.Canvas.copy(alpha = 0.62f), fontSize = 12.sp, maxLines = 1) }
+                    detail?.let { Text(it, color = HarborColors.Canvas.copy(alpha = 0.62f), fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
                 }
             }
         }

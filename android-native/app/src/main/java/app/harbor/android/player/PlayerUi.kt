@@ -400,7 +400,7 @@ fun PlayerUi(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions, can
             app.harbor.android.ui.HarborConnecting(
                 state.meta,
                 episode,
-                caption = if (state.p2pStats != null) "Buffering torrent" else "Connecting",
+                caption = if (state.sourceTry > 1) app.harbor.android.i18n.I18n.tr("Trying source") + " ${state.sourceTry}" else if (state.p2pStats != null) "Buffering torrent" else "Connecting",
                 p2pDetail = p2pDetail,
                 onCancel = { actions.back() },
                 active = connecting,
@@ -889,7 +889,7 @@ private fun ErrorCard(message: String, state: PlayerState, actions: PlayerAction
         verticalArrangement = Arrangement.spacedBy(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("This source didn't play", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        Text(state.errorTitle ?: "This source didn't play", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         Text(message, color = Color(0xCCFFFFFF), fontSize = 13.5.sp, textAlign = TextAlign.Center)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Pill("Try again", primary = false) { actions.retry() }
