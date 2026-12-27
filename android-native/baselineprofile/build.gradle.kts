@@ -6,7 +6,9 @@ plugins {
 
 // Runs the app's main journeys on a device (the emulator is fine) and records which code
 // they use: ./gradlew :app:generateBaselineProfile. The result lands in
-// app/src/release/generated/baselineProfiles and ships in the APK.
+// app/src/release/generated/baselineProfiles and ships in the APK. Android 13 or later (or a rooted 9+),
+// in English; connect a phone emulator and an Android TV emulator together to cover both in one run.
+// StartupBenchmarks measures a cold start with and without the profile.
 android {
     namespace = "app.harbor.baselineprofile"
     compileSdk = 36

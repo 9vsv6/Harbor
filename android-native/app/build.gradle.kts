@@ -276,6 +276,13 @@ kotlin {
     }
 }
 
+baselineProfile {
+    // R8 puts the classes in the startup profile (src/release/generated/baselineProfiles/startup-prof.txt)
+    // in the first dex file, so a cold start reads fewer pages of code. Without this the startup profile
+    // is generated but not used.
+    dexLayoutOptimization = true
+}
+
 dependencies {
     testImplementation("junit:junit:4.13.2")
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
