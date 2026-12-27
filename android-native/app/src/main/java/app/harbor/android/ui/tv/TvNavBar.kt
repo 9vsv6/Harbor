@@ -75,7 +75,6 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -253,11 +252,18 @@ internal fun TvSideBar(
     val online = rememberOnline()
 
     @Composable
-    fun Item(item: NavItem) = SideRow(item.label, item.on, open, !state.stray, state.requester(item.key), { tint -> Icon(painterResource(item.glyph), null, tint = tint, modifier = Modifier.size(22.dp)) }) {
-        if (item.on) onExit() else {
-            // The slim bar has no room for More's pages: the ring moves to More before its item goes.
-            if (more && items.more.any { it.key == item.key }) runCatching { state.requester(KEY_MORE).requestFocus() }
-            picked = true; more = false; item.onClick()
+    fun Item(item: NavItem) {
+        // Read when pressed, so a row whose looks stay the same isn't drawn again with every change of page.
+        val now by rememberUpdatedState(item)
+        val all by rememberUpdatedState(items)
+        val exit by rememberUpdatedState(onExit)
+        val glyph = item.glyph
+        SideRow(item.label, item.on, open, !state.stray, state.requester(item.key), { tint -> Icon(tvGlyph(glyph), null, tint = tint, modifier = Modifier.size(22.dp)) }) {
+            if (now.on) exit() else {
+                // The slim bar has no room for More's pages: the ring moves to More before its item goes.
+                if (more && all.more.any { it.key == now.key }) runCatching { state.requester(KEY_MORE).requestFocus() }
+                picked = true; more = false; now.onClick()
+            }
         }
     }
 
@@ -296,7 +302,7 @@ internal fun TvSideBar(
     ) {
         Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(44.dp), contentAlignment = Alignment.Center) {
-                Icon(painterResource(R.drawable.harbor_mark), "Harbor", tint = HarborColors.Ink, modifier = Modifier.size(26.dp))
+                Icon(tvGlyph(R.drawable.harbor_mark), "Harbor", tint = HarborColors.Ink, modifier = Modifier.size(26.dp))
             }
             if (open) {
                 NameText(

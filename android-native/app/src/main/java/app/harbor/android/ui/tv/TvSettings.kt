@@ -118,6 +118,8 @@ private enum class Cat(val label: String, val glyph: Int) {
     Keys("API keys", R.drawable.set_key_round), System("System and storage", R.drawable.set_hard_drive),
 }
 
+internal val settingsGlyphs = Cat.entries.map { it.glyph }
+
 internal class Opt(val value: String, val label: String)
 
 internal sealed interface Control {
@@ -328,10 +330,15 @@ fun TvSettings(repository: Repository, onOpenAddons: () -> Unit, onExit: () -> U
             TvTextDialog(key.name, app.harbor.android.i18n.I18n.tr(key.body) + "\n" + key.site, key.label, key.value.orEmpty(), secret = true, onDismiss = { typing = null }, onSave = key.save)
         }
         // An action that asks for a second OK.
-        var confirming by remember(active, depth) { mutableStateOf<String?>(null) }
+        var confirming by remember(if (depth == 2) active else null, depth) { mutableStateOf<String?>(null) }
         LaunchedEffect(confirming) { if (confirming != null) { kotlinx.coroutines.delay(4000); confirming = null } }
-        var paneReady by remember { mutableStateOf(false) }
-        LaunchedEffect(Unit) { withFrameNanos { }; withFrameNanos { }; paneReady = true }
+        // The first rows are on screen a frame before the rest, and the pane beside them comes last: a slow
+        // TV answers at once instead of holding everything back for one long frame.
+        val paneReady = remember { mutableStateOf(false) }
+        var allRows by remember { mutableStateOf(depth != 1 || active.ordinal >= FIRST_ROWS) }
+        LaunchedEffect(Unit) { withFrameNanos { }; withFrameNanos { }; allRows = true; withFrameNanos { }; withFrameNanos { }; paneReady.value = true }
+        val chevron = androidx.compose.ui.graphics.vector.rememberVectorPainter(Icons.AutoMirrored.Rounded.KeyboardArrowRight)
+        val rowShape = remember(unit) { RoundedCornerShape((7f * unit).dp) }
         val categoriesScroll = rememberLazyListState()
         val optionsScroll = rememberLazyListState()
         Row(Modifier.fillMaxSize().padding(top = u(8f)), horizontalArrangement = Arrangement.spacedBy(u(20f))) {
@@ -345,9 +352,10 @@ fun TvSettings(repository: Repository, onOpenAddons: () -> Unit, onExit: () -> U
             CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides remember(margin) { tvPageScroll(margin, margin) }) {
             LazyColumn((if (wide) Modifier.weight(1f) else Modifier.width(u(290f))).fillMaxHeight(), state = if (depth == 1) categoriesScroll else optionsScroll, verticalArrangement = Arrangement.spacedBy(u(5f)), contentPadding = PaddingValues(bottom = u(40f))) {
                 if (depth == 1) {
-                    itemsIndexed(Cat.entries) { i, c ->
+                    items(if (allRows) Cat.entries.size else FIRST_ROWS) { i ->
+                        val c = Cat.entries[i]
                         CategoryRow(
-                            c.label, summary(c), c.glyph, focus = if (c == active) firstFocus else null,
+                            c.label, summary(c), c.glyph, chevron, rowShape, focus = if (c == active) firstFocus else null,
                             onFocus = { if (depth == 1) active = c },
                         ) {
                             active = c
@@ -419,12 +427,14 @@ fun TvSettings(repository: Repository, onOpenAddons: () -> Unit, onExit: () -> U
             // The side pane (a picture, a subtitle sample) arrives a frame after the list, so a TV box
             // shows the menu at once instead of building the whole page in one long frame.
             if (!wide) {
-                if (paneReady) SettingsPane(active, settings, prefs, autoPlay, connected, keys, version, Modifier.weight(1f))
-                else Spacer(Modifier.weight(1f))
+                PaneSlot(Modifier.weight(1f)) { if (paneReady.value) SettingsPane(active, settings, prefs, autoPlay, connected, keys, version, Modifier.fillMaxWidth()) }
             }
         }
-        LaunchedEffect(depth, active.takeIf { depth == 2 }) {
-            if (depth == 1) categoriesScroll.scrollToItem(active.ordinal) else {
+        LaunchedEffect(depth, if (depth == 2) active else null) {
+            if (depth == 1) {
+                // Already there on opening: asking again lays the whole list out twice.
+                if (categoriesScroll.firstVisibleItemIndex != active.ordinal || categoriesScroll.firstVisibleItemScrollOffset != 0) categoriesScroll.scrollToItem(active.ordinal)
+            } else {
                 val row = controls.indexOfFirst { it.id == opened }
                 // A few rows above it too, so it isn't the first thing on the page.
                 optionsScroll.scrollToItem((row - 3).coerceAtLeast(0))
@@ -786,29 +796,38 @@ private fun FocusedOnOpen(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun CategoryRow(label: String, summary: String, glyph: Int, focus: FocusRequester?, onFocus: () -> Unit, onClick: () -> Unit) {
-    val source = remember { MutableInteractionSource() }
-    val focused by source.collectIsFocusedAsState()
+private fun CategoryRow(
+    label: String, summary: String, glyph: Int, chevron: androidx.compose.ui.graphics.painter.Painter, shape: androidx.compose.ui.graphics.Shape,
+    focus: FocusRequester?, onFocus: () -> Unit, onClick: () -> Unit,
+) {
+    var focused by remember { mutableStateOf(false) }
     val ink = if (focused) HarborColors.Canvas else HarborColors.Ink
     Row(
         Modifier.fillMaxWidth().height(u(44f)).then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
-            .onFocusChanged { if (it.isFocused) onFocus() }
-            .clip(RoundedCornerShape(u(7f))).background(if (focused) HarborColors.Ink else Color.Transparent)
-            .clickable(interactionSource = source, indication = null, onClick = onClick)
+            .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() }
+            .then(if (focused) Modifier.background(HarborColors.Ink, shape) else Modifier)
+            .clickable(interactionSource = null, indication = null, onClick = onClick)
             .padding(horizontal = u(9f)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(u(10f)),
     ) {
-        Box(Modifier.size(u(28f)).clip(RoundedCornerShape(u(7f))).background(if (focused) HarborColors.Canvas.copy(alpha = 0.10f) else Panel), contentAlignment = Alignment.Center) {
-            Icon(androidx.compose.ui.res.painterResource(glyph), null, tint = ink, modifier = Modifier.size(u(15f)))
+        Box(Modifier.size(u(28f)).background(if (focused) HarborColors.Canvas.copy(alpha = 0.10f) else Panel, shape), contentAlignment = Alignment.Center) {
+            Icon(tvGlyph(glyph), null, tint = ink, modifier = Modifier.size(u(15f)))
         }
         Column(Modifier.weight(1f)) {
             Text(label, color = ink, fontSize = s(11.5f), fontWeight = FontWeight.Bold, maxLines = 1)
             Text(summary, color = ink.copy(alpha = 0.65f), fontSize = s(8.5f), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = ink.copy(alpha = 0.55f), modifier = Modifier.size(u(12f)))
+        Icon(chevron, null, tint = ink.copy(alpha = 0.55f), modifier = Modifier.size(u(12f)))
     }
 }
+
+/** How many categories the first frame builds. */
+private const val FIRST_ROWS = 5
+
+/** Moving through the categories changes only what is in here, not the page and its list. */
+@Composable
+private fun PaneSlot(modifier: Modifier, content: @Composable () -> Unit) = Box(modifier) { content() }
 
 @Composable
 private fun SubtitleSample(prefs: app.harbor.android.data.PlayerPrefs, settings: AppSettings, modifier: Modifier = Modifier.fillMaxWidth().height(u(96f))) {

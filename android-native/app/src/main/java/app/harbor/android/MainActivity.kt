@@ -611,6 +611,14 @@ private fun HarborRoot(repository: Repository) {
                 browseView = v
                 if (route != Tab.Home.route) nav.selectTab(Tab.Home)
             }, onPage = { nav.navigate(it) { popUpTo(Tab.Home.route); launchSingleTop = true } }, onOpenProfile = { myProfile = it })
+            // One instance for good: a new one here builds the whole page on screen again at every change of section.
+            val phoneActions = remember {
+                app.harbor.android.ui.PhoneActions(
+                    // The same search panel as tablets (PC's), without its Jump to.
+                    onSearch = { accountOpen = false; searchOpen = true },
+                    onAccount = { accountOpen = !accountOpen },
+                )
+            }
             androidx.compose.runtime.CompositionLocalProvider(
                 LocalRailWidth provides railWidth,
                 app.harbor.android.ui.LocalBarInset provides padding.calculateBottomPadding() + if (radioBar) app.harbor.android.ui.live.RadioBarRoom else 0.dp,
@@ -620,11 +628,7 @@ private fun HarborRoot(repository: Repository) {
                 app.harbor.android.ui.LocalTitleMenu provides if (tv || kids) null else ({ meta -> titleMenu = meta }),
                 app.harbor.android.ui.LocalOpenPage provides { route: String -> nav.navigate(route) { launchSingleTop = true } },
                 // Phones: the top bar's Search and your picture.
-                app.harbor.android.ui.LocalPhoneActions provides app.harbor.android.ui.PhoneActions(
-                    // The same search panel as tablets (PC's), without its Jump to.
-                    onSearch = { accountOpen = false; searchOpen = true },
-                    onAccount = { accountOpen = !accountOpen },
-                ),
+                app.harbor.android.ui.LocalPhoneActions provides phoneActions,
             ) {
             TvChrome(
                 tv, route, browseView,

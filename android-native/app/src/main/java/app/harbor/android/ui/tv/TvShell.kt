@@ -109,6 +109,12 @@ internal fun TvShell(
     var barFocused by remember { mutableStateOf(false) }
     val showBar = route in barRoutes
 
+    // Settings' icons, read once the first page has settled: opening it then only has to draw them.
+    val app = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(4_000)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { TvGlyphs.warm(app, settingsGlyphs) }
+    }
     // A removed bar sends no focus change, so forget its focus when it hides.
     androidx.compose.runtime.LaunchedEffect(showBar) { if (!showBar) { barFocused = false; state.stray = false } }
     // A page takes the ring itself once it has something to select. One that hasn't after a moment is given it.
