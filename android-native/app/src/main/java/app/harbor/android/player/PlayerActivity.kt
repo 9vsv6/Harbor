@@ -2172,7 +2172,12 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> { if (down && event.repeatCount == 0) togglePlay(); return true }
             KeyEvent.KEYCODE_MEDIA_PLAY -> { if (down && !waitingForTitle) engine.play(); return true }
             KeyEvent.KEYCODE_MEDIA_PAUSE -> { if (down) engine.pause(); return true }
-            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { if (down) keySeek(forward = true); return true }
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
+                // On a TV it presses the Skip button while that shows (PC bp-skip-pill.tsx).
+                if (state.tv && state.skipShown && state.skip != null) { if (down && event.repeatCount == 0) skipSegment() }
+                else if (down) keySeek(forward = true)
+                return true
+            }
             KeyEvent.KEYCODE_MEDIA_REWIND -> { if (down) keySeek(forward = false); return true }
             KeyEvent.KEYCODE_MEDIA_NEXT -> { if (down && event.repeatCount == 0) playNext(); return true }
             KeyEvent.KEYCODE_MEDIA_PREVIOUS -> { if (down && event.repeatCount == 0 && state.previous != null) playPrevious(); return true }

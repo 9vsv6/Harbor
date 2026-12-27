@@ -139,6 +139,9 @@ object RemoteSession {
         DeviceNetwork.instance?.rememberTouchpad(on)
     }
 
+    /** The title's own name from a page heading such as "Dexter · S1 · E1": the other device saves what it is sent as the name. */
+    internal fun ownName(type: String, heading: String) = if (type == "movie") heading else heading.substringBefore(" · ")
+
     /** While a remote is open, a title picked here plays on that device (PC lib/remote/phone-playback.ts). True when it was sent. */
     fun play(type: String, metaId: String, videoId: String, name: String): Boolean {
         if (_state.value?.connected != true || RemoteControl.isLocal(metaId) || type !in setOf("movie", "series", "anime")) return false
@@ -146,12 +149,21 @@ object RemoteSession {
         val place = videoId.removePrefix(metaId).split(':').mapNotNull { it.toIntOrNull() }
         if (type != "movie" && place.isEmpty()) return false
         send("playMeta") {
-            put("metaId", metaId); put("metaType", type); put("name", name)
+            put("metaId", metaId); put("metaType", type); put("name", ownName(type, name))
             if (type != "movie") { put("season", if (place.size > 1) place[place.size - 2] else 1); put("episode", place.last()) }
             put("resume", true)
         }
         setVisible(true)
         return true
+    }
+
+    /** The other device answers only when its search is over, so it waits apart: presses don't queue behind it, and a slow search is no failure. */
+    fun discoverCasts() {
+        val id = _state.value?.takeIf { it.connected }?.id ?: return
+        scope.launch {
+            runCatching { DeviceNetwork.instance?.link(id)?.request("remote", kotlinx.serialization.json.buildJsonObject { put("action", "castDiscover") }, 30_000) }
+            refresh(id)
+        }
     }
 
     private class Press(val id: String, val action: String, val build: JsonObjectBuilder.() -> Unit)

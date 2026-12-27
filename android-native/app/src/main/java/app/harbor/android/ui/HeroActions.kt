@@ -107,6 +107,8 @@ fun HeroActions(
     /** An upright phone: the star opens your rating, Harbor's rating and review, and everyone's reviews. */
     reviews: app.harbor.android.data.HarborReviews.Target? = null,
     onOpenProfile: (String) -> Unit = {},
+    /** Looks the trailer up while the menu that holds it is open: YouTube can take seconds to hand over a new one. */
+    prepareTrailer: suspend () -> Unit = {},
 ) {
     val shelves by repository.shelves.collectAsState()
     val queue by app.harbor.android.data.PlayQueue.items.collectAsState()
@@ -122,6 +124,7 @@ fun HeroActions(
     var rateOpen by remember { mutableStateOf(false) }
     var listOpen by remember { mutableStateOf(false) }
     var moreOpen by remember(meta.id) { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(moreOpen) { if (moreOpen && trailer != null) prepareTrailer() }
     var shareOpen by remember(meta.id) { mutableStateOf(false) }
     var trackerVersion by remember(meta.id) { mutableIntStateOf(0) }
     val trackers by repository.trackers.collectAsState()

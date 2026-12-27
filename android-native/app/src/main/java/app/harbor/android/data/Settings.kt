@@ -9,7 +9,9 @@ internal fun savedSettings(value: String): AppSettings {
     val saved = nestSettingsGroups(Net.json.parseToJsonElement(value) as JsonObject)
     // PC settings/load.ts: inherit the old shared indicator only when a tracker has no saved choice.
     val legacyIndicator = saved["syncIndicator"] as? JsonPrimitive ?: JsonPrimitive(true)
-    val defaults = mapOf("anilistSyncIndicator" to legacyIndicator, "malSyncIndicator" to legacyIndicator, "profileSyncIndicator" to legacyIndicator, "keepSourceNextEpisode" to JsonPrimitive(false), "animePreferImdbStreams" to JsonPrimitive(false), "engine" to JsonPrimitive("mpv"))
+    val defaults = mapOf("anilistSyncIndicator" to legacyIndicator, "malSyncIndicator" to legacyIndicator, "profileSyncIndicator" to legacyIndicator, "keepSourceNextEpisode" to JsonPrimitive(false), "animePreferImdbStreams" to JsonPrimitive(false), "engine" to JsonPrimitive("mpv"),
+        // On by default once and never saved as such; whoever added a Seekr key wants the pictures.
+        "seekPreviews" to JsonPrimitive(!(saved["seekrApiKey"] as? JsonPrimitive)?.content.isNullOrBlank()))
     return Net.json.decodeFromJsonElement(AppSettings.serializer(), JsonObject(defaults + saved + ("subtitleAutoSync" to JsonPrimitive(migrateSubtitleAutoSync(saved))) + ("policyGroup" to migratePolicy(saved))))
 }
 
@@ -43,8 +45,11 @@ internal fun flattenSettingsGroups(obj: JsonObject): JsonObject {
     return JsonObject(out)
 }
 
-internal fun encodeSettings(settings: AppSettings): String =
-    Net.json.encodeToString(JsonObject.serializer(), flattenSettingsGroups(Net.json.encodeToJsonElement(AppSettings.serializer(), settings) as JsonObject))
+internal fun encodeSettings(settings: AppSettings): String {
+    val flat = flattenSettingsGroups(Net.json.encodeToJsonElement(AppSettings.serializer(), settings) as JsonObject)
+    // Written even when off, so that turning it off lasts beside a Seekr key.
+    return Net.json.encodeToString(JsonObject.serializer(), JsonObject(flat + ("seekPreviews" to JsonPrimitive(settings.seekPreviews))))
+}
 
 /** PC's _autoSyncOnV1: auto sync is turned on once for everyone; turning it off after that lasts. */
 internal fun migrateSubtitleAutoSync(saved: JsonObject): Boolean {
@@ -158,8 +163,8 @@ data class AppSettings(
     val moreLikeThisOnAiringSeries: Boolean = false,
     /** Harbor PC's "Use TMDB for Top Match in search". */
     val searchTmdbTopMatch: Boolean = true,
-    /** Thumbnails above the seek bar while you scrub (Harbor PC's seek preview). */
-    val seekPreviews: Boolean = true,
+    /** Thumbnails above the seek bar while you scrub (Harbor PC's seek preview). Off until asked for: reading frames takes a second decoder. */
+    val seekPreviews: Boolean = false,
     /** Your own Seekr key: its preview sprites come before frames read from the video. */
     val seekrApiKey: String = "",
     val assStripStyles: Boolean = false,

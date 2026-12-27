@@ -266,7 +266,7 @@ internal fun PlayOnSheet(
     onDismiss: () -> Unit,
 ) {
     LaunchedEffect(visible) {
-        if (visible) RemoteSession.send("castDiscover")
+        if (visible) RemoteSession.discoverCasts()
     }
 
     val localActive = now.castId == null

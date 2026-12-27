@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -45,9 +46,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -242,7 +246,7 @@ internal fun TvSourceList(
                                     val key = list.keys[i]
                                     val here by remember(target, key) { derivedStateOf { target.value == key } }
                                     ListRow(
-                                        lines[item.stream] ?: remember(item) { sourceLine(item, hasDebrid) }, item, settings, key == lastKey, playableHere(item.stream, settings, hasDebrid),
+                                        lines[item.stream] ?: remember(item) { sourceLine(item, hasDebrid) }, item, settings, key == lastKey, here, playableHere(item.stream, settings, hasDebrid),
                                         Modifier.onFocusChanged { if (it.isFocused) { held = key; origin = key } }.then(if (here) Modifier.focusRequester(row) else Modifier),
                                         onDetails = { details = item },
                                     ) { onPlay(item) }
@@ -358,17 +362,29 @@ private fun PanelEntry(label: String, value: String?, on: Boolean, picked: Boole
     }
 }
 
-/** A source on two short lines, its format badges at the end. OK plays it; holding OK shows everything its addon says. */
+/**
+ * A source on two short lines, its format badges at the end. OK plays it; holding OK shows everything its addon says.
+ * [here] is the row the remote is on, or comes back to from the panel: it keeps a bar at its start.
+ */
 @Composable
-private fun ListRow(line: SourceLine, item: RankedStream, settings: AppSettings, last: Boolean, playable: Boolean, modifier: Modifier, onDetails: () -> Unit, onPlay: () -> Unit) {
+private fun ListRow(line: SourceLine, item: RankedStream, settings: AppSettings, last: Boolean, here: Boolean, playable: Boolean, modifier: Modifier, onDetails: () -> Unit, onPlay: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     val shape = RoundedCornerShape(u(8f))
     val held = remember { mutableIntStateOf(0) }
-    // The badges are light, so the row under the ring stays dark.
+    val bar = u(4f)
+    val accent = HarborColors.Accent
+    // The badges are light, so the row under the ring is lit but never white.
     Row(
-        modifier.fillMaxWidth().height(u(42f)).clip(shape).background(if (focused) HarborColors.Raised else Panel)
-            .then(if (focused) Modifier.border(2.dp, FocusStroke, shape) else Modifier)
+        modifier.fillMaxWidth().height(u(42f)).clip(shape).background(Panel)
+            .then(if (focused) Modifier.background(HarborColors.Ink.copy(alpha = 0.2f)).border(u(2f), HarborColors.Ink, shape) else Modifier)
+            .drawWithContent {
+                drawContent()
+                if (focused || here) {
+                    val x = if (layoutDirection == LayoutDirection.Rtl) size.width - bar.toPx() else 0f
+                    drawRect(accent, Offset(x, 0f), Size(bar.toPx(), size.height), alpha = if (focused) 1f else 0.55f)
+                }
+            }
             .onPreviewKeyEvent { e -> okHeld(e, held, onDetails) }
             .clickable(interactionSource = source, indication = null) { if (playable) onPlay() else onDetails() }
             .padding(horizontal = u(12f)).alpha(if (playable) 1f else 0.5f),
@@ -388,7 +404,9 @@ private fun ListRow(line: SourceLine, item: RankedStream, settings: AppSettings,
         // Said in words when its badge is turned off.
         if (badges.none { it.group == BadgeGroup.Resolution }) line.tier?.let { Text(it, color = HarborColors.Ink, fontSize = s(10.5f), fontWeight = FontWeight.Bold, maxLines = 1) }
         badges.forEach { FormatBadge(it, u(12f), Modifier) }
-        Icon(if (playable) Icons.Rounded.PlayArrow else Icons.Rounded.Info, null, tint = if (focused) HarborColors.Ink else HarborColors.InkSubtle, modifier = Modifier.size(u(14f)))
+        Box(Modifier.size(u(22f)).then(if (focused) Modifier.background(HarborColors.Ink, CircleShape) else Modifier), contentAlignment = Alignment.Center) {
+            Icon(if (playable) Icons.Rounded.PlayArrow else Icons.Rounded.Info, null, tint = if (focused) HarborColors.Canvas else HarborColors.InkSubtle, modifier = Modifier.size(u(14f)))
+        }
     }
 }
 

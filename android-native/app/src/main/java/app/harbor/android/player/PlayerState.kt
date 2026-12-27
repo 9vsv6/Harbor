@@ -194,6 +194,8 @@ class PlayerState {
     var videoId by mutableStateOf("")
     var sources by mutableStateOf<List<RankedStream>?>(null)
     var currentUrl by mutableStateOf("")
+    /** A Skip button is on screen. */
+    var skipShown = false
     /** Where a held or repeated remote seek is heading: the TV shows its preview frame there. */
     var seekPreviewMs by mutableStateOf<Long?>(null)
     /** This video's seek-bar previews, when they're on. */

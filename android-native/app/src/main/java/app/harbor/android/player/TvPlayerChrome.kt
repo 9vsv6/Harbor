@@ -281,7 +281,7 @@ private fun Pill(icon: ImageVector, label: String, onClick: () -> Unit) {
 
 /** bp-skip-pill.tsx: outlined in the accent colour, filled with it under the remote, the time left along its bottom edge. */
 @Composable
-internal fun TvSkipButton(icon: ImageVector, label: String, progress: () -> Float, onClick: () -> Unit) {
+internal fun TvSkipButton(icon: ImageVector, label: String, progress: () -> Float, focusable: Boolean, onClick: () -> Unit) {
     val unit = (LocalConfiguration.current.screenHeightDp / 540f).coerceIn(0.8f, 2.2f)
     CompositionLocalProvider(LocalUnit provides unit) {
         val source = remember { MutableInteractionSource() }
@@ -290,6 +290,7 @@ internal fun TvSkipButton(icon: ImageVector, label: String, progress: () -> Floa
         val ink = if (focused) HarborColors.Canvas else HarborColors.Ink
         Row(
             Modifier.height(u(34f)).clip(shape).background(if (focused) HarborColors.Accent else Color(0xFF222326)).border(u(1.2f), HarborColors.Accent, shape)
+                .focusProperties { canFocus = focusable }
                 .clickable(interactionSource = source, indication = null, onClick = onClick)
                 .drawBehind {
                     val line = size.height * 0.07f

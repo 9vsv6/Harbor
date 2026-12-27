@@ -716,7 +716,9 @@ private fun SkipButton(skip: app.harbor.android.data.SkipSegment?, state: Player
         val label = if (outroNext) "Next episode" else segment.kind.label
         val icon = if (outroNext) Icons.Rounded.SkipNext else Icons.Rounded.FastForward
         if (app.harbor.android.perf.Perf.isTv) {
-            TvSkipButton(icon, label, progress) { actions.skipSegment() }
+            androidx.compose.runtime.DisposableEffect(segment) { state.skipShown = true; onDispose { state.skipShown = false } }
+            // PC bp-skip-pill.tsx: it never takes the ring by itself, as OK pauses while the controls are hidden.
+            TvSkipButton(icon, label, progress, focusable = state.controlsVisible) { actions.skipSegment() }
             return@AnimatedVisibility
         }
         val shape = RoundedCornerShape(50)

@@ -339,4 +339,11 @@ class DevicesTest {
         typing.remove(field)
         org.junit.Assert.assertEquals(listOf("klaus", "sent", "elf"), typed)
     }
+
+    @Test
+    fun `a title sent to another device carries only its own name`() {
+        org.junit.Assert.assertEquals("Dexter: Resurrection", RemoteSession.ownName("series", "Dexter: Resurrection · S1 · E1"))
+        org.junit.Assert.assertEquals("Dexter: Resurrection", RemoteSession.ownName("series", "Dexter: Resurrection"))
+        org.junit.Assert.assertEquals("Movie · Part 2", RemoteSession.ownName("movie", "Movie · Part 2"))
+    }
 }
