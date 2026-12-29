@@ -75,10 +75,13 @@ data class RoomActivity(val name: String, val action: PlaybackAction, val positi
 class RoomSync(
     private val client: RoomClient,
     private val player: RoomPlayer,
-    val media: RoomMedia,
+    media: RoomMedia,
     private val options: () -> RoomOptions,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
+    /** Always the same title; only what's known of its file grows (or changes with the source). */
+    var media: RoomMedia = media
+        set(value) { if (value.key == field.key) field = value }
     private val _notice = MutableStateFlow<RoomNotice?>(null)
     val notice: StateFlow<RoomNotice?> = _notice.asStateFlow()
     private val _activity = MutableStateFlow<RoomActivity?>(null)
@@ -105,7 +108,7 @@ class RoomSync(
     fun tick(): Long {
         if (!active) {
             _notice.value = null
-            if (rateSet) { rateSet = false; player.setRate(1.0) }
+            if (rateSet) { rateSet = false; player.setRate(player.speed) }
             return IDLE_MS
         }
         if (hosting != wasHost) { wasHost = hosting; roleChanged() }
@@ -127,7 +130,7 @@ class RoomSync(
     fun reconnected() { readySent = false; lastPublishedAt = 0; statusSent = null }
 
     fun close() {
-        if (rateSet) player.setRate(1.0)
+        if (rateSet) player.setRate(player.speed)
         rateSet = false
         if (snap.inRoom) client.ready(false)
     }
@@ -546,7 +549,7 @@ class RoomSync(
         _alone.value = true
         _notice.value = null
         scheduled = null
-        if (rateSet) { rateSet = false; player.setRate(1.0) }
+        if (rateSet) { rateSet = false; player.setRate(player.speed) }
         player.play()
     }
 

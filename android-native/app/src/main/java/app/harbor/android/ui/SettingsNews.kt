@@ -47,6 +47,7 @@ internal object SettingsNews {
         Item("cw-episode-still", "ContinueWatching", "Episode pictures on cards"),
         Item("cw-plugins", "ContinueWatching", "Plugins in Continue Watching"),
         Item("metron", "TrackMetron", "Metron"),
+        Item("harbor-relay", "Relay", "Harbor Relay"),
         Item("comic-vine", "TrackComicVine", "Comic Vine"),
     )
 

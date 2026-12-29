@@ -45,6 +45,8 @@ data class RoomSnapshot(
     val offsets: Map<String, Double> = emptyMap(),
     val relayVersion: Int? = null,
     val failure: RoomFailure? = null,
+    /** The status the relay answered with, for [RoomFailure.Http]. */
+    val failureCode: Int? = null,
 ) {
     val inRoom: Boolean get() = room != null
     val joined: Boolean get() = connection == RoomConnection.Joined
@@ -290,12 +292,13 @@ class RoomClient(
         val mine = generation
         val url = _snapshot.value.relayUrl
         scope.launch {
-            val failure = when (val health = RelayHealth.check(http, url, now)) {
+            val health = RelayHealth.check(http, url, now)
+            val failure = when (health) {
                 is RelayHealth.Ok -> RoomFailure.Refused
                 is RelayHealth.Http -> if (health.code == 429) RoomFailure.DailyLimit else RoomFailure.Http
                 RelayHealth.Unreachable -> RoomFailure.Unreachable
             }
-            if (mine == generation) update { it.copy(failure = failure) }
+            if (mine == generation) update { it.copy(failure = failure, failureCode = (health as? RelayHealth.Http)?.code) }
         }
     }
 

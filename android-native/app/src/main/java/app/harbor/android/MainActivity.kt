@@ -282,6 +282,14 @@ class MainActivity : ComponentActivity() {
             app.harbor.android.ui.IncomingTvLink.value = app.harbor.android.ui.TvLink(host)
             return
         }
+        // A Watch Together invite: its panel asks before it changes the relay or joins.
+        if (link.scheme == "harbor" && link.host == "together") {
+            val invite = app.harbor.android.data.together.RoomInvite.parse(url) ?: return
+            if (app.harbor.android.perf.Perf.isTv) return
+            app.harbor.android.data.together.Together.link.value = invite
+            app.harbor.android.data.together.Together.sheet.value = true
+            return
+        }
         // A repository's "Add to Mihon" link: ask, then add it (manga is phone and tablet only).
         if ((link.scheme == "tachiyomi" || link.scheme == "mihon") && link.host == "add-repo") {
             val repo = link.getQueryParameter("url")?.trim()?.takeIf { it.startsWith("https://") || it.startsWith("http://") } ?: return
@@ -955,7 +963,7 @@ private fun HarborRoot(repository: Repository) {
                     val title = args?.getString("title").orEmpty()
                     // Played from the queue: the best source starts on its own, and the player knows which item it is.
                     val queueItem = args?.getString("queue").orEmpty().ifEmpty { null }
-                    StreamsScreen(repository, type, metaId, videoId, title, onBack = { nav.popBackStack() }, forceAutoPlay = queueItem != null, onOpenAddons = { nav.navigate("addons") }) { ready ->
+                    StreamsScreen(repository, type, metaId, videoId, title, onBack = { nav.popBackStack() }, forceAutoPlay = queueItem != null || app.harbor.android.data.together.Together.autoPlays(metaId, videoId), onOpenAddons = { nav.navigate("addons") }) { ready ->
                         context.startActivity(PlayerActivity.intent(context, ready, type, metaId, videoId, title).apply { queueItem?.let { putExtra(PlayerActivity.EXTRA_QUEUE_ITEM, it) } })
                     }
                 }
@@ -1034,6 +1042,7 @@ private fun HarborRoot(repository: Repository) {
                         // The sections kept here rather than in the bar, in your order (Settings > Customize navigation).
                         *app.harbor.android.ui.BarSections.menu(app.harbor.android.ui.HarborDisplay.settings).map { s -> app.harbor.android.ui.AccountItem(s.label, s.glyph) { onSection(s) } }.toTypedArray(),
                         app.harbor.android.ui.AccountItem("Community", R.drawable.set_users, onClick = page("community")),
+                        app.harbor.android.ui.AccountItem("Watch together", R.drawable.set_play) { app.harbor.android.data.together.Together.sheet.value = true },
                         app.harbor.android.ui.AccountItem("Settings", R.drawable.nav_settings, isNew = app.harbor.android.ui.SettingsNews.waiting()) { nav.selectTab(Tab.Profile) },
                         if (accountShared.provider == "nuvio" && signOutAllowed && repository.accounts.nuvio.collectAsState().value.session != null) app.harbor.android.ui.AccountItem("Sign out of Nuvio", R.drawable.set_account_setup) { nuvioSignOut = true }
                         else if (accountShared.provider == "nuvio" && signOutAllowed) app.harbor.android.ui.AccountItem("Sign in to Nuvio", R.drawable.set_account_setup) { app.harbor.android.ui.SettingsJump.value = "Nuvio"; nav.selectTab(Tab.Profile) }
@@ -1046,6 +1055,12 @@ private fun HarborRoot(repository: Repository) {
             }
             if (!tv && !kids) app.harbor.android.ui.NotificationPanel(
                 repository, wide, onOpenProfile = { myProfile = it }, onOpenCommunity = { nav.navigate("community") { launchSingleTop = true } }, onOpenShow = { open(it) },
+            )
+            if (!tv && !kids) app.harbor.android.ui.together.TogetherHost(
+                repository, Modifier.align(Alignment.BottomCenter), resolve = ::resolve,
+                onPlay = { type, metaId, videoId, title -> myProfile = null; searchOpen = false; nav.openStreams(type, metaId, videoId, title) },
+                onTitle = { myProfile = null; open(it) },
+                onSettings = { myProfile = null; searchOpen = false; nav.selectTab(Tab.Profile) },
             )
             myProfile?.let { h ->
                 app.harbor.android.ui.profile.ProfileOverlay(
@@ -1444,6 +1459,7 @@ private fun RailAccountMenu(
             if (handle != null) item(R.drawable.set_message, "Messages", bell.messages) { app.harbor.android.ui.SocialJump.pending.value = app.harbor.android.ui.SocialJump.Messages; onCommunity() }
             item(R.drawable.set_users, "Manage profiles") { repository.showProfilePicker() }
             item(R.drawable.set_users, "Community", onClick = onCommunity)
+            if (!app.harbor.android.perf.Perf.isTv) item(R.drawable.set_play, "Watch together") { app.harbor.android.data.together.Together.sheet.value = true }
             item(R.drawable.nav_settings, "Settings", isNew = settingsNew, onClick = onSettings)
             if (shared.provider == "nuvio" && canSignOut && nuvio.session != null) {
                 androidx.compose.material3.HorizontalDivider(color = HarborColors.EdgeSoft)

@@ -232,6 +232,33 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     private var p2pReopening = false
     private val slowSwarmReopen = SlowSwarmReopen()
     private val ticker = Handler(Looper.getMainLooper())
+
+    /** Watch Together (phones and tablets): does nothing outside a room. */
+    private val room by lazy {
+        RoomSession(
+            lifecycleScope, state, { engine },
+            settled = { ::engine.isInitialized && !preparingPlayback && !preparingSource && !waitingForTitle && state.videoId.isNotEmpty() && !playingStub() },
+            media = {
+                app.harbor.android.data.together.Together.media(type, metaId, state.videoId, meta, episodeOnScreen(), state.title, currentStream,
+                    height = engine.videoSize?.second ?: 0, durationSec = engine.durationMs.takeIf { it > 0 }?.let { it / 1000.0 })
+            },
+            meta = { meta },
+            seek = { seekNow(it, byUser = false) },
+        )
+    }
+
+    /** The host moved on to another episode of this show: it starts here, without leaving the player. */
+    private fun playInvited(incoming: app.harbor.android.data.together.IncomingInvite): Boolean {
+        val together = app.harbor.android.data.together.Together
+        val episode = incoming.invite.episode ?: return false
+        val now = together.media(type, metaId, state.videoId, meta, episodeOnScreen(), state.title, null, 0, null) ?: return false
+        if (now.id != incoming.invite.mediaId || incoming.invite.guestPick || state.nextLoading) return false
+        val video = app.harbor.android.data.together.invitedEpisode(meta?.videos.orEmpty(), episode) ?: return false
+        together.accept()
+        together.opensAs(metaId, video.id)
+        playEpisode(video)
+        return true
+    }
     private var mediaSession: PlaybackMediaSession? = null
     private val audioFilePicker: androidx.activity.result.ActivityResultLauncher<Array<String>> = registerForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
@@ -421,6 +448,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
                     if (state.tv) TrackerSyncBadge(repository.syncEvents, state.settings)
                     else {
                         TrackerSyncNotifications(repository.trackerSyncEvents, state.settings)
+                        RoomOverlay(room, state) { joinInvite(this@PlayerActivity, it, ::playInvited) }
                         app.harbor.android.ui.KidsCurfewOverlay(repository, playing = state.playing, onPause = { engine.pause() }, onResume = { engine.play() }, onExit = { finish() })
                     }
                 }
@@ -433,6 +461,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         }
         setContentView(playerRoot)
 
+        if (!state.tv) room.start()
         engine.setSpeed(prefs.speed)
         state.speed = prefs.speed
         state.fit = Fit.entries.firstOrNull { it.name == engineSetup.settings.defaultFit } ?: Fit.Fill
@@ -1036,7 +1065,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
                 SkipSegment.Kind.Ad -> settings.autoSkipAd
                 null -> false
             }
-            if (active != null && autoSkip && active !in autoSkipped) {
+            if (active != null && autoSkip && active !in autoSkipped && !room.following) {
                 autoSkipped += active
                 if (settings.autoPlayNextEpisode && SkipPillProgress.outroLeadsToNext(active, duration, state.next != null)) playNext()
                 else seekNow(active.endMs)
@@ -1157,6 +1186,8 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             repository.appScope.launch(Dispatchers.IO) { Downloads.remove(applicationContext, watched) }
         }
         state.controlsVisible = state.endScreen == null
+        // The host opens what comes next, for everyone.
+        if (room.following) return
         val queuedNext = app.harbor.android.data.PlayQueue.after(queueItemId)
         queueItemId?.let { app.harbor.android.data.PlayQueue.archive(it, "completed") }
         queueItemId = null
@@ -2287,8 +2318,8 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         }
         when (code) {
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> { if (down && event.repeatCount == 0) togglePlay(); return true }
-            KeyEvent.KEYCODE_MEDIA_PLAY -> { if (down && !waitingForTitle) engine.play(); return true }
-            KeyEvent.KEYCODE_MEDIA_PAUSE -> { if (down) engine.pause(); return true }
+            KeyEvent.KEYCODE_MEDIA_PLAY -> { if (down && !waitingForTitle && !roomTakes(play = true)) engine.play(); return true }
+            KeyEvent.KEYCODE_MEDIA_PAUSE -> { if (down && !roomTakes(play = false)) engine.pause(); return true }
             KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
                 // On a TV it presses the Skip button while that shows (PC bp-skip-pill.tsx).
                 if (state.tv && state.skipShown && state.skip != null) { if (down && event.repeatCount == 0) skipSegment() }
@@ -2378,6 +2409,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     private var pendingSeekSentAt = 0L
     private val settleSeek = Runnable {
         if (pendingSeekMs >= 0) {
+            if (room.pressed(app.harbor.android.data.together.PlaybackAction.Seek, pendingSeekMs)) { pendingSeekMs = -1L; return@Runnable }
             engine.seekTo(pendingSeekMs)
             pendingSeekSentAt = android.os.SystemClock.uptimeMillis()
         }
@@ -2415,6 +2447,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         if (byUser) {
             pendingFraction = null
             if (preparingPlayback) { preparingSeekMs = positionMs; return }
+            if (room.pressed(app.harbor.android.data.together.PlaybackAction.Seek, positionMs)) return
         }
         lastSeekAt = System.currentTimeMillis()
         ticker.removeCallbacks(settleSeek)
@@ -2438,6 +2471,10 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         return target
     }
 
+    /** In a room, Play and Pause are for everyone. */
+    private fun roomTakes(play: Boolean): Boolean = !preparingPlayback &&
+        room.pressed(if (play) app.harbor.android.data.together.PlaybackAction.Play else app.harbor.android.data.together.PlaybackAction.Pause)
+
     // ---- PlayerActions ----
 
     override fun back() = finish()
@@ -2453,6 +2490,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             return
         }
         pauseRequestedWhilePreparing = false
+        if (room.toggled()) return
         when {
             engine.ended -> {
                 seekNow(0)
@@ -2477,6 +2515,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     }
 
     override fun setSpeed(speed: Float) {
+        if (room.following) { state.hint = "The host sets the speed for the room"; state.hintIcon = 0; return }
         engine.setSpeed(speed)
         state.speed = speed
         state.panel = null
@@ -3744,6 +3783,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
      * picture-in-picture. Leaving it from there would land on the home screen, so Harbor comes back.
      */
     override fun finish() {
+        room.stop()
         mediaSession?.release()
         app.harbor.android.data.devices.RemoteControl.run { if (player === remotePlayer) player = null }
         mediaSession = null
@@ -3943,6 +3983,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
                 pauseRequestedWhilePreparing = false
                 return
             }
+            if (roomTakes(play = true)) return
             if (engine.ended) seekNow(0)
             engine.play()
             resumeOnFocusGain = false
@@ -3956,6 +3997,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
                 state.playing = false
                 return
             }
+            if (roomTakes(play = false)) return
             engine.pause()
             resumeOnFocusGain = false
         }
@@ -4073,6 +4115,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     }
 
     override fun onDestroy() {
+        room.stop()
         scrobbleHandler.removeCallbacks(scrobbleSettled)
         mediaSession?.release()
         app.harbor.android.data.devices.RemoteControl.run { if (player === remotePlayer) player = null }

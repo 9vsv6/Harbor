@@ -116,6 +116,14 @@ class HarborApp : Application(), coil.ImageLoaderFactory {
             app.harbor.android.data.manga.upscale.MangaUpscaleEngine.init(this)
             app.harbor.android.data.manga.upscale.MangaUpscaleQueue.init(this)
         }
+        app.harbor.android.data.together.Together.init(this)
+        // A room shows the profile's own name and colour; a kids profile takes no part in one.
+        if (!app.harbor.android.perf.Perf.isTv) MainScope().launch {
+            repository.activeProfile.collect { profile ->
+                app.harbor.android.data.together.Together.identity(profile?.name, profile?.color)
+                if (profile?.kid != null) app.harbor.android.data.together.Together.leave()
+            }
+        }
         app.harbor.android.data.Awards.init(this)
         app.harbor.android.data.AwardHistory.init(this)
         app.harbor.android.ui.HarborFonts.assets = assets
