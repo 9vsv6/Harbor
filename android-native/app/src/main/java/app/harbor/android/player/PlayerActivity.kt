@@ -257,6 +257,15 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         )
     }
 
+    private val captures by lazy {
+        PlayerCaptures(this, lifecycleScope, state, { if (::engine.isInitialized) engine else null }, {
+            state.currentUrl.takeIf { it.isNotEmpty() }?.let { url ->
+                val chosen = engine.audioTracks().filter { !it.external }.indexOfFirst { it.selected }
+                PlayerCaptures.Source(url, if (currentOffline != null) emptyMap() else headers, chosen.takeIf { it >= 0 })
+            }
+        })
+    }
+
     /** Tracks the active local P2P stream: polls stats for loading/chip UI and releases the previous hash. */
     private fun trackTorrentStream(url: String) {
         val next = app.harbor.android.data.TorrentEngine.parseLocalEngineUrl(url)
@@ -294,6 +303,8 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             override fun handleOnBackPressed() {
                 when {
                     state.panel != null -> state.panel = null
+                    // Locked against stray touches, Back included: it shows the lock, which opens with a tap.
+                    state.locked && !state.tv && state.hasPlayed && state.error == null && !state.ended -> state.controlsVisible = true
                     state.tv && state.controlsVisible && state.playing -> state.controlsVisible = false
                     else -> {
                         isEnabled = false
@@ -391,6 +402,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     private fun setUpPlayer() {
         engine.listener = this
         state.engineName = engine.name
+        state.pictureDials = engine.supportsPicture
         androidx.core.content.ContextCompat.registerReceiver(this, noisy, android.content.IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
         state.anime4kAvailable = false // Set once the title is known to be anime (updateAnime4KButton).
         // Turning processing on or off in the player changes the video on screen.
@@ -786,6 +798,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         if (!sameVideo) {
             stopScrobble()
             state.smartOffHere = false
+            state.loop = AbLoop()
         }
         anime4kJob?.cancel()
         smartPacksReady = false
@@ -803,6 +816,10 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         bufferingSince = 0L
         state.creditsAtMs = 0
         state.chapters = emptyList()
+        state.measuredQuality = null
+        state.videoRange = null
+        state.statsRows = emptyList()
+        rangeTries = 0
         loadAdvisory(videoId)
         if (state.endScreen != null) dismissEndScreen()
         state.endItems = emptyList()
@@ -945,6 +962,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             }
             endScreenTick(position, duration)
             watchAnime4KDrops()
+            toolTick(position)
             // The advisory shows once per video, as soon as playback is under way.
             if (position > 300 && advisoryShownFor != state.videoId && (state.advisory.isNotEmpty() || state.advisoryRating != null)) {
                 advisoryShownFor = state.videoId
@@ -1455,6 +1473,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         engine = next
         next.listener = this
         state.engineName = next.name
+        state.pictureDials = next.supportsPicture
         if (next.name != "mpv") dropAudioFocus()
         state.cues = emptyList()
         state.audioTracks = emptyList()
@@ -2102,7 +2121,117 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         } else applyAnime4K()
     }
 
-    override fun toggleStats() { state.showStats = !state.showStats }
+    override fun toggleStats() {
+        state.showStats = !state.showStats
+        statsReadAt = 0L
+    }
+
+    // ---- The release's tools (PlayerTools.kt) ----
+
+    private var statsReadAt = 0L
+    /** Asked this often whether the picture is HDR; a file that never says isn't asked for good. */
+    private var rangeTries = 0
+    /** A jump back to the loop's start that hasn't landed yet, so the ticks before it does don't send more. */
+    private var loopSentAt = 0L
+
+    /** Each tick: goes back to the start of the loop at its end, and keeps the quality label and the stats current. */
+    private fun toolTick(position: Long) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        val loop = state.loop
+        val back = loop.backFrom(position)
+        if (back == null) loopSentAt = 0L
+        else if (state.playing && !state.scrubbing && pendingSeekMs < 0 && state.castingTo == null && now - loopSentAt > 3_000) {
+            loopSentAt = now
+            seekNow(back, byUser = false)
+        }
+        if (state.tv || !state.hasPlayed) return
+        state.measuredQuality = engine.videoSize?.let { (width, height) -> resolutionLabel(width, height) }
+        val askRange = rangeTries < 5 && state.measuredQuality != null
+        if ((!state.showStats && !askRange) || now - statsReadAt < 1_000) return
+        statsReadAt = now
+        if (askRange) rangeTries++
+        val attempt = playbackAttempt
+        engine.readStats { rows ->
+            runOnUiThread {
+                if (attempt != playbackAttempt || isDestroyed) return@runOnUiThread
+                state.statsRows = rows
+                val transfer = rows.firstOrNull { it.first == "Source transfer" }?.second
+                if (transfer != null) rangeTries = Int.MAX_VALUE
+                val stream = currentStream
+                state.videoRange = hdrLabel(transfer, stream?.behaviorHints?.filename, stream?.title, stream?.name, stream?.description)
+            }
+        }
+    }
+
+    override fun takeScreenshot() = captures.screenshot()
+    override fun toggleGif() = captures.toggleGif()
+    override fun discardGif() = captures.stopGif(keep = false)
+    override fun saveClip(seconds: Int) = captures.clip(seconds)
+    override fun reloadSource() = retry()
+
+    override fun setPicture(brightness: Int, contrast: Int, saturation: Int, gamma: Int) {
+        engine.setPicture(brightness, contrast, saturation, gamma)
+        updateSettings { it.copy(picBrightness = brightness, picContrast = contrast, picSaturation = saturation, picGamma = gamma) }
+    }
+
+    /** The stream's own address, when another app could open it: not a file here, nor the torrent engine inside Harbor. */
+    private fun shareableUrl(): String? = state.currentUrl.takeIf {
+        (it.startsWith("http://") || it.startsWith("https://")) && !app.harbor.android.data.TorrentEngine.isLocalEngineUrl(it)
+    }
+
+    private fun magnetLink(): String? = currentStream?.let { stream ->
+        stream.infoHash?.takeIf { it.isNotBlank() }?.let { hash ->
+            "magnet:?xt=urn:btih:$hash" + stream.sources.orEmpty().filter { it.startsWith("tracker:") }.take(10)
+                .joinToString("") { "&tr=" + android.net.Uri.encode(it.removePrefix("tracker:")) }
+        }
+    }
+
+    override fun streamActions(): List<StreamAction> = buildList {
+        if (shareableUrl() != null) { add(StreamAction.CopyLink); add(StreamAction.OpenInPlayer); add(StreamAction.OpenInBrowser) }
+        if (magnetLink() != null) add(StreamAction.CopyMagnet)
+        if (state.subChoice is SubChoice.Addon) add(StreamAction.SaveSubtitle)
+    }
+
+    override fun useStream(action: StreamAction) {
+        when (action) {
+            StreamAction.CopyLink -> copyLink(shareableUrl())
+            StreamAction.CopyMagnet -> copyLink(magnetLink())
+            StreamAction.OpenInPlayer -> openStream { setDataAndType(it, "video/*") }
+            StreamAction.OpenInBrowser -> openStream { data = it; addCategory(android.content.Intent.CATEGORY_BROWSABLE) }
+            StreamAction.SaveSubtitle -> saveSubtitle()
+        }
+    }
+
+    private fun copyLink(link: String?) {
+        if (link == null) return
+        val clip = android.content.ClipData.newPlainText("Harbor", link)
+        // The address can hold your account's key: Android's clipboard preview shouldn't show it.
+        if (android.os.Build.VERSION.SDK_INT >= 33) clip.description.extras = android.os.PersistableBundle().apply { putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true) }
+        getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(clip)
+        state.hint = "Copied"
+        state.hintIcon = 0
+    }
+
+    private fun openStream(about: android.content.Intent.(android.net.Uri) -> Unit) {
+        val link = shareableUrl() ?: return
+        val open = android.content.Intent(android.content.Intent.ACTION_VIEW).apply { about(android.net.Uri.parse(link)) }
+        engine.pause()
+        runCatching { startActivity(android.content.Intent.createChooser(open, null)) }
+    }
+
+    private fun saveSubtitle() {
+        val subtitle = (state.subChoice as? SubChoice.Addon)?.subtitle ?: return
+        val title = CaptureNames.title(state.title, state.episodeLine?.substringBefore("  \u00B7  "))
+        lifecycleScope.launch {
+            val saved = runCatching {
+                val episode = state.episodes.firstOrNull { it.id == state.videoId }
+                val file = SubtitleFile.fetch(subtitle.url, subtitle.lang, episode?.season, episode?.episode)
+                captures.saveSubtitle(title, subtitle.lang, file)
+            }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
+            state.hint = if (saved != null) app.harbor.android.i18n.I18n.tr("Saved to disk") + ": \u2068$saved\u2069" else "Couldn't download this subtitle"
+            state.hintIcon = 0
+        }
+    }
 
     private fun applyAnime4K() {
         if (preparingSource) return
@@ -2195,11 +2324,6 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
      * turns off for this player.
      */
     private fun watchAnime4KDrops() {
-        if (state.showStats) {
-            state.statsSize = engine.videoSize?.let { "${it.first} × ${it.second}" }.orEmpty()
-            state.statsFps = (engine as? MpvEngine)?.framesPerSecond?.let { "%.2f".format(java.util.Locale.ROOT, it) }.orEmpty()
-            state.statsDrops = engine.droppedFrames.toString()
-        }
         if (watchSmartPicture()) return
         // The video's size arrived after the chain was chosen: choose again with that size's level.
         if (engine is MpvEngine && prefs.anime4kMode.isNotEmpty() && anime4kSizeApplied != null && engine.videoSize != null &&
@@ -3241,7 +3365,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         }
     }
 
-    private fun playPrevious() {
+    override fun playPrevious() {
         if (waitingForTitle) return
         state.previous?.let { playEpisode(it) }
     }
@@ -3527,17 +3651,30 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     }
 
     override fun changeVolume(delta: Float): Float {
+        setPlayerVolume(playerVolume() + delta)
+        return volumeLevel
+    }
+
+    override fun maxVolume(): Float = engine.maxVolume
+
+    override fun playerVolume(): Float {
         val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).toFloat()
         // Re-read when the phone's own buttons changed it since the last swipe (mpv's boost above full stays).
         val device = audio.getStreamVolume(AudioManager.STREAM_MUSIC) / max
         if (volumeLevel < 0 || (volumeLevel <= 1f && Math.round(volumeLevel * max) != Math.round(device * max))) volumeLevel = device
+        return volumeLevel
+    }
+
+    override fun setPlayerVolume(level: Float) {
+        val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).toFloat()
         // Past full phone volume, mpv boosts its own up to the chosen maximum.
-        volumeLevel = (volumeLevel + delta).coerceIn(0f, engine.maxVolume)
+        volumeLevel = level.coerceIn(0f, engine.maxVolume)
+        state.muted = false
         audio.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(volumeLevel.coerceAtMost(1f) * max), 0)
         engine.setVolume(volumeLevel.coerceAtLeast(1f))
         state.volume = volumeLevel.coerceAtMost(1f)
-        return volumeLevel
     }
 
     // ---- "More like this" (views/player/hooks/use-end-screen.ts) ----
@@ -3775,6 +3912,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         if (!::engine.isInitialized) return
         if (!isInPictureInPictureMode) heldForSync = false
         cancelAutoSync()
+        captures.stopGif(keep = true)
         saveResume()
         if (isFinishing) {
             val cid = msConnectionId

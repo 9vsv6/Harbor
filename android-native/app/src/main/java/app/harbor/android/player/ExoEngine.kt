@@ -370,6 +370,33 @@ class ExoEngine internal constructor(
     override fun setSubDelay(delayMs: Long) {}
     override val videoSize get() = player.videoSize.takeIf { it.width > 0 && it.height > 0 }?.let { it.width to it.height }
 
+    override fun readStats(done: (List<Pair<String, String>>) -> Unit) {
+        val rows = ArrayList<Pair<String, String>>()
+        videoSize?.let { (width, height) -> rows += "Resolution" to "$width × $height" }
+        player.videoFormat?.let { format ->
+            (format.codecs ?: format.sampleMimeType)?.let { rows += "Video codec" to it }
+            val transfer = when {
+                format.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION -> "pq"
+                else -> when (format.colorInfo?.colorTransfer) {
+                    C.COLOR_TRANSFER_ST2084 -> "pq"
+                    C.COLOR_TRANSFER_HLG -> "hlg"
+                    C.COLOR_TRANSFER_SDR -> "bt.1886"
+                    else -> null
+                }
+            }
+            transfer?.let { rows += "Source transfer" to it }
+            if (format.frameRate > 0) rows += "Frame rate" to "%.2f".format(Locale.ROOT, format.frameRate)
+            if (format.bitrate > 0) rows += "Video bitrate" to bitrateLabel(format.bitrate.toDouble())
+        }
+        player.audioFormat?.let { format ->
+            (format.codecs ?: format.sampleMimeType)?.let { rows += "Audio codec" to it }
+            if (format.bitrate > 0) rows += "Audio bitrate" to bitrateLabel(format.bitrate.toDouble())
+        }
+        player.videoDecoderCounters?.let { rows += "Dropped (decode / vo)" to "${it.droppedInputBufferCount} / ${it.droppedBufferCount}" }
+        rows += "Cache buffering" to "${player.bufferedPercentage}%"
+        done(rows)
+    }
+
     private fun tracksOf(type: Int): List<EngineTrack> {
         val out = ArrayList<EngineTrack>()
         player.currentTracks.groups.forEachIndexed { g, group ->

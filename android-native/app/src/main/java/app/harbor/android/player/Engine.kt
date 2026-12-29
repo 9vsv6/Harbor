@@ -132,6 +132,13 @@ interface Engine {
     /** Frames the video output dropped for being late (mpv's frame-drop-count); 0 where unknown. */
     val droppedFrames: Long get() = 0
 
+    /** What the stats panel shows, read off the main thread where that can wait: a name (as PC's) and its value. "Source transfer" also says if it is HDR. */
+    fun readStats(done: (List<Pair<String, String>>) -> Unit) = done(emptyList())
+
+    /** Brightness, contrast, saturation and gamma, -100 to 100, changed while it plays. */
+    val supportsPicture: Boolean get() = false
+    fun setPicture(brightness: Int, contrast: Int, saturation: Int, gamma: Int) {}
+
     /** A second subtitle shown at the top at the same time; null hides it. Engines that can't ignore it. */
     fun selectSecondaryText(key: String?) {}
     /** Loudest the engine may go, as a multiple of full volume (mpv can boost past 100%). */

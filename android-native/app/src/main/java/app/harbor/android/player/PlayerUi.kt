@@ -188,6 +188,26 @@ interface PlayerActions {
     fun shrinkVideo(left: Float, bottom: Float, scale: Float)
     fun toggleMute()
     fun setVolumeLevel(level: Float)
+
+    // ---- The tools of Harbor's Android release (PlayerTools.kt) ----
+
+    fun playPrevious() {}
+    fun takeScreenshot() {}
+    /** Starts a GIF, or stops and saves the one being recorded. */
+    fun toggleGif() {}
+    fun discardGif() {}
+    /** Saves the last [seconds] of what played as a video. */
+    fun saveClip(seconds: Int) {}
+    /** Opens the playing source again, where it is. */
+    fun reloadSource() {}
+    /** The volume now, and the loudest it goes: 1 is the phone's full volume, more is the player's own boost. */
+    fun playerVolume(): Float = 1f
+    fun maxVolume(): Float = 1f
+    fun setPlayerVolume(level: Float) {}
+    fun setPicture(brightness: Int, contrast: Int, saturation: Int, gamma: Int) {}
+    /** What can be done with the playing stream itself. */
+    fun streamActions(): List<StreamAction> = emptyList()
+    fun useStream(action: StreamAction) {}
 }
 
 private val Scrim = Color(0xB3000000)
@@ -444,8 +464,8 @@ fun PlayerUi(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions, can
                 onPlay = { r -> app.harbor.android.data.PlayQueue.startItem(r)?.let(actions::playQueued) },
                 onPlayItem = actions::playQueued, onOpen = actions::endScreenInfo)
         }
-        HarborPopovers(state, prefs, actions)
-        if (!state.tv && state.showStats) SmartPictureStats(state, actions, Modifier.align(Alignment.TopEnd).padding(16.dp))
+        if (!state.tv && !covered) PlayerToolOverlays(state, actions)
+        HarborPopovers(state, prefs, actions, canCast)
         if (state.tv && state.panel == Panel.Subtitles) TvSubtitlePanel(state, prefs, actions)
         if (state.tv && state.panel == Panel.Audio) TvAudioPanel(state, actions)
         if (state.tv && state.panel == Panel.Picture) TvPicturePanel(state, actions)

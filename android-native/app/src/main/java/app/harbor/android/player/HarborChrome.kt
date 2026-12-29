@@ -58,21 +58,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
-import androidx.compose.material.icons.outlined.AspectRatio
-import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.ClosedCaption
-import androidx.compose.material.icons.outlined.PictureInPictureAlt
-import androidx.compose.material.icons.outlined.Speed
-import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCut
@@ -88,7 +79,6 @@ import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.Replay30
 import androidx.compose.material.icons.rounded.Replay5
-import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
@@ -96,7 +86,6 @@ import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.VerifiedUser
@@ -132,8 +121,6 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.res.painterResource
-import app.harbor.android.R
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -176,6 +163,7 @@ internal fun HarborControls(
     onTouch: () -> Unit,
 ) {
     val density = androidx.compose.ui.platform.LocalDensity.current
+    val topToolsWidth = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp * 0.45f - 48f).dp
     Box(Modifier.fillMaxSize().onSizeChanged { state.playerHeightDp = it.height / density.density }) {
         // Subtitles that keep their place are dimmed under the controls, so both can be read.
         if (!state.subtitlesLift) Box(Modifier.fillMaxSize().background(Color(0x66000000)))
@@ -201,15 +189,19 @@ internal fun HarborControls(
             Column(Modifier.weight(1f).padding(start = 6.dp, top = 6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     PlayerTitle(state, Modifier.weight(1f, fill = false))
-
-                    state.quality?.takeIf { state.settings.qualityInPlayer }?.let { quality ->
-                        Box(Modifier.padding(start = 10.dp, end = 6.dp).size(width = 2.dp, height = 13.dp).background(HarborColors.Accent))
-                        Text(quality, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
+                    QualityBadge(state)
                 }
                 (state.episodeLine ?: state.year)?.let {
                     Text(it, color = Muted, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
                 }
+                ClockLine(state)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // The title keeps its half of a narrow screen; the buttons scroll in theirs.
+                Row(Modifier.widthIn(max = topToolsWidth).horizontalScroll(rememberScrollState())) {
+                    ToolButtons(ToolPlace.Top, state, prefs, actions, canCast, onTouch)
+                }
+                MoreButton(state, onTouch)
             }
         }
 
@@ -260,7 +252,7 @@ internal fun HarborControls(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 PositionLabel(state)
                 HarborSeekBar(state, actions, onTouch, Modifier.weight(1f))
-                Text(clock(state.durationMs), color = Color(0xE6FFFFFF), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                LengthLabel(state, actions)
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
@@ -268,32 +260,7 @@ internal fun HarborControls(
                     if (state.next != null) ToolIcon(Icons.Rounded.SkipNext, "Next episode", false) { actions.playNext() }
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    ToolIcon(Icons.AutoMirrored.Rounded.PlaylistPlay, "Queue", state.queueOpen) { onTouch(); state.queueOpen = true }
-                    ToolIcon(Icons.Rounded.SwapHoriz, "Sources", state.panel == Panel.Sources) {
-                        onTouch()
-                        toggle(state, Panel.Sources)
-                        actions.loadSources()
-                    }
-                    ToolIcon(Icons.Outlined.Translate, "Audio tracks", state.panel == Panel.Audio) { onTouch(); toggle(state, Panel.Audio) }
-                    ToolIcon(Icons.Outlined.ClosedCaption, "Subtitles", state.panel == Panel.Subtitles || state.panel == Panel.SubStyle, dot = state.settings.subIndicatorDot && state.subChoice != SubChoice.Off) {
-                        onTouch()
-                        toggle(state, Panel.Subtitles)
-                    }
-                    // Harbor's Chapters control: a chrome control you turn on, shown when the file has chapters.
-                    if (state.settings.chapterMenu && state.chapters.isNotEmpty()) {
-                        ToolIcon(painterResource(R.drawable.pl_list_tree), "Chapters", state.panel == Panel.Chapters) { onTouch(); toggle(state, Panel.Chapters) }
-                    }
-                    if (state.anime4kAvailable) {
-                        if (state.settings.smartPicture) Text("Smart picture", color = Color.White, fontSize = 12.sp,
-                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onTouch(); toggle(state, Panel.Anime4K) }.padding(8.dp))
-                        else Anime4KPill(prefs, state.panel == Panel.Anime4K) { onTouch(); toggle(state, Panel.Anime4K) }
-                    }
-                    ToolIcon(Icons.Outlined.Speed, "Speed", state.panel == Panel.Speed, dot = state.speed != 1f) { onTouch(); toggle(state, Panel.Speed) }
-                    // Harbor's Picture menu: Fit, Fill (no bars), Stretch and fixed shapes.
-                    ToolIcon(Icons.Outlined.AspectRatio, "Picture", state.panel == Panel.Picture, dot = state.fit != Fit.Fit) { onTouch(); toggle(state, Panel.Picture) }
-                    if (processorChosen()) ToolIcon(Icons.Outlined.Devices, "Video processing", state.panel == Panel.Processing) { onTouch(); toggle(state, Panel.Processing) }
-                    ToolIcon(Icons.Outlined.PictureInPictureAlt, "Picture in picture", false) { actions.enterPip() }
-                    if (canCast) ToolIcon(Icons.Rounded.Cast, "Cast", state.panel == Panel.Cast) { onTouch(); toggle(state, Panel.Cast) }
+                    ToolButtons(ToolPlace.Bottom, state, prefs, actions, canCast, onTouch)
                 }
             }
         }
@@ -311,7 +278,16 @@ private fun PositionLabel(state: PlayerState) {
     Text(clock(seconds * 1_000L), color = Color(0xE6FFFFFF), fontSize = 14.sp, fontWeight = FontWeight.Medium)
 }
 
-private fun toggle(state: PlayerState, panel: Panel) {
+/** The video's length, or how much is left of it; a tap switches between the two. */
+@Composable
+private fun LengthLabel(state: PlayerState, actions: PlayerActions) {
+    val left = state.settings.playerTimeLeft
+    val seconds by remember(left) { derivedStateOf { if (left) (state.durationMs - state.positionMs).coerceAtLeast(0) / 1000L else state.durationMs / 1000L } }
+    Text((if (left) "-" else "") + clock(seconds * 1_000L), color = Color(0xE6FFFFFF), fontSize = 14.sp, fontWeight = FontWeight.Medium,
+        modifier = Modifier.clickable(remember { MutableInteractionSource() }, null) { actions.updateSettings { s -> s.withPlayerTools { it.copy(playerTimeLeft = !left) } } })
+}
+
+internal fun toggle(state: PlayerState, panel: Panel) {
     state.panel = if (state.panel == panel) null else panel
 }
 
@@ -326,11 +302,11 @@ private fun TransportButton(icon: ImageVector, description: String, iconSize: an
 
 /** Harbor's 48 dp round tool button: white/85, white/22 behind it while its menu is open. */
 @Composable
-private fun ToolIcon(icon: ImageVector, description: String, open: Boolean, dot: Boolean = false, onClick: () -> Unit) =
+internal fun ToolIcon(icon: ImageVector, description: String, open: Boolean, dot: Boolean = false, onClick: () -> Unit) =
     ToolIcon(rememberVectorPainter(icon), description, open, dot, onClick)
 
 @Composable
-private fun ToolIcon(icon: Painter, description: String, open: Boolean, dot: Boolean = false, onClick: () -> Unit) {
+internal fun ToolIcon(icon: Painter, description: String, open: Boolean, dot: Boolean = false, onClick: () -> Unit) {
     Box(
         Modifier.size(48.dp).clip(CircleShape).background(if (open) Color(0x38FFFFFF) else Color.Transparent).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -342,7 +318,7 @@ private fun ToolIcon(icon: Painter, description: String, open: Boolean, dot: Boo
 
 /** Harbor's Anime4K pill: "4K" with the mode, raised while a mode is on. */
 @Composable
-private fun Anime4KPill(prefs: PlayerPrefs, open: Boolean, onClick: () -> Unit) {
+internal fun Anime4KPill(prefs: PlayerPrefs, open: Boolean, onClick: () -> Unit) {
     val on = prefs.anime4kMode.isNotEmpty()
     Row(
         Modifier.padding(horizontal = 2.dp).height(42.dp).clip(RoundedCornerShape(50))
@@ -531,7 +507,7 @@ private fun PhonePreviewFrame(preview: SeekPreview, timeMs: Long, width: android
 private val LocalCompactMenu = androidx.compose.runtime.staticCompositionLocalOf { false }
 
 @Composable
-internal fun HarborPopovers(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions) {
+internal fun HarborPopovers(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions, canCast: Boolean) {
     // On a TV, Subtitles is Big Picture's own panel (TvSubtitlePanel).
     val panel = state.panel.takeUnless { state.tv && (it == Panel.Subtitles || it == Panel.Audio || it == Panel.Picture || it == Panel.Processing) }
     // The menu the popover shows: the open one, or while it fades out, the one that was open.
@@ -559,7 +535,9 @@ internal fun HarborPopovers(state: PlayerState, prefs: PlayerPrefs, actions: Pla
             val current = shown
             val width = when (current) {
                 Panel.Subtitles, Panel.Episodes, Panel.XRay -> minOf(640.dp, maxW - 36.dp)
-                Panel.Audio, Panel.SubStyle, Panel.Chapters, Panel.Cast, Panel.Processing -> minOf(360.dp, maxW - 36.dp)
+                Panel.Audio, Panel.SubStyle, Panel.Chapters, Panel.Cast, Panel.Processing, Panel.Dials -> minOf(360.dp, maxW - 36.dp)
+                Panel.Layout -> minOf(440.dp, maxW - 36.dp)
+                Panel.Volume -> 76.dp
                 else -> minOf(300.dp, maxW - 36.dp)
             }
             androidx.compose.runtime.CompositionLocalProvider(LocalCompactMenu provides (maxH < 480.dp)) {
@@ -607,6 +585,14 @@ internal fun HarborPopovers(state: PlayerState, prefs: PlayerPrefs, actions: Pla
                     Panel.Processing -> PopoverFrame("Video processing", null, onClose = { state.panel = null }) {
                         app.harbor.android.ui.devices.ProcessingControls(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp))
                     }
+                    Panel.Volume -> VolumeMenu(state, actions)
+                    Panel.AutoSkip -> AutoSkipMenu(state, prefs, actions)
+                    Panel.Loop -> LoopMenu(state)
+                    Panel.Jump -> JumpMenu(state, actions)
+                    Panel.Clip -> ClipMenu(state, actions)
+                    Panel.Dials -> PictureDials(state, actions)
+                    Panel.More -> MoreMenu(state, prefs, actions, canCast)
+                    Panel.Layout -> LayoutEditor(state, actions)
                     Panel.Sources -> {}
                 }
             }
@@ -1648,21 +1634,6 @@ private fun SmartPictureMenu(state: PlayerState, actions: PlayerActions) {
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
         Text(app.harbor.android.i18n.I18n.tr("Playback stats") + " · I", color = Color.White, fontSize = 12.sp,
             modifier = Modifier.fillMaxWidth().clickable { actions.toggleStats() }.padding(12.dp))
-    }
-}
-
-/** PC stats-overlay.tsx: wrap the complete selection and shader list, including on phones. */
-@Composable
-internal fun SmartPictureStats(state: PlayerState, actions: PlayerActions, modifier: Modifier) {
-    Column(modifier.widthIn(max = 360.dp).clip(RoundedCornerShape(12.dp)).background(app.harbor.android.ui.HarborColors.Canvas.copy(alpha = 0.95f))
-        .clickable { actions.toggleStats() }.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(app.harbor.android.i18n.I18n.tr("Playback stats") + " · I", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-        Text(listOf(state.engineName, state.statsSize, state.statsFps + " fps", state.statsDrops + " drops").joinToString(" · "), color = Muted, fontSize = 11.5.sp)
-        state.smartPlan?.let { plan ->
-            Text(app.harbor.android.i18n.I18n.tr("Smart picture") + ": " + plan.summary(), color = Color.White, fontSize = 11.5.sp)
-            plan.upscaler?.let { Text(app.harbor.android.i18n.I18n.tr("Upscaler") + ": " + it, color = Muted, fontSize = 11.5.sp) }
-            if (state.smartShaderNames.isNotEmpty()) Text(state.smartShaderNames.joinToString(" · "), color = Muted, fontSize = 11.5.sp)
-        }
     }
 }
 

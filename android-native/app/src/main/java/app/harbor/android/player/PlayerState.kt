@@ -38,7 +38,7 @@ sealed interface SubChoice {
     data class Addon(val subtitle: Subtitle) : SubChoice
 }
 
-enum class Panel { Subtitles, SubStyle, Audio, Speed, Sources, Episodes, Sleep, Anime4K, XRay, Picture, Chapters, Cast, Processing }
+enum class Panel { Subtitles, SubStyle, Audio, Speed, Sources, Episodes, Sleep, Anime4K, XRay, Picture, Chapters, Cast, Processing, Volume, AutoSkip, Loop, Jump, Clip, Dials, More, Layout }
 
 /** Harbor's "More like this" end screen: "shrink" while the film still plays in a corner, "full" once it ends. */
 enum class EndScreenMode { Full, Shrink }
@@ -168,9 +168,17 @@ class PlayerState {
     var smartOffHere by mutableStateOf(false)
     var smartError by mutableStateOf<String?>(null)
     var showStats by mutableStateOf(false)
-    var statsSize by mutableStateOf("")
-    var statsFps by mutableStateOf("")
-    var statsDrops by mutableStateOf("")
+    /** The engine's own numbers for the stats panel: a name and its value. */
+    var statsRows by mutableStateOf<List<Pair<String, String>>>(emptyList())
+    /** "4K", "1080p"… and "HDR", "DV"…, read from the picture; null until they are known. */
+    var measuredQuality by mutableStateOf<String?>(null)
+    var videoRange by mutableStateOf<String?>(null)
+    /** A GIF being recorded, or a GIF or clip being saved. */
+    var capture by mutableStateOf<CaptureStatus?>(null)
+    /** The part of this video that repeats. */
+    var loop by mutableStateOf(AbLoop())
+    /** Brightness, contrast, saturation and gamma work with this engine. */
+    var pictureDials by mutableStateOf(false)
     var smartShaderNames by mutableStateOf<List<String>>(emptyList())
     var anime4kAvailable by mutableStateOf(false)
     var anime4kLoading by mutableStateOf(false)

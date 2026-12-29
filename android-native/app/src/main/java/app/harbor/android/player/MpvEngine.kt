@@ -1109,6 +1109,34 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
     val decoderDroppedFrames: Long
         get() = decoderDrops
 
+    /** PC's stats-overlay.tsx reads the same properties. */
+    override fun readStats(done: (List<Pair<String, String>>) -> Unit) = later {
+        fun text(property: String) = mpv.getPropertyString(property)?.takeIf { it.isNotBlank() && it != "no" }
+        fun number(property: String) = text(property)?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 }
+        val rows = ArrayList<Pair<String, String>>()
+        fun row(label: String, value: String?) { if (value != null) rows += label to value }
+        row("Resolution", videoSize?.let { (width, height) -> "$width × $height" })
+        row("Video codec", text("video-format"))
+        row("HW decode", text("hwdec-current") ?: "no")
+        row("Video output", listOfNotNull(text("current-vo"), text("video-out-params/pixelformat")).joinToString(" · ").ifEmpty { null })
+        row("Source transfer", text("video-params/gamma"))
+        val fps = listOfNotNull(number("container-fps"), number("estimated-vf-fps")).map { "%.2f".format(java.util.Locale.ROOT, it) }.distinct()
+        row("Frame rate", fps.joinToString(" / ").ifEmpty { null })
+        row("Video bitrate", number("video-bitrate")?.let(::bitrateLabel))
+        row("Audio codec", text("audio-codec-name"))
+        row("Audio bitrate", number("audio-bitrate")?.let(::bitrateLabel))
+        row("Dropped (decode / vo)", "${text("decoder-frame-drop-count") ?: 0} / ${text("frame-drop-count") ?: 0}")
+        row("Cache buffering", text("cache-buffering-state")?.let { "$it%" })
+        done(rows)
+    }
+
+    override val supportsPicture = true
+
+    override fun setPicture(brightness: Int, contrast: Int, saturation: Int, gamma: Int) = later {
+        mapOf("brightness" to brightness, "contrast" to contrast, "saturation" to saturation, "gamma" to gamma)
+            .forEach { (property, value) -> mpv.setPropertyString(property, value.coerceIn(-100, 100).toString()) }
+    }
+
     private var smartSaved: Map<String, String> = emptyMap()
 
     /** Mirrors PC smart-picture-props.ts; snapshot actual values, preserve explicit mpv.conf keys.
