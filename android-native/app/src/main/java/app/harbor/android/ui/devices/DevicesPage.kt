@@ -65,6 +65,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.harbor.android.data.devices.DeviceCard
@@ -113,9 +114,9 @@ internal fun deviceState(card: DeviceCard, options: DeviceOptions): String = whe
 internal fun pairedOn(at: Long): String = I18n.tr("Paired through your Harbor account on {date}")
     .replace("{date}", java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(at)))
 
-/** Harbor's Your Devices page (views/devices.tsx) on phones and tablets. */
+/** Harbor's Your Devices page (views/devices.tsx) on phones and tablets. [top]: over the title when it has no Back. */
 @Composable
-fun DevicesPage(onBack: (() -> Unit)?) {
+fun DevicesPage(onBack: (() -> Unit)?, top: Dp = 64.dp) {
     val network = DeviceNetwork.instance ?: return
     val cards by network.cards.collectAsState(emptyList())
     val records by network.records.collectAsState()
@@ -140,7 +141,7 @@ fun DevicesPage(onBack: (() -> Unit)?) {
         fun full(key: String, content: @Composable () -> Unit) = item(key = key, span = { GridItemSpan(maxLineSpan) }) { content() }
         full("header") {
             // On tablets the app's search bar sits at the top, so the title starts under it.
-            Row(Modifier.fillMaxWidth().padding(top = if (onBack == null) 64.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(top = if (onBack == null) top else 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (onBack != null) IconButton(onClick = onBack, modifier = Modifier.offset(x = (-8).dp)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = HarborColors.Ink) }
                 Text("Your Devices", color = HarborColors.Ink, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.4).sp, modifier = Modifier.weight(1f))
                 Pill(if (adding) "Cancel" else "Pair device", if (adding) Icons.Rounded.Close else Icons.Rounded.Add, HarborColors.Accent, HarborColors.Canvas) { adding = !adding }
