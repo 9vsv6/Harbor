@@ -55,10 +55,10 @@ import app.harbor.android.ui.rememberDiscoverShelves
 import coil.compose.AsyncImage
 
 /** The award marks bundled from PC's public/awards; the rest show the trophy. */
-private val AWARD_MARKS = setOf("annie", "baeksang", "berlin", "bifa", "blue_dragon", "cesar", "goya", "saturn", "spirit", "venice")
+internal val AWARD_MARKS = setOf("annie", "baeksang", "berlin", "bifa", "blue_dragon", "cesar", "goya", "saturn", "spirit", "venice")
 
 /**
- * Big Picture's Discover (bp-discover.tsx): awards, genres, collections and top people, then the
+ * Big Picture's Discover (bp-discover.tsx): the Discovery Queue, awards, genres, collections and top people, then the
  * day's shelves with Harbor's special rows (the TV 100, languages, the canon) between them.
  */
 @Composable
@@ -82,8 +82,10 @@ fun TvDiscover(
     // Shelves join in order as they load, so a late one never pushes in above the ring.
     val ready = shelves.takeWhile { loaded[it.id] != null }
 
-    val bands = remember(tmdbKey, awards, people, ready) {
+    val queue = rememberQueue(repository)
+    val bands = remember(tmdbKey, awards, people, ready, queue) {
         buildList {
+            add(queueBand(queue.first, queue.second) { open("queue") })
             add(awardsBand(awards) { open(PeopleRoutes.award(it)) })
             add(genresBand { onGenre("movie", it) })
             tmdbKey?.let { key -> add(collectionsBand(key, { open("collection/$it") }) { open("collections") }) }

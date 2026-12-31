@@ -70,7 +70,7 @@ internal fun TvPage(route: String?, content: @Composable () -> Unit) {
     val side = route in barRoutes
     // Midwinter draws its own backdrop edge to edge and keeps its content in the gutter, as Home does.
     val fullBleed = route == Tab.Home.route || route == DETAIL_ROUTE || route == SERVICE_ROUTE || route?.startsWith("streams/") == true ||
-        route == "midwinter" || route in bandRoutes || gridRoutes.any { route?.startsWith(it) == true }
+        route == "midwinter" || route == "queue" || route in bandRoutes || gridRoutes.any { route?.startsWith(it) == true }
     Box(
         Modifier.fillMaxSize().then(
             when {

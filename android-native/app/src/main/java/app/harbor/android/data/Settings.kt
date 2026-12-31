@@ -24,7 +24,7 @@ private val settingsGroups = mapOf(
     "playerToolsGroup" to listOf("playerToolPlaces", "playerQualityBadge", "playerClock", "playerTimeLeft"),
     "loadingGroup" to listOf("parallelConnections", "parallelConnectionCount", "streamDiskCache", "streamDiskCacheGb", "seasonSourceLock"),
     "policyGroup" to listOf("adultContent", "autoSyncOnV1"),
-    "homeGroup" to listOf("cwPreferEpisodeStill", "libraryBookmarkedOnly", "pageLayouts"),
+    "homeGroup" to listOf("cwPreferEpisodeStill", "libraryBookmarkedOnly", "pageLayouts", "tvClassicHome"),
     "notificationGroup" to listOf("notifyEpisodes", "notifyMessages", "notifySocial", "notifyUpdates"),
 )
 
@@ -694,6 +694,8 @@ data class HomeSettings(
     val libraryBookmarkedOnly: Boolean = true,
     /** How you arranged Home, Movies, Shows and Anime, by "home", "movies", "shows" and "anime" ([PageRows]). */
     val pageLayouts: Map<String, PageLayout> = emptyMap(),
+    /** PC's homeMode "classic", on a TV: Continue Watching, then your addons' catalogs in install order. */
+    val tvClassicHome: Boolean = false,
 )
 
 /** Big Picture's screensaver (TV). */

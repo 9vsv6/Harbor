@@ -1302,7 +1302,7 @@ private fun Button(label: String, primary: Boolean = false, icon: Boolean = fals
 }
 
 /** A QR code for [text], dark on white, as an image. */
-private fun qrBitmap(text: String, size: Int): androidx.compose.ui.graphics.ImageBitmap? = runCatching {
+internal fun qrBitmap(text: String, size: Int): androidx.compose.ui.graphics.ImageBitmap? = runCatching {
     val matrix = com.google.zxing.qrcode.QRCodeWriter().encode(
         text, com.google.zxing.BarcodeFormat.QR_CODE, size, size,
         mapOf(com.google.zxing.EncodeHintType.MARGIN to 0, com.google.zxing.EncodeHintType.ERROR_CORRECTION to com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.M),
@@ -1310,20 +1310,6 @@ private fun qrBitmap(text: String, size: Int): androidx.compose.ui.graphics.Imag
     val pixels = IntArray(size * size) { i -> if (matrix.get(i % size, i / size)) 0xFF121316.toInt() else 0xFFFFFFFF.toInt() }
     android.graphics.Bitmap.createBitmap(pixels, size, size, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
 }.getOrNull()
-
-@Composable
-internal fun TvSetupConnection(repository: Repository, onBack: () -> Unit) {
-    val tmdb by repository.tmdbKey.collectAsState()
-    val account by repository.account.collectAsState()
-    val harbor by repository.accounts.harbor.collectAsState()
-    val unit = (LocalConfiguration.current.screenHeightDp / 540f).coerceIn(0.8f, 2.2f)
-    BackHandler(onBack = onBack)
-    CompositionLocalProvider(LocalUnit provides unit) {
-        Box(Modifier.fillMaxSize().background(HarborColors.Canvas).padding(start = u(48f), end = u(48f), top = u(40f))) {
-            TvConnect(repository, tmdb != null || account != null || harbor != null, tmdb != null, account?.email, harbor?.user?.username, backLabel = "Back to setup", onBack = onBack)
-        }
-    }
-}
 
 // ---- Trackers (the phone's Settings → Trackers, as a Big Picture page) ----
 

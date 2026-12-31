@@ -254,6 +254,9 @@ class Repository(private val context: Context) {
     val setupStep: StateFlow<Int> = _setupStep.asStateFlow()
     private val setupLock = kotlinx.coroutines.sync.Mutex()
 
+    /** "Finish later": setup steps aside until Harbor is opened again, at the step it was left on. */
+    fun leaveSetupForNow() { _setupStep.value = SetupProgress.COMPLETE }
+
     /** Persist before leaving a step, so closing the app resumes the setup safely. */
     suspend fun setSetupStep(step: Int) = setupLock.withLock {
         val next = step.coerceIn(0, SetupProgress.COMPLETE)
@@ -2125,9 +2128,9 @@ class Repository(private val context: Context) {
     }
 
     /** Checks the key with TMDB first. */
-    suspend fun setTmdbKey(key: String?) {
+    suspend fun setTmdbKey(key: String?, verify: Boolean = true) {
         val clean = key?.trim()?.takeIf { it.isNotEmpty() }
-        if (clean != null) Tmdb.verify(clean)
+        if (clean != null && verify) Tmdb.verify(clean)
         context.store.edit { if (clean == null) it.remove(KEY_TMDB) else it[KEY_TMDB] = clean }
         _tmdbKey.value = clean
         profileSync.keyEdited("tmdbKey", clean == null)
@@ -2604,6 +2607,13 @@ class Repository(private val context: Context) {
         return if (parseTime(remote.lastWatched ?: item.mtime) > local.updatedAt) remote.timeOffset else local.positionMs
     }
 
+    /** How far into `videoId` its resume point is, 0 to 1; 0 when there is none or its length isn't known. */
+    fun progressFor(videoId: String, metaId: String): Float {
+        val at = resumeFor(videoId, metaId)
+        val left = remainingFor(videoId, metaId) ?: return 0f
+        return at.toFloat() / (at + left)
+    }
+
     /** How long is left from where `videoId` resumes, when its length is known; null otherwise. */
     fun remainingFor(videoId: String, metaId: String): Long? {
         val at = resumeFor(videoId, metaId).takeIf { it > 0 } ?: return null
@@ -2933,7 +2943,7 @@ class Repository(private val context: Context) {
     private suspend fun loadAll() {
         run {
             val prefs = context.store.data.first()
-            val setup = SetupProgress.restore(prefs[KEY_SETUP_STEP], prefs.asMap().isNotEmpty())
+            val setup = SetupProgress.restore(prefs[KEY_SETUP_STEP], prefs.asMap().isNotEmpty(), app.harbor.android.perf.Perf.isTv)
             context.store.edit { it[KEY_SETUP_STEP] = SetupProgress.save(setup) }
             _setupStep.value = setup
             val authKey = prefs[KEY_AUTH]

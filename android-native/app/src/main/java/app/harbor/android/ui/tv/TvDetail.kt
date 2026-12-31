@@ -73,7 +73,7 @@ import coil.compose.AsyncImage
 /** A Big Picture row: its focused cell keeps to the gutter as the row moves. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun GutterRow(content: @Composable () -> Unit) {
+internal fun GutterRow(content: @Composable () -> Unit) {
     val px = with(androidx.compose.ui.platform.LocalDensity.current) { TvInsets.Gutter.toPx() }
     androidx.compose.runtime.CompositionLocalProvider(
         androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides remember(px) { startAligned(px) },
@@ -104,7 +104,8 @@ internal fun TvHeroFocusRoot(
 
 /**
  * The title page's hero: the logo (or the name), the tagline in italics, the scores and facts, the
- * action row and two lines of the story, at the gutter and anchored to the bottom of a tall band.
+ * action row and three lines of the story, at the gutter and anchored to the bottom of a tall band.
+ * Its awards stand in the other corner.
  */
 @Composable
 fun TvDetailHero(
@@ -116,50 +117,60 @@ fun TvDetailHero(
     overview: String?,
     holdText: Boolean,
     height: Dp,
-    actions: @Composable () -> Unit,
+    awards: List<app.harbor.android.data.AwardEntry> = emptyList(),
+    /** Without a TMDB key the page says what one would add. */
+    keyNote: Boolean = false,
+    actions: @Composable (TvReadMore?) -> Unit,
 ) {
-    Box(Modifier.fillMaxWidth().height(height)) {
+    var open by remember(meta.id) { mutableStateOf(false) }
+    var cut by remember(meta.id, overview) { mutableStateOf(false) }
+    Box(Modifier.fillMaxWidth().heightIn(min = height)) {
+        TvAwardsCorner(awards, Modifier.align(Alignment.BottomEnd).padding(end = u(30f), bottom = u(30f)).widthIn(max = u(320f)))
         Column(Modifier.align(Alignment.BottomStart).padding(horizontal = TvInsets.Gutter)) {
             var badLogo by remember(logo) { mutableStateOf(false) }
-            if (holdText) Spacer(Modifier.height(u(62f)))
+            if (holdText) Spacer(Modifier.height(u(90f)))
             else if (logo != null && !badLogo) {
                 val tone = app.harbor.android.ui.rememberToneLogo(logo)
                 AsyncImage(
                     tone.request, meta.name, contentScale = ContentScale.Fit, alignment = Alignment.BottomStart, colorFilter = tone.filter,
                     onSuccess = tone.onSuccess, onError = { badLogo = true },
-                    modifier = Modifier.heightIn(max = u(62f)).widthIn(max = u(235f)),
+                    modifier = Modifier.heightIn(max = u(90f)).widthIn(max = u(240f)),
                 )
             } else {
                 NameText(
-                    meta.name, color = HarborColors.Ink, fontSize = s(30f), lineHeight = s(32f), letterSpacing = (-0.6).sp,
-                    fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = u(260f)),
+                    meta.name, color = HarborColors.Ink, fontSize = s(37f), lineHeight = s(39.5f), letterSpacing = (-0.6).sp,
+                    fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+                    fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = u(557f)),
                 )
             }
             tagline?.takeIf { it.isNotBlank() && !holdText }?.let {
                 Text(
-                    it, color = HarborColors.InkMuted, fontSize = s(8.5f), fontStyle = FontStyle.Italic, fontWeight = FontWeight.Medium,
-                    style = ContentText, maxLines = 2, modifier = Modifier.padding(top = u(6f)).widthIn(max = u(235f)),
+                    it, color = HarborColors.InkMuted, fontSize = s(10f), lineHeight = s(13.8f), fontStyle = FontStyle.Italic, fontWeight = FontWeight.Medium,
+                    style = ContentText, maxLines = 2, modifier = Modifier.padding(top = u(9f)).widthIn(max = u(307f)),
                 )
             }
             Row(
-                Modifier.padding(top = u(7f)),
-                horizontalArrangement = Arrangement.spacedBy(u(8f)),
+                Modifier.padding(top = u(9.7f)),
+                horizontalArrangement = Arrangement.spacedBy(u(12f)),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 scores.forEach { (source, value) ->
                     if (source == "IMDb") ImdbBadge(value)
-                    else Text("$source $value", color = HarborColors.Ink, fontSize = s(9.5f), fontWeight = FontWeight.Bold, maxLines = 1)
+                    else Text("$source $value", color = HarborColors.Ink, fontSize = s(10f), fontWeight = FontWeight.Bold, maxLines = 1)
                 }
-                facts.forEach { Text(it, color = HarborColors.InkSubtle, fontSize = s(9.5f), fontWeight = FontWeight.SemiBold, style = ContentText, maxLines = 1) }
+                facts.forEach { Text(it, color = HarborColors.InkSubtle, fontSize = s(10f), fontWeight = FontWeight.SemiBold, style = ContentText, maxLines = 1) }
             }
-            Spacer(Modifier.height(u(9f)))
-            actions()
+            Spacer(Modifier.height(u(7.5f)))
+            actions(if (cut || open) TvReadMore(open) { open = !open } else null)
             overview?.takeIf { it.isNotBlank() && !holdText }?.let {
                 Text(
-                    it, color = HarborColors.InkMuted, fontSize = s(11.5f), lineHeight = s(18f), maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    style = ContentText, modifier = Modifier.padding(top = u(10f)).widthIn(max = u(430f)),
+                    it, color = HarborColors.InkSubtle, fontSize = s(10f), lineHeight = s(16.2f), maxLines = if (open) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
+                    onTextLayout = { layout -> if (!open) cut = layout.hasVisualOverflow },
+                    style = ContentText, modifier = Modifier.padding(top = u(9f)).widthIn(max = u(441f)),
                 )
             }
+            if (keyNote) Text("Add a TMDB key in Settings to see the cast, crew, and details.", color = HarborColors.InkSubtle, fontSize = s(8.9f), fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = u(8f)))
+            Spacer(Modifier.height(u(12f)))
         }
     }
 }
@@ -275,6 +286,10 @@ fun TvEpisodes(
     onPage: (Int) -> Unit = {},
     /** The episode you're up to: later ones are spoilers. */
     next: app.harbor.android.data.Video? = null,
+    watched: (app.harbor.android.data.Video) -> Boolean = { false },
+    progress: (app.harbor.android.data.Video) -> Float = { 0f },
+    /** Minutes, from TMDB. */
+    runtime: (app.harbor.android.data.Video) -> Int? = { null },
 ) {
     fun place(v: app.harbor.android.data.Video) = (v.season ?: 0) * 10_000 + (v.episode ?: 0)
     val upTo = next?.let(::place) ?: 0
@@ -283,15 +298,16 @@ fun TvEpisodes(
     val repository = (androidx.compose.ui.platform.LocalContext.current.applicationContext as app.harbor.android.HarborApp).repository
     reviewVideo?.let { video -> reviewMeta?.let { meta -> app.harbor.android.ui.EpisodeReviewsDialog(repository, meta, video) { reviewVideo = null } } }
     Column(verticalArrangement = Arrangement.spacedBy(u(10f))) {
-        TvSectionTitle("Episodes")
+        // With several seasons the season itself heads the strip.
+        if (season == null || seasons.size <= 1) TvSectionTitle("Episodes")
         Box(Modifier.padding(horizontal = TvInsets.Gutter)) { app.harbor.android.ui.EpisodePager(page, episodes.size, onPage) }
-        if (season != null) {
+        if (season != null && seasons.size > 1) {
             val source = remember { MutableInteractionSource() }
             val focused by source.collectIsFocusedAsState()
             Row(
                 Modifier.padding(horizontal = TvInsets.Gutter).height(u(33f)).width(u(165f))
                     .clip(RoundedCornerShape(50)).background(if (focused) HarborColors.Ink else HarborColors.Elevated)
-                    .clickable(interactionSource = source, indication = null) { if (seasons.size > 1) picker = true }
+                    .clickable(interactionSource = source, indication = null) { picker = true }
                     .padding(horizontal = u(14f)),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(u(8f)),
@@ -316,7 +332,7 @@ fun TvEpisodes(
             ) {
                 items(shown, key = { it.id }, contentType = { "episode" }) { ep ->
                     Column {
-                        EpisodeCard(ep, stand, rating(ep), HarborDisplay.settings.hideSpoilers && (ep.season ?: 0) > 0 && place(ep) > upTo) { if (app.harbor.android.ui.HarborDisplay.settings.allowFutureEpisodes || !app.harbor.android.data.ReleaseCountdowns.upcoming(ep.released)) onPlay(ep) }
+                        EpisodeCard(ep, stand, rating(ep), watched(ep), progress(ep), runtime(ep), HarborDisplay.settings.hideSpoilers && (ep.season ?: 0) > 0 && place(ep) > upTo) { if (app.harbor.android.ui.HarborDisplay.settings.allowFutureEpisodes || !app.harbor.android.data.ReleaseCountdowns.upcoming(ep.released)) onPlay(ep) }
                         if (reviewMeta != null) EpisodeReviewsButton { reviewVideo = ep }
                     }
                 }
@@ -342,14 +358,29 @@ private fun EpisodeReviewsButton(onClick: () -> Unit) {
 }
 
 @Composable
-private fun EpisodeCard(ep: app.harbor.android.data.Video, backdrop: String?, rating: String?, spoiler: Boolean, onClick: () -> Unit) {
+private fun EpisodeCard(ep: app.harbor.android.data.Video, backdrop: String?, rating: String?, watched: Boolean, progress: Float, runtime: Int?, spoiler: Boolean, onClick: () -> Unit) {
     val display = HarborDisplay.settings
     val upcoming = app.harbor.android.data.ReleaseCountdowns.upcoming(ep.released)
     val available = !upcoming || HarborDisplay.settings.allowFutureEpisodes
     EpisodeFrame(available, onClick) { source ->
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(HarborColors.Elevated)) {
-            (ep.thumbnail?.takeUnless { spoiler && display.spoilerThumbnails } ?: backdrop)?.let { AsyncImage(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+            var missing by remember(ep.thumbnail) { mutableStateOf(false) }
+            val still = ep.thumbnail?.takeUnless { missing || spoiler && display.spoilerThumbnails }
+            if (still != null) AsyncImage(still, null, contentScale = ContentScale.Crop, onError = { missing = true }, modifier = Modifier.fillMaxSize())
+            else {
+                // No still: the number, over the show's art held far back.
+                backdrop?.let { AsyncImage(it, null, contentScale = ContentScale.Crop, alpha = 0.25f, modifier = Modifier.fillMaxSize()) }
+                Box(Modifier.fillMaxSize().background(Void.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
+                    NameText("${ep.episode ?: ""}", color = HarborColors.Ink.copy(alpha = 0.6f), fontSize = s(25f), fontWeight = FontWeight.SemiBold, fontFamily = HarborFonts.display(display.fontPair))
+                }
+            }
             EpisodePlayOverlay(source)
+            if (watched) Box(Modifier.align(Alignment.TopEnd).padding(u(6f)).size(u(16.5f)).clip(RoundedCornerShape(50)).background(Color(0xFF4ADE80)), contentAlignment = Alignment.Center) {
+                Icon(androidx.compose.ui.res.painterResource(app.harbor.android.R.drawable.tv_check), "Watched", tint = Void, modifier = Modifier.size(u(10f)))
+            }
+            if (progress > 0.01f && progress < 0.97f) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(u(2.3f)).background(Void.copy(alpha = 0.6f))) {
+                Box(Modifier.fillMaxWidth(progress).height(u(2.3f)).background(HarborColors.Accent))
+            }
             rating?.takeIf { display.showEpisodeRating }?.let {
                 Row(
                     Modifier.align(Alignment.BottomStart).padding(u(5f)).clip(RoundedCornerShape(50)).background(Void.copy(alpha = 0.8f))
@@ -368,12 +399,15 @@ private fun EpisodeCard(ep: app.harbor.android.data.Video, backdrop: String?, ra
         Column(Modifier.padding(u(8f)), verticalArrangement = Arrangement.spacedBy(u(2f))) {
             Text("EPISODE ${ep.episode ?: ""}", color = HarborColors.InkSubtle, fontSize = s(6f), fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, maxLines = 1)
             if (!(spoiler && display.spoilerTitles)) Text(ep.label, color = HarborColors.Ink, fontSize = s(9.5f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, style = ContentText)
-            shortDate(ep.released)?.let { Text(it, color = HarborColors.InkSubtle, fontSize = s(7f), fontWeight = FontWeight.Medium, maxLines = 1) }
-            if (upcoming) Text(if (available) "Upcoming · Try source" else "Upcoming", color = HarborColors.InkMuted, fontSize = s(7f))
+            listOfNotNull(shortDate(ep.released), runtime?.let { app.harbor.android.i18n.I18n.tr("$it min") }).takeIf { it.isNotEmpty() }?.let { Text(it.joinToString(" · "), color = HarborColors.InkSubtle, fontSize = s(7f), fontWeight = FontWeight.Medium, maxLines = 1) }
             Text(
                 ep.overview.orEmpty().takeIf { display.showEpisodeDescription && !(spoiler && display.spoilerDescriptions) }.orEmpty(), color = HarborColors.InkMuted, fontSize = s(7f), lineHeight = s(10f), maxLines = 2, minLines = 2,
                 overflow = TextOverflow.Ellipsis, style = ContentText,
             )
+            if (upcoming) {
+                app.harbor.android.ui.EpisodeReleaseCountdown(ep.released, fontSize = s(7.3f))
+                if (available) Text("Upcoming · Try source", color = HarborColors.InkMuted, fontSize = s(7f), maxLines = 1)
+            }
         }
     }
 }
