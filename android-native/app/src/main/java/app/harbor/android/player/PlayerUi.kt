@@ -482,8 +482,10 @@ fun PlayerUi(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions, can
         if (state.tv && state.panel == Panel.Processing) app.harbor.android.ui.tv.TvVideoProcessing { state.panel = null }
         if (state.panel == Panel.SubStyle) SubStyleBar(state, prefs, actions)
         SubSyncBar(state, actions)
-        AutoSyncPill(state, actions)
-        AutoSyncDialogs(state, actions)
+        if (state.tv) {
+            AutoSyncPill(state, actions)
+            AutoSyncDialogs(state, actions)
+        } else AutoSyncChip(state, actions)
         if (state.tv) TvLiveSync(state, actions) else LiveSyncPanel(state, actions)
         if (state.tv) TvDelayBar(state, actions)
 

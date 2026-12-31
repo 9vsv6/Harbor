@@ -44,4 +44,11 @@ class PlayerMenusTest {
         assertEquals(4f, steppedSpeed(4f, 1))
         assertEquals(0.25f, steppedSpeed(0.25f, -1))
     }
+
+    @Test fun theSyncPanelTellsWhatChanged() {
+        assertEquals("+1.2s", correctionText(1_240, 1.0))
+        assertEquals("-0.5s", correctionText(-500, 1.0))
+        assertEquals("", correctionText(20, 1.0))
+        assertEquals("0s · +4.271% drift", correctionText(0, 25.0 / 23.976))
+    }
 }
