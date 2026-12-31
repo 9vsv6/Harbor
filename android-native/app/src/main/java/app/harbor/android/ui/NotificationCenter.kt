@@ -146,7 +146,7 @@ internal fun NotificationPanel(repository: Repository, tablet: Boolean, onOpenPr
             val sideways = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
             val shape = if (tablet) RoundedCornerShape(20.dp) else RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
             Column(
-                (if (tablet) Modifier.align(Alignment.BottomStart).padding(start = 100.dp, top = 16.dp, bottom = 16.dp).width(420.dp).heightIn(max = 680.dp)
+                (if (tablet) Modifier.align(Alignment.TopEnd).padding(end = 24.dp, top = 66.dp, bottom = 16.dp).width(420.dp).heightIn(max = 680.dp)
                 else Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(if (sideways) 0.94f else 0.86f))
                     .clip(shape).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, shape)
                     // Taps on the panel stay on it.

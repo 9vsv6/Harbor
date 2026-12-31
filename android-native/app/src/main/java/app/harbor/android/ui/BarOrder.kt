@@ -33,7 +33,7 @@ import app.harbor.android.i18n.Text
 
 /**
  * Your sections (Settings > Customize navigation, and setup's last page): which ones show, and their one order. Upright, the
- * first ones sit in the bottom bar and the last ones in your picture's menu; a tablet's side rail lists them all.
+ * first ones sit in the bottom bar and the last ones in your picture's menu; a tablet's side rail has the first ones and the rest behind its "More".
  */
 internal object BarSections {
     /** Places in the bar before "More". */
@@ -85,8 +85,11 @@ internal object BarSections {
     fun menu(settings: AppSettings): List<PhoneSection> = arranged(settings.navOrder).second.filter { visible(settings, it) }
 
     /** What sits in the bar and what is behind "More"; a single one left over gets a place of its own. */
-    fun split(shown: List<PhoneSection>): Pair<List<PhoneSection>, List<PhoneSection>> =
-        if (shown.size <= PLACES + 1) shown to emptyList() else shown.take(PLACES) to shown.drop(PLACES)
+    fun <T> split(shown: List<T>, places: Int = PLACES): Pair<List<T>, List<T>> =
+        if (shown.size <= places + 1) shown to emptyList() else shown.take(places) to shown.drop(places)
+
+    /** Places in the side rail before its "More", on a screen [height] dp high. */
+    fun railPlaces(height: Int): Int = ((height - 300) / 58).coerceIn(PLACES, 7)
 
     /** The side rail's [items] that show, in the very order Settings > Customize navigation lists them. */
     fun <T> rail(items: List<T>, settings: AppSettings, id: (T) -> String): List<T> =
@@ -102,11 +105,14 @@ private enum class Heading(val label: String) { Bar("Bottom bar"), More("More me
  * Where the sections are: in the bar (and behind "More") or in your picture's menu. The [hidden] ones keep their places.
  * [side]: a side bar shows them all as one list, so a step always passes a neighbour.
  */
-internal data class Placing(val bar: List<PhoneSection>, val menu: List<PhoneSection>, val hidden: Set<PhoneSection>, val side: Boolean = false) {
-    val split = BarSections.split(bar - hidden)
+internal data class Placing(val bar: List<PhoneSection>, val menu: List<PhoneSection>, val hidden: Set<PhoneSection>, val side: Boolean = false, val places: Int = BarSections.PLACES) {
+    val split = BarSections.split((if (side) bar + menu else bar) - hidden, places)
 
     /** The list as drawn: headings and sections, top to bottom. */
-    val rows: List<Any> = if (side) listOf(Heading.Side) + bar + menu else buildList {
+    val rows: List<Any> = if (side) buildList {
+        add(Heading.Side)
+        (bar + menu).forEach { if (it == split.second.firstOrNull()) add(Heading.More); add(it) }
+    } else buildList {
         add(Heading.Bar)
         bar.forEach { if (it == split.second.firstOrNull()) add(Heading.More); add(it) }
         add(Heading.Menu)
@@ -142,8 +148,9 @@ internal data class Placing(val bar: List<PhoneSection>, val menu: List<PhoneSec
 @Composable
 internal fun BarOrder(settings: AppSettings, modifier: Modifier = Modifier, underManga: (@Composable () -> Unit)? = null, onChange: ((AppSettings) -> AppSettings) -> Unit) {
     val side = sideRailLayout()
+    val places = if (side) BarSections.railPlaces(androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp) else BarSections.PLACES
     val saved = BarSections.arranged(settings.navOrder).let { (bar, menu) ->
-        Placing(bar, menu, PhoneSection.entries.filterNot { BarSections.visible(settings, it) }.toSet(), side)
+        Placing(bar, menu, PhoneSection.entries.filterNot { BarSections.visible(settings, it) }.toSet(), side, places)
     }
     var now by remember(saved) { mutableStateOf(saved) }
     val latest = rememberUpdatedState(now)

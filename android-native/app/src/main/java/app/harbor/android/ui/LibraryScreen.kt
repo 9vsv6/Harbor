@@ -304,7 +304,9 @@ private fun Header(tab: LibTab, tabs: List<LibTab>, hidden: Set<String>, onToggl
     @Composable
     fun Title() {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("MY LIBRARY", color = HarborColors.InkSubtle, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+        Text("MY LIBRARY", color = HarborColors.InkSubtle, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp,
+            // Beside a side rail the search bar floats over the page: the title stays under it.
+            modifier = Modifier.padding(bottom = if (!app.harbor.android.perf.Perf.isTv && sideRailLayout()) 14.dp else 0.dp))
         Text(
             "Your collection.", color = HarborColors.Ink, fontSize = if (tablet) 44.sp else if (compact) 28.sp else 36.sp, lineHeight = if (tablet) 46.sp else if (compact) 30.sp else 38.sp, fontWeight = FontWeight.Medium,
             fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
