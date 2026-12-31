@@ -811,11 +811,16 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
         mpv.command(arrayOf("seek", "%.3f".format(Locale.US, positionMs.coerceAtLeast(0) / 1000.0), "absolute"))
     }
 
-    override fun setSpeed(speed: Float) {
+    override fun setSpeed(speed: Float) = setSpeed(speed, 1f)
+
+    override fun setSpeed(speed: Float, nudge: Float) {
         // Frames now come speed× as often: the screen's rate follows, or 1.5× at 24 Hz drops a third of them.
-        playSpeed = speed
-        main.post { matchFrameRate() }
-        later { mpv.setPropertyDouble("speed", speed.toDouble()) }
+        // A room's nudges come and go every few seconds, and asking again for each could blink the screen.
+        if (playSpeed != speed) {
+            playSpeed = speed
+            main.post { matchFrameRate() }
+        }
+        later { mpv.setPropertyDouble("speed", (speed * nudge).toDouble()) }
     }
 
     @Volatile private var playSpeed = 1f

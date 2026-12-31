@@ -190,6 +190,7 @@ internal class ProcessedEngine(
     }
 
     override fun setSpeed(speed: Float) = inner.setSpeed(speed)
+    override fun setSpeed(speed: Float, nudge: Float) = inner.setSpeed(speed, nudge)
     override fun setFit(fit: Fit) = inner.setFit(fit)
     override fun setAudioDelay(delayMs: Long) = inner.setAudioDelay(delayMs)
     override fun setSubDelay(delayMs: Long) {

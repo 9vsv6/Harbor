@@ -282,7 +282,8 @@ private fun StreamsScreenBody(
             autoStart(ranked.orEmpty())
             return@LaunchedEffect
         }
-        val release = repository.preferredRelease(metaId, videoId)
+        // In a room: the host's own file first, so everyone sees the same cut.
+        val release = app.harbor.android.data.together.Together.hostSource(metaId, videoId) ?: repository.preferredRelease(metaId, videoId)
         val accounts = repository.debridAccounts()
         val localTorrent = app.harbor.android.data.TorrentEngine.canPlay(settings)
         fun autoStart(list: List<RankedStream>) {

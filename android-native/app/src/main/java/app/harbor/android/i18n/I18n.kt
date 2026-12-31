@@ -122,11 +122,14 @@ object I18n {
     /** A language's table read ahead by [preload], for [load] to take instead of reading it again. */
     @Volatile private var preloaded: Pair<String, Phrases>? = null
 
-    private fun read(context: Context, language: String): Phrases = Phrases(runCatching {
-        val text = context.assets.open("i18n/$language.json").bufferedReader().use { it.readText() }
+    private fun read(context: Context, language: String): Phrases =
+        Phrases(table(context, "i18n/$language.json") + table(context, "i18n-together/$language.json"), isolate = UiLanguages.isRtl(language))
+
+    private fun table(context: Context, path: String): Map<String, String> = runCatching {
+        val text = context.assets.open(path).bufferedReader().use { it.readText() }
         (app.harbor.android.data.Net.json.parseToJsonElement(text) as JsonObject)
             .mapValues { (_, v) -> (v as JsonPrimitive).content }
-    }.getOrDefault(emptyMap()), isolate = UiLanguages.isRtl(language))
+    }.getOrDefault(emptyMap())
 
     /**
      * Reads and parses a language's table (about 100 KB of JSON) on the calling thread, a

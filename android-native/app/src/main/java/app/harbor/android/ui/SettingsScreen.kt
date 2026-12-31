@@ -147,7 +147,7 @@ import java.util.Locale
  * Settings, laid out as Harbor's phone settings (src/views/settings/groups.ts and nav.tsx):
  * a home rail of groups, a landing per group listing its sections, and flat section pages
  * with Harbor's header (Back, title, search). Groups and sections Harbor native has nothing
- * for yet (Plugins, Controls & devices, relay, webhooks…) are left out.
+ * for yet (Plugins, Controls & devices, webhooks…) are left out.
  */
 
 /**
@@ -230,6 +230,7 @@ private enum class Section(
     AddonsAndSources("Addons & sources", "Stremio addons, plugins, and manga and eBook extensions, in one place.", R.drawable.set_package, "addons add-ons stremio install manifest url plugins installed extensions cloudstream providers enable disable remove manga mihon tachiyomi mangayomi novels ebooks lnreader sources"),
     PluginRepos("Plugin repositories", "Add plugin repositories and install their plugins.", R.drawable.set_puzzle, "plugins repositories repo add install cloudstream extensions cs3 manifest"),
     UserAgent("Default user agent", "The browser manga, eBook and plugin extensions say they are.", R.drawable.set_globe, "user agent browser string cloudflare extensions mihon mangayomi lnreader cloudstream chrome firefox"),
+    Relay("Harbor Relay", "A Cloudflare Worker on your own account that hosts your Watch Together rooms.", R.drawable.set_server, "harbor relay watch together party room invite cloudflare worker deploy token wss url public self-host documentation"),
     Licences("Licences", "Harbor's licence, acknowledgements and what it's built on.", R.drawable.set_scale, "licences licenses open source acknowledgements credits mit gpl"),
 }
 
@@ -251,7 +252,9 @@ private enum class Group(val label: String, val section: String, @androidx.annot
     Languages("Languages & subtitles", "Language", R.drawable.set_languages, listOf(Section.AppLanguage, Section.WhatYouSee, Section.AudioLanguage, Section.SubtitleLanguages, Section.SubtitleLook, Section.SubtitleTiming, Section.SubtitleSources)),
     Sources(
         "Sources", "Content", R.drawable.set_source_preferences,
-        listOf(Section.Services, Section.HomeServers, Section.SourcePreferences, Section.Sorting, Section.Picker, Section.TorrentEngine, Section.UserAgent),
+        listOf(Section.Services, Section.HomeServers, Section.SourcePreferences, Section.Sorting, Section.Picker, Section.TorrentEngine, Section.UserAgent, Section.Relay)
+            // Rooms are a phone's and tablet's.
+            .filterNot { app.harbor.android.perf.Perf.isTv && it == Section.Relay },
     ),
     HomeLibrary(
         "Home & library", "Content", R.drawable.set_library,
@@ -877,6 +880,7 @@ private fun SectionBody(
             Section.Licences -> LicencesPage()
             Section.AddonsAndSources, Section.PluginRepos -> Unit // SourcesHub, a page of its own
             Section.UserAgent -> UserAgentSettings()
+            Section.Relay -> app.harbor.android.ui.together.RelayPage()
             Section.Metadata -> ProvidersSection(repository, settings, set)
             Section.Storage -> StorageSection(repository, set)
             Section.Manga -> MangaSettingsPage(settings, set)

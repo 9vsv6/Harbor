@@ -83,6 +83,9 @@ interface Engine {
     val loading: Boolean get() = false
     fun seekTo(positionMs: Long)
     fun setSpeed(speed: Float)
+
+    /** Plays [speed] times [nudge], a small change to stay in step with a room: the screen's refresh rate follows [speed] alone. */
+    fun setSpeed(speed: Float, nudge: Float) = setSpeed(speed * nudge)
     fun setFit(fit: Fit)
     fun setAudioDelay(delayMs: Long)
     fun setSubDelay(delayMs: Long)

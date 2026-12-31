@@ -90,6 +90,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="harbor" android:host="send-to-tv" />
             </intent-filter>
+            <!-- A Watch Together invite (PC lib/deep-link.ts, harbor://together/join?…). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="harbor" android:host="together" />
+            </intent-filter>
             <!-- A manga repository's "Add to Mihon" button (tachiyomi://add-repo?url=…), as Mihon takes it. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
