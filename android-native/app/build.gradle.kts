@@ -191,6 +191,11 @@ android {
         applicationId = "app.harbor.android"
         minSdk = 26
         targetSdk = 36
+        // Android Auto parked app mode (see docs/android-auto-parked-mode.md).
+        // "video" is Harbor's category; -PharborParkedAsGame switches to "game", the parked
+        // category Android Auto lists on more head units. Both stay parked-only.
+        manifestPlaceholders["harborParkedAppCategory"] =
+            if (project.hasProperty("harborParkedAsGame")) "game" else "video"
         // Whisper has a private C++ runtime. mpv's newer shared runtime must keep winning
         // its existing dependency merge; substituting the NDK's can prevent mpv loading.
         externalNativeBuild { cmake { arguments += listOf("-DANDROID_STL=c++_static") } }
@@ -227,6 +232,12 @@ android {
     }
 
     buildTypes {
+        // Side-by-side debug build for testing parked app mode next to an installed Harbor:
+        // own application id and launcher label, so Android Auto lists it separately.
+        debug {
+            applicationIdSuffix = ".autotest"
+            resValue("string", "app_name", "Harbor (Auto Test)")
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
