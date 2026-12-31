@@ -13,7 +13,9 @@ import java.util.concurrent.ConcurrentHashMap
  * Both cached for the run; a few lookups at a time.
  */
 object CardIds {
-    private val imdb = ConcurrentHashMap<String, String>()
+    private val ids = ConcurrentHashMap<String, String>()
+    /** Every read goes through here, so no look misses a pair that is saved but not read yet (see [ensureLoaded]). */
+    private val imdb: ConcurrentHashMap<String, String> get() { ensureLoaded(); return ids }
     private val rating = ConcurrentHashMap<String, String>()
     private val gate = Semaphore(4)
 
@@ -22,7 +24,20 @@ object CardIds {
     /** The pairs of your own saved titles outlive the app, so a TMDB title and its IMDb twin stay one. */
     fun init(context: android.content.Context) {
         kept = context.getSharedPreferences("harbor-card-ids", android.content.Context.MODE_PRIVATE)
-            .also { saved -> saved.all.forEach { (id, tt) -> (tt as? String)?.let { imdb[id] = it } } }
+        // Read off the main thread at launch; a card that asks sooner waits for it.
+        Thread({ ensureLoaded() }, "harbor-card-ids").apply { isDaemon = true }.start()
+    }
+
+    @Volatile private var loaded = false
+
+    private fun ensureLoaded() {
+        if (loaded) return
+        val saved = kept ?: return
+        synchronized(ids) {
+            if (loaded) return
+            saved.all.forEach { (id, tt) -> (tt as? String)?.let { ids[id] = it } }
+            loaded = true
+        }
     }
 
     /** Learns the IMDb ids of [saved] titles that have none yet. True when there was something new. */

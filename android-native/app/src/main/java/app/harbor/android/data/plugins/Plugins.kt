@@ -47,8 +47,12 @@ object Plugins {
     private val lock = Mutex()
     private lateinit var app: Context
 
-    private val _state = MutableStateFlow(PluginState())
-    val state: StateFlow<PluginState> = _state.asStateFlow()
+    private val stored = MutableStateFlow(PluginState())
+    private val stateView = stored.asStateFlow()
+
+    /** Every read goes through here, so nothing sees the state before state.json is read (see [ensureLoaded]). */
+    private val _state: MutableStateFlow<PluginState> get() { ensureLoaded(); return stored }
+    val state: StateFlow<PluginState> get() { ensureLoaded(); return stateView }
 
     /** "Installing 3 of 43" per repository while a whole repository installs. */
     private val _progress = MutableStateFlow<Map<String, String>>(emptyMap())
@@ -60,11 +64,28 @@ object Plugins {
     fun init(context: Context) {
         app = context.applicationContext
         com.lagradost.cloudstream3.CloudStreamApp.context = app
-        CloudstreamHost.connect(scope)
-        _state.value = runCatching { Net.json.decodeFromString(PluginState.serializer(), stateFile.readText()) }.getOrDefault(PluginState())
-        // Check repositories daily: once a day, read every repository again so Update shows.
-        val prefs = _state.value.prefs
-        if (prefs.autoCheck && System.currentTimeMillis() - prefs.lastCheck > 24 * 60 * 60_000L) scope.launch { refreshAll() }
+        // Read off the main thread at launch: setting up Cloudstream's library and reading state.json
+        // held up the first frame. Anything that asks sooner waits for it in ensureLoaded, as before.
+        Thread({
+            ensureLoaded()
+            // Check repositories daily: once a day, read every repository again so Update shows.
+            val prefs = stored.value.prefs
+            if (prefs.autoCheck && System.currentTimeMillis() - prefs.lastCheck > 24 * 60 * 60_000L) scope.launch { refreshAll() }
+        }, "harbor-plugins").apply { isDaemon = true }.start()
+    }
+
+    @Volatile private var loaded = false
+    private val loading = Any()
+
+    /** Connects Cloudstream's library and reads state.json, once; a caller that comes first does it itself. */
+    internal fun ensureLoaded() {
+        if (loaded || !::app.isInitialized) return
+        synchronized(loading) {
+            if (loaded) return
+            CloudstreamHost.connect(scope)
+            stored.value = runCatching { Net.json.decodeFromString(PluginState.serializer(), stateFile.readText()) }.getOrDefault(PluginState())
+            loaded = true
+        }
     }
 
     val prefs: PluginPrefs get() = _state.value.prefs
