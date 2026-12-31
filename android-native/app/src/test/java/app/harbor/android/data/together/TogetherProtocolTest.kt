@@ -43,6 +43,7 @@ class TogetherProtocolTest {
         assertEquals("ws://192.168.1.4:8787", Relay.socketBase("http://192.168.1.4:8787"))
         assertEquals("https://a.example", Relay.httpBase("wss://a.example"))
         assertTrue(Relay.outdated(null)); assertTrue(Relay.outdated(10)); assertFalse(Relay.outdated(11))
+        assertFalse(Relay.needsUpdate(Relay.PUBLIC, null)); assertTrue(Relay.needsUpdate("wss://relay.example", null)); assertFalse(Relay.needsUpdate("wss://relay.example", 11))
     }
 
     @Test fun `room codes`() {

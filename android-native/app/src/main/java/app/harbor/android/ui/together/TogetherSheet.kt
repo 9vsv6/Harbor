@@ -190,7 +190,7 @@ private fun InRoom(room: RoomSnapshot, onClose: () -> Unit) {
         HGhostButton({ Together.roomInvite()?.let { copy(context, it.webLink(), "Link copied") } }) { Text("Copy invite link") }
         HGhostButton({ copy(context, room.room.orEmpty(), "Copied") }) { Text("Copy room code") }
     }
-    if (room.joined && Relay.outdated(room.relayVersion)) Text("Relay outdated. Your self-hosted relay is running an older version.", color = HarborColors.Accent, fontSize = 14.sp, lineHeight = 19.sp)
+    if (room.joined && Relay.needsUpdate(room.relayUrl, room.relayVersion)) Text("Relay outdated. Your self-hosted relay is running an older version.", color = HarborColors.Accent, fontSize = 14.sp, lineHeight = 19.sp)
 
     room.state?.takeIf { it.mediaId != null }?.let { state ->
         val latest = Together.latest.collectAsState().value

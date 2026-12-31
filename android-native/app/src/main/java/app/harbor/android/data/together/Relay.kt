@@ -26,6 +26,9 @@ object Relay {
 
     fun outdated(version: Int?): Boolean = version == null || version < REQUIRED_VERSION
 
+    /** Worth telling the people in a room: Harbor's public relay updates on its own, and says no version when joined. */
+    fun needsUpdate(url: String, version: Int?): Boolean = !isPublic(url) && outdated(version)
+
     /** "relay.example" and https:// addresses work too: a room is always a web socket. */
     fun socketBase(url: String): String {
         val raw = migrated(url).trimEnd('/')
