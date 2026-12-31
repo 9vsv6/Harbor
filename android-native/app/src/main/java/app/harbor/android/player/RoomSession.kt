@@ -64,7 +64,7 @@ internal class RoomSession(
         override fun play() = engine().play()
         override fun pause() = engine().pause()
         override fun seek(position: Double) = seek((position * 1000).toLong().coerceAtLeast(0))
-        override fun setRate(rate: Double) = engine().setSpeed(rate.toFloat())
+        override fun setRate(rate: Double, nudge: Double) = engine().setSpeed(rate.toFloat(), nudge.toFloat())
     }
 
     fun start() {

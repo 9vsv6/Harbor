@@ -26,7 +26,8 @@ interface RoomPlayer {
     fun pause()
     fun seek(position: Double)
     /** Plays at [rate] without touching the viewer's own speed setting. */
-    fun setRate(rate: Double)
+    /** Plays at [rate], times a small [nudge] while this device catches up or waits. */
+    fun setRate(rate: Double, nudge: Double = 1.0)
 }
 
 /** What plays here, in the room's terms. */
@@ -408,7 +409,7 @@ class RoomSync(
         val rate = (anchor?.rate ?: 1.0)
         factor = value
         rateSet = true
-        player.setRate(rate * value)
+        player.setRate(rate, value)
     }
 
     private fun jump(position: Double) { lastSeekAt = now(); player.seek(position) }
