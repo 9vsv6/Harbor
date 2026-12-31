@@ -172,7 +172,7 @@ private fun DebridKeyField(repository: Repository, service: DebridService, saved
                 )
             }
         }
-        error?.let { Text(it, color = Color(0xFFE57373), fontSize = 14.sp) }
+        error?.let { Text(it, color = Color(0xFFE57373).onPage, fontSize = 14.sp) }
         Text(
             buildAnnotatedString {
                 append("Get yours at ")
@@ -252,7 +252,7 @@ private fun DebridCard(repository: Repository, service: DebridService, saved: St
                         Icon(if (shown) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, app.harbor.android.i18n.I18n.tr(if (shown) "Hide key" else "Show key"), tint = HarborColors.InkSubtle, modifier = Modifier.size(19.dp))
                     }
                 }
-                error?.let { Text(it, color = Color(0xFFE57373), fontSize = 13.5.sp, lineHeight = 19.sp) }
+                error?.let { Text(it, color = Color(0xFFE57373).onPage, fontSize = 13.5.sp, lineHeight = 19.sp) }
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     val changed = draft.isNotEmpty() && draft != saved.orEmpty()
                     if (!connected || changed) HButton(onClick = { save(draft) }, enabled = changed && !busy) {
@@ -341,13 +341,13 @@ internal fun StreamingCatalogs(settings: AppSettings, hasTmdb: Boolean, set: ((A
                             AsyncImage(
                                 "file:///android_asset/${service.logo}", service.name, contentScale = ContentScale.Fit,
                                 // Harbor draws every logo in one ink: white when on, grey when off.
-                                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(if (on) Color.White else HarborColors.InkSubtle),
+                                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(if (on) HarborColors.Tint else HarborColors.InkSubtle),
                                 modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 18.dp).alpha(if (on) 1f else 0.6f),
                             )
                             if (on) Box(
                                 Modifier.align(Alignment.TopEnd).padding(7.dp).size(20.dp).clip(CircleShape).background(HarborColors.Accent.copy(alpha = 0.85f)),
                                 contentAlignment = Alignment.Center,
-                            ) { Icon(Icons.Rounded.Check, null, tint = HarborColors.Canvas, modifier = Modifier.size(13.dp)) }
+                            ) { Icon(Icons.Rounded.Check, null, tint = HarborColors.OnAccent, modifier = Modifier.size(13.dp)) }
                         }
                     }
                     repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }

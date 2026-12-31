@@ -30,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.harbor.android.data.AppSettings
+import app.harbor.android.ui.HarborColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
@@ -75,12 +76,12 @@ fun TrackerSyncBadge(events: Flow<String>, settings: AppSettings) {
                     LaunchedEffect(Unit) { visible = true }
                     AnimatedVisibility(visible, enter = fadeIn(), exit = fadeOut()) {
                         Row(
-                            Modifier.clip(RoundedCornerShape(50)).background(Color(0xD9121316)).padding(horizontal = 14.dp, vertical = 9.dp),
+                            Modifier.clip(RoundedCornerShape(50)).background(HarborColors.Canvas.copy(alpha = 0.851f)).padding(horizontal = 14.dp, vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Icon(Icons.Rounded.CheckCircle, null, tint = Color(0xFF3FB950), modifier = Modifier.size(16.dp))
-                            Text(message, color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                            Text(message, color = HarborColors.Tint, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }

@@ -490,19 +490,19 @@ private fun StreamsScreenBody(
             if (failures.isNotEmpty()) {
                 item(key = "outage") {
                     Row(
-                        gap.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Color(0x332A2000))
+                        gap.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(if (HarborColors.Tint == Color.Black) Color(0x24C9A227) else Color(0x332A2000))
                             .border(1.dp, Color(0x80C9A227), RoundedCornerShape(26.dp)).padding(start = 22.dp, end = 12.dp, top = 14.dp, bottom = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
                                 if (failures.size == 1) "A source couldn't be reached" else "${failures.size} sources couldn't be reached",
-                                color = Color(0xFFF3E7C5),
+                                color = Color(0xFFF3E7C5).onPage,
                                 fontSize = 14.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                             )
                             failures.take(3).forEach { (name, reason) ->
-                                Text("$name — ${reason.take(60).lowercase().ifBlank { "couldn't be reached" }}", color = Color(0xFFE2D3A6), fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("$name — ${reason.take(60).lowercase().ifBlank { "couldn't be reached" }}", color = Color(0xFFE2D3A6).onPage, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                         Box(
@@ -526,7 +526,7 @@ private fun StreamsScreenBody(
                 }
             }
             error?.let { message ->
-                item(key = "error") { Text(message, fontSize = 14.sp, color = Color(0xFFE57373), modifier = gap) }
+                item(key = "error") { Text(message, fontSize = 14.sp, color = Color(0xFFE57373).onPage, modifier = gap) }
             }
             if (!nothing && !condensed) item(key = "mode") {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
@@ -536,7 +536,7 @@ private fun StreamsScreenBody(
                             Box(
                                 Modifier.clip(RoundedCornerShape(50)).background(if (on) HarborColors.Accent else Color.Transparent)
                                     .clickable { mode = entry }.padding(horizontal = 14.dp, vertical = 8.dp),
-                            ) { Text(entry.label, color = if (on) Color(0xFF1A1206) else HarborColors.InkMuted, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold) }
+                            ) { Text(entry.label, color = if (on) HarborColors.OnAccent else HarborColors.InkMuted, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold) }
                         }
                     }
                 }
@@ -614,8 +614,8 @@ private fun StreamsScreenBody(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(Icons.Rounded.ArrowUpward, null, tint = Color(0xFF1A1206), modifier = Modifier.size(18.dp))
-                Text("Top", color = Color(0xFF1A1206), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Icon(Icons.Rounded.ArrowUpward, null, tint = HarborColors.OnAccent, modifier = Modifier.size(18.dp))
+                Text("Top", color = HarborColors.OnAccent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             }
         }
         // PC's Connecting screen while a link is fetched, or while auto-play finds the best source.
@@ -795,7 +795,7 @@ private fun SourceCard(repository: Repository, item: RankedStream, wide: Boolean
                 Modifier.size(if (wide) 56.dp else 48.dp).clip(CircleShape).background(if (playable) HarborColors.Accent else HarborColors.Raised)
                     .clickable(enabled = playable, onClick = onPlay),
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Rounded.PlayArrow, "Play", tint = Color(0xFF121316), modifier = Modifier.size(if (wide) 30.dp else 26.dp)) }
+            ) { Icon(Icons.Rounded.PlayArrow, "Play", tint = if (playable) HarborColors.OnAccent else HarborColors.Canvas, modifier = Modifier.size(if (wide) 30.dp else 26.dp)) }
         }
     }
     Column(
@@ -849,7 +849,7 @@ private fun SourceCard(repository: Repository, item: RankedStream, wide: Boolean
                 if (!playable) {
                     Text(
                         if (stream.infoHash != null) "Torrent: enable Local P2P streaming or add a debrid account in Settings" else "Not playable in Harbor yet",
-                        color = Color(0xFFE57373),
+                        color = Color(0xFFE57373).onPage,
                         fontSize = 13.sp,
                     )
                 }

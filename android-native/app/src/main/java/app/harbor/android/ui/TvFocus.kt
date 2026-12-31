@@ -8,7 +8,6 @@ import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.material3.ripple
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.node.DelegatableNode
@@ -70,8 +69,8 @@ object HarborIndication : IndicationNodeFactory {
             // The ring is for a remote or keys. On a touch screen focus can still land on a tile (a phone
             // turned sideways hands it to the first one) and a white box there just looks broken.
             if (currentValueOf(androidx.compose.ui.platform.LocalInputModeManager).inputMode != androidx.compose.ui.input.InputMode.Keyboard) return
-            drawRect(Color.White.copy(alpha = 0.16f))
-            drawRect(Color.White, style = Stroke(2.5.dp.toPx()))
+            drawRect(HarborColors.Tint.copy(alpha = 0.16f))
+            drawRect(HarborColors.Tint, style = Stroke(2.5.dp.toPx()))
         }
     }
 }

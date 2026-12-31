@@ -81,10 +81,10 @@ fun AccoladePills(imdb: String?) {
 private fun Pill(text: String, onClick: () -> Unit) {
     Text(
         text,
-        color = Color.White,
+        color = HarborColors.Tint,
         fontSize = 13.sp,
         fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0x40FFFFFF)).clickable(onClick = onClick)
+        modifier = Modifier.clip(RoundedCornerShape(50)).background(HarborColors.Tint.copy(alpha = 0.25f)).clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 7.dp),
     )
 }
@@ -131,7 +131,14 @@ fun CanonSection(entries: List<CanonEntry>, side: Dp) {
 @Composable
 private fun ListMark(list: CuratedList, size: Dp) {
     Box(
-        Modifier.size(size).clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(listOf(Color(0xFF2A2B30), Color(0xFF1C1D21)))),
+        Modifier.size(size).clip(RoundedCornerShape(14.dp)).background(
+            Brush.linearGradient(
+                listOf(
+                    androidx.compose.ui.graphics.lerp(HarborColors.Elevated, HarborColors.Raised, 0.4f),
+                    androidx.compose.ui.graphics.lerp(HarborColors.Surface, HarborColors.Elevated, 0.2f),
+                ),
+            ),
+        ),
         contentAlignment = Alignment.Center,
     ) {
         if (list.nyt) Text("T", color = HarborColors.Ink, fontSize = (size.value * 0.62f).sp, fontFamily = HarborFonts.display(HarborDisplay.fontPair), fontWeight = FontWeight.Bold)
@@ -171,7 +178,7 @@ fun CuratedRow(list: CuratedList, onOpen: (Meta) -> Unit) {
 internal fun RankChip(text: String, modifier: Modifier) {
     Text(
         text,
-        color = Color.Black,
+        color = HarborColors.OnAccent,
         fontSize = 11.sp,
         fontWeight = FontWeight.ExtraBold,
         modifier = modifier.clip(RoundedCornerShape(50)).background(HarborColors.Accent).padding(horizontal = 7.dp, vertical = 2.dp),

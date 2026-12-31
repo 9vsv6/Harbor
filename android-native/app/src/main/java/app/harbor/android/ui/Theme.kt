@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import app.harbor.android.data.AppSettings
 import app.harbor.android.data.Meta
 import app.harbor.android.data.PosterService
@@ -72,6 +73,11 @@ object HarborColors {
     /** Writing and icons on a [Tint] or [Ink] button. */
     val OnTint: Color get() = if (now.light) Color.White else Color(0xFF121316)
 }
+
+/** Pale red, amber or green writing picked for Harbor's dark pages: on a light theme, dark enough to read there. */
+internal val Color.onPage: Color
+    get() = if (!app.harbor.android.ui.theme.HarborLook.palette.light) this
+    else Color(app.harbor.android.data.theme.CssColor.legible(toArgb(), HarborColors.Canvas.toArgb(), HarborColors.Ink.toArgb(), 4.5))
 
 private fun scheme() = darkColorScheme(
     primary = HarborColors.Accent,

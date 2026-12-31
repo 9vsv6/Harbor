@@ -57,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -78,12 +79,11 @@ class LiveSync(val baseDelayMs: Long, val baseScale: Double, val fromVideo: Bool
     val dirty get() = points.isNotEmpty()
 }
 
-private val Sheet = if (app.harbor.android.perf.Perf.isTv) Color(0xF21E1F23) else PlayerMenuColors.Surface.copy(alpha = 0.92f)
-private val Raised = PlayerMenuColors.back(Color(0xFF2C2D32))
-private val Edge = Color(0x1AFFFFFF)
-private val Muted = Color(0x99FFFFFF)
-private val Subtle = Color(0x73FFFFFF)
-private val Ink = Color(0xFF121316)
+private val Sheet get() = if (app.harbor.android.perf.Perf.isTv) lerp(HarborColors.Surface, HarborColors.Elevated, 0.36f).copy(alpha = 0.949f) else PlayerMenuColors.Surface.copy(alpha = 0.92f)
+private val Raised get() = PlayerMenuColors.back(lerp(HarborColors.Elevated, HarborColors.Raised, 0.54f))
+private val Edge get() = HarborColors.Tint.copy(alpha = 0.102f)
+private val Muted get() = HarborColors.Tint.copy(alpha = 0.6f)
+private val Subtle get() = HarborColors.Tint.copy(alpha = 0.451f)
 
 /**
  * Harbor's live sync (desktop TextSyncOverlay): every line of the subtitle down the right side, the
@@ -125,7 +125,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.PanelBody(session: Li
     val lines = session.lines
 
     Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 14.dp, top = 18.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Live sync", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        Text("Live sync", color = HarborColors.Tint, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
         if (session.dirty) {
             Row(
                 Modifier.height(40.dp).clip(RoundedCornerShape(50)).clickable { actions.liveSyncReset() }.padding(horizontal = 12.dp),
@@ -140,11 +140,11 @@ private fun androidx.compose.foundation.layout.ColumnScope.PanelBody(session: Li
         val closeSource = remember { MutableInteractionSource() }
         val closeFocused by closeSource.collectIsFocusedAsState()
         Box(
-            Modifier.size(40.dp).clip(CircleShape).background(if (closeFocused) Color.White else Raised)
+            Modifier.size(40.dp).clip(CircleShape).background(if (closeFocused) HarborColors.Tint else Raised)
                 .clickable(interactionSource = closeSource, indication = null) { actions.closeLiveSync(keep = false) },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Rounded.Close, "Close", tint = if (closeFocused) Ink else Muted, modifier = Modifier.size(18.dp))
+            Icon(Icons.Rounded.Close, "Close", tint = if (closeFocused) HarborColors.OnTint else Muted, modifier = Modifier.size(18.dp))
         }
     }
     // Search a line by its words (not on a TV: a remote has no keyboard to type with).
@@ -160,7 +160,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.PanelBody(session: Li
             BasicTextField(
                 query, { query = it },
                 singleLine = true,
-                textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = Color.White, fontSize = 14.sp),
+                textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Tint, fontSize = 14.sp),
                 cursorBrush = SolidColor(HarborColors.Accent),
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -219,7 +219,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.PanelBody(session: Li
                 LineRow(line, active, pointOrder[line.startMs], query) { selected = if (open) null else line.startMs }
                 if (open) {
                     Row(
-                        Modifier.fillMaxWidth().background(Color(0x0DFFFFFF)).padding(horizontal = 18.dp, vertical = 10.dp),
+                        Modifier.fillMaxWidth().background(HarborColors.Tint.copy(alpha = 0.051f)).padding(horizontal = 18.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         PanelButton("Align to now", Icons.Rounded.Check, accent = true, modifier = Modifier.weight(1f)) {
@@ -233,7 +233,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.PanelBody(session: Li
                         }
                     }
                 }
-                Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x0FFFFFFF)))
+                Box(Modifier.fillMaxWidth().height(1.dp).background(HarborColors.Tint.copy(alpha = 0.059f)))
             }
             if (session.asPlayed && lines.isNotEmpty()) {
                 item { Text("More lines appear as the video plays.", color = Subtle, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 22.dp, vertical = 14.dp)) }
@@ -246,8 +246,8 @@ private fun androidx.compose.foundation.layout.ColumnScope.PanelBody(session: Li
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Icon(Icons.Rounded.ArrowDownward, null, tint = Ink, modifier = Modifier.size(15.dp))
-                Text("Now", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Icon(Icons.Rounded.ArrowDownward, null, tint = HarborColors.OnAccent, modifier = Modifier.size(15.dp))
+                Text("Now", color = HarborColors.OnAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -274,7 +274,7 @@ private fun LineRow(line: SubtitleFile.Cue, active: Boolean, point: Int?, query:
         Modifier.fillMaxWidth()
             .background(
                 when {
-                    focused -> Color(0x33FFFFFF)
+                    focused -> HarborColors.Tint.copy(alpha = 0.2f)
                     active -> HarborColors.Accent.copy(alpha = 0.12f)
                     matched -> HarborColors.Accent.copy(alpha = 0.06f)
                     else -> Color.Transparent
@@ -293,7 +293,7 @@ private fun LineRow(line: SubtitleFile.Cue, active: Boolean, point: Int?, query:
         )
         Text(
             line.text,
-            color = if (active) Color.White else Color(0xBFFFFFFF),
+            color = if (active) HarborColors.Tint else HarborColors.Tint.copy(alpha = 0.749f),
             fontSize = 15.sp,
             lineHeight = 22.sp,
             fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
@@ -309,7 +309,7 @@ private fun LineRow(line: SubtitleFile.Cue, active: Boolean, point: Int?, query:
             }
             if (active) {
                 Text(
-                    "NOW", color = Ink, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp,
+                    "NOW", color = HarborColors.OnAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp,
                     modifier = Modifier.clip(RoundedCornerShape(50)).background(HarborColors.Accent).padding(horizontal = 9.dp, vertical = 2.dp),
                 )
             }
@@ -321,9 +321,13 @@ private fun LineRow(line: SubtitleFile.Cue, active: Boolean, point: Int?, query:
 private fun PanelButton(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector?, modifier: Modifier = Modifier, accent: Boolean = false, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
-    val ink = if (accent || focused) Ink else Color.White
+    val ink = when {
+        focused -> HarborColors.OnTint
+        accent -> HarborColors.OnAccent
+        else -> HarborColors.Tint
+    }
     Row(
-        modifier.height(46.dp).clip(RoundedCornerShape(14.dp)).background(if (focused) Color.White else if (accent) HarborColors.Accent else Raised)
+        modifier.height(46.dp).clip(RoundedCornerShape(14.dp)).background(if (focused) HarborColors.Tint else if (accent) HarborColors.Accent else Raised)
             .clickable(interactionSource = source, indication = null, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,

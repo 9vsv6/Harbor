@@ -114,7 +114,7 @@ import app.harbor.android.ui.StreamsScreen
 import app.harbor.android.ui.ProfileAvatar
 import app.harbor.android.ui.WhosWatching
 
-class MainActivity : ComponentActivity() {
+open class MainActivity : ComponentActivity() {
     /** When this window last got focus, on the clock key events use. */
     private var focusedAt = 0L
 
@@ -183,6 +183,14 @@ class MainActivity : ComponentActivity() {
         com.lagradost.cloudstream3.CommonActivity.activity = this
         setContent {
             HarborTheme {
+                // The clock and battery in dark on a light theme. The player has its own window: white over video.
+                val light = app.harbor.android.ui.theme.HarborLook.palette.light
+                androidx.compose.runtime.LaunchedEffect(light) {
+                    androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).run {
+                        isAppearanceLightStatusBars = light
+                        isAppearanceLightNavigationBars = light
+                    }
+                }
                 // Arabic reads right to left, as Harbor PC lays it out.
                 val direction = if (app.harbor.android.i18n.I18n.rtl) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr
                 androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides direction) {
@@ -1376,10 +1384,7 @@ private fun SideRail(route: String?, view: BrowseView, moreOpen: Boolean, onMore
         ) {
         // Harbor's mark at the top of the rail, as the desktop sidebar has it.
         Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-            app.harbor.android.i18n.Icon(
-                androidx.compose.ui.res.painterResource(R.drawable.harbor_mark), "Harbor",
-                tint = HarborColors.Ink, modifier = Modifier.size(width = 39.dp, height = 35.dp),
-            )
+            app.harbor.android.ui.theme.HarborMark(Modifier.size(width = 39.dp, height = 35.dp))
         }
         Box(Modifier.height(10.dp))
         // Harbor's sidebar in PC's order (nav-items.tsx; search lives in the top bar): Home, Discover, Plugins,
@@ -1588,7 +1593,7 @@ private fun RailMoreCard(open: Boolean, items: List<RailItem>, at: Float, onClos
     }
 }
 
-private val RailColor = Color(0xFF0E0F11)
+private val RailColor get() = HarborColors.Rail
 private val RailMoreHeight = 88.dp
 private val RailMoreShape = RoundedCornerShape(26.dp)
 

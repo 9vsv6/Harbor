@@ -77,7 +77,7 @@ fun UpdateDialog(release: AppUpdate.Release, downloading: AppUpdate.Status.Downl
                 )
                 Text("Downloading… ${(downloading.fraction * 100).toInt()}%", color = HarborColors.InkMuted, fontSize = 12.5.sp)
             } else {
-                if (failed != null) Text(failed, color = androidx.compose.ui.graphics.Color(0xFFFF8A80), fontSize = 13.5.sp)
+                if (failed != null) Text(failed, color = androidx.compose.ui.graphics.Color(0xFFFF8A80).onPage, fontSize = 13.5.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     HButton(onClick = {
                         if (AppUpdate.canInstall(context)) AppUpdate.downloadAndInstall(context, release)

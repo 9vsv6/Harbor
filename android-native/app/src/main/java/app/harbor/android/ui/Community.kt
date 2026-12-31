@@ -213,7 +213,7 @@ private fun DetailTraktComments(
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     CommentControl("My", selected = mine) { mine = !mine }
                     Box {
-                        Row(Modifier.clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.06f))
+                        Row(Modifier.clip(RoundedCornerShape(8.dp)).background(HarborColors.Tint.copy(alpha = 0.06f))
                             .clickable { sortOpen = true }.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(sort.replaceFirstChar { it.uppercase() }, color = HarborColors.InkMuted, fontSize = 12.sp)
                             Icon(Icons.Rounded.ExpandMore, null, tint = HarborColors.InkMuted, modifier = Modifier.size(12.dp))
@@ -265,7 +265,7 @@ private fun DetailTraktComments(
                         Spacer(Modifier.height(8.dp))
                     }
                     if (error != null) Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(error, color = Color(0xFFF87171), fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        Text(error, color = Color(0xFFF87171).onPage, fontSize = 12.sp, modifier = Modifier.weight(1f))
                         CommentControl("Retry", onClick = onRetry)
                     }
                     if (loading) repeat(3) { CommentSkeleton() }
@@ -274,7 +274,7 @@ private fun DetailTraktComments(
                         if (visible.any { !it.spoiler }) CommentTranslationBar(translator, visible.filterNot { it.spoiler }.map { it.text })
                         visible.forEach { comment -> key(comment.id) { DetailCommentCard(comment, actions, translator, onDelete) } }
                         if (hasMore && !mine) Box(Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(12.dp))
-                            .background(Color.White.copy(alpha = 0.06f)).clickable(enabled = !loadingMore && error == null, onClick = onLoadMore), contentAlignment = Alignment.Center) {
+                            .background(HarborColors.Tint.copy(alpha = 0.06f)).clickable(enabled = !loadingMore && error == null, onClick = onLoadMore), contentAlignment = Alignment.Center) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 if (loadingMore) CircularProgressIndicator(Modifier.size(15.dp), color = HarborColors.InkMuted, strokeWidth = 2.dp)
                                 Text(if (loadingMore) "Loading more" else "Load more comments", color = HarborColors.InkMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -298,7 +298,7 @@ private fun DetailTraktComments(
 @Composable
 private fun CommentControl(label: String, selected: Boolean = false, onClick: () -> Unit) {
     Text(label, color = if (selected) HarborColors.Canvas else HarborColors.InkMuted, fontSize = 12.sp, fontWeight = FontWeight.Medium,
-        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (selected) HarborColors.Ink else Color.White.copy(alpha = 0.06f))
+        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (selected) HarborColors.Ink else HarborColors.Tint.copy(alpha = 0.06f))
             .then(if (label == "My") Modifier.semantics { this.selected = selected; contentDescription = app.harbor.android.i18n.I18n.tr("My comments") } else Modifier)
             .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp))
 }
@@ -348,7 +348,7 @@ private fun DetailCommentComposer(actions: TraktCommentInteractions, onPost: sus
             Text("Contains spoiler", color = HarborColors.InkMuted, fontSize = 12.sp)
         }
         Text("Comments may take a moment to appear on Trakt", color = HarborColors.InkMuted.copy(alpha = 0.4f), fontSize = 11.sp)
-        error?.let { Text(it, color = Color(0xFFF87171), fontSize = 12.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Color.Red.copy(alpha = 0.1f)).padding(8.dp)) }
+        error?.let { Text(it, color = Color(0xFFF87171).onPage, fontSize = 12.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Color.Red.copy(alpha = 0.1f)).padding(8.dp)) }
         Spacer(Modifier.height(8.dp))
     }
 }
@@ -370,7 +370,7 @@ private fun DetailCommentCard(comment: TraktComment, actions: TraktCommentIntera
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val compact = maxWidth < 350.dp
                 val translate: @Composable () -> Unit = {
-                    Text(translator.label(comment.text), color = Color(0xFFFCD34D), fontSize = 11.sp,
+                    Text(translator.label(comment.text), color = Color(0xFFFCD34D).onPage, fontSize = 11.sp,
                         modifier = Modifier.clickable(enabled = !translator.isBusy(comment.text)) { scope.launch { translator.toggle(comment.text) } })
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -395,12 +395,12 @@ private fun DetailCommentCard(comment: TraktComment, actions: TraktCommentIntera
                     modifier = Modifier.padding(top = if (reply) 2.dp else 6.dp), style = TextStyle(textDirection = TextDirection.Content))
             } else Row(Modifier.padding(top = 6.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFFEAB308).copy(alpha = 0.1f)).clickable { revealed = true }.padding(horizontal = if (reply) 8.dp else 12.dp, vertical = if (reply) 2.dp else 6.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(Icons.Rounded.Visibility, null, tint = Color(0xFFFACC15), modifier = Modifier.size(14.dp))
-                Text(if (reply) "Spoiler — Click" else "Spoiler — Click to reveal", color = Color(0xFFFACC15), fontSize = if (reply) 10.sp else 12.sp)
+                Icon(Icons.Rounded.Visibility, null, tint = Color(0xFFFACC15).onPage, modifier = Modifier.size(14.dp))
+                Text(if (reply) "Spoiler — Click" else "Spoiler — Click to reveal", color = Color(0xFFFACC15).onPage, fontSize = if (reply) 10.sp else 12.sp)
             }
             if (!reply) Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 val liked = actions.liked(comment.id)
-                val tint = if (liked) Color(0xFFF87171) else HarborColors.InkMuted
+                val tint = if (liked) Color(0xFFF87171).onPage else HarborColors.InkMuted
                 Row(Modifier.clickable(enabled = !busy && actions.connected && actions.initialLikes != null, onClickLabel = if (liked) "Unlike" else "Like") {
                     busy = true
                     scope.launch {
@@ -446,7 +446,7 @@ private fun DetailCommentCard(comment: TraktComment, actions: TraktCommentIntera
                     replies.orEmpty().forEach { r -> key(r.id) { DetailCommentCard(r, actions, translator, {}, reply = true) } }
                 }
             }
-            error?.let { Text(it, color = Color(0xFFF87171), fontSize = 12.sp) }
+            error?.let { Text(it, color = Color(0xFFF87171).onPage, fontSize = 12.sp) }
         }
     }
 }
@@ -529,7 +529,7 @@ private fun CommentTranslationBar(translator: CommentTranslator, texts: List<Str
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         val failures = translator.failedCount(texts)
-        if (failures > 0 && !busy) Text("$failures reviews couldn't be translated. Try again.", color = Color(0xFFF87171), fontSize = 11.5.sp)
+        if (failures > 0 && !busy) Text("$failures reviews couldn't be translated. Try again.", color = Color(0xFFF87171).onPage, fontSize = 11.5.sp)
         Row(horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             Box {
                 CommentControl(UiLanguages.of(translator.target).native) { open = true }
@@ -537,7 +537,7 @@ private fun CommentTranslationBar(translator: CommentTranslator, texts: List<Str
                     UiLanguages.all.forEach { language -> DropdownMenuItem(text = { Text(language.native, fontSize = 12.sp) }, onClick = { translator.setLanguage(language.code); open = false }) }
                 }
             }
-            Text(if (busy) "Translating…" else "Translate all", color = Color(0xFFFCD34D), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+            Text(if (busy) "Translating…" else "Translate all", color = Color(0xFFFCD34D).onPage, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(start = 6.dp).clip(CircleShape).background(Color(0xFFFCD34D).copy(alpha = 0.15f)).clickable(enabled = !busy) {
                     busy = true
                     val language = translator.target
@@ -723,7 +723,7 @@ internal fun ReviewCard(
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 Icon(if (onLike == null || liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (onLike != null) (if (liked) "Unlike" else "Like") else null,
-                    tint = Color(0xFFFB7185), modifier = Modifier.size(if (onLike != null) 16.dp else 13.dp))
+                    tint = Color(0xFFFB7185).onPage, modifier = Modifier.size(if (onLike != null) 16.dp else 13.dp))
                 Text("%,d".format(Locale.getDefault(), likes), color = HarborColors.InkSubtle, fontSize = 12.5.sp)
             }
             (replies?.takeIf { it > 0 || onReplies != null })?.let {

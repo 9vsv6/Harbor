@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.harborPage
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +47,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -62,8 +64,8 @@ import androidx.compose.ui.unit.sp
  * segmented option scales, and Harbor's three button styles. No cards.
  */
 
-private val Hairline = Color.White.copy(alpha = 0.05f)
-private val Edge = Color(0x40505257)
+private val Hairline get() = HarborColors.Tint.copy(alpha = 0.05f)
+private val Edge get() = lerp(HarborColors.Raised, HarborColors.InkSubtle, 0.34f).copy(alpha = 0.251f)
 
 /** "‹ Back", the page title, and the search field, as Harbor's phone settings header. */
 @Composable
@@ -72,7 +74,7 @@ fun SettingsHeader(title: String, onBack: (() -> Unit)?, query: String, icon: (@
     val config = androidx.compose.ui.platform.LocalConfiguration.current
     if (config.screenWidthDp > config.screenHeightDp && config.screenHeightDp < 480) {
         Row(
-            Modifier.fillMaxWidth().background(HarborColors.Canvas).padding(horizontal = 16.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().harborPage().padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -91,7 +93,7 @@ fun SettingsHeader(title: String, onBack: (() -> Unit)?, query: String, icon: (@
     }
     // Phones: Back, the page's icon and its title on one line.
     if (!app.harbor.android.perf.Perf.isTv) {
-        Column(Modifier.fillMaxWidth().background(HarborColors.Canvas).padding(horizontal = 16.dp)) {
+        Column(Modifier.fillMaxWidth().harborPage().padding(horizontal = 16.dp)) {
             Row(
                 Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 14.dp).heightIn(min = 46.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -112,7 +114,7 @@ fun SettingsHeader(title: String, onBack: (() -> Unit)?, query: String, icon: (@
         }
         return
     }
-    Column(Modifier.fillMaxWidth().background(HarborColors.Canvas).padding(horizontal = 16.dp)) {
+    Column(Modifier.fillMaxWidth().harborPage().padding(horizontal = 16.dp)) {
         if (onBack != null) {
             Row(
                 Modifier.padding(top = 4.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onBack)

@@ -82,8 +82,8 @@ import kotlinx.serialization.json.put
 import kotlin.math.abs
 import kotlin.math.hypot
 
-private val GlassFill = Color.White.copy(alpha = 0.08f)
-private val GlassBorder = Color.White.copy(alpha = 0.08f)
+private val GlassFill get() = HarborColors.Tint.copy(alpha = 0.08f)
+private val GlassBorder get() = HarborColors.Tint.copy(alpha = 0.08f)
 
 /** views/remote-app.tsx RemoteSurface: big swipe surface, now playing poster surface, transport controls and wide Back bar. */
 @Composable
@@ -299,11 +299,11 @@ private fun TouchpadSurface(
                 .background(
                     when {
                         !browsing -> HarborColors.Elevated
-                        pressed -> Color.White.copy(alpha = 0.09f)
-                        else -> Color.White.copy(alpha = 0.06f)
+                        pressed -> HarborColors.Tint.copy(alpha = 0.09f)
+                        else -> HarborColors.Tint.copy(alpha = 0.06f)
                     },
                 )
-                .then(if (browsing) Modifier.border(1.dp, Color.White.copy(alpha = 0.10f), surfaceShape) else Modifier)
+                .then(if (browsing) Modifier.border(1.dp, HarborColors.Tint.copy(alpha = 0.10f), surfaceShape) else Modifier)
                 .semantics { contentDescription = surfaceLabel }
                 .pointerInput(enabled, stepPx, slopPx) {
                     if (!enabled) return@pointerInput
@@ -585,7 +585,7 @@ private fun NowPlayingTransport(
                 ) {
                     Icon(Icons.Rounded.Add, I18n.tr("Volume up"), tint = HarborColors.Ink, modifier = Modifier.size(24.dp))
                 }
-                Box(Modifier.width(32.dp).height(1.dp).background(Color.White.copy(alpha = 0.15f)))
+                Box(Modifier.width(32.dp).height(1.dp).background(HarborColors.Tint.copy(alpha = 0.15f)))
                 Box(
                     Modifier.weight(1f)
                         .fillMaxWidth()

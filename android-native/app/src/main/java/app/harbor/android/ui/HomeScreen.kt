@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.harborPage
 import app.harbor.android.data.Jikan
 import app.harbor.android.data.HarborRows
 import androidx.compose.foundation.background
@@ -275,7 +276,7 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
     LaunchedEffect(display.hideAnime) { if (display.hideAnime && view == BrowseView.Anime) onView(BrowseView.Home) }
 
     // A TV paints the page colour inside Big Picture's backdrop layer; the window's is the same colour.
-    Box(Modifier.fillMaxSize().then(if (Perf.isTv) Modifier else Modifier.background(HarborColors.Canvas))) {
+    Box(Modifier.fillMaxSize().then(if (Perf.isTv) Modifier else Modifier.harborPage())) {
         // TV: remember which title left Home, so Back from Detail puts focus on its tile again.
         val browse = remember(nav) {
             object : BrowseNav by nav {

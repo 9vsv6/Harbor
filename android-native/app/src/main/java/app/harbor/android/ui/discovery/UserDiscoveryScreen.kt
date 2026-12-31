@@ -1,5 +1,6 @@
 package app.harbor.android.ui.discovery
 
+import app.harbor.android.ui.theme.harborPage
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -77,7 +78,7 @@ fun UserDiscoveryScreen(
     Box(
         Modifier
             .fillMaxSize()
-            .background(HarborColors.Canvas)
+            .harborPage()
             .systemBarsPadding()
             .displayCutoutPadding(),
         contentAlignment = Alignment.TopCenter,

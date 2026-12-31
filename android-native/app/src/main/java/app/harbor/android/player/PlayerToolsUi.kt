@@ -63,9 +63,9 @@ import kotlinx.coroutines.delay
 /** What the "More" menu can do with the stream itself. */
 enum class StreamAction { CopyLink, OpenInPlayer, OpenInBrowser, CopyMagnet, SaveSubtitle }
 
-private val Raised = PlayerMenuColors.raised(Color(0xFF323337))
-private val Faint = Color(0x99FFFFFF)
-private val Line = PlayerMenuColors.Line
+private val Raised get() = PlayerMenuColors.raised(HarborColors.Raised)
+private val Faint get() = HarborColors.Tint.copy(alpha = 0.6f)
+private val Line get() = PlayerMenuColors.Line
 
 // ---- The buttons ----
 
@@ -239,7 +239,7 @@ internal fun ClockLine(state: PlayerState) {
         val ends = if (state.durationMs > 0) I18n.tr("Ends {time}").replace("{time}", format.format(now + (left / state.speed.coerceAtLeast(0.1f)).toLong())) else null
         listOfNotNull(format.format(now), ends).joinToString("  \u00B7  ")
     }
-    androidx.compose.material3.Text(line, color = Faint, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(horizontal = 8.dp))
+    androidx.compose.material3.Text(line, color = Color(0x99FFFFFF), fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(horizontal = 8.dp))
 }
 
 // ---- Over the video ----
@@ -275,7 +275,7 @@ private fun loopText(loop: AbLoop) = I18n.tr("Looping {a} – {b}").replace("{a}
 @Composable
 private fun Pill(content: @Composable () -> Unit) {
     Row(
-        Modifier.clip(CircleShape).background(Color(0xD9000000)).border(1.dp, Line, CircleShape).padding(horizontal = 14.dp, vertical = 6.dp),
+        Modifier.clip(CircleShape).background(Color(0xD9000000)).border(1.dp, Color(0x66505154), CircleShape).padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp),
     ) { content() }
 }
@@ -313,7 +313,7 @@ private fun StatsPanel(state: PlayerState, actions: PlayerActions, modifier: Mod
 @Composable
 private fun StatRow(label: String, value: String) {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(label, color = Faint, fontSize = 11.sp, lineHeight = 14.sp, modifier = Modifier.width(112.dp))
+        Text(label, color = Color(0x99FFFFFF), fontSize = 11.sp, lineHeight = 14.sp, modifier = Modifier.width(112.dp))
         androidx.compose.material3.Text(value, color = Color.White, fontSize = 11.sp, lineHeight = 14.sp)
     }
 }
@@ -373,7 +373,7 @@ private fun MenuRow(icon: Painter, label: String, on: Boolean, enabled: Boolean 
 internal fun ColumnScope.LayoutEditor(state: PlayerState, actions: PlayerActions) = PopoverFrame(
     "Edit player layout", null, onClose = { state.panel = null },
     actions = {
-        Text("Reset", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold,
+        Text("Reset", color = HarborColors.Tint, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { actions.updateSettings(ToolLayout::reset) }.padding(horizontal = 10.dp, vertical = 7.dp))
     },
 ) {
@@ -386,13 +386,13 @@ internal fun ColumnScope.LayoutEditor(state: PlayerState, actions: PlayerActions
         for (tool in PlayerTool.entries) {
             val here = ToolLayout.placeOf(tool, settings)
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(painter(tool, state), null, tint = Color(0xD9FFFFFF), modifier = Modifier.size(18.dp))
-                Text(nameOf(tool, state), color = Color(0xE6FFFFFF), fontSize = 13.sp, lineHeight = 17.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Icon(painter(tool, state), null, tint = HarborColors.Tint.copy(alpha = 0.851f), modifier = Modifier.size(18.dp))
+                Text(nameOf(tool, state), color = HarborColors.Tint.copy(alpha = 0.902f), fontSize = 13.sp, lineHeight = 17.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Row(Modifier.clip(RoundedCornerShape(8.dp)).background(Raised).padding(2.dp)) {
                     ToolPlace.entries.forEach { place ->
                         val on = place == here
-                        Text(place.label, color = if (on) Color(0xFF121316) else Faint, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                            modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(if (on) Color.White else Color.Transparent)
+                        Text(place.label, color = if (on) HarborColors.OnTint else Faint, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                            modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(if (on) HarborColors.Tint else Color.Transparent)
                                 .clickable { actions.updateSettings { ToolLayout.moved(tool, place, it) } }.padding(horizontal = 6.dp, vertical = 7.dp))
                     }
                 }
@@ -551,7 +551,7 @@ internal fun VolumeMenu(state: PlayerState, actions: PlayerActions) {
     fun set(to: Float) { touched++; level = snappedVolume(to.coerceIn(0f, max)); actions.setPlayerVolume(level) }
     val shown = if (state.muted) 0f else level
     Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        androidx.compose.material3.Text("${Math.round(shown * 100)}%", color = if (shown > 1f) HarborColors.Accent else Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        androidx.compose.material3.Text("${Math.round(shown * 100)}%", color = if (shown > 1f) HarborColors.Accent else HarborColors.Tint, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         Box(
             Modifier.width(48.dp).height(150.dp).pointerInput(max) {
                 awaitEachGesture {
@@ -564,16 +564,16 @@ internal fun VolumeMenu(state: PlayerState, actions: PlayerActions) {
             },
             contentAlignment = Alignment.BottomCenter,
         ) {
-            Box(Modifier.width(8.dp).fillMaxHeight().clip(CircleShape).background(Color(0x26FFFFFF)))
-            Box(Modifier.width(8.dp).fillMaxHeight((shown / max).coerceIn(0f, 1f)).clip(CircleShape).background(if (shown > 1f) HarborColors.Accent else Color.White))
+            Box(Modifier.width(8.dp).fillMaxHeight().clip(CircleShape).background(HarborColors.Tint.copy(alpha = 0.149f)))
+            Box(Modifier.width(8.dp).fillMaxHeight((shown / max).coerceIn(0f, 1f)).clip(CircleShape).background(if (shown > 1f) HarborColors.Accent else HarborColors.Tint))
             // Where full volume ends and the boost begins.
-            if (max > 1f) Box(Modifier.fillMaxHeight(1f / max), contentAlignment = Alignment.TopCenter) { Box(Modifier.size(width = 18.dp, height = 2.dp).background(Color(0x99FFFFFF))) }
+            if (max > 1f) Box(Modifier.fillMaxHeight(1f / max), contentAlignment = Alignment.TopCenter) { Box(Modifier.size(width = 18.dp, height = 2.dp).background(HarborColors.Tint.copy(alpha = 0.6f))) }
         }
         Box(Modifier.size(42.dp).clip(CircleShape).background(if (state.muted) Raised else Color.Transparent).clickable {
             // Unmuting something turned all the way down would change nothing you can hear.
             if (!state.muted && level <= 0f) set(1f) else { touched++; actions.toggleMute() }
         }, contentAlignment = Alignment.Center) {
-            Icon(painterResource(if (state.muted) R.drawable.player_volume_off else R.drawable.player_volume), if (state.muted) "Unmute" else "Mute", tint = Color.White, modifier = Modifier.size(20.dp))
+            Icon(painterResource(if (state.muted) R.drawable.player_volume_off else R.drawable.player_volume), if (state.muted) "Unmute" else "Mute", tint = HarborColors.Tint, modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -591,7 +591,7 @@ internal fun ColumnScope.LoopMenu(state: PlayerState) = ShortMenu("A-B loop") {
 @Composable
 private fun LoopRow(label: String, at: Long?, enabled: Boolean = true, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(enabled = enabled, onClick = onClick).heightIn(min = 38.dp).padding(horizontal = 11.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = if (enabled) Color(0xE6FFFFFF) else Color(0x59FFFFFF), fontSize = 13.5.sp, modifier = Modifier.weight(1f))
+        Text(label, color = if (enabled) HarborColors.Tint.copy(alpha = 0.902f) else HarborColors.Tint.copy(alpha = 0.349f), fontSize = 13.5.sp, modifier = Modifier.weight(1f))
         at?.let { androidx.compose.material3.Text(clock(it), color = HarborColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
     }
 }
@@ -605,7 +605,7 @@ internal fun ColumnScope.JumpMenu(state: PlayerState, actions: PlayerActions) = 
         FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = 3, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             targets.filter { it.first in 1..99 }.forEach { (percent, ms) ->
                 Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(Raised).clickable { go(ms) }.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    androidx.compose.material3.Text("$percent%", color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                    androidx.compose.material3.Text("$percent%", color = HarborColors.Tint, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
                     androidx.compose.material3.Text(clock(ms), color = Faint, fontSize = 11.sp)
                 }
             }
@@ -634,12 +634,12 @@ internal fun ColumnScope.PictureDials(state: PlayerState, actions: PlayerActions
 @Composable
 private fun Dial(label: String, value: Int, onChange: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = Color(0xE6FFFFFF), fontSize = 13.sp, modifier = Modifier.weight(1f))
+        Text(label, color = HarborColors.Tint.copy(alpha = 0.902f), fontSize = 13.sp, modifier = Modifier.weight(1f))
         androidx.compose.material3.Text(if (value > 0) "+$value" else "$value", color = Faint, fontSize = 12.sp)
     }
     Slider(
         value.toFloat(), { v -> Math.round(v).let { if (it != value) onChange(it) } }, valueRange = -100f..100f,
-        colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = HarborColors.Accent, inactiveTrackColor = Color(0x26FFFFFF)),
+        colors = SliderDefaults.colors(thumbColor = HarborColors.Tint, activeTrackColor = HarborColors.Accent, inactiveTrackColor = HarborColors.Tint.copy(alpha = 0.149f)),
         modifier = Modifier.fillMaxWidth().height(28.dp),
     )
 }

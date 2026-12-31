@@ -244,7 +244,7 @@ private fun RoundFlag(lang: UiLanguage, on: Boolean) = Box(Modifier.size(u(27f))
         Flag("pt", Modifier.fillMaxSize())
         Flag("pt-br", Modifier.fillMaxSize().clip(UpperHalf))
     } else Flag(lang.code, Modifier.fillMaxSize())
-    if (on) Box(Modifier.fillMaxSize().background(Void.copy(alpha = 0.65f)), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(u(13f))) }
+    if (on) Box(Modifier.fillMaxSize().background(Void.copy(alpha = 0.65f)), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Check, null, tint = HarborColors.Tint, modifier = Modifier.size(u(13f))) }
 }
 
 // ---- 2. Your phone ----
@@ -650,7 +650,7 @@ private fun ColumnScope.StreamingStep(repository: Repository, host: SetupHost) {
                         contentAlignment = Alignment.Center,
                     ) {
                         AsyncImage(
-                            "file:///android_asset/${svc.logo}", null, contentScale = ContentScale.Fit, colorFilter = ColorFilter.tint(if (focused) HarborColors.Canvas else Color.White),
+                            "file:///android_asset/${svc.logo}", null, contentScale = ContentScale.Fit, colorFilter = ColorFilter.tint(if (focused) HarborColors.Canvas else HarborColors.Tint),
                             modifier = Modifier.padding(horizontal = u(11f)).height(u(15f)).fillMaxWidth(),
                         )
                         if (!on) Text(

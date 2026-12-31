@@ -320,7 +320,7 @@ internal fun SetupAction(label: String, solid: Boolean, modifier: Modifier = Mod
 }
 
 /** --bp-on: ink at 22 % over the page. */
-internal val SetupOn = Color(0xFF414244)
+internal val SetupOn get() = androidx.compose.ui.graphics.lerp(HarborColors.Rail, HarborColors.Ink, 0.22f)
 
 /** Back on the first question: leaving is a choice, and nothing is lost by it. */
 @Composable

@@ -124,7 +124,7 @@ fun SendToTvDialog(repository: Repository, link: TvLink?, onClose: () -> Unit) {
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
                 modifier = Modifier.fillMaxWidth(),
             )
-            message?.let { Text(it, color = androidx.compose.ui.graphics.Color(0xFFF87171), fontSize = 13.sp) }
+            message?.let { Text(it, color = androidx.compose.ui.graphics.Color(0xFFF87171).onPage, fontSize = 13.sp) }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 DialogButton("Cancel", modifier = Modifier.weight(1f), onClick = { if (!busy) onClose() })
                 DialogButton(if (busy) "Sending…" else "Send", primary = true, modifier = Modifier.weight(1f)) {

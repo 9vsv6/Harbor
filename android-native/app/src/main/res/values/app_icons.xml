@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Behind each app icon of Logo & icon. -->
+<resources>
+  <color name="ic_app_diamond">#141416</color>
+  <color name="ic_app_liquid_glass">#c0d5e0</color>
+  <color name="ic_app_dark_lumina">#242b3d</color>
+  <color name="ic_app_fluent_blue">#1d8bfa</color>
+  <color name="ic_app_flat_teal">#089b9f</color>
+  <color name="ic_app_chrome">#31373d</color>
+  <color name="ic_app_watercolor">#eeeee6</color>
+  <color name="ic_app_mahogany">#441f16</color>
+  <color name="ic_app_origami">#a5c2b5</color>
+  <color name="ic_app_clay">#e7a979</color>
+  <color name="ic_app_monochrome">#0a0b0e</color>
+  <color name="ic_app_white">#141416</color>
+  <color name="ic_app_blueprint">#034081</color>
+  <color name="ic_app_terminal">#141416</color>
+  <color name="ic_app_pixel">#002489</color>
+  <color name="ic_app_anime_ink">#c96833</color>
+  <color name="ic_app_ink_bw">#b9b9b9</color>
+</resources>

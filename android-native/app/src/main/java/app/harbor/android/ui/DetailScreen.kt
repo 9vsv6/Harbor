@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.PageFade
 import app.harbor.android.ui.theme.harborPage
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -333,7 +334,7 @@ fun DetailScreen(
             kidRatingLoaded = true
         }
     }
-    Box(Modifier.fillMaxSize().then(if (app.harbor.android.perf.Perf.isTv) Modifier else Modifier.background(HarborColors.Canvas))) {
+    Box(Modifier.fillMaxSize().then(if (app.harbor.android.perf.Perf.isTv) Modifier else Modifier.harborPage())) {
         val current = meta
         if (activeKid != null && current != null && !kidRatingLoaded) {
             Box(Modifier.fillMaxSize().harborPage(), contentAlignment = Alignment.Center) { Loading() }
@@ -952,7 +953,7 @@ private fun DetailBody(
                                     // Harbor's streaming-links chip: the service's own mark, else its name in brand colour.
                                     val brand = Color(app.harbor.android.data.ServiceLogos.brand(provider.name))
                                     Box(
-                                        Modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).background(Color(0x0FFFFFFF))
+                                        Modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Tint.copy(alpha = 0.059f))
                                             .border(1.dp, brand.copy(alpha = 0.13f), RoundedCornerShape(12.dp))
                                             .then(if (provider.url != null) Modifier.clickable { uri.openUri(provider.url) } else Modifier)
                                             .padding(horizontal = 16.dp),
@@ -1151,7 +1152,8 @@ private fun Hero(
         HeroTrailer(meta, HarborDisplay.settings.detailTrailerAutoplay, youtubeId = meta.trailerYouTube ?: details?.trailerYouTube, underStatusBar = true, alternatives = true)
         // Harbor's scrims: down into the page, and from the left behind the text.
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color(0x33000000), 0.45f to Color.Transparent, 1f to HarborColors.Canvas)))
-        Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0f to Color(0xCC121316), if (wide) 0.55f to Color.Transparent else 0.9f to Color(0x33121316))))
+        Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0f to HarborColors.Canvas.copy(alpha = 0.8f), if (wide) 0.55f to Color.Transparent else 0.9f to HarborColors.Canvas.copy(alpha = 0.2f))))
+        PageFade(Modifier.matchParentSize())
         Column(
             Modifier.align(Alignment.BottomStart).padding(start = side, end = side, bottom = 8.dp, top = if (short) 96.dp else 0.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
@@ -1179,7 +1181,7 @@ private fun Hero(
             FlowRow(Modifier.widthIn(max = 760.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 meta.year?.let { Fact(it) }
                 meta.imdbRating?.takeIf { it.isNotBlank() }?.let { rating ->
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.align(Alignment.CenterVertically).clip(RoundedCornerShape(50)).background(Color(0xD9121316)).padding(horizontal = 12.dp, vertical = 6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.align(Alignment.CenterVertically).clip(RoundedCornerShape(50)).background(HarborColors.Canvas.copy(alpha = 0.851f)).padding(horizontal = 12.dp, vertical = 6.dp)) {
                         Box(Modifier.clip(RoundedCornerShape(3.dp)).background(Color(0xFFF5C518)).padding(horizontal = 4.dp, vertical = 1.dp)) {
                             Text("IMDb", color = Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Black)
                         }
@@ -1266,6 +1268,7 @@ private fun PhoneHero(
             0f to Color(0x66000000), 0.16f to Color.Transparent, 0.42f to Color.Transparent,
             0.66f to HarborColors.Canvas.copy(alpha = 0.86f), 0.8f to HarborColors.Canvas.copy(alpha = 0.96f), 0.98f to HarborColors.Canvas,
         )))
+        if (!tablet) PageFade(Modifier.matchParentSize())
         Column(
             Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = side, end = side, bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -1303,7 +1306,7 @@ private fun PhoneHero(
                     dot()
                     Box(Modifier.height(24.dp), contentAlignment = Alignment.Center) {
                         Text(rating, color = HarborColors.Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                            modifier = Modifier.border(1.dp, Color(0x59FFFFFF), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 1.dp))
+                            modifier = Modifier.border(1.dp, HarborColors.Tint.copy(alpha = 0.349f), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 1.dp))
                     }
                 }
             }
@@ -1311,7 +1314,7 @@ private fun PhoneHero(
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     genres.forEach { g ->
                         Text(g, color = HarborColors.Ink, fontSize = 13.sp, maxLines = 1,
-                            modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 6.dp))
+                            modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, HarborColors.Tint.copy(alpha = 0.251f), RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 6.dp))
                     }
                 }
             }
@@ -1355,7 +1358,7 @@ private fun HeroTitle(name: String, wide: Boolean) {
     val long = name.length > 30
     Text(
         name.uppercase(),
-        color = Color.White,
+        color = HarborColors.Tint,
         fontSize = size.sp,
         lineHeight = (size * 1.08f).sp,
         fontFamily = HarborFonts.display(HarborDisplay.fontPair),
@@ -1388,7 +1391,7 @@ private fun Fact(text: String) {
         fontSize = 14.sp,
         fontWeight = FontWeight.Medium,
         // Harbor's Pill: bg-canvas/85, px-3 py-1.
-        modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xD9121316)).padding(horizontal = 12.dp, vertical = 6.dp),
+        modifier = Modifier.clip(RoundedCornerShape(50)).background(HarborColors.Canvas.copy(alpha = 0.851f)).padding(horizontal = 12.dp, vertical = 6.dp),
     )
 }
 
@@ -1679,7 +1682,7 @@ private fun HeroAwards(awards: List<AwardEntry>, modifier: Modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 app.harbor.android.i18n.I18n.with(if (topWon) "{name} winner" else "{name} nominee", app.harbor.android.i18n.I18n.tr(top.title)).uppercase(),
-                color = Color(0xD9FFFFFF),
+                color = HarborColors.Tint.copy(alpha = 0.851f),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 2.sp,
@@ -1693,7 +1696,7 @@ private fun HeroAwards(awards: List<AwardEntry>, modifier: Modifier) {
                     val tr = app.harbor.android.i18n.I18n::tr
                     "$wins ${tr(if (wins == 1) type.single else type.plural)}  ·  ${tr("$total ${if (total == 1) "nomination" else "nominations"}")}"
                 } else "$total ${type.single} ${if (total == 1) "nomination" else "nominations"}"
-                Text(line, color = Color.White, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+                Text(line, color = HarborColors.Tint, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }

@@ -224,7 +224,7 @@ private enum class Section(
     Manga("Manga", "Private reading, Mihon restore and page upscaling.", R.drawable.nav_manga, "manga reader tachiyomi mihon mangayomi plugins cbz upscale private restore backup"),
     NavSections("Customize navigation", "Choose which pages show in the navigation, and their order.", R.drawable.set_layout_grid, "customize navigation sections order reorder arrange move bottom bar more library tabs navigation sidebar rail menu hide show anime manga ebooks plugins calendar collections downloads"),
     PageRows("Customize pages", "Move or hide the rows and the banner on Home, Movies, Shows and Anime.", R.drawable.set_layout_grid, "customize pages rows blocks banner hero order reorder arrange move hide show home movies shows anime catalogs"),
-    Theme("Theme", "Accent colour, poster size and corners.", R.drawable.set_theme_swatches, "accent colour color theme poster size corner radius card title size font size text under posters spooktober christmas midwinter banner seasonal", null),
+    Theme("Theme & appearance", "Themes, your own colours, background, logo, fonts and sizes.", R.drawable.set_theme_swatches, "themes community nord dracula stremio royal forest noir void custom palette background wallpaper logo app icon typography interface scale row titles accent colour color theme poster size corner radius card title size font size text under posters spooktober christmas midwinter banner seasonal", null),
     StreamBadges("Stream badges", "The format chips on stream rows, and which badges show.", R.drawable.set_badge_check, "badges format chips 4k hdr dolby vision codec audio atmos hide badge art"),
     BadgeRules("Badge rules", "Your own badges, matched against each stream.", R.drawable.set_badge_rules, "custom rules badge pattern regex release group remaps"),
     BadgePacks("Badge packs", "Badge packs, import from a link or a file, and export.", R.drawable.set_package, "badge packs import export nuvio json betterformatter gist"),
@@ -779,7 +779,7 @@ private fun SectionPage(section: Section, repository: Repository, onOpenAddons: 
 }
 
 /** Pages already made of cards. */
-private val OWN_DESIGN = setOf(Section.Provider)
+private val OWN_DESIGN = setOf(Section.Provider, Section.Theme)
 
 /** Phones and tablets: a page's settings in cards. */
 @Composable
@@ -892,7 +892,7 @@ private fun SectionBody(
             Section.TorrentEngine -> TorrentEnginePage(settings, set)
             Section.HomeRows, Section.ContinueWatching, Section.DetailPages, Section.PosterCards, Section.LibraryContent,
             Section.Downloads, Section.AnimeContent -> LibrarySection(repository, settings, set)
-            Section.Theme -> AppearanceSection(settings, set)
+            Section.Theme -> app.harbor.android.ui.theme.ThemePage(settings, set)
             Section.StreamBadges -> StreamBadgesPage(settings, set)
             Section.BadgeRules -> BadgeRulesPage(settings, set)
             Section.BadgePacks -> BadgePacksPage(settings, set)
@@ -1038,7 +1038,7 @@ private fun StremioCard(repository: Repository, onOpenAddons: () -> Unit = {}) {
             visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             modifier = Modifier.fillMaxWidth(),
         )
-        error?.let { Text(it, color = Color(0xFFE57373), fontSize = 14.sp) }
+        error?.let { Text(it, color = Color(0xFFE57373).onPage, fontSize = 14.sp) }
         HButton(
             onClick = {
                 scope.launch {
@@ -1071,7 +1071,7 @@ private fun StremioCard(repository: Repository, onOpenAddons: () -> Unit = {}) {
             Text(userId ?: "…", color = HarborColors.InkMuted, fontSize = 13.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
         }
         AccountInfoRow(Icons.AutoMirrored.Outlined.Logout, "Sign out of Stremio", "Stops syncing on this device. Your library stays safe in your Stremio account.") {
-            HGhostButton(onClick = { scope.launch { busy = true; repository.signOut(); busy = false } }, enabled = !busy) { Text("Sign out", color = Color(0xFFE57373)) }
+            HGhostButton(onClick = { scope.launch { busy = true; repository.signOut(); busy = false } }, enabled = !busy) { Text("Sign out", color = Color(0xFFE57373).onPage) }
         }
     }
     SettingsSection("Synced addons", "Harbor pulls your addon collection from Stremio. Manage individual addons in Streaming services.") {
@@ -1795,7 +1795,7 @@ private fun SubtitlesSection(repository: Repository, settings: AppSettings, set:
             settings.subFont,
             fontFor = { app.harbor.android.player.subFontFamily(it) },
         ) { v -> set { it.copy(subFont = v) } }
-        FontUploadButton { path -> set { it.copy(customFonts = (it.customFonts + path).distinct(), subFont = "file:$path") } }
+        app.harbor.android.ui.theme.FontUploadButton { path -> set { it.copy(customFonts = (it.customFonts + path).distinct(), subFont = "file:$path") } }
         SettingsLabel("Styled (ASS) subtitles")
         CheckList(listOf(
             Triple("keep", "Keep the file's look", "Preserve styled subtitles as authored."),
@@ -2197,68 +2197,6 @@ private fun ProvidersSection(repository: Repository, settings: AppSettings, set:
     ) { v -> set { it.copy(searchTmdbTopMatch = v) } }
 }
 
-// ---------------- Appearance ----------------
-
-private val ACCENTS = listOf(0xFFF0A35E, 0xFFE57373, 0xFFF06292, 0xFFBA68C8, 0xFF7986CB, 0xFF4FC3F7, 0xFF4DB6AC, 0xFF81C784, 0xFFDCE775, 0xFFFFD54F)
-
-/** Harbor's Theme & appearance: the accent, then poster size and corners, as its Theme tab. */
-@Composable
-private fun AppearanceSection(settings: AppSettings, set: ((AppSettings) -> AppSettings) -> Unit) {
-    val spooktoberSeason = app.harbor.android.data.Spooktober.inSeason()
-    val midwinterSeason = app.harbor.android.data.Midwinter.inSeason()
-    if (spooktoberSeason || midwinterSeason) {
-        HarborHeading("Seasonal events", "Temporary settings for the current season.")
-        if (spooktoberSeason) {
-            RowText("Spooktober banner", "Hide the banner, keep it small in the top-right corner of the hero, or show the full banner below the hero.")
-            HarborSelect(
-                listOf("disabled" to "Disabled", "small" to "Small - Top Right", "below-hero" to "Below hero"),
-                settings.spooktoberBanner ?: "small",
-            ) { v ->
-                SpooktoberHome.closed = false
-                set { it.copy(spooktoberBanner = v) }
-            }
-        }
-        if (midwinterSeason) {
-            RowText(
-                "Christmas banner",
-                "Hide the banner, keep it small at the top of Home, or show the full banner below the hero. Hiding the banner also hides the Christmas Picks row on Home.",
-            )
-            HarborSelect(
-                listOf("disabled" to "Disabled", "small" to "Small", "below-hero" to "Below hero"),
-                settings.christmasBanner ?: "small",
-            ) { v ->
-                MidwinterHome.closed = false
-                set { it.copy(seasonalGroup = it.seasonalGroup.copy(christmasBanner = v)) }
-            }
-        }
-    }
-    if (LocalSettingsCards.current) HarborHeading("Accent colour")
-    ColorSwatches(ACCENTS, settings.accent, 0xFFF0A35E) { c -> set { it.copy(accent = c) } }
-    HarborHeading("Typography", "The typeface Harbor is drawn in. Upload your own TTF or OTF if none of these suit.")
-    FontPairGrid(settings.fontPair, settings.customFonts) { v -> set { it.copy(fontPair = v) } }
-    FontUploadButton { path -> set { it.copy(customFonts = (it.customFonts + path).distinct(), fontPair = "file:$path") } }
-    HarborHeading("Poster size", "How big poster cards are in rows and grids.")
-    TickSlider(settings.posterScale, listOf(0.8f, 0.85f, 0.9f, 1f, 1.1f, 1.15f, 1.25f), { "${(it * 100).toInt()}%" }, 1f) { v -> set { it.copy(posterScale = v) } }
-    HarborHeading("Corner radius", "How round poster cards are.")
-    TickSlider(settings.posterRadius.toFloat(), listOf(0f, 2f, 4f, 6f, 8f, 10f, 12f, 14f, 18f), { "${it.toInt()}px" }, 8f) { v -> set { it.copy(posterRadius = v.toInt()) } }
-    HarborHeading("Title text", "Resize the titles under poster cards without scaling the rest of the interface.")
-    RowText("Card title size", "Movie and TV show titles beneath poster cards.")
-    TickSlider(settings.cardTitleScale, (0..16).map { 0.8f + it * 0.05f }, { "${kotlin.math.round(it * 100).toInt()}%" }, 1f) { v -> set { it.copy(cardTitleScale = v) } }
-    // Harbor's preview card: a long title at the chosen size.
-    Box(Modifier.widthIn(max = 180.dp).clip(RoundedCornerShape(8.dp)).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(8.dp)).background(HarborColors.Canvas).padding(12.dp)) {
-        Text(
-            "The Lord of the Rings: The Fellowship of the Ring",
-            color = HarborColors.Ink,
-            fontSize = 13.sp * settings.cardTitleScale,
-            lineHeight = 17.sp * settings.cardTitleScale,
-            fontWeight = FontWeight.Medium,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-    Muted("Harbor's custom themes, wallpapers, liquid glass and window options are desktop-only.")
-}
-
 // ---------------- System ----------------
 
 @Composable
@@ -2573,7 +2511,7 @@ fun KeyCard(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 modifier = Modifier.fillMaxWidth(),
             )
-            error?.let { Text(it, color = Color(0xFFE57373), fontSize = 14.sp) }
+            error?.let { Text(it, color = Color(0xFFE57373).onPage, fontSize = 14.sp) }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 HButton(
                     onClick = {
@@ -2589,50 +2527,6 @@ fun KeyCard(
                 HLinkButton(onClick = { uriHandler.openUri(link) }) { Text(linkLabel) }
             }
         }
-    }
-}
-
-/** Harbor's font grid: each pair's name, a heading sample in its display face and a line in its body face. */
-@Composable
-private fun FontPairGrid(selected: String, custom: List<String>, onPick: (String) -> Unit) {
-    val options = HarborFonts.pairs.map { Triple(it.id, it.name, it.id) } + custom.map { Triple("file:$it", java.io.File(it).nameWithoutExtension, "file:$it") }
-    // A pair id the grid no longer has (Android's old "inter") shows as the default it falls back to.
-    val selected = if (selected.startsWith("file:")) selected else HarborFonts.pair(selected).id
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val columns = if (maxWidth >= 760.dp) 3 else if (maxWidth >= 480.dp) 2 else 1
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            options.chunked(columns).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    row.forEach { (id, name, faceId) ->
-                        val on = id == selected
-                        Column(
-                            Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated)
-                                .border(1.dp, if (on) HarborColors.Ink else HarborColors.EdgeSoft, RoundedCornerShape(10.dp))
-                                .clickable { onPick(id) }.padding(18.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(name, color = HarborColors.Ink, fontSize = 16.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1)
-                                if (on) Icon(Icons.Rounded.Check, null, tint = HarborColors.Accent, modifier = Modifier.size(18.dp))
-                            }
-                            Text("The Godfather", color = HarborColors.Ink, fontSize = 26.sp, fontFamily = HarborFonts.display(faceId), fontWeight = FontWeight.SemiBold)
-                            Text("A chronicle of the fictional Corleone family.", color = HarborColors.InkMuted, fontSize = 15.5.sp, fontFamily = HarborFonts.sans(faceId))
-                        }
-                    }
-                    repeat(columns - row.size) { Box(Modifier.weight(1f)) }
-                }
-            }
-        }
-    }
-}
-
-/** "Upload a font": picks a TTF or OTF and copies it into the app. */
-@Composable
-private fun FontUploadButton(onAdded: (String) -> Unit) {
-    val pick = rememberFontPicker { path -> path?.let(onAdded) }
-    HGhostButton(onClick = pick) {
-        Icon(Icons.Rounded.Add, null, modifier = Modifier.size(18.dp))
-        Text("Upload a font")
     }
 }
 
@@ -2818,7 +2712,7 @@ private fun MangaSettingsPage(settings: AppSettings, set: ((AppSettings) -> AppS
                         .clickable { set { it.copy(mangaGroup = it.mangaGroup.copy(mangaUpscaleQuality = id)) } }
                         .padding(horizontal = 14.dp, vertical = 7.dp),
                 ) {
-                    Text(label, color = if (active) Color(0xFF1A1206) else HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(label, color = if (active) HarborColors.OnAccent else HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }

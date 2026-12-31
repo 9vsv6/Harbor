@@ -223,7 +223,7 @@ internal fun DubSubPill(kind: DubSub, height: Dp, modifier: Modifier = Modifier)
     val (bg, fg, ring) = when (kind) {
         DubSub.Sub -> Triple(HarborColors.Canvas.copy(alpha = 0.7f), HarborColors.InkSubtle, HarborColors.EdgeSoft)
         DubSub.Dub -> Triple(HarborColors.Accent.copy(alpha = 0.15f), HarborColors.Accent, HarborColors.Accent.copy(alpha = 0.35f))
-        DubSub.Dual -> Triple(Color(0x2610B981), Color(0xFF6EE7B7), Color(0x4D34D399))
+        DubSub.Dual -> Triple(Color(0x2610B981), Color(0xFF6EE7B7).onPage, Color(0x4D34D399))
     }
     androidx.compose.foundation.layout.Box(
         modifier.height(height * 0.72f).clip(RoundedCornerShape(4.dp)).background(bg).border(1.dp, ring, RoundedCornerShape(4.dp)).padding(horizontal = 5.dp),
@@ -291,10 +291,11 @@ internal fun RuleBadgeChip(rule: BadgeRule, height: Dp, modifier: Modifier = Mod
     }
     val style = rule.tagStyle ?: "filled"
     val outline = style == "outlined" || style == "bordered"
-    val background = if (outline) Color.Transparent else ruleColor(rule.tagColor) ?: HarborColors.Raised
+    val tagBg = if (outline) null else ruleColor(rule.tagColor)
+    val background = tagBg ?: if (outline) Color.Transparent else HarborColors.Raised
     val border = if (style != "filled") ruleColor(rule.borderColor ?: rule.tagColor) else null
     Text(
-        rule.name.uppercase(), color = ruleColor(rule.textColor) ?: Color.White,
+        rule.name.uppercase(), color = ruleColor(rule.textColor) ?: if (tagBg != null) Color.White else HarborColors.Tint,
         fontSize = (height.value * 0.46f).sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp, maxLines = 1,
         modifier = modifier.clip(RoundedCornerShape(6.dp)).background(background)
             .then(if (border != null) Modifier.border(1.dp, border, RoundedCornerShape(6.dp)) else Modifier)

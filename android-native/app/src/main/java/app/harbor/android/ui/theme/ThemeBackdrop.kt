@@ -3,6 +3,7 @@ package app.harbor.android.ui.theme
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -11,11 +12,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -23,7 +28,9 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.GlobalPositionAwareModifierNode
 import androidx.compose.ui.node.LayoutAwareModifierNode
+import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.IntOffset
@@ -61,14 +68,15 @@ object HarborBackdrop {
         val theme = HarborLook.theme
         val source = (if (HarborLook.trying == null) settings.themeBackground else null) ?: theme.background
         val wanted = if (source == null) 0f else if (source == settings.themeBackground) settings.themeBackgroundDim else theme.backgroundDim ?: 0.65f
-        LaunchedEffect(source, wanted) {
+        // Apart from the picture, which needn't be read again while you move the slider.
+        LaunchedEffect(wanted) { dim = wanted }
+        LaunchedEffect(source) {
             if (source == null) { image = null; gradients = emptyList(); return@LaunchedEffect }
             if (CssGradient.isGradient(source)) {
                 gradients = CssGradient.parse(source)
                 image = null
             } else {
                 val loaded = withContext(Dispatchers.IO) { runCatching { decode(source) }.getOrNull() }
-                dim = wanted
                 image = loaded
                 gradients = emptyList()
             }
@@ -115,16 +123,39 @@ object HarborBackdrop {
  */
 fun Modifier.harborPage(): Modifier = this then HarborPageElement
 
+/**
+ * Over a hero's art, once its scrim has turned it into the canvas: with a backdrop the canvas isn't the page, and
+ * the art ended in a hard line. The page itself comes through towards the bottom instead.
+ */
+@Composable
+internal fun PageFade(modifier: Modifier) {
+    if (!HarborBackdrop.shown) return
+    Box(
+        modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithContent {
+                drawContent()
+                drawRect(Brush.verticalGradient(0.35f to Color.Transparent, 0.97f to Color.Black), blendMode = BlendMode.DstIn)
+            }
+            .harborPage(),
+    )
+}
+
 private data object HarborPageElement : ModifierNodeElement<HarborPageNode>() {
     override fun create() = HarborPageNode()
     override fun update(node: HarborPageNode) = Unit
     override fun InspectorInfo.inspectableProperties() { name = "harborPage" }
 }
 
-private class HarborPageNode : Modifier.Node(), DrawModifierNode, LayoutAwareModifierNode {
+private class HarborPageNode : Modifier.Node(), DrawModifierNode, LayoutAwareModifierNode, GlobalPositionAwareModifierNode {
     private var place: LayoutCoordinates? = null
+    private var drawnAt = Offset.Zero
 
     override fun onPlaced(coordinates: LayoutCoordinates) { place = coordinates }
+
+    // A part of a scrolling page moves without being drawn again: the picture has to stay still behind it.
+    override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
+        if (HarborBackdrop.shown && coordinates.isAttached && coordinates.positionInRoot() != drawnAt) invalidateDraw()
+    }
 
     override fun ContentDrawScope.draw() {
         drawRect(HarborColors.Canvas)
@@ -132,7 +163,7 @@ private class HarborPageNode : Modifier.Node(), DrawModifierNode, LayoutAwareMod
             val here = place?.takeIf { it.isAttached }
             val window = here?.findRootCoordinates()?.size
             if (window == null) drawBackdrop(Offset.Zero, size)
-            else drawBackdrop(here.positionInRoot(), Size(window.width.toFloat(), window.height.toFloat()))
+            else drawBackdrop(here.positionInRoot().also { drawnAt = it }, Size(window.width.toFloat(), window.height.toFloat()))
         }
         drawContent()
     }

@@ -93,6 +93,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -224,7 +225,7 @@ private val Scrim = Color(0xB3000000)
 
 /** How far subtitles move up, as a fraction of the height, while the controls show. */
 const val CONTROLS_LIFT = 0.16f
-private val PanelColor = PlayerMenuColors.back(Color(0xF21A1C20))
+private val PanelColor get() = PlayerMenuColors.back(HarborColors.Surface.copy(alpha = 0.949f))
 
 @Composable
 fun PlayerUi(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions, canCast: Boolean = false) {
@@ -814,28 +815,28 @@ private fun AdReportButton(state: PlayerState, actions: PlayerActions) {
     androidx.compose.material3.AlertDialog(
         onDismissRequest = { open = false },
         containerColor = PlayerMenuColors.back(HarborColors.Surface),
-        title = { Text(if (about) "What is this?" else "Report an injected ad", color = Color.White, fontWeight = FontWeight.SemiBold) },
+        title = { Text(if (about) "What is this?" else "Report an injected ad", color = HarborColors.Tint, fontWeight = FontWeight.SemiBold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (about) {
                     Text(
                         "Some cam and new-release rips have ads spliced into the video itself. When the community has marked one, a Skip button appears. Reports are reviewed before they reach anyone else.",
-                        color = Color(0xCCFFFFFF), fontSize = 14.sp, lineHeight = 20.sp,
+                        color = HarborColors.Tint.copy(alpha = 0.8f), fontSize = 14.sp, lineHeight = 20.sp,
                     )
                     return@Column
                 }
                 Text(
                     "Play to where the ad starts and add it, then play to the end and tap Now. You can also type the times. Add more than one if there are several.",
-                    color = Color(0xCCFFFFFF), fontSize = 14.sp, lineHeight = 20.sp,
+                    color = HarborColors.Tint.copy(alpha = 0.8f), fontSize = 14.sp, lineHeight = 20.sp,
                 )
                 ranges.forEachIndexed { i, (start, end) ->
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(PlayerMenuColors.raised(HarborColors.Elevated)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("Starts at ${adClock(start)}", color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                            Text("Starts at ${adClock(start)}", color = HarborColors.Tint, fontSize = 14.sp, modifier = Modifier.weight(1f))
                             Text("Now", color = HarborColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { ranges[i] = state.positionMs to end }.padding(6.dp))
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("Ends at ${adClock(end)}", color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                            Text("Ends at ${adClock(end)}", color = HarborColors.Tint, fontSize = 14.sp, modifier = Modifier.weight(1f))
                             Text("Now", color = HarborColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { ranges[i] = start to state.positionMs }.padding(6.dp))
                             Text("Remove", color = Color(0xFFE57373), fontSize = 14.sp, modifier = Modifier.clickable { ranges.removeAt(i) }.padding(6.dp))
                         }
@@ -846,7 +847,7 @@ private fun AdReportButton(state: PlayerState, actions: PlayerActions) {
                     "+ Add an ad starting at the current time", color = HarborColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.clickable { ranges += state.positionMs to state.positionMs }.padding(vertical = 6.dp),
                 )
-                status?.let { Text(it, color = Color(0xCCFFFFFF), fontSize = 14.sp) }
+                status?.let { Text(it, color = HarborColors.Tint.copy(alpha = 0.8f), fontSize = 14.sp) }
             }
         },
         confirmButton = {
@@ -863,7 +864,7 @@ private fun AdReportButton(state: PlayerState, actions: PlayerActions) {
             ) { Text(if (sending) "Sending..." else "Submit report", color = HarborColors.Accent) }
         },
         dismissButton = {
-            androidx.compose.material3.TextButton(onClick = { about = !about }) { Text(if (about) "Back" else "What is this?", color = Color(0xCCFFFFFF)) }
+            androidx.compose.material3.TextButton(onClick = { about = !about }) { Text(if (about) "Back" else "What is this?", color = HarborColors.Tint.copy(alpha = 0.8f)) }
         },
     )
 }
@@ -907,7 +908,7 @@ private fun ResumePill(state: PlayerState, actions: PlayerActions, modifier: Mod
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text("Resumed at ${clock(from)}", color = Color.White, fontSize = 13.sp)
-        Pill("Start over", primary = true) {
+        Pill("Start over", primary = true, onDark = true) {
             actions.startOver()
             state.resumedFromMs = 0
         }
@@ -917,12 +918,12 @@ private fun ResumePill(state: PlayerState, actions: PlayerActions, modifier: Mod
 @Composable
 private fun ErrorCard(message: String, state: PlayerState, actions: PlayerActions, modifier: Modifier) {
     Column(
-        modifier.widthIn(max = 420.dp).background(PlayerMenuColors.back(Color(0xF0181A1E)).copy(alpha = 0.94f), RoundedCornerShape(20.dp)).padding(22.dp),
+        modifier.widthIn(max = 420.dp).background(PlayerMenuColors.back(HarborColors.Surface).copy(alpha = 0.94f), RoundedCornerShape(20.dp)).padding(22.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(state.errorTitle ?: "This source didn't play", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-        Text(message, color = Color(0xCCFFFFFF), fontSize = 13.5.sp, textAlign = TextAlign.Center)
+        Text(state.errorTitle ?: "This source didn't play", color = HarborColors.Tint, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        Text(message, color = HarborColors.Tint.copy(alpha = 0.8f), fontSize = 13.5.sp, textAlign = TextAlign.Center)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Pill("Try again", primary = false) { actions.retry() }
             Pill("Other sources", primary = true) {
@@ -944,8 +945,8 @@ private fun StillWatching(state: PlayerState, actions: PlayerActions) {
             val keep = remember { androidx.compose.ui.focus.FocusRequester() }
             LaunchedEffect(Unit) { repeat(10) { delay(50); if (runCatching { keep.requestFocus() }.isSuccess) return@LaunchedEffect } }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.focusRequester(keep)) { Pill("Keep watching", primary = true) { actions.keepWatching() } }
-                Pill("Exit", primary = false) { actions.back() }
+                Box(Modifier.focusRequester(keep)) { Pill("Keep watching", primary = true, onDark = true) { actions.keepWatching() } }
+                Pill("Exit", primary = false, onDark = true) { actions.back() }
             }
         }
     }
@@ -1006,7 +1007,7 @@ internal fun EpisodesPanel(state: PlayerState, actions: PlayerActions) {
             val playing = video.id == state.videoId
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                    .background(if (playing) Color(0x33F0A35E) else Color.Transparent)
+                    .background(if (playing) HarborColors.Accent.copy(alpha = 0.2f) else Color.Transparent)
                     .clickable(enabled = !playing) {
                         if (browsing != null && browsing.id != playingMeta?.id) actions.playRelatedEpisode(browsing, video)
                         else actions.playEpisode(video)
@@ -1019,9 +1020,9 @@ internal fun EpisodesPanel(state: PlayerState, actions: PlayerActions) {
                 }
                 Column(Modifier.weight(1f)) {
                     Text(episodeCode(video), color = HarborColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    NameText(video.title ?: video.name ?: app.harbor.android.i18n.I18n.tr(video.label), color = Color.White, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    NameText(video.title ?: video.name ?: app.harbor.android.i18n.I18n.tr(video.label), color = HarborColors.Tint, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     app.harbor.android.ui.EpisodeReleaseCountdown(video.released)
-                    if (playing) Text("Playing", color = Color(0xCCFFFFFF), fontSize = 12.sp)
+                    if (playing) Text("Playing", color = HarborColors.Tint.copy(alpha = 0.8f), fontSize = 12.sp)
                 }
                 if (browsing?.id == playingMeta?.id) Pill("Download", primary = false) { actions.downloadEpisode(video) }
             }
@@ -1037,10 +1038,10 @@ internal fun EpisodesPanel(state: PlayerState, actions: PlayerActions) {
 private fun DelayRow(label: String, valueMs: Long, plusHint: String, minusHint: String, fine: Long, coarse: Long, onChange: (Long) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text(label, color = HarborColors.Tint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             Text(
                 if (valueMs == 0L) "In sync" else "%+.2fs".format(Locale.US, valueMs / 1000f),
-                color = if (valueMs == 0L) Color(0x99FFFFFF) else HarborColors.Accent,
+                color = if (valueMs == 0L) HarborColors.Tint.copy(alpha = 0.6f) else HarborColors.Accent,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -1055,7 +1056,7 @@ private fun DelayRow(label: String, valueMs: Long, plusHint: String, minusHint: 
             SmallButton("+${fine / 1000f}s") { onChange(valueMs + fine) }
             SmallButton("+${coarse / 1000f}s") { onChange(valueMs + coarse) }
         }
-        Text("+ $plusHint · − $minusHint", color = Color(0x80FFFFFF), fontSize = 11.sp)
+        Text("+ $plusHint · − $minusHint", color = HarborColors.Tint.copy(alpha = 0.502f), fontSize = 11.sp)
     }
 }
 
@@ -1066,8 +1067,8 @@ private fun OptionRow(label: String, detail: String?, selected: Boolean, onClick
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(label, color = if (selected) Color.White else Color(0xDDFFFFFF), fontSize = 15.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
-            detail?.let { Text(it, color = Color(0x88FFFFFF), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            Text(label, color = if (selected) HarborColors.Tint else HarborColors.Tint.copy(alpha = 0.867f), fontSize = 15.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+            detail?.let { Text(it, color = HarborColors.Tint.copy(alpha = 0.533f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
         if (selected) Icon(Icons.Rounded.Check, contentDescription = "Selected", tint = HarborColors.Accent)
     }
@@ -1075,39 +1076,57 @@ private fun OptionRow(label: String, detail: String?, selected: Boolean, onClick
 
 @Composable
 private fun GroupLabel(text: String) {
-    Text(text.uppercase(), color = Color(0x88FFFFFF), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp, start = 8.dp))
+    Text(text.uppercase(), color = HarborColors.Tint.copy(alpha = 0.533f), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp, start = 8.dp))
 }
 
 @Composable
 private fun Muted(text: String) {
-    Text(text, color = Color(0x99FFFFFF), fontSize = 13.sp, modifier = Modifier.padding(8.dp))
+    Text(text, color = HarborColors.Tint.copy(alpha = 0.6f), fontSize = 13.sp, modifier = Modifier.padding(8.dp))
 }
 
 @Composable
-private fun Pill(label: String, primary: Boolean, onClick: () -> Unit) {
+private fun Pill(label: String, primary: Boolean, onDark: Boolean = false, onClick: () -> Unit) {
+    val bg = if (onDark) {
+        if (primary) Color.White else Color(0xB3121316)
+    } else {
+        if (primary) HarborColors.Tint else HarborColors.Canvas.copy(alpha = 0.702f)
+    }
+    val edge = if (onDark) Color(0x40FFFFFF) else HarborColors.Tint.copy(alpha = 0.251f)
+    val ink = if (onDark) {
+        if (primary) Color.Black else Color.White
+    } else {
+        if (primary) HarborColors.OnTint else HarborColors.Tint
+    }
     Box(
         // A dark glass with a light edge: readable over bright scenes too (white on 15% white vanished there).
-        Modifier.clip(RoundedCornerShape(50)).background(if (primary) Color.White else Color(0xB3121316))
-            .then(if (primary) Modifier else Modifier.border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(50)))
+        Modifier.clip(RoundedCornerShape(50)).background(bg)
+            .then(if (primary) Modifier else Modifier.border(1.dp, edge, RoundedCornerShape(50)))
             .clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 10.dp),
     ) {
-        Text(label, color = if (primary) Color.Black else Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
 @Composable
 private fun SmallButton(label: String, onClick: () -> Unit) {
     Box(
-        Modifier.clip(RoundedCornerShape(8.dp)).background(Color(0x26FFFFFF)).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 8.dp),
-    ) { Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+        Modifier.clip(RoundedCornerShape(8.dp)).background(HarborColors.Tint.copy(alpha = 0.149f)).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 8.dp),
+    ) { Text(label, color = HarborColors.Tint, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
 }
 
 @Composable
-private fun RoundIcon(icon: ImageVector, description: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun RoundIcon(
+    icon: ImageVector,
+    description: String,
+    modifier: Modifier = Modifier,
+    tint: Color = Color.White,
+    fill: Color = Color(0x26FFFFFF),
+    onClick: () -> Unit,
+) {
     Box(
-        modifier.size(56.dp).clip(CircleShape).background(Color(0x26FFFFFF)).clickable(onClick = onClick),
+        modifier.size(56.dp).clip(CircleShape).background(fill).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(30.dp)) }
+    ) { Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(30.dp)) }
 }
 
 @Composable
@@ -1158,34 +1177,34 @@ private val languageNames = java.util.concurrent.ConcurrentHashMap<String, Strin
 /** While casting: what's on the TV, with play/pause, ±10 s and Stop casting. */
 @Composable
 private fun CastingScreen(device: String, state: PlayerState, actions: PlayerActions) {
-    Box(Modifier.fillMaxSize().background(Color(0xF0101114)), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(lerp(HarborColors.Rail, HarborColors.Canvas, 0.5f).copy(alpha = 0.941f)), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
             Text("Casting to $device", color = HarborColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            NameText(state.title, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
-            state.episodeLine?.let { Text(it, color = Color(0xCCFFFFFF), fontSize = 14.sp) }
+            NameText(state.title, color = HarborColors.Tint, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+            state.episodeLine?.let { Text(it, color = HarborColors.Tint.copy(alpha = 0.8f), fontSize = 14.sp) }
             Row(horizontalArrangement = Arrangement.spacedBy(36.dp), verticalAlignment = Alignment.CenterVertically) {
-                RoundIcon(seekIcon(state.settings.seekBackSec, forward = false), "Back ${app.harbor.android.data.PlaybackSteps.label(state.settings.seekBackSec)} seconds") {
+                RoundIcon(seekIcon(state.settings.seekBackSec, forward = false), "Back ${app.harbor.android.data.PlaybackSteps.label(state.settings.seekBackSec)} seconds", tint = HarborColors.Tint, fill = HarborColors.Tint.copy(alpha = 0.149f)) {
                     actions.castSeekBy(-(state.settings.seekBackSec * 1_000).toLong())
                 }
                 Box(
-                    Modifier.size(76.dp).clip(CircleShape).background(Color(0x33FFFFFF)).clickable { actions.castTogglePlay() },
+                    Modifier.size(76.dp).clip(CircleShape).background(HarborColors.Tint.copy(alpha = 0.2f)).clickable { actions.castTogglePlay() },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         if (state.castPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                         contentDescription = if (state.castPlaying) "Pause" else "Play",
-                        tint = Color.White,
+                        tint = HarborColors.Tint,
                         modifier = Modifier.size(46.dp),
                     )
                 }
-                RoundIcon(seekIcon(state.settings.seekForwardSec, forward = true), "Forward ${app.harbor.android.data.PlaybackSteps.label(state.settings.seekForwardSec)} seconds") {
+                RoundIcon(seekIcon(state.settings.seekForwardSec, forward = true), "Forward ${app.harbor.android.data.PlaybackSteps.label(state.settings.seekForwardSec)} seconds", tint = HarborColors.Tint, fill = HarborColors.Tint.copy(alpha = 0.149f)) {
                     actions.castSeekBy((state.settings.seekForwardSec * 1_000).toLong())
                 }
             }
             Pill("Stop casting", primary = true) { actions.stopCasting() }
         }
         IconButton(onClick = actions::back, modifier = Modifier.align(Alignment.TopStart).padding(20.dp)) {
-            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = Color.White)
+            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = HarborColors.Tint)
         }
     }
 }

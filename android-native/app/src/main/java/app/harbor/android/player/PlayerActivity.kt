@@ -1232,7 +1232,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
                 if (!isFinishing && state.ended) {
                     app.harbor.android.data.PlayQueue.pendingStart.value = next
                     // Harbor comes forward (from picture-in-picture too), where the next item opens.
-                    startActivity(Intent(this, app.harbor.android.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+                    startActivity(Intent(this, app.harbor.android.HarborActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
                     finish()
                 }
             }, 1_500)
@@ -3446,7 +3446,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         queueItemId = null
         state.queueOpen = false
         app.harbor.android.data.PlayQueue.pendingStart.value = item
-        startActivity(Intent(this, app.harbor.android.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+        startActivity(Intent(this, app.harbor.android.HarborActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
         finish()
     }
 
@@ -3897,7 +3897,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
 
     private fun leaveFor(meta: Meta, play: Boolean) {
         repository.pendingOpen.value = meta to play
-        startActivity(Intent(this, app.harbor.android.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+        startActivity(Intent(this, app.harbor.android.HarborActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
         finish()
     }
 
@@ -4015,7 +4015,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         cancelAutoSync()
         if (isTaskRoot && !pipClosed) {
             runCatching {
-                startActivity(Intent(this, app.harbor.android.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+                startActivity(Intent(this, app.harbor.android.HarborActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
             }
         }
         super.finish()

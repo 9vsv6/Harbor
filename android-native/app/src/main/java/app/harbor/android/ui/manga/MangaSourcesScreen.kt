@@ -73,6 +73,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -103,7 +104,7 @@ internal fun Modifier.ringClickable(shape: androidx.compose.ui.graphics.Shape, o
     if (!app.harbor.android.perf.Perf.isTv) return clickable(onClick = onClick)
     var focused by remember { mutableStateOf(false) }
     return onFocusChanged { focused = it.isFocused }
-        .then(if (focused) Modifier.background(Color.White.copy(alpha = 0.16f), shape).border(2.dp, HarborColors.Ink, shape) else Modifier)
+        .then(if (focused) Modifier.background(HarborColors.Tint.copy(alpha = 0.16f), shape).border(2.dp, HarborColors.Ink, shape) else Modifier)
         .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClick = onClick)
 }
 
@@ -132,7 +133,7 @@ internal fun ExtensionSearchBar(query: String, onQuery: (String) -> Unit, hint: 
     androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     Row(
         Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 10.dp)
-            .clip(RoundedCornerShape(28.dp)).background(Color(0xF2232427)).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(28.dp))
+            .clip(RoundedCornerShape(28.dp)).background(lerp(HarborColors.Surface, HarborColors.Elevated, 0.78f).copy(alpha = 0.949f)).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(28.dp))
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -185,7 +186,7 @@ private fun ExtensionHeader(title: String, action: String? = null, lang: String?
         lang?.let { LanguageMark(it) }
         Text(title, color = HarborColors.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
         action?.let {
-            Text(it, color = Color(0xFF1A1206), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            Text(it, color = HarborColors.OnAccent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.clip(RoundedCornerShape(50)).background(HarborColors.Accent).ringClickable(RoundedCornerShape(50), onAction).padding(horizontal = 14.dp, vertical = 7.dp))
         }
     }
@@ -372,8 +373,8 @@ internal fun ExtensionStoresScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Icon(Icons.Rounded.Add, null, tint = Color(0xFF1A1206), modifier = Modifier.size(20.dp))
-            Text("Add", color = Color(0xFF1A1206), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Icon(Icons.Rounded.Add, null, tint = HarborColors.OnAccent, modifier = Modifier.size(20.dp))
+            Text("Add", color = HarborColors.OnAccent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         }
     }
     if (adding && tv) {

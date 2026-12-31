@@ -60,7 +60,7 @@ import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private val Red = Color(0xFFF87171)
+private val Red get() = Color(0xFFF87171).onPage
 private val EPISODE = Regex("""\s*·?\s*(S\d+\s?·?\s?E\d+.*)$""")
 
 /** A title on its own, or a show's episodes together (views/downloads.tsx buildGroups). */

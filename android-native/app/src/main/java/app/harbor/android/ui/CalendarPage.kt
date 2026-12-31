@@ -281,7 +281,7 @@ private fun DayTile(date: LocalDate, chosen: Boolean, today: Boolean, out: List<
             Modifier.align(Alignment.TopStart).padding(4.dp).size(22.dp).clip(CircleShape).background(if (today) HarborColors.Accent else if (out.isNotEmpty()) Color(0x99000000) else Color.Transparent),
             contentAlignment = Alignment.Center,
         ) {
-            Text("${date.dayOfMonth}", color = if (today) HarborColors.Canvas else if (out.isNotEmpty()) Color.White else HarborColors.InkMuted, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text("${date.dayOfMonth}", color = if (today) HarborColors.OnAccent else if (out.isNotEmpty()) Color.White else HarborColors.InkMuted, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
         if (out.size > 1) Text(
             "+${out.size - 1}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,

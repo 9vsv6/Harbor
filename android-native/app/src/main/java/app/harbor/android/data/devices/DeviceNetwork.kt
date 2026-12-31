@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.os.Bundle
+import app.harbor.android.HarborActivity
 import app.harbor.android.MainActivity
 import app.harbor.android.data.Accounts
 import app.harbor.android.data.profilesync.ProfileSyncManager
@@ -664,7 +665,7 @@ class DeviceNetwork private constructor(
         RemoteControl.showPages = {
             front?.get()?.let { activity ->
                 if (activity !is MainActivity) activity.startActivity(
-                    android.content.Intent(activity, MainActivity::class.java)
+                    android.content.Intent(activity, HarborActivity::class.java)
                         .addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 )
             }

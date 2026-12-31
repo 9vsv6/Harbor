@@ -120,7 +120,7 @@ private fun Tile(icon: Painter, label: String, lit: Boolean, pinned: Boolean, en
                 Icon(icon, null, tint = if (lit) HarborColors.Accent else PlayerMenuColors.Ink, modifier = Modifier.size(22.dp))
             }
             if (pinned) Box(Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-6).dp).size(20.dp).clip(CircleShape).background(HarborColors.Accent), contentAlignment = Alignment.Center) {
-                Icon(painterResource(R.drawable.player_pin), null, tint = PlayerMenuColors.Canvas, modifier = Modifier.size(12.dp))
+                Icon(painterResource(R.drawable.player_pin), null, tint = HarborColors.OnAccent, modifier = Modifier.size(12.dp))
             }
         }
         Text(label, color = PlayerMenuColors.InkMuted, fontSize = 12.sp, lineHeight = 15.sp, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)

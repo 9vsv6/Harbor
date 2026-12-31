@@ -107,7 +107,7 @@ private val RailWidth = 56.dp
 private val PanelWidth = 226.dp
 private val RowHeight = 40.dp
 private val RowShape = RoundedCornerShape(10.dp)
-private val RailColor = Color(0xFF0E0F11)
+private val RailColor get() = HarborColors.Rail
 private val Danger = Color(0xFFE5484D)
 
 /**

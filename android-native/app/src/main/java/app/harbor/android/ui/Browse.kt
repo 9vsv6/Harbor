@@ -1,5 +1,7 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.PageFade
+import app.harbor.android.ui.theme.harborPage
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.contentDescription
@@ -250,12 +252,12 @@ fun HeroCarousel(
             if (fullBleed && landscape) Modifier.fillMaxWidth().height(screenHeight * HeroSidewaysShare).background(HarborColors.Surface)
             // A phone held upright: the title's poster, tall and edge to edge (the user's pick).
             // A tablet held upright: about half the screen (3:4 of its width filled nearly all of it).
-            else if (fullBleed) Modifier.fillMaxWidth().aspectRatio(if (tabletUpright) HeroTabletAspect else 3f / 4f).background(if (tabletUpright) HarborColors.Canvas else HarborColors.Surface)
+            else if (fullBleed) Modifier.fillMaxWidth().aspectRatio(if (tabletUpright) HeroTabletAspect else 3f / 4f).then(if (tabletUpright) Modifier.harborPage() else Modifier.background(HarborColors.Surface))
             // A tablet held sideways: full width, half the screen tall (21:9 of its width filled the screen).
             // A tablet: Harbor PC's hero, a rounded stage about half the screen tall (PC's is 560 px).
             else if (wide) Modifier.padding(horizontal = 16.dp).fillMaxWidth()
                 .height((screenHeight * 0.5f).coerceIn(380.dp, 560.dp))
-                .clip(WideHeroShape).background(HarborColors.Canvas)
+                .clip(WideHeroShape).harborPage()
             else Modifier.padding(horizontal = 16.dp).fillMaxWidth().aspectRatio(16f / 13f)
                 .clip(HeroShape).background(HarborColors.Surface)
                 .border(1.dp, HarborColors.EdgeSoft, HeroShape)),
@@ -280,6 +282,7 @@ fun HeroCarousel(
                         val side = listOf(0f to HarborColors.Canvas.copy(alpha = 0.88f), 0.28f to HarborColors.Canvas.copy(alpha = 0.6f), 0.6f to Color.Transparent)
                         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(*(if (rtl) side.map { (1f - it.first) to it.second }.reversed() else side).toTypedArray())))
                     }
+                    if (fullBleed) PageFade(Modifier.fillMaxSize())
                     // Sideways on a phone the screen is short: smaller title art and buttons.
                     val compact = sideways
                     Column(
@@ -298,13 +301,13 @@ fun HeroCarousel(
                         MetaLine(meta)
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                             Row(
-                                Modifier.height(if (compact) 44.dp else 52.dp).clip(RoundedCornerShape(50)).background(Color.White)
+                                Modifier.height(if (compact) 44.dp else 52.dp).clip(RoundedCornerShape(50)).background(HarborColors.Tint)
                                     .clickable { onPlay(meta) }.padding(horizontal = if (compact) 24.dp else 30.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Icon(Icons.Rounded.PlayArrow, null, tint = Color.Black, modifier = Modifier.size(24.dp))
-                                Text("Play", color = Color.Black, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                                Icon(Icons.Rounded.PlayArrow, null, tint = HarborColors.OnTint, modifier = Modifier.size(24.dp))
+                                Text("Play", color = HarborColors.OnTint, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                             }
                             val listed = inMyList(meta)
                             GlassCircle(if (listed) Icons.Rounded.Check else Icons.Rounded.Add, if (listed) "In My List" else "Add to My List", if (listed) HarborColors.Accent else Color.White) {
@@ -390,6 +393,7 @@ private fun TabletHeroSlide(
             } else {
                 Box(Modifier.fillMaxSize().background(HeroScrimFlat))
             }
+            PageFade(Modifier.fillMaxSize())
         }
         Column(
             Modifier.align(if (upright) Alignment.BottomCenter else Alignment.CenterStart)
@@ -453,7 +457,7 @@ private fun HeroFacts(meta: Meta, oneLine: Boolean = false, rank: String? = null
     val facts: @Composable () -> Unit = {
         val type = if (meta.type == "series") "Series" else if (meta.type == "movie") "Movie" else null
         val line = listOfNotNull(type?.let { app.harbor.android.i18n.I18n.sense(it, "one") }, meta.genres?.firstOrNull()?.let { app.harbor.android.i18n.I18n.tr(it) }, meta.year).joinToString("  •  ")
-        if (line.isNotEmpty()) Text(line, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (line.isNotEmpty()) Text(line, color = HarborColors.Tint, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             val status = when (meta.status?.lowercase()) {
                 null, "" -> null
@@ -462,18 +466,18 @@ private fun HeroFacts(meta: Meta, oneLine: Boolean = false, rank: String? = null
                 else -> meta.status.uppercase()
             }
             var first = true
-            val dot: @Composable () -> Unit = { if (!first) Box(Modifier.size(4.dp).clip(CircleShape).background(Color(0x99FFFFFF))); first = false }
+            val dot: @Composable () -> Unit = { if (!first) Box(Modifier.size(4.dp).clip(CircleShape).background(HarborColors.Tint.copy(alpha = 0.6f))); first = false }
             rank?.let {
                 dot()
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(Icons.Rounded.TrendingUp, null, tint = HarborColors.Accent, modifier = Modifier.size(14.dp))
-                    Text(it, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(it, color = HarborColors.Tint, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
             status?.let {
                 dot()
-                Box(Modifier.border(1.dp, Color(0x99FFFFFF), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 3.dp)) {
-                    Text(it, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
+                Box(Modifier.border(1.dp, HarborColors.Tint.copy(alpha = 0.6f), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 3.dp)) {
+                    Text(it, color = HarborColors.Tint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
                 }
             }
             val anime = meta.id.substringBefore(':') in AnimeIdPrefixes
@@ -481,7 +485,7 @@ private fun HeroFacts(meta: Meta, oneLine: Boolean = false, rank: String? = null
                 if (!anime) value = app.harbor.android.data.CardIds.knownImdb(meta)?.let { app.harbor.android.data.HarborImdb.title(it) }
             }
             (harbor ?: meta.imdbRating?.takeIf { it.isNotBlank() })?.let { dot(); ImdbBadge(it) }
-            meta.originalLanguage?.takeIf { it.isNotBlank() }?.let { dot(); Text(it.uppercase(), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+            meta.originalLanguage?.takeIf { it.isNotBlank() }?.let { dot(); Text(it.uppercase(), color = HarborColors.Tint, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
         }
     }
     if (oneLine) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) { facts() }
@@ -506,6 +510,7 @@ private fun PosterSlide(meta: Meta, onOpen: (Meta) -> Unit, onTrailer: (Boolean)
         )
         UprightHeroTrailer(meta, HarborDisplay.settings.heroTrailers, 1.1f, startDelayMs = 1_500, loop = false, onPlaying = onTrailer)
         Box(Modifier.fillMaxSize().background(PosterScrim))
+        PageFade(Modifier.fillMaxSize())
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -514,15 +519,15 @@ private fun PosterSlide(meta: Meta, onOpen: (Meta) -> Unit, onTrailer: (Boolean)
             TitleArt(meta, maxHeight = 84, center = true)
             HeroFacts(meta)
             Box(
-                Modifier.padding(top = 2.dp).height(48.dp).widthIn(min = 180.dp).clip(RoundedCornerShape(50)).background(Color.White)
+                Modifier.padding(top = 2.dp).height(48.dp).widthIn(min = 180.dp).clip(RoundedCornerShape(50)).background(HarborColors.Tint)
                     .clickable { onOpen(meta) }.padding(horizontal = 32.dp),
                 contentAlignment = Alignment.Center,
-            ) { Text("View details", color = Color.Black, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+            ) { Text("View details", color = HarborColors.OnTint, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
         }
     }
 }
 
-private val PosterScrim = Brush.verticalGradient(
+private val PosterScrim get() = Brush.verticalGradient(
     0f to Color(0x59000000), 0.14f to Color.Transparent, 0.45f to Color.Transparent,
     0.72f to HarborColors.Canvas.copy(alpha = 0.82f), 0.85f to HarborColors.Canvas.copy(alpha = 0.95f), 0.98f to HarborColors.Canvas,
 )
@@ -536,7 +541,7 @@ internal const val HeroSidewaysShare = 0.72f
 
 /** An upright tablet's hero, width to height. */
 private const val HeroTabletAspect = 1.1f
-private val TabletHeroScrim = Brush.verticalGradient(
+private val TabletHeroScrim get() = Brush.verticalGradient(
     0f to Color(0x59000000), 0.16f to Color.Transparent, 0.45f to Color.Transparent,
     0.8f to HarborColors.Canvas.copy(alpha = 0.72f), 1f to HarborColors.Canvas,
 )
@@ -570,7 +575,7 @@ private fun LoadingPulse(modifier: Modifier) {
         0f, 0.07f, androidx.compose.animation.core.infiniteRepeatable(tween(850), androidx.compose.animation.core.RepeatMode.Reverse), label = "poster",
     )
     // Read while drawing: the pulse redraws the tile without composing it again.
-    Box(modifier.drawBehind { drawRect(Color.White.copy(alpha = glow.value)) })
+    Box(modifier.drawBehind { drawRect(HarborColors.Tint.copy(alpha = glow.value)) })
 }
 
 private val TilePlaceholder get() = androidx.compose.ui.graphics.painter.ColorPainter(HarborColors.Elevated)
@@ -595,6 +600,7 @@ internal fun TabletHeroArt(background: String?, poster: String?) {
             onError = { failed = true }, modifier = Modifier.fillMaxSize(),
         )
         Box(Modifier.fillMaxSize().background(TabletHeroScrim))
+        PageFade(Modifier.fillMaxSize())
     }
 }
 
@@ -661,7 +667,7 @@ internal fun TitleArt(meta: Meta, maxHeight: Int, center: Boolean, text: HeroTex
             )
         }
     } else {
-        NameText(name, color = Color.White, fontSize = 30.sp, lineHeight = 31.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis,
+        NameText(name, color = HarborColors.Tint, fontSize = 30.sp, lineHeight = 31.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis,
             textAlign = if (center) androidx.compose.ui.text.style.TextAlign.Center else null)
     }
 }
@@ -669,14 +675,14 @@ internal fun TitleArt(meta: Meta, maxHeight: Int, center: Boolean, text: HeroTex
 @Composable
 fun MetaLine(meta: Meta) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        meta.year?.let { Text(it, color = Color(0xCCFFFFFF), fontSize = 13.sp, fontWeight = FontWeight.Medium) }
+        meta.year?.let { Text(it, color = HarborColors.Tint.copy(alpha = 0.8f), fontSize = 13.sp, fontWeight = FontWeight.Medium) }
         // The cards' IMDb source first (Harbor's IMDb service), so the hero and its poster agree.
         val anime = meta.id.substringBefore(':') in AnimeIdPrefixes
         val harbor by androidx.compose.runtime.produceState<String?>(null, meta.id) {
             if (!anime) value = app.harbor.android.data.CardIds.knownImdb(meta)?.let { app.harbor.android.data.HarborImdb.title(it) }
         }
         (harbor ?: meta.imdbRating?.takeIf { it.isNotBlank() })?.let { ImdbBadge(it) }
-        meta.genres?.firstOrNull()?.let { Text(it, color = Color(0xB3FFFFFF), fontSize = 13.sp) }
+        meta.genres?.firstOrNull()?.let { Text(it, color = HarborColors.Tint.copy(alpha = 0.7f), fontSize = 13.sp) }
     }
 }
 
@@ -686,7 +692,7 @@ fun ImdbBadge(rating: String) {
         Box(Modifier.background(Color(0xFFF5C518), RoundedCornerShape(3.dp)).padding(horizontal = 4.dp, vertical = 1.dp)) {
             Text("IMDb", color = Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Black)
         }
-        Text(rating, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(rating, color = HarborColors.Tint, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -696,7 +702,7 @@ private fun RailHeader(title: String, onSeeAll: (() -> Unit)?, side: androidx.co
         Modifier.padding(horizontal = side).let { if (onSeeAll != null) it.clickable(onClick = onSeeAll) else it },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, color = HarborColors.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        Text(title, color = HarborColors.Ink, fontSize = 18.sp * HarborDisplay.settings.rowTitleScale, lineHeight = 24.sp * HarborDisplay.settings.rowTitleScale, fontWeight = FontWeight.SemiBold)
         if (onSeeAll != null) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "See all", tint = HarborColors.InkSubtle)
     }
 }
@@ -1001,7 +1007,7 @@ private fun CardBadges(meta: Meta, modifier: Modifier) {
         else -> null
     }
     Column(modifier.padding(7.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (dub) Text("DUB", color = HarborColors.Canvas, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.2.sp, modifier = Modifier.background(HarborColors.Accent.copy(alpha = 0.92f), BadgeShape).padding(horizontal = 6.dp, vertical = 2.dp))
+        if (dub) Text("DUB", color = HarborColors.OnAccent, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.2.sp, modifier = Modifier.background(HarborColors.Accent.copy(alpha = 0.92f), BadgeShape).padding(horizontal = 6.dp, vertical = 2.dp))
         label?.let { BadgePill(it, if (it == "In cinema") "🎟" else null) }
         if (showAward) award?.let { BadgePill(awardInWords(it), "🏆", award = true) }
     }

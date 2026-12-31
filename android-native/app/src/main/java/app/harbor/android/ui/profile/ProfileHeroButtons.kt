@@ -281,7 +281,7 @@ private fun HeroEditHint(onEdit: () -> Unit) {
 }
 
 // PC --color-edge (oklch(0.36 0.004 260 / .55)); Theme currently exposes only EdgeSoft.
-private val HeroEdge = Color(0x8C3C3D3F)
+private val HeroEdge get() = HarborColors.Edge
 
 internal fun copyHeroText(context: Context, value: String) {
     (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Harbor", value))

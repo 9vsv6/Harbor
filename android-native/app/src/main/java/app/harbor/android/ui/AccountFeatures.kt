@@ -158,7 +158,7 @@ internal fun AccountPinPrompt(title: String, onDismiss: () -> Unit, onVerify: su
                         )
                     }
                 }
-                error?.let { Text(it, color = Color(0xFFFCA5A5), fontSize = 12.5.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center) }
+                error?.let { Text(it, color = Color(0xFFFCA5A5).onPage, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center) }
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9")).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -722,5 +722,5 @@ internal fun TrackerAvatarButtons(repository: Repository, enabled: Boolean, onPi
             }
         }) { Text(if (loading == "simkl") "Loading Simkl…" else "Use Simkl avatar") }
     }
-    error?.let { Text(it, color = Color(0xFFFDE68A), fontSize = 13.5.sp) }
+    error?.let { Text(it, color = Color(0xFFFDE68A).onPage, fontSize = 13.5.sp) }
 }

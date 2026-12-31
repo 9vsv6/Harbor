@@ -261,7 +261,7 @@ private fun StationTile(s: RadioStation, on: RadioNow?, modifier: Modifier, kept
     val focused by source.collectIsFocusedAsState()
     val shape = RoundedCornerShape(u(8f))
     Column(
-        modifier.fillMaxWidth().height(u(96f)).clip(shape).background(if (on != null) Color(0xFF2A2B2F) else Panel).border(if (focused) u(1.5f) else 1.dp, if (focused) FocusStroke else Edge2, shape)
+        modifier.fillMaxWidth().height(u(96f)).clip(shape).background(if (on != null) androidx.compose.ui.graphics.lerp(HarborColors.Elevated, HarborColors.Raised, 0.4f) else Panel).border(if (focused) u(1.5f) else 1.dp, if (focused) FocusStroke else Edge2, shape)
             .onPreviewKeyEvent { e ->
                 val key = e.nativeKeyEvent
                 if (key.keyCode != KeyEvent.KEYCODE_DPAD_CENTER && key.keyCode != KeyEvent.KEYCODE_ENTER) return@onPreviewKeyEvent false
@@ -273,9 +273,9 @@ private fun StationTile(s: RadioStation, on: RadioNow?, modifier: Modifier, kept
             }
             .clickable(source, null, onClick = onClick),
     ) {
-        Box(Modifier.fillMaxWidth().height(u(58f)).background(Color(0x14FFFFFF)), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().height(u(58f)).background(HarborColors.Tint.copy(alpha = 0.078f)), contentAlignment = Alignment.Center) {
             StationLogo(s, Modifier.fillMaxSize().padding(horizontal = u(20f), vertical = u(8f)), u(18f))
-            if (on != null) Box(Modifier.size(u(26f)).clip(RoundedCornerShape(50)).background(Color(0xD9101114)), contentAlignment = Alignment.Center) { Glyph(on, HarborColors.Ink, 15f) }
+            if (on != null) Box(Modifier.size(u(26f)).clip(RoundedCornerShape(50)).background(androidx.compose.ui.graphics.lerp(HarborColors.Rail, HarborColors.Canvas, 0.5f).copy(alpha = 0.851f)), contentAlignment = Alignment.Center) { Glyph(on, HarborColors.Ink, 15f) }
             if (kept) Icon(Icons.Rounded.Star, I18n.tr("In your stations"), tint = HarborColors.Accent, modifier = Modifier.align(Alignment.TopEnd).padding(u(5f)).size(u(11f)))
         }
         Column(Modifier.padding(horizontal = u(8f), vertical = u(6f)), verticalArrangement = Arrangement.spacedBy(u(1.5f))) {
@@ -304,9 +304,9 @@ private fun NowPanel(now: RadioNow, mine: List<RadioStation>, focus: FocusReques
         Modifier.padding(end = TvInsets.Gutter, top = u(4f), bottom = TvInsets.SafeY).width(u(PANEL)).fillMaxHeight().clip(shape).background(Panel).border(1.dp, Edge2, shape).padding(u(10f)),
         verticalArrangement = Arrangement.spacedBy(u(6f)),
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(u(6f))).background(Color(0x14FFFFFF)), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(u(6f))).background(HarborColors.Tint.copy(alpha = 0.078f)), contentAlignment = Alignment.Center) {
             NowArt(now, u(24f), u(34f))
-            if (now.loading) Box(Modifier.size(u(30f)).clip(RoundedCornerShape(50)).background(Color(0xD9101114)), contentAlignment = Alignment.Center) { Glyph(now, HarborColors.Ink, 17f) }
+            if (now.loading) Box(Modifier.size(u(30f)).clip(RoundedCornerShape(50)).background(androidx.compose.ui.graphics.lerp(HarborColors.Rail, HarborColors.Canvas, 0.5f).copy(alpha = 0.851f)), contentAlignment = Alignment.Center) { Glyph(now, HarborColors.Ink, 17f) }
         }
         NameText(st.name, color = HarborColors.Ink, fontSize = s(11f), lineHeight = s(13.5f), fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = u(2f)))
         Text(
@@ -355,7 +355,7 @@ private fun ChoiceTile(label: String, count: Int?, on: Boolean, modifier: Modifi
     val focused by source.collectIsFocusedAsState()
     val shape = RoundedCornerShape(u(7f))
     Row(
-        modifier.fillMaxWidth().height(u(30f)).clip(shape).background(if (on) Color(0xFF414244) else Panel).border(if (focused) u(1.5f) else 1.dp, if (focused) FocusStroke else Edge2, shape)
+        modifier.fillMaxWidth().height(u(30f)).clip(shape).background(if (on) androidx.compose.ui.graphics.lerp(HarborColors.Raised, HarborColors.InkSubtle, 0.16f) else Panel).border(if (focused) u(1.5f) else 1.dp, if (focused) FocusStroke else Edge2, shape)
             .clickable(source, null, onClick = onClick).padding(horizontal = u(9f)),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u(5f)),
     ) {

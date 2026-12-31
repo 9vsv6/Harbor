@@ -11,7 +11,7 @@ object ThemePresets {
             preview = preview("harbor-classic"),
         ),
         HarborTheme(
-            "harbor", "Harbor Void", "Near black, clear type, and a menu that stays out of the way.", listOf("#060607", "#141416", "#ececf0"),
+            "harbor", "Harbor Void", "Near black, with clear type.", listOf("#060607", "#141416", "#ececf0"),
             ThemeTokens("#060607", "#0d0d0f", "#141416", "#1c1c1f", "#f3f3f5", "#b4b4ba", "#7c7c84", "#ffffff22", "#ffffff10", "#ececf0", "#ececf026", "#ff6b6b"),
             fontPair = "inter-tight",
             preview = preview("harbor"),
@@ -22,7 +22,7 @@ object ThemePresets {
             preview = preview("nord"),
         ),
         HarborTheme(
-            "stremio", "Stremio", "Purple accent, indigo background, narrow icon menu.", listOf("#0c0b11", "#1a173e", "#7b5bf5"),
+            "stremio", "Stremio", "Purple accent on an indigo background.", listOf("#0c0b11", "#1a173e", "#7b5bf5"),
             ThemeTokens("#0c0b11", "#181434", "#1f1b3f", "#2a2358", "rgba(255,255,255,0.9)", "rgba(255,255,255,0.6)", "rgba(255,255,255,0.35)", "rgba(255,255,255,0.14)", "rgba(255,255,255,0.06)", "#7b5bf5", "rgba(123,91,245,0.18)", "#dc2626"),
             background = "linear-gradient(41deg, #0c0b11 0%, #1a173e 100%)", backgroundDim = 0f,
             fontPair = "plus-jakarta",
@@ -58,20 +58,20 @@ object ThemePresets {
             preview = preview("kawaii"),
         ),
         HarborTheme(
-            "aurora", "Aurora", "Glass over a blue sky, with the menu on top.", listOf("#0c1a3a", "#1f4ea8", "#7cd6ff"),
+            "aurora", "Aurora", "Glass over a blue sky.", listOf("#0c1a3a", "#1f4ea8", "#7cd6ff"),
             ThemeTokens("#06112a", "rgba(255,255,255,0.04)", "rgba(255,255,255,0.07)", "rgba(255,255,255,0.11)", "#f4f9ff", "#c7d8ee", "#7d96bd", "rgba(255,255,255,0.18)", "rgba(255,255,255,0.08)", "#7cd6ff", "rgba(124,214,255,0.18)", "#ff7393"),
             background = "radial-gradient(ellipse 90% 70% at 20% 0%, #2e7fd6 0%, #14397f 30%, #0a1c4e 60%, #050d28 100%), radial-gradient(ellipse 70% 60% at 80% 100%, #5e36b8 0%, transparent 60%)", backgroundDim = 0f,
             preview = preview("aurora"),
         ),
         HarborTheme(
-            "minui", "MinUI", "Light and crisp, with a floating icon menu.", listOf("#f7f7f8", "#ffffff", "#0d7c66"),
+            "minui", "MinUI", "Light and crisp.", listOf("#f7f7f8", "#ffffff", "#0d7c66"),
             ThemeTokens("#f6f6f7", "#ffffff", "#ffffff", "#f1f1f2", "#0a0a0c", "#3f3f46", "#71717a", "rgba(15,15,18,0.12)", "rgba(15,15,18,0.06)", "#0d7c66", "rgba(13,124,102,0.12)", "#b91c1c"),
             background = "radial-gradient(ellipse 120% 70% at 50% -10%, #ffffff 0%, #f4f4f6 45%, #ececef 100%)", backgroundDim = 0f,
             fontPair = "general-sans",
             preview = preview("minui"),
         ),
         HarborTheme(
-            "minui-dark", "MinUI Dark", "MinUI after dark. Same floating dock, deep charcoal chrome.", listOf("#101014", "#1a1a20", "#14b8a6"),
+            "minui-dark", "MinUI Dark", "MinUI after dark, in deep charcoal.", listOf("#101014", "#1a1a20", "#14b8a6"),
             ThemeTokens("#101014", "#17171c", "#1e1e25", "#26262e", "#f4f4f5", "#a1a1aa", "#63636b", "rgba(255,255,255,0.12)", "rgba(255,255,255,0.06)", "#14b8a6", "rgba(20,184,166,0.16)", "#e87474"),
             background = "radial-gradient(ellipse 120% 70% at 50% -10%, #1c1c22 0%, #131316 45%, #0c0c0f 100%)", backgroundDim = 0f,
             fontPair = "general-sans",

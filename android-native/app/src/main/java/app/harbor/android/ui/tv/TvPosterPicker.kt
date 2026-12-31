@@ -268,7 +268,7 @@ private fun TvPosterOptionTile(
                     .background(HarborColors.Accent),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Rounded.Check, null, tint = HarborColors.Canvas, modifier = Modifier.size(u(11f)))
+                Icon(Icons.Rounded.Check, null, tint = HarborColors.OnAccent, modifier = Modifier.size(u(11f)))
             }
         }
     }

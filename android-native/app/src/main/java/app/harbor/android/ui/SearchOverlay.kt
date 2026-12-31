@@ -47,8 +47,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -97,7 +97,7 @@ object SearchBridge {
 fun TopSearchBar(modifier: Modifier = Modifier, onOpen: () -> Unit) {
     Row(
         modifier.statusBarsPadding().padding(top = 10.dp).widthIn(max = 450.dp).fillMaxWidth().height(48.dp)
-            .clip(CircleShape).background(Color(0xE61A1B1E)).border(1.dp, HarborColors.EdgeSoft, CircleShape)
+            .clip(CircleShape).background(HarborColors.Surface.copy(alpha = 0.902f)).border(1.dp, HarborColors.EdgeSoft, CircleShape)
             .clickable(onClick = onOpen).padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -183,7 +183,7 @@ fun SearchOverlay(jumps: List<JumpTo>, onSearch: (String) -> Unit, onGenre: (Str
         }
         Box(Modifier.fillMaxSize().clickable(onClick = onClose).systemBarsPadding().displayCutoutPadding().imePadding().padding(horizontal = if (narrow) 10.dp else 48.dp, vertical = if (narrow) 10.dp else 40.dp), contentAlignment = Alignment.TopCenter) {
             Column(
-                Modifier.widthIn(max = 1100.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Color(0xF2232427))
+                Modifier.widthIn(max = 1100.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(lerp(HarborColors.Surface, HarborColors.Elevated, 0.78f).copy(alpha = 0.949f))
                     .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(28.dp)).clickable(enabled = false) {},
             ) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = side, vertical = if (narrow) 16.dp else 22.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (narrow) 12.dp else 16.dp)) {

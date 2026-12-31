@@ -156,11 +156,11 @@ val TvServiceTints: Map<String, Color> = mapOf(
 ).mapValues { Color(it.value) }
 
 // --bp-void: the canvas a step darker, behind the focus ring and under the scrims.
-internal val Void = Color(0xFF0E0F11)
+internal val Void get() = HarborColors.Rail
 internal val FocusStroke get() = HarborColors.Ink.copy(alpha = 0.86f)
-internal val Panel = Color(0xFF17181B)
-private val PanelPainter = androidx.compose.ui.graphics.painter.ColorPainter(Panel)
-internal val Edge2 = HarborColors.Ink.copy(alpha = 0.18f)
+internal val Panel get() = androidx.compose.ui.graphics.lerp(HarborColors.Canvas, HarborColors.Surface, 0.6f)
+private val PanelPainter get() = androidx.compose.ui.graphics.painter.ColorPainter(Panel)
+internal val Edge2 get() = HarborColors.Ink.copy(alpha = 0.18f)
 
 /** One unit of the 540 dp design height, so a 720 dp television draws the same picture larger. */
 internal val LocalUnit = staticCompositionLocalOf { 1f }
@@ -855,7 +855,7 @@ internal fun PosterTile(meta: Meta, focus: FocusRequester?, onFocused: () -> Uni
 }
 
 /** The fade under a card's title, made once rather than on every recomposition of a card. */
-private val PosterTitleFade = Brush.verticalGradient(0.5f to Color.Transparent, 1f to Void)
+private val PosterTitleFade get() = Brush.verticalGradient(0.5f to Color.Transparent, 1f to Void)
 
 @Composable
 internal fun CwTile(item: CwItem, focus: FocusRequester?, onFocused: () -> Unit, onClick: () -> Unit) {
@@ -907,7 +907,7 @@ internal fun CwTile(item: CwItem, focus: FocusRequester?, onFocused: () -> Unit,
                 NameText(title, color = HarborColors.Ink, fontSize = s(11.5f), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Row(
-                Modifier.clip(RoundedCornerShape(u(4f))).background(Color(0xB30E0F11)).padding(horizontal = u(6f), vertical = u(2.5f)),
+                Modifier.clip(RoundedCornerShape(u(4f))).background(Void.copy(alpha = 0.702f)).padding(horizontal = u(6f), vertical = u(2.5f)),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(u(5f)),
             ) {
@@ -1060,7 +1060,7 @@ private fun ServiceSpotlight(service: TvService, modifier: Modifier) {
             Box(Modifier.width(u(39f)).height(1.dp).background(HarborColors.Ink.copy(alpha = 0.4f)))
             AsyncImage(
                 "file:///android_asset/${service.logo}", service.name, contentScale = ContentScale.Fit, alignment = Alignment.BottomStart,
-                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color.White),
+                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(HarborColors.Tint),
                 modifier = Modifier.padding(top = u(4f)).height(u(48f)).widthIn(max = u(175f)),
             )
             Text("Straight into the apps you already pay for.", color = HarborColors.InkMuted, fontSize = s(9f), fontWeight = FontWeight.Medium)

@@ -170,7 +170,7 @@ private fun FriendButton(relationship: String, busy: Boolean, signedIn: Boolean,
     }
     Row(
         Modifier.height(34.dp).alpha(if (!signedIn && !friends) 0.45f else 1f).clip(CircleShape)
-            .background(if (friends) Success.copy(alpha = 0.16f) else if (relationship == "outgoing") Color(0x24FFFFFF) else HarborColors.Ink)
+            .background(if (friends) Success.copy(alpha = 0.16f) else if (relationship == "outgoing") HarborColors.Tint.copy(alpha = 0.141f) else HarborColors.Ink)
             .clickable(enabled = signedIn && !busy && !friends, onClick = onClick).padding(horizontal = 13.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {

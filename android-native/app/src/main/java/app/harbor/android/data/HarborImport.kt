@@ -272,7 +272,12 @@ class HarborImport(private val repository: Repository, private val context: Cont
                 deleteAfterWatching = s.bool("deleteWatchedDownloads") ?: a.deleteAfterWatching,
                 episodesNewestFirst = s.str("episodeSort")?.let { it == "desc" || it == "newest" } ?: a.episodesNewestFirst,
                 accent = ((s["theme"] as? JsonObject)?.str("accent"))?.let(::parseColor) ?: a.accent,
-            )
+            ).withTheme { t -> t.copy(
+                // Themes added on the PC aren't in its backup, only their ids: those leave this device's look alone.
+                themePreset = (s["theme"] as? JsonObject)?.str("preset")?.takeIf { app.harbor.android.data.theme.ThemePresets.find(it) != null } ?: t.themePreset,
+                rowTitleScale = s.num("rowTitleScale")?.toFloat()?.takeIf { it in 0.8f..1.6f } ?: t.rowTitleScale,
+                playerTitleScale = s.num("playerTitleScale")?.toFloat()?.takeIf { it in 0.8f..1.6f } ?: t.playerTitleScale,
+            ) }
         }
         count("settings")
     }

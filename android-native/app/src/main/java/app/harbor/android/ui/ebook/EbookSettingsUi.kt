@@ -184,7 +184,7 @@ internal fun ReaderToggle(label: String, checked: Boolean, onChange: (Boolean) -
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label, color = HarborColors.Ink, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f).padding(end = 12.dp))
         Switch(checked, onChange, colors = SwitchDefaults.colors(
-            checkedTrackColor = HarborColors.Accent, checkedThumbColor = HarborColors.Canvas,
+            checkedTrackColor = HarborColors.Accent, checkedThumbColor = HarborColors.OnAccent,
             uncheckedTrackColor = HarborColors.Elevated, uncheckedThumbColor = HarborColors.InkMuted, uncheckedBorderColor = HarborColors.EdgeSoft,
         ))
     }

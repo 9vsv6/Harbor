@@ -148,7 +148,7 @@ internal fun TogetherSheet(onSettings: (() -> Unit)? = null, onClose: () -> Unit
 private val PopoverShape = RoundedCornerShape(11.dp)
 private val FieldShape = RoundedCornerShape(15.dp)
 private val WideShape = RoundedCornerShape(22.dp)
-private val Quiet = Color.White.copy(alpha = 0.06f)
+private val Quiet get() = HarborColors.Tint.copy(alpha = 0.06f)
 
 /** PC's popover: under the top bar's button, at the end of the screen. A tap beside it or Back closes it. */
 @Composable
@@ -517,13 +517,11 @@ private fun Options(room: RoomSnapshot) {
                     Modifier.weight(1f).heightIn(min = 36.dp).alpha(if (supported || on) 1f else 0.5f).clip(PopoverShape).background(if (on) HarborColors.Accent else Quiet).tvFieldRing(PopoverShape)
                         .clickable(enabled = supported, role = Role.RadioButton) { change(options.copy(dropPolicy = value)) }.padding(4.dp),
                     contentAlignment = Alignment.Center,
-                ) { Text(label, color = if (on) OnAccent else HarborColors.InkMuted, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center) }
+                ) { Text(label, color = if (on) HarborColors.OnAccent else HarborColors.InkMuted, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center) }
             }
         }
     }
 }
-
-private val OnAccent: Color get() = if (HarborColors.Accent.luminance() > 0.3f) HarborColors.Canvas else Color.White
 
 @Composable
 private fun Option(icon: ImageVector, title: String, body: String, on: Boolean, onChange: (Boolean) -> Unit) = Row(
@@ -533,7 +531,7 @@ private fun Option(icon: ImageVector, title: String, body: String, on: Boolean, 
     Box(Modifier.weight(1f)) { OptionWords(icon, title, body) }
     val at by animateFloatAsState(if (on) 1f else 0f, label = "knob")
     Box(Modifier.size(40.dp, 22.dp).clip(CircleShape).background(if (on) HarborColors.Accent else PanelEdge).padding(2.dp)) {
-        Box(Modifier.offset(x = (18 * at).dp).size(18.dp).clip(CircleShape).background(if (on) OnAccent else Color.White))
+        Box(Modifier.offset(x = (18 * at).dp).size(18.dp).clip(CircleShape).background(if (on) HarborColors.OnAccent else HarborColors.Tint))
     }
 }
 

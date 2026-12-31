@@ -1,5 +1,6 @@
 package app.harbor.android.ui.profile.settings
 
+import app.harbor.android.ui.onPage
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
@@ -106,8 +107,8 @@ internal fun SettingsButton(label: String, enabled: Boolean = true, selected: Bo
     Row(Modifier.heightIn(min = if (primary) 44.dp else 40.dp).background(if (primary) HarborColors.Accent else if (selected) HarborColors.Surface else HarborColors.Canvas.copy(alpha = .7f), shape)
         .border(1.dp, if (selected) HarborColors.Ink else HarborColors.EdgeSoft, shape)
         .clickable(enabled = enabled, onClick = onClick).padding(horizontal = if (primary) 20.dp else 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (icon != null) SettingsIcon(icon, size = if (primary) 18.dp else 16.dp, tint = (if (primary) HarborColors.Canvas else HarborColors.Ink).copy(alpha = if (enabled) 1f else .4f))
-        Text(label, color = (if (primary) HarborColors.Canvas else HarborColors.Ink).copy(alpha = if (enabled) 1f else .4f), fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+        if (icon != null) SettingsIcon(icon, size = if (primary) 18.dp else 16.dp, tint = (if (primary) HarborColors.OnAccent else HarborColors.Ink).copy(alpha = if (enabled) 1f else .4f))
+        Text(label, color = (if (primary) HarborColors.OnAccent else HarborColors.Ink).copy(alpha = if (enabled) 1f else .4f), fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -117,7 +118,7 @@ internal fun SettingsChip(label: String, selected: Boolean, enabled: Boolean, on
     Box(Modifier.background(if (selected) HarborColors.Accent else Color.Transparent, shape)
         .border(1.dp, if (selected) Color.Transparent else HarborColors.EdgeSoft, shape)
         .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 10.dp, vertical = 4.dp)) {
-        Text(label, color = if (selected) HarborColors.Canvas else HarborColors.InkMuted, fontSize = 12.sp)
+        Text(label, color = if (selected) HarborColors.OnAccent else HarborColors.InkMuted, fontSize = 12.sp)
     }
 }
 
@@ -155,7 +156,7 @@ internal fun SettingsModal(title: String, busy: Boolean, error: String?, onClose
             HorizontalDivider(color = HarborColors.EdgeSoft)
             Column(Modifier.weight(1f, fill = !compact).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 content()
-                if (error != null) Text(error, color = Color(0xFFEF6666), fontSize = 13.sp)
+                if (error != null) Text(error, color = Color(0xFFEF6666).onPage, fontSize = 13.sp)
             }
             HorizontalDivider(color = HarborColors.EdgeSoft)
             Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

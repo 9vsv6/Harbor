@@ -1,5 +1,6 @@
 package app.harbor.android.ui.together
 
+import app.harbor.android.ui.onPage
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -62,10 +63,10 @@ import app.harbor.android.ui.HarborColors
 import app.harbor.android.ui.tvFieldRing
 
 /** What Watch Together's panels and the relay's pages are built from (PC together-modal.tsx, together-deploy-modal.tsx). */
-internal val PanelEdge = Color(0xFF34363B)
+internal val PanelEdge get() = androidx.compose.ui.graphics.lerp(HarborColors.Raised, HarborColors.InkSubtle, 0.03f)
 private val PanelShape = RoundedCornerShape(20.dp)
 internal val BoxShape = RoundedCornerShape(12.dp)
-private val DangerInk = Color(0xFFF87171)
+private val DangerInk get() = Color(0xFFF87171).onPage
 
 /** [locked]: an upload is running, and a tap beside the panel mustn't drop it halfway. */
 @Composable

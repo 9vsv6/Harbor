@@ -72,7 +72,7 @@ internal fun LibraryLocalCard(
                     if (!head.meta.id.startsWith("local:")) DropdownMenuItem(text = { Text("View details") }, onClick = { menu = false; onDetails() })
                     DropdownMenuItem(text = { Text("Fix match") }, onClick = { menu = false; onFix() })
                     if (!head.meta.id.startsWith("local:")) DropdownMenuItem(text = { Text("Export .nfo and artwork") }, enabled = !busy, onClick = { menu = false; onExport() })
-                    DropdownMenuItem(text = { Text("Remove from library; keep file", color = Color(0xFFF87171)) }, onClick = { menu = false; onRemove() })
+                    DropdownMenuItem(text = { Text("Remove from library; keep file", color = Color(0xFFF87171).onPage) }, onClick = { menu = false; onRemove() })
                 }
             }
         }

@@ -83,8 +83,8 @@ import kotlinx.coroutines.launch
 // bg-accent/20 with accent ink for favourites and watched.
 // Over the page (below the backdrop on a phone) bg-canvas/80 vanishes, so the at-rest fill is
 // the elevated surface, still translucent over the art.
-private val Scrim = Color(0xE625262A)
-private val InkOn = Color(0x26F4F5F7)
+private val Scrim get() = HarborColors.Elevated.copy(alpha = 0.902f)
+private val InkOn get() = HarborColors.Ink.copy(alpha = 0.149f)
 
 /**
  * The library split button and rate stay visible while secondary actions fold by measured width.

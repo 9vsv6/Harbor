@@ -101,7 +101,7 @@ internal fun UnreadBadge(count: Int, modifier: Modifier = Modifier) {
         modifier.defaultMinSize(minWidth = 18.dp).height(18.dp).clip(CircleShape).background(HarborColors.Accent).padding(horizontal = 5.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(if (count > 99) "99+" else count.toString(), color = HarborColors.Canvas, fontSize = 11.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold)
+        Text(if (count > 99) "99+" else count.toString(), color = HarborColors.OnAccent, fontSize = 11.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -205,7 +205,7 @@ private fun PanelPill(label: String, primary: Boolean = false, onClick: () -> Un
     Box(
         Modifier.heightIn(min = 36.dp).clip(CircleShape).background(if (primary) HarborColors.Accent else HarborColors.Elevated).clickable(onClick = onClick).padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(label, color = if (primary) HarborColors.Canvas else HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+    ) { Text(label, color = if (primary) HarborColors.OnAccent else HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
 }
 
 @Composable

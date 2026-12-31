@@ -1,5 +1,6 @@
 package app.harbor.android.ui.sharedlist
 
+import app.harbor.android.ui.theme.harborPage
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -58,7 +59,7 @@ fun SharedListScreen(
     Box(
         Modifier
             .fillMaxSize()
-            .background(HarborColors.Canvas),
+            .harborPage(),
     ) {
         SharedListBackdrop(bannerUrl = bundle.summary?.bannerUrl)
 

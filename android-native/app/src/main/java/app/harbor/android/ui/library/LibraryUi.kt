@@ -231,7 +231,7 @@ internal fun LibrarySkeleton(modifier: Modifier) {
     Box(modifier.clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated.copy(alpha = 0.3f)).drawWithContent {
         drawContent()
         val x = sweep.value * size.width
-        drawRect(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.07f), Color.Transparent),
+        drawRect(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color.Transparent, HarborColors.Tint.copy(alpha = 0.07f), Color.Transparent),
             start = androidx.compose.ui.geometry.Offset(x, 0f), end = androidx.compose.ui.geometry.Offset(x + size.width, size.height * 0.17f)))
     })
 }

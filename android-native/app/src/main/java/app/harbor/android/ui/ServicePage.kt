@@ -120,7 +120,7 @@ internal fun ServiceMark(service: StreamingServices.Service, height: Dp, modifie
     AsyncImage(
         "file:///android_asset/${service.logo}", service.name,
         contentScale = ContentScale.Fit,
-        colorFilter = ColorFilter.tint(Color.White),
+        colorFilter = ColorFilter.tint(HarborColors.Tint),
         onError = { failed = true },
         modifier = modifier.height(h),
     )

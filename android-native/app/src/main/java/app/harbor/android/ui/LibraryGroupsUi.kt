@@ -102,7 +102,7 @@ import kotlin.coroutines.cancellation.CancellationException
 // Trakt lists with their own artwork, opened from the library or pinned to Home.
 
 private val GroupEdge get() = HarborColors.EdgeSoft
-private val ErrorRed = Color(0xFFF87171)
+private val ErrorRed get() = Color(0xFFF87171).onPage
 
 /** Harbor's groupButtonClass: a bordered pill. */
 @Composable

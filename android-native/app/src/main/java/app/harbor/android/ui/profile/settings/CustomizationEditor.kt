@@ -1,5 +1,6 @@
 package app.harbor.android.ui.profile.settings
 
+import app.harbor.android.ui.onPage
 import app.harbor.android.ui.theme.harborPage
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -111,7 +112,7 @@ internal fun CustomizationEditor(actor: ProfileAccount, snapshot: JsonObject, on
                         listOf("No JavaScript. Scripts, inline handlers, and javascript: URLs are removed.", "No nested iframes, objects, or embeds.", "No forms or popups. The canvas cannot navigate the page.").forEach { Text("- $it", color = HarborColors.InkMuted, fontSize = 13.sp) }
                         Text("HTML and CSS are each capped at 16,384 characters.", color = HarborColors.InkSubtle, fontSize = 12.sp)
                     }
-                    error?.let { Text(it, color = androidx.compose.ui.graphics.Color(0xFFEF6666), fontSize = 13.sp) }
+                    error?.let { Text(it, color = androidx.compose.ui.graphics.Color(0xFFEF6666).onPage, fontSize = 13.sp) }
                 }
             }
         }

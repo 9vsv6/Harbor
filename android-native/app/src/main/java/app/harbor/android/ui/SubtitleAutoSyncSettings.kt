@@ -120,7 +120,7 @@ private fun MoonshinePanel(repository: Repository) {
                 else LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
             checking -> Text("Verifying the installed model…", color = HarborColors.InkMuted, fontSize = 14.sp)
-            installed -> Text("Language model installed", color = androidx.compose.ui.graphics.Color(0xFF4ADE80), fontSize = 14.sp)
+            installed -> Text("Language model installed", color = androidx.compose.ui.graphics.Color(0xFF4ADE80).onPage, fontSize = 14.sp)
             else -> Text("Language model not installed", color = HarborColors.InkMuted, fontSize = 14.sp)
         }
         models.error?.takeIf { it.first == manage && !downloading }?.let { Text(it.second, color = HarborColors.InkMuted, fontSize = 14.sp) }

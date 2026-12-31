@@ -322,12 +322,12 @@ private fun EditProfileDialog(profile: Profile, onDismiss: () -> Unit, onSave: (
             }
         },
         confirmButton = {
-            if (confirmDelete) TextButton(onClick = { onDelete?.invoke() }) { Text("Delete", color = Color(0xFFE57373)) }
+            if (confirmDelete) TextButton(onClick = { onDelete?.invoke() }) { Text("Delete", color = Color(0xFFE57373).onPage) }
             else TextButton(onClick = { onSave(profile.copy(name = name.trim().ifEmpty { profile.name }, color = color, avatar = avatar)) }) { Text("Save") }
         },
         dismissButton = {
             Row {
-                if (onDelete != null && !confirmDelete) TextButton(onClick = { confirmDelete = true }) { Text("Delete", color = Color(0xFFE57373)) }
+                if (onDelete != null && !confirmDelete) TextButton(onClick = { confirmDelete = true }) { Text("Delete", color = Color(0xFFE57373).onPage) }
                 TextButton(onClick = onDismiss) { Text("Cancel") }
             }
         },

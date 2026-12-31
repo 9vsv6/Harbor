@@ -56,10 +56,10 @@ import app.harbor.android.i18n.Text
 import app.harbor.android.ui.HarborColors
 import java.util.Locale
 
-private val Ink = PlayerMenuColors.Ink
-private val InkMuted = PlayerMenuColors.InkMuted
-private val InkSubtle = PlayerMenuColors.InkSubtle
-private val Line = PlayerMenuColors.Line
+private val Ink get() = PlayerMenuColors.Ink
+private val InkMuted get() = PlayerMenuColors.InkMuted
+private val InkSubtle get() = PlayerMenuColors.InkSubtle
+private val Line get() = PlayerMenuColors.Line
 private val Item = RoundedCornerShape(10.dp)
 
 private enum class SubTab(val label: String) { All("All"), Embedded("Embedded"), External("External") }
@@ -315,7 +315,7 @@ private fun TabPill(label: String, count: Int, on: Boolean, enabled: Boolean, on
 @Composable
 private fun SwitchChip(label: String, on: Boolean, onClick: () -> Unit) =
     Box(Modifier.height(25.dp).clip(CircleShape).background(if (on) HarborColors.Accent else PlayerMenuColors.Raised).clickable(onClick = onClick).padding(horizontal = 9.dp), contentAlignment = Alignment.Center) {
-        Text(label, color = if (on) PlayerMenuColors.Canvas else InkMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+        Text(label, color = if (on) HarborColors.OnAccent else InkMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
     }
 
 @Composable

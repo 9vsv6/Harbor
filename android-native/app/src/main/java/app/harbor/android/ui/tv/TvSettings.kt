@@ -870,7 +870,7 @@ private fun Cell(text: String, on: Boolean, focus: FocusRequester?, modifier: Mo
             .clip(shape).background(
                 when {
                     focused -> HarborColors.Ink
-                    on -> Color(0xFF414244)
+                    on -> androidx.compose.ui.graphics.lerp(HarborColors.Raised, HarborColors.InkSubtle, 0.16f)
                     else -> Panel
                 },
             )
@@ -914,7 +914,7 @@ private fun SwitchRow(control: Control.Options, focus: FocusRequester?, onPick: 
         Text(if (on) "On" else "Off", color = ink.copy(alpha = if (on) 1f else 0.6f), fontSize = s(9.5f), fontWeight = FontWeight.SemiBold)
         val track = if (on) (if (focused) HarborColors.Canvas else HarborColors.Accent) else ink.copy(alpha = 0.25f)
         Box(Modifier.width(u(26f)).height(u(15f)).clip(CircleShape).background(track).padding(u(2f)), contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart) {
-            Box(Modifier.size(u(11f)).clip(CircleShape).background(if (focused) HarborColors.Ink else if (on) HarborColors.Canvas else HarborColors.Ink))
+            Box(Modifier.size(u(11f)).clip(CircleShape).background(if (focused) HarborColors.Ink else if (on) HarborColors.OnAccent else HarborColors.Ink))
         }
     }
 }
@@ -1288,7 +1288,7 @@ private fun Button(label: String, primary: Boolean = false, icon: Boolean = fals
     val shape = RoundedCornerShape(u(8f))
     Row(
         Modifier.height(u(38f)).then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
-            .clip(shape).background(if (focused) HarborColors.Ink else if (primary) Color(0xFF414244) else Panel)
+            .clip(shape).background(if (focused) HarborColors.Ink else if (primary) androidx.compose.ui.graphics.lerp(HarborColors.Raised, HarborColors.InkSubtle, 0.16f) else Panel)
             .then(if (!focused) Modifier.border(1.dp, HarborColors.Ink.copy(alpha = 0.18f), shape) else Modifier)
             .clickable(interactionSource = source, indication = null, onClick = onClick)
             .padding(horizontal = u(20f)),

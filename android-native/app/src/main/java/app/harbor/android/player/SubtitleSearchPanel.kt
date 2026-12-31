@@ -41,11 +41,12 @@ import app.harbor.android.data.Subtitle
 import app.harbor.android.data.SubtitleNames
 import app.harbor.android.i18n.I18n
 import app.harbor.android.i18n.Text
+import app.harbor.android.ui.HarborColors
 
-private val SearchMuted = Color(0x99FFFFFF)
-private val SearchSubtle = Color(0x73FFFFFF)
-private val SearchRaised = PlayerMenuColors.raised(Color(0xFF323337))
-private val SearchEdge = Color(0x26FFFFFF)
+private val SearchMuted get() = HarborColors.Tint.copy(alpha = 0.6f)
+private val SearchSubtle get() = HarborColors.Tint.copy(alpha = 0.451f)
+private val SearchRaised get() = PlayerMenuColors.raised(HarborColors.Raised)
+private val SearchEdge get() = HarborColors.Tint.copy(alpha = 0.149f)
 private val AddedGreen = Color(0xFF34D399)
 private const val PAGE_SIZE = 30
 
@@ -119,7 +120,7 @@ internal fun SubtitleSearchPanel(state: PlayerState, actions: PlayerActions, mod
     Column(modifier) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
-                Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(10.dp)).background(PlayerMenuColors.raised(Color(0x99121316)))
+                Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(10.dp)).background(PlayerMenuColors.raised(HarborColors.Canvas.copy(alpha = 0.6f)))
                     .border(1.dp, SearchEdge, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -128,8 +129,8 @@ internal fun SubtitleSearchPanel(state: PlayerState, actions: PlayerActions, mod
                     if (query.isEmpty()) Text("Search any show or movie", color = SearchSubtle, fontSize = 13.5.sp, maxLines = 1)
                     BasicTextField(
                         query, { query = it }, singleLine = true,
-                        textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = Color.White, fontSize = 13.5.sp),
-                        cursorBrush = SolidColor(Color.White),
+                        textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Tint, fontSize = 13.5.sp),
+                        cursorBrush = SolidColor(HarborColors.Tint),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { run() }),
                         modifier = Modifier.fillMaxWidth(),
@@ -145,8 +146,8 @@ internal fun SubtitleSearchPanel(state: PlayerState, actions: PlayerActions, mod
                     .clickable(enabled = pending == 0 && query.trim().length >= 2) { run() }.padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                if (pending > 0) CircularProgressIndicator(Modifier.size(14.dp), color = Color.White, strokeWidth = 2.dp)
-                else Text("Search", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                if (pending > 0) CircularProgressIndicator(Modifier.size(14.dp), color = HarborColors.Tint, strokeWidth = 2.dp)
+                else Text("Search", color = HarborColors.Tint, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
             if (!results.isNullOrEmpty()) {
                 val count = listOf(hideHi, forcedOnly, bySource).count { it }
@@ -155,11 +156,11 @@ internal fun SubtitleSearchPanel(state: PlayerState, actions: PlayerActions, mod
                         .border(1.dp, SearchEdge, RoundedCornerShape(10.dp)).clickable(onClickLabel = I18n.tr(if (filtersOpen) "Hide filters" else "Show filters")) { filtersOpen = !filtersOpen },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Rounded.Tune, I18n.tr("Toggle filters"), tint = Color.White, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.Tune, I18n.tr("Toggle filters"), tint = HarborColors.Tint, modifier = Modifier.size(16.dp))
                     if (count > 0) Box(
-                        Modifier.align(Alignment.TopEnd).padding(2.dp).size(14.dp).clip(CircleShape).background(app.harbor.android.ui.HarborColors.Accent),
+                        Modifier.align(Alignment.TopEnd).padding(2.dp).size(14.dp).clip(CircleShape).background(HarborColors.Accent),
                         contentAlignment = Alignment.Center,
-                    ) { Text("$count", color = Color.Black, fontSize = 9.sp, fontWeight = FontWeight.Bold) }
+                    ) { Text("$count", color = HarborColors.OnAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold) }
                 }
             }
         }
@@ -196,7 +197,7 @@ internal fun SubtitleSearchPanel(state: PlayerState, actions: PlayerActions, mod
                 val page = (pages[lang] ?: 0).coerceIn(0, pageCount - 1)
                 item(key = "g-$lang") {
                     Row(
-                        Modifier.fillMaxWidth().background(Color(0x66121316)).clickable {
+                        Modifier.fillMaxWidth().background(HarborColors.Canvas.copy(alpha = 0.4f)).clickable {
                             open = if (isOpen) openGroups - lang else openGroups + lang
                         }.padding(horizontal = 12.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -227,8 +228,8 @@ internal fun SubtitleSearchPanel(state: PlayerState, actions: PlayerActions, mod
 @Composable
 private fun FilterChip(label: String, on: Boolean, onClick: () -> Unit) {
     Box(
-        Modifier.clip(RoundedCornerShape(50)).background(if (on) Color.White else SearchRaised).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 5.dp),
-    ) { Text(label, color = if (on) Color.Black else SearchMuted, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+        Modifier.clip(RoundedCornerShape(50)).background(if (on) HarborColors.Tint else SearchRaised).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 5.dp),
+    ) { Text(label, color = if (on) HarborColors.OnTint else SearchMuted, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
 }
 
 @Composable
@@ -236,7 +237,7 @@ private fun PageArrow(icon: androidx.compose.ui.graphics.vector.ImageVector, lab
     Box(
         Modifier.size(22.dp).clip(RoundedCornerShape(4.dp)).clickable(enabled = enabled, onClickLabel = I18n.tr(label), onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, I18n.tr(label), tint = if (enabled) SearchMuted else Color(0x33FFFFFF), modifier = Modifier.size(14.dp)) }
+    ) { Icon(icon, I18n.tr(label), tint = if (enabled) SearchMuted else HarborColors.Tint.copy(alpha = 0.2f), modifier = Modifier.size(14.dp)) }
 }
 
 @Composable
@@ -284,7 +285,7 @@ private fun ResultRow(sub: Subtitle, added: Boolean, percent: Int, onAdd: () -> 
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(SubtitleNames.title(sub), color = Color.White, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Text(SubtitleNames.title(sub), color = HarborColors.Tint, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (added) Box(Modifier.clip(RoundedCornerShape(4.dp)).background(AddedGreen.copy(alpha = 0.2f)).padding(horizontal = 6.dp, vertical = 2.dp)) {
                     Text(I18n.tr("Added").uppercase(), color = Color(0xFF6EE7B7), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, maxLines = 1)
                 }

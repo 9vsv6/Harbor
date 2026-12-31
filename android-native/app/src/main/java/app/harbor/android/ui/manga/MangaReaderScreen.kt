@@ -763,8 +763,8 @@ fun MangaReaderScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Text("Next", color = Color(0xFF1A1206), fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
-                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Color(0xFF1A1206), modifier = Modifier.size(16.dp))
+                        Text("Next", color = HarborColors.OnAccent, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = HarborColors.OnAccent, modifier = Modifier.size(16.dp))
                     }
                 } else {
                     Row(
@@ -791,7 +791,7 @@ fun MangaReaderScreen(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .background(Color(0xD90E0F12))
+                    .background(HarborColors.Rail.copy(alpha = 0.851f))
                     .statusBarsPadding()
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -848,7 +848,7 @@ fun MangaReaderScreen(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .background(Color(0xD90E0F12))
+                    .background(HarborColors.Rail.copy(alpha = 0.851f))
                     .navigationBarsPadding()
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -942,9 +942,9 @@ fun MangaReaderScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
                     ) {
-                        Icon(Icons.Rounded.BookmarkAdd, null, tint = Color(0xFF1A1206), modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.BookmarkAdd, null, tint = HarborColors.OnAccent, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Bookmark Page ${currentPage + 1}", color = Color(0xFF1A1206), fontWeight = FontWeight.SemiBold)
+                        Text("Bookmark Page ${currentPage + 1}", color = HarborColors.OnAccent, fontWeight = FontWeight.SemiBold)
                     }
                     if (mangaBookmarks.isEmpty()) {
                         Text("No bookmarks for this manga yet.", color = HarborColors.InkSubtle, fontSize = 13.sp)
@@ -1042,7 +1042,7 @@ private fun ReaderToggle(label: String, checked: Boolean, onChange: (Boolean) ->
         Switch(
             checked = checked,
             onCheckedChange = onChange,
-            colors = SwitchDefaults.colors(checkedTrackColor = HarborColors.Accent, checkedThumbColor = Color(0xFF1A1206)),
+            colors = SwitchDefaults.colors(checkedTrackColor = HarborColors.Accent, checkedThumbColor = HarborColors.OnAccent),
         )
     }
 }
@@ -1102,8 +1102,8 @@ private fun ChapterEndFooter(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text("Next: ${chapterLabel(nextChapter)}", color = Color(0xFF1A1206), fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
-                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Color(0xFF1A1206), modifier = Modifier.size(18.dp))
+                Text("Next: ${chapterLabel(nextChapter)}", color = HarborColors.OnAccent, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = HarborColors.OnAccent, modifier = Modifier.size(18.dp))
             }
         } else {
             Row(

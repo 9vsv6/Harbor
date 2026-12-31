@@ -293,7 +293,7 @@ private fun Buttons(content: @Composable () -> Unit) =
 
 @Composable
 private fun Button(label: String, strong: Boolean = false, icon: Painter? = null, enabled: Boolean = true, onClick: () -> Unit) {
-    val ink = if (strong) PlayerMenuColors.Canvas else PlayerMenuColors.InkMuted
+    val ink = if (strong) HarborColors.OnAccent else PlayerMenuColors.InkMuted
     Row(
         Modifier.clip(Corner).background((if (strong) HarborColors.Accent else PlayerMenuColors.Raised).copy(alpha = if (enabled) 1f else 0.6f))
             .clickable(enabled = enabled, onClick = onClick).heightIn(min = 36.dp).padding(horizontal = 12.dp),

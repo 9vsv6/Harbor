@@ -303,7 +303,7 @@ private fun LibraryListDetail(
                             DropdownMenu(menu, { menu = false }, containerColor = HarborColors.Elevated) {
                                 DropdownMenuItem(text = { Text("Share list") }, onClick = { menu = false; onShare() })
                                 DropdownMenuItem(text = { Text("Rename list") }, onClick = { menu = false; renaming = true })
-                                DropdownMenuItem(text = { Text("Delete list", color = Color(0xFFF87171)) }, onClick = { menu = false; deleting = true })
+                                DropdownMenuItem(text = { Text("Delete list", color = Color(0xFFF87171).onPage) }, onClick = { menu = false; deleting = true })
                             }
                         }
                     }
@@ -312,7 +312,7 @@ private fun LibraryListDetail(
                 if (query.isNotBlank()) {
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(16.dp)).background(HarborColors.Surface)) {
                         when {
-                            error.isNotEmpty() -> Text(error, color = Color(0xFFF87171), modifier = Modifier.padding(16.dp))
+                            error.isNotEmpty() -> Text(error, color = Color(0xFFF87171).onPage, modifier = Modifier.padding(16.dp))
                             loading && results.isEmpty() -> Text("Searching...", color = HarborColors.InkMuted, modifier = Modifier.padding(16.dp))
                             results.isEmpty() -> Text("No matches. Try another title.", color = HarborColors.InkMuted, modifier = Modifier.padding(16.dp))
                             else -> LazyColumn(Modifier.heightIn(max = 360.dp), contentPadding = PaddingValues(vertical = 6.dp)) {

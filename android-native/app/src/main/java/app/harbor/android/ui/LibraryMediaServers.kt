@@ -656,7 +656,7 @@ internal fun MediaServersTabContent(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Icon(Icons.Rounded.WarningAmber, null, tint = Color(0xFFF59E0B), modifier = Modifier.size(16.dp))
+                        Icon(Icons.Rounded.WarningAmber, null, tint = Color(0xFFF59E0B).onPage, modifier = Modifier.size(16.dp))
                         Text(
                             "${unmatched.size} ${if (unmatched.size == 1) "title needs" else "titles need"} review — help us identify them.",
                             color = HarborColors.Ink,
@@ -1099,7 +1099,7 @@ private fun ServerIdentifyDialog(
             if (key.isEmpty()) {
                 Text(
                     "Add a TMDB key in Settings → Library to search.",
-                    color = Color(0xFFFCA5A5),
+                    color = Color(0xFFFCA5A5).onPage,
                     fontSize = 12.5.sp,
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0x1AEF4444)).padding(12.dp),
                 )
@@ -1399,7 +1399,7 @@ internal fun ManageMediaServersDialog(
                         conn.lastSyncMessage?.let { msg ->
                             Text(
                                 msg,
-                                color = if (conn.lastSyncOk) HarborColors.InkMuted else Color(0xFFFCA5A5),
+                                color = if (conn.lastSyncOk) HarborColors.InkMuted else Color(0xFFFCA5A5).onPage,
                                 fontSize = 11.5.sp,
                             )
                         }
@@ -1435,8 +1435,8 @@ internal fun ManageMediaServersDialog(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                Icon(Icons.Rounded.DeleteOutline, null, tint = Color(0xFFFCA5A5), modifier = Modifier.size(14.dp))
-                                Text("Remove", color = Color(0xFFFCA5A5), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Icon(Icons.Rounded.DeleteOutline, null, tint = Color(0xFFFCA5A5).onPage, modifier = Modifier.size(14.dp))
+                                Text("Remove", color = Color(0xFFFCA5A5).onPage, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -1635,7 +1635,7 @@ internal fun ManageMediaServersDialog(
                 if (error.isNotBlank()) {
                     Text(
                         error,
-                        color = Color(0xFFFCA5A5),
+                        color = Color(0xFFFCA5A5).onPage,
                         fontSize = 12.5.sp,
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color(0x1AEF4444)).padding(10.dp),
                     )

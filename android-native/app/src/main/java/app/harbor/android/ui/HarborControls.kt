@@ -50,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -126,7 +127,7 @@ fun LanguageOrder(selected: List<String>, max: Int = 12, onChange: (List<String>
             }
             if (selected.size < max) {
                 Row(
-                    Modifier.heightIn(min = 48.dp).clip(Tile).background(HarborColors.Elevated).border(1.dp, Color(0x14FFFFFF), Tile)
+                    Modifier.heightIn(min = 48.dp).clip(Tile).background(HarborColors.Elevated).border(1.dp, HarborColors.Tint.copy(alpha = 0.078f), Tile)
                         .clickable { picking = !picking; query = "" }.padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -146,7 +147,7 @@ fun LanguageOrder(selected: List<String>, max: Int = 12, onChange: (List<String>
                         BasicTextField(query, { query = it }, singleLine = true, textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 16.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Start, textDirection = androidx.compose.ui.text.style.TextDirection.Content), cursorBrush = SolidColor(HarborColors.Accent), modifier = Modifier.fillMaxWidth())
                     }
                 }
-                Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x0DFFFFFF)))
+                Box(Modifier.fillMaxWidth().height(1.dp).background(HarborColors.Tint.copy(alpha = 0.051f)))
                 val options = Languages.all.filter { it.code !in selected && (query.isBlank() || it.name.contains(query, true) || it.native.contains(query, true)) }
                 Column(Modifier.heightIn(max = 340.dp).verticalScroll(rememberScrollState()).padding(8.dp)) {
                     options.chunked(2).forEach { pair ->
@@ -191,7 +192,7 @@ fun LanguageTiles(codes: List<String>, selected: Set<String>, onToggle: (String)
                         val on = code in selected
                         Row(
                             Modifier.weight(1f).clip(Tile).background(if (on) HarborColors.Elevated else HarborColors.Canvas)
-                                .border(1.dp, if (on) HarborColors.Accent else Color(0x14FFFFFF), Tile).clickable { onToggle(code) }
+                                .border(1.dp, if (on) HarborColors.Accent else HarborColors.Tint.copy(alpha = 0.078f), Tile).clickable { onToggle(code) }
                                 .padding(horizontal = 14.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.Top,
                         ) {
@@ -204,9 +205,9 @@ fun LanguageTiles(codes: List<String>, selected: Set<String>, onToggle: (String)
                             }
                             Box(
                                 Modifier.size(22.dp).clip(CircleShape).background(if (on) HarborColors.Accent else Color.Transparent)
-                                    .border(1.dp, if (on) HarborColors.Accent else Color(0x26FFFFFF), CircleShape),
+                                    .border(1.dp, if (on) HarborColors.Accent else HarborColors.Tint.copy(alpha = 0.149f), CircleShape),
                                 contentAlignment = Alignment.Center,
-                            ) { if (on) Icon(Icons.Rounded.Check, null, tint = HarborColors.Canvas, modifier = Modifier.size(14.dp)) }
+                            ) { if (on) Icon(Icons.Rounded.Check, null, tint = HarborColors.OnAccent, modifier = Modifier.size(14.dp)) }
                         }
                     }
                     repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
@@ -300,18 +301,40 @@ fun <T> CheckList(options: List<Triple<T, String, String?>>, selected: T, onPick
 
 /** Harbor's stepped slider: one track, the accent fill up to a white thumb, tick marks, the value and Reset. */
 @Composable
-fun TickSlider(value: Float, steps: List<Float>, label: (Float) -> String, defaultValue: Float, onChange: (Float) -> Unit) {
-    val index = steps.indexOfFirst { kotlin.math.abs(it - value) < 0.001f }.takeIf { it >= 0 } ?: steps.indexOfLast { it <= value }.coerceAtLeast(0)
+fun TickSlider(value: Float, steps: List<Float>, label: (Float) -> String, defaultValue: Float, onChange: (Float) -> Unit) =
+    TickSlider(value, steps, label, defaultValue, live = true, onChange)
+
+/** Not [live], the value is passed on when the finger lifts: for one that moves the slider itself. */
+@Composable
+fun TickSlider(value: Float, steps: List<Float>, label: (Float) -> String, defaultValue: Float, live: Boolean, onChange: (Float) -> Unit) {
+    var held by remember { mutableStateOf<Int?>(null) }
+    val settled = steps.indexOfFirst { kotlin.math.abs(it - value) < 0.001f }.takeIf { it >= 0 } ?: steps.indexOfLast { it <= value }.coerceAtLeast(0)
+    val index = held ?: settled
     val last = (steps.size - 1).coerceAtLeast(1)
-    fun pick(x: Float, width: Int) {
-        val i = ((x / width.coerceAtLeast(1)) * last).let { kotlin.math.round(it).toInt() }.coerceIn(0, steps.size - 1)
-        if (i != index) onChange(steps[i])
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    val change by androidx.compose.runtime.rememberUpdatedState(onChange)
+    val now by androidx.compose.runtime.rememberUpdatedState(settled)
+    fun at(x: Float, width: Int): Int {
+        val along = x / width.coerceAtLeast(1)
+        return kotlin.math.round((if (rtl) 1f - along else along) * last).toInt().coerceIn(0, steps.size - 1)
+    }
+    fun drop() {
+        held?.let { if (it != now) change(steps[it]) }
+        held = null
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
         BoxWithConstraints(
             Modifier.widthIn(max = 500.dp).weight(1f, fill = false).height(32.dp)
-                .pointerInput(steps, index) { detectTapGestures { pick(it.x, size.width) } }
-                .pointerInput(steps, index) { detectHorizontalDragGestures { change, _ -> pick(change.position.x, size.width) } },
+                .pointerInput(steps, rtl) { detectTapGestures { at(it.x, size.width).let { i -> if (i != now) change(steps[i]) } } }
+                .pointerInput(steps, rtl, live) {
+                    detectHorizontalDragGestures(onDragEnd = ::drop, onDragCancel = { held = null }) { touch, _ ->
+                        val i = at(touch.position.x, size.width)
+                        if (i != held) {
+                            held = i
+                            if (live && i != now) change(steps[i])
+                        }
+                    }
+                },
             contentAlignment = Alignment.CenterStart,
         ) {
             val fraction = index.toFloat() / last
@@ -320,10 +343,10 @@ fun TickSlider(value: Float, steps: List<Float>, label: (Float) -> String, defau
             // Tick marks, one per step.
             Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 steps.indices.forEach { i ->
-                    Box(Modifier.width(1.5.dp).height(9.dp).background(if (i <= index) Color(0x66FFFFFF) else Color(0x40FFFFFF)))
+                    Box(Modifier.width(1.5.dp).height(9.dp).background(if (i <= index) HarborColors.Tint.copy(alpha = 0.4f) else HarborColors.Tint.copy(alpha = 0.251f)))
                 }
             }
-            Box(Modifier.padding(start = (maxWidth - 6.dp) * fraction).width(6.dp).height(28.dp).clip(RoundedCornerShape(3.dp)).background(Color.White))
+            Box(Modifier.padding(start = (maxWidth - 6.dp) * fraction).width(6.dp).height(28.dp).clip(RoundedCornerShape(3.dp)).background(HarborColors.Tint))
         }
         Text(label(steps.getOrElse(index) { value }), color = HarborColors.Ink, fontSize = 16.sp)
         Text("Reset", color = HarborColors.InkSubtle, fontSize = 13.sp, modifier = Modifier.clickable { onChange(defaultValue) })
@@ -340,18 +363,18 @@ fun ColorSwatches(colors: List<Long>, selected: Long, defaultColor: Long, onPick
                 val on = (c and 0xFFFFFF) == (selected and 0xFFFFFF)
                 Box(
                     Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)).background(Color(c.toInt()))
-                        .border(if (on) 3.dp else 1.dp, if (on) HarborColors.Ink else Color(0x26FFFFFF), RoundedCornerShape(10.dp))
+                        .border(if (on) 3.dp else 1.dp, if (on) HarborColors.Ink else HarborColors.Tint.copy(alpha = 0.149f), RoundedCornerShape(10.dp))
                         .clickable { onPick(c) },
                 )
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(
-                Modifier.clip(RoundedCornerShape(50)).border(1.dp, Color(0x14FFFFFF), RoundedCornerShape(50)).padding(horizontal = 16.dp, vertical = 11.dp),
+                Modifier.clip(RoundedCornerShape(50)).border(1.dp, HarborColors.Tint.copy(alpha = 0.078f), RoundedCornerShape(50)).padding(horizontal = 16.dp, vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Box(Modifier.size(20.dp).clip(CircleShape).background(Color(selected.toInt())).border(1.dp, Color(0x33FFFFFF), CircleShape))
+                Box(Modifier.size(20.dp).clip(CircleShape).background(Color(selected.toInt())).border(1.dp, HarborColors.Tint.copy(alpha = 0.2f), CircleShape))
                 Text("#%06X".format(selected and 0xFFFFFF), color = HarborColors.Ink, fontSize = 15.5.sp)
             }
             Text(
@@ -402,10 +425,10 @@ fun PositionGrid(selected: String, onPick: (String) -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     row.forEach { (value, label) ->
                         val on = value == selected
-                        val tile = Modifier.weight(1f).heightIn(min = 64.dp).clip(Tile).background(if (on) Color(0xFF3A2A1C) else HarborColors.Elevated)
+                        val tile = Modifier.weight(1f).heightIn(min = 64.dp).clip(Tile).background(if (on) lerp(HarborColors.Canvas, HarborColors.Accent, 0.18f) else HarborColors.Elevated)
                             .border(1.dp, if (on) HarborColors.Accent else Color.Transparent, Tile).clickable { onPick(value) }
                         val content: @Composable () -> Unit = {
-                            Box(Modifier.size(width = 46.dp, height = 30.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF121316)).padding(5.dp)) {
+                            Box(Modifier.size(width = 46.dp, height = 30.dp).clip(RoundedCornerShape(6.dp)).background(HarborColors.Canvas).padding(5.dp)) {
                                 val align = when (value) {
                                     "top-left" -> Alignment.TopStart; "top" -> Alignment.TopCenter; "top-right" -> Alignment.TopEnd
                                     "left" -> Alignment.CenterStart; "center" -> Alignment.Center; "right" -> Alignment.CenterEnd
@@ -505,7 +528,7 @@ fun ProviderKeyBlock(
                 Text(name, color = HarborColors.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 Text(body, color = HarborColors.InkMuted, fontSize = 15.sp, lineHeight = 21.sp)
                 // As PC: a switched-on source without its key says so.
-                if (enabled && onEnabled != null && key.isNullOrBlank()) Text("Add an API key to use this source.", color = Color(0xFFE0A84A), fontSize = 13.5.sp)
+                if (enabled && onEnabled != null && key.isNullOrBlank()) Text("Add an API key to use this source.", color = Color(0xFFE0A84A).onPage, fontSize = 13.5.sp)
             }
             if (onEnabled != null) androidx.compose.material3.Switch(
                 checked = enabled,

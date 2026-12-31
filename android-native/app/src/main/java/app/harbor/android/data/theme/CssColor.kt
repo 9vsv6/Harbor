@@ -59,8 +59,8 @@ object CssColor {
 
     /** theme.ts legibleAccent: [color] moved towards [ink] until it reads on [page]. */
     fun legible(color: Int, page: Int, ink: Int, ratio: Double): Int {
-        for (step in 0..8) mix(color, ink, step / 10.0).let { if (contrast(it, page) >= ratio) return it }
-        return mix(color, ink, 0.8)
+        for (step in 0..9) mix(color, ink, step / 10.0).let { if (contrast(it, page) >= ratio) return it }
+        return ink
     }
 
     /** theme.ts isLightColor. */

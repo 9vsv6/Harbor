@@ -48,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -946,7 +947,7 @@ private fun ProviderCard(
                     )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(if (connected) Color(0xFF34D399) else Color(0xFF737373)))
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(if (connected) Color(0xFF34D399) else lerp(HarborColors.Raised, HarborColors.InkSubtle, 0.71f)))
                     Text(status ?: "Not connected", color = HarborColors.InkSubtle, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -982,7 +983,7 @@ private fun ProviderCard(
             if (tv && !active) HGhostButton(onClick = onSelect) { Text(selectLabel) }
             else Text(
                 if (active) "Selected" else selectLabel,
-                color = if (active) HarborColors.Canvas else HarborColors.Ink, fontSize = 14.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (active) HarborColors.OnAccent else HarborColors.Ink, fontSize = 14.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                 modifier = Modifier.padding(start = 10.dp).clip(RoundedCornerShape(12.dp)).background(if (active) HarborColors.Accent else HarborColors.Raised).clickable(enabled = !tv, onClick = onSelect).padding(horizontal = 14.dp, vertical = 8.dp),
             )
         }
@@ -1393,7 +1394,7 @@ private fun AddonModeCard(
             }
             Text(
                 badge,
-                color = if (selected) HarborColors.Canvas else HarborColors.InkSubtle,
+                color = if (selected) HarborColors.OnAccent else HarborColors.InkSubtle,
                 fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp,
                 modifier = Modifier.clip(RoundedCornerShape(6.dp))
                     .background(if (selected) HarborColors.Accent else HarborColors.Elevated)

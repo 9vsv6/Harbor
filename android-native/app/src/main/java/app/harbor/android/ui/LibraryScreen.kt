@@ -334,7 +334,7 @@ private fun Header(tab: LibTab, tabs: List<LibTab>, hidden: Set<String>, onToggl
                         text = { Text(app.harbor.android.i18n.I18n.sense(t.label, "watched"), fontSize = 13.sp) },
                         leadingIcon = {
                             Box(Modifier.size(18.dp).clip(RoundedCornerShape(4.dp)).background(if (t.id !in hidden) HarborColors.Accent else HarborColors.Canvas).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(4.dp)), contentAlignment = Alignment.Center) {
-                                if (t.id !in hidden) Icon(Icons.Rounded.Check, null, tint = HarborColors.Canvas, modifier = Modifier.size(12.dp))
+                                if (t.id !in hidden) Icon(Icons.Rounded.Check, null, tint = HarborColors.OnAccent, modifier = Modifier.size(12.dp))
                             }
                         },
                         onClick = { onToggle(t) },
@@ -467,7 +467,7 @@ private fun LazyGridScope.posters(group: String, list: List<Entry>, onOpen: (Met
             PosterTile(e.meta) { onOpen(e.meta) }
             // Harbor's watchlist marker at the poster's corner.
             if (inList(e.meta.id)) {
-                Box(Modifier.padding(8.dp).size(24.dp).clip(CircleShape).background(Color(0xCC121316)), contentAlignment = Alignment.Center) {
+                Box(Modifier.padding(8.dp).size(24.dp).clip(CircleShape).background(HarborColors.Canvas.copy(alpha = 0.8f)), contentAlignment = Alignment.Center) {
                     Icon(Icons.Rounded.Bookmark, "In watchlist", tint = HarborColors.Ink, modifier = Modifier.size(14.dp))
                 }
             }
@@ -743,7 +743,7 @@ private fun EntriesTab(
                         PosterTile(e.meta) { onOpen(e.meta) }
                         // Harbor's private marker at the poster's corner.
                         if (e.isPrivate) {
-                            Box(Modifier.padding(8.dp).size(28.dp).clip(CircleShape).background(Color(0xD9121316)), contentAlignment = Alignment.Center) {
+                            Box(Modifier.padding(8.dp).size(28.dp).clip(CircleShape).background(HarborColors.Canvas.copy(alpha = 0.851f)), contentAlignment = Alignment.Center) {
                                 Icon(Icons.Rounded.Lock, "Private", tint = HarborColors.Ink, modifier = Modifier.size(13.dp))
                             }
                         }

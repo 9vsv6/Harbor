@@ -10,8 +10,10 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -381,6 +383,9 @@ fun LaunchSplash() {
 
     val density = LocalDensity.current
     val markPainter = painterResource(R.drawable.harbor_mark)
+    // Your own mark or name, or the theme's, sails in alone: Harbor's coloured trails are cut to its own shapes.
+    var ownMark by remember { mutableStateOf(app.harbor.android.ui.theme.HarborLogo.mark) }
+    var ownWord by remember { mutableStateOf(app.harbor.android.ui.theme.HarborLogo.wordmark) }
     val displayFont = HarborFonts.display(HarborDisplay.fontPair)
 
     BoxWithConstraints(
@@ -415,11 +420,7 @@ fun LaunchSplash() {
                     val boatIndices = if (showTrails) SPLASH_BOATS.indices else (SPLASH_BOATS.lastIndex..SPLASH_BOATS.lastIndex)
                     for (i in boatIndices) {
                         val spec = SPLASH_BOATS[i]
-                        Icon(
-                            painter = markPainter,
-                            contentDescription = if (spec.tint == null) "Harbor" else null,
-                            tint = spec.tint ?: HarborColors.Ink,
-                            modifier = Modifier
+                        val boat = Modifier
                                 .fillMaxSize()
                                 .graphicsLayer {
                                     val m = currentPose().marks[i]
@@ -432,7 +433,14 @@ fun LaunchSplash() {
                                     scaleY = m.scale
                                     rotationZ = rockRotationDeg(rockT) * settle
                                     alpha = m.opacity
-                                },
+                                }
+                        if (ownMark != null) {
+                            if (i == SPLASH_BOATS.lastIndex) coil.compose.AsyncImage(ownMark, "Harbor", boat, contentScale = androidx.compose.ui.layout.ContentScale.Fit, onError = { ownMark = null })
+                        } else Icon(
+                            painter = markPainter,
+                            contentDescription = if (spec.tint == null) "Harbor" else null,
+                            tint = spec.tint ?: HarborColors.Ink,
+                            modifier = boat,
                         )
                     }
                 }
@@ -455,7 +463,16 @@ fun LaunchSplash() {
                     val wordIndices = if (showTrails) SPLASH_WORDS.indices else (SPLASH_WORDS.lastIndex..SPLASH_WORDS.lastIndex)
                     for (i in wordIndices) {
                         val spec = SPLASH_WORDS[i]
-                        NameText(
+                        val word = Modifier.graphicsLayer {
+                                val w = currentPose().words[i]
+                                translationX = w.x
+                                alpha = w.opacity
+                            }
+                        if (ownWord != null) {
+                            if (i == SPLASH_WORDS.lastIndex) coil.compose.AsyncImage(
+                                ownWord, null, word.height(markHeight).widthIn(max = markWidth * 3f), contentScale = androidx.compose.ui.layout.ContentScale.Fit, onError = { ownWord = null },
+                            )
+                        } else NameText(
                             "Harbor",
                             color = spec.tint ?: HarborColors.Ink,
                             fontSize = wordFontSize,
@@ -463,11 +480,7 @@ fun LaunchSplash() {
                             fontFamily = displayFont,
                             maxLines = 1,
                             softWrap = false,
-                            modifier = Modifier.graphicsLayer {
-                                val w = currentPose().words[i]
-                                translationX = w.x
-                                alpha = w.opacity
-                            },
+                            modifier = word,
                         )
                     }
                 }

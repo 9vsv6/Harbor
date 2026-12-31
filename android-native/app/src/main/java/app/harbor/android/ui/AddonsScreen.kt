@@ -372,7 +372,7 @@ private fun HeroAddon(addon: CatalogAddon, installed: Boolean, onOpen: () -> Uni
                 }
             }
             addon.manifest.description?.let { Text(it, color = Color(0xCCFFFFFF), fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-            InstallPill(installed, onInstall)
+            InstallPill(installed, onInstall, overArt = true)
         }
     }
 }
@@ -602,7 +602,7 @@ private fun InstalledPane(
                         modifier = Modifier.semantics { contentDescription = app.harbor.android.i18n.I18n.with(if (on) "Turn {name} off" else "Turn {name} on", addon.manifest.name) },
                         colors = androidx.compose.material3.SwitchDefaults.colors(
                             checkedThumbColor = Color.White, checkedTrackColor = HarborColors.Accent, checkedBorderColor = HarborColors.Accent,
-                            uncheckedThumbColor = Color.White, uncheckedTrackColor = HarborColors.Elevated, uncheckedBorderColor = HarborColors.EdgeSoft,
+                            uncheckedThumbColor = HarborColors.Tint, uncheckedTrackColor = HarborColors.Elevated, uncheckedBorderColor = HarborColors.EdgeSoft,
                         ),
                     )
                     if (addon.manifest.configurable) {
@@ -692,7 +692,7 @@ private fun AddonSwitch(name: String, on: Boolean, onToggle: (Boolean) -> Unit) 
         modifier = Modifier.semantics { contentDescription = app.harbor.android.i18n.I18n.with(if (on) "Turn {name} off" else "Turn {name} on", name) },
         colors = androidx.compose.material3.SwitchDefaults.colors(
             checkedThumbColor = Color.White, checkedTrackColor = HarborColors.Accent, checkedBorderColor = HarborColors.Accent,
-            uncheckedThumbColor = Color.White, uncheckedTrackColor = HarborColors.Elevated, uncheckedBorderColor = HarborColors.EdgeSoft,
+            uncheckedThumbColor = HarborColors.Tint, uncheckedTrackColor = HarborColors.Elevated, uncheckedBorderColor = HarborColors.EdgeSoft,
         ),
     )
 }
@@ -730,10 +730,10 @@ private fun AddonPage(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     AddonLogo(manifest, 76)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        NameText(manifest.name, color = Color.White, fontSize = 23.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        NameText(manifest.name, color = HarborColors.Tint, fontSize = 23.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Stars(stars)
-                            Text(versionAndHost(manifest, url), color = Color(0xB3FFFFFF), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(versionAndHost(manifest, url), color = HarborColors.Tint.copy(alpha = 0.702f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -835,8 +835,8 @@ private fun DetailFrame(manifest: Manifest, background: String?, onBack: () -> U
             Row(Modifier.align(Alignment.BottomStart).padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 AddonLogo(manifest, 64)
                 Column {
-                    NameText(manifest.name, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
-                    Text(app.harbor.android.i18n.I18n.with("Version {name}", manifest.version.toString()), color = Color(0xCCFFFFFF), fontSize = 13.sp)
+                    NameText(manifest.name, color = HarborColors.Tint, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+                    Text(app.harbor.android.i18n.I18n.with("Version {name}", manifest.version.toString()), color = HarborColors.Tint.copy(alpha = 0.8f), fontSize = 13.sp)
                 }
             }
         }
@@ -917,7 +917,7 @@ private fun InstalledDetail(addon: Addon, protected: Boolean, on: Boolean, onTog
             }
             if (addon.manifest.configurable || !protected) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (addon.manifest.configurable) PageButton("Configure", Icons.Rounded.Tune, Modifier.weight(1f), main = true) { uri.openAddonUrl(AddonCatalog.configureUrl(addon.transportUrl)) }
-                if (!protected) PageButton("Remove", Icons.Rounded.DeleteOutline, Modifier.weight(1f), tint = Color(0xFFE57373)) { confirm = true }
+                if (!protected) PageButton("Remove", Icons.Rounded.DeleteOutline, Modifier.weight(1f), tint = Color(0xFFE57373).onPage) { confirm = true }
             }
             if (protected) InstallNote(Icons.Rounded.Check, "Protected Stremio addon", HarborColors.InkMuted)
         }
@@ -925,11 +925,11 @@ private fun InstalledDetail(addon: Addon, protected: Boolean, on: Boolean, onTog
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (addon.manifest.configurable) {
                 Box(
-                    Modifier.clip(RoundedCornerShape(50)).background(Color.White).clickable { uri.openAddonUrl(AddonCatalog.configureUrl(addon.transportUrl)) }
+                    Modifier.clip(RoundedCornerShape(50)).background(HarborColors.Tint).clickable { uri.openAddonUrl(AddonCatalog.configureUrl(addon.transportUrl)) }
                         .padding(horizontal = 20.dp, vertical = 11.dp),
-                ) { Text("Configure", color = Color.Black, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+                ) { Text("Configure", color = HarborColors.OnTint, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
             }
-            if (!protected) TextButton(onClick = { confirm = true }) { Text("Remove", color = Color(0xFFE57373)) }
+            if (!protected) TextButton(onClick = { confirm = true }) { Text("Remove", color = Color(0xFFE57373).onPage) }
             else Text("Protected Stremio addon", color = HarborColors.InkSubtle, fontSize = 13.sp)
         }
         // The host only: the full link can hold a debrid key.
@@ -1128,25 +1128,27 @@ internal fun Stars(stars: Int) {
 }
 
 @Composable
-private fun InstallPill(installed: Boolean, onClick: () -> Unit, large: Boolean = false) {
+private fun InstallPill(installed: Boolean, onClick: () -> Unit, large: Boolean = false, overArt: Boolean = false) {
+    val bg = if (installed) HarborColors.Raised else if (overArt) Color.White else HarborColors.Tint
+    val fg = if (installed) HarborColors.Ink else if (overArt) Color.Black else HarborColors.OnTint
     Row(
-        Modifier.clip(RoundedCornerShape(50)).background(if (installed) HarborColors.Raised else Color.White)
+        Modifier.clip(RoundedCornerShape(50)).background(bg)
             .clickable(onClick = onClick).padding(horizontal = if (large) 20.dp else 14.dp, vertical = if (large) 11.dp else 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Icon(if (installed) Icons.Rounded.Check else Icons.Rounded.Add, null, tint = if (installed) HarborColors.Ink else Color.Black, modifier = Modifier.size(16.dp))
-        Text(if (installed) "Installed" else "Install", color = if (installed) HarborColors.Ink else Color.Black, fontSize = if (large) 14.sp else 12.5.sp, fontWeight = FontWeight.SemiBold)
+        Icon(if (installed) Icons.Rounded.Check else Icons.Rounded.Add, null, tint = fg, modifier = Modifier.size(16.dp))
+        Text(if (installed) "Installed" else "Install", color = fg, fontSize = if (large) 14.sp else 12.5.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
 @Composable
 private fun ChoiceChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
-        Modifier.clip(RoundedCornerShape(50)).background(if (selected) Color.White else HarborColors.Surface)
-            .border(1.dp, if (selected) Color.White else HarborColors.EdgeSoft, RoundedCornerShape(50))
+        Modifier.clip(RoundedCornerShape(50)).background(if (selected) HarborColors.Tint else HarborColors.Surface)
+            .border(1.dp, if (selected) HarborColors.Tint else HarborColors.EdgeSoft, RoundedCornerShape(50))
             .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
-    ) { Text(label, color = if (selected) Color.Black else HarborColors.InkMuted, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
+    ) { Text(label, color = if (selected) HarborColors.OnTint else HarborColors.InkMuted, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
 }
 
 internal fun resourceLabel(name: String) = when (name) {

@@ -631,7 +631,7 @@ private fun EbookCatalog(
                                         .clickable { shelfTab = tabName }
                                         .padding(horizontal = 14.dp, vertical = 7.dp),
                                 ) {
-                                    Text(tabName, color = if (selected) HarborColors.Canvas else HarborColors.InkMuted, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(tabName, color = if (selected) HarborColors.OnAccent else HarborColors.InkMuted, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }
@@ -897,7 +897,7 @@ private fun EbookCatalog(
                             Button(
                                 onClick = onSources,
                                 shape = RoundedCornerShape(50),
-                                colors = ButtonDefaults.buttonColors(containerColor = HarborColors.Accent, contentColor = Color(0xFF1A1206)),
+                                colors = ButtonDefaults.buttonColors(containerColor = HarborColors.Accent, contentColor = HarborColors.OnAccent),
                             ) { Text("Set up eBooks", fontWeight = FontWeight.SemiBold) }
                         }
                     }
@@ -1015,7 +1015,7 @@ private fun EbookCollectionsCta(covers: List<String>, modifier: Modifier, onClic
                     .width(26.dp).height(38.dp)
                     .clip(RoundedCornerShape(5.dp))
                     .background(Brush.linearGradient(listOf(HarborColors.Accent, HarborColors.Accent.copy(alpha = 0.6f))))
-                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(5.dp)),
+                    .border(1.dp, HarborColors.Tint.copy(alpha = 0.14f), RoundedCornerShape(5.dp)),
             ) {
                 covers.getOrNull(0)?.let { AsyncImage(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
             }

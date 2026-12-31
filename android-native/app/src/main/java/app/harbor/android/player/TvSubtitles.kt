@@ -69,6 +69,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.TextStyle
@@ -103,8 +104,8 @@ private enum class Lane(val label: String, val icon: ImageVector) {
 
 private enum class Source { All, Embedded, External }
 
-private val ChipOn = Color(0xFF3A3B3F)
-private val Panel2 = Color(0xFF222326)
+private val ChipOn get() = lerp(HarborColors.Raised, HarborColors.Ink, 0.04f)
+private val Panel2 get() = lerp(HarborColors.Surface, HarborColors.Elevated, 0.7f)
 private val Glass get() = HarborColors.Ink.copy(alpha = 0.08f)
 private val Edge get() = HarborColors.Ink.copy(alpha = 0.09f)
 private val EdgeChip get() = HarborColors.Ink.copy(alpha = 0.18f)

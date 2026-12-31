@@ -607,7 +607,7 @@ private fun MalConnect(repository: Repository) {
                     Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(15.dp))
                 }
                 HTextField(code, { code = it.trim() }, Modifier.fillMaxWidth(), label = { Text("Paste the code") }, singleLine = true)
-                error?.let { Text(it, color = Color(0xFFE57373), fontSize = 14.sp) }
+                error?.let { Text(it, color = Color(0xFFE57373).onPage, fontSize = 14.sp) }
                 HButton(enabled = !busy && code.isNotBlank(), onClick = { finish(code) }) { Text(if (busy) "Checking with MyAnimeList…" else "Connect") }
             }
         }
@@ -928,7 +928,7 @@ private fun AniListConnect(repository: Repository) {
                 color = HarborColors.InkMuted, fontSize = 13.sp, lineHeight = 20.sp,
             )
             HTextField(pasted, { pasted = it }, Modifier.fillMaxWidth(), label = { Text("Paste the text from AniList") }, singleLine = true)
-            error?.let { Text(it, color = Color(0xFFE57373), fontSize = 14.sp) }
+            error?.let { Text(it, color = Color(0xFFE57373).onPage, fontSize = 14.sp) }
             HButton(enabled = !busy && pasted.isNotBlank(), onClick = { finish() }) { Text(if (busy) "Checking with AniList..." else "Connect") }
             HGhostButton(onClick = { authorize() }) {
                 Text("Open AniList again")
@@ -981,7 +981,7 @@ private fun KeyConnect(
                 input, { input = it; error = null }, Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
             )
-            error?.let { Text(it, color = Color(0xFFE57373), fontSize = 14.sp) }
+            error?.let { Text(it, color = Color(0xFFE57373).onPage, fontSize = 14.sp) }
             HButton(enabled = !busy && input.isNotBlank(), onClick = ::send) { Text(if (busy) "Checking…" else "Connect") }
         }
     }

@@ -232,7 +232,7 @@ fun PluginsScreen(repository: app.harbor.android.data.Repository, onResume: (app
         stickyHeader(key = "tabs") {
             if (current != null) PluginSwitcher(
                 installed, current, arrangement.recent, loadingIds, showing = asked.isBlank(),
-                Modifier.background(HarborColors.Canvas).padding(start = side, end = if (beside && topInset > 0.dp) 112.dp else side, top = 8.dp, bottom = 8.dp),
+                Modifier.harborPage().padding(start = side, end = if (beside && topInset > 0.dp) 112.dp else side, top = 8.dp, bottom = 8.dp),
             ) { arrangement.pick(it); asked = ""; query = "" }
         }
         if (asked.isBlank() && shownRows.isNotEmpty()) item(key = "hero:${current?.id}") {

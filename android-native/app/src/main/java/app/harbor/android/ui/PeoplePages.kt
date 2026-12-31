@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.PageFade
 import app.harbor.android.ui.theme.harborPage
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -89,7 +90,7 @@ private fun BackBar(onBack: () -> Unit) {
     if (Perf.isTv) return
     // A shade behind the status bar, so the page doesn't scroll under the clock.
     Column {
-        Box(Modifier.fillMaxWidth().windowInsetsTopHeight(androidx.compose.foundation.layout.WindowInsets.statusBars).background(HarborColors.Canvas))
+        Box(Modifier.fillMaxWidth().windowInsetsTopHeight(androidx.compose.foundation.layout.WindowInsets.statusBars).harborPage())
         Box(Modifier.fillMaxWidth().height(14.dp).background(Brush.verticalGradient(0f to HarborColors.Canvas, 1f to Color.Transparent)))
     }
     IconButton(onClick = onBack, modifier = Modifier.statusBarsPadding().padding(4.dp)) {
@@ -168,6 +169,7 @@ private fun PersonHead(p: PersonDetail, awards: List<AwardEntry>, side: Dp, wide
         if (backdrop != null) {
             AsyncImage(backdrop, null, contentScale = ContentScale.Crop, alpha = 0.35f, modifier = Modifier.fillMaxWidth().height(if (wide) 360.dp else 300.dp))
             Box(Modifier.fillMaxWidth().height(if (wide) 360.dp else 300.dp).background(Brush.verticalGradient(0f to HarborColors.Canvas.copy(alpha = 0.3f), 1f to HarborColors.Canvas)))
+            PageFade(Modifier.fillMaxWidth().height(if (wide) 360.dp else 300.dp))
         }
         val info: @Composable () -> Unit = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -251,7 +253,7 @@ private fun AwardChip(label: String, won: Boolean, onClick: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text("🏆", fontSize = 12.sp)
-        Text(label, color = if (won) Color(0xFFE8C374) else HarborColors.InkMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = if (won) Color(0xFFE8C374).onPage else HarborColors.InkMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 

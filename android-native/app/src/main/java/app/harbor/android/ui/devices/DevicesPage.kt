@@ -145,7 +145,7 @@ fun DevicesPage(onBack: (() -> Unit)?, top: Dp = 64.dp) {
             Row(Modifier.fillMaxWidth().padding(top = if (onBack == null) top else 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (onBack != null) IconButton(onClick = onBack, modifier = Modifier.offset(x = (-8).dp)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = HarborColors.Ink) }
                 Text("Your Devices", color = HarborColors.Ink, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.4).sp, modifier = Modifier.weight(1f))
-                Pill(if (adding) "Cancel" else "Pair device", if (adding) Icons.Rounded.Close else Icons.Rounded.Add, HarborColors.Accent, HarborColors.Canvas) { adding = !adding }
+                Pill(if (adding) "Cancel" else "Pair device", if (adding) Icons.Rounded.Close else Icons.Rounded.Add, HarborColors.Accent, HarborColors.OnAccent) { adding = !adding }
             }
         }
         if (adding) full("pair") { PageCard { PairDevice(network) { adding = false } } }
@@ -275,7 +275,7 @@ private fun Device(network: DeviceNetwork, card: DeviceCard, options: DeviceOpti
                     Pill(if (synced == null) "Forget" else "Forget on this device", ink = Danger) { onConfirm(false); network.forget(card.id, everywhere = false) }
                     if (synced != null) Pill("Forget on all my devices", ink = Danger) { onConfirm(false); network.forget(card.id, everywhere = true) }
                 } else {
-                    if (card.remote && !card.external) Pill("Remote", back = HarborColors.Accent, ink = HarborColors.Canvas) { RemoteSession.open(card.id, card.name) }
+                    if (card.remote && !card.external) Pill("Remote", back = HarborColors.Accent, ink = HarborColors.OnAccent) { RemoteSession.open(card.id, card.name) }
                     if (card.manage && !card.external) Pill("Settings", onClick = onSettings)
                     if (card.canConnect) Pill("Connect") { network.connect(card.id) }
                     Pill("Forget", ink = HarborColors.InkMuted) { onConfirm(true) }
@@ -315,7 +315,7 @@ private fun PairDevice(network: DeviceNetwork, external: Boolean = false, onPair
         )
         Error(state.error)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Pill("Pair", back = HarborColors.Accent, ink = HarborColors.Canvas, enabled = !state.busy && code.length == DeviceCrypto.CODE_LENGTH) { flow.submit(code) }
+            Pill("Pair", back = HarborColors.Accent, ink = HarborColors.OnAccent, enabled = !state.busy && code.length == DeviceCrypto.CODE_LENGTH) { flow.submit(code) }
             Pill("Back") { flow.back() }
             if (state.busy) Spinner()
         }

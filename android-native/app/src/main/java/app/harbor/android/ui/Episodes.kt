@@ -478,7 +478,7 @@ private fun Still(v: Video, spoiler: Boolean, watched: Boolean, rating: String?,
         }
         if (watched) {
             Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(24.dp).clip(CircleShape).background(HarborColors.Accent), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Check, "Watched", tint = HarborColors.Canvas, modifier = Modifier.size(16.dp))
+                Icon(Icons.Rounded.Check, "Watched", tint = HarborColors.OnAccent, modifier = Modifier.size(16.dp))
             }
         }
     }
@@ -598,7 +598,7 @@ private fun EpisodePreview(
                 Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(10.dp))
-                            .background(if (!playable) Color(0x0FFFFFFF) else HarborColors.Ink).clickable(enabled = playable, onClick = onPlay),
+                            .background(if (!playable) HarborColors.Tint.copy(alpha = 0.059f) else HarborColors.Ink).clickable(enabled = playable, onClick = onPlay),
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -626,7 +626,7 @@ private fun EpisodePreview(
 @Composable
 private fun PreviewAction(icon: ImageVector, description: String, onClick: () -> Unit, active: Boolean = false) {
     Box(
-        Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(if (active) HarborColors.Accent.copy(alpha = 0.18f) else Color(0x0FFFFFFF)).clickable(onClick = onClick),
+        Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(if (active) HarborColors.Accent.copy(alpha = 0.18f) else HarborColors.Tint.copy(alpha = 0.059f)).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, description, tint = if (active) HarborColors.Accent else HarborColors.InkMuted, modifier = Modifier.size(17.dp)) }
 }

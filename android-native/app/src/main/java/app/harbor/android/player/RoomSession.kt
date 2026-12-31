@@ -155,7 +155,7 @@ internal fun joinInvite(activity: android.app.Activity, incoming: IncomingInvite
     if (play(incoming)) return
     Together.opening.value = Together.accept() ?: return
     activity.startActivity(
-        Intent(activity as Context, app.harbor.android.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
+        Intent(activity as Context, app.harbor.android.HarborActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
     )
     activity.finish()
 }

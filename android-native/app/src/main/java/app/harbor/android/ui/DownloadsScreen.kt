@@ -250,7 +250,7 @@ private fun DownloadRow(state: DownloadState, selecting: Boolean, selected: Bool
                     state.done > 0 -> "${bytes(state.done)} downloaded"
                     else -> "Starting…"
                 },
-                color = if (state.failed) androidx.compose.ui.graphics.Color(0xFFF87171) else HarborColors.InkMuted,
+                color = if (state.failed) androidx.compose.ui.graphics.Color(0xFFF87171).onPage else HarborColors.InkMuted,
                 fontSize = 13.sp,
             )
             if (!state.finished && !state.failed) {

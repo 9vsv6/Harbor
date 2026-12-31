@@ -150,14 +150,14 @@ import java.util.Locale
  * popovers next to their buttons; sources open as Harbor's centred switcher.
  */
 
-private val Pop get() = PlayerMenuColors.back(Color(0xFF25262A))
-private val PopRaised get() = PlayerMenuColors.raised(Color(0xFF323337))
-private val PopTrack get() = PlayerMenuColors.track(Color(0xFF323337))
+private val Pop get() = PlayerMenuColors.back(HarborColors.Elevated)
+private val PopRaised get() = PlayerMenuColors.raised(HarborColors.Raised)
+private val PopTrack get() = PlayerMenuColors.track(HarborColors.Raised)
 /** Small buttons and fields on the source switcher, which is itself the menus' colour. */
-private val SwitcherButton get() = PlayerMenuColors.raised(Color(0xFF25262A))
-private val PopEdge get() = if (app.harbor.android.perf.Perf.isTv) Color(0x33FFFFFF) else PlayerMenuColors.Edge
-private val Muted get() = if (app.harbor.android.perf.Perf.isTv) Color(0x99FFFFFF) else PlayerMenuColors.InkMuted
-private val Subtle get() = if (app.harbor.android.perf.Perf.isTv) Color(0x73FFFFFF) else PlayerMenuColors.InkSubtle
+private val SwitcherButton get() = PlayerMenuColors.raised(HarborColors.Elevated)
+private val PopEdge get() = if (app.harbor.android.perf.Perf.isTv) HarborColors.Tint.copy(alpha = 0.2f) else PlayerMenuColors.Edge
+private val Muted get() = if (app.harbor.android.perf.Perf.isTv) HarborColors.Tint.copy(alpha = 0.6f) else PlayerMenuColors.InkMuted
+private val Subtle get() = if (app.harbor.android.perf.Perf.isTv) HarborColors.Tint.copy(alpha = 0.451f) else PlayerMenuColors.InkSubtle
 
 /** Harbor's own phone breakpoints (chrome/mobile-desktop-navigation.css). */
 private const val ONE_COLUMN_DP = 540f
@@ -659,7 +659,7 @@ internal fun HarborPopovers(state: PlayerState, prefs: PlayerPrefs, actions: Pla
                     // Not taller than the release's own menu (460) unless the screen has room to spare.
                     else -> minOf(maxH - above - (if (short) 10.dp else 24.dp), if (upright) 500.dp else 560.dp)
                 }).clip(RoundedCornerShape(12.dp)).background(Pop)
-                    .border(1.dp, if (state.tv) Color(0x14FFFFFF) else PlayerMenuColors.Edge, RoundedCornerShape(12.dp))
+                    .border(1.dp, if (state.tv) HarborColors.Tint.copy(alpha = 0.078f) else PlayerMenuColors.Edge, RoundedCornerShape(12.dp))
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
             ) {
                 when (current) {
@@ -768,7 +768,7 @@ internal fun ColumnScope.PopoverFrame(
                 Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Back", tint = Muted, modifier = Modifier.size(22.dp))
             }
         }
-        Text(title, color = Color.White, fontSize = if (tv) 14.5.sp else 13.5.sp, fontWeight = FontWeight.SemiBold)
+        Text(title, color = HarborColors.Tint, fontSize = if (tv) 14.5.sp else 13.5.sp, fontWeight = FontWeight.SemiBold)
         count?.let { Text("  $it", color = Subtle, fontSize = 11.5.sp) }
         Spacer(Modifier.weight(1f))
         actions()
@@ -776,7 +776,7 @@ internal fun ColumnScope.PopoverFrame(
             Icon(Icons.Rounded.Close, "Close", tint = Muted, modifier = Modifier.size(16.dp))
         }
     }
-    Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x14FFFFFF)))
+    Box(Modifier.fillMaxWidth().height(1.dp).background(HarborColors.Tint.copy(alpha = 0.078f)))
     body()
 }
 
@@ -786,7 +786,7 @@ internal fun Radio(selected: Boolean) {
     Box(
         Modifier.size(16.dp).clip(CircleShape).background(if (selected) HarborColors.Accent else PopTrack),
         contentAlignment = Alignment.Center,
-    ) { if (selected) Icon(Icons.Rounded.Check, null, tint = Color(0xFF121316), modifier = Modifier.size(11.dp)) }
+    ) { if (selected) Icon(Icons.Rounded.Check, null, tint = HarborColors.OnAccent, modifier = Modifier.size(11.dp)) }
 }
 
 /** A track's language, or null when the file doesn't say ("und"). */
@@ -805,7 +805,7 @@ internal fun LangTag(language: String) {
     Box(
         Modifier.size(width = 24.dp, height = 17.dp).clip(RoundedCornerShape(3.dp)).background(PopRaised),
         contentAlignment = Alignment.Center,
-    ) { Text(code.take(3).uppercase(), color = Color(0xCCFFFFFF), fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
+    ) { Text(code.take(3).uppercase(), color = HarborColors.Tint.copy(alpha = 0.8f), fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
 }
 
 /** Harbor's "Sync Offset" row: the value, a reset, and a split −/+ strip. */
@@ -818,7 +818,7 @@ private fun SyncOffset(label: String, valueMs: Long, steps: List<Long>, onChange
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(label, color = HarborColors.Tint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             Text(
                 "%s%.2fs".format(Locale.US, if (valueMs > 0) "+" else "", valueMs / 1000f),
                 color = if (valueMs != 0L) HarborColors.Accent else Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold,
@@ -848,7 +848,7 @@ private fun SyncOffset(label: String, valueMs: Long, steps: List<Long>, onChange
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text(label, color = HarborColors.Tint, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             Text(
                 "%s%.2fs".format(Locale.US, if (valueMs > 0) "+" else "", valueMs / 1000f),
                 color = if (valueMs != 0L) HarborColors.Accent else Muted,
@@ -866,7 +866,7 @@ private fun SyncOffset(label: String, valueMs: Long, steps: List<Long>, onChange
         Row(Modifier.fillMaxWidth().height(34.dp).clip(RoundedCornerShape(8.dp)).background(PopRaised)) {
             val all = steps.map { -it }.reversed() + steps
             all.forEachIndexed { index, step ->
-                if (index > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(Color(0x14FFFFFF)))
+                if (index > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(HarborColors.Tint.copy(alpha = 0.078f)))
                 Box(
                     Modifier.weight(1f).fillMaxHeight().clickable { onChange(valueMs + step) },
                     contentAlignment = Alignment.Center,
@@ -909,7 +909,7 @@ private fun ColumnScope.AudioPopover(state: PlayerState, actions: PlayerActions)
                 Spacer(Modifier.width(8.dp))
                 Box(Modifier.weight(1f)) {
                     if (query.isEmpty()) Text("Search audio language", color = Subtle, fontSize = 13.sp)
-                    BasicTextField(query, { query = it }, singleLine = true, textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = Color.White, fontSize = 13.sp), cursorBrush = SolidColor(HarborColors.Accent))
+                    BasicTextField(query, { query = it }, singleLine = true, textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Tint, fontSize = 13.sp), cursorBrush = SolidColor(HarborColors.Accent))
                 }
             }
         }
@@ -964,7 +964,7 @@ private fun AutoSyncNote() {
             modifier = Modifier.weight(1f),
         )
     }
-    Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x14FFFFFF)))
+    Box(Modifier.fillMaxWidth().height(1.dp).background(HarborColors.Tint.copy(alpha = 0.078f)))
 }
 
 /** Mirrors `AddedBadge` in PC's `src/components/player/external-audio-panel.tsx`. */
@@ -1021,7 +1021,7 @@ private fun AudioTrackItem(
             Radio(track.selected)
             known(track.language)?.let { LangTag(it) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(track.label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(track.label, color = HarborColors.Tint, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (track.external || meta.isNotBlank()) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (track.external) AddedBadge()
@@ -1100,7 +1100,7 @@ private fun AddAudioButton(job: ExternalAudioJob, onAction: (ExternalAudioAction
                     .clip(CircleShape).background(accent).border(2.dp, Pop, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Rounded.Add, null, tint = HarborColors.Canvas, modifier = Modifier.size(10.dp))
+                Icon(Icons.Rounded.Add, null, tint = HarborColors.OnAccent, modifier = Modifier.size(10.dp))
             }
         }
         Text("Add audio from your files", color = HarborColors.Ink, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
@@ -1117,7 +1117,7 @@ private fun ExtStatusFrame(tone: ExtTone, content: @Composable ColumnScope.() ->
         ExtTone.Warning -> HarborColors.Accent.copy(alpha = 0.08f)
         ExtTone.Danger -> ExtDanger.copy(alpha = 0.12f)
     }
-    Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x14FFFFFF)))
+    Box(Modifier.fillMaxWidth().height(1.dp).background(HarborColors.Tint.copy(alpha = 0.078f)))
     Column(
         Modifier.fillMaxWidth().background(bg).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -1168,9 +1168,9 @@ private fun ExtActionButton(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         icon?.let {
-            Icon(it, null, tint = if (primary) HarborColors.Canvas else Muted, modifier = Modifier.size(13.dp))
+            Icon(it, null, tint = if (primary) HarborColors.OnAccent else Muted, modifier = Modifier.size(13.dp))
         }
-        Text(label, color = if (primary) HarborColors.Canvas else Muted, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = if (primary) HarborColors.OnAccent else Muted, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -1407,9 +1407,9 @@ private fun ColumnScope.ChaptersPopover(state: PlayerState, actions: PlayerActio
             Box(
                 Modifier.size(width = 32.dp, height = 18.dp).clip(RoundedCornerShape(50)).background(if (marks) HarborColors.Accent else PopTrack).padding(3.dp),
                 contentAlignment = if (marks) Alignment.CenterEnd else Alignment.CenterStart,
-            ) { Box(Modifier.size(12.dp).clip(CircleShape).background(HarborColors.Canvas)) }
+            ) { Box(Modifier.size(12.dp).clip(CircleShape).background(if (marks) HarborColors.OnAccent else HarborColors.Canvas)) }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x14FFFFFF)))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(HarborColors.Tint.copy(alpha = 0.078f)))
         val listState = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = active.coerceAtLeast(0))
         LazyColumn(Modifier.weight(1f, fill = false).padding(8.dp), state = listState, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             itemsIndexed(chapters, key = { index, chapter -> "${chapter.startMs}-$index" }) { index, chapter ->
@@ -1430,11 +1430,11 @@ private fun ColumnScope.ChaptersPopover(state: PlayerState, actions: PlayerActio
                         Modifier.size(16.dp).clip(CircleShape).background(if (current) HarborColors.Accent else PopTrack),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("${index + 1}", color = if (current) HarborColors.Canvas else Subtle, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold)
+                        Text("${index + 1}", color = if (current) HarborColors.OnAccent else Subtle, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold)
                     }
                     Text(
                         chapter.title ?: "Chapter ${index + 1}",
-                        color = if (current) Color.White else Muted,
+                        color = if (current) HarborColors.Tint else Muted,
                         fontSize = 12.5.sp,
                         fontWeight = if (current) FontWeight.Medium else FontWeight.Normal,
                         maxLines = 1,
@@ -1488,7 +1488,7 @@ private fun ChoiceMenu(title: String, note: String?, choices: List<MenuChoice>, 
                 ) {
                     Text(
                         choice.label,
-                        color = if (choice.selected) Color.White else Color(0xCCFFFFFF),
+                        color = if (choice.selected) HarborColors.Tint else HarborColors.Tint.copy(alpha = 0.8f),
                         fontSize = if (app.harbor.android.perf.Perf.isTv) 14.sp else 13.5.sp,
                         fontWeight = if (choice.selected) FontWeight.SemiBold else FontWeight.Normal,
                         modifier = Modifier.weight(1f),
@@ -1520,10 +1520,10 @@ private fun Anime4KMenu(state: PlayerState, prefs: PlayerPrefs, actions: PlayerA
                 val on = prefs.anime4kHq == hq
                 Box(
                     Modifier.weight(1f).fillMaxHeight().padding(3.dp).clip(RoundedCornerShape(6.dp))
-                        .background(if (on) Color.White else Color.Transparent)
+                        .background(if (on) HarborColors.Tint else Color.Transparent)
                         .clickable { actions.setAnime4K(prefs.anime4kMode.ifEmpty { null }, hq) },
                     contentAlignment = Alignment.Center,
-                ) { Text(label, color = if (on) Color(0xFF121316) else Muted, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold) }
+                ) { Text(label, color = if (on) HarborColors.OnTint else Muted, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold) }
             }
         }
         // Where this device settled on a lighter level for this kind of video, and a way to try again.
@@ -1537,7 +1537,7 @@ private fun Anime4KMenu(state: PlayerState, prefs: PlayerPrefs, actions: PlayerA
                     color = Muted, fontSize = 12.sp, modifier = Modifier.weight(1f),
                 )
                 Text(
-                    "Try again", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                    "Try again", color = HarborColors.Tint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { actions.retryAnime4KLevel() }.padding(horizontal = 8.dp, vertical = 6.dp),
                 )
             }
@@ -1562,7 +1562,7 @@ private fun SmartPictureMenu(state: PlayerState, actions: PlayerActions) {
     ), selectedCheck = true) {
         Text("Switch Smart picture off in Settings, Shaders to choose shaders yourself.", color = Muted, fontSize = 11.5.sp,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
-        Text(app.harbor.android.i18n.I18n.tr("Playback stats") + " · I", color = Color.White, fontSize = 12.sp,
+        Text(app.harbor.android.i18n.I18n.tr("Playback stats") + " · I", color = HarborColors.Tint, fontSize = 12.sp,
             modifier = Modifier.fillMaxWidth().clickable { actions.toggleStats() }.padding(12.dp))
     }
 }
@@ -1598,7 +1598,7 @@ private fun SourcesSwitcher(state: PlayerState, actions: PlayerActions, modifier
     }
     Column(
         modifier
-            .clip(RoundedCornerShape(20.dp)).background(PlayerMenuColors.back(Color(0xFF1A1B1E))).border(1.dp, Color(0x14FFFFFF), RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(20.dp)).background(PlayerMenuColors.back(HarborColors.Surface)).border(1.dp, HarborColors.Tint.copy(alpha = 0.078f), RoundedCornerShape(20.dp))
             .then(if (state.tv) Modifier.focusProperties { canFocus = false } else Modifier)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
     ) {
@@ -1616,7 +1616,7 @@ private fun SourcesSwitcher(state: PlayerState, actions: PlayerActions, modifier
                     chosen.isNotEmpty() -> app.harbor.android.ui.heroText("{n} of {total} sources", "n" to "${listed.size}", "total" to "${sources.size}")
                     else -> "${sources.size} sources"
                 },
-                color = Color(0xE6FFFFFF),
+                color = HarborColors.Tint.copy(alpha = 0.902f),
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f).padding(start = 14.dp),
@@ -1626,23 +1626,23 @@ private fun SourcesSwitcher(state: PlayerState, actions: PlayerActions, modifier
                 val filterFocused by filterSource.collectIsFocusedAsState()
                 val on = filtersOpen || chosen.isNotEmpty()
                 Box(
-                    Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(if (filterFocused) Color.White else if (on) Color(0x33F0A35E) else SwitcherButton)
+                    Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(if (filterFocused) HarborColors.Tint else if (on) HarborColors.Accent.copy(alpha = 0.2f) else SwitcherButton)
                         .clickable(interactionSource = filterSource, indication = null) { filtersOpen = !filtersOpen },
                     contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Rounded.Tune, "Filters", tint = if (filterFocused) Color(0xFF121316) else if (on) HarborColors.Accent else Muted, modifier = Modifier.size(18.dp)) }
+                ) { Icon(Icons.Rounded.Tune, "Filters", tint = if (filterFocused) HarborColors.OnTint else if (on) HarborColors.Accent else Muted, modifier = Modifier.size(18.dp)) }
                 Spacer(Modifier.width(8.dp))
             }
             Box(
-                Modifier.size(40.dp).focusRequester(closeFocus).onFocusChanged { closeHasFocus = it.isFocused }.clip(RoundedCornerShape(10.dp)).background(if (closeFocused) Color.White else SwitcherButton)
+                Modifier.size(40.dp).focusRequester(closeFocus).onFocusChanged { closeHasFocus = it.isFocused }.clip(RoundedCornerShape(10.dp)).background(if (closeFocused) HarborColors.Tint else SwitcherButton)
                     .clickable(interactionSource = closeSource, indication = null) { state.panel = null },
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Rounded.Close, "Close", tint = if (closeFocused) Color(0xFF121316) else Muted, modifier = Modifier.size(18.dp)) }
+            ) { Icon(Icons.Rounded.Close, "Close", tint = if (closeFocused) HarborColors.OnTint else Muted, modifier = Modifier.size(18.dp)) }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x14FFFFFF)))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(HarborColors.Tint.copy(alpha = 0.078f)))
         if (sources != null) {
             if (filtersOpen && rows.isNotEmpty()) {
                 SourceFacets(rows, chosen.isNotEmpty(), onClear = { chosen = emptyMap() }) { facet, value -> chosen = if (value == null) chosen - facet else chosen + (facet to value) }
-                Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x14FFFFFF)))
+                Box(Modifier.fillMaxWidth().height(1.dp).background(HarborColors.Tint.copy(alpha = 0.078f)))
             }
             // One row is the one playing: the same link, else the first with the same name.
             val playing = playingNow
@@ -1655,8 +1655,8 @@ private fun SourcesSwitcher(state: PlayerState, actions: PlayerActions, modifier
                     val rowFocused by rowSource.collectIsFocusedAsState()
                     Row(
                         Modifier.fillMaxWidth().then(if (index == firstPick) Modifier.focusRequester(firstFocus).onFocusChanged { firstFocused = it.isFocused } else Modifier)
-                            .background(if (rowFocused) Color(0x2EFFFFFF) else if (current) Color(0x1AF0A35E) else Color.Transparent)
-                            .then(if (rowFocused) Modifier.border(2.dp, Color.White) else Modifier)
+                            .background(if (rowFocused) HarborColors.Tint.copy(alpha = 0.18f) else if (current) HarborColors.Accent.copy(alpha = 0.102f) else Color.Transparent)
+                            .then(if (rowFocused) Modifier.border(2.dp, HarborColors.Tint) else Modifier)
                             .drawBehind { if (current) drawRect(HarborColors.Accent, size = size.copy(width = 3.dp.toPx())) }
                             .clickable(enabled = !current, interactionSource = rowSource, indication = if (state.tv) null else androidx.compose.foundation.LocalIndication.current) { actions.playSource(source) }
                             .padding(horizontal = 20.dp, vertical = 14.dp),
@@ -1668,13 +1668,13 @@ private fun SourcesSwitcher(state: PlayerState, actions: PlayerActions, modifier
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(
                                 (stream.name ?: source.addon.manifest.name).replace('\n', ' '),
-                                color = Color.White,
+                                color = HarborColors.Tint,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            Text(stream.text.replace('\n', ' '), color = Color(0xB3FFFFFF), fontSize = 13.sp, lineHeight = 19.sp, maxLines = if (app.harbor.android.ui.HarborDisplay.settings.pickerFullDescription) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis)
+                            Text(stream.text.replace('\n', ' '), color = HarborColors.Tint.copy(alpha = 0.702f), fontSize = 13.sp, lineHeight = 19.sp, maxLines = if (app.harbor.android.ui.HarborDisplay.settings.pickerFullDescription) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis)
                         }
                         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             if (current) {
@@ -1684,14 +1684,14 @@ private fun SourcesSwitcher(state: PlayerState, actions: PlayerActions, modifier
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = 1.sp,
-                                    modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0x33F0A35E)).padding(horizontal = 12.dp, vertical = 6.dp),
+                                    modifier = Modifier.clip(RoundedCornerShape(50)).background(HarborColors.Accent.copy(alpha = 0.2f)).padding(horizontal = 12.dp, vertical = 6.dp),
                                 )
                             } else {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Ranking.badges(stream).take(3).forEachIndexed { i, badge ->
                                         Text(
                                             badge,
-                                            color = Color.White,
+                                            color = HarborColors.Tint,
                                             fontSize = if (i == 0 && (badge == "4K" || badge.endsWith("p"))) 18.sp else 11.sp,
                                             fontWeight = FontWeight.ExtraBold,
                                         )
@@ -1700,7 +1700,7 @@ private fun SourcesSwitcher(state: PlayerState, actions: PlayerActions, modifier
                             }
                         }
                     }
-                    Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(1.dp).background(Color(0x0DFFFFFF)))
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(1.dp).background(HarborColors.Tint.copy(alpha = 0.051f)))
                 }
             }
         }
@@ -1718,13 +1718,13 @@ internal fun SourceFacets(rows: List<FacetRow>, active: Boolean, onClear: () -> 
         val source = remember { MutableInteractionSource() }
         val focused by source.collectIsFocusedAsState()
         Row(
-            Modifier.clip(RoundedCornerShape(50)).background(if (on) Color.White else SwitcherButton)
+            Modifier.clip(RoundedCornerShape(50)).background(if (on) HarborColors.Tint else SwitcherButton)
                 .then(if (focused) Modifier.border(2.dp, HarborColors.Accent, RoundedCornerShape(50)) else Modifier)
                 .clickable(interactionSource = source, indication = null, onClick = onClick).padding(horizontal = 13.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(label, color = if (on) Color(0xFF121316) else Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            count?.let { Text("$it", color = if (on) Color(0xA6121316) else Subtle, fontSize = 12.sp) }
+            Text(label, color = if (on) HarborColors.OnTint else HarborColors.Tint, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            count?.let { Text("$it", color = if (on) HarborColors.OnTint.copy(alpha = 0.651f) else Subtle, fontSize = 12.sp) }
         }
     }
     Column(Modifier.fillMaxWidth().heightIn(max = 190.dp).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1759,10 +1759,10 @@ private fun ColumnScope.XrayPanel(state: PlayerState) {
                 val on = t == tab
                 Text(
                     t.label,
-                    color = if (on) Color(0xFF121316) else Color.White,
+                    color = if (on) HarborColors.OnTint else HarborColors.Tint,
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) Color.White else PopRaised)
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) HarborColors.Tint else PopRaised)
                         .clickable { tab = t }.padding(horizontal = 12.dp, vertical = 6.dp),
                 )
             }
@@ -1786,7 +1786,7 @@ private fun ColumnScope.XrayPanel(state: PlayerState) {
                                         if (person.photo != null) AsyncImage(person.photo, person.name, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
                                         else Text(person.name.take(1), color = Muted, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
                                     }
-                                    NameText(person.name, color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp))
+                                    NameText(person.name, color = HarborColors.Tint, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp))
                                     person.character?.let { Text(it, color = Subtle, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                                 }
                             }
@@ -1804,7 +1804,7 @@ private fun ColumnScope.XrayPanel(state: PlayerState) {
                     items(crew) { (label, names) -> XrayFact(label, names.take(6).joinToString(", ")) }
                 }
                 XrayTab.About -> {
-                    (details.overview ?: state.xrayOverview)?.let { item { Text(it, color = Color.White, fontSize = 13.5.sp, lineHeight = 20.sp, modifier = Modifier.padding(vertical = 6.dp)) } }
+                    (details.overview ?: state.xrayOverview)?.let { item { Text(it, color = HarborColors.Tint, fontSize = 13.5.sp, lineHeight = 20.sp, modifier = Modifier.padding(vertical = 6.dp)) } }
                     val facts = listOfNotNull(
                         details.genres.takeIf { it.isNotEmpty() }?.let { "Genres" to it.joinToString(", ") },
                         details.firstAired?.let { "Released" to it },
@@ -1825,7 +1825,7 @@ private fun ColumnScope.XrayPanel(state: PlayerState) {
 private fun XrayFact(label: String, value: String) {
     Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
         Text(label.uppercase(), color = Subtle, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp)
-        Text(value, color = Color.White, fontSize = 13.5.sp, modifier = Modifier.padding(top = 2.dp))
+        Text(value, color = HarborColors.Tint, fontSize = 13.5.sp, modifier = Modifier.padding(top = 2.dp))
     }
 }
 
@@ -1844,14 +1844,14 @@ internal fun SubSyncBar(state: PlayerState, actions: PlayerActions) {
     fun nudge(ms: Long) { touched = System.currentTimeMillis(); actions.setSubDelay(offset + ms) }
     Box(Modifier.fillMaxWidth().padding(top = 18.dp), contentAlignment = Alignment.TopCenter) {
         Row(
-            Modifier.clip(RoundedCornerShape(14.dp)).background(Pop).border(1.dp, Color(0x14FFFFFF), RoundedCornerShape(14.dp)).padding(horizontal = 10.dp, vertical = 8.dp),
+            Modifier.clip(RoundedCornerShape(14.dp)).background(Pop).border(1.dp, HarborColors.Tint.copy(alpha = 0.078f), RoundedCornerShape(14.dp)).padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Icon(Icons.Outlined.ClosedCaption, null, tint = Muted, modifier = Modifier.size(18.dp))
             listOf(-1000L to "−1s", -100L to "−0.1").forEach { (ms, label) -> SyncChip(label) { nudge(ms) } }
             Column(Modifier.width(92.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("%+.2fs".format(Locale.US, offset / 1000f), color = if (offset != 0L) HarborColors.Accent else Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                Text("%+.2fs".format(Locale.US, offset / 1000f), color = if (offset != 0L) HarborColors.Accent else HarborColors.Tint, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                 Text(if (offset > 0) "later" else if (offset < 0) "earlier" else "in sync", color = Subtle, fontSize = 10.5.sp)
             }
             listOf(100L to "+0.1", 1000L to "+1s").forEach { (ms, label) -> SyncChip(label) { nudge(ms) } }
@@ -1867,12 +1867,12 @@ internal fun AutoSyncPill(state: PlayerState, actions: PlayerActions) {
     val text = state.autoSync ?: return
     Box(Modifier.fillMaxWidth().padding(top = 18.dp), contentAlignment = Alignment.TopCenter) {
         Row(
-            Modifier.clip(RoundedCornerShape(14.dp)).background(Pop).border(1.dp, Color(0x14FFFFFF), RoundedCornerShape(14.dp)).padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            Modifier.clip(RoundedCornerShape(14.dp)).background(Pop).border(1.dp, HarborColors.Tint.copy(alpha = 0.078f), RoundedCornerShape(14.dp)).padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), color = HarborColors.Accent, strokeWidth = 2.dp)
-            Text(text, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Text(text, color = HarborColors.Tint, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             SyncChip("Cancel") { actions.cancelAutoSync() }
         }
     }
@@ -1882,7 +1882,7 @@ internal fun AutoSyncPill(state: PlayerState, actions: PlayerActions) {
 private fun SyncChip(label: String, onClick: () -> Unit) {
     Text(
         label,
-        color = Color.White,
+        color = HarborColors.Tint,
         fontSize = 13.sp,
         fontWeight = FontWeight.SemiBold,
         modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(PopRaised).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 9.dp),

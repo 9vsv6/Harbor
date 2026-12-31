@@ -4,6 +4,8 @@
 
 package app.harbor.android.ui.manga
 
+import app.harbor.android.ui.theme.PageFade
+import app.harbor.android.ui.theme.harborPage
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Pause
@@ -275,7 +277,7 @@ fun MangaDetailScreen(
     LazyColumn(
         Modifier
             .fillMaxSize()
-            .background(HarborColors.Canvas),
+            .harborPage(),
         state = list,
         contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = maxOf(barInset, keyboard) + 32.dp),
     ) {
@@ -300,6 +302,7 @@ fun MangaDetailScreen(
                             ),
                         ),
                 )
+                PageFade(Modifier.fillMaxWidth().height(300.dp))
                 Column(
                     Modifier
                         .fillMaxWidth()

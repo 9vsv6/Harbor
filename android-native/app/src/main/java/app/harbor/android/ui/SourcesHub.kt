@@ -44,7 +44,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -239,7 +238,7 @@ private fun AddButton(onClick: () -> Unit) = Row(
     Text("Add", color = OnAccent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
 }
 
-private val OnAccent = Color(0xFF1A1206)
+private val OnAccent get() = HarborColors.OnAccent
 
 /** As the Addons page: the search, then Browse and Installed with the page's own buttons beside them. */
 @Composable

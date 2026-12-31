@@ -300,7 +300,7 @@ internal fun CondensedHero(
             if (filters != null) Box {
                 PickerButton(Icons.Rounded.Tune, "Filters", fill = if (filters > 0) HarborColors.Ink else glass, tint = if (filters > 0) HarborColors.Canvas else HarborColors.Ink, onClick = onFilters)
                 if (filters > 0) Box(Modifier.align(Alignment.TopEnd).size(17.dp).clip(CircleShape).background(HarborColors.Accent), contentAlignment = Alignment.Center) {
-                    Text("$filters", color = Color(0xFF1A1206), fontSize = 10.sp, lineHeight = 10.sp, fontWeight = FontWeight.Bold)
+                    Text("$filters", color = HarborColors.OnAccent, fontSize = 10.sp, lineHeight = 10.sp, fontWeight = FontWeight.Bold)
                 }
             }
             if (!refreshNextToBack) PickerButton(Icons.Rounded.Refresh, "Refresh", fill = glass, busy = loading, onClick = onRefresh)
@@ -427,7 +427,7 @@ internal fun playableHere(stream: Stream, settings: AppSettings, hasDebrid: Bool
 @Composable
 private fun CantPlay(stream: Stream) = Text(
     if (stream.infoHash != null) "Torrent: enable Local P2P streaming or add a debrid account in Settings" else "Not playable in Harbor yet",
-    color = Color(0xFFE57373), fontSize = 13.sp,
+    color = Color(0xFFE57373).onPage, fontSize = 13.sp,
 )
 
 /** "⚡ Instant · 5.3 GB", then the formats as set on the Stream badges page, the flags and the addon. */

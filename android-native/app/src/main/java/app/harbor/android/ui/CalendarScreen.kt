@@ -71,6 +71,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -493,7 +494,7 @@ private fun emptyBody(source: CalendarSource, dub: Boolean, filter: CalendarFilt
 
 // ---------------- Header controls ----------------
 
-private val PillBorder = Color(0x40505257)
+private val PillBorder get() = lerp(HarborColors.Raised, HarborColors.InkSubtle, 0.33f).copy(alpha = 0.251f)
 
 @Composable
 private fun MonthControls(month: YearMonth, onPrev: () -> Unit, onToday: () -> Unit, onNext: () -> Unit, fill: Boolean, modifier: Modifier = Modifier) {
@@ -687,9 +688,9 @@ private fun DayCell(
 private data class TypeTag(val label: String, val fill: Color, val ink: Color)
 
 private fun typeTag(item: CalendarItem) = when {
-    item.kind == "anime" -> TypeTag("Anime", Color(0x33FB7185), Color(0xFFFECDD3))
-    item.kind == "movie" -> TypeTag("Movie", Color(0x33FBBF24), Color(0xFFFDE68A))
-    else -> TypeTag("TV", Color(0x3360A5FA), Color(0xFFBFDBFE))
+    item.kind == "anime" -> TypeTag("Anime", Color(0x33FB7185), Color(0xFFFECDD3).onPage)
+    item.kind == "movie" -> TypeTag("Movie", Color(0x33FBBF24), Color(0xFFFDE68A).onPage)
+    else -> TypeTag("TV", Color(0x3360A5FA), Color(0xFFBFDBFE).onPage)
 }
 
 @Composable
@@ -756,7 +757,7 @@ private fun DayModal(date: LocalDate, items: List<CalendarItem>, large: Boolean,
             val maxH = maxHeight * 0.8f
             Column(
                 Modifier.widthIn(max = 560.dp).fillMaxWidth(0.92f).heightIn(max = maxH).clip(RoundedCornerShape(18.dp))
-                    .border(1.dp, Color(0x66505257), RoundedCornerShape(18.dp)).background(HarborColors.Elevated)
+                    .border(1.dp, PillBorder.copy(alpha = 0.4f), RoundedCornerShape(18.dp)).background(HarborColors.Elevated)
                     .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {},
             ) {
                 Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 12.dp, top = 18.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -795,7 +796,7 @@ private fun DayRow(item: CalendarItem, large: Boolean, hideTypeTag: Boolean, onC
             if (item.kind == "episode" || item.kind == "anime") Text(item.label, color = HarborColors.InkMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             item.time?.let { time ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Icon(Icons.Outlined.Schedule, null, tint = Color(0xFFFDA4AF), modifier = Modifier.size(11.dp))
+                    Icon(Icons.Outlined.Schedule, null, tint = Color(0xFFFDA4AF).onPage, modifier = Modifier.size(11.dp))
                     Text(time + (countdown(item.atMs) ?: ""), color = HarborColors.InkSubtle, fontSize = 11.sp, fontWeight = FontWeight.Medium)
                 }
             }
@@ -840,7 +841,7 @@ private fun ErrorShell(message: String) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text("Couldn't load the calendar", color = Color(0xFFFFE4E6), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text("Couldn't load the calendar", color = Color(0xFFFFE4E6).onPage, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         Text(message, color = Color(0xD9FFE4E6), fontSize = 12.5.sp, textAlign = TextAlign.Center)
     }
 }

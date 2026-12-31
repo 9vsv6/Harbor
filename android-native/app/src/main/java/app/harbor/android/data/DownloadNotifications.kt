@@ -50,7 +50,7 @@ internal object DownloadNotifications {
             val manager = context.getSystemService(NotificationManager::class.java)
             if (!manager.areNotificationsEnabled()) return
             manager.createNotificationChannel(NotificationChannel(CHANNEL, app.harbor.android.i18n.I18n.tr("Downloads"), NotificationManager.IMPORTANCE_LOW))
-            val launch = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+            val launch = PendingIntent.getActivity(context, 0, Intent(context, app.harbor.android.HarborActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
             val notification = Notification.Builder(context, CHANNEL)
                 .setSmallIcon(android.R.drawable.stat_sys_download)
                 .setContentTitle(item.title)
