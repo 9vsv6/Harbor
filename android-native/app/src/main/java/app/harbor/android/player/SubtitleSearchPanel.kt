@@ -44,7 +44,7 @@ import app.harbor.android.i18n.Text
 
 private val SearchMuted = Color(0x99FFFFFF)
 private val SearchSubtle = Color(0x73FFFFFF)
-private val SearchRaised = Color(0xFF323337)
+private val SearchRaised = PlayerMenuColors.raised(Color(0xFF323337))
 private val SearchEdge = Color(0x26FFFFFF)
 private val AddedGreen = Color(0xFF34D399)
 private const val PAGE_SIZE = 30
@@ -119,7 +119,7 @@ internal fun SubtitleSearchPanel(state: PlayerState, actions: PlayerActions, mod
     Column(modifier) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
-                Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(10.dp)).background(Color(0x99121316))
+                Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(10.dp)).background(PlayerMenuColors.raised(Color(0x99121316)))
                     .border(1.dp, SearchEdge, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

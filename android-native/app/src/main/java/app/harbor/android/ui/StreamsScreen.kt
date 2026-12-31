@@ -423,12 +423,16 @@ private fun StreamsScreenBody(
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
+        // A film's only video is the film itself.
+        val episode = remember(meta, videoId) { meta?.videos?.firstOrNull { it.id == videoId && it.episode != null } }
+        SourcesBackdrop(meta?.let { episode?.thumbnail ?: it.background ?: it.poster })
         val wide = maxWidth >= 600.dp && tabletLayout()
         val side = if (wide) 40.dp else 18.dp
         // Nothing came back: no kinds, addons or filters to choose between.
         val nothing = all != null && all.isEmpty() && !loading
         val beside = maxWidth >= 700.dp && maxWidth > maxHeight
-        val heroHeight = if (beside) (maxHeight * 0.52f).coerceIn(200.dp, 420.dp) else minOf(maxWidth * (if (wide) 0.6f else 0.82f), maxHeight * 0.46f)
+        // About what the buttons, the logo and the lines under it take.
+        val heroHeight = if (beside) (maxHeight * 0.52f).coerceIn(200.dp, 300.dp) else if (wide) 320.dp else 280.dp
         // The shared notices sit closer together in the usual layout's own spacing.
         val gap = if (condensed) Modifier.padding(top = 14.dp) else Modifier
         LazyColumn(
@@ -439,7 +443,7 @@ private fun StreamsScreenBody(
         ) {
             if (condensed) item(key = "hero") {
                 CondensedHero(
-                    repository, meta, metaSettled, meta?.name?.takeIf { it.isNotBlank() } ?: title.substringBefore(" · "), title.substringAfter(" · ", "").takeIf { it.isNotBlank() },
+                    repository, meta, metaSettled, meta?.name?.takeIf { it.isNotBlank() } ?: title.substringBefore(" · "), title.substringAfter(" · ", "").takeIf { it.isNotBlank() }, episode,
                     heroHeight, side, wide, loading, if (nothing) null else activeFilters, settings.pickerRefreshNextToBack,
                     onBack, onFilters = { filtersOpen = true }, onRefresh = refresh,
                 )
@@ -454,7 +458,8 @@ private fun StreamsScreenBody(
             }
             if (!condensed) item(key = "title") {
                 val current = meta
-                Column(Modifier.padding(top = 10.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (current != null && episode != null) SourcesEpisodeHeader(current.name, episode, if (wide) 60f else 36f, Modifier.padding(top = 10.dp, bottom = 6.dp))
+                else Column(Modifier.padding(top = 10.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val eyebrow = listOfNotNull(current?.year) + current?.genres.orEmpty().take(2)
                     if (eyebrow.isNotEmpty()) {
                         Text(eyebrow.joinToString("  ·  ").uppercase(), color = HarborColors.InkSubtle, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 3.5.sp)
@@ -588,7 +593,7 @@ private fun StreamsScreenBody(
         val artPx = with(androidx.compose.ui.platform.LocalDensity.current) { heroHeight.toPx() } * 0.55f
         val pastArt by remember(artPx) { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > artPx } }
         if (condensed && pastArt) Box(
-            Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to HarborColors.Canvas, 0.65f to HarborColors.Canvas, 1f to Color.Transparent)).statusBarsPadding().height(18.dp),
+            Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to HarborColors.Canvas.copy(alpha = 0.9f), 0.65f to HarborColors.Canvas.copy(alpha = 0.85f), 1f to Color.Transparent)).statusBarsPadding().height(18.dp),
         )
         details?.let { item -> SourceDetailsSheet(item, settings, debrid != null, { details = null }, download) { play(item) } }
         if (filtersOpen) SourceFiltersSheet(
@@ -611,8 +616,7 @@ private fun StreamsScreenBody(
         // PC's Connecting screen while a link is fetched, or while auto-play finds the best source.
         val autoPlaying = (autoPlay || forceAutoPlay) && !autoPlayed && loading && error == null
         if (status != null || autoPlaying) {
-            val episode = remember(meta, videoId) { meta?.videos?.firstOrNull { it.id == videoId } }
-            HarborConnecting(meta, episode, onCancel = {
+            HarborConnecting(meta, remember(meta, videoId) { meta?.videos?.firstOrNull { it.id == videoId } }, onCancel = {
                 job?.cancel(); status = null; connecting = null
                 if (autoPlaying) { autoPlayed = true }
             })

@@ -38,7 +38,7 @@ sealed interface SubChoice {
     data class Addon(val subtitle: Subtitle) : SubChoice
 }
 
-enum class Panel { Subtitles, SubStyle, Audio, Speed, Sources, Episodes, Sleep, Anime4K, XRay, Picture, Chapters, Cast, Processing }
+enum class Panel { Subtitles, SubStyle, Audio, Speed, Sources, Episodes, Sleep, Anime4K, XRay, Picture, Chapters, Cast, Processing, Volume, AutoSkip, Loop, Jump, Clip, Dials, More, Layout, Tools }
 
 /** Harbor's "More like this" end screen: "shrink" while the film still plays in a corner, "full" once it ends. */
 enum class EndScreenMode { Full, Shrink }
@@ -97,23 +97,6 @@ class PlayerState {
         return ((covered + 10f) / playerHeightDp - subBottom).coerceAtLeast(0f)
     }
 
-    /**
-     * How far the middle buttons (and the loading ring in their place) move up. On a short screen (a
-     * phone on its side) the exact middle is where a second subtitle line goes, so they sit in the gap
-     * between the title and two lines of subtitles instead.
-     */
-    val middleLiftDp: Float get() {
-        // Subtitles that keep their place are under the controls, not in the middle's way.
-        if (!subtitlesLift) return 0f
-        val h = playerHeightDp
-        val bottom = controlsHeightDp
-        if (tv || h <= 0f || bottom <= 0f) return 0f
-        val subsTop = h - bottom - 10f - 92f
-        // Always clear of "Does this stream look right?" (92dp down, about 44dp tall), shown or not: the
-        // buttons moved as it came and went.
-        val center = (84f + (subsTop - 84f) / 2f).coerceAtLeast(92f + 44f + 6f + 29f)
-        return (h / 2f - center).coerceAtLeast(0f)
-    }
     /** Where Skip and Resume sit on a phone or tablet: just above the controls, whether or not they show. */
     val pillsAboveControlsDp: Float get() = if (controlsHeightDp > 0f) controlsHeightDp + 12f else 120f
     /** Running on a TV (remote, no touch). */
@@ -168,15 +151,29 @@ class PlayerState {
     var smartOffHere by mutableStateOf(false)
     var smartError by mutableStateOf<String?>(null)
     var showStats by mutableStateOf(false)
-    var statsSize by mutableStateOf("")
-    var statsFps by mutableStateOf("")
-    var statsDrops by mutableStateOf("")
+    /** The engine's own numbers for the stats panel: a name and its value. */
+    var statsRows by mutableStateOf<List<Pair<String, String>>>(emptyList())
+    /** "4K", "1080p"… and "HDR", "DV"…, read from the picture; null until they are known. */
+    var measuredQuality by mutableStateOf<String?>(null)
+    var videoRange by mutableStateOf<String?>(null)
+    /** A GIF being recorded, or a GIF or clip being saved. */
+    var capture by mutableStateOf<CaptureStatus?>(null)
+    /** The part of this video that repeats. */
+    var loop by mutableStateOf(AbLoop())
+    /** Brightness, contrast, saturation and gamma work with this engine. */
+    var pictureDials by mutableStateOf(false)
     var smartShaderNames by mutableStateOf<List<String>>(emptyList())
     var anime4kAvailable by mutableStateOf(false)
     var anime4kLoading by mutableStateOf(false)
     /** The lighter level Anime4K runs at on this device for this kind of video ("Light"), or null at your pick. */
     var anime4kAdjusted by mutableStateOf<String?>(null)
     var subLoading by mutableStateOf(false)
+    /** The video's own track showing as the second subtitle (mpv). */
+    var secondSub by mutableStateOf<String?>(null)
+    /** The addons are being asked while a list of sources is already there. */
+    var sourcesLoading by mutableStateOf(false)
+    /** The subtitle last shown, for the menu's On after Off. */
+    var lastSubChoice: SubChoice? = null
 
     var skip by mutableStateOf<SkipSegment?>(null)
     /** Harbor's injected ad skip: the marked ads, this source's fingerprint, and whether the title is new. */

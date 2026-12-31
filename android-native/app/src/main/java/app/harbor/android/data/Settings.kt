@@ -21,6 +21,7 @@ private val settingsGroups = mapOf(
     "mangaGroup" to listOf("mangaEnabled", "mangaUpscaleEnabled", "mangaUpscaleQuality", "mangaUpscaleAutoDownload", "mangaPreUpscaleDownloads", "mangaKeepUpscaledOnly", "ebooksEnabled", "navHidden", "navOrder"),
     "seasonalGroup" to listOf("christmasBanner", "christmasDismissed"),
     "screenGroup" to listOf("screensaver", "screensaverDelayMin", "screensaverStyle", "screensaverPictures", "screensaverPictureSec", "screensaverShuffle"),
+    "playerToolsGroup" to listOf("playerToolPlaces", "playerQualityBadge", "playerClock", "playerTimeLeft"),
     "loadingGroup" to listOf("parallelConnections", "parallelConnectionCount", "streamDiskCache", "streamDiskCacheGb", "seasonSourceLock"),
     "policyGroup" to listOf("adultContent", "autoSyncOnV1"),
     "homeGroup" to listOf("cwPreferEpisodeStill", "libraryBookmarkedOnly", "pageLayouts"),
@@ -541,6 +542,7 @@ data class AppSettings(
     val loadingGroup: StreamLoadingSettings = StreamLoadingSettings(),
     val notificationGroup: NotificationSettings = NotificationSettings(),
     val homeGroup: HomeSettings = HomeSettings(),
+    val playerToolsGroup: PlayerToolsSettings = PlayerToolsSettings(),
     @kotlinx.serialization.EncodeDefault
     val policyGroup: PolicySettings = PolicySettings(),
 ) {
@@ -584,8 +586,26 @@ data class AppSettings(
     val screensaverPictures: List<String> get() = screenGroup.screensaverPictures
     val screensaverPictureSec: Int get() = screenGroup.screensaverPictureSec
     val screensaverShuffle: Boolean get() = screenGroup.screensaverShuffle
+    val playerToolPlaces: Map<String, String> get() = playerToolsGroup.playerToolPlaces
+    val playerQualityBadge: Boolean get() = playerToolsGroup.playerQualityBadge
+    val playerClock: Boolean get() = playerToolsGroup.playerClock
+    val playerTimeLeft: Boolean get() = playerToolsGroup.playerTimeLeft
+    fun withPlayerTools(change: (PlayerToolsSettings) -> PlayerToolsSettings): AppSettings = copy(playerToolsGroup = change(playerToolsGroup))
     val autoSyncExperimental: Boolean get() = subtitleAutoSync
 }
+
+/** The player's own layout on phones and tablets ("Edit player layout" in its More menu). */
+@Serializable
+data class PlayerToolsSettings(
+    /** Buttons you moved: a PlayerTool id to a ToolPlace id. The rest are where they usually are. */
+    val playerToolPlaces: Map<String, String> = emptyMap(),
+    /** "4K HDR" beside the title, measured from the picture. */
+    val playerQualityBadge: Boolean = true,
+    /** The time now and when the video ends, under the title. */
+    val playerClock: Boolean = false,
+    /** The time left instead of the length, at the end of the seek bar. */
+    val playerTimeLeft: Boolean = false,
+)
 
 /** Grouped so AppSettings stays under the JVM 255-slot constructor limit; saved flat (see flattenSettingsGroups). */
 @Serializable

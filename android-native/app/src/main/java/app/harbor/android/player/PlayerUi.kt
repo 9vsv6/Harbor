@@ -188,13 +188,43 @@ interface PlayerActions {
     fun shrinkVideo(left: Float, bottom: Float, scale: Float)
     fun toggleMute()
     fun setVolumeLevel(level: Float)
+
+    // ---- The tools of Harbor's Android release (PlayerTools.kt) ----
+
+    fun playPrevious() {}
+    fun takeScreenshot() {}
+    /** Starts a GIF, or stops and saves the one being recorded. */
+    fun toggleGif() {}
+    fun discardGif() {}
+    /** Saves the last [seconds] of what played as a video. */
+    fun saveClip(seconds: Int) {}
+    /** Opens the playing source again, where it is. */
+    fun reloadSource() {}
+    /** The volume now, and the loudest it goes: 1 is the phone's full volume, more is the player's own boost. */
+    fun playerVolume(): Float = 1f
+    fun maxVolume(): Float = 1f
+    fun setPlayerVolume(level: Float) {}
+    fun setPicture(brightness: Int, contrast: Int, saturation: Int, gamma: Int) {}
+    /** What can be done with the playing stream itself. */
+    fun streamActions(): List<StreamAction> = emptyList()
+    fun useStream(action: StreamAction) {}
+    /** The link of a listed source, or its magnet. */
+    fun copySource(stream: app.harbor.android.data.Stream) {}
+    /** Looks for this video's sources again. */
+    fun refreshSources() {}
+    /** A subtitle file from this device, added to the list and shown. */
+    fun loadSubtitleFile() {}
+    /** Saves what's playing for offline. */
+    fun downloadPlaying() {}
+    /** mpv: one of the video's own subtitles under the first; null takes it away. */
+    fun setSecondSubtitle(key: String?) {}
 }
 
 private val Scrim = Color(0xB3000000)
 
 /** How far subtitles move up, as a fraction of the height, while the controls show. */
 const val CONTROLS_LIFT = 0.16f
-private val PanelColor = Color(0xF21A1C20)
+private val PanelColor = PlayerMenuColors.back(Color(0xF21A1C20))
 
 @Composable
 fun PlayerUi(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions, canCast: Boolean = false) {
@@ -322,7 +352,7 @@ fun PlayerUi(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions, can
         // Nothing of the player shows over a Connecting screen (PC's auto-play-transition), on TV or not.
         val covered = connecting || state.tvCovered
         if (!connecting && state.buffering && !state.ended && state.error == null) {
-            CircularProgressIndicator(Modifier.align(Alignment.Center).offset(y = (-state.middleLiftDp).dp).size(56.dp), color = Color.White, strokeWidth = 3.dp)
+            CircularProgressIndicator(Modifier.align(Alignment.Center).size(56.dp), color = Color.White, strokeWidth = 3.dp)
         }
         // Mirrors PC's src/components/player/p2p-status-chip.tsx (phones/tablets only; TV layout untouched).
         if (!state.tv && !covered && state.settings.playerP2pChip && state.p2pStats != null) {
@@ -444,16 +474,18 @@ fun PlayerUi(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions, can
                 onPlay = { r -> app.harbor.android.data.PlayQueue.startItem(r)?.let(actions::playQueued) },
                 onPlayItem = actions::playQueued, onOpen = actions::endScreenInfo)
         }
-        HarborPopovers(state, prefs, actions)
-        if (!state.tv && state.showStats) SmartPictureStats(state, actions, Modifier.align(Alignment.TopEnd).padding(16.dp))
+        if (!state.tv && !covered) PlayerToolOverlays(state, actions)
+        HarborPopovers(state, prefs, actions, canCast)
         if (state.tv && state.panel == Panel.Subtitles) TvSubtitlePanel(state, prefs, actions)
         if (state.tv && state.panel == Panel.Audio) TvAudioPanel(state, actions)
         if (state.tv && state.panel == Panel.Picture) TvPicturePanel(state, actions)
         if (state.tv && state.panel == Panel.Processing) app.harbor.android.ui.tv.TvVideoProcessing { state.panel = null }
         if (state.panel == Panel.SubStyle) SubStyleBar(state, prefs, actions)
         SubSyncBar(state, actions)
-        AutoSyncPill(state, actions)
-        AutoSyncDialogs(state, actions)
+        if (state.tv) {
+            AutoSyncPill(state, actions)
+            AutoSyncDialogs(state, actions)
+        } else AutoSyncChip(state, actions)
         if (state.tv) TvLiveSync(state, actions) else LiveSyncPanel(state, actions)
         if (state.tv) TvDelayBar(state, actions)
 
@@ -781,7 +813,7 @@ private fun AdReportButton(state: PlayerState, actions: PlayerActions) {
     var sending by remember { mutableStateOf(false) }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = { open = false },
-        containerColor = HarborColors.Surface,
+        containerColor = PlayerMenuColors.back(HarborColors.Surface),
         title = { Text(if (about) "What is this?" else "Report an injected ad", color = Color.White, fontWeight = FontWeight.SemiBold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -797,7 +829,7 @@ private fun AdReportButton(state: PlayerState, actions: PlayerActions) {
                     color = Color(0xCCFFFFFF), fontSize = 14.sp, lineHeight = 20.sp,
                 )
                 ranges.forEachIndexed { i, (start, end) ->
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(PlayerMenuColors.raised(HarborColors.Elevated)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("Starts at ${adClock(start)}", color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
                             Text("Now", color = HarborColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { ranges[i] = state.positionMs to end }.padding(6.dp))
@@ -885,7 +917,7 @@ private fun ResumePill(state: PlayerState, actions: PlayerActions, modifier: Mod
 @Composable
 private fun ErrorCard(message: String, state: PlayerState, actions: PlayerActions, modifier: Modifier) {
     Column(
-        modifier.widthIn(max = 420.dp).background(Color(0xF0181A1E), RoundedCornerShape(20.dp)).padding(22.dp),
+        modifier.widthIn(max = 420.dp).background(PlayerMenuColors.back(Color(0xF0181A1E)).copy(alpha = 0.94f), RoundedCornerShape(20.dp)).padding(22.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

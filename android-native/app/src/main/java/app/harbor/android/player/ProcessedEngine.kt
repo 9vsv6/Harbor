@@ -199,6 +199,9 @@ internal class ProcessedEngine(
     }
     override val videoSize get() = inner.videoSize
     override val hdrVideo get() = inner.hdrVideo
+    override fun readStats(done: (List<Pair<String, String>>) -> Unit) = inner.readStats(done)
+    override val supportsPicture get() = inner.supportsPicture
+    override fun setPicture(brightness: Int, contrast: Int, saturation: Int, gamma: Int) = inner.setPicture(brightness, contrast, saturation, gamma)
     override fun setVolume(level: Float) = inner.setVolume(level)
     override val maxVolume get() = inner.maxVolume
 

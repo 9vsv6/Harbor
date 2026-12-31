@@ -18,7 +18,8 @@ class TranslationTablesTest {
     @Test fun everyLanguageHasATableWithTheSameTexts() {
         val tables = UiLanguages.all.map { it.code }.filter { it != "en" }.associateWith(::table)
         // Texts of this app that every language must have, whatever Harbor PC's own tables hold.
-        val needed = listOf("top match", "more results", "check the spelling, or try fewer words.", "recent searches", "{=a} movies", "search {=a}", "series (one)", "history (watched)", "light (colour)")
+        val needed = listOf("top match", "more results", "check the spelling, or try fewer words.", "recent searches", "{=a} movies", "search {=a}", "series (one)", "history (watched)", "light (colour)",
+            "auto-skip", "save video clip", "clip saved without sound to {path}", "couldn't download this subtitle", "looping {a} – {b}", "save the last {n} seconds", "ends {time}")
         tables.forEach { (code, words) -> needed.forEach { assertTrue("$code: $it", !words[it].isNullOrBlank()) } }
     }
 

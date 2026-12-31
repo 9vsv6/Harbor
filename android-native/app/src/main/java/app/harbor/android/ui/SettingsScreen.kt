@@ -1204,8 +1204,8 @@ private fun PlayerSection(repository: Repository, settings: AppSettings, set: ((
         if (!app.harbor.android.perf.Perf.isTv) ToggleRow("Use title artwork in the player", "Show the movie or show logo when available.", settings.playerTitleArtwork) { on -> set { it.copy(playerTitleArtwork = on) } }
         ToggleRow("Show stream quality under the title", "The source's quality, such as 4K or 1080p, next to the title.", settings.qualityInPlayer) { v -> set { it.copy(qualityInPlayer = v) } }
         ToggleRow("Volume pop-up while watching", "Shows the volume and brightness level while you swipe the edges.", settings.volumePopup) { v -> set { it.copy(volumePopup = v) } }
-        ToggleRow("Screen lock button", "Locks the controls so a pocket or a child can't tap them.", settings.screenLock) { v -> set { it.copy(screenLock = v) } }
-        ToggleRow("Chapters button", "Adds the Chapters menu to the controls when a video has chapters.", settings.chapterMenu) { v -> set { it.copy(chapterMenu = v) } }
+        ToggleRow("Screen lock button", "Locks the controls so a pocket or a child can't tap them.", settings.screenLock) { v -> set { app.harbor.android.player.ToolLayout.unmoved(app.harbor.android.player.PlayerTool.Lock, it.copy(screenLock = v)) } }
+        ToggleRow("Chapters button", "Adds the Chapters menu to the controls when a video has chapters.", settings.chapterMenu) { v -> set { app.harbor.android.player.ToolLayout.unmoved(app.harbor.android.player.PlayerTool.Chapters, it.copy(chapterMenu = v)) } }
         HarborHeading("Seek bar", null)
         ToggleRow(
             "Show thumbnail preview while seeking",

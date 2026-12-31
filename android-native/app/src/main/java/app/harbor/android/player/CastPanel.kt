@@ -63,7 +63,7 @@ private data class CastDevice(val id: String, val name: String, val detail: Stri
 
 /** How long an empty search runs before it says nothing was found. */
 private const val SCAN_MS = 12_000L
-private val Tile = Color(0xFF323337)
+private val Tile = PlayerMenuColors.raised(Color(0xFF323337))
 private val Faint = Color(0x73FFFFFF)
 
 /**
