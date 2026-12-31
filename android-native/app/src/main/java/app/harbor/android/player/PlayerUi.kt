@@ -208,6 +208,16 @@ interface PlayerActions {
     /** What can be done with the playing stream itself. */
     fun streamActions(): List<StreamAction> = emptyList()
     fun useStream(action: StreamAction) {}
+    /** The link of a listed source, or its magnet. */
+    fun copySource(stream: app.harbor.android.data.Stream) {}
+    /** Looks for this video's sources again. */
+    fun refreshSources() {}
+    /** A subtitle file from this device, added to the list and shown. */
+    fun loadSubtitleFile() {}
+    /** Saves what's playing for offline. */
+    fun downloadPlaying() {}
+    /** mpv: one of the video's own subtitles under the first; null takes it away. */
+    fun setSecondSubtitle(key: String?) {}
 }
 
 private val Scrim = Color(0xB3000000)
@@ -743,7 +753,7 @@ private fun SkipButton(skip: app.harbor.android.data.SkipSegment?, state: Player
         }
         val shape = RoundedCornerShape(50)
         Row(
-            Modifier.height(46.dp).clip(shape).background(PlayerMenuColors.back(Color(0xD9121316)).copy(alpha = 0.85f)).border(1.dp, if (ad) Color(0x80FB7185) else Color(0x2EFFFFFF), shape)
+            Modifier.height(46.dp).clip(shape).background(Color(0xD9121316)).border(1.dp, if (ad) Color(0x80FB7185) else Color(0x2EFFFFFF), shape)
                 .clickable { actions.skipSegment() }
                 .drawBehind {
                     val line = 3.dp.toPx()
@@ -1075,7 +1085,7 @@ private fun Muted(text: String) {
 private fun Pill(label: String, primary: Boolean, onClick: () -> Unit) {
     Box(
         // A dark glass with a light edge: readable over bright scenes too (white on 15% white vanished there).
-        Modifier.clip(RoundedCornerShape(50)).background(if (primary) Color.White else PlayerMenuColors.back(Color(0xB3121316)).copy(alpha = 0.7f))
+        Modifier.clip(RoundedCornerShape(50)).background(if (primary) Color.White else Color(0xB3121316))
             .then(if (primary) Modifier else Modifier.border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(50)))
             .clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 10.dp),
     ) {

@@ -168,6 +168,12 @@ class PlayerState {
     /** The lighter level Anime4K runs at on this device for this kind of video ("Light"), or null at your pick. */
     var anime4kAdjusted by mutableStateOf<String?>(null)
     var subLoading by mutableStateOf(false)
+    /** The video's own track showing as the second subtitle (mpv). */
+    var secondSub by mutableStateOf<String?>(null)
+    /** The addons are being asked while a list of sources is already there. */
+    var sourcesLoading by mutableStateOf(false)
+    /** The subtitle last shown, for the menu's On after Off. */
+    var lastSubChoice: SubChoice? = null
 
     var skip by mutableStateOf<SkipSegment?>(null)
     /** Harbor's injected ad skip: the marked ads, this source's fingerprint, and whether the title is new. */

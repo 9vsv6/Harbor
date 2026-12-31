@@ -78,8 +78,8 @@ class LiveSync(val baseDelayMs: Long, val baseScale: Double, val fromVideo: Bool
     val dirty get() = points.isNotEmpty()
 }
 
-private val Sheet = PlayerMenuColors.back(Color(0xF21E1F23))
-private val Raised = PlayerMenuColors.raised(Color(0xFF2C2D32))
+private val Sheet = if (app.harbor.android.perf.Perf.isTv) Color(0xF21E1F23) else PlayerMenuColors.Surface.copy(alpha = 0.92f)
+private val Raised = PlayerMenuColors.back(Color(0xFF2C2D32))
 private val Edge = Color(0x1AFFFFFF)
 private val Muted = Color(0x99FFFFFF)
 private val Subtle = Color(0x73FFFFFF)

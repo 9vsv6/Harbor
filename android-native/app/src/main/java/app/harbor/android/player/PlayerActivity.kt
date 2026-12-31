@@ -236,6 +236,13 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     private val audioFilePicker: androidx.activity.result.ActivityResultLauncher<Array<String>> = registerForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
     ) { uri -> if (uri != null) externalAudio.onFilePicked(uri) }
+    private var resumeAfterPick = false
+    private val subtitlePicker: androidx.activity.result.ActivityResultLauncher<Array<String>> = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        resumeAfterPicking()
+        if (uri != null) addSubtitleFile(uri)
+    }
     private val externalAudio by lazy {
         ExternalAudioController(
             context = this,
@@ -776,6 +783,9 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         offlineRecovery = false
         state.hasPlayed = false
         state.sources = null
+        sourcesJob?.cancel()
+        sourcesJob = null
+        state.sourcesLoading = false
         state.ended = false
         state.skip = null
         segments = emptyList()
@@ -813,6 +823,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         audioChecked = false
         userPickedAudio = false
         secondaryDone = false
+        state.secondSub = null
         bufferingSince = 0L
         state.creditsAtMs = 0
         state.chapters = emptyList()
@@ -1658,6 +1669,8 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             }
             is SubChoice.Embedded -> {
                 clearAddonSubtitle()
+                // One track can't be both lines.
+                if (state.secondSub == choice.key) setSecondSubtitle(null)
                 engine.selectText(choice.key)
                 engine.textTracks().firstOrNull { it.key == choice.key }?.language
                     ?.let { lang -> if (remember) app.harbor.android.data.TitleSubs.setLang(metaId, lang) }
@@ -1999,6 +2012,42 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         val track = text.firstOrNull { !it.selected && sameLanguage(it.language, lang) } ?: return
         secondaryDone = true
         engine.selectSecondaryText(track.key)
+        state.secondSub = track.key
+    }
+
+    override fun setSecondSubtitle(key: String?) {
+        secondaryDone = true
+        engine.selectSecondaryText(key)
+        state.secondSub = key
+    }
+
+    override fun loadSubtitleFile() {
+        // Paused while you're in the file picker, which would otherwise shrink the player to its little window.
+        resumeAfterPick = state.playing
+        if (state.playing) engine.pause()
+        if (runCatching { subtitlePicker.launch(arrayOf("*/*")) }.isFailure) resumeAfterPicking()
+    }
+
+    private fun resumeAfterPicking() {
+        if (resumeAfterPick) engine.play()
+        resumeAfterPick = false
+    }
+
+    /** A copy of the picked file, so it still opens once Android takes the picker's permission back. */
+    private fun addSubtitleFile(uri: android.net.Uri) {
+        val videoId = state.videoId
+        lifecycleScope.launch {
+            val picked = runCatching { withContext(Dispatchers.IO) { LocalSubtitle.copy(this@PlayerActivity, uri, prefs.subLanguage) } }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
+            if (state.videoId != videoId) return@launch
+            if (picked == null) {
+                state.hint = "That subtitle didn't load"
+                state.hintIcon = 0
+                return@launch
+            }
+            state.addonSubs = (listOf(picked) + state.addonSubs.orEmpty()).distinctBy { it.url }
+            selectSubtitle(SubChoice.Addon(picked))
+        }
     }
 
     private fun isSdh(label: String?, detail: String?): Boolean {
@@ -2179,7 +2228,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         (it.startsWith("http://") || it.startsWith("https://")) && !app.harbor.android.data.TorrentEngine.isLocalEngineUrl(it)
     }
 
-    private fun magnetLink(): String? = currentStream?.let { stream ->
+    private fun magnetLink(stream: app.harbor.android.data.Stream? = currentStream): String? = stream?.let {
         stream.infoHash?.takeIf { it.isNotBlank() }?.let { hash ->
             "magnet:?xt=urn:btih:$hash" + stream.sources.orEmpty().filter { it.startsWith("tracker:") }.take(10)
                 .joinToString("") { "&tr=" + android.net.Uri.encode(it.removePrefix("tracker:")) }
@@ -2211,6 +2260,9 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         state.hint = "Copied"
         state.hintIcon = 0
     }
+
+    override fun copySource(stream: app.harbor.android.data.Stream) =
+        copyLink(stream.url?.takeIf { it.startsWith("http://") || it.startsWith("https://") } ?: magnetLink(stream))
 
     private fun openStream(about: android.content.Intent.(android.net.Uri) -> Unit) {
         val link = shareableUrl() ?: return
@@ -3319,23 +3371,29 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         }
     }
 
-    override fun downloadEpisode(video: Video) {
+    override fun downloadEpisode(video: Video) = download(video.id, episodeCode(video), "${state.title} · ${episodeCode(video)}")
+
+    override fun downloadPlaying() {
+        val episode = state.episodes.firstOrNull { it.id == state.videoId }
+        if (episode != null) downloadEpisode(episode) else download(state.videoId, state.title, state.title)
+    }
+
+    private fun download(videoId: String, name: String, title: String) {
         lifecycleScope.launch {
-            state.hint = "Finding a download for ${episodeCode(video)}…"
+            state.hint = "Finding a download for $name…"
             val show = metaId
             val kind = type
-            val title = "${state.title} · ${episodeCode(video)}"
             val poster = meta?.poster
             try {
-                if (!withContext(Dispatchers.IO) { Downloads.hasDownload(applicationContext, show, kind, video.id) }) {
-                    val ranked = Playback.preferSource(rankedHere(video.id), currentRef(), repository.debrid.value != null)
+                if (!withContext(Dispatchers.IO) { Downloads.hasDownload(applicationContext, show, kind, videoId) }) {
+                    val ranked = Playback.preferSource(rankedHere(videoId), currentRef(), repository.debrid.value != null)
                     val ready = Downloads.resolve(ranked, repository) ?: error("No downloadable source found")
                     withContext(Dispatchers.IO) {
-                        Downloads.enqueue(applicationContext, ready.url, show, kind, video.id, title, poster,
+                        Downloads.enqueue(applicationContext, ready.url, show, kind, videoId, title, poster,
                             ready.stream.behaviorHints?.proxyHeaders?.request.orEmpty(), ready.addonId, Playback.streamKey(ready.stream), ready.stream.fileIdentity, ready.stream)
                     }
                 }
-                state.hint = "Episode is in Downloads"
+                state.hint = if (state.episodes.any { it.id == videoId }) "Episode is in Downloads" else "Saved to Downloads"
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
             } catch (_: Exception) {
@@ -3568,23 +3626,52 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             // Links arrive one extractor at a time; the list fills in as they do.
             return rank(plugins.links(this, item, videoId.removePrefix("plugin:")) { onPartial(rank(it)) })
         }
-        val debrid = repository.debrid.value
-        val localTorrent = app.harbor.android.data.TorrentEngine.canPlay(state.settings)
-        return Playback.ranked(repository.addons.value, type, videoId, debrid, state.settings, media3 = engine is ExoEngine, preferred = repository.preferredRelease(metaId, videoId), accounts = repository.debridAccounts())
-            .filter { it.stream.playable(debrid != null, localTorrent) }
+        return Playback.ranked(
+            repository.addons.value, type, videoId, repository.debrid.value, state.settings, media3 = engine is ExoEngine, preferred = repository.preferredRelease(metaId, videoId),
+            accounts = repository.debridAccounts(), onPartial = { onPartial(playableHere(it)) },
+        ).let(::playableHere)
     }
 
+    private fun playableHere(list: List<RankedStream>): List<RankedStream> {
+        val debrid = repository.debrid.value != null
+        val localTorrent = app.harbor.android.data.TorrentEngine.canPlay(state.settings)
+        return list.filter { it.stream.playable(debrid, localTorrent) }
+    }
+
+    private var sourcesJob: Job? = null
+
     override fun loadSources() {
-        if (state.sources != null) return
+        if (sourcesJob?.isActive == true || state.sources != null && metaId.startsWith("plugin:")) return
+        // What the sources page found for this shows at once; a search it left half done is finished behind it.
+        val known = app.harbor.android.data.SourceMemory.of(type, state.videoId, repository.addons.value, repository.debridAccounts())
+        val list = known?.list?.let(::playableHere).orEmpty()
+        if (state.sources == null && list.isNotEmpty()) state.sources = list
+        if (state.sources.isNullOrEmpty() || known?.complete != true) findSources()
+    }
+
+    private fun findSources() {
         val videoId = state.videoId
-        lifecycleScope.launch {
-            var done = false
-            val ranked = rankedHere(videoId) { partial ->
-                if (partial.isNotEmpty()) lifecycleScope.launch { if (!done && state.videoId == videoId) state.sources = partial }
+        sourcesJob?.cancel()
+        state.sourcesLoading = true
+        sourcesJob = lifecycleScope.launch {
+            try {
+                var done = false
+                val ranked = rankedHere(videoId) { partial ->
+                    // A list that's already there only grows: the first addon's few don't take the place of all of them.
+                    lifecycleScope.launch { if (!done && state.videoId == videoId && partial.size > state.sources.orEmpty().size) state.sources = partial }
+                }
+                done = true
+                if (state.videoId == videoId && (ranked.isNotEmpty() || state.sources == null)) state.sources = ranked
+            } finally {
+                if (sourcesJob === coroutineContext[Job]) state.sourcesLoading = false
             }
-            done = true
-            if (state.videoId == videoId) state.sources = ranked
         }
+    }
+
+    override fun refreshSources() {
+        if (state.sourcesLoading) return
+        app.harbor.android.data.AddonClient.forgetStreams()
+        findSources()
     }
 
     override fun playSource(source: RankedStream) {

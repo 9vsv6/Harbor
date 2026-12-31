@@ -2,6 +2,9 @@ package app.harbor.android.player
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.collectAsState
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -28,12 +31,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Speed
-import androidx.compose.material.icons.rounded.Cast
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Gif
-import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.runtime.Composable
@@ -68,7 +65,7 @@ enum class StreamAction { CopyLink, OpenInPlayer, OpenInBrowser, CopyMagnet, Sav
 
 private val Raised = PlayerMenuColors.raised(Color(0xFF323337))
 private val Faint = Color(0x99FFFFFF)
-private val Line = Color(0x14FFFFFF)
+private val Line = PlayerMenuColors.Line
 
 // ---- The buttons ----
 
@@ -323,39 +320,53 @@ private fun StatRow(label: String, value: String) {
 
 // ---- The menus ----
 
-/** Everything that isn't on a bar, then what the release's "•••" does with the stream. */
+/**
+ * The release's "•••" menu (context-menu/player-actions.tsx): the title's own actions, saving and syncing,
+ * then the stream's links. Under them stands every tool that isn't on a bar.
+ */
 @Composable
-internal fun ColumnScope.MoreMenu(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions, canCast: Boolean) = PopoverFrame("More", null, onClose = { state.panel = null }) {
+internal fun ColumnScope.MoreMenu(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions, canCast: Boolean) {
     val streamActions = remember(state.currentUrl, state.subChoice) { actions.streamActions() }
-    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(8.dp)) {
-        for (tool in ToolLayout.at(ToolPlace.More, state.settings)) {
-            if (available(tool, state, canCast)) MenuRow(painter(tool, state), nameOf(tool, state), marked(tool, state, prefs)) { use(tool, state, actions) }
+    val repository = (androidx.compose.ui.platform.LocalContext.current.applicationContext as app.harbor.android.HarborApp).repository
+    val shelves by repository.shelves.collectAsState()
+    var listing by remember { mutableStateOf(false) }
+    val meta = state.meta
+    fun act(action: StreamAction) { state.panel = null; actions.useStream(action) }
+    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(5.dp)) {
+        if (meta != null) {
+            val favourite = shelves.favorites.any { it.id == meta.id }
+            MenuRow(painterResource(if (favourite) R.drawable.ui_unfavorite else R.drawable.ui_favorite), if (favourite) "Remove from favorites" else "Add to favorites", false) { repository.toggleFavorite(meta) }
+            MenuRow(painterResource(R.drawable.ui_list), "Add to list", false) { listing = true }
+            Divider()
         }
-        if (streamActions.isNotEmpty()) Divider()
-        for (action in streamActions) {
-            val (icon, label) = when (action) {
-                StreamAction.CopyLink -> R.drawable.player_link to "Copy stream link"
-                StreamAction.OpenInPlayer -> R.drawable.player_open to "Open in another player"
-                StreamAction.OpenInBrowser -> R.drawable.player_open to "Open stream in browser"
-                StreamAction.CopyMagnet -> R.drawable.player_magnet to "Copy magnet link"
-                StreamAction.SaveSubtitle -> R.drawable.player_save to "Download subtitle"
-            }
-            MenuRow(painterResource(icon), label, false) { state.panel = null; actions.useStream(action) }
-        }
+        if (meta != null && !state.currentUrl.startsWith("file:")) MenuRow(painterResource(R.drawable.player_save), "Download Video", false) { state.panel = null; actions.downloadPlaying() }
+        if (StreamAction.SaveSubtitle in streamActions) MenuRow(painterResource(R.drawable.player_save), "Download Subtitle", false) { act(StreamAction.SaveSubtitle) }
+        MenuRow(painterResource(R.drawable.player_live), "Live sync", false, enabled = state.subChoice != SubChoice.Off) { state.panel = null; actions.startLiveSync() }
+        val links = listOf(
+            Triple(StreamAction.OpenInPlayer, R.drawable.player_open, "Open in another player"), Triple(StreamAction.CopyLink, R.drawable.player_link, "Copy stream link"),
+            Triple(StreamAction.OpenInBrowser, R.drawable.player_open, "Open stream in browser"), Triple(StreamAction.CopyMagnet, R.drawable.player_magnet, "Copy magnet link"),
+        ).filter { it.first in streamActions }
+        if (links.isNotEmpty()) Divider()
+        for ((action, icon, label) in links) MenuRow(painterResource(icon), label, false) { act(action) }
+        val tools = ToolLayout.at(ToolPlace.More, state.settings)
+        if (shownTools(tools, state, canCast) > 0) Divider()
+        for (tool in tools) if (available(tool, state, canCast)) MenuRow(painter(tool, state), nameOf(tool, state), marked(tool, state, prefs)) { use(tool, state, actions) }
     }
+    if (listing && meta != null) app.harbor.android.ui.AddToListDialog(repository, meta) { listing = false }
 }
 
 @Composable
 private fun Divider() = Box(Modifier.padding(horizontal = 10.dp, vertical = 5.dp).fillMaxWidth().height(1.dp).background(Line))
 
 @Composable
-private fun MenuRow(icon: Painter, label: String, on: Boolean, onClick: () -> Unit) {
+private fun MenuRow(icon: Painter, label: String, on: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
+    val fade = if (enabled) 1f else 0.4f
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+        Modifier.fillMaxWidth().heightIn(min = 38.dp).clip(RoundedCornerShape(9.dp)).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 11.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp),
     ) {
-        Icon(icon, null, tint = Color(0xD9FFFFFF), modifier = Modifier.size(19.dp))
-        Text(label, color = Color(0xE6FFFFFF), fontSize = 14.sp, modifier = Modifier.weight(1f))
+        Icon(icon, null, tint = PlayerMenuColors.InkMuted.copy(alpha = fade), modifier = Modifier.size(16.dp))
+        Text(label, color = PlayerMenuColors.Ink.copy(alpha = fade), fontSize = 13.sp, lineHeight = 17.sp, modifier = Modifier.weight(1f))
         if (on) Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFF22C55E)))
     }
 }
@@ -396,16 +407,118 @@ internal fun ColumnScope.LayoutEditor(state: PlayerState, actions: PlayerActions
 @Composable
 private fun SwitchRow(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (on) Raised else Color.Transparent).clickable { onChange(!on) }.padding(horizontal = 12.dp, vertical = 11.dp),
+        Modifier.fillMaxWidth().heightIn(min = 38.dp).clip(RoundedCornerShape(10.dp)).clickable { onChange(!on) }.padding(horizontal = 11.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, color = if (on) Color.White else Color(0xCCFFFFFF), fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.weight(1f))
-        Box(
-            Modifier.size(19.dp).clip(RoundedCornerShape(5.dp)).background(if (on) HarborColors.Accent else Color.Transparent)
-                .then(if (on) Modifier else Modifier.border(1.5.dp, Color(0x59FFFFFF), RoundedCornerShape(5.dp))),
-            contentAlignment = Alignment.Center,
-        ) { if (on) Icon(Icons.Rounded.Check, null, tint = Color(0xFF121316), modifier = Modifier.size(13.dp)) }
+        Text(label, color = if (on) PlayerMenuColors.Ink else PlayerMenuColors.InkMuted, fontSize = 13.5.sp, fontWeight = if (on) FontWeight.Medium else FontWeight.Normal, modifier = Modifier.weight(1f))
+        MenuSwitch(on)
     }
+}
+
+/** The small spaced capitals over a short menu, in place of a title bar. */
+@Composable
+private fun MenuLabel(label: String, action: (@Composable () -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().padding(start = 11.dp, end = 6.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.material3.Text(
+            I18n.tr(label).uppercase(), color = PlayerMenuColors.InkSubtle, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            letterSpacing = if (I18n.rtl) androidx.compose.ui.unit.TextUnit.Unspecified else 1.6.sp, modifier = Modifier.weight(1f),
+        )
+        action?.invoke()
+    }
+}
+
+/** A short menu's frame: its label over a body that scrolls. */
+@Composable
+private fun ColumnScope.ShortMenu(label: String, action: (@Composable () -> Unit)? = null, body: @Composable ColumnScope.() -> Unit) =
+    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(6.dp)) { MenuLabel(label, action); body() }
+
+@Composable
+private fun PickRow(label: String, on: Boolean, hint: String? = null, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(10.dp)
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 36.dp).clip(shape).then(if (on) Modifier.background(PlayerMenuColors.Raised).border(1.dp, PlayerMenuColors.Edge, shape) else Modifier)
+            .clickable(onClick = onClick).padding(horizontal = 11.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, color = if (on) PlayerMenuColors.Ink else PlayerMenuColors.InkMuted, fontSize = 13.5.sp, fontWeight = if (on) FontWeight.Medium else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        hint?.let { Text(it, color = PlayerMenuColors.InkSubtle, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+    }
+}
+
+/** speed-menu.tsx: the speeds, and the sleep timer beside them. */
+@Composable
+internal fun ColumnScope.SpeedMenu(state: PlayerState, actions: PlayerActions) {
+    val settings = state.settings
+    fun sleep(minutes: Int?) { state.panel = null; actions.setSleep(minutes) }
+    Row(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).height(IntrinsicSize.Min)) {
+        Column(Modifier.weight(1f).padding(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            MenuLabel("Speed")
+            SpeedStepper(state.speed) { actions.setSpeed(it); state.panel = Panel.Speed }
+            // As it was on opening, so the rows don't move while you press the steps.
+            val opened = remember { state.speed }
+            (settings.playbackSpeeds + settings.slowSpeed + 1f + opened).distinct().sorted().forEach { speed ->
+                PickRow(if (speed == 1f) "Normal" else speedText(speed), state.speed == speed) { state.panel = null; actions.setSpeed(speed) }
+            }
+        }
+        Box(Modifier.width(1.dp).fillMaxHeight().background(PlayerMenuColors.Line))
+        Column(Modifier.weight(1f).padding(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            MenuLabel("Sleep timer")
+            val at = state.sleepAt
+            PickRow("Off", at == null) { sleep(null) }
+            settings.sleepMinutes.forEach { minutes -> PickRow(I18n.tr("{n} min").replace("{n}", "$minutes"), false) { sleep(minutes) } }
+            PickRow(if (state.isSeries) "End of this episode" else "End of this video", at == -1L) { sleep(0) }
+            if (at != null && at > 0) Text("Pauses at ${java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(at)}.", color = HarborColors.Accent, fontSize = 11.5.sp, modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp))
+        }
+    }
+}
+
+/** A twentieth slower or faster, and the speed between them. */
+@Composable
+private fun SpeedStepper(speed: Float, onSpeed: (Float) -> Unit) {
+    @Composable
+    fun Step(sign: String, label: String, to: Float) = Box(
+        Modifier.size(38.dp).clip(RoundedCornerShape(8.dp)).clickable(enabled = to != speed, onClickLabel = I18n.tr(label)) { onSpeed(to) }, contentAlignment = Alignment.Center,
+    ) { androidx.compose.material3.Text(sign, color = PlayerMenuColors.InkMuted.copy(alpha = if (to != speed) 1f else 0.4f), fontSize = 19.sp, fontWeight = FontWeight.Medium) }
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(PlayerMenuColors.Sunk), verticalAlignment = Alignment.CenterVertically) {
+        Step("−", "Speed down", steppedSpeed(speed, -1))
+        androidx.compose.material3.Text(speedText(steppedSpeed(speed, 0)), color = PlayerMenuColors.Ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.weight(1f))
+        Step("+", "Speed up", steppedSpeed(speed, 1))
+    }
+}
+
+/** "1.5×", kept in that order between Arabic words too. */
+private fun speedText(speed: Float) = "\u2066" + speed.toString().removeSuffix(".0") + "×\u2069"
+
+/** [steps] twentieths away from [speed], within what the engines play well. */
+internal fun steppedSpeed(speed: Float, steps: Int): Float = (Math.round(speed * 100) + steps * 5).coerceIn(25, 400) / 100f
+
+/** aspect-menu.tsx: the picture's dials where the engine has them, then its shape. */
+@Composable
+internal fun ColumnScope.PictureMenu(state: PlayerState, actions: PlayerActions) = Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(6.dp)) {
+    if (state.pictureDials) {
+        MenuLabel("Picture") { ResetDials(state, actions) }
+        Dials(state, actions, Modifier.padding(horizontal = 11.dp))
+        Divider()
+    }
+    MenuLabel("Aspect ratio")
+    Fit.entries.forEach { fit -> PickRow(fit.label, state.fit == fit) { actions.setFit(fit); state.panel = null } }
+    if (state.engineName != "mpv") Text("Fixed shapes need the mpv engine. Pinch the video to fill or fit.", color = PlayerMenuColors.InkSubtle, fontSize = 11.sp, lineHeight = 15.sp, modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp))
+}
+
+@Composable
+private fun ResetDials(state: PlayerState, actions: PlayerActions) {
+    if (state.settings.run { picBrightness == 0 && picContrast == 0 && picSaturation == 0 && picGamma == 0 }) return
+    Text("Reset", color = PlayerMenuColors.InkMuted, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { actions.setPicture(0, 0, 0, 0) }.padding(horizontal = 8.dp, vertical = 3.dp))
+}
+
+@Composable
+private fun Dials(state: PlayerState, actions: PlayerActions, modifier: Modifier) = Column(modifier) {
+    val s = state.settings
+    Dial("Brightness", s.picBrightness) { actions.setPicture(it, s.picContrast, s.picSaturation, s.picGamma) }
+    Dial("Contrast", s.picContrast) { actions.setPicture(s.picBrightness, it, s.picSaturation, s.picGamma) }
+    Dial("Saturation", s.picSaturation) { actions.setPicture(s.picBrightness, s.picContrast, it, s.picGamma) }
+    Dial("Gamma", s.picGamma) { actions.setPicture(s.picBrightness, s.picContrast, s.picSaturation, it) }
 }
 
 /** How many kinds of segment skip by themselves; ads only count while Harbor looks for them. */
@@ -413,11 +526,11 @@ internal fun autoSkips(settings: AppSettings, prefs: PlayerPrefs): Int =
     listOf(prefs.autoSkipIntro, settings.autoSkipRecap, settings.autoSkipOutro, settings.autoSkipAd && settings.adSkipEnabled).count { it }
 
 @Composable
-internal fun ColumnScope.AutoSkipMenu(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions) = PopoverFrame("Auto-skip", null, onClose = { state.panel = null }) {
+internal fun ColumnScope.AutoSkipMenu(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions) = ShortMenu("Auto-skip") {
     val settings = state.settings
     val ads = settings.adSkipEnabled
     val all = autoSkips(settings, prefs) == if (ads) 4 else 3
-    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column {
         SwitchRow("All", all) { on ->
             actions.updatePrefs { it.copy(autoSkipIntro = on) }
             // Ads are left alone while Harbor isn't looking for them: the switch for them isn't shown.
@@ -469,9 +582,9 @@ internal fun VolumeMenu(state: PlayerState, actions: PlayerActions) {
 }
 
 @Composable
-internal fun ColumnScope.LoopMenu(state: PlayerState) = PopoverFrame("A-B loop", null, onClose = { state.panel = null }) {
+internal fun ColumnScope.LoopMenu(state: PlayerState) = ShortMenu("A-B loop") {
     val loop = state.loop
-    Column(Modifier.padding(8.dp)) {
+    Column {
         LoopRow("Set loop start (A)", loop.a) { state.loop = loop.from(state.positionMs) }
         LoopRow("Set loop end (B)", loop.b, enabled = loop.a != null) { state.loop = loop.to(state.positionMs, state.durationMs) }
         if (loop.a != null) LoopRow("Clear", null) { state.loop = AbLoop() }
@@ -480,18 +593,18 @@ internal fun ColumnScope.LoopMenu(state: PlayerState) = PopoverFrame("A-B loop",
 
 @Composable
 private fun LoopRow(label: String, at: Long?, enabled: Boolean = true, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = if (enabled) Color(0xE6FFFFFF) else Color(0x59FFFFFF), fontSize = 14.sp, modifier = Modifier.weight(1f))
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(enabled = enabled, onClick = onClick).heightIn(min = 38.dp).padding(horizontal = 11.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = if (enabled) Color(0xE6FFFFFF) else Color(0x59FFFFFF), fontSize = 13.5.sp, modifier = Modifier.weight(1f))
         at?.let { androidx.compose.material3.Text(clock(it), color = HarborColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ColumnScope.JumpMenu(state: PlayerState, actions: PlayerActions) = PopoverFrame("Jump to", null, onClose = { state.panel = null }) {
+internal fun ColumnScope.JumpMenu(state: PlayerState, actions: PlayerActions) = ShortMenu("Jump to") {
     fun go(ms: Long) { state.panel = null; actions.seekTo(ms) }
     val targets = jumpTargets(state.durationMs)
-    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(8.dp)) {
+    Column {
         FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = 3, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             targets.filter { it.first in 1..99 }.forEach { (percent, ms) ->
                 Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(Raised).clickable { go(ms) }.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -508,8 +621,8 @@ internal fun ColumnScope.JumpMenu(state: PlayerState, actions: PlayerActions) = 
 
 /** clip-chooser.tsx: how much of what just played to keep. */
 @Composable
-internal fun ColumnScope.ClipMenu(state: PlayerState, actions: PlayerActions) = PopoverFrame("Save video clip", null, onClose = { state.panel = null }) {
-    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(8.dp)) {
+internal fun ColumnScope.ClipMenu(state: PlayerState, actions: PlayerActions) = ShortMenu("Save video clip") {
+    Column {
         for (seconds in listOf(10, 20, 30, 60, 120)) {
             LoopRow(I18n.tr("Save the last {n} seconds").replace("{n}", "$seconds"), null) { state.panel = null; actions.saveClip(seconds) }
         }
@@ -518,21 +631,8 @@ internal fun ColumnScope.ClipMenu(state: PlayerState, actions: PlayerActions) = 
 
 /** picture-bar.ts: the Picture settings, seen as you move them. */
 @Composable
-internal fun ColumnScope.PictureDials(state: PlayerState, actions: PlayerActions) = PopoverFrame(
-    "Picture adjustments", null, onClose = { state.panel = null },
-    actions = {
-        Text("Reset", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { actions.setPicture(0, 0, 0, 0) }.padding(horizontal = 10.dp, vertical = 7.dp))
-    },
-) {
-    val s = state.settings
-    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Dial("Brightness", s.picBrightness) { actions.setPicture(it, s.picContrast, s.picSaturation, s.picGamma) }
-        Dial("Contrast", s.picContrast) { actions.setPicture(s.picBrightness, it, s.picSaturation, s.picGamma) }
-        Dial("Saturation", s.picSaturation) { actions.setPicture(s.picBrightness, s.picContrast, it, s.picGamma) }
-        Dial("Gamma", s.picGamma) { actions.setPicture(s.picBrightness, s.picContrast, s.picSaturation, it) }
-    }
-}
+internal fun ColumnScope.PictureDials(state: PlayerState, actions: PlayerActions) =
+    ShortMenu("Picture adjustments", action = { ResetDials(state, actions) }) { Dials(state, actions, Modifier.padding(horizontal = 11.dp)) }
 
 @Composable
 private fun Dial(label: String, value: Int, onChange: (Int) -> Unit) {
@@ -543,6 +643,6 @@ private fun Dial(label: String, value: Int, onChange: (Int) -> Unit) {
     Slider(
         value.toFloat(), { v -> Math.round(v).let { if (it != value) onChange(it) } }, valueRange = -100f..100f,
         colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = HarborColors.Accent, inactiveTrackColor = Color(0x26FFFFFF)),
-        modifier = Modifier.fillMaxWidth().height(36.dp),
+        modifier = Modifier.fillMaxWidth().height(28.dp),
     )
 }

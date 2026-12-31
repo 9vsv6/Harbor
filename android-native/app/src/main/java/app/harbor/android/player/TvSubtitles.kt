@@ -451,7 +451,7 @@ private fun SyncLane(state: PlayerState, actions: PlayerActions) {
         item {
             Rail {
                 Label("Frame rate")
-                listOf(1.0 to "As made", 25.0 / 23.976 to "23.976 → 25", 23.976 / 25.0 to "25 → 23.976", 25.0 / 24.0 to "24 → 25", 24.0 / 25.0 to "25 → 24").forEach { (scale, label) ->
+                listOf(1.0 to "As made", 25.0 / 23.976 to "\u206623.976 → 25\u2069", 23.976 / 25.0 to "\u206625 → 23.976\u2069", 25.0 / 24.0 to "\u206624 → 25\u2069", 24.0 / 25.0 to "\u206625 → 24\u2069").forEach { (scale, label) ->
                     Chip(label, on = kotlin.math.abs(state.subTimeScale - scale) < 0.0001) { actions.setSubTimeScale(scale) }
                 }
             }

@@ -50,6 +50,7 @@ object Playback {
                     val ordered = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                         order(snapshot, addons, type, debrid, settings, media3, anime, prefer, preferred, accounts, id)
                     }
+                    SourceMemory.keep(type, id, addons, accounts, ordered, complete = false)
                     kotlinx.coroutines.withContext(caller) { deliver(ordered) }
                 }
             }
@@ -89,6 +90,7 @@ object Playback {
         onFailures?.invoke(groups.filter { it.error != null }.map { it.addon.manifest.name to it.error!! })
         return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             order(groups, addons, type, debrid, settings, media3, anime, prefer, preferred, accounts, id)
+                .also { SourceMemory.keep(type, id, addons, accounts, it, complete = true) }
         }
     }
 

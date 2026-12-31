@@ -155,9 +155,9 @@ private val PopRaised get() = PlayerMenuColors.raised(Color(0xFF323337))
 private val PopTrack get() = PlayerMenuColors.track(Color(0xFF323337))
 /** Small buttons and fields on the source switcher, which is itself the menus' colour. */
 private val SwitcherButton get() = PlayerMenuColors.raised(Color(0xFF25262A))
-private val PopEdge = Color(0x33FFFFFF)
-private val Muted = Color(0x99FFFFFF)
-private val Subtle = Color(0x73FFFFFF)
+private val PopEdge get() = if (app.harbor.android.perf.Perf.isTv) Color(0x33FFFFFF) else PlayerMenuColors.Edge
+private val Muted get() = if (app.harbor.android.perf.Perf.isTv) Color(0x99FFFFFF) else PlayerMenuColors.InkMuted
+private val Subtle get() = if (app.harbor.android.perf.Perf.isTv) Color(0x73FFFFFF) else PlayerMenuColors.InkSubtle
 
 /** Harbor's own phone breakpoints (chrome/mobile-desktop-navigation.css). */
 private const val ONE_COLUMN_DP = 540f
@@ -602,23 +602,30 @@ private val LocalCompactMenu = androidx.compose.runtime.staticCompositionLocalOf
 internal fun HarborPopovers(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions, canCast: Boolean) {
     // On a TV, Subtitles is Big Picture's own panel (TvSubtitlePanel).
     val panel = state.panel.takeUnless { state.tv && (it == Panel.Subtitles || it == Panel.Audio || it == Panel.Picture || it == Panel.Processing) }
+    // On a phone the episodes have the release's panel down the side.
+    val drawer = !state.tv && panel == Panel.Episodes
     // The menu the popover shows: the open one, or while it fades out, the one that was open.
     // (Falling back to Audio here flashed the Audio menu whenever a menu opened or closed.)
     var shown by remember { mutableStateOf(Panel.Audio) }
-    if (panel != null && panel != Panel.Sources && panel != Panel.SubStyle) shown = panel
+    if (panel != null && panel != Panel.Sources && panel != Panel.SubStyle && !drawer) shown = panel
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val maxH = maxHeight
         val maxW = maxWidth
+        val short = maxH < 480.dp
+        // Upright, the menus stand above the play buttons, as the release's do (bottom-[150px]); lying down
+        // it would leave them a strip, so there they stop just above the bottom bar.
+        val upright = !state.tv && maxH > maxW && maxW <= NARROW_DP.dp
+        val above = if (upright) 158.dp else if (short) 66.dp else 96.dp
         // The subtitle style bar (SubStyleBar) sits at the top and leaves the video live.
         if (panel != null && panel != Panel.SubStyle) {
             Box(
-                Modifier.fillMaxSize().background(if (panel == Panel.Sources) Color(0x99000000) else Color.Transparent)
+                Modifier.fillMaxSize().background(if (panel == Panel.Sources) Color(if (state.tv) 0x99000000 else 0xB8000000) else if (drawer) Color(0x59000000) else Color.Transparent)
                     .then(if (state.tv) Modifier.focusProperties { canFocus = false } else Modifier)
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { state.panel = null },
             )
         }
         AnimatedVisibility(
-            visible = panel != null && panel != Panel.Sources && panel != Panel.SubStyle,
+            visible = panel != null && panel != Panel.Sources && panel != Panel.SubStyle && !drawer,
             enter = fadeIn() + scaleIn(initialScale = 0.96f),
             exit = fadeOut() + scaleOut(targetScale = 0.96f),
             // Short screens: over the controls, so the list isn't squeezed to a row or two.
@@ -626,29 +633,38 @@ internal fun HarborPopovers(state: PlayerState, prefs: PlayerPrefs, actions: Pla
             modifier = when {
                 state.tv -> Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = if (maxH < 480.dp) 14.dp else 96.dp)
                 shown == Panel.Volume && ToolLayout.placeOf(PlayerTool.Volume, state.settings) == ToolPlace.Bottom -> Modifier.align(AbsoluteAlignment.BottomLeft).windowInsetsPadding(WindowInsets.displayCutout).absolutePadding(left = 4.dp, bottom = 64.dp)
-                topMenu(shown, state.settings) -> Modifier.align(AbsoluteAlignment.TopRight).windowInsetsPadding(WindowInsets.displayCutout).absolutePadding(right = 12.dp, top = if (maxW <= 540.dp) 132.dp else 64.dp)
-                else -> Modifier.align(AbsoluteAlignment.BottomRight).windowInsetsPadding(WindowInsets.displayCutout).absolutePadding(right = 18.dp, bottom = if (maxH < 480.dp) 14.dp else 96.dp)
+                topMenu(shown, state.settings) -> Modifier.align(AbsoluteAlignment.TopRight).windowInsetsPadding(WindowInsets.displayCutout).absolutePadding(right = if (short) 8.dp else 12.dp, top = if (short) 8.dp else if (maxW <= 540.dp) 132.dp else 64.dp)
+                else -> Modifier.align(AbsoluteAlignment.BottomRight).windowInsetsPadding(WindowInsets.displayCutout).absolutePadding(right = 12.dp, bottom = above)
             },
         ) {
             val current = shown
             val width = when (current) {
-                Panel.Subtitles, Panel.Episodes, Panel.XRay -> minOf(640.dp, maxW - 36.dp)
+                Panel.Subtitles -> minOf(if (short) 580.dp else 560.dp, maxW - 24.dp)
+                Panel.Episodes, Panel.XRay -> minOf(640.dp, maxW - 36.dp)
                 Panel.Audio, Panel.SubStyle, Panel.Chapters, Panel.Cast, Panel.Processing, Panel.Dials -> minOf(360.dp, maxW - 36.dp)
                 Panel.Layout -> minOf(440.dp, maxW - 36.dp)
                 Panel.Volume -> 76.dp
+                Panel.More -> if (state.tv) 300.dp else 236.dp
+                Panel.AutoSkip, Panel.Loop, Panel.Clip, Panel.Jump -> if (state.tv) 300.dp else 264.dp
+                Panel.Speed -> if (state.tv) 300.dp else minOf(340.dp, maxW - 24.dp)
                 else -> minOf(300.dp, maxW - 36.dp)
             }
             androidx.compose.runtime.CompositionLocalProvider(LocalCompactMenu provides (maxH < 480.dp)) {
             Column(
-                Modifier.width(width).heightIn(max = if (!state.tv && topMenu(current, state.settings)) maxH - (if (maxW <= 540.dp) 220.dp else 78.dp) else if (maxH < 480.dp) maxH - 28.dp else maxH - 108.dp).clip(RoundedCornerShape(14.dp)).background(Pop)
-                    .border(1.dp, Color(0x14FFFFFF), RoundedCornerShape(14.dp))
+                Modifier.width(width).heightIn(max = when {
+                    state.tv -> maxH - (if (short) 28.dp else 108.dp)
+                    topMenu(current, state.settings) -> maxH - (if (short) 16.dp else if (maxW <= 540.dp) 220.dp else 78.dp)
+                    // Not taller than the release's own menu (460) unless the screen has room to spare.
+                    else -> minOf(maxH - above - (if (short) 10.dp else 24.dp), if (upright) 500.dp else 560.dp)
+                }).clip(RoundedCornerShape(12.dp)).background(Pop)
+                    .border(1.dp, if (state.tv) Color(0x14FFFFFF) else PlayerMenuColors.Edge, RoundedCornerShape(12.dp))
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
             ) {
                 when (current) {
                     Panel.Audio -> AudioPopover(state, actions)
-                    Panel.Subtitles -> SubtitlesPopover(state, prefs, actions)
+                    Panel.Subtitles -> SubtitlesMenu(state, prefs, actions, wide = width >= 480.dp)
                     Panel.SubStyle -> {}
-                    Panel.Picture -> ChoiceMenu(
+                    Panel.Picture -> if (!state.tv) PictureMenu(state, actions) else ChoiceMenu(
                         "Aspect ratio",
                         if (state.engineName != "mpv") "Fixed shapes need the mpv engine. Pinch the video to fill or fit." else "Pinch the video to fill or fit. Harbor keeps your choice.",
                         Fit.entries.map { fit ->
@@ -659,7 +675,7 @@ internal fun HarborPopovers(state: PlayerState, prefs: PlayerPrefs, actions: Pla
                         },
                     )
                     Panel.Anime4K -> Anime4KMenu(state, prefs, actions)
-                    Panel.Speed -> ChoiceMenu("Speed", "How fast the video plays.", listOf(
+                    Panel.Speed -> if (!state.tv) SpeedMenu(state, actions) else ChoiceMenu("Speed", "How fast the video plays.", listOf(
                         MenuChoice("Speed down", false, null) { actions.setSpeed(app.harbor.android.data.PlaybackSteps.step(state.speed, -state.settings.speedDownStep)) },
                         MenuChoice("Speed up", false, null) { actions.setSpeed(app.harbor.android.data.PlaybackSteps.step(state.speed, state.settings.speedUpStep)) },
                         MenuChoice("Toggle slow speed", state.speed == state.settings.slowSpeed, null) { actions.setSpeed(app.harbor.android.data.PlaybackSteps.toggleSlow(state.speed, state.settings.slowSpeed)) },
@@ -702,8 +718,16 @@ internal fun HarborPopovers(state: PlayerState, prefs: PlayerPrefs, actions: Pla
             exit = fadeOut() + scaleOut(targetScale = 0.97f),
             modifier = Modifier.align(Alignment.Center),
         ) {
-            SourcesSwitcher(state, actions, Modifier.width(minOf(980.dp, maxW - 40.dp)).heightIn(max = maxH - 32.dp))
+            if (!state.tv) SourcesMenu(state, actions, Modifier.windowInsetsPadding(WindowInsets.displayCutout).padding(horizontal = 10.dp).widthIn(max = 880.dp).fillMaxWidth().heightIn(max = if (short) maxH - 20.dp else maxH * 0.82f))
+            else SourcesSwitcher(state, actions, Modifier.width(minOf(980.dp, maxW - 40.dp)).heightIn(max = maxH - 32.dp))
         }
+        if (!state.tv) AnimatedVisibility(
+            visible = drawer,
+            enter = androidx.compose.animation.slideInHorizontally { it },
+            exit = androidx.compose.animation.slideOutHorizontally { it },
+            // On the right in Arabic too: the controls it covers don't mirror.
+            modifier = Modifier.align(AbsoluteAlignment.CenterRight),
+        ) { EpisodesDrawer(state, actions, Modifier) }
     }
 }
 
@@ -722,8 +746,10 @@ internal fun ColumnScope.PopoverFrame(
     actions: @Composable () -> Unit = {},
     body: @Composable ColumnScope.() -> Unit,
 ) {
+    val tv = app.harbor.android.perf.Perf.isTv
+    val lean = LocalCompactMenu.current && !tv
     Row(
-        Modifier.fillMaxWidth().padding(start = if (onBack != null) 6.dp else 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+        Modifier.fillMaxWidth().padding(start = if (onBack != null) 6.dp else 16.dp, end = 8.dp, top = if (lean) 4.dp else 6.dp, bottom = if (lean) 4.dp else 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         onBack?.let { back ->
@@ -731,8 +757,8 @@ internal fun ColumnScope.PopoverFrame(
                 Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Back", tint = Muted, modifier = Modifier.size(22.dp))
             }
         }
-        Text(title, color = Color.White, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
-        count?.let { Text("  $it", color = Subtle, fontSize = 12.sp) }
+        Text(title, color = Color.White, fontSize = if (tv) 14.5.sp else 13.5.sp, fontWeight = FontWeight.SemiBold)
+        count?.let { Text("  $it", color = Subtle, fontSize = 11.5.sp) }
         Spacer(Modifier.weight(1f))
         actions()
         Box(Modifier.size(32.dp).clip(CircleShape).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
@@ -745,38 +771,15 @@ internal fun ColumnScope.PopoverFrame(
 
 /** Harbor's radio dot: accent with a check when chosen. */
 @Composable
-private fun Radio(selected: Boolean) {
+internal fun Radio(selected: Boolean) {
     Box(
-        Modifier.size(17.dp).clip(CircleShape).background(if (selected) HarborColors.Accent else PopTrack),
+        Modifier.size(16.dp).clip(CircleShape).background(if (selected) HarborColors.Accent else PopTrack),
         contentAlignment = Alignment.Center,
     ) { if (selected) Icon(Icons.Rounded.Check, null, tint = Color(0xFF121316), modifier = Modifier.size(11.dp)) }
 }
 
-/** A track row: radio, a language tag, the title and an uppercase meta line. */
-@Composable
-private fun TrackRow(title: String, meta: String?, language: String?, selected: Boolean, trailing: String? = null, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-            .background(if (selected) PopRaised else Color.Transparent)
-            .then(if (selected) Modifier.border(1.dp, PopEdge, RoundedCornerShape(10.dp)) else Modifier)
-            .clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(11.dp),
-    ) {
-        Radio(selected)
-        language?.takeIf { it.isNotBlank() }?.let { LangTag(it) }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            meta?.takeIf { it.isNotBlank() }?.let {
-                Text(it.uppercase(), color = Subtle, fontSize = 10.5.sp, letterSpacing = 1.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        trailing?.let { Text(it, color = Subtle, fontSize = 11.sp) }
-    }
-}
-
 /** A track's language, or null when the file doesn't say ("und"). */
-private fun known(language: String?) = language?.takeUnless { it.isBlank() || it.equals("und", true) }
+internal fun known(language: String?) = language?.takeUnless { it.isBlank() || it.equals("und", true) }
 
 /** Harbor's flag for a language (components/flag.tsx); the two-letter code where there is none. */
 @Composable
@@ -800,7 +803,7 @@ private fun SyncOffset(label: String, valueMs: Long, steps: List<Long>, onChange
     if (LocalCompactMenu.current) {
         // One row on a short screen: label, value, reset, then the steps.
         Row(
-            Modifier.fillMaxWidth().background(Color(0x4D121316)).padding(horizontal = 14.dp, vertical = 7.dp),
+            Modifier.fillMaxWidth().background(PlayerMenuColors.Sunk).padding(horizontal = 14.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -830,10 +833,9 @@ private fun SyncOffset(label: String, valueMs: Long, steps: List<Long>, onChange
         return
     }
     Column(
-        Modifier.fillMaxWidth().background(Color(0x4D121316)).padding(horizontal = 16.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().background(PlayerMenuColors.Sunk).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Box(Modifier.fillMaxWidth().height(0.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(label, color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             Text(
@@ -1403,7 +1405,7 @@ private fun ColumnScope.ChaptersPopover(state: PlayerState, actions: PlayerActio
                 val current = index == active
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-                        .background(if (current) Pop else Color.Transparent)
+                        .background(if (current) PopRaised else Color.Transparent)
                         .then(if (current) Modifier.border(1.dp, PopEdge, RoundedCornerShape(8.dp)) else Modifier)
                         .clickable {
                             actions.seekTo(chapter.startMs)
@@ -1436,188 +1438,11 @@ private fun ColumnScope.ChaptersPopover(state: PlayerState, actions: PlayerActio
 }
 
 @Composable
-private fun MenuNote(text: String) {
+internal fun MenuNote(text: String) {
     Text(text, color = Muted, fontSize = 12.5.sp, lineHeight = 18.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp))
 }
 
-// ---- Subtitles (subtitle-menu) ----
-
-private enum class SubTab(val label: String) { All("All"), Embedded("Embedded"), External("External") }
-
-@Composable
-private fun ColumnScope.SubtitlesPopover(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions) {
-    // Harbor PC's "Find more subtitles": the search opens inside the menu, in place of the list.
-    var searching by remember { mutableStateOf(false) }
-    var tab by remember { mutableStateOf(SubTab.All) }
-    var language by remember { mutableStateOf<String?>(null) }
-    // Only your subtitle languages, as Harbor PC lists them (and what's on); every language when
-    // none of yours has any.
-    val wanted = (listOf(prefs.subLanguage) + state.settings.subtitleFallbacks + state.settings.secondarySubLanguage)
-        .filter { it.isNotEmpty() }.map(::languageKey).toSet()
-    val choice = state.subChoice
-    val allEmbedded = state.embeddedSubs
-    val allExternal = state.addonSubs.orEmpty()
-    val keepEmbedded: (TrackOption) -> Boolean = { (choice as? SubChoice.Embedded)?.key == it.key || languageKey(it.language ?: "und") in wanted }
-    val keepExternal: (Subtitle) -> Boolean = { (choice as? SubChoice.Addon)?.subtitle?.url == it.url || languageKey(it.lang) in wanted }
-    val anyMine = wanted.isNotEmpty() && (allEmbedded.any { languageKey(it.language ?: "und") in wanted } || allExternal.any { languageKey(it.lang) in wanted })
-    val embedded = if (anyMine) allEmbedded.filter(keepEmbedded) else allEmbedded
-    val external = if (anyMine) allExternal.filter(keepExternal) else allExternal
-    val total = embedded.size + external.size
-
-    // Languages, the most subtitles first, with their counts.
-    val languages = remember(embedded, external) {
-        (embedded.map { it.language ?: "und" } + external.map { it.lang })
-            .groupingBy { languageKey(it) }.eachCount().entries.sortedByDescending { it.value }.map { it.key to it.value }
-    }
-    PopoverFrame(
-        "Subtitles",
-        total.takeIf { it > 0 },
-        onClose = { state.panel = null },
-        actions = {
-            Box(Modifier.size(32.dp).clip(CircleShape).clickable { searching = !searching }, contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Search, if (searching) "Hide search" else "Find more subtitles", tint = if (searching) Color.White else Muted, modifier = Modifier.size(17.dp))
-            }
-            if (state.subChoice != SubChoice.Off) SyncMenu(state, actions)
-            Box(Modifier.size(32.dp).clip(CircleShape).clickable { state.panel = Panel.SubStyle }, contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.TextFields, "Subtitle style", tint = Muted, modifier = Modifier.size(17.dp))
-            }
-        },
-    ) {
-        Row(Modifier.weight(1f, fill = false)) {
-            // Left: on/off and the languages.
-            // Wider with large system text, so language names and the heading still fit.
-            val leftWidth = 150.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
-            Column(Modifier.width(leftWidth).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                val on = state.subChoice != SubChoice.Off
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(PopRaised)
-                        .clickable { if (on) actions.selectSubtitle(SubChoice.Off) }.padding(horizontal = 10.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(9.dp),
-                ) {
-                    Radio(on)
-                    Text(if (on) "On" else "Off", color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
-                }
-                if (languages.isNotEmpty()) {
-                    Text("LANGUAGES", color = Subtle, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp, top = 8.dp, bottom = 2.dp))
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        items(languages, key = { it.first }) { (lang, count) ->
-                            val picked = language == lang
-                            Row(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (picked) PopRaised else Color.Transparent)
-                                    .clickable { language = if (picked) null else lang }.padding(horizontal = 8.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                LangTag(lang)
-                                Text(languageName(lang), color = if (picked) Color.White else Color(0xCCFFFFFF), fontSize = 12.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                Text("$count", color = Subtle, fontSize = 11.sp)
-                            }
-                        }
-                    }
-                }
-            }
-            Box(Modifier.width(1.dp).fillMaxHeight().background(Color(0x14FFFFFF)))
-            // Right: All / Embedded / External, then the list (or, as PC, the search in its place).
-            if (searching) SubtitleSearchPanel(state, actions, Modifier.weight(1f))
-            else Column(Modifier.weight(1f)) {
-                if (state.subSearching) Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    androidx.compose.material3.CircularProgressIndicator(Modifier.size(12.dp), color = Subtle, strokeWidth = 1.5.dp)
-                    Text("Searching every source for more subtitles…", color = Subtle, fontSize = 11.5.sp)
-                }
-                Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    SubTab.entries.forEach { entry ->
-                        val count = when (entry) {
-                            SubTab.All -> total
-                            SubTab.Embedded -> embedded.size
-                            SubTab.External -> external.size
-                        }
-                        val picked = tab == entry
-                        Row(
-                            Modifier.clip(RoundedCornerShape(50)).background(if (picked) PopRaised else Color.Transparent)
-                                .clickable { tab = entry }.padding(horizontal = 12.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            Text(entry.label, color = if (picked) Color.White else Muted, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
-                            Text("$count", color = Subtle, fontSize = 11.sp, maxLines = 1, softWrap = false)
-                        }
-                    }
-                }
-                val showEmbedded = tab != SubTab.External
-                val showExternal = tab != SubTab.Embedded
-                val inLanguage: (String?) -> Boolean = { lang -> language == null || languageKey(lang ?: "und") == language }
-                // A new tab or language starts the list at its top (Compose would otherwise keep the
-                // selected row in place, so the list looked unchanged).
-                val listState = rememberLazyListState()
-                LaunchedEffect(tab, language) {
-                    // The first time, open at the subtitle that's on; a new tab or language starts at the top.
-                    val chosenAt = if (tab == SubTab.All && language == null) {
-                        val e = embedded.indexOfFirst { (state.subChoice as? SubChoice.Embedded)?.key == it.key }
-                        val a = external.indexOfFirst { (state.subChoice as? SubChoice.Addon)?.subtitle?.url == it.url }
-                        if (e >= 0) e else if (a >= 0 && state.addonSubs != null) embedded.size + a else 0
-                    } else 0
-                    listState.scrollToItem(chosenAt)
-                }
-                LazyColumn(Modifier.padding(horizontal = 8.dp), state = listState, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    var index = 0
-                    if (showEmbedded) {
-                        val rows = embedded.filter { inLanguage(it.language) }
-                        itemsIndexed(rows, key = { _, it -> "e" + it.key }) { i, track ->
-                            TrackRow(
-                                title = track.label,
-                                meta = listOfNotNull(known(track.language)?.let(::languageName), "Embedded", track.detail).joinToString(" · "),
-                                language = known(track.language),
-                                selected = (state.subChoice as? SubChoice.Embedded)?.key == track.key,
-                                trailing = "${i + 1}",
-                            ) { actions.selectSubtitle(SubChoice.Embedded(track.key)) }
-                        }
-                        index += rows.size
-                    }
-                    if (showExternal) {
-                        val addon = state.addonSubs?.let { external }
-                        when {
-                            addon == null -> item { MenuNote("Searching your subtitle addons…") }
-                            addon.isEmpty() && tab == SubTab.External -> item { MenuNote("Your addons found no subtitles for this.") }
-                            else -> {
-                                val rows = addon.filter { inLanguage(it.lang) }
-                                val start = index
-                                itemsIndexed(rows, key = { _, it -> "a" + it.url }) { i, sub ->
-                                    TrackRow(
-                                        title = subtitleTitle(sub),
-                                        meta = listOfNotNull(
-                                            languageName(sub.lang), subtitleSource(sub), subtitleFormat(sub),
-                                            "Matches this source".takeIf { sub.url in state.matchingSubs },
-                                        ).joinToString(" · "),
-                                        language = sub.lang,
-                                        selected = (state.subChoice as? SubChoice.Addon)?.subtitle?.url == sub.url,
-                                        trailing = "${start + i + 1}" + SubtitlePicker.percent(sub, state.videoRelease, state.videoId.split(':').getOrNull(1)?.toIntOrNull(), state.videoId.split(':').getOrNull(2)?.toIntOrNull())
-                                            .takeIf { it > 0 && state.videoRelease.isNotBlank() }?.let { "  $it%" }.orEmpty(),
-                                    ) { actions.selectSubtitle(SubChoice.Addon(sub)) }
-                                }
-                            }
-                        }
-                    }
-                    if (state.subLoading) item { MenuNote("Loading subtitle…") }
-                }
-            }
-        }
-        // PC's footer: Find more subtitles, or Hide search while it's open.
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x14FFFFFF)))
-        Row(
-            Modifier.fillMaxWidth().clickable { searching = !searching }.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(Icons.Rounded.Search, null, tint = Muted, modifier = Modifier.size(14.dp))
-            Text(if (searching) "Hide search" else "Find more subtitles", color = Muted, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
-        }
-        if (!searching && state.subChoice != SubChoice.Off) SyncOffset("Sync Offset", state.subDelayMs, listOf(100, 1000)) { actions.setSubDelay(it) }
-    }
-}
+// ---- Subtitle languages (the menu itself is SubtitlesMenu.kt) ----
 
 internal fun languageKey(lang: String): String = iso2(lang)
 
@@ -1631,10 +1456,6 @@ private fun iso2(lang: String): String {
     val clean = lang.lowercase().substringBefore('-').substringBefore('_')
     return if (clean.length == 3) ISO3_TO_2[clean] ?: clean else clean
 }
-
-private fun subtitleTitle(sub: Subtitle): String = app.harbor.android.data.SubtitleNames.title(sub)
-private fun subtitleSource(sub: Subtitle): String? = app.harbor.android.data.SubtitleNames.provider(sub)
-private fun subtitleFormat(sub: Subtitle): String = app.harbor.android.data.SubtitleNames.format(sub).uppercase()
 
 // ---- Anime4K, speed and sleep (anime4k-menu.tsx) ----
 
@@ -1651,13 +1472,13 @@ private fun ChoiceMenu(title: String, note: String?, choices: List<MenuChoice>, 
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
                         .background(if (choice.selected) PopRaised else Color.Transparent)
                         .then(if (choice.selected) Modifier.border(1.dp, PopEdge, RoundedCornerShape(10.dp)) else Modifier)
-                        .clickable(onClick = choice.onClick).padding(horizontal = 12.dp, vertical = 11.dp),
+                        .clickable(onClick = choice.onClick).padding(horizontal = 12.dp, vertical = if (app.harbor.android.perf.Perf.isTv) 11.dp else 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         choice.label,
                         color = if (choice.selected) Color.White else Color(0xCCFFFFFF),
-                        fontSize = 14.sp,
+                        fontSize = if (app.harbor.android.perf.Perf.isTv) 14.sp else 13.5.sp,
                         fontWeight = if (choice.selected) FontWeight.SemiBold else FontWeight.Normal,
                         modifier = Modifier.weight(1f),
                     )
@@ -1880,7 +1701,7 @@ private fun SourcesSwitcher(state: PlayerState, actions: PlayerActions, modifier
 
 /** The source list's filters: one line per question, its choices with how many sources each leaves. */
 @Composable
-private fun SourceFacets(rows: List<FacetRow>, active: Boolean, onClear: () -> Unit, onPick: (Facet, String?) -> Unit) {
+internal fun SourceFacets(rows: List<FacetRow>, active: Boolean, onClear: () -> Unit, onPick: (Facet, String?) -> Unit) {
     @Composable
     fun Chip(label: String, count: Int?, on: Boolean, onClick: () -> Unit) {
         val source = remember { MutableInteractionSource() }
@@ -1997,47 +1818,7 @@ private fun XrayFact(label: String, value: String) {
     }
 }
 
-// ---------------- Subtitle sync (Harbor's subtitle-menu/sync-control.tsx, sub-sync-bar.tsx) ----------------
-
-/** The "Sync ▾" button in the subtitle menu: live sync, the manual offset bar, and a frame-rate fix. */
-@Composable
-private fun SyncMenu(state: PlayerState, actions: PlayerActions) {
-    var open by remember { mutableStateOf(false) }
-    val offset = state.subDelayMs
-    Box {
-        Row(
-            Modifier.height(32.dp).clip(RoundedCornerShape(6.dp)).clickable { open = !open }.padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text("Sync", color = if (open) Color.White else Muted, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
-            Icon(if (open) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown, null, tint = Muted, modifier = Modifier.size(15.dp))
-            if (offset != 0L || state.subTimeScale != 1.0) Box(Modifier.size(6.dp).clip(CircleShape).background(HarborColors.Accent))
-        }
-        androidx.compose.material3.DropdownMenu(open, onDismissRequest = { open = false }, containerColor = PopRaised, modifier = Modifier.width(240.dp)) {
-            if (state.settings.subtitleAutoSync) SyncItem("Auto sync", "Audio") { open = false; actions.startAutoSync() }
-            SyncItem("Live sync", "Guided") { open = false; actions.startLiveSync() }
-            SyncItem("Manual offset", if (offset != 0L) "%+.1f".format(Locale.US, offset / 1000f) else null) {
-                open = false
-                state.panel = null
-                state.syncBarOpen = true
-            }
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x14FFFFFF)))
-            Text("FRAME RATE", color = Subtle, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, modifier = Modifier.padding(start = 14.dp, top = 8.dp, bottom = 4.dp))
-            listOf(1.0 to "As made", 25.0 / 23.976 to "23.976 → 25", 23.976 / 25.0 to "25 → 23.976", 25.0 / 24.0 to "24 → 25", 24.0 / 25.0 to "25 → 24").forEach { (scale, label) ->
-                SyncItem(label, if (kotlin.math.abs(state.subTimeScale - scale) < 0.0001) "✓" else null) { open = false; actions.setSubTimeScale(scale) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SyncItem(label: String, trailing: String?, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = Color.White, fontSize = 13.5.sp, modifier = Modifier.weight(1f))
-        trailing?.let { Text(it, color = if (it == "Guided" || it == "Audio") Subtle else HarborColors.Accent, fontSize = 11.5.sp, fontFamily = FontFamily.Monospace) }
-    }
-}
+// ---------------- Subtitle sync (sub-sync-bar.tsx) ----------------
 
 /**
  * Harbor's SubSyncBar: drops from the top while you watch, so you nudge the subtitles
