@@ -24,7 +24,10 @@ import java.io.IOException
 data class CloudflareAccount(val id: String, val name: String)
 
 /** What Cloudflare answered instead of doing it. The token is never part of the message. */
-class CloudflareError(val code: Int, message: String) : IOException(message)
+class CloudflareError(val code: Int, message: String, private val http: Int = 0) : IOException(message) {
+    /** The token isn't valid, or isn't allowed to do this. */
+    val refused: Boolean get() = http == 401 || http == 403 || code in setOf(6003, 9106, 9109, 10000) || message.orEmpty().startsWith("No access")
+}
 
 /**
  * Puts Harbor's relay on the user's own Cloudflare account and takes it off again, with their API
@@ -108,7 +111,7 @@ class RelayDeploy(
         val answer = runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull()
         if (code in 200..299 && answer?.flag("success") != false) return answer ?: JsonObject(emptyMap())
         val error = answer?.list("errors")?.firstOrNull() as? JsonObject
-        throw CloudflareError(error?.int("code") ?: code, error?.text("message") ?: "HTTP $code")
+        throw CloudflareError(error?.int("code") ?: code, error?.text("message") ?: "HTTP $code", code)
     }
 
     /** The account never opened Workers, so it has no workers.dev address to put the relay on. */

@@ -74,5 +74,9 @@ class TogetherProtocolTest {
         assertTrue(RelayDeploy.validToken("a".repeat(40)))
         assertFalse(RelayDeploy.validToken("a".repeat(30) + "\nX: y"))
         assertFalse(RelayDeploy.validToken("كلمة".repeat(10)))
+        // Another token helps against these, trying again doesn't.
+        assertTrue(CloudflareError(10023, "No access to the specified resource.", 403).refused)
+        assertTrue(CloudflareError(6003, "Invalid request headers", 400).refused)
+        assertFalse(CloudflareError(10065, "already in use", 409).refused)
     }
 }
