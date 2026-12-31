@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Rotten Tomatoes "rotten", from Harbor's src/components/icons/rt-rotten.tsx. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="12dp"
+    android:height="12dp"
+    android:viewportWidth="32"
+    android:viewportHeight="32">
+    <path android:fillColor="#FF5C7A3A"
+        android:pathData="M5 20C4 17 4.5 14 6 12C7 10.5 8.5 10 10 10.5C10.5 9 12 8 14 8.5C15 7 17 6.5 18.5 7.5C20 6.5 22 7 23 8.5C25 8 26.5 9.5 26.5 11.5C28 12.5 28.5 14.5 28 16.5C28.5 18 28 19.5 27 20.5C27.5 22 26.5 23.5 25 24C24.5 25.5 22.5 26 21 25C20 26 18 26.5 16.5 25.5C15 26.5 13 26 12 24.5C10 25 8 24 7.5 22C6 21.5 5 21 5 20Z" />
+    <path android:strokeColor="#FF3F5526" android:strokeWidth="1.8" android:strokeLineCap="round"
+        android:pathData="M9 25L8 29M14 26L13.5 30M19 26L19.5 30M24 24.5L25 28" />
+    <path android:fillColor="#2EFFFFFF"
+        android:pathData="M9.4 14a1.6 2 0 1 0 3.2 0a1.6 2 0 1 0 -3.2 0Z" />
+</vector>

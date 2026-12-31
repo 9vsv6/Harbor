@@ -1,0 +1,1146 @@
+package app.harbor.android.ui
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import app.harbor.android.i18n.Icon
+import app.harbor.android.i18n.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.harbor.android.R
+import app.harbor.android.data.AniList
+import app.harbor.android.data.AppSettings
+import app.harbor.android.data.DeviceCode
+import app.harbor.android.data.LetterboxdSettings
+import app.harbor.android.data.Mal
+import app.harbor.android.data.Repository
+import app.harbor.android.data.Simkl
+import app.harbor.android.data.Trakt
+import app.harbor.android.data.TrackerAuth
+import coil.compose.AsyncImage
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.verticalScroll
+
+/*
+ * Settings → Account & sync → Trackers, as Harbor's (trackers-panel.tsx and each tracker's
+ * panel): a tab per tracker with its logo and a dot when connected, "N of 7 connected", then
+ * that tracker's page: the connect card or "Your … account", and its options.
+ * Every tracker signs in through Harbor's own registered app, as on PC.
+ */
+
+enum class Tracker(val label: String, val logo: Int, val blurb: String, val site: String) {
+    Trakt("Trakt", R.drawable.logo_trakt, "Scrobbles what you play, syncs your watchlist, and powers recommendations.", "https://trakt.tv"),
+    Simkl("Simkl", R.drawable.logo_simkl, "Marks finished shows as watched and keeps plan-to-watch in step across apps.", "https://simkl.com"),
+    AniList("AniList", R.drawable.logo_anilist, "Shows your anime lists as rails and keeps episode progress up to date.", "https://anilist.co"),
+    Mal("MyAnimeList", R.drawable.logo_mal, "Syncs anime progress and lets you browse your MAL list inside Harbor.", "https://myanimelist.net"),
+    Letterboxd("Letterboxd", R.drawable.logo_letterboxd, "Shows Letterboxd reviews on film pages, and your friends' reviews once you add your username.", "https://letterboxd.com"),
+    PublicMetaDb("PublicMetaDB", R.drawable.logo_publicmetadb, "Tracks watch history, syncs resume points and keeps a watchlist on PublicMetaDB.", "https://publicmetadb.com"),
+    Refract("Refract", R.drawable.logo_refract, "Sends watched movies, episodes and watchlist changes to Refract.", "https://getrefract.app"),
+    Metron("Metron", R.drawable.logo_metron, "Marks the comic issues you finish as read on Metron.", app.harbor.android.data.manga.Metron.SITE),
+    ComicVine("Comic Vine", R.drawable.logo_comicvine, "Covers, names and release dates for the issues of your comics.", app.harbor.android.data.manga.ComicVine.SITE),
+}
+
+@Composable
+fun TrackersPanel(repository: Repository, settings: AppSettings, set: ((AppSettings) -> AppSettings) -> Unit, only: Tracker? = null, onOpenAddons: (() -> Unit)? = null) {
+    val trackers by repository.trackers.collectAsState()
+    val profile by repository.activeProfile.collectAsState()
+    fun authOf(t: Tracker): TrackerAuth? = when (t) {
+        Tracker.Trakt -> trackers.trakt
+        Tracker.Simkl -> trackers.simkl
+        Tracker.AniList -> trackers.anilist
+        Tracker.Mal -> trackers.mal
+        Tracker.Letterboxd, Tracker.PublicMetaDb, Tracker.Refract, Tracker.Metron, Tracker.ComicVine -> null
+    }
+    val pmdb by repository.accounts.pmdb.collectAsState()
+    fun connected(t: Tracker) = when (t) {
+        Tracker.Letterboxd -> settings.letterboxd.enabled
+        Tracker.PublicMetaDb -> pmdb != null
+        Tracker.Refract -> trackers.refract != null
+        Tracker.Metron -> trackers.metron != null
+        Tracker.ComicVine -> trackers.comicVine != null
+        else -> authOf(t)?.accessToken != null
+    }
+    var picked by rememberSaveable { mutableStateOf(Tracker.Trakt) }
+    // Harbor PC's sidebar gives each tracker its own page; the tab bar is for the combined page.
+    val active = only ?: picked
+
+    if (only == null) TrackerTabs(active, ::connected) { picked = it }
+    val count = Tracker.entries.count(::connected)
+    if (count > 0) StatusDot("$count of ${Tracker.entries.size} connected", if (LocalSettingsCards.current) Modifier.flowHeading() else Modifier)
+
+    androidx.compose.runtime.key(active, profile?.id) {
+        // index.css harbor-cascade-in: 190 ms ease-out, rising from 6 px.
+        val entrance = remember { Animatable(0f) }
+        LaunchedEffect(Unit) { entrance.animateTo(1f, tween(190, easing = CubicBezierEasing(0f, 0f, 0.58f, 1f))) }
+        val rise = Modifier.graphicsLayer { alpha = entrance.value; translationY = (1f - entrance.value) * 6.dp.toPx() }
+        val frame: @Composable (@Composable () -> Unit) -> Unit = { page ->
+            if (LocalSettingsCards.current) SettingsFlow(rise.then(rememberFlowSlot(FlowKind.Block)), page)
+            else Column(rise, verticalArrangement = Arrangement.spacedBy(36.dp)) { page() }
+        }
+        frame {
+            when (active) {
+                Tracker.Trakt -> TraktPage(repository, settings, set, authOf(Tracker.Trakt))
+                Tracker.Simkl -> SimklPage(repository, settings, set, authOf(Tracker.Simkl))
+                Tracker.AniList -> AniListPage(repository, settings, set, authOf(Tracker.AniList))
+                Tracker.Mal -> MalPage(repository, settings, set, authOf(Tracker.Mal))
+                Tracker.Letterboxd -> LetterboxdPage(settings, set, onOpenAddons)
+                Tracker.PublicMetaDb -> PublicMetaDbPage(repository, settings, set)
+                Tracker.Refract -> RefractPage(repository)
+                Tracker.Metron -> MetronPage(repository)
+                Tracker.ComicVine -> ComicVinePage(repository)
+            }
+        }
+    }
+}
+
+/** settings/shared.tsx ToggleRow: 76 px rows, 48 x 32 switch, and an explicit lock reason. */
+@Composable
+private fun TrackerToggle(title: String, body: String?, checked: Boolean, lockReason: String? = null, leading: (@Composable () -> Unit)? = null, onChange: (Boolean) -> Unit) {
+    val effective = checked && lockReason == null
+    if (LocalSettingsCards.current) {
+        CardRow(if (lockReason == null) ({ onChange(!checked) }) else null, arrangement = Arrangement.spacedBy(14.dp)) {
+            leading?.let { Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { it() } }
+            Column(Modifier.weight(1f).alpha(if (lockReason == null) 1f else 0.6f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(title, color = HarborColors.Ink, fontSize = 16.5.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f, fill = false))
+                    if (lockReason != null) Icon(Icons.Rounded.Lock, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(14.dp))
+                }
+                (lockReason ?: body)?.let { Text(it, color = HarborColors.InkMuted, fontSize = 15.sp, lineHeight = 21.sp) }
+            }
+            androidx.compose.material3.Switch(effective, onChange, enabled = lockReason == null, colors = settingsSwitchColors())
+        }
+        return
+    }
+    val knob by animateDpAsState(if (effective) 16.dp else 0.dp, tween(150), label = "tracker switch")
+    Column(Modifier.alpha(if (lockReason == null) 1f else 0.6f)) {
+        RowRule()
+        Row(
+            Modifier.fillMaxWidth().toggleable(effective, enabled = lockReason == null, role = Role.Switch, onValueChange = onChange)
+                .heightIn(min = 76.dp).padding(vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(24.dp),
+        ) {
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                leading?.let { Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { it() } }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(title, color = HarborColors.Ink, fontSize = 16.5.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f, fill = false))
+                        if (lockReason != null) Icon(Icons.Rounded.Lock, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(14.dp))
+                    }
+                    (lockReason ?: body)?.let { Text(it, color = if (lockReason == null) HarborColors.InkMuted else HarborColors.InkSubtle, fontSize = 15.5.sp, lineHeight = 22.sp) }
+                }
+            }
+            Box(Modifier.size(48.dp, 32.dp).clip(CircleShape).background(if (effective) HarborColors.Ink else HarborColors.Raised)) {
+                Box(Modifier.padding(3.dp).offset(x = knob).size(26.dp).clip(CircleShape).background(HarborColors.Canvas))
+            }
+        }
+    }
+}
+
+/** A settings icon in front of a row (PC's `leading`, 20 px in the muted ink). */
+@Composable
+private fun RowLead(icon: Int) = Icon(painterResource(icon), null, Modifier.size(20.dp), tint = HarborColors.InkMuted)
+
+/** settings/kit.tsx SettingGroup, with the shared PC uppercase group label. */
+@Composable
+private fun TrackerGroup(title: String, content: @Composable () -> Unit) {
+    if (LocalSettingsCards.current) {
+        SettingsLabel(title)
+        content()
+        return
+    }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+        Box(Modifier.heightIn(min = 38.dp).padding(top = 6.dp), contentAlignment = Alignment.CenterStart) {
+            Text(title.uppercase(), color = HarborColors.InkSubtle, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.72.sp)
+        }
+        Column { content() }
+    }
+}
+
+/** settings/kit.tsx SettingsModal, shared only by the phone/tablet tracker flows. */
+@Composable
+internal fun TrackerModal(title: String, onClose: () -> Unit, importStyle: Boolean = false, content: @Composable () -> Unit) {
+    val entrance = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val close by androidx.compose.runtime.rememberUpdatedState(onClose)
+    var closing by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { entrance.animateTo(1f, tween(if (importStyle) 200 else 180, easing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f))) }
+    fun dismiss() {
+        if (closing) return
+        closing = true
+        scope.launch {
+            entrance.animateTo(0f, tween(130, easing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)))
+            close()
+        }
+    }
+    val shape = RoundedCornerShape(if (importStyle) 16.dp else 6.dp)
+    Dialog(onDismissRequest = ::dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            Modifier.padding(16.dp).widthIn(max = if (importStyle) 520.dp else 640.dp).fillMaxWidth()
+                .heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.8f).dp)
+                .graphicsLayer {
+                    alpha = entrance.value
+                    scaleX = 1f - (1f - entrance.value) * if (importStyle) 0.04f else 0.03f
+                    scaleY = scaleX
+                    translationY = (1f - entrance.value) * (if (importStyle) 6.dp else 10.dp).toPx()
+                }
+                .clip(shape).background(if (importStyle) HarborColors.Elevated else HarborColors.Surface)
+                .then(if (importStyle) Modifier.border(1.dp, HarborColors.EdgeSoft, shape) else Modifier)
+                .verticalScroll(rememberScrollState()).padding(if (importStyle) 20.dp else 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, color = HarborColors.Ink, fontSize = 19.sp, fontWeight = if (importStyle) FontWeight.Medium else FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Box(Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = ::dismiss), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Close, "Close", tint = HarborColors.InkSubtle, modifier = Modifier.size(18.dp))
+                }
+            }
+            content()
+        }
+    }
+}
+
+/** Harbor's sub-tab bar: logo, name, and a green dot on the ones connected. */
+@Composable
+private fun TrackerTabs(active: Tracker, connected: (Tracker) -> Boolean, onPick: (Tracker) -> Unit) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Tracker.entries.forEach { t ->
+            val on = t == active
+            Row(
+                Modifier.clip(RoundedCornerShape(10.dp))
+                    .background(if (on) HarborColors.Elevated else Color.Transparent)
+                    .border(1.dp, if (on) HarborColors.Raised else HarborColors.EdgeSoft, RoundedCornerShape(10.dp))
+                    .clickable { onPick(t) }
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(9.dp),
+            ) {
+                Image(painterResource(t.logo), null, Modifier.size(20.dp).clip(RoundedCornerShape(5.dp)))
+                Text(t.label, color = if (on) HarborColors.Ink else HarborColors.InkMuted, fontSize = 15.5.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium)
+                if (connected(t)) Box(Modifier.size(7.dp).clip(CircleShape).background(Success))
+            }
+        }
+    }
+}
+
+/** The tracker's profile picture, fetched once it's connected. */
+@Composable
+private fun rememberAvatar(auth: TrackerAuth?, fetch: suspend (TrackerAuth) -> String?): String? {
+    var avatar by remember(auth?.accessToken) { mutableStateOf<String?>(null) }
+    LaunchedEffect(auth?.accessToken) { avatar = auth?.takeIf { it.accessToken != null }?.let { runCatching { fetch(it) }.getOrNull() } }
+    return avatar
+}
+
+/** "Use my … avatar as my Harbor avatar" (trakt-panel.tsx and the others). */
+@Composable
+private fun AvatarToggle(repository: Repository, service: String, avatar: String?, on: Boolean, onChange: (Boolean) -> Unit) {
+    if (avatar == null) return
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(avatar, on) { if (on) repository.useTrackerAvatar(avatar, true, avatar) }
+    val title = if (service == "MyAnimeList") "Use MyAnimeList avatar" else "Use my $service avatar as my Harbor avatar"
+    val body = when (service) {
+        "AniList" -> "Show your AniList profile picture as your Harbor avatar."
+        "MyAnimeList" -> "Set your MyAnimeList profile picture as your Harbor avatar."
+        else -> "Wear your $service profile picture across Harbor instead of the default."
+    }
+    // simkl-panel.tsx and mal-panel.tsx show the picture itself in front of the row.
+    val picture: (@Composable () -> Unit)? = if (service != "Simkl" && service != "MyAnimeList") null else {
+        { AsyncImage(avatar, null, Modifier.size(24.dp).clip(CircleShape), contentScale = ContentScale.Crop) }
+    }
+    TrackerToggle(title, body, on, leading = picture) { v ->
+        onChange(v)
+        scope.launch { repository.useTrackerAvatar(avatar, v, avatar) }
+    }
+}
+
+/** sync-indicator-setting.tsx: the badge over the player when an episode syncs. */
+@Composable
+private fun SyncIndicatorSection(settings: AppSettings, set: ((AppSettings) -> AppSettings) -> Unit) {
+    SettingsSection("Sync indicator", "The badge that appears over the player when an episode syncs to your tracker.") {
+        ToggleRow("Show sync indicator", "Turn off to hide the sync badge during playback.", settings.syncIndicator) { v -> set { it.copy(syncIndicator = v) } }
+        if (settings.syncIndicator) {
+            HarborHeading("Position")
+            HarborSelect(
+                listOf("top-left" to "Top left", "top-right" to "Top right", "bottom-left" to "Bottom left", "bottom-right" to "Bottom right", "bottom-center" to "Bottom center"),
+                settings.syncIndicatorPosition,
+            ) { v -> set { it.copy(syncIndicatorPosition = v) } }
+        }
+    }
+}
+
+private fun signOut(repository: Repository, t: Tracker, auth: TrackerAuth) {
+    val signedOut = auth.copy(accessToken = null, refreshToken = null, user = null)
+    repository.updateTrackers {
+        when (t) {
+            Tracker.Trakt -> it.copy(trakt = signedOut)
+            Tracker.Simkl -> it.copy(simkl = signedOut)
+            Tracker.AniList -> it.copy(anilist = signedOut)
+            Tracker.Mal -> it.copy(mal = signedOut)
+            Tracker.Letterboxd, Tracker.PublicMetaDb -> it
+            Tracker.Refract -> it.copy(refract = null)
+            Tracker.Metron -> it.copy(metron = null)
+            Tracker.ComicVine -> it.copy(comicVine = null)
+        }
+    }
+}
+
+// ---------------- Trakt ----------------
+
+@Composable
+private fun TraktPage(repository: Repository, settings: AppSettings, set: ((AppSettings) -> AppSettings) -> Unit, auth: TrackerAuth?) {
+    val scope = rememberCoroutineScope()
+    if (auth?.accessToken != null) {
+        val avatar = rememberAvatar(auth) { Trakt.avatar(it) }
+        SettingsSection("Your Trakt account", "Harbor scrobbles your playback to Trakt and keeps your watchlist in sync.") {
+            TrackerIdentity(Tracker.Trakt, auth.user, avatar, auth.user?.let { "https://trakt.tv/users/$it" }, authorized = auth.createdAt) {
+                if (settings.useTraktAvatar) scope.launch { repository.useTrackerAvatar(null, false, avatar) }
+                set { it.copy(useTraktAvatar = false) }
+                signOut(repository, Tracker.Trakt, auth)
+            }
+            AvatarToggle(repository, "Trakt", avatar, settings.useTraktAvatar) { v -> set { it.copy(useTraktAvatar = v) } }
+        }
+        if (app.harbor.android.perf.Perf.isTv) WatchlistMove(repository, auth)
+        else WatchlistTransferSettings(repository)
+    } else {
+        DeviceConnect(
+            tracker = Tracker.Trakt,
+            start = { Trakt.deviceCode(Trakt.HARBOR_CLIENT) },
+            await = { code -> Trakt.awaitToken(Trakt.HARBOR_CLIENT, "", code) },
+            onSave = { signed -> repository.updateTrackers { it.copy(trakt = signed?.copy(createdAt = System.currentTimeMillis())) } },
+            after = { repository.refreshTrackers() },
+        )
+    }
+    SettingsSection("Comments", "Comments and reviews posted by other Trakt members.") {
+        TrackerToggle("Show comments on detail pages", "Adds a comments section to movie, show, and episode pages. No Trakt account needed to read them.", settings.showTraktComments) { v -> set { it.copy(showTraktComments = v) } }
+        TrackerToggle(
+            "Blur comments and reviews by default",
+            "Comments and reviews on detail pages stay blurred until you reveal them, even when they are not tagged as spoilers. This one switch covers Trakt and Letterboxd.",
+            settings.blurComments,
+        ) { v -> set { it.copy(blurComments = v) } }
+    }
+}
+
+/** trakt-panel/watchlist-sync.tsx: copy My List to Trakt, or Trakt's watchlist into My List. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WatchlistMove(repository: Repository, auth: TrackerAuth) {
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf<String?>(null) }
+    var result by remember { mutableStateOf<String?>(null) }
+    SettingsSection("Move your watchlist", "Copy your Harbor watchlist over to Trakt, or pull your Trakt watchlist into Harbor.") {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            HButton(enabled = busy == null, onClick = {
+                busy = "export"
+                scope.launch {
+                    result = runCatching { repository.withTrakt { Trakt.addToWatchlist(it, repository.myList.value) } }
+                        .fold({ "Added $it ${if (it == 1) "title" else "titles"} to your Trakt watchlist." }, { "Trakt didn't take the list: ${it.message?.take(80)}" })
+                    busy = null
+                }
+            }) { Text(if (busy == "export") "Exporting…" else "Export to Trakt") }
+            HGhostButton(enabled = busy == null, onClick = {
+                busy = "import"
+                scope.launch {
+                    result = runCatching {
+                        val incoming = repository.withTrakt { Trakt.watchlist(it) }.filter { !repository.inMyList(it.id) }
+                        incoming.forEach { repository.toggleMyList(it) }
+                        incoming.size
+                    }.fold({ if (it == 0) "Your Harbor watchlist already has everything on Trakt's." else "Added $it ${if (it == 1) "title" else "titles"} from Trakt." }, { "Couldn't read your Trakt watchlist: ${it.message?.take(80)}" })
+                    busy = null
+                }
+            }) { Text(if (busy == "import") "Importing…" else "Import from Trakt") }
+        }
+        result?.let { Text(it, color = HarborColors.InkMuted, fontSize = 14.5.sp) }
+    }
+}
+
+// ---------------- Simkl ----------------
+
+@Composable
+private fun SimklPage(repository: Repository, settings: AppSettings, set: ((AppSettings) -> AppSettings) -> Unit, auth: TrackerAuth?) {
+    val scope = rememberCoroutineScope()
+    if (auth?.accessToken == null) {
+        DeviceConnect(
+            tracker = Tracker.Simkl,
+            start = { Simkl.pin(Simkl.HARBOR_CLIENT) },
+            await = { code -> Simkl.awaitToken(Simkl.HARBOR_CLIENT, code) },
+            onSave = { signed -> repository.updateTrackers { it.copy(simkl = signed) } },
+            after = {},
+        )
+        return
+    }
+    val avatar = rememberAvatar(auth) { Simkl.avatar(it) }
+    SettingsSection("Connected", "Harbor will mark what you finish as watched on Simkl and sync your plan-to-watch list.") {
+        TrackerIdentity(Tracker.Simkl, auth.user, avatar, auth.user?.let { "https://simkl.com/$it" }) {
+            set { it.copy(
+                useSimklAvatar = false, simklScrobble = true, simklEnableUserRatings = true,
+                simklHomeRails = false, simklUpNextRail = false, simklTrendingRail = false,
+                showSimklBadge = true, simklMoviesPlan = true, simklShowsWatching = true,
+                simklShowsPlan = true, simklAnimeWatching = true, simklAnimePlan = true,
+            ) }
+            if (settings.useSimklAvatar) scope.launch { repository.useTrackerAvatar(null, false, avatar) }
+            signOut(repository, Tracker.Simkl, auth)
+        }
+        AvatarToggle(repository, "Simkl", avatar, settings.useSimklAvatar) { v -> set { it.copy(useSimklAvatar = v) } }
+        TrackerToggle("Scrobble to Simkl", "Automatically track what you are playing and save watch progress in real-time.", settings.simklScrobble, leading = { RowLead(R.drawable.set_radio) }) { v -> set { it.copy(simklScrobble = v) } }
+        TrackerToggle("Display Simkl Community Ratings", "Display SIMKL community score badge on details pages.", settings.showSimklBadge, leading = { RowLead(R.drawable.set_star) }) { v -> set { it.copy(showSimklBadge = v) } }
+        TrackerToggle("Enable User Ratings", "Allow rating movies, shows, and anime directly using the star picker.", settings.simklEnableUserRatings, leading = { RowLead(R.drawable.set_pencil) }) { v -> set { it.copy(simklEnableUserRatings = v) } }
+    }
+    SettingsSection("Home Rail Settings", "Choose which Simkl rails appear on your home screen.") {
+        TrackerToggle("Show Simkl rails on Home", "Display your Watching, Plan to Watch, Up Next, and Trending rows on the home screen.", settings.simklHomeRails) { v -> set { it.copy(simklHomeRails = v) } }
+        TrackerToggle("Show Up Next on Simkl rail", "Display upcoming episodes from your watching and plan-to-watch lists.", settings.simklUpNextRail) { v -> set { it.copy(simklUpNextRail = v) } }
+        TrackerToggle("Show Simkl Trending Today rail", "Display today's trending movies, TV shows, and anime from Simkl.", settings.simklTrendingRail) { v -> set { it.copy(simklTrendingRail = v) } }
+        if (!settings.simklHomeRails) Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated).padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(painterResource(R.drawable.set_info), null, Modifier.padding(top = 2.dp).size(18.dp), tint = HarborColors.InkSubtle)
+            Text("Simkl rails are turned off, so none of the rows below appear on Home yet.", color = HarborColors.InkMuted, fontSize = 15.5.sp, lineHeight = 22.sp)
+        }
+        TrackerGroup("Movies") {
+            TrackerToggle("Plan to Watch", "Show a row of the movies on your Simkl plan-to-watch list.", settings.simklMoviesPlan) { v -> set { it.copy(simklMoviesPlan = v) } }
+        }
+        TrackerGroup("TV Shows") {
+            TrackerToggle("Watching", "Show a row of the shows you are part way through.", settings.simklShowsWatching) { v -> set { it.copy(simklShowsWatching = v) } }
+            TrackerToggle("Plan to Watch", "Show a row of the shows on your Simkl plan-to-watch list.", settings.simklShowsPlan) { v -> set { it.copy(simklShowsPlan = v) } }
+        }
+        TrackerGroup("Anime") {
+            TrackerToggle("Watching", "Show a row of the anime you are part way through.", settings.simklAnimeWatching) { v -> set { it.copy(simklAnimeWatching = v) } }
+            TrackerToggle("Plan to Watch", "Show a row of the anime on your Simkl plan-to-watch list.", settings.simklAnimePlan) { v -> set { it.copy(simklAnimePlan = v) } }
+        }
+    }
+    if (app.harbor.android.perf.Perf.isTv) SyncIndicatorSection(settings, set)
+}
+
+// ---------------- AniList ----------------
+
+@Composable
+private fun AniListPage(repository: Repository, settings: AppSettings, set: ((AppSettings) -> AppSettings) -> Unit, auth: TrackerAuth?) {
+    if (auth?.accessToken == null) {
+        AniListConnect(repository)
+    } else {
+        val avatar = rememberAvatar(auth) { AniList.avatar(it) }
+        SettingsSection("Your AniList account", "Harbor shows your AniList lists on the Anime page and keeps your progress in sync.") {
+            TrackerIdentity(Tracker.AniList, auth.user, avatar, auth.user?.let { "https://anilist.co/user/$it" }, authorized = auth.createdAt) {
+                set { it.copy(useAnilistAvatar = false) }
+                signOut(repository, Tracker.AniList, auth)
+            }
+            TrackerGroup("Tracking what you watch") {
+                TrackerToggle("Sync watch progress with AniList", "Finishing an anime episode updates your AniList progress. Forward only: it never lowers a count you already have.", settings.anilistAutoSync) { v -> set { it.copy(anilistAutoSync = v) } }
+                TrackerToggle(
+                    "Count AniList rewatches",
+                    REWATCHES_BODY,
+                    settings.anilistCountRewatches,
+                    lockReason = if (settings.anilistAutoSync) null else "Turn on Sync watch progress first.",
+                ) { v -> set { it.copy(anilistCountRewatches = v) } }
+                AvatarToggle(repository, "AniList", avatar, settings.useAnilistAvatar) { v -> set { it.copy(useAnilistAvatar = v) } }
+            }
+            TrackerGroup("Comments") {
+                TrackerToggle("Show AniList comments", "Show forum threads and comments from AniList on anime detail pages.", settings.showAnilistComments) { v -> set { it.copy(showAnilistComments = v) } }
+                TrackerToggle(
+                    "Blur comments by default",
+                    "Comments on anime pages are blurred until you reveal them, even if they are not tagged as spoilers.",
+                    settings.anilistBlurComments,
+                    lockReason = if (settings.showAnilistComments) null else "Turn on AniList comments first.",
+                ) { v -> set { it.copy(anilistBlurComments = v) } }
+            }
+        }
+    }
+    if (auth?.accessToken != null) {
+        if (app.harbor.android.perf.Perf.isTv) SyncIndicatorSection(settings, set)
+        else SyncBadgesLink()
+    }
+}
+
+private const val REWATCHES_BODY = "Watching an anime you already finished marks it as Rewatching and counts the rewatch, instead of resetting your progress."
+
+// ---------------- MyAnimeList ----------------
+
+@Composable
+private fun MalPage(repository: Repository, settings: AppSettings, set: ((AppSettings) -> AppSettings) -> Unit, auth: TrackerAuth?) {
+    val scope = rememberCoroutineScope()
+    if (auth?.accessToken == null) {
+        MalConnect(repository)
+        return
+    }
+    val avatar = rememberAvatar(auth) { Mal.avatar(it) }
+    SettingsSection("Connected", "Harbor keeps your MyAnimeList watch progress in sync.") {
+        TrackerIdentity(Tracker.Mal, auth.user, avatar, auth.user?.let { "https://myanimelist.net/profile/${android.net.Uri.encode(it)}" }, authorized = auth.createdAt) {
+            if (settings.useMalAvatar) scope.launch { repository.useTrackerAvatar(null, false, avatar) }
+            set { it.copy(useMalAvatar = false) }
+            signOut(repository, Tracker.Mal, auth)
+        }
+        TrackerToggle("Sync watch progress with MyAnimeList", "Finishing an anime episode updates your MyAnimeList progress. Forward only: it never lowers a count you already have.", settings.malAutoSync, leading = { RowLead(R.drawable.set_refresh_cw) }) { v -> set { it.copy(malAutoSync = v) } }
+        TrackerToggle(
+            "Count MyAnimeList rewatches",
+            REWATCHES_BODY,
+            settings.malCountRewatches,
+            lockReason = if (settings.malAutoSync) null else "Turn on Sync watch progress first.",
+            leading = { RowLead(R.drawable.set_refresh_cw) },
+        ) { v -> if (settings.malAutoSync) set { it.copy(malCountRewatches = v) } }
+        AvatarToggle(repository, "MyAnimeList", avatar, settings.useMalAvatar) { v -> set { it.copy(useMalAvatar = v) } }
+    }
+    if (app.harbor.android.perf.Perf.isTv) SyncIndicatorSection(settings, set)
+    else SyncBadgesLink()
+}
+
+/** mal-connect-modal.tsx: approve Harbor on MyAnimeList, and the code comes back (or is pasted). */
+@Composable
+private fun MalConnect(repository: Repository) {
+    val scope = rememberCoroutineScope()
+    val uri = LocalUriHandler.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { context.getSharedPreferences("mal-sign-in", android.content.Context.MODE_PRIVATE) }
+    var open by remember { mutableStateOf(prefs.getString("verifier", null) != null) }
+    var code by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var attempt by remember { mutableStateOf<Job?>(null) }
+    var success by remember { mutableStateOf(false) }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { attempt?.cancel() } }
+    val incoming by Mal.incoming.collectAsState()
+
+    fun authorize() {
+        // The verifier outlives a trip to the browser, which can end this screen.
+        val verifier = Mal.newVerifier()
+        val state = Mal.newVerifier()
+        prefs.edit().putString("verifier", verifier).putString("state", state).putString("client", Mal.HARBOR_CLIENT).remove("secret").apply()
+        uri.openUri(Mal.authorizeUrl(Mal.HARBOR_CLIENT, verifier, state))
+    }
+    fun finish(pasted: String) {
+        if (busy) return
+        val verifier = prefs.getString("verifier", null) ?: run { error = "Session expired. Start over and authorize again."; return }
+        // A link back from MyAnimeList must belong to this attempt (auth.ts requireState).
+        if (!Mal.fromThisAttempt(pasted, prefs.getString("state", null))) { error = "This authorization belongs to another attempt. Authorize again."; return }
+        val id = prefs.getString("client", "").orEmpty()
+        val authorizedSecret = prefs.getString("secret", null)?.ifBlank { null }
+        busy = true
+        error = null
+        attempt = scope.launch {
+            runCatching { Mal.signIn(id, authorizedSecret, pasted, verifier) }
+                .onSuccess { signed ->
+                    repository.updateTrackers { it.copy(mal = signed.copy(createdAt = System.currentTimeMillis())) }
+                    prefs.edit().clear().apply()
+                    success = true
+                    kotlinx.coroutines.delay(1400)
+                }
+                .onFailure {
+                    if (it is kotlinx.coroutines.CancellationException) throw it
+                    error = "Couldn't connect to MyAnimeList: ${it.message?.take(120)}"
+                }
+            busy = false
+        }
+    }
+    LaunchedEffect(incoming) {
+        val link = incoming ?: return@LaunchedEffect
+        Mal.incoming.value = null
+        open = true
+        finish(link)
+    }
+
+    TrackerConnectCard(Tracker.Mal) {
+        open = true
+        authorize()
+    }
+    if (!open) return
+    TrackerModal(if (success) "Connected" else "Authorize Harbor on MyAnimeList", { attempt?.cancel(); busy = false; success = false; open = false }) {
+        if (success) Text("Connected to MyAnimeList", color = Success, fontSize = 13.sp)
+        else {
+            SettingsSection("Authorize Harbor on MyAnimeList", "Approve Harbor there, then tap Open Harbor. If Harbor doesn't open, copy the code and paste it below.") {
+                HGhostButton(onClick = { authorize() }) {
+                    Text("Open MyAnimeList")
+                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(15.dp))
+                }
+                HTextField(code, { code = it.trim() }, Modifier.fillMaxWidth(), label = { Text("Paste the code") }, singleLine = true)
+                error?.let { Text(it, color = Color(0xFFE57373), fontSize = 14.sp) }
+                HButton(enabled = !busy && code.isNotBlank(), onClick = { finish(code) }) { Text(if (busy) "Checking with MyAnimeList…" else "Connect") }
+            }
+        }
+    }
+}
+
+// ---------------- Letterboxd ----------------
+
+/** A group whose rows are fields and buttons rather than switches, which space themselves. */
+@Composable
+private fun LetterboxdGroup(title: String, content: @Composable () -> Unit) =
+    TrackerGroup(title) { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { content() } }
+
+/** letterboxd-panel.tsx: reviews on film pages, and where a watchlist and lists come from now. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LetterboxdPage(settings: AppSettings, set: ((AppSettings) -> AppSettings) -> Unit, onOpenAddons: (() -> Unit)?) {
+    val uri = LocalUriHandler.current
+    val lb = settings.letterboxd
+    var username by remember { mutableStateOf(lb.username) }
+    val typed by rememberUpdatedState(username)
+    val save by rememberUpdatedState { if (typed.trim() != settings.letterboxd.username) set { it.copy(letterboxd = it.letterboxd.copy(username = typed.trim())) } }
+    LaunchedEffect(username) { kotlinx.coroutines.delay(TYPING_PAUSE); save() }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { save() } }
+
+    SettingsSection("Letterboxd", "Shows Letterboxd reviews on film pages, and your friends' reviews once you add your username.") {
+        TrackerToggle("Show Letterboxd reviews", null, lb.enabled) { v ->
+            // Detail pages has a switch for the same reviews: turning them on here must show them.
+            set { it.copy(letterboxd = it.letterboxd.copy(enabled = v), showLetterboxdDetail = v || it.showLetterboxdDetail) }
+        }
+        if (lb.enabled) TrackerToggle(
+            "Blur comments and reviews by default",
+            "Comments and reviews on detail pages stay blurred until you reveal them, even when they are not tagged as spoilers. This one switch covers Trakt and Letterboxd.",
+            settings.blurComments,
+        ) { v -> set { it.copy(blurComments = v) } }
+    }
+    if (lb.enabled) LetterboxdGroup("Friends") {
+        HarborHeading("Letterboxd username", "Optional. Adds a filter for reviews from people you follow.")
+        HTextField(username, { username = it }, Modifier.fillMaxWidth(), label = { Text("your-name") }, singleLine = true)
+    }
+    LetterboxdGroup("Your watchlist and lists") {
+        Text("Get your own address at stremboxd.com, then paste it on Harbor's Addons page like any other addon.", color = HarborColors.InkMuted, fontSize = 15.5.sp, lineHeight = 22.sp)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            HButton(onClick = { uri.openUri("https://stremboxd.com/configure") }) {
+                Text("Open stremboxd.com")
+                Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(15.dp))
+            }
+            onOpenAddons?.let { open -> HGhostButton(onClick = open) { Text("Open Addons") } }
+        }
+    }
+}
+
+/** tracker-connect.tsx: a 72 dp logo tile, the name, what it does, Connect and About. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TrackerConnectCard(tracker: Tracker, onConnect: () -> Unit) {
+    val uri = LocalUriHandler.current
+    val description = when (tracker) {
+        Tracker.Trakt -> "Track what you watch, bring in your watchlist, and see recommendations on Home. Connect with a short code at trakt.tv."
+        Tracker.Simkl -> "Keep your movie, show, and anime lists in sync. Connect with a short code to update Simkl as you watch."
+        Tracker.AniList -> "Browse your anime lists in Harbor and update your episode progress as you watch. Sign in to AniList to connect."
+        Tracker.Mal -> "Bring your anime list into Harbor and update your episode count as you watch. Your existing progress is kept."
+        Tracker.Metron -> "Comics have issues, not chapters, so they get their own tracker. Finish an issue in Manga and Harbor marks it read on Metron."
+        Tracker.ComicVine -> "See a comic's issues with their covers, names and dates, and open one straight from there. Connect with your own API key."
+        else -> tracker.blurb
+    }
+    val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 420
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 20.dp), horizontalArrangement = Arrangement.spacedBy(if (compact) 16.dp else 24.dp)) {
+        Box(Modifier.size(72.dp).clip(RoundedCornerShape(18.dp)).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
+            Image(painterResource(tracker.logo), null, Modifier.size(40.dp))
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(tracker.label, color = HarborColors.Ink, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp)
+            Text(description, color = HarborColors.InkMuted, fontSize = 15.5.sp, lineHeight = 23.sp)
+            FlowRow(
+                Modifier.padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                HButton(onClick = onConnect) { Text(app.harbor.android.i18n.I18n.with("Connect {name}", tracker.label)) }
+                HLinkButton(onClick = { uri.openUri(tracker.site) }) {
+                    Text(app.harbor.android.i18n.I18n.with("About {name}", tracker.label))
+                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(15.dp))
+                }
+            }
+        }
+    }
+}
+
+/** "Authorized 3 days ago" (PC's sessionAge); null for a sign-in from before Harbor kept its date. */
+private fun authorizedAge(at: Long): String? {
+    if (at <= 0) return null
+    val days = ((System.currentTimeMillis() - at) / 86_400_000).coerceAtLeast(0)
+    val months = days / 30
+    val age = when {
+        days < 1 -> "today"
+        days < 30 -> if (days == 1L) "1 day ago" else "$days days ago"
+        else -> if (months == 1L) "1 month ago" else "$months months ago"
+    }
+    val tr = app.harbor.android.i18n.I18n::tr
+    return tr("Authorized {when}").replace("{when}", tr(age))
+}
+
+/** tracker-identity.tsx: the logo in a circle, @handle, "Service · Connected", Open profile, Disconnect. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TrackerIdentity(tracker: Tracker, handle: String?, avatar: String?, profileUrl: String?, authorized: Long = 0, onDisconnect: () -> Unit) {
+    val uri = LocalUriHandler.current
+    var confirm by remember(tracker, handle) { mutableStateOf(false) }
+    var broken by remember(avatar) { mutableStateOf(false) }
+    var ready by remember(avatar) { mutableStateOf(false) }
+    val opacity by animateFloatAsState(if (ready) 1f else 0f, tween(300), label = "tracker avatar")
+    val showAvatar = avatar != null && !broken
+    Column {
+        FlowRow(
+            Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Row(Modifier.widthIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 48).dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                Box(Modifier.size(56.dp)) {
+                    Box(Modifier.matchParentSize().clip(CircleShape).background(HarborColors.Canvas), contentAlignment = Alignment.Center) {
+                        Image(painterResource(tracker.logo), null, Modifier.size(28.dp).clip(RoundedCornerShape(7.dp)))
+                        if (showAvatar) AsyncImage(avatar, null, Modifier.matchParentSize().alpha(opacity), contentScale = ContentScale.Crop, onSuccess = { ready = true }, onError = { broken = true })
+                    }
+                    if (showAvatar) Box(Modifier.align(Alignment.BottomEnd).offset(2.dp, 2.dp).size(24.dp).clip(CircleShape).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
+                        Image(painterResource(tracker.logo), null, Modifier.size(16.dp))
+                    }
+                }
+                Column(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        handle?.let { "@$it" } ?: "Connected",
+                        color = HarborColors.Ink,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(Modifier.size(6.dp).clip(CircleShape).background(Success))
+                        Text(listOfNotNull(tracker.label, authorizedAge(authorized)).joinToString(" · "), color = HarborColors.InkSubtle, fontSize = 15.5.sp)
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                profileUrl?.let { url ->
+                    HGhostButton(onClick = { uri.openUri(url) }) {
+                        Text("Open profile")
+                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(16.dp))
+                    }
+                }
+                HGhostButton(onClick = { confirm = true }) {
+                    Icon(Icons.AutoMirrored.Rounded.Logout, null, Modifier.size(16.dp))
+                    Text("Disconnect")
+                }
+            }
+        }
+        // The rows after it draw their own line above; only AniList has a group heading there instead.
+        if (tracker == Tracker.AniList && !LocalSettingsCards.current) RowRule()
+    }
+    if (confirm) TrackerModal("Disconnect from ${tracker.label}", { confirm = false }) {
+        Text(when (tracker) {
+            Tracker.Trakt -> "Disconnect Trakt? Scrobbles and syncs will stop until you reconnect."
+            Tracker.Simkl -> "Disconnect Simkl? Syncing will stop until you reconnect."
+            Tracker.AniList -> "Disconnect AniList? Your lists will stop showing on the Anime page until you reconnect."
+            Tracker.Mal -> "Disconnect MyAnimeList? Your progress will stop syncing until you reconnect."
+            Tracker.Metron -> "Disconnect Metron? Issues you finish won't be marked read there until you reconnect."
+            Tracker.ComicVine -> "Disconnect Comic Vine? Covers, names and dates of issues will stop showing until you reconnect."
+            else -> "Disconnect ${tracker.label}?"
+        }, color = HarborColors.InkMuted, fontSize = 15.5.sp, lineHeight = 22.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            HGhostButton(onClick = { confirm = false }) { Text("Cancel") }
+            HGhostButton(onClick = { confirm = false; onDisconnect() }) {
+                Icon(Icons.AutoMirrored.Rounded.Logout, null, Modifier.size(18.dp), tint = Color(0xFFEF4444))
+                Text("Disconnect", color = Color(0xFFEF4444))
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeviceConnect(
+    tracker: Tracker,
+    start: suspend () -> DeviceCode,
+    await: suspend (code: DeviceCode) -> TrackerAuth,
+    onSave: (TrackerAuth?) -> Unit,
+    after: suspend () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val uri = LocalUriHandler.current
+    var code by remember(tracker) { mutableStateOf<DeviceCode?>(null) }
+    var error by remember(tracker) { mutableStateOf<String?>(null) }
+    var job by remember(tracker) { mutableStateOf<Job?>(null) }
+    var open by remember(tracker) { mutableStateOf(false) }
+    var success by remember(tracker) { mutableStateOf<String?>(null) }
+    var copied by remember(tracker) { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(copied) { if (copied) { kotlinx.coroutines.delay(1400); copied = false } }
+    androidx.compose.runtime.DisposableEffect(tracker) { onDispose { job?.cancel() } }
+
+    fun connect() {
+        if (job?.isCompleted == false) return
+        error = null
+        open = true
+        success = null
+        job = scope.launch {
+            runCatching {
+                val device = start()
+                code = device
+                val signedIn = await(device)
+                onSave(signedIn)
+                success = signedIn.user?.let { "Connected as @$it" } ?: "Connected to ${tracker.label}"
+                kotlinx.coroutines.delay(1400)
+                open = false
+                after()
+            }.onFailure {
+                if (it is kotlinx.coroutines.CancellationException) throw it
+                error = it.message ?: "Sign-in failed"
+            }
+            code = null
+        }
+    }
+
+    fun cancel() {
+        job?.cancel()
+        job = null
+        code = null
+        open = false
+        success = null
+    }
+    val pending = code
+    if (open) {
+        TrackerModal(if (success != null) "Connected" else "Authorize Harbor on ${tracker.label}", ::cancel) {
+            when {
+                success != null -> Text(success.orEmpty(), color = Success, fontSize = 13.sp)
+                error != null -> {
+                    Text(error.orEmpty(), color = Color(0xFFEF4444), fontSize = 13.5.sp)
+                    HButton(onClick = { connect() }) { Text("Try again") }
+                }
+                pending == null -> {
+                    androidx.compose.material3.CircularProgressIndicator(Modifier.size(14.dp), color = HarborColors.InkMuted, strokeWidth = 2.dp)
+                    Text("Requesting code from ${tracker.label}…", color = HarborColors.InkMuted, fontSize = 13.sp)
+                }
+                else -> {
+                    HarborHeading("Step 1 · " + app.harbor.android.i18n.I18n.with("Open {name}", tracker.label))
+                    HGhostButton(onClick = { uri.openUri(pending.url) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(pending.url, fontFamily = FontFamily.Monospace, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(14.dp))
+                    }
+                    HarborHeading("Step 2 · Enter this code")
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(HarborColors.Canvas).clickable {
+                        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("${tracker.label} code", pending.userCode))
+                        copied = true
+                    }.padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(pending.userCode, color = HarborColors.Ink, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace, letterSpacing = 4.68.sp, modifier = Modifier.weight(1f))
+                        Text(if (copied) "Copied" else "Copy", color = HarborColors.InkSubtle, fontSize = 11.sp)
+                    }
+                    Text("Waiting for you to authorize on ${if (tracker == Tracker.Trakt) "trakt.tv" else "simkl.com"}…", color = HarborColors.InkSubtle, fontSize = 12.5.sp)
+                }
+            }
+        }
+    }
+
+    TrackerConnectCard(tracker) { connect() }
+}
+
+/**
+ * anilist-connect-modal.tsx: approve Harbor on AniList, then paste the code it shows.
+ */
+@Composable
+private fun AniListConnect(repository: Repository) {
+    val scope = rememberCoroutineScope()
+    val uri = LocalUriHandler.current
+    // Kept across the trip to the browser, during which Android may close this screen.
+    var open by rememberSaveable { mutableStateOf(false) }
+    var pasted by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var attempt by remember { mutableStateOf<Job?>(null) }
+    var success by remember { mutableStateOf(false) }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { attempt?.cancel() } }
+
+    fun authorize() {
+        error = null
+        pasted = ""
+        uri.openUri(AniList.authorizeUrl(AniList.HARBOR_CLIENT))
+    }
+    fun finish() {
+        if (busy) return
+        busy = true
+        error = null
+        attempt = scope.launch {
+            runCatching { AniList.signInWithCode(pasted) }
+                .onSuccess { signed ->
+                    repository.updateTrackers { it.copy(anilist = signed.copy(createdAt = System.currentTimeMillis())) }
+                    success = true
+                    kotlinx.coroutines.delay(1400)
+                }
+                .onFailure {
+                    if (it is kotlinx.coroutines.CancellationException) throw it
+                    error = if (it is java.io.IOException) "Couldn't connect to AniList" else it.message?.take(140) ?: "Couldn't connect to AniList"
+                }
+            busy = false
+        }
+    }
+
+    TrackerConnectCard(Tracker.AniList) {
+        open = true
+        authorize()
+    }
+    if (!open) return
+    TrackerModal(if (success) "Connected" else "Authorize Harbor on AniList", { attempt?.cancel(); busy = false; success = false; open = false }) {
+        if (success) Text("Connected to AniList", color = Success, fontSize = 13.sp)
+        else {
+            Text(
+                "A browser tab opened on AniList. Approve Harbor there, then copy the text it shows and paste it below.",
+                color = HarborColors.InkMuted, fontSize = 13.sp, lineHeight = 20.sp,
+            )
+            HTextField(pasted, { pasted = it }, Modifier.fillMaxWidth(), label = { Text("Paste the text from AniList") }, singleLine = true)
+            error?.let { Text(it, color = Color(0xFFE57373), fontSize = 14.sp) }
+            HButton(enabled = !busy && pasted.isNotBlank(), onClick = { finish() }) { Text(if (busy) "Checking with AniList..." else "Connect") }
+            HGhostButton(onClick = { authorize() }) {
+                Text("Open AniList again")
+                Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(15.dp))
+            }
+        }
+    }
+}
+
+// ---------------- Metron and Comic Vine ----------------
+
+/** The connect card and its window for a service that hands out a key: get it there, paste it here. */
+@Composable
+private fun KeyConnect(
+    tracker: Tracker, keyPage: String, getTitle: String, getBody: String, label: String, refused: String,
+    connect: suspend (String) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val uri = LocalUriHandler.current
+    var open by rememberSaveable { mutableStateOf(false) }
+    var input by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var attempt by remember { mutableStateOf<Job?>(null) }
+    val busy = attempt != null
+    fun send() {
+        if (busy || input.isBlank()) return
+        error = null
+        attempt = scope.launch {
+            try {
+                connect(input)
+            } catch (_: app.harbor.android.data.manga.TrackerSignedOut) {
+                error = refused
+            } catch (_: java.io.IOException) {
+                error = "Couldn't reach ${tracker.label}"
+            } finally {
+                attempt = null
+            }
+        }
+    }
+
+    TrackerConnectCard(tracker) { open = true }
+    if (!open) return
+    TrackerModal(app.harbor.android.i18n.I18n.with("Connect {name}", tracker.label), { attempt?.cancel(); input = ""; error = null; open = false }) {
+        SettingsSection(getTitle, getBody) {
+            HGhostButton(onClick = { uri.openUri(keyPage) }) {
+                Text("Open ${tracker.label}")
+                Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(15.dp))
+            }
+            HTextField(
+                input, { input = it; error = null }, Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+            )
+            error?.let { Text(it, color = Color(0xFFE57373), fontSize = 14.sp) }
+            HButton(enabled = !busy && input.isNotBlank(), onClick = ::send) { Text(if (busy) "Checking…" else "Connect") }
+        }
+    }
+}
+
+/** Metron, for comics: a token made on the account's own page there. */
+@Composable
+private fun MetronPage(repository: Repository) {
+    val trackers by repository.trackers.collectAsState()
+    val auth = trackers.metron
+    if (auth == null) {
+        KeyConnect(
+            Tracker.Metron, app.harbor.android.data.manga.Metron.TOKENS,
+            "Paste your API token", "Sign in on Metron, open API Tokens on your account page and create one for Harbor. Harbor only sends it to Metron.",
+            "API token", "Metron didn't accept this token.",
+        ) { typed ->
+            val signed = app.harbor.android.data.manga.Metron.verify(typed)
+            repository.updateTrackers { it.copy(metron = signed) }
+        }
+        return
+    }
+    val pending by app.harbor.android.data.manga.MetronSync.pending.collectAsState()
+    val waiting = pending.count { it.account == auth.account }
+    SettingsSection("Connected", "Finish an issue in Manga and Harbor marks it read on Metron.") {
+        TrackerIdentity(Tracker.Metron, auth.user, null, null) {
+            app.harbor.android.data.manga.MetronSync.forget(auth)
+            repository.updateTrackers { it.copy(metron = null) }
+        }
+        if (waiting > 0) {
+            RowText("Issues waiting to be sent", "$waiting")
+            HGhostButton(onClick = { app.harbor.android.data.manga.MetronSync.send(auth) }) { Text("Send now") }
+        }
+        RowText("Your Metron collection", "Metron adds every issue you mark read to your collection there.")
+    }
+}
+
+/** Comic Vine: each person's own API key, only for reading. */
+@Composable
+private fun ComicVinePage(repository: Repository) {
+    val trackers by repository.trackers.collectAsState()
+    if (trackers.comicVine == null) {
+        KeyConnect(
+            Tracker.ComicVine, app.harbor.android.data.manga.ComicVine.KEYS,
+            "Paste your API key", "Sign in on Comic Vine. Your API key is on the page that opens. Harbor only sends it to Comic Vine.",
+            "API key", "Comic Vine didn't accept this key.",
+        ) { typed ->
+            val signed = app.harbor.android.data.manga.ComicVine.verify(typed)
+            repository.updateTrackers { it.copy(comicVine = signed) }
+        }
+        return
+    }
+    SettingsSection("Connected", "See a comic's issues with their covers, names and dates, and open one straight from there.") {
+        TrackerIdentity(Tracker.ComicVine, null, null, null) { repository.updateTrackers { it.copy(comicVine = null) } }
+        RowText("Marking issues read", "Comic Vine can't be told what you read. Connect Metron for that; both work together.")
+    }
+}
+
+// ---------------- Refract ----------------
+
+/** Refract sync, as Harbor PC 1.0.4's refract-panel.tsx: a personal API key, outbound only. */
+@Composable
+private fun RefractPage(repository: Repository) {
+    val trackers by repository.trackers.collectAsState()
+    val auth = trackers.refract
+    val status by repository.refract.status.collectAsState()
+    val watchlist by repository.refract.watchlistMessage.collectAsState()
+    val scope = rememberCoroutineScope()
+    var input by remember { mutableStateOf("") }
+    var showKey by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    // A late verification never saves a key after leaving the page or starting again.
+    var attempt by remember { mutableStateOf<Job?>(null) }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { attempt?.cancel() } }
+
+    SettingsSection("Refract sync", "Sync watched history and Harbor watchlist changes with Refract.") {
+        if (auth == null) {
+            Text(
+                "Create a personal API key in Refract with profile:read, library:read, library:write and history:write. Never share or commit the key.",
+                color = HarborColors.InkMuted, fontSize = 14.sp,
+            )
+            HarborHeading("Refract personal API key")
+            HTextField(
+                input, { input = it }, Modifier.fillMaxWidth(), label = { Text("rfk_...") }, singleLine = true,
+                visualTransformation = if (showKey) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                HGhostButton(onClick = { showKey = !showKey }) { Text(if (showKey) "Hide" else "Show") }
+                HButton(
+                    enabled = !busy && input.isNotBlank(),
+                    onClick = {
+                        val key = input.trim()
+                        busy = true
+                        message = null
+                        attempt?.cancel()
+                        attempt = scope.launch {
+                            try {
+                                val identity = app.harbor.android.data.Refract.verify(key)
+                                repository.updateTrackers { it.copy(refract = app.harbor.android.data.RefractAuth(key = key, user = identity)) }
+                                input = ""
+                                message = "Connected to Refract ($identity). Watched history sync is enabled."
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                message = "Could not verify the key via Refract /v1/me. Check permissions and connectivity."
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    },
+                ) { Text(if (busy) "Verifying..." else "Connect Refract") }
+            }
+        } else {
+            RowText("Your Refract account", auth.user?.let { "Connected as $it." } ?: "Connected.")
+            TrackerToggle(
+                "Sync watched history and watchlist",
+                "Send watched history and watchlist changes from Harbor to Refract. Only this profile is synced.",
+                auth.enabled,
+            ) { on ->
+                repository.updateTrackers { t -> t.copy(refract = t.refract?.copy(enabled = on)) }
+                if (on) repository.refract.retry()
+            }
+            if (auth.enabled) {
+                HarborHeading(
+                    "Automatic watch threshold",
+                    "Log a movie or episode in Refract when playback reaches the selected time or percentage. Seeking past it also qualifies. Early logging counts as watched in Refract, not partially watched. Harbor's own completion threshold is unchanged.",
+                )
+                HarborSelect(app.harbor.android.data.Refract.THRESHOLDS.map { it to app.harbor.android.data.Refract.thresholdLabel(it) }, auth.threshold) { v ->
+                    repository.updateTrackers { t -> t.copy(refract = t.refract?.copy(threshold = v)) }
+                }
+            }
+            RowText(
+                "Harbor → Refract Plan to Watch",
+                "New watchlist additions and removals are sent automatically while sync is enabled. Requires library:write; reconnect with an updated key if needed. Existing Refract history and other library statuses are preserved.",
+            )
+            if (watchlist.isNotEmpty()) Text(watchlist, color = HarborColors.InkMuted, fontSize = 14.sp)
+            Text(
+                "${status.synced} sent · ${status.pending} pending · ${status.failed} unmatched" + (if (status.message.isNotEmpty()) " · ${app.harbor.android.i18n.I18n.tr(status.message)}" else ""),
+                color = HarborColors.InkMuted, fontSize = 14.sp,
+            )
+            if (status.failures.isNotEmpty()) {
+                HarborHeading("Unmatched items")
+                status.failures.forEach { f ->
+                    val episode = if (f.season != null) " S${f.season}E${f.episode}" else ""
+                    Text("${f.sourceId}$episode: ${app.harbor.android.i18n.I18n.tr(f.reason)}", color = HarborColors.InkSubtle, fontSize = 13.sp)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                HGhostButton(onClick = { repository.refract.retry() }) { Text("Retry pending watches") }
+                HGhostButton(onClick = {
+                    attempt?.cancel()
+                    repository.updateTrackers { it.copy(refract = null) }
+                    message = "Disconnected from Refract."
+                }) {
+                    Icon(Icons.AutoMirrored.Rounded.Logout, null, Modifier.size(16.dp))
+                    Text("Disconnect Refract")
+                }
+            }
+        }
+        message?.let { Text(it, color = HarborColors.InkMuted, fontSize = 14.sp) }
+    }
+}

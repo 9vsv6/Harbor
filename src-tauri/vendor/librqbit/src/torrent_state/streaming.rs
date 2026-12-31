@@ -23,8 +23,10 @@ use super::{ManagedTorrentHandle, TorrentMetadata};
 
 type StreamId = usize;
 
-// 32 mb lookahead by default.
-const PER_STREAM_BUF_DEFAULT: u64 = 32 * 1024 * 1024;
+// Pieces asked for ahead of the player. 32 MB was about 3 s of a 4K remux (80 Mbit/s), often only one
+// or two of its 16 MB pieces, so the player caught up with the download every few seconds. 256 MB is
+// ~25 s at 4K; pieces are written to disk, so this costs download priority, not RAM.
+const PER_STREAM_BUF_DEFAULT: u64 = 256 * 1024 * 1024;
 
 struct StreamState {
     file_id: usize,

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Harbor's Your Devices glyph (lucide MonitorSmartphone, chrome/nav-items.tsx). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M18,8V6a2,2 0,0 0,-2 -2H4a2,2 0,0 0,-2 2v7a2,2 0,0 0,2 2h8"/>
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M10,19v-3.96v3.15"/>
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M7,19h5"/>
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M18,12h2a2,2 0,0 1,2 2v6a2,2 0,0 1,-2 2h-2a2,2 0,0 1,-2 -2v-6a2,2 0,0 1,2 -2z"/>
+</vector>
