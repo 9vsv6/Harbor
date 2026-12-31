@@ -25,7 +25,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -37,7 +36,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -47,7 +45,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -62,7 +59,6 @@ import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import app.harbor.android.i18n.appFont
 import app.harbor.android.ui.HarborColors
-import app.harbor.android.ui.settingsSwitchColors
 import app.harbor.android.ui.tvFieldRing
 
 /** What Watch Together's panels and the relay's pages are built from (PC together-modal.tsx, together-deploy-modal.tsx). */
@@ -110,46 +106,6 @@ internal fun Caption(text: String, modifier: Modifier = Modifier) {
 @Composable
 internal fun Card(modifier: Modifier = Modifier, gap: Dp = 12.dp, content: @Composable ColumnScope.() -> Unit) =
     Column(modifier.fillMaxWidth().clip(BoxShape).background(HarborColors.Canvas).border(1.dp, HarborColors.EdgeSoft, BoxShape).padding(14.dp), verticalArrangement = Arrangement.spacedBy(gap), content = content)
-
-@Composable
-internal fun IconAction(icon: ImageVector, label: String, solid: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(10.dp)
-    Box(
-        Modifier.size(44.dp).alpha(if (enabled) 1f else 0.4f).clip(shape).background(if (solid) HarborColors.Ink else HarborColors.Elevated).tvFieldRing(shape).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { Icon(icon, label, tint = if (solid) HarborColors.Canvas else HarborColors.InkMuted, modifier = Modifier.size(18.dp)) }
-}
-
-/** An option of the room: what it does under its name, a switch at the end. */
-@Composable
-internal fun SwitchCard(icon: ImageVector, title: String, body: String, on: Boolean, onChange: (Boolean) -> Unit) = Row(
-    Modifier.fillMaxWidth().clip(BoxShape).border(1.dp, PanelEdge, BoxShape).tvFieldRing(BoxShape).clickable(role = Role.Switch) { onChange(!on) }.heightIn(min = 60.dp).padding(horizontal = 14.dp, vertical = 9.dp),
-    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-) {
-    Icon(icon, null, tint = HarborColors.InkMuted, modifier = Modifier.size(18.dp))
-    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-        Text(title, color = HarborColors.Ink, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, lineHeight = 19.sp)
-        Text(body, color = HarborColors.InkSubtle, fontSize = 12.5.sp, lineHeight = 17.sp)
-    }
-    // The whole row answers; the switch only shows.
-    Switch(checked = on, onCheckedChange = null, colors = settingsSwitchColors())
-}
-
-/** One of a few, side by side. */
-@Composable
-internal fun <T> Segments(options: List<Pair<T, String>>, picked: T, enabled: Boolean, onPick: (T) -> Unit) {
-    val shape = RoundedCornerShape(8.dp)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        options.forEach { (value, label) ->
-            val on = value == picked
-            Box(
-                Modifier.weight(1f).heightIn(min = 40.dp).alpha(if (enabled || on) 1f else 0.5f).clip(shape).background(if (on) HarborColors.Ink else HarborColors.Elevated)
-                    .tvFieldRing(shape).clickable(enabled = enabled, role = Role.RadioButton) { onPick(value) }.padding(horizontal = 4.dp, vertical = 4.dp),
-                contentAlignment = Alignment.Center,
-            ) { Text(label, color = if (on) HarborColors.Canvas else HarborColors.InkMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
-        }
-    }
-}
 
 @Composable
 internal fun Problem(text: String) = NameText(
