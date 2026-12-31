@@ -140,7 +140,10 @@ internal fun TvShell(
                 .focusGroup(),
         ) {
             // Lists follow the remote at once on a slow TV (see tvScrollSpec); pages with their own rule override it.
-            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides TvDefaultScroll, LocalTvNav provides state) { content() }
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides TvDefaultScroll, LocalTvNav provides state) {
+                // Every card's score badges share one set of keys.
+                ProvideTvScoreKeys { content() }
+            }
         }
         if (showBar) TvSideBar(
             route, view, state,

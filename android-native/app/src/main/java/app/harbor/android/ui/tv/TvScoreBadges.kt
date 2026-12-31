@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -42,16 +44,47 @@ import java.util.Locale
 private val lowTier get() = app.harbor.android.perf.Perf.tier == app.harbor.android.perf.DeviceTier.LOW
 private val badgeSlots by lazy { kotlinx.coroutines.sync.Semaphore(if (lowTier) 2 else 6) }
 
+/** The keys the score badges look scores up with. */
+internal class TvScoreKeys(val providers: Map<String, String>, val omdb: String?, val tmdb: String?)
+
+/**
+ * The keys, collected once for the whole TV interface (TvShell) rather than by three collectors in
+ * every card, which each card entering a row started and stopped again.
+ */
+internal val LocalTvScoreKeys = compositionLocalOf<TvScoreKeys?> { null }
+
+@Composable
+internal fun ProvideTvScoreKeys(content: @Composable () -> Unit) {
+    val repository = (LocalContext.current.applicationContext as HarborApp).repository
+    val providers by repository.providerKeys.collectAsState()
+    val omdb by repository.omdbKey.collectAsState()
+    val tmdb by repository.tmdbKey.collectAsState()
+    val keys = remember(providers, omdb, tmdb) { TvScoreKeys(providers, omdb, tmdb) }
+    CompositionLocalProvider(LocalTvScoreKeys provides keys, content = content)
+}
+
+@Composable
+private fun rememberTvScoreKeys(): TvScoreKeys {
+    LocalTvScoreKeys.current?.let { return it }
+    val repository = (LocalContext.current.applicationContext as HarborApp).repository
+    val providers by repository.providerKeys.collectAsState()
+    val omdb by repository.omdbKey.collectAsState()
+    val tmdb by repository.tmdbKey.collectAsState()
+    return remember(providers, omdb, tmdb) { TvScoreKeys(providers, omdb, tmdb) }
+}
+
 /** Separate plates wrap before they crowd a TV poster; the scale follows PC's score-count policy. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun TvScoreBadges(meta: Meta, modifier: Modifier = Modifier) {
-    val repository = (LocalContext.current.applicationContext as HarborApp).repository
-    val keys by repository.providerKeys.collectAsState()
-    val omdb by repository.omdbKey.collectAsState()
-    val tmdb by repository.tmdbKey.collectAsState()
     val settings = HarborDisplay.settings
     val enabled = settings.tvScoreSources
+    // No scores chosen: nothing is shown, so nothing is looked up or remembered either.
+    if (enabled.isEmpty()) return
+    val scoreKeys = rememberTvScoreKeys()
+    val keys = scoreKeys.providers
+    val omdb = scoreKeys.omdb
+    val tmdb = scoreKeys.tmdb
     val anime = meta.id.substringBefore(':') in setOf("kitsu", "mal", "anilist")
     val ratings = remember(meta.id, keys, omdb, tmdb) { mutableStateMapOf<String, String>() }
     val primary = if (anime) "mal" else "imdb"
