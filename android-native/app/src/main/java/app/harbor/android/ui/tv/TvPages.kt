@@ -387,11 +387,12 @@ private suspend fun titleHints(repository: Repository, q: String): List<String> 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun ResultRow(title: String, metas: List<Meta>, open: (Meta) -> Unit) {
+    val shown = remember(metas) { metas.take(30) }
     Column(verticalArrangement = Arrangement.spacedBy(u(6f))) {
         SectionTitle(title, metas.size)
         CompositionLocalProvider(LocalBringIntoViewSpec provides TvDefaultScroll) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(u(10f)), contentPadding = PaddingValues(vertical = u(4f))) {
-                items(remember(metas) { metas.take(30) }, key = { it.id }) { m -> TvWideCard(m, u(160f)) { open(m) } }
+                items(shown, key = { it.id }) { m -> TvWideCard(m, u(160f)) { open(m) } }
             }
         }
     }
