@@ -25,7 +25,7 @@ jobs:
       - name: Fetch upstream and merge
         run: |
           git remote add upstream https://github.com/9vsv6/Harbor.git
-          git fetch upstream beta-branch:upstream-beta
+          git fetch upstream android:upstream-android
           git checkout beta-branch
-          git merge upstream-beta --no-edit
+          git merge upstream-android --no-edit
           git push origin beta-branch
