@@ -104,9 +104,9 @@ private sealed interface InstallTarget {
     data class FromUrl(val url: String) : InstallTarget
 }
 
-/** Where the addons sit on a phone or tablet: under the header and tabs of SourcesHub.kt. */
+/** Where the addons sit on a phone or tablet: under the header of SourcesHub.kt. */
 internal class AddonsInHub(
-    val side: androidx.compose.ui.unit.Dp, val wide: Boolean,
+    val side: androidx.compose.ui.unit.Dp,
     /** An addon link from the Add sheet, to install now. */
     val install: String?, val onInstallTaken: () -> Unit,
     /** Whether an addon's own page is open, which covers the hub's header. */
@@ -126,7 +126,7 @@ internal fun AddonsScreen(repository: Repository, onBack: () -> Unit, hub: Addon
     val account by repository.account.collectAsState()
     val canUndo by repository.canUndoAddons.collectAsState()
     val pending by repository.pendingInstall.collectAsState()
-    var tab by rememberSaveable { mutableStateOf(if (hub == null) AddonTab.Discover else AddonTab.Installed) }
+    var tab by rememberSaveable { mutableStateOf(AddonTab.Discover) }
     var query by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf<String?>(null) }
     var sort by rememberSaveable { mutableStateOf(AddonCatalog.Sort.Top) }
@@ -161,7 +161,6 @@ internal fun AddonsScreen(repository: Repository, onBack: () -> Unit, hub: Addon
         scope.launch { toast = runCatching { block() }.getOrElse { it.message ?: "That didn't work" } }
     }
 
-    val browse = remember { AddonBrowseState() }
     BackHandler(enabled = pageOpen) {
         detail = null
         installedDetail = null
@@ -188,31 +187,24 @@ internal fun AddonsScreen(repository: Repository, onBack: () -> Unit, hub: Addon
                 },
             )
             else -> Column(Modifier.fillMaxSize().then(if (hub == null) Modifier.statusBarsPadding() else Modifier)) {
-                if (hub != null) HubBar(
-                    hub.side, hub.wide, browsing = tab != AddonTab.Installed, installed = installed.size, onBrowsing = { tab = if (it) AddonTab.Browse else AddonTab.Installed },
-                    query = query, onQuery = { query = it }, hint = "Search addons",
-                ) else Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp)) {
+                if (hub == null) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp)) {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = HarborColors.Ink) }
                     Text("Addons", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = HarborColors.Ink, modifier = Modifier.weight(1f))
                     IconButton(onClick = { addByUrl = "" }) { Icon(Icons.Rounded.Link, contentDescription = "Add by URL", tint = HarborColors.Ink) }
                 }
-                if (hub == null) SearchField(query) {
+                val edge = Modifier.padding(horizontal = ((hub?.side ?: 16.dp) - 16.dp).coerceAtLeast(0.dp))
+                Box(edge) { SearchField(query) {
                     query = it
                     if (it.isNotBlank() && tab != AddonTab.Installed) tab = AddonTab.Browse
-                }
-                if (hub == null) Row(Modifier.padding(horizontal = 16.dp).padding(top = 6.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                } }
+                Row(edge.padding(horizontal = 16.dp).padding(top = 6.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AddonTab.entries.forEach { entry ->
                         val label = if (entry == AddonTab.Installed) "Installed · ${installed.size}" else entry.label
                         Segment(label, entry == tab) { tab = entry }
                     }
                 }
-                if (hub != null && tab != AddonTab.Installed) AddonBrowse(
-                    browse, query, hub.side,
-                    isInstalled = { repository.isInstalled(it.manifest.id, it.manifestUrl) },
-                    onOpen = { detail = it }, onInstall = { install = InstallTarget.FromCatalog(it) }, onClearSearch = { query = "" },
-                )
                 // Its lists keep 16 dp at their sides themselves.
-                else Box(Modifier.padding(horizontal = ((hub?.side ?: 16.dp) - 16.dp).coerceAtLeast(0.dp))) { when (tab) {
+                Box(edge) { when (tab) {
                     AddonTab.Discover -> DiscoverPane(
                         isInstalled = { repository.isInstalled(it.manifest.id, it.manifestUrl) },
                         onOpen = { detail = it },
@@ -310,7 +302,7 @@ private fun Segment(label: String, selected: Boolean, onClick: () -> Unit) {
     ) { Text(label, color = if (selected) HarborColors.Canvas else HarborColors.InkMuted, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold) }
 }
 
-// ---------------- Discover (TV; phones and tablets have AddonBrowse.kt) ----------------
+// ---------------- Discover ----------------
 
 @Composable
 private fun DiscoverPane(
@@ -337,7 +329,7 @@ private fun DiscoverPane(
         EmptyState("Couldn't reach the addon directory", "stremio-addons.net didn't answer. You can still add an addon by its URL (the link icon above).")
         return
     }
-    LazyColumn(contentPadding = PaddingValues(bottom = 32.dp + LocalRadioRoom.current), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+    LazyColumn(contentPadding = PaddingValues(bottom = 32.dp + LocalBarInset.current + LocalRadioRoom.current), verticalArrangement = Arrangement.spacedBy(24.dp)) {
         list.firstOrNull()?.let { hero ->
             item(key = "hero") { HeroAddon(hero, isInstalled(hero), { onOpen(hero) }, { onInstall(hero) }) }
         }
@@ -451,7 +443,7 @@ private fun BrowsePane(
         more = first.size >= 30
         loading = false
     }
-    LazyColumn(contentPadding = PaddingValues(bottom = 32.dp + LocalRadioRoom.current), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(contentPadding = PaddingValues(bottom = 32.dp + LocalBarInset.current + LocalRadioRoom.current), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item(key = "sorts") {
             androidx.compose.foundation.layout.FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 AddonCatalog.Sort.entries.forEach { s -> ChoiceChip(s.label, s == sort) { onSort(s) } }
@@ -536,7 +528,7 @@ private fun InstalledPane(
     var reorder by rememberSaveable { mutableStateOf(false) }
     androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
         columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(minSize = 420.dp),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp + LocalRadioRoom.current),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp + LocalBarInset.current + LocalRadioRoom.current),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {

@@ -768,7 +768,7 @@ private fun HarborRoot(repository: Repository) {
                     app.harbor.android.ui.RowGridScreen(back.arguments?.getString("key").orEmpty(), onBack = { nav.popBackStack() }, onOpen = { open(it) })
                 }
                 tvPage("pluginsettings") {
-                    if (!tv) app.harbor.android.ui.SourcesHub(repository, start = app.harbor.android.ui.HubTab.Plugins, onBack = { nav.popBackStack() })
+                    if (!tv) app.harbor.android.ui.SourcesHub(repository, tab = app.harbor.android.ui.HubTab.Plugins, onBack = { nav.popBackStack() })
                     else app.harbor.android.ui.PluginExtensionsScreen(
                         onBack = { nav.popBackStack() },
                         onOpenPlugins = { nav.navigate("plugins") { popUpTo(Tab.Home.route); launchSingleTop = true } },

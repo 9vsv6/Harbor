@@ -233,8 +233,12 @@ private enum class Section(
     SyncBadges("Sync status badges", "The small badge that appears when your progress or profile syncs.", R.drawable.set_refresh_cw, "sync indicator badge position anilist myanimelist harbor profile"),
     About("About", "This build and reporting a problem.", R.drawable.set_info, "version report bug github discord community server"),
     Support("Support Harbor", "Who keeps Harbor running, and where to give instead.", R.drawable.set_heart, "support donate elfhosted stremio charity"),
-    AddonsAndSources("Addons & sources", "Stremio addons, plugins, and manga and eBook extensions, in one place.", R.drawable.set_package, "addons add-ons stremio install manifest url plugins installed extensions cloudstream providers enable disable remove manga mihon tachiyomi mangayomi novels ebooks lnreader sources"),
-    PluginRepos("Plugin repositories", "Add plugin repositories and install their plugins.", R.drawable.set_puzzle, "plugins repositories repo add install cloudstream extensions cs3 manifest"),
+    Addons("Stremio addons", "Discover, install, reorder and switch off your addons.", R.drawable.set_package, "addons add-ons sources stremio install manifest url"),
+    InstalledPlugins("Installed plugins", "Your CloudStream plugins, and more to install.", R.drawable.set_puzzle, "plugins extensions cloudstream install update"),
+    LiveSources("Live TV playlists", "The M3U playlists behind Live TV.", R.drawable.nav_live, "live tv m3u playlist iptv channels sources"),
+    MangaExtensions("Manga sources", "Mihon, Harbor and Mangayomi extensions, your folders and sites.", R.drawable.nav_manga, "manga extensions mihon tachiyomi mangayomi stores sources"),
+    BookExtensions("eBook sources", "Novel extensions, your files and sites.", R.drawable.nav_ebook, "ebook novel extensions stores sources epub pdf"),
+    PluginRepos("Plugin repositories", "Add plugin repositories and install their plugins.", R.drawable.set_package, "plugins repositories repo add install cloudstream extensions cs3 manifest"),
     UserAgent("Default user agent", "The browser manga, eBook and plugin extensions say they are.", R.drawable.set_globe, "user agent browser string cloudflare extensions mihon mangayomi lnreader cloudstream chrome firefox"),
     Devices("Your Devices", "Pair your phones, tablets, TVs and computers, and control them from here.", R.drawable.nav_devices, "your devices remote control phone tablet tv pair pairing cast streaming server p2p"),
     Relay("Harbor Relay", "A Cloudflare Worker on your own account that hosts your Watch Together rooms.", R.drawable.set_server, "harbor relay watch together party room invite cloudflare worker deploy token wss url public self-host documentation"),
@@ -269,13 +273,15 @@ private enum class Group(val label: String, val section: String, @androidx.annot
             Section.HomeRows, Section.ContinueWatching, Section.PosterCards, Section.DetailPages, Section.Metadata, Section.LibraryContent, Section.Downloads, Section.AnimeContent, Section.Manga,
         ),
     ),
-    Plugins("Plugins", "Plugins", R.drawable.set_puzzle, listOf(Section.AddonsAndSources, Section.PluginRepos, Section.UserAgent)),
+    Plugins("Plugins", "Plugins", R.drawable.set_puzzle, listOf(Section.InstalledPlugins, Section.PluginRepos, Section.LiveSources, Section.MangaExtensions, Section.BookExtensions, Section.UserAgent)),
     Appearance("Appearance", "Look & feel", R.drawable.set_palette, listOf(Section.Theme, Section.NavSections, Section.PageRows, Section.StreamBadges, Section.BadgeRules, Section.BadgePacks)),
     Controls("Controls & devices", "Devices", R.drawable.set_input_devices, listOf(Section.Devices)),
     Notifications("Notifications", "Notifications", R.drawable.set_bell, listOf(Section.Notifications, Section.SyncBadges)),
     System("System", "System", R.drawable.set_sliders_horizontal, listOf(Section.Storage)),
     Help("Help & about", "Help", R.drawable.set_help_about, listOf(Section.About, Section.Support, Section.Licences)),
-    Updates("Updates & backup", "Updates", R.drawable.set_arrow_up_circle, listOf(Section.Backup));
+    Updates("Updates & backup", "Updates", R.drawable.set_arrow_up_circle, listOf(Section.Backup)),
+    /** Not one of the bands: its row sits under Switch profile. */
+    Addons("Stremio addons", "Addons", R.drawable.set_package, listOf(Section.Addons));
 
     val children: List<Section> = if (app.harbor.android.perf.Perf.isTv) pages - NOT_ON_TV else pages
 }
@@ -287,10 +293,14 @@ private val NOT_ON_TV = setOf(
 )
 
 /** Pages with lists and a title of their own: they scroll themselves. */
-private val OWN_PAGE = setOf(Section.AddonsAndSources, Section.PluginRepos, Section.Devices)
+private val HUB_PAGES = mapOf(
+    Section.Addons to HubTab.Video, Section.InstalledPlugins to HubTab.Plugins, Section.PluginRepos to HubTab.Plugins,
+    Section.LiveSources to HubTab.Live, Section.MangaExtensions to HubTab.Manga, Section.BookExtensions to HubTab.Books,
+)
+private val OWN_PAGE = HUB_PAGES.keys + Section.Devices
 
 /** The groups with pages on this device (TV has no Notifications). */
-private val shownGroups get() = Group.entries.filter { it.children.isNotEmpty() }
+private val shownGroups get() = Group.entries.filter { it != Group.Addons && it.children.isNotEmpty() }
 
 /** Has something new in it that wasn't opened yet; TV keeps Big Picture's plain lists. */
 private val Section.isNew get() = !app.harbor.android.perf.Perf.isTv && SettingsNews.unseen(name).isNotEmpty()
@@ -308,7 +318,7 @@ private var shownProvider by mutableStateOf("stremio")
 
 /** A group's sub-pages as shown: only the active provider's account tab (account.tsx). */
 private val Group.shown: List<Section>
-    get() = children.filterNot { it == (if (shownProvider == "nuvio") Section.Stremio else Section.Nuvio) }
+    get() = children.filterNot { HUB_PAGES[it]?.let { tab -> tab !in HubTab.shown() } == true || it == (if (shownProvider == "nuvio") Section.Stremio else Section.Nuvio) }
 
 private val LANGUAGE_CODES = listOf("en", "es", "fr", "de", "it", "pt", "ar", "ja", "ko", "zh", "ru", "tr", "hi", "nl", "pl", "sv", "he", "id", "vi", "th")
 
@@ -367,7 +377,7 @@ fun SettingsScreen(repository: Repository, onOpenAddons: () -> Unit, onExit: () 
             target = s
         }
         // Phones and tablets have the addons right here; TV opens its own page.
-        val onOpenAddons: () -> Unit = if (app.harbor.android.perf.Perf.isTv) addonsRoute else ({ open(Group.Plugins, Section.AddonsAndSources) })
+        val onOpenAddons: () -> Unit = if (app.harbor.android.perf.Perf.isTv) addonsRoute else ({ open(Group.Addons, Section.Addons) })
         // Another screen asked for a page, e.g. the library's "Connect TorBox".
         val jump by SettingsJump.collectAsState()
         LaunchedEffect(jump) {
@@ -409,6 +419,7 @@ fun SettingsScreen(repository: Repository, onOpenAddons: () -> Unit, onExit: () 
                     if (query.isNotBlank()) SearchResults(query, slim = snug) { open(groupOf(it), it) }
                     else TabletRail(
                         repository,
+                        onOpenAddons = onOpenAddons,
                         current = section,
                         open = openBands.mapNotNull { n -> Group.entries.firstOrNull { it.name == n } }.toSet(),
                         onToggle = { g -> openBands = if (g.name in openBands) openBands - g.name else openBands + g.name },
@@ -469,13 +480,10 @@ fun SettingsScreen(repository: Repository, onOpenAddons: () -> Unit, onExit: () 
     }
 }
 
-/** The Addons & sources page: its own lists and tabs, so it scrolls itself. A search for plugin repositories opens them. */
+/** A page of addons or sources (SourcesHub.kt): its own lists, so it scrolls itself. */
 @Composable
 private fun SourcesPage(repository: Repository, section: Section, pane: androidx.compose.ui.unit.Dp?, onBack: () -> Unit) {
-    androidx.compose.runtime.key(section) {
-        val stores = section == Section.PluginRepos
-        SourcesHub(repository, if (stores) HubTab.Plugins else HubTab.Video, onBack, pane, startOnStores = stores)
-    }
+    androidx.compose.runtime.key(section) { SourcesHub(repository, HUB_PAGES[section] ?: HubTab.Video, onBack, pane, startOnStores = section == Section.PluginRepos) }
 }
 
 /**
@@ -484,7 +492,7 @@ private fun SourcesPage(repository: Repository, section: Section, pane: androidx
  * icons (trackers with their logos). A band of one page is a single row.
  */
 @Composable
-private fun TabletRail(repository: Repository, current: Section, open: Set<Group>, onToggle: (Group) -> Unit, onOpen: (Section) -> Unit) {
+private fun TabletRail(repository: Repository, onOpenAddons: () -> Unit, current: Section, open: Set<Group>, onToggle: (Group) -> Unit, onOpen: (Section) -> Unit) {
     val profile by repository.activeProfile.collectAsState()
     val harbor by repository.accounts.harbor.collectAsState()
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -500,6 +508,7 @@ private fun TabletRail(repository: Repository, current: Section, open: Set<Group
             }
         }
         RailAction(Icons.Outlined.Group, "Switch profile") { repository.showProfilePicker() }
+        BandHeader(Group.Addons, on = current == Section.Addons, caret = null, onClick = onOpenAddons)
         shownGroups.forEach { g ->
             val single = g.children.singleOrNull()
             if (single != null) {
@@ -623,7 +632,7 @@ private fun BandHeader(g: Group, on: Boolean, caret: Boolean?, onClick: () -> Un
 }
 
 /**
- * Harbor's rail: who you are, Switch profile, then every group. On tablets the
+ * Harbor's rail: who you are, Switch profile and Stremio addons, then every group. On tablets the
  * open group lists its sub-pages with their icons, as Harbor's desktop sidebar does.
  */
 @Composable
@@ -652,6 +661,7 @@ private fun SettingsRail(repository: Repository, onOpenAddons: () -> Unit, selec
                 Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(20.dp))
             }
             PageRow(androidx.compose.ui.graphics.vector.rememberVectorPainter(Icons.Outlined.Group), "Switch profile", null) { repository.showProfilePicker() }
+            PageRow(painterResource(Group.Addons.icon), Group.Addons.label, null, onClick = onOpenAddons)
             SettingsLabel("Settings")
             shownGroups.forEach { g ->
                 val pages = g.shown
@@ -894,7 +904,7 @@ private fun SectionBody(
             Section.Motion -> MotionPage(settings, set)
             Section.Support -> SupportPage()
             Section.Licences -> LicencesPage()
-            Section.AddonsAndSources, Section.PluginRepos, Section.Devices -> Unit // OWN_PAGE
+            Section.Addons, Section.InstalledPlugins, Section.PluginRepos, Section.LiveSources, Section.MangaExtensions, Section.BookExtensions, Section.Devices -> Unit
             Section.UserAgent -> UserAgentSettings()
             Section.Relay -> app.harbor.android.ui.together.RelayPage()
             Section.Metadata -> ProvidersSection(repository, settings, set)

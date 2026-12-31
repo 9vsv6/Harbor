@@ -351,7 +351,7 @@ fun MangaRootScreen(
             }
             MangaScreenMode.Sources -> {
                 app.harbor.android.ui.SourcesHub(
-                    repository, start = app.harbor.android.ui.HubTab.Manga,
+                    repository, tab = app.harbor.android.ui.HubTab.Manga,
                     onBack = ::back,
                     onOpenManga = { sid ->
                         MangaSources.setActiveSource(sid)

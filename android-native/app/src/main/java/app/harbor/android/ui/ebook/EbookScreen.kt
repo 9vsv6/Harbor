@@ -194,7 +194,7 @@ private fun EbookProfileScreen(
     }
 
     val import = rememberBookImport(rememberEbookEditor(repository) { busy = it })
-    // A source picked on the Addons & sources page of Settings.
+    // A source picked on the eBook sources page of Settings.
     val jump by EbookSourceJump.collectAsState()
     fun openSource(id: String) { catalog.sourceId = id; catalog.page = 1; catalog.query = ""; catalog.toBrowse = true; subScreen = "browse"; selectedId = null }
     LaunchedEffect(jump) {
@@ -276,7 +276,7 @@ private fun EbookProfileScreen(
         // Drawn over the eBooks page, not in a window of its own: a full-screen dialog window took taps a row lower than it drew them.
         Box(Modifier.fillMaxSize().background(HarborColors.Canvas).clickable(indication = null, interactionSource = null) {}) {
             app.harbor.android.ui.SourcesHub(
-                repository, start = app.harbor.android.ui.HubTab.Books, onBack = { sourcesOpen = false },
+                repository, tab = app.harbor.android.ui.HubTab.Books, onBack = { sourcesOpen = false },
                 onOpenBook = { id -> openSource(id); sourcesOpen = false },
             )
         }
