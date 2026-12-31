@@ -757,7 +757,8 @@ private fun DetailBody(
     val showExplorer = isSeries && HarborDisplay.settings.tvdbSeasonExplorer && seasons.any { it >= 1 } &&
         (tvdbKey != null || (tmdbKey != null && details?.tmdbId?.let { it > 0 } == true) || allowProxy)
     val explorer = rememberSeasonExplorer(meta, details, seasons, season, showExplorer, tvdbKey, tmdbKey, allowProxy)
-    val seasonList = seasonItems(seasons, videos, details, if (showExplorer) explorer else null)
+    // Only the phone's season explorer and episode list use it; a TV doesn't pay for it on every update.
+    val seasonList = if (app.harbor.android.perf.Perf.isTv) emptyList() else seasonItems(seasons, videos, details, if (showExplorer) explorer else null)
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // TV: Harbor PC's Big Picture title page (ui/tv/TvDetail.kt) over the title's ambient backdrop.
@@ -769,10 +770,23 @@ private fun DetailBody(
         val phonePage = !tv && !wide && maxWidth < maxHeight
         // An upright tablet: the wide art (4:3) and room under it for the buttons.
         val tabletPage = phonePage && tabletLayout()
-        val cast = details?.cast?.takeIf { it.isNotEmpty() } ?: meta.castNames.map { CastMember(it, null, null) }
-        val crew = crewOf(meta, details)
-        val recommendations = details?.recommendations?.filterNot { HarborDisplay.settings.hideWatchedRecommendations && (it.id in HarborDisplay.watchedIds || it.id in hiddenRecommendations) }.orEmpty()
-        val similar = details?.similar?.filterNot { HarborDisplay.settings.hideWatchedRecommendations && (it.id in HarborDisplay.watchedIds || it.id in hiddenRecommendations) }.orEmpty()
+        // Remembered, not rebuilt: a new list on every update (a score, a rating, Continue watching)
+        // made each row below compose again, which a TV feels as a stutter while you move.
+        val cast = remember(details?.cast, meta) { details?.cast?.takeIf { it.isNotEmpty() } ?: meta.castNames.map { CastMember(it, null, null) } }
+        val crew = remember(meta, details) { crewOf(meta, details) }
+        val hideWatched = HarborDisplay.settings.hideWatchedRecommendations
+        // Read only when it matters, so marking something watched doesn't redraw a page that shows it all.
+        val watchedIds = if (hideWatched) HarborDisplay.watchedIds else emptySet()
+        val recommendations = remember(details?.recommendations, hideWatched, watchedIds, hiddenRecommendations) {
+            details?.recommendations?.filterNot { hideWatched && (it.id in watchedIds || it.id in hiddenRecommendations) }.orEmpty()
+        }
+        val similar = remember(details?.similar, hideWatched, watchedIds, hiddenRecommendations) {
+            details?.similar?.filterNot { hideWatched && (it.id in watchedIds || it.id in hiddenRecommendations) }.orEmpty()
+        }
+        val providers = remember(details?.watchOn, animeStreamers) { details?.watchOn.orEmpty().ifEmpty { animeStreamers } }
+        val canon = remember(imdbId, meta.type) { app.harbor.android.data.Curated.canon(imdbId, meta.type != "movie") }
+        val titles = remember(anime, meta.name) { anime?.let { animeTitles(it, meta.name) }.orEmpty() }
+        val info = remember(meta, details, anime, app.harbor.android.i18n.I18n.code) { infoOf(meta, details) + animeInfo(anime, details) }
         // The screen, not this box: the page can be measured shorter while it settles in.
         val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.toFloat()
         val unit = (screenH / 540f).coerceIn(0.8f, 2.2f)
@@ -789,7 +803,7 @@ private fun DetailBody(
                     var before = 1 // hero
                     if ((details?.overview ?: meta.description)?.takeIf { !holdText } != null) before++
                     if (anime?.nextAiring != null) before++
-                    if (details?.watchOn.orEmpty().ifEmpty { animeStreamers }.isNotEmpty()) before++
+                    if (providers.isNotEmpty()) before++
                     if (crew.isNotEmpty()) before++
                     if (showExplorer) before++
                     val inTargetSeason = shownVideos.filter { it.season == target.season }.sortedBy { it.episode ?: 0 }
@@ -837,16 +851,20 @@ private fun DetailBody(
                         repository.resumeFor(meta.id, meta.id) > 0 -> "Resume"
                         else -> "Play"
                     }
-                    val tvScores = buildList {
-                        meta.imdbRating?.takeIf { it.isNotBlank() }?.let { add("IMDb" to it) }
-                        scores.filter { it.source != "IMDb" }.forEach { add(it.source to it.value) }
+                    val tvScores = remember(meta.imdbRating, scores) {
+                        buildList {
+                            meta.imdbRating?.takeIf { it.isNotBlank() }?.let { add("IMDb" to it) }
+                            scores.filter { it.source != "IMDb" }.forEach { add(it.source to it.value) }
+                        }
                     }
-                    val facts = listOfNotNull(
-                        meta.year,
-                        if (isSeries) meta.videos.orEmpty().mapNotNull { it.season }.filter { it > 0 }.distinct().size.takeIf { it > 0 }?.let { if (it == 1) "1 season" else "$it seasons" }
-                        else (details?.runtimeMinutes?.let { "$it min" } ?: meta.runtime),
-                        (details?.genres?.takeIf { it.isNotEmpty() } ?: meta.genres.orEmpty()).take(3).takeIf { it.isNotEmpty() && !holdText }?.joinToString(", "),
-                    )
+                    val facts = remember(meta, details, isSeries, holdText) {
+                        listOfNotNull(
+                            meta.year,
+                            if (isSeries) meta.videos.orEmpty().mapNotNull { it.season }.filter { it > 0 }.distinct().size.takeIf { it > 0 }?.let { if (it == 1) "1 season" else "$it seasons" }
+                            else (details?.runtimeMinutes?.let { "$it min" } ?: meta.runtime),
+                            (details?.genres?.takeIf { it.isNotEmpty() } ?: meta.genres.orEmpty()).take(3).takeIf { it.isNotEmpty() && !holdText }?.joinToString(", "),
+                        )
+                    }
                     app.harbor.android.ui.tv.TvDetailHero(
                         meta, details?.logo ?: meta.logoUrl, details?.tagline, tvScores, facts, details?.overview ?: meta.description, holdText,
                         height = (screenH * 0.74f).dp,
@@ -911,7 +929,7 @@ private fun DetailBody(
             }
             anime?.nextAiring?.let { (at, ep) -> item(key = "airing") { AnimeAiringBanner(at, ep, side) } }
             // Watch on: TMDB's providers for your region; for anime, Kitsu's streaming links.
-            details?.watchOn.orEmpty().ifEmpty { animeStreamers }.takeIf { it.isNotEmpty() }?.let { providers ->
+            if (providers.isNotEmpty()) {
                 if (tv) item(key = "watch") { app.harbor.android.ui.tv.TvWatchOnRow(providers) { uri.openUri(it) } }
                 else item(key = "watch") {
                     Column(Modifier.padding(horizontal = side), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -1012,12 +1030,8 @@ private fun DetailBody(
                 item(key = "media") { MediaGallery(details, side, wide) }
             }
             if (awards.isNotEmpty()) item(key = "awards") { AwardsSection(awards, side) }
-            val canon = app.harbor.android.data.Curated.canon(imdbId, meta.type != "movie")
             if (canon.isNotEmpty()) item(key = "canon") { CanonSection(canon, side) }
-            anime?.let { animeTitles(it, meta.name) }?.takeIf { it.isNotEmpty() }?.let { titles ->
-                item(key = "titles") { Titled("Titles", titles, if (wide) 3 else 2, side) }
-            }
-            val info = infoOf(meta, details) + animeInfo(anime, details)
+            if (titles.isNotEmpty()) item(key = "titles") { Titled("Titles", titles, if (wide) 3 else 2, side) }
             if (info.isNotEmpty()) item(key = "info") { Information(info, if (wide) 3 else 2, side) }
             anime?.statusDistribution?.takeIf { it.isNotEmpty() }?.let { item(key = "stats") { AnimeStats(it, side) } }
             // Harbor members' reviews and ratings (PC 1.0.4), above the other sites' comments.
@@ -1074,10 +1088,12 @@ private fun DetailBody(
             }
         }
         }
-        if (tv) app.harbor.android.ui.tv.HintBar(Modifier.align(Alignment.BottomEnd), listOf("OK" to "Select", "Back" to "Back"))
+        if (tv) app.harbor.android.ui.tv.HintBar(Modifier.align(Alignment.BottomEnd), TvDetailHints)
         }
     }
 }
+
+private val TvDetailHints = listOf("OK" to "Select", "Back" to "Back")
 
 // ---------------- Hero ----------------
 
