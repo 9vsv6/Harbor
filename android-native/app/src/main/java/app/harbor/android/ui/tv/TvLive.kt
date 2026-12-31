@@ -414,7 +414,7 @@ private fun TvLiveSetup(top: Dp, onRadio: (() -> Unit)?, onDone: () -> Unit) {
     val back = remember { FocusRequester() }
     val add = remember { FocusRequester() }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = top, bottom = u(24f)).padding(horizontal = TvInsets.Gutter), verticalArrangement = Arrangement.spacedBy(u(9f))) {
-        Text("Set up Live TV", color = HarborColors.Ink, fontSize = s(20f), lineHeight = s(24f), fontWeight = FontWeight.SemiBold, fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair))
+        Text("Set up Live TV", color = HarborColors.Ink, fontSize = s(20f), lineHeight = s(24f), fontWeight = FontWeight.SemiBold, fontFamily = HarborFonts.display(HarborDisplay.fontPair))
         Text("Harbor plays IPTV from your own provider. Add a playlist and the guide fills in.", color = HarborColors.InkSubtle, fontSize = s(10.5f), lineHeight = s(14f))
         Row(horizontalArrangement = Arrangement.spacedBy(u(9f))) {
             setupKinds.forEachIndexed { i, (kind, label, sub) ->

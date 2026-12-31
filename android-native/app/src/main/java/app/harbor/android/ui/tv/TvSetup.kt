@@ -1,5 +1,6 @@
 package app.harbor.android.ui.tv
 
+import app.harbor.android.ui.theme.harborPage
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -230,7 +231,7 @@ private fun SetupFrame(
     LaunchedEffect(host.ready) { if (host.ready > 0 && !touched && !host.satisfied) { delay(60); runCatching { host.first.requestFocus() } } }
 
     Box(
-        Modifier.fillMaxSize().background(HarborColors.Canvas).onPreviewKeyEvent { event ->
+        Modifier.fillMaxSize().harborPage().onPreviewKeyEvent { event ->
             if (event.type == KeyEventType.KeyDown) touched = true
             val held = event.key == Key.DirectionDown && event.nativeKeyEvent.repeatCount >= HOLD_REPEATS
             if (held && !onRail) host.goOn()
@@ -251,7 +252,7 @@ private fun SetupFrame(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u(12f))) {
                         Text(
                             question.headline, color = HarborColors.Ink, fontSize = s(24.8f), lineHeight = s(26.5f), fontWeight = FontWeight.SemiBold, letterSpacing = s(-0.5f),
-                            fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair), modifier = Modifier.weight(1f, fill = false),
+                            fontFamily = HarborFonts.display(HarborDisplay.fontPair), modifier = Modifier.weight(1f, fill = false),
                         )
                         question.mark?.let {
                             Box(Modifier.width(u(22f)).height(u(22f)).clip(RoundedCornerShape(50)).background(HarborColors.Elevated).border(1.dp, Edge2, RoundedCornerShape(50)), contentAlignment = Alignment.Center) {
@@ -328,7 +329,7 @@ private fun LeaveSetup(onStay: () -> Unit, onLater: () -> Unit, onNever: () -> U
     Dialog(onDismissRequest = onStay, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize().background(Void.copy(alpha = 0.78f)), contentAlignment = Alignment.Center) {
             Column(Modifier.width(u(300f)).clip(RoundedCornerShape(u(12f))).background(Panel).padding(u(23f)), verticalArrangement = Arrangement.spacedBy(u(7f))) {
-                Text("Leave setup?", color = HarborColors.Ink, fontSize = s(17f), fontWeight = FontWeight.SemiBold, fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair))
+                Text("Leave setup?", color = HarborColors.Ink, fontSize = s(17f), fontWeight = FontWeight.SemiBold, fontFamily = HarborFonts.display(HarborDisplay.fontPair))
                 Text("Nothing you have already set is lost. Harbor picks this back up where you left it.", color = HarborColors.InkMuted, fontSize = s(9.5f), lineHeight = s(14.5f), modifier = Modifier.padding(bottom = u(5f)))
                 PickerRow(Modifier.focusRequester(first), "Keep setting up", null, picked = false, centered = true, onClick = onStay)
                 PickerRow(Modifier, "Finish later", null, picked = false, centered = true, onClick = onLater)

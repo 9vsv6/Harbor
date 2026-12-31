@@ -147,7 +147,7 @@ private fun QueueCard(state: QueueState, line: List<QueueEntry>, focus: FocusReq
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(sideStops(rtl, 0.94f, 0.55f, 0.1f))))
         Box(Modifier.fillMaxSize().border(1.dp, HarborColors.Ink.copy(alpha = 0.11f), RoundedCornerShape(u(12f))))
         Column(Modifier.align(Alignment.CenterStart).padding(start = u(19f)), verticalArrangement = Arrangement.spacedBy(u(4.5f))) {
-            Text("Discovery Queue", color = HarborColors.Ink, fontSize = s(16.2f), fontWeight = FontWeight.SemiBold, fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair), maxLines = 1)
+            Text("Discovery Queue", color = HarborColors.Ink, fontSize = s(16.2f), fontWeight = FontWeight.SemiBold, fontFamily = HarborFonts.display(HarborDisplay.fontPair), maxLines = 1)
             val say = when (state) {
                 QueueState.Loading -> I18n.tr("Building tonight's queue…")
                 QueueState.NoKey -> I18n.tr("Add a TMDB key in Settings to unlock the full discovery feed.")
@@ -317,7 +317,7 @@ private fun Chevron(next: Boolean, lit: Boolean, end: Boolean, refused: Int, mod
 private fun QueueCopy(repository: Repository, entry: QueueEntry, index: Int, total: Int) {
     val key by repository.tmdbKey.collectAsState()
     val meta = entry.meta
-    val display = HarborFonts.display(HarborDisplay.settings.fontPair)
+    val display = HarborFonts.display(HarborDisplay.fontPair)
     Column(verticalArrangement = Arrangement.spacedBy(u(6f))) {
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(u(6f))) {
             val digits = "$total".length
@@ -403,7 +403,7 @@ private fun QueueNotice(state: QueueState, onSettings: () -> Unit, onBack: () ->
     val first = remember { FocusRequester() }
     Text(
         if (state == QueueState.Empty) "Nothing left in today's picks" else "Discovery Queue", color = HarborColors.Ink, fontSize = s(27f), lineHeight = s(29f), fontWeight = FontWeight.SemiBold,
-        fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+        fontFamily = HarborFonts.display(HarborDisplay.fontPair),
     )
     Text(
         when (state) {
@@ -428,7 +428,7 @@ private fun BlockDialog(title: String, onKeep: () -> Unit, onBlock: () -> Unit) 
     Dialog(onDismissRequest = onKeep, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize().background(Void.copy(alpha = 0.78f)), contentAlignment = Alignment.Center) {
             Column(Modifier.width(u(300f)).clip(RoundedCornerShape(u(12f))).background(Panel).padding(u(23f)), verticalArrangement = Arrangement.spacedBy(u(7f))) {
-                Text("Hide this permanently?", color = HarborColors.Ink, fontSize = s(17f), lineHeight = s(20f), fontWeight = FontWeight.SemiBold, fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair))
+                Text("Hide this permanently?", color = HarborColors.Ink, fontSize = s(17f), lineHeight = s(20f), fontWeight = FontWeight.SemiBold, fontFamily = HarborFonts.display(HarborDisplay.fontPair))
                 NameText(I18n.tr("{title} will not come back in the Discovery Queue.").replace("{title}", title), color = HarborColors.InkMuted, fontSize = s(9.5f), lineHeight = s(14.5f), modifier = Modifier.padding(bottom = u(5f)))
                 PickerRow(Modifier.focusRequester(first), "Keep", null, picked = false, centered = true, onClick = onKeep)
                 PickerRow(Modifier, "Not interested", null, picked = false, centered = true, onClick = onBlock)

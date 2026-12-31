@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.harborPage
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
@@ -118,7 +119,7 @@ fun WhosWatching(repository: Repository) {
     var adding by remember { mutableStateOf(false) }
     if (profiles.isEmpty()) {
         // Still loading: a single-profile app goes straight on without showing this screen.
-        Box(Modifier.fillMaxSize().background(HarborColors.Canvas))
+        Box(Modifier.fillMaxSize().harborPage())
         return
     }
     LaunchedEffect(Unit) {
@@ -128,7 +129,7 @@ fun WhosWatching(repository: Repository) {
     // Opened from Switch profile: Back goes back to Harbor as the same profile, instead of closing the app.
     androidx.activity.compose.BackHandler(enabled = repository.canLeaveProfilePicker) { repository.leaveProfilePicker() }
     Column(
-        Modifier.fillMaxSize().background(HarborColors.Canvas).verticalScroll(rememberScrollState()).padding(24.dp),
+        Modifier.fillMaxSize().harborPage().verticalScroll(rememberScrollState()).padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterVertically),
     ) {
@@ -500,7 +501,7 @@ private fun PhoneNuvioWhosWatching(repository: Repository) {
     LaunchedEffect(nuvio.session?.userId) { if (nuvio.session != null) repository.accounts.refreshNuvioProfiles() }
     androidx.activity.compose.BackHandler(enabled = repository.canLeaveProfilePicker) { repository.leaveProfilePicker() }
     if (nuvio.session == null) {
-        Box(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
+        Box(Modifier.fillMaxSize().harborPage()) {
             PickerWallpaper(shared.pickerBackground, shared.pickerDim)
             Column(Modifier.safeDrawingPadding().fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.Center) {
                 CloudProfilesCard(repository, picker = true)

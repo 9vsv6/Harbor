@@ -1,5 +1,6 @@
 package app.harbor.android.ui.profile.settings
 
+import app.harbor.android.ui.theme.harborPage
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -72,7 +73,7 @@ internal fun CustomizationEditor(actor: ProfileAccount, snapshot: JsonObject, on
     SideEffect { onBackRequest?.invoke { if (preview) preview = false else if (!busy) onClose() } }
     val slide by animateFloatAsState(if (preview) 1f else 0f, tween(220, easing = CubicBezierEasing(.16f, 1f, .3f, 1f)), label = "customization preview",
         finishedListener = { if (it == 0f) previewMounted = false })
-    Box(Modifier.fillMaxSize().background(HarborColors.Canvas).systemBarsPadding().displayCutoutPadding().imePadding()) {
+    Box(Modifier.fillMaxSize().harborPage().systemBarsPadding().displayCutoutPadding().imePadding()) {
         if (previewMounted) CustomizationPreview(snapshot, form)
         Column(Modifier.fillMaxSize().graphicsLayer { translationY = size.height * slide }.background(HarborColors.Canvas)) {
             FlowRow(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

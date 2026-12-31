@@ -101,7 +101,7 @@ import kotlin.coroutines.cancellation.CancellationException
 // Harbor's My Groups (views/library/my-groups-tab.tsx and groups/*): groups of MDBList and
 // Trakt lists with their own artwork, opened from the library or pinned to Home.
 
-private val GroupEdge = HarborColors.EdgeSoft
+private val GroupEdge get() = HarborColors.EdgeSoft
 private val ErrorRed = Color(0xFFF87171)
 
 /** Harbor's groupButtonClass: a bordered pill. */
@@ -289,7 +289,7 @@ private fun GroupEditor(repository: Repository, group: LibraryGroup?, onCancel: 
             Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, top = 18.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     if (group != null) "Edit group" else "New group", color = HarborColors.Ink, fontSize = 24.sp, fontWeight = FontWeight.Medium,
-                    fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+                    fontFamily = HarborFonts.display(HarborDisplay.fontPair),
                     modifier = Modifier.weight(1f),
                 )
                 Icon(

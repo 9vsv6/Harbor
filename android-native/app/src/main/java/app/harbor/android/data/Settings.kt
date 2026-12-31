@@ -19,6 +19,7 @@ private val settingsGroups = mapOf(
     "torrentGroup" to listOf("directTorrentStream", "playerP2pChip", "keepStreamDownloadsInBackground", "deferTorrentEngine", "streamCacheRetentionHours", "streamCacheMaxGb", "torrentUploadLimitKbps", "torrentDisableUpload"),
     "pictureGroup" to listOf("smartPicture", "smartPictureLook", "smartPictureStrength", "smartPictureSharpen", "smartPictureLineThinner"),
     "mangaGroup" to listOf("mangaEnabled", "mangaUpscaleEnabled", "mangaUpscaleQuality", "mangaUpscaleAutoDownload", "mangaPreUpscaleDownloads", "mangaKeepUpscaledOnly", "ebooksEnabled", "navHidden", "navOrder"),
+    "themeGroup" to listOf("themePreset", "themeColors", "themeBackground", "themeBackgroundDim", "themeWordmark", "themeMark", "rowTitleScale", "playerTitleScale", "uiScale"),
     "seasonalGroup" to listOf("christmasBanner", "christmasDismissed"),
     "screenGroup" to listOf("screensaver", "screensaverDelayMin", "screensaverStyle", "screensaverPictures", "screensaverPictureSec", "screensaverShuffle"),
     "playerToolsGroup" to listOf("playerToolPlaces", "playerQualityBadge", "playerClock", "playerTimeLeft"),
@@ -529,7 +530,9 @@ data class AppSettings(
 
 
     // ---- Appearance and profiles ----
-    val accent: Long = 0xFFF0A35E,
+    /** Your own accent colour; [DEFAULT_ACCENT] leaves it to the theme. */
+    val accent: Long = DEFAULT_ACCENT,
+    val themeGroup: ThemeSettings = ThemeSettings(),
     /** "Who's watching?" on every launch when there are several profiles. */
     val askProfileOnLaunch: Boolean = true,
     /** PC: account/nuvio-synced-addons-card.tsx. Applies to actual catalog and stream sources. */
@@ -546,6 +549,18 @@ data class AppSettings(
     @kotlinx.serialization.EncodeDefault
     val policyGroup: PolicySettings = PolicySettings(),
 ) {
+    companion object { const val DEFAULT_ACCENT = 0xFFF0A35E }
+
+    val themePreset: String get() = themeGroup.themePreset
+    val themeColors: app.harbor.android.data.theme.CustomColors? get() = themeGroup.themeColors
+    val themeBackground: String? get() = themeGroup.themeBackground
+    val themeBackgroundDim: Float get() = themeGroup.themeBackgroundDim
+    val themeWordmark: String? get() = themeGroup.themeWordmark
+    val themeMark: String? get() = themeGroup.themeMark
+    val rowTitleScale: Float get() = themeGroup.rowTitleScale
+    val playerTitleScale: Float get() = themeGroup.playerTitleScale
+    val uiScale: Float get() = themeGroup.uiScale
+    fun withTheme(change: (ThemeSettings) -> ThemeSettings): AppSettings = copy(themeGroup = change(themeGroup))
     val directTorrentStream: Boolean get() = torrentGroup.directTorrentStream
     val playerP2pChip: Boolean get() = torrentGroup.playerP2pChip
     val keepStreamDownloadsInBackground: Boolean get() = torrentGroup.keepStreamDownloadsInBackground
@@ -724,6 +739,23 @@ data class NotificationSettings(
 ) {
     val any: Boolean get() = notifyEpisodes || notifyMessages || notifySocial || notifyUpdates
 }
+
+/** Theme & appearance (theme.ts ThemeSettings, display-section.tsx). */
+@Serializable
+data class ThemeSettings(
+    /** A preset's id, "custom", or a "user:" theme's from ThemeLibrary. */
+    val themePreset: String = "cool-grey",
+    val themeColors: app.harbor.android.data.theme.CustomColors? = null,
+    /** The picture behind the app: a file of this app's. */
+    val themeBackground: String? = null,
+    val themeBackgroundDim: Float = 0.65f,
+    /** Your own Harbor name and mark: files of this app's. */
+    val themeWordmark: String? = null,
+    val themeMark: String? = null,
+    val rowTitleScale: Float = 1f,
+    val playerTitleScale: Float = 1f,
+    val uiScale: Float = 1f,
+)
 
 @Serializable
 data class SeasonalSettings(

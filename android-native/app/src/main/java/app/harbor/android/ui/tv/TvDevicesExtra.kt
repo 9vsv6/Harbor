@@ -186,7 +186,7 @@ internal fun VideoProcessingDialog(
                     color = HarborColors.Ink,
                     fontSize = s(16f),
                     fontWeight = FontWeight.SemiBold,
-                    fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+                    fontFamily = HarborFonts.display(HarborDisplay.fontPair),
                 )
 
                 CompositionLocalProvider(
@@ -471,7 +471,7 @@ private fun PanelSectionHeading(title: String) {
         color = HarborColors.Ink,
         fontSize = s(12f),
         fontWeight = FontWeight.SemiBold,
-        fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+        fontFamily = HarborFonts.display(HarborDisplay.fontPair),
         modifier = Modifier.padding(top = u(8f)),
     )
 }
@@ -920,7 +920,7 @@ internal fun StremioServerDialog(
                             color = HarborColors.Ink,
                             fontSize = s(15f),
                             fontWeight = FontWeight.SemiBold,
-                            fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+                            fontFamily = HarborFonts.display(HarborDisplay.fontPair),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )

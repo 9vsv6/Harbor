@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.harborPage
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.DropdownMenuItem
@@ -335,7 +336,7 @@ fun DetailScreen(
     Box(Modifier.fillMaxSize().then(if (app.harbor.android.perf.Perf.isTv) Modifier else Modifier.background(HarborColors.Canvas))) {
         val current = meta
         if (activeKid != null && current != null && !kidRatingLoaded) {
-            Box(Modifier.fillMaxSize().background(HarborColors.Canvas), contentAlignment = Alignment.Center) { Loading() }
+            Box(Modifier.fillMaxSize().harborPage(), contentAlignment = Alignment.Center) { Loading() }
             return@Box
         }
         if (activeKid != null && current != null && !app.harbor.android.data.KidsFilter.isAllowed(current, activeKid, kidRating)) {
@@ -1357,7 +1358,7 @@ private fun HeroTitle(name: String, wide: Boolean) {
         color = Color.White,
         fontSize = size.sp,
         lineHeight = (size * 1.08f).sp,
-        fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+        fontFamily = HarborFonts.display(HarborDisplay.fontPair),
         fontWeight = FontWeight.Medium,
         // Wide letter spacing suits a short title; a long one would run on for lines.
         letterSpacing = if (long) 1.sp else if (wide) 10.sp else 5.sp,
@@ -1409,7 +1410,7 @@ private fun Synopsis(text: String, tagline: String?, side: Dp) {
             val rtl = it.any { c -> Character.getDirectionality(c).let { d -> d == Character.DIRECTIONALITY_RIGHT_TO_LEFT || d == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC } }
             Text(
                 it, color = HarborColors.Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium, style = byContent,
-                fontFamily = if (rtl) null else HarborFonts.display(HarborDisplay.settings.fontPair),
+                fontFamily = if (rtl) null else HarborFonts.display(HarborDisplay.fontPair),
                 modifier = Modifier.fillMaxWidth(),
             )
         }

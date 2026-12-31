@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.harborPage
 import androidx.compose.foundation.layout.fillMaxHeight
 import android.content.Context
 import androidx.compose.animation.core.animateFloat
@@ -330,7 +331,7 @@ fun CalendarScreen(repository: Repository, onBack: (() -> Unit)?, onOpen: (Meta)
         return
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
+    BoxWithConstraints(Modifier.fillMaxSize().harborPage()) {
         val wide = maxWidth >= 720.dp && tabletLayout()
         val gutter = if (wide) 32.dp else 16.dp
         Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 110.dp)) {
@@ -357,7 +358,7 @@ fun CalendarScreen(repository: Repository, onBack: (() -> Unit)?, onOpen: (Meta)
                             color = HarborColors.Ink,
                             fontSize = if (wide) 44.sp else 34.sp,
                             lineHeight = if (wide) 44.sp else 36.sp,
-                            fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+                            fontFamily = HarborFonts.display(HarborDisplay.fontPair),
                             fontWeight = FontWeight.Medium,
                             letterSpacing = (-0.6).sp,
                         )
@@ -761,7 +762,7 @@ private fun DayModal(date: LocalDate, items: List<CalendarItem>, large: Boolean,
                 Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 12.dp, top = 18.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("RELEASES", color = HarborColors.InkSubtle, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.3.sp)
-                        Text(date.format(longDate.withLocale(app.harbor.android.i18n.I18n.locale)), color = HarborColors.Ink, fontSize = 22.sp, lineHeight = 28.sp, fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair), fontWeight = FontWeight.Medium)
+                        Text(date.format(longDate.withLocale(app.harbor.android.i18n.I18n.locale)), color = HarborColors.Ink, fontSize = 22.sp, lineHeight = 28.sp, fontFamily = HarborFonts.display(HarborDisplay.fontPair), fontWeight = FontWeight.Medium)
                         Text(if (items.size == 1) "1 title" else "${items.size} titles", color = HarborColors.InkMuted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 2.dp))
                     }
                     IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Close", tint = HarborColors.InkSubtle, modifier = Modifier.size(18.dp)) }

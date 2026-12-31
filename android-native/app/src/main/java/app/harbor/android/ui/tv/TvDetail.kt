@@ -139,7 +139,7 @@ fun TvDetailHero(
             } else {
                 NameText(
                     meta.name, color = HarborColors.Ink, fontSize = s(37f), lineHeight = s(39.5f), letterSpacing = (-0.6).sp,
-                    fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+                    fontFamily = HarborFonts.display(HarborDisplay.fontPair),
                     fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = u(557f)),
                 )
             }
@@ -450,7 +450,7 @@ private fun SeasonPicker(seasons: List<Int>, counts: Map<Int, Int>, current: Int
             ) {
                 Text(
                     "Seasons", color = HarborColors.Ink, fontSize = s(16f), fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp,
-                    fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+                    fontFamily = HarborFonts.display(HarborDisplay.fontPair),
                 )
                 LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(u(5f))) {
                     items(seasons, key = { it }) { season ->
@@ -551,7 +551,7 @@ fun TvChoiceDialog(title: String, options: List<Triple<String, String?, Boolean>
             ) {
                 Text(
                     title, color = HarborColors.Ink, fontSize = s(16f), fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp,
-                    fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+                    fontFamily = HarborFonts.display(HarborDisplay.fontPair),
                 )
                 LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(u(5f))) {
                     items(options.size) { i ->
@@ -612,7 +612,7 @@ fun TvMoreActionsDialog(repository: app.harbor.android.data.Repository, meta: Me
             ) {
                 NameText(
                     meta.name, color = HarborColors.Ink, fontSize = s(16f), fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp,
-                    fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    fontFamily = HarborFonts.display(HarborDisplay.fontPair), maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
                 Column(
                     Modifier.weight(1f, fill = false).verticalScroll(androidx.compose.foundation.rememberScrollState()),
@@ -665,7 +665,7 @@ internal fun TvTitleMenu(title: String, items: List<TvMenuItem>, onClose: () -> 
             ) {
                 NameText(
                     title, color = HarborColors.Ink, fontSize = s(16f), fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp,
-                    fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    fontFamily = HarborFonts.display(HarborDisplay.fontPair), maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
                 Column(Modifier.weight(1f, fill = false).verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(u(5f))) {
                     items.forEachIndexed { i, item ->

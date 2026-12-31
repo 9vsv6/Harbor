@@ -1,5 +1,6 @@
 package app.harbor.android.ui.tv
 
+import app.harbor.android.ui.theme.harborPage
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -556,7 +557,7 @@ private fun DevicesPageContent(
                             color = HarborColors.Ink,
                             fontSize = s(22f),
                             fontWeight = FontWeight.SemiBold,
-                            fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+                            fontFamily = HarborFonts.display(HarborDisplay.fontPair),
                         )
                         DeviceButton(
                             label = if (pairingOpen) "Cancel" else "Pair device",
@@ -698,7 +699,7 @@ private fun DevicesPageContent(
                                 color = HarborColors.Ink,
                                 fontSize = s(18f),
                                 fontWeight = FontWeight.SemiBold,
-                                fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+                                fontFamily = HarborFonts.display(HarborDisplay.fontPair),
                             )
                             DeviceButton(
                                 label = if (externalOpen) "Cancel" else "Add",
@@ -1237,7 +1238,7 @@ private fun DeviceActionsDialog(
                             color = HarborColors.Ink,
                             fontSize = s(15f),
                             fontWeight = FontWeight.SemiBold,
-                            fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+                            fontFamily = HarborFonts.display(HarborDisplay.fontPair),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -1396,7 +1397,7 @@ fun TvDeviceRemoteHost() {
         ) {
             BackHandler { RemoteSession.setVisible(false) }
             // Left is left on the other screen, whatever this app's language.
-            CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) { Box(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
+            CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) { Box(Modifier.fillMaxSize().harborPage()) {
                 Column(
                     Modifier.align(Alignment.Center).padding(horizontal = u(36f)),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -1415,21 +1416,21 @@ fun TvDeviceRemoteHost() {
                             color = HarborColors.Accent,
                             fontSize = s(22f),
                             fontWeight = FontWeight.SemiBold,
-                            fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+                            fontFamily = HarborFonts.display(HarborDisplay.fontPair),
                         )
                         !active.connected -> Text(
                             "Connecting…",
                             color = HarborColors.InkMuted,
                             fontSize = s(22f),
                             fontWeight = FontWeight.SemiBold,
-                            fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+                            fontFamily = HarborFonts.display(HarborDisplay.fontPair),
                         )
                         else -> NameText(
                             active.name.ifEmpty { "Harbor" },
                             color = HarborColors.Ink,
                             fontSize = s(22f),
                             fontWeight = FontWeight.SemiBold,
-                            fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+                            fontFamily = HarborFonts.display(HarborDisplay.fontPair),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )

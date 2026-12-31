@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.harborPage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -130,7 +131,7 @@ fun CollectionsScreen(repository: Repository, onBack: () -> Unit) {
     LazyVerticalGrid(
         state = grid,
         columns = GridCells.Adaptive(minSize = if (tablet) 210.dp else 160.dp),
-        modifier = Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding(),
+        modifier = Modifier.fillMaxSize().harborPage().statusBarsPadding(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 110.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),

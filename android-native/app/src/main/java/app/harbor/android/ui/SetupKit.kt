@@ -90,7 +90,7 @@ import kotlinx.serialization.json.contentOrNull
 /** The mark and "Harbor", its "o" tipped over as on PC. */
 @Composable
 internal fun HarborWordmark(size: Int, modifier: Modifier = Modifier, weight: FontWeight = FontWeight.Medium) {
-    val font = HarborFonts.display(HarborDisplay.settings.fontPair)
+    val font = HarborFonts.display(HarborDisplay.fontPair)
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Row(modifier.clearAndSetSemantics { contentDescription = "Harbor" }, verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(R.drawable.harbor_mark), null, tint = HarborColors.Ink, modifier = Modifier.padding(end = (size * 0.2f).dp).size((size * 1.05f).dp))
@@ -248,7 +248,7 @@ internal fun SetupHarborDialog(repository: Repository, onClose: () -> Unit) {
                 Icon(painterResource(R.drawable.harbor_mark), null, tint = HarborColors.Ink, modifier = Modifier.size(32.dp))
                 Text(
                     "Harbor account", color = HarborColors.Ink, fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.5).sp,
-                    fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair), modifier = Modifier.padding(horizontal = 12.dp).weight(1f),
+                    fontFamily = HarborFonts.display(HarborDisplay.fontPair), modifier = Modifier.padding(horizontal = 12.dp).weight(1f),
                 )
                 Box(Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button) { dismiss() }, contentAlignment = Alignment.Center) {
                     Icon(Icons.Rounded.Close, "Close", tint = HarborColors.InkMuted, modifier = Modifier.size(19.dp))

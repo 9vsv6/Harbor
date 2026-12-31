@@ -1,5 +1,6 @@
 package app.harbor.android.ui.profile
 
+import app.harbor.android.ui.theme.harborPage
 import androidx.compose.foundation.layout.displayCutoutPadding
 
 import android.content.ClipData
@@ -113,7 +114,7 @@ internal fun ProfilePublishedService(service: String, data: JsonObject, owner: B
                     if (account in listOf("vip", "vip_plus")) Text(if (account == "vip_plus") "VIP+" else "VIP", color = HarborColors.Accent, fontSize = 9.5.sp,
                         modifier = Modifier.background(HarborColors.Accent.copy(alpha = .15f), RoundedCornerShape(2.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
                 }
-                NameText(name, color = HarborColors.Ink, fontFamily = app.harbor.android.ui.HarborFonts.display(app.harbor.android.ui.HarborDisplay.settings.fontPair),
+                NameText(name, color = HarborColors.Ink, fontFamily = app.harbor.android.ui.HarborFonts.display(app.harbor.android.ui.HarborDisplay.fontPair),
                     fontSize = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val lastWatched = if (service == "Simkl") data.record("stats").text("lastWatchedAt") else ""
                 if (lastWatched.isNotBlank()) Text("Last watched ${profileTimeAgo(lastWatched)}", color = HarborColors.InkSubtle, fontSize = 12.5.sp)
@@ -228,7 +229,7 @@ internal fun ProfileRatingsScreen(actor: ProfileAccount, handle: String, onBack:
     }
     LaunchedEffect(actor, handle, reload) { load(null) }
     BackHandler(onBack = onBack)
-    Column(Modifier.fillMaxSize().background(HarborColors.Canvas).systemBarsPadding().displayCutoutPadding()) {
+    Column(Modifier.fillMaxSize().harborPage().systemBarsPadding().displayCutoutPadding()) {
         ProfileBar("@$handle · Ratings", onBack)
         androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             items(ratings.size, key = { ratings[it].itemKey }) { i ->

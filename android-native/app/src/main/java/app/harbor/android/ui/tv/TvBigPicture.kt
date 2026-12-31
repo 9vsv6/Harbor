@@ -157,7 +157,7 @@ val TvServiceTints: Map<String, Color> = mapOf(
 
 // --bp-void: the canvas a step darker, behind the focus ring and under the scrims.
 internal val Void = Color(0xFF0E0F11)
-internal val FocusStroke = HarborColors.Ink.copy(alpha = 0.86f)
+internal val FocusStroke get() = HarborColors.Ink.copy(alpha = 0.86f)
 internal val Panel = Color(0xFF17181B)
 private val PanelPainter = androidx.compose.ui.graphics.painter.ColorPainter(Panel)
 internal val Edge2 = HarborColors.Ink.copy(alpha = 0.18f)

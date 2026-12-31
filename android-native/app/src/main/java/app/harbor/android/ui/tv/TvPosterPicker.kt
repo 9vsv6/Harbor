@@ -116,7 +116,7 @@ internal fun TvPosterPickerDialog(repository: Repository, meta: Meta, onClose: (
                         fontSize = s(16f),
                         fontWeight = FontWeight.SemiBold,
                         letterSpacing = (-0.3).sp,
-                        fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+                        fontFamily = HarborFonts.display(HarborDisplay.fontPair),
                         maxLines = 1,
                     )
                     NameText(

@@ -155,7 +155,7 @@ internal fun EpisodesDrawer(state: PlayerState, actions: PlayerActions, modifier
                 androidx.compose.material3.Text(label, color = InkSubtle, fontSize = 10.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold,
                     letterSpacing = if (I18n.rtl) androidx.compose.ui.unit.TextUnit.Unspecified else 3.sp)
                 NameText(browsing?.name ?: state.title, color = Ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair))
+                    fontFamily = HarborFonts.display(HarborDisplay.fontPair))
             }
             Box(Modifier.size(38.dp).clip(CircleShape).background(Color(0x1AFFFFFF)).clickable { state.panel = null }, contentAlignment = Alignment.Center) {
                 Icon(painterResource(R.drawable.player_close), "Close", tint = InkMuted, modifier = Modifier.size(18.dp))

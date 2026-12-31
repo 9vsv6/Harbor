@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.harborPage
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
@@ -153,12 +154,12 @@ internal fun PhoneFirstLaunchSetup(repository: Repository, step: Int) {
     // Only where setup begins: coming back to a later step goes straight to it.
     var opening by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(step == LANGUAGE) }
     if (opening) {
-        SetupSplash(Modifier.fillMaxSize().background(HarborColors.Canvas)) { opening = false }
+        SetupSplash(Modifier.fillMaxSize().harborPage()) { opening = false }
         return
     }
 
     Box(
-        Modifier.fillMaxSize().background(HarborColors.Canvas).safeDrawingPadding().imePadding()
+        Modifier.fillMaxSize().harborPage().safeDrawingPadding().imePadding()
             .padding(if (short) 6.dp else if (compact) 10.dp else 24.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -368,7 +369,7 @@ private fun Dots(step: Int, visible: List<Int>, onJump: (Int) -> Unit) {
 private fun StepTitle(text: String, size: Int = 34) {
     Text(
         text, color = HarborColors.Ink, fontSize = size.sp, lineHeight = (size * 1.12f).sp, fontWeight = FontWeight.Medium,
-        fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+        fontFamily = HarborFonts.display(HarborDisplay.fontPair),
     )
 }
 
@@ -400,7 +401,7 @@ private fun LanguageStep(repository: Repository, columns: Int) {
     ) { lang ->
         androidx.compose.material3.Text(
             lang.greeting, color = HarborColors.InkMuted, fontSize = 36.sp, lineHeight = 44.sp, fontWeight = FontWeight.Medium,
-            fontFamily = if (lang.rtl) null else HarborFonts.display(HarborDisplay.settings.fontPair),
+            fontFamily = if (lang.rtl) null else HarborFonts.display(HarborDisplay.fontPair),
         )
     }
     Spacer(Modifier.height(10.dp))
@@ -756,7 +757,7 @@ private fun DoneStep(repository: Repository) {
         Spacer(Modifier.height(16.dp))
         Text(
             "You're set.", color = HarborColors.Ink, fontSize = 38.sp, lineHeight = 42.sp, fontWeight = FontWeight.Medium,
-            fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair), textAlign = TextAlign.Center,
+            fontFamily = HarborFonts.display(HarborDisplay.fontPair), textAlign = TextAlign.Center,
         )
         Text(
             if (tmdb != null) I18n.tr("TMDB connected. {n} streaming services on. Welcome aboard.").replace("{n}", services.toString())

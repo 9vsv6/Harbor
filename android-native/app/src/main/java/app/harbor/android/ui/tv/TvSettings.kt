@@ -225,7 +225,7 @@ fun TvSettings(repository: Repository, onOpenAddons: () -> Unit, onExit: () -> U
                     // The others open with a heading of their own.
                     if (page == "Profiles" || page == "YourProfile") Text(
                         app.harbor.android.ui.settingsPageTitle(page).orEmpty(), color = HarborColors.Ink, fontSize = s(22f), fontWeight = FontWeight.SemiBold,
-                        fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+                        fontFamily = HarborFonts.display(HarborDisplay.fontPair),
                     )
                     app.harbor.android.ui.SettingsPage(repository, page, onOpenAddons) { pane = "page:$it" }
                 }
@@ -1011,7 +1011,7 @@ internal fun HeadingRow(control: Control.Heading) {
     Column(Modifier.padding(top = u(14f))) {
         Text(
             control.label, color = HarborColors.Ink, fontSize = s(13f), fontWeight = FontWeight.SemiBold,
-            fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+            fontFamily = HarborFonts.display(HarborDisplay.fontPair),
         )
         control.detail?.let { Text(it, color = HarborColors.InkSubtle, fontSize = s(8.5f)) }
     }
@@ -1049,7 +1049,7 @@ private fun SettingsPane(
     Column(modifier.fillMaxHeight(), verticalArrangement = Arrangement.Center) {
         Text(
             cat.label, color = HarborColors.Ink, fontSize = s(17f), fontWeight = FontWeight.SemiBold,
-            fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair), modifier = Modifier.padding(bottom = u(10f)),
+            fontFamily = HarborFonts.display(HarborDisplay.fontPair), modifier = Modifier.padding(bottom = u(10f)),
         )
         when (cat) {
             Cat.Picture -> Preview(art) {
@@ -1184,7 +1184,7 @@ private fun TvConnect(repository: Repository, anyConnected: Boolean, hasTmdb: Bo
             Column(Modifier.width(u(150f)), verticalArrangement = Arrangement.spacedBy(u(12f))) {
                 Text(
                     "Finish setting up Harbor", color = HarborColors.Ink, fontSize = s(22f), lineHeight = s(26f), fontWeight = FontWeight.SemiBold,
-                    fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+                    fontFamily = HarborFonts.display(HarborDisplay.fontPair),
                 )
                 Status("TMDB", if (hasTmdb) "Connected" else "Artwork, rows and collections", hasTmdb)
                 // The address hidden as on the phone and PC: a TV screen is seen by the whole room.
@@ -1206,7 +1206,7 @@ private fun TvConnect(repository: Repository, anyConnected: Boolean, hasTmdb: Bo
                     val o = offer
                     Text(
                         o?.code ?: "", color = HarborColors.Ink, fontSize = s(20f), fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp,
-                        fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+                        fontFamily = HarborFonts.display(HarborDisplay.fontPair),
                     )
                     Text(
                         when {
@@ -1497,7 +1497,7 @@ private fun TvTrackerPage(repository: Repository, tracker: app.harbor.android.ui
                 Column(Modifier.widthIn(max = u(520f)), verticalArrangement = Arrangement.spacedBy(u(3f))) {
                     Text(
                         tracker.label, color = HarborColors.Ink, fontSize = s(22f), fontWeight = FontWeight.SemiBold,
-                        fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+                        fontFamily = HarborFonts.display(HarborDisplay.fontPair),
                     )
                     Status(
                         if (signedIn) auth?.user?.let { "@$it" } ?: "Connected" else "Not connected",
@@ -1629,7 +1629,7 @@ private fun TvScreensaverPicturesPage(
                     Row { Button("Settings", icon = true, onClick = onBack) }
                     Text(
                         "My pictures", color = HarborColors.Ink, fontSize = s(22f), fontWeight = FontWeight.SemiBold,
-                        fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+                        fontFamily = HarborFonts.display(HarborDisplay.fontPair),
                     )
                     Text(
                         "Add http or https image addresses. Pictures that fail to load are skipped.",

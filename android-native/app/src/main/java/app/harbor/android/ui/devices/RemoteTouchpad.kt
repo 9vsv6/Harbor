@@ -419,7 +419,7 @@ private fun NowPlayingPosterOverlay(view: RemoteNow, enabled: Boolean) {
                     fontSize = 26.sp,
                     lineHeight = 28.sp,
                     fontWeight = FontWeight.Medium,
-                    fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+                    fontFamily = HarborFonts.display(HarborDisplay.fontPair),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )

@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.harborPage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -133,7 +134,7 @@ private fun ListMark(list: CuratedList, size: Dp) {
         Modifier.size(size).clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(listOf(Color(0xFF2A2B30), Color(0xFF1C1D21)))),
         contentAlignment = Alignment.Center,
     ) {
-        if (list.nyt) Text("T", color = HarborColors.Ink, fontSize = (size.value * 0.62f).sp, fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair), fontWeight = FontWeight.Bold)
+        if (list.nyt) Text("T", color = HarborColors.Ink, fontSize = (size.value * 0.62f).sp, fontFamily = HarborFonts.display(HarborDisplay.fontPair), fontWeight = FontWeight.Bold)
         else {
             val initials = list.curator.split(' ').filter { it.firstOrNull()?.isUpperCase() == true }.take(3).joinToString("") { it.take(1) }
             Text(initials.ifEmpty { "★" }, color = HarborColors.Accent, fontSize = (size.value * 0.3f).sp, fontWeight = FontWeight.Bold)
@@ -254,7 +255,7 @@ internal fun BoxScope.CuratedListFace(list: CuratedList, scale: Float = 1f) {
 fun CuratedListScreen(id: String, onBack: () -> Unit, onOpen: (Meta) -> Unit) {
     val list = remember(id) { Curated.list(id) }
     val items = remember(id) { Curated.items(id) }
-    Box(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
+    Box(Modifier.fillMaxSize().harborPage()) {
         if (list == null) {
             Column(Modifier.statusBarsPadding()) { EmptyState("List not found", "This list isn't bundled with the app.") }
         } else LazyVerticalGrid(
@@ -313,7 +314,7 @@ private fun CuratedListHeader(list: CuratedList) {
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Text(list.curator.uppercase(), color = HarborColors.InkSubtle, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 4.sp)
-            Text(list.title, color = HarborColors.Ink, fontSize = 38.sp, lineHeight = 40.sp, fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair), fontWeight = FontWeight.Medium)
+            Text(list.title, color = HarborColors.Ink, fontSize = 38.sp, lineHeight = 40.sp, fontFamily = HarborFonts.display(HarborDisplay.fontPair), fontWeight = FontWeight.Medium)
             Text(list.blurb, color = HarborColors.InkMuted, fontSize = 16.sp, lineHeight = 26.sp)
             Text(
                 listOfNotNull(list.year?.toString(), "%,d titles".format(list.count)).joinToString("   ·   "),

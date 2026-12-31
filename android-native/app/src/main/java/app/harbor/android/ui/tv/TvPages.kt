@@ -145,7 +145,7 @@ internal fun TvWideCard(meta: Meta, width: Dp, focus: FocusRequester? = null, sh
             )
         } else NameText(
             meta.name, color = HarborColors.Ink, fontSize = s(9.5f), fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+            fontFamily = HarborFonts.display(HarborDisplay.fontPair),
             modifier = Modifier.align(Alignment.BottomStart).padding(u(7f)),
         )
     }
@@ -516,7 +516,7 @@ private fun PhoneTyping(onClose: () -> Unit) {
     androidx.compose.ui.window.Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize().background(Void.copy(alpha = 0.78f)), contentAlignment = Alignment.Center) {
             Column(Modifier.width(u(310f)).clip(RoundedCornerShape(u(12f))).background(Panel).padding(u(23f)), verticalArrangement = Arrangement.spacedBy(u(9f))) {
-                Text("Type with your phone", color = HarborColors.Ink, fontSize = s(17f), fontWeight = FontWeight.SemiBold, fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair))
+                Text("Type with your phone", color = HarborColors.Ink, fontSize = s(17f), fontWeight = FontWeight.SemiBold, fontFamily = HarborFonts.display(HarborDisplay.fontPair))
                 Text(
                     "Open Harbor on your phone, go to Your Devices, choose this TV and open its remote. What you type there shows up in this search.",
                     color = HarborColors.InkMuted, fontSize = s(9.5f), lineHeight = s(14.5f), modifier = Modifier.padding(bottom = u(5f)),

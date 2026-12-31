@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.harborPage
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.animation.core.Animatable
@@ -126,10 +127,10 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 // PC christmas-entry.css tokens
-private val MidwinterNight = lerp(HarborColors.Surface, Color(0xFF1D4466), 0.26f)
-private val MidwinterHill = lerp(HarborColors.Surface, HarborColors.Ink, 0.16f)
-private val MidwinterField = lerp(HarborColors.Surface, HarborColors.Ink, 0.26f)
-private val MidwinterSnow = lerp(HarborColors.Surface, HarborColors.Ink, 0.30f)
+private val MidwinterNight get() = lerp(HarborColors.Surface, Color(0xFF1D4466), 0.26f)
+private val MidwinterHill get() = lerp(HarborColors.Surface, HarborColors.Ink, 0.16f)
+private val MidwinterField get() = lerp(HarborColors.Surface, HarborColors.Ink, 0.26f)
+private val MidwinterSnow get() = lerp(HarborColors.Surface, HarborColors.Ink, 0.30f)
 private val MidwinterPine = Color(0xFF2F7D5B)
 private val MidwinterPineDark = Color(0xFF256349)
 private val MidwinterTreeGold = Color(0xFFF0C04E)
@@ -139,12 +140,12 @@ private val MidwinterInvitationShape = RoundedCornerShape(14.dp)
 internal val XfIce = Color(0xFFA9C6E6)
 internal val XfFrostSurface = XfIce.copy(alpha = 0.06f)
 internal val XfFrostEdge = XfIce.copy(alpha = 0.16f)
-internal val XfFrostAccent = lerp(HarborColors.Ink, XfIce, 0.70f)
-internal val XfFrostOverline = lerp(HarborColors.Ink, XfIce, 0.40f)
+internal val XfFrostAccent get() = lerp(HarborColors.Ink, XfIce, 0.70f)
+internal val XfFrostOverline get() = lerp(HarborColors.Ink, XfIce, 0.40f)
 internal val XfTodayRing = Color(0xFFDBE9F7)
 internal val XfTodayBadgeInk = Color(0xFF0F1A26)
-internal val XfSurface = lerp(HarborColors.Surface, Color(0xFF203449), 0.28f)
-internal val XfGold = lerp(HarborColors.Ink, Color(0xFFD6B47C), 0.65f)
+internal val XfSurface get() = lerp(HarborColors.Surface, Color(0xFF203449), 0.28f)
+internal val XfGold get() = lerp(HarborColors.Ink, Color(0xFFD6B47C), 0.65f)
 internal val XfDoorInk = Color(0xFFF5EAD8)
 internal val XfDoorInnerBorder = Color(0x55B7A887)
 internal val XfDoorSelectedBorder = Color(0xFFE2BF7E)
@@ -671,7 +672,7 @@ fun MidwinterScreen(repository: Repository, onBack: () -> Unit, onOpen: (Meta) -
     val ebooksOn = HarborDisplay.settings.ebooksEnabled
     val mangaOn = HarborDisplay.settings.mangaEnabled
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
+    BoxWithConstraints(Modifier.fillMaxSize().harborPage()) {
         val layout = remember(maxWidth) { FestivalLayout(maxWidth) }
         // Subtle viewport snow layer (PC ChristmasPageSnow).
         Canvas(Modifier.fillMaxSize()) {
@@ -882,7 +883,7 @@ internal fun MidwinterCountdown(
     greetingSize: androidx.compose.ui.unit.TextUnit,
     modifier: Modifier = Modifier,
 ) {
-    val displayFont = HarborFonts.display(HarborDisplay.settings.fontPair)
+    val displayFont = HarborFonts.display(HarborDisplay.fontPair)
     val frostBrush = remember { Brush.verticalGradient(0.25f to HarborColors.Ink, 1f to XfIce) }
     val days = remember(today) { Midwinter.daysToChristmas(today) }
 
@@ -1105,7 +1106,7 @@ private fun FrostPickCard(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val displayFont = HarborFonts.display(HarborDisplay.settings.fontPair)
+    val displayFont = HarborFonts.display(HarborDisplay.fontPair)
     val shape = RoundedCornerShape(22.dp)
     val posterWidth = when {
         narrow -> 104.dp
@@ -1343,7 +1344,7 @@ private fun FestivalAdvent(
     val todayDoor = remember(advent.size, today) { Midwinter.todaysDoor(advent.size, today) }
     val dateFmt = remember(I18n.code) { DateTimeFormatter.ofPattern("d MMMM", I18n.locale) }
     fun dateLabel(idx: Int): String = LocalDate.of(today.year, 12, idx + 1).format(dateFmt)
-    val displayFont = HarborFonts.display(HarborDisplay.settings.fontPair)
+    val displayFont = HarborFonts.display(HarborDisplay.fontPair)
     val animationsOn = rememberMidwinterAnimationsEnabled()
 
     // Remembered across detail navigation, reset when leaving Midwinter so each visit unwraps anew.

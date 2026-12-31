@@ -142,7 +142,7 @@ private fun AwardCell(key: String, title: String, line: String, tint: Color, foc
         Column(Modifier.align(Alignment.BottomStart).padding(u(9f)), verticalArrangement = Arrangement.spacedBy(u(1.5f))) {
             Text(
                 title, color = HarborColors.Ink, fontSize = s(12f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+                fontFamily = HarborFonts.display(HarborDisplay.fontPair),
             )
             Text(line, color = HarborColors.InkSubtle, fontSize = s(7.5f), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

@@ -43,7 +43,7 @@ internal fun SettingsField(label: String, value: String, max: Int = 400, hint: S
 @Composable
 internal fun SettingsHead(title: String, description: String) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(title, color = HarborColors.Ink, fontSize = 19.sp, fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair))
+        Text(title, color = HarborColors.Ink, fontSize = 19.sp, fontFamily = HarborFonts.display(HarborDisplay.fontPair))
         Text(description, color = HarborColors.InkSubtle, fontSize = 13.sp, lineHeight = 20.sp)
         Spacer(Modifier.height(12.dp))
         HorizontalDivider(color = HarborColors.EdgeSoft)

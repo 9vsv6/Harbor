@@ -3,6 +3,7 @@
 // custom-source.tsx, and local-tutorial.tsx.
 package app.harbor.android.ui.manga
 
+import app.harbor.android.ui.theme.harborPage
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import android.content.Intent
 import android.widget.Toast
@@ -325,7 +326,7 @@ internal fun ExtensionStoresScreen(
     val addFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     // A remote starts on Add, and lands there again when the store it was on is gone.
     LaunchedEffect(stores.size) { if (tv) { androidx.compose.runtime.withFrameNanos { }; androidx.compose.runtime.withFrameNanos { }; runCatching { addFocus.requestFocus() } } }
-    Box(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
+    Box(Modifier.fillMaxSize().harborPage()) {
         Column(Modifier.fillMaxSize()) {
             Row(
                 Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = side, vertical = 12.dp),

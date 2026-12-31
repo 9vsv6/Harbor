@@ -1,5 +1,6 @@
 package app.harbor.android.ui.profile
 
+import app.harbor.android.ui.theme.harborPage
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -133,7 +134,7 @@ fun EditProfileScreen(repository: Repository, summary: HarborProfile.Summary, in
     val current = snapshot
     if (customizing && current != null) {
         CustomizationEditor(actor, current, onClose = { customizing = false }, onApplied = { snapshot = it }, onBackRequest = onBackRequest)
-    } else Column(Modifier.fillMaxSize().background(HarborColors.Canvas).systemBarsPadding().displayCutoutPadding().imePadding()) {
+    } else Column(Modifier.fillMaxSize().harborPage().systemBarsPadding().displayCutoutPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Edit profile", Modifier.weight(1f), color = HarborColors.Ink, fontSize = 20.sp)

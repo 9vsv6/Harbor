@@ -364,7 +364,7 @@ private fun Saver(items: List<Meta>, animate: Boolean, modifier: Modifier) {
             Icon(painterResource(R.drawable.harbor_mark), null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(28.dp))
             Text(
                 "Harbor", color = Color.White.copy(alpha = 0.85f), fontSize = 26.sp, fontWeight = FontWeight.SemiBold,
-                fontFamily = app.harbor.android.ui.HarborFonts.display(HarborDisplay.settings.fontPair),
+                fontFamily = app.harbor.android.ui.HarborFonts.display(HarborDisplay.fontPair),
             )
         }
         ClockFace(Modifier.align(Alignment.BottomStart).padding(48.dp))

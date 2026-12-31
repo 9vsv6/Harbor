@@ -127,6 +127,7 @@ class HarborApp : Application(), coil.ImageLoaderFactory {
         app.harbor.android.data.Awards.init(this)
         app.harbor.android.data.AwardHistory.init(this)
         app.harbor.android.ui.HarborFonts.assets = assets
+        app.harbor.android.data.theme.ThemeLibrary.load(this)
         app.harbor.android.data.PlayQueue.init(this)
         app.harbor.android.data.StremioSync.init(this)
         app.harbor.android.data.CardIds.init(this)

@@ -405,7 +405,7 @@ private fun TrailerOverlay(
                 val loader = rememberInfiniteTransition(label = "trailer loader")
                 val pulse by loader.animateFloat(0.42f, 1f, infiniteRepeatable(tween(1200), RepeatMode.Reverse), label = "trailer pulse")
                 if (logo != null) AsyncImage(logo, title, modifier = Modifier.graphicsLayer { alpha = pulse }.widthIn(max = cardWidth * 0.6f).heightIn(max = if (compact) 48.dp else 128.dp))
-                else NameText(title, modifier = Modifier.graphicsLayer { alpha = pulse }, fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair), color = Color.White, fontSize = if (compact) 24.sp else 56.sp, maxLines = 2)
+                else NameText(title, modifier = Modifier.graphicsLayer { alpha = pulse }, fontFamily = HarborFonts.display(HarborDisplay.fontPair), color = Color.White, fontSize = if (compact) 24.sp else 56.sp, maxLines = 2)
                 Text("LOADING TRAILER", color = Color.White.copy(alpha = 0.45f), fontSize = 11.sp, letterSpacing = 3.52.sp)
             }
         }

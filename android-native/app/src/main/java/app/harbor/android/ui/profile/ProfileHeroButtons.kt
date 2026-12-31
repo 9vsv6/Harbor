@@ -117,7 +117,7 @@ internal fun HeroAvatar(p: HarborProfile.Summary) {
             if (!failed && !p.avatarUrl.isNullOrBlank()) AsyncImage(HarborProfile.image(p.avatarUrl), p.alias,
                 onError = { failed = true }, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             else Text(p.alias.trim().take(1).uppercase(Locale.getDefault()), color = HarborColors.InkMuted,
-                fontSize = 52.sp, fontWeight = FontWeight.Medium, fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair))
+                fontSize = 52.sp, fontWeight = FontWeight.Medium, fontFamily = HarborFonts.display(HarborDisplay.fontPair))
         }
         Box(Modifier.align(Alignment.BottomEnd).size(31.28.dp)
             .border(2.dp, HarborColors.Canvas, CircleShape).padding(2.dp).clip(CircleShape).background(heroPresenceColor(p)))

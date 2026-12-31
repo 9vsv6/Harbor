@@ -144,7 +144,7 @@ private fun ChannelRow(rail: ChannelRail, guide: LiveGuide, now: State<Long>, si
     }
 }
 
-private val HeroShade = Brush.verticalGradient(0f to Color.Transparent, 0.45f to HarborColors.Canvas.copy(alpha = 0.35f), 1f to HarborColors.Canvas)
+private val HeroShade get() = Brush.verticalGradient(0f to Color.Transparent, 0.45f to HarborColors.Canvas.copy(alpha = 0.35f), 1f to HarborColors.Canvas)
 
 /** live-hero.tsx: what's on your own channels, turning every nine seconds, the one in view playing without sound. */
 @Composable

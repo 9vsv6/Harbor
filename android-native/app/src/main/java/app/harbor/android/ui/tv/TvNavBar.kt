@@ -308,7 +308,7 @@ internal fun TvSideBar(
             if (open) {
                 NameText(
                     "Harbor", color = HarborColors.Ink, fontSize = 19.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.4).sp, maxLines = 1, softWrap = false,
-                    fontFamily = app.harbor.android.ui.HarborFonts.display(HarborDisplay.settings.fontPair), modifier = Modifier.padding(start = 6.dp).weight(1f),
+                    fontFamily = app.harbor.android.ui.HarborFonts.display(HarborDisplay.fontPair), modifier = Modifier.padding(start = 6.dp).weight(1f),
                 )
                 Clock()
                 Spacer(Modifier.width(10.dp))

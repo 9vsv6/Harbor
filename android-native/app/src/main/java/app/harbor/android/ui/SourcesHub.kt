@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.harborPage
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
@@ -159,7 +160,7 @@ internal fun SourcesHub(
         if (takesLinks) pending?.let { adding = it; repository.pendingInstall.value = null }
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
+    BoxWithConstraints(Modifier.fillMaxSize().harborPage()) {
         val wide = maxWidth >= 600.dp
         val side = pane ?: if (wide) 24.dp else 16.dp
         val covered = sub.isNotEmpty() || (tab == HubTab.Video && addonOpen)

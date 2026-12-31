@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.harborPage
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -349,7 +350,7 @@ fun SettingsScreen(repository: Repository, onOpenAddons: () -> Unit, onExit: () 
     shownProvider = accountsShared.provider
     SettingsNews.follow()
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding()) {
+    BoxWithConstraints(Modifier.fillMaxSize().harborPage().statusBarsPadding()) {
         // Tablets get Harbor's desktop layout either way up: the sidebar on the left, the open page beside it.
         val wide = maxWidth >= 600.dp && tabletLayout()
         // Held upright there's less to share: a slimmer sidebar and margins, so the page keeps a phone's width.
@@ -2647,7 +2648,7 @@ internal fun SetupSettingsPage(repository: Repository, page: String, onBack: () 
         if (app.harbor.android.perf.Perf.isTv) AddonsScreen(repository, onBack = { addons = false }) else SourcesHub(repository, onBack = { addons = false })
         return
     }
-    Column(Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding().navigationBarsPadding()) {
+    Column(Modifier.fillMaxSize().harborPage().statusBarsPadding().navigationBarsPadding()) {
         if (app.harbor.android.perf.Perf.isTv) HGhostButton(onClick = onBack, modifier = Modifier.padding(16.dp).focusRequester(backFocus)) { Text("Back to setup") }
         else Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Box(Modifier.size(44.dp).clip(CircleShape).background(HarborColors.Elevated).clickable(onClick = onBack), contentAlignment = Alignment.Center) {

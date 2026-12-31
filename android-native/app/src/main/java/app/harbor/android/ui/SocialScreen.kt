@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.harborPage
 import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -108,7 +109,7 @@ fun SocialScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().harborPage().statusBarsPadding()) {
         val open = chat
         val account = harbor
         if (open != null && account != null) {

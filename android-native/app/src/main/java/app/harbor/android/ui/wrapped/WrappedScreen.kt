@@ -140,7 +140,7 @@ fun WrappedScreen(
                         fontSize = if (tablet) 40.sp else 34.sp,
                         lineHeight = if (tablet) 42.sp else 36.sp,
                         fontWeight = FontWeight.Medium,
-                        fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+                        fontFamily = HarborFonts.display(HarborDisplay.fontPair),
                     )
                 }
             }

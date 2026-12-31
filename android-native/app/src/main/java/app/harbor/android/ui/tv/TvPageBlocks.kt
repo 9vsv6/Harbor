@@ -422,7 +422,7 @@ internal fun TvPageBlocks(repository: Repository, onBack: () -> Unit) {
                             color = HarborColors.Ink,
                             fontSize = s(22f),
                             fontWeight = FontWeight.SemiBold,
-                            fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+                            fontFamily = HarborFonts.display(HarborDisplay.fontPair),
                         )
                         Text(
                             "Move or hide the rows on Home, Movies, Shows and Anime.",

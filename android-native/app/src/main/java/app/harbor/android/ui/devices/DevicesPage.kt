@@ -1,5 +1,6 @@
 package app.harbor.android.ui.devices
 
+import app.harbor.android.ui.theme.harborPage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -133,7 +134,7 @@ fun DevicesPage(onBack: (() -> Unit)?, top: Dp = 64.dp) {
     Box(Modifier.fillMaxSize()) {
     LazyVerticalGrid(
         GridCells.Adaptive(320.dp),
-        Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding(),
+        Modifier.fillMaxSize().harborPage().statusBarsPadding(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = if (remote?.visible == false) maxOf(LocalBarInset.current, 84.dp) + 74.dp else maxOf(LocalBarInset.current, 40.dp) + 16.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -209,7 +210,7 @@ fun DevicesPage(onBack: (() -> Unit)?, top: Dp = 64.dp) {
 private fun SetupPage(network: DeviceNetwork, options: DeviceOptions, onClose: () -> Unit) {
     androidx.activity.compose.BackHandler(onBack = onClose)
     Box(
-        Modifier.fillMaxSize().background(HarborColors.Canvas).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {}.statusBarsPadding(),
+        Modifier.fillMaxSize().harborPage().clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {}.statusBarsPadding(),
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(

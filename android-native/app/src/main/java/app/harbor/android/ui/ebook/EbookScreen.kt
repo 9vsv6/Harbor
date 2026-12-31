@@ -1,5 +1,6 @@
 package app.harbor.android.ui.ebook
 
+import app.harbor.android.ui.theme.harborPage
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -207,7 +208,7 @@ private fun EbookProfileScreen(
         // PC ebook-reader.tsx is a full-window layer (rail/top bar hidden via onFullscreenChange).
         EbookReader(repository, client, selected, onClose = { reading = false })
     } else pages.SaveableStateProvider("pages") {
-        Column(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
+        Column(Modifier.fillMaxSize().harborPage()) {
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = HarborColors.Accent)
             // Animated nav page transition mirroring PC's 280ms slide/fade page navigation
             AnimatedContent(
@@ -274,7 +275,7 @@ private fun EbookProfileScreen(
     if (sourcesOpen) {
         BackHandler { sourcesOpen = false }
         // Drawn over the eBooks page, not in a window of its own: a full-screen dialog window took taps a row lower than it drew them.
-        Box(Modifier.fillMaxSize().background(HarborColors.Canvas).clickable(indication = null, interactionSource = null) {}) {
+        Box(Modifier.fillMaxSize().harborPage().clickable(indication = null, interactionSource = null) {}) {
             app.harbor.android.ui.SourcesHub(
                 repository, tab = app.harbor.android.ui.HubTab.Books, onBack = { sourcesOpen = false },
                 onOpenBook = { id -> openSource(id); sourcesOpen = false },

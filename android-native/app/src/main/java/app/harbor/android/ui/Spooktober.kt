@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.harborPage
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -71,8 +72,8 @@ private fun nightmare(): FontFamily {
 }
 
 // spooktober-entry.css: the hills mix the surface with the raised tone.
-private val Hill = lerp(HarborColors.Surface, HarborColors.Raised, 0.3f)
-private val Field = lerp(HarborColors.Surface, HarborColors.Raised, 0.15f)
+private val Hill get() = lerp(HarborColors.Surface, HarborColors.Raised, 0.3f)
+private val Field get() = lerp(HarborColors.Surface, HarborColors.Raised, 0.15f)
 private val InvitationShape = RoundedCornerShape(14.dp)
 
 /** Harbor's grass tuft (the clip-path polygon of .spooktober-invitation-grass). */
@@ -202,7 +203,7 @@ fun SpooktoberScreen(onBack: () -> Unit, onOpen: (Meta) -> Unit) {
     val context = LocalContext.current
     val items by produceState<List<SpookItem>?>(null) { value = withContext(Dispatchers.IO) { Spooktober.load(context) } }
     val face = nightmare()
-    Column(Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().harborPage().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back to Home", tint = HarborColors.Ink) }
         }

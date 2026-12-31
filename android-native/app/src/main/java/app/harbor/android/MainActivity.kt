@@ -1,5 +1,6 @@
 package app.harbor.android
 
+import app.harbor.android.ui.theme.harborPage
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.animation.EnterTransition
@@ -191,7 +192,7 @@ class MainActivity : ComponentActivity() {
                     if (app.harbor.android.perf.Perf.isTv) {
                         // Behind every TV page: the window's own color was gone on an Android 9 TV once the screensaver
                         // had shown, which left Settings and Search pure black. In its place, so the screen is filled once.
-                        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(app.harbor.android.ui.HarborColors.Canvas))
+                        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().harborPage())
                         androidx.compose.runtime.LaunchedEffect(Unit) {
                             androidx.compose.runtime.withFrameNanos { }
                             window.setBackgroundDrawable(null)
@@ -203,7 +204,7 @@ class MainActivity : ComponentActivity() {
                     }
                     // Nothing until the profiles have loaded: on a slow TV, Who's watching flashed up and then
                     // gave way to Home (one profile goes straight in), as if it had chosen by itself.
-                    if (!loaded) androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(app.harbor.android.ui.HarborColors.Canvas))
+                    if (!loaded) androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().harborPage())
                     else if (setupStep < app.harbor.android.data.SetupProgress.COMPLETE) app.harbor.android.ui.FirstLaunchSetup(repository, setupStep)
                     else {
                         // Each profile's screens (the back stack included) are kept while "Who's watching?"
@@ -687,7 +688,7 @@ private fun HarborRoot(repository: Repository) {
                         onOpen = { open(it) },
                         onTmdbRow = { spec, title -> nav.navigate("tmdbrow?spec=${enc(Net.json.encodeToString(Tmdb.RowSpec.serializer(), spec))}&title=${enc(title)}") },
                         onGenre = { type, genre -> nav.openCatalog(AddonClient.CINEMETA_ID, type, "top", genre, "${genre ?: "Top"} ${if (type == "movie") "Movies" else "Shows"}") },
-                    ) else if (!wide) Box(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
+                    ) else if (!wide) Box(Modifier.fillMaxSize().harborPage()) {
                         val statusTop = androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
                         app.harbor.android.ui.DiscoverScreen(
                             repository,
@@ -1145,7 +1146,7 @@ private fun HarborRoot(repository: Repository) {
                 if (route == Tab.Profile.route && app.harbor.android.data.KidsFilter.activeKid != null && repository.accounts.shared.collectAsState().value.kidParentPinHash != null) {
                     var kidSettingsUnlocked by remember(repository.activeProfile.collectAsState().value?.id, repository.accounts.nuvioSlot.collectAsState().value) { mutableStateOf(false) }
                     if (!kidSettingsUnlocked) {
-                        Box(Modifier.fillMaxSize().background(HarborColors.Canvas).clickable {})
+                        Box(Modifier.fillMaxSize().harborPage().clickable {})
                         app.harbor.android.ui.ParentalPinDialog(
                             subtitle = "Parental controls are on. Ask a grown-up to enter the parent PIN to access settings.",
                             onDismiss = { if (!kidSettingsUnlocked) { browseView = BrowseView.Home; nav.selectTab(Tab.Home) } },
@@ -1599,7 +1600,7 @@ private fun androidx.navigation.NavGraphBuilder.tvPage(
 ) = composable(route, arguments = arguments) { entry ->
     if (app.harbor.android.perf.Perf.isTv) app.harbor.android.ui.tv.TvPage(route) { content(entry) }
     // The canvas behind a Settings page hides the rail lying under it.
-    else Box(if (route in SettingsPages) Modifier.fillMaxSize().background(HarborColors.Canvas) else Modifier.fillMaxSize().padding(start = LocalRailWidth.current)) { content(entry) }
+    else Box(if (route in SettingsPages) Modifier.fillMaxSize().harborPage() else Modifier.fillMaxSize().padding(start = LocalRailWidth.current)) { content(entry) }
 }
 
 /**
@@ -1610,7 +1611,7 @@ private fun androidx.navigation.NavGraphBuilder.tvPage(
 @Composable
 private fun SidewaysTopBar(on: Boolean, content: @Composable () -> Unit) {
     // The content keeps one place either way up: in two, turning the phone started the page over.
-    androidx.compose.foundation.layout.Column(if (on) Modifier.fillMaxSize().background(HarborColors.Canvas) else Modifier.fillMaxSize()) {
+    androidx.compose.foundation.layout.Column(if (on) Modifier.fillMaxSize().harborPage() else Modifier.fillMaxSize()) {
         if (on) app.harbor.android.ui.PhoneTopBar(solid = true)
         Box(Modifier.weight(1f).then(if (on) Modifier.consumeWindowInsets(androidx.compose.foundation.layout.WindowInsets.statusBars) else Modifier)) { content() }
     }

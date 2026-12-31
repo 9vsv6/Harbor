@@ -310,7 +310,7 @@ private fun Panel(
         modifier.width(u(178f)).fillMaxHeight().verticalScroll(rememberScrollState()).padding(top = u(26f), bottom = u(24f)),
         verticalArrangement = Arrangement.spacedBy(u(2f)),
     ) {
-        NameText(name, color = HarborColors.Ink, fontSize = s(14f), lineHeight = s(17f), fontWeight = FontWeight.SemiBold, fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = u(10f)))
+        NameText(name, color = HarborColors.Ink, fontSize = s(14f), lineHeight = s(17f), fontWeight = FontWeight.SemiBold, fontFamily = HarborFonts.display(HarborDisplay.fontPair), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = u(10f)))
         episode?.let { Text(it, color = HarborColors.InkMuted, fontSize = s(9f), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = u(10f))) }
         Text(
             if (all == null) "Looking for sources…" else "$shown of $all sources" + if (loading) " · still looking" else "",

@@ -69,7 +69,7 @@ internal fun HeroShareDialog(p: HarborProfile.Summary, onClose: () -> Unit) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Share profile", color = HarborColors.Ink, fontSize = 19.sp,
-                        fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair), modifier = Modifier.weight(1f))
+                        fontFamily = HarborFonts.display(HarborDisplay.fontPair), modifier = Modifier.weight(1f))
                     IconButton(onClick = onClose, modifier = Modifier.size(36.dp)) {
                         Icon(Icons.Outlined.Close, "Close", tint = HarborColors.InkMuted, modifier = Modifier.size(18.dp))
                     }

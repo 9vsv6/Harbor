@@ -146,7 +146,7 @@ private fun HeroStat(value: String, unit: String, big: Boolean, compact: Boolean
             fontSize = size,
             lineHeight = size,
             fontWeight = FontWeight.Medium,
-            fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+            fontFamily = HarborFonts.display(HarborDisplay.fontPair),
         )
         Text(unit, color = HarborColors.InkMuted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
     }
@@ -270,7 +270,7 @@ fun TopTitlesCard(stats: WrappedStats, onOpen: (TopTitle) -> Unit) {
                         "${index + 1}",
                         color = HarborColors.InkSubtle,
                         fontSize = 15.sp,
-                        fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+                        fontFamily = HarborFonts.display(HarborDisplay.fontPair),
                         textAlign = TextAlign.End,
                         modifier = Modifier.width(22.dp),
                     )
@@ -480,7 +480,7 @@ fun WrappedEmpty() {
             color = HarborColors.Ink,
             fontSize = 22.sp,
             fontWeight = FontWeight.Medium,
-            fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+            fontFamily = HarborFonts.display(HarborDisplay.fontPair),
             textAlign = TextAlign.Center,
         )
         Text(

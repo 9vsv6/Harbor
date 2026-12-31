@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.harborPage
 import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -109,7 +110,7 @@ internal fun PluginExtensionsScreen(onBack: () -> Unit, onOpenPlugins: () -> Uni
         retrying = emptySet()
         app.harbor.android.i18n.I18n.toast(context, if (back == 0) "None came back yet." else "$back came back.", Toast.LENGTH_SHORT).show()
     }
-    Column(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
+    Column(Modifier.fillMaxSize().harborPage()) {
         if (searching) ExtensionSearchBar(search, { search = it }, hint = "Search plugins...") { searching = false; search = "" }
         else Row(
             Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),

@@ -1,5 +1,6 @@
 package app.harbor.android.ui.profile
 
+import app.harbor.android.ui.theme.harborPage
 import androidx.compose.foundation.layout.displayCutoutPadding
 
 import android.content.Intent
@@ -145,7 +146,7 @@ fun ProfileScreen(repository: Repository, handle: String, onBack: () -> Unit, on
     }
     SideEffect { onBackRequest?.invoke { if (arranging) arranging = false else onBack() } }
     val scroll = rememberScrollState()
-    Column(Modifier.fillMaxSize().background(HarborColors.Canvas).systemBarsPadding().displayCutoutPadding()) {
+    Column(Modifier.fillMaxSize().harborPage().systemBarsPadding().displayCutoutPadding()) {
         ProfileBar("Profile", onBack = { if (arranging) arranging = false else onBack() })
         when {
             loading -> ProfileSkeleton()

@@ -200,7 +200,7 @@ internal fun LibraryEmpty(title: String, body: String, icon: ImageVector, listSt
             Icon(icon, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(24.dp))
         } else Icon(icon, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(28.dp))
         Text(title, color = HarborColors.Ink, fontSize = if (listStyle) 20.sp else 16.sp, fontWeight = if (listStyle) FontWeight.Medium else FontWeight.SemiBold,
-            fontFamily = if (listStyle) HarborFonts.display(HarborDisplay.settings.fontPair) else null, textAlign = TextAlign.Center)
+            fontFamily = if (listStyle) HarborFonts.display(HarborDisplay.fontPair) else null, textAlign = TextAlign.Center)
         Text(body, color = HarborColors.InkMuted, fontSize = 13.sp, lineHeight = 21.sp, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 448.dp))
         action?.invoke()
     }

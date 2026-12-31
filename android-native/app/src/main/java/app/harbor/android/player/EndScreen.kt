@@ -1,5 +1,6 @@
 package app.harbor.android.player
 
+import app.harbor.android.ui.theme.harborPage
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -154,7 +155,7 @@ internal fun EndScreen(state: PlayerState, actions: PlayerActions) {
                 }
             },
         ) {
-            Box(Modifier.fillMaxSize().background(HarborColors.Canvas))
+            Box(Modifier.fillMaxSize().harborPage())
             backdrop?.let { AsyncImage(it, null, contentScale = ContentScale.Crop, alpha = 0.55f, modifier = Modifier.fillMaxSize()) }
             Box(
                 Modifier.fillMaxSize().background(

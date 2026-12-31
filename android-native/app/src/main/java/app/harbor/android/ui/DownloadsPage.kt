@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.harborPage
 import android.os.StatFs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -114,7 +115,7 @@ internal fun DownloadsPage(
     val tablet = tabletLayout()
     val savedBytes = states.filter { it.finished }.sumOf { it.total }
     LazyColumn(
-        Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding(),
+        Modifier.fillMaxSize().harborPage().statusBarsPadding(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 110.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {

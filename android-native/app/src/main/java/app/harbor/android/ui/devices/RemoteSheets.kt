@@ -532,7 +532,7 @@ internal fun RemoteKeyboardOverlay(
         var value by remember { mutableStateOf(initialText) }
         val focusRequester = remember { FocusRequester() }
         val keyboard = LocalSoftwareKeyboardController.current
-        val displayFont = HarborFonts.display(HarborDisplay.settings.fontPair)
+        val displayFont = HarborFonts.display(HarborDisplay.fontPair)
         val wide = LocalConfiguration.current.screenWidthDp >= 600
         val inputSize = if (wide) 36.sp else 28.sp
         val inputLineHeight = if (wide) 44.sp else 34.sp

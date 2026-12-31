@@ -2,6 +2,7 @@
 
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.harborPage
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.rounded.Refresh
@@ -166,7 +167,7 @@ internal fun AddonsScreen(repository: Repository, onBack: () -> Unit, hub: Addon
         installedDetail = null
     }
 
-    Box(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
+    Box(Modifier.fillMaxSize().harborPage()) {
         when {
             detail != null -> CatalogDetail(
                 addon = detail!!,

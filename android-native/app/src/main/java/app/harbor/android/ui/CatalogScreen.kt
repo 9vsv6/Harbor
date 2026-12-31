@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.harborPage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -101,7 +102,7 @@ fun CatalogScreen(
         }
         return
     }
-    Column(Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().harborPage().statusBarsPadding()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(8.dp)) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
             Text(title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -157,7 +158,7 @@ private fun TmdbCatalog(repository: Repository, spec: Tmdb.RowSpec, title: Strin
         }
         return
     }
-    Column(Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().harborPage().statusBarsPadding()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(8.dp)) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
             Text(title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)

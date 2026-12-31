@@ -2,6 +2,7 @@
 
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.harborPage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -191,7 +192,7 @@ fun DiscoverScreen(
     val registry = remember { Curated.list("national-film-registry-latest") }
 
     LazyColumn(
-        Modifier.fillMaxSize().background(HarborColors.Canvas).let { if (topInset == null) it.statusBarsPadding() else it },
+        Modifier.fillMaxSize().harborPage().let { if (topInset == null) it.statusBarsPadding() else it },
         contentPadding = PaddingValues(top = topInset ?: 0.dp, bottom = 110.dp),
         verticalArrangement = Arrangement.spacedBy(28.dp),
     ) {
@@ -349,7 +350,7 @@ fun CollectionScreen(repository: Repository, id: Int, onBack: () -> Unit, onOpen
         failed = data == null
     }
     val c = data
-    Box(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
+    Box(Modifier.fillMaxSize().harborPage()) {
         when {
             c != null -> LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = 112.dp * HarborDisplay.settings.posterScale),
@@ -361,7 +362,7 @@ fun CollectionScreen(repository: Repository, id: Int, onBack: () -> Unit, onOpen
                     Box(Modifier.fillMaxWidth().padding(horizontal = 0.dp).aspectRatio(16f / 8f).clip(RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp))) {
                         c.backdrop?.let { AsyncImage(it, c.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
                         Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.3f to Color.Transparent, 1f to HarborColors.Canvas)))
-                        Text(c.name, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair), modifier = Modifier.align(Alignment.BottomStart).padding(16.dp))
+                        Text(c.name, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = HarborFonts.display(HarborDisplay.fontPair), modifier = Modifier.align(Alignment.BottomStart).padding(16.dp))
                     }
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) {

@@ -244,7 +244,7 @@ internal fun TvHeading(eyebrow: String, title: String, blurb: String?, modifier:
         )
         Text(
             title, color = HarborColors.Ink, fontSize = s(25f), lineHeight = s(28f), fontWeight = FontWeight.SemiBold, letterSpacing = (-0.4).sp,
-            fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            fontFamily = HarborFonts.display(HarborDisplay.fontPair), maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         if (!blurb.isNullOrBlank()) Text(
             blurb, color = HarborColors.InkMuted, fontSize = s(10.5f), lineHeight = s(14f), maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -305,7 +305,7 @@ internal fun TvLeadTile(label: String, action: String, width: Dp, ratio: Float, 
         Column(Modifier.align(Alignment.BottomStart).padding(u(9f)), verticalArrangement = Arrangement.spacedBy(u(2f))) {
             Text(
                 label, color = HarborColors.Ink, fontSize = s(12.5f), lineHeight = s(14.5f), fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+                fontFamily = HarborFonts.display(HarborDisplay.fontPair),
             )
             Text(
                 I18n.tr(action).uppercase(), color = HarborColors.InkSubtle, fontSize = s(7.5f), fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp,

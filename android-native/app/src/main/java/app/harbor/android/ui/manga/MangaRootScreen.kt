@@ -2,6 +2,7 @@
 // Phones and tablets ONLY (never shown on Android TV / Perf.isTv).
 package app.harbor.android.ui.manga
 
+import app.harbor.android.ui.theme.harborPage
 import androidx.compose.runtime.mutableIntStateOf
 import eu.kanade.tachiyomi.source.model.FilterList
 import androidx.activity.compose.BackHandler
@@ -284,7 +285,7 @@ fun MangaRootScreen(
         try { browseList.follow { rowsBefore to (if (wide && popularItems.isNotEmpty()) -barRoom else 0) } } finally { MangaSourceJump.value = false }
     }
 
-    Box(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
+    Box(Modifier.fillMaxSize().harborPage()) {
         pages.SaveableStateProvider(pageKey(trail.lastIndex)) { when (val m = mode) {
             is MangaScreenMode.Reader -> {
                 MangaReaderScreen(

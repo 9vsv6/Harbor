@@ -105,9 +105,9 @@ private enum class Source { All, Embedded, External }
 
 private val ChipOn = Color(0xFF3A3B3F)
 private val Panel2 = Color(0xFF222326)
-private val Glass = HarborColors.Ink.copy(alpha = 0.08f)
-private val Edge = HarborColors.Ink.copy(alpha = 0.09f)
-private val EdgeChip = HarborColors.Ink.copy(alpha = 0.18f)
+private val Glass get() = HarborColors.Ink.copy(alpha = 0.08f)
+private val Edge get() = HarborColors.Ink.copy(alpha = 0.09f)
+private val EdgeChip get() = HarborColors.Ink.copy(alpha = 0.18f)
 
 /** One row of the Tracks list. */
 private class SubRow(
@@ -169,7 +169,7 @@ private fun Header(state: PlayerState) {
             Icon(Icons.Outlined.ClosedCaption, null, tint = HarborColors.Ink, modifier = Modifier.size(u(14f)))
             Text(
                 "Subtitles", color = HarborColors.Ink, fontSize = s(16f), fontWeight = FontWeight.SemiBold,
-                fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+                fontFamily = HarborFonts.display(HarborDisplay.fontPair),
             )
         }
         val chosen = when (val c = state.subChoice) {
@@ -442,7 +442,7 @@ private fun SyncLane(state: PlayerState, actions: PlayerActions) {
                 }
                 Text(
                     offsetLabel(state.subDelayMs), color = HarborColors.Ink, fontSize = s(22f), fontWeight = FontWeight.SemiBold,
-                    fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair), modifier = Modifier.padding(horizontal = u(8f)),
+                    fontFamily = HarborFonts.display(HarborDisplay.fontPair), modifier = Modifier.padding(horizontal = u(8f)),
                 )
                 Chip("Reset") { actions.setSubDelay(0) }
             }
@@ -646,7 +646,7 @@ internal fun TvAudioPanel(state: PlayerState, actions: PlayerActions) {
                 Column(Modifier.padding(start = u(22f), end = u(22f), top = u(18f)), verticalArrangement = Arrangement.spacedBy(u(2f))) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u(7f))) {
                         Icon(Icons.Rounded.GraphicEq, null, tint = HarborColors.Ink, modifier = Modifier.size(u(14f)))
-                        Text("Audio", color = HarborColors.Ink, fontSize = s(16f), fontWeight = FontWeight.SemiBold, fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair))
+                        Text("Audio", color = HarborColors.Ink, fontSize = s(16f), fontWeight = FontWeight.SemiBold, fontFamily = HarborFonts.display(HarborDisplay.fontPair))
                     }
                     val title = state.meta?.name ?: state.title
                     Text(
@@ -723,7 +723,7 @@ internal fun TvPicturePanel(state: PlayerState, actions: PlayerActions) {
             ) {
                 Row(Modifier.padding(horizontal = u(16f)), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u(7f))) {
                     Icon(Icons.Outlined.AspectRatio, null, tint = HarborColors.Ink, modifier = Modifier.size(u(14f)))
-                    Text("Aspect ratio", color = HarborColors.Ink, fontSize = s(15f), fontWeight = FontWeight.SemiBold, fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair))
+                    Text("Aspect ratio", color = HarborColors.Ink, fontSize = s(15f), fontWeight = FontWeight.SemiBold, fontFamily = HarborFonts.display(HarborDisplay.fontPair))
                 }
                 LazyColumn(
                     Modifier.weight(1f, fill = false), contentPadding = PaddingValues(horizontal = u(14f), vertical = u(10f)),
@@ -813,7 +813,7 @@ internal fun TvDelayBar(state: PlayerState, actions: PlayerActions) {
                 LaneButton("-0.1") { nudge(-100) }
                 Text(
                     String.format(Locale.US, "%+.1f s", state.subDelayMs / 1000f), color = HarborColors.Ink, fontSize = s(17f),
-                    fontWeight = FontWeight.SemiBold, fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+                    fontWeight = FontWeight.SemiBold, fontFamily = HarborFonts.display(HarborDisplay.fontPair),
                     modifier = Modifier.widthIn(min = u(58f)), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
                 Box(Modifier.focusRequester(first)) { LaneButton("+0.1") { nudge(100) } }
@@ -859,7 +859,7 @@ internal fun TvLiveSync(state: PlayerState, actions: PlayerActions) {
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u(8f))) {
                     Icon(Icons.Rounded.Timer, null, tint = HarborColors.Ink, modifier = Modifier.size(u(13f)))
-                    Text("Live sync", color = HarborColors.Ink, fontSize = s(14f), fontWeight = FontWeight.SemiBold, fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair))
+                    Text("Live sync", color = HarborColors.Ink, fontSize = s(14f), fontWeight = FontWeight.SemiBold, fontFamily = HarborFonts.display(HarborDisplay.fontPair))
                     Text(offsetLabel(state.subDelayMs), color = HarborColors.InkSubtle, fontSize = s(9.5f), fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.weight(1f))
                     Text(

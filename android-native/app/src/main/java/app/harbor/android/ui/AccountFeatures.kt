@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.harborPage
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
@@ -591,7 +592,7 @@ internal fun AccountTabLock(repository: Repository, tab: String?, onCancel: () -
     val locked = if (cloud) nuvio.profiles.any { it.profileIndex == slot && it.pinEnabled } && tab in shared.nuvioLockedTabs["${nuvio.session?.userId}:$slot"].orEmpty()
         else profile?.passwordHash != null && tab in profile?.lockedTabs.orEmpty()
     if (tab != null && locked && !unlocked) {
-        Box(Modifier.fillMaxSize().background(HarborColors.Canvas).clickable {})
+        Box(Modifier.fillMaxSize().harborPage().clickable {})
         AccountPinPrompt("Unlock ${AccountLockableTabs.firstOrNull { it.first == tab }?.second ?: tab}", { if (!unlocked) onCancel() }) { pin ->
             if (cloud) repository.accounts.verifyNuvioPin(slot, pin)
             else repository.unlockProfile(checkNotNull(profile).id, pin)

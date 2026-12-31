@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.harborPage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -180,7 +181,7 @@ fun SearchScreen(
     val full: LazyGridScope.(String, @Composable () -> Unit) -> Unit = { key, content ->
         item(key = key, span = { GridItemSpan(maxLineSpan) }, contentType = key) { content() }
     }
-    Column(Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().harborPage().statusBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.focusRequester(rest).focusable())
         SearchField(
             query, { query = it }, loading = loading && shown != null, source = fieldTouch,

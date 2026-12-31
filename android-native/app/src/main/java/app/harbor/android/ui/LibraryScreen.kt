@@ -2,6 +2,7 @@
 
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.harborPage
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
@@ -236,7 +237,7 @@ fun LibraryScreen(
         }
     }
     Column(
-        Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding()
+        Modifier.fillMaxSize().harborPage().statusBarsPadding()
             .then(if (collapse) Modifier.nestedScroll(headerScroll) else Modifier),
     ) {
         Box(
@@ -309,7 +310,7 @@ private fun Header(tab: LibTab, tabs: List<LibTab>, hidden: Set<String>, onToggl
             modifier = Modifier.padding(bottom = if (!app.harbor.android.perf.Perf.isTv && sideRailLayout()) 14.dp else 0.dp))
         Text(
             "Your collection.", color = HarborColors.Ink, fontSize = if (tablet) 44.sp else if (compact) 28.sp else 36.sp, lineHeight = if (tablet) 46.sp else if (compact) 30.sp else 38.sp, fontWeight = FontWeight.Medium,
-            fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+            fontFamily = HarborFonts.display(HarborDisplay.fontPair),
         )
         Text(
             "Library is everything from Stremio, Trakt, and this device. Watchlist is only titles you haven't watched yet. History is what you've watched. Local is files on your device.",

@@ -542,7 +542,7 @@ private val TabletHeroScrim = Brush.verticalGradient(
 )
 private val HeroScrim = Brush.verticalGradient(0f to Color(0x0D000000), 0.5f to Color(0x73000000), 1f to Color(0xF2000000))
 private val HeroScrimFlat = Color(0x8C000000)
-private val HeroScrimBleed = Brush.verticalGradient(0f to Color(0x33000000), 0.45f to Color(0x40000000), 0.78f to HarborColors.Canvas.copy(alpha = 0.85f), 1f to HarborColors.Canvas)
+private val HeroScrimBleed get() = Brush.verticalGradient(0f to Color(0x33000000), 0.45f to Color(0x40000000), 0.78f to HarborColors.Canvas.copy(alpha = 0.85f), 1f to HarborColors.Canvas)
 private val PillShape = RoundedCornerShape(50)
 private val CwShape = RoundedCornerShape(16.dp)
 private val CwScrim = Brush.verticalGradient(0f to Color(0x26000000), 0.5f to Color(0x0D000000), 1f to Color(0xBF000000))
@@ -573,7 +573,7 @@ private fun LoadingPulse(modifier: Modifier) {
     Box(modifier.drawBehind { drawRect(Color.White.copy(alpha = glow.value)) })
 }
 
-private val TilePlaceholder = androidx.compose.ui.graphics.painter.ColorPainter(HarborColors.Elevated)
+private val TilePlaceholder get() = androidx.compose.ui.graphics.painter.ColorPainter(HarborColors.Elevated)
 internal val AnimeIdPrefixes = setOf("kitsu", "mal", "anilist")
 private val posterShapes = java.util.concurrent.ConcurrentHashMap<Int, RoundedCornerShape>()
 private fun posterShape(radius: Int) = posterShapes.getOrPut(radius) { RoundedCornerShape(radius.dp) }

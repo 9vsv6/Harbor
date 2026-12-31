@@ -359,7 +359,7 @@ internal fun SourceHeroName(repository: Repository, meta: Meta?, settled: Boolea
             val size = fitTitleSize(name, if (wide) 46f else 34f)
             NameText(
                 name, color = HarborColors.Ink, fontSize = size.sp, lineHeight = (size * 1.08f).sp, fontWeight = FontWeight.Medium,
-                fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                fontFamily = HarborFonts.display(HarborDisplay.fontPair), maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
         }
     }

@@ -2,6 +2,7 @@
 
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.harborPage
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -426,7 +427,7 @@ private fun StreamsScreenBody(
         return
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
+    BoxWithConstraints(Modifier.fillMaxSize().harborPage()) {
         // A film's only video is the film itself.
         val episode = remember(meta, videoId) { meta?.videos?.firstOrNull { it.id == videoId && it.episode != null } }
         SourcesBackdrop(meta?.let { episode?.thumbnail ?: it.background ?: it.poster })
@@ -475,7 +476,7 @@ private fun StreamsScreenBody(
                         color = HarborColors.Ink,
                         fontSize = size.sp,
                         lineHeight = (size * 1.05f).sp,
-                        fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+                        fontFamily = HarborFonts.display(HarborDisplay.fontPair),
                         fontWeight = FontWeight.Medium,
                         letterSpacing = (-0.5).sp,
                         maxLines = 3,

@@ -18,6 +18,7 @@ object HarborFonts {
 
     val pairs = listOf(
         Pair("sentient-switzer", "Sentient + Switzer", "sentient", "switzer"),
+        Pair("inter-tight", "Inter Tight + Inter", "inter-tight", "inter"),
         Pair("fraunces-inter", "Fraunces + Inter", "fraunces", "inter"),
         Pair("general-sans", "General Sans", "general-sans", "general-sans"),
         Pair("cabinet-switzer", "Cabinet Grotesk + Switzer", "cabinet-grotesk", "switzer"),

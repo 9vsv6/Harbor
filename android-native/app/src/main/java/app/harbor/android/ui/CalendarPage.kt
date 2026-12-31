@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.harborPage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -100,7 +101,7 @@ internal fun CalendarPage(
     val hasFilters = source in setOf(CalendarSource.All, CalendarSource.Anime, CalendarSource.SimklPremieres, CalendarSource.Custom)
     val tablet = tabletLayout()
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding()) {
+    BoxWithConstraints(Modifier.fillMaxSize().harborPage().statusBarsPadding()) {
         val beside = maxWidth >= 700.dp && maxWidth > maxHeight
         val columns = if (!beside && maxWidth >= 640.dp) 2 else 1
         val top: LazyListScope.() -> Unit = {

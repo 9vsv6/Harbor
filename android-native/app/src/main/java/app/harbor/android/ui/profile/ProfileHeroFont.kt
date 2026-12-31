@@ -19,7 +19,7 @@ import java.io.ByteArrayOutputStream
 /** PC customization/apply.ts useFontLink: Google Fonts name, falling back to the display face. */
 @Composable
 internal fun heroNameFont(p: HarborProfile.Summary): FontFamily {
-    val fallback = HarborFonts.display(HarborDisplay.settings.fontPair)
+    val fallback = HarborFonts.display(HarborDisplay.fontPair)
     val name = p.profileFont.takeIf { (p.customEnabled || p.isOwner) && Regex("[A-Za-z0-9 ]{1,48}").matches(it) }.orEmpty()
     val context = LocalContext.current
     var font by remember(name, fallback) { mutableStateOf(fallback) }

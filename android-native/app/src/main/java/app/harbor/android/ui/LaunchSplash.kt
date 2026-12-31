@@ -381,7 +381,7 @@ fun LaunchSplash() {
 
     val density = LocalDensity.current
     val markPainter = painterResource(R.drawable.harbor_mark)
-    val displayFont = HarborFonts.display(HarborDisplay.settings.fontPair)
+    val displayFont = HarborFonts.display(HarborDisplay.fontPair)
 
     BoxWithConstraints(
         Modifier

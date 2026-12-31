@@ -229,7 +229,7 @@ private fun ColumnScope.LanguageStep(repository: Repository, host: SetupHost) {
                     NameText(lang.native, color = ink, fontSize = s(13f), lineHeight = s(16f), fontWeight = FontWeight.SemiBold, maxLines = 1)
                     Text(lang.name, color = ink.copy(alpha = 0.65f), fontSize = s(8.9f), fontWeight = FontWeight.Medium, maxLines = 1)
                 }
-                NameText(lang.greeting, color = ink.copy(alpha = 0.6f), fontSize = s(11.9f), fontWeight = FontWeight.Medium, fontFamily = if (lang.rtl) null else HarborFonts.display(HarborDisplay.settings.fontPair), maxLines = 1)
+                NameText(lang.greeting, color = ink.copy(alpha = 0.6f), fontSize = s(11.9f), fontWeight = FontWeight.Medium, fontFamily = if (lang.rtl) null else HarborFonts.display(HarborDisplay.fontPair), maxLines = 1)
             }
         }
     }
@@ -273,7 +273,7 @@ private fun ColumnScope.PhoneStep(repository: Repository, host: SetupHost) {
                 else Icon(Icons.Rounded.Smartphone, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(u(19f)))
             }
             Column(verticalArrangement = Arrangement.spacedBy(u(6f))) {
-                if (o != null) NameText(o.code, color = HarborColors.Ink, fontSize = s(19f), fontWeight = FontWeight.SemiBold, letterSpacing = s(1.1f), fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair))
+                if (o != null) NameText(o.code, color = HarborColors.Ink, fontSize = s(19f), fontWeight = FontWeight.SemiBold, letterSpacing = s(1.1f), fontFamily = HarborFonts.display(HarborDisplay.fontPair))
                 else Text("Getting a code ready…", color = HarborColors.InkSubtle, fontSize = s(8.1f), fontWeight = FontWeight.SemiBold)
                 o?.host?.let {
                     Text("This TV: $it", color = HarborColors.Ink, fontSize = s(7.5f), fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(RoundedCornerShape(u(5f))).background(HarborColors.Elevated).padding(horizontal = u(9.6f), vertical = u(4.5f)))
@@ -781,7 +781,7 @@ private fun TasteDetail(meta: Meta) = Column(Modifier.padding(bottom = u(14f)), 
         (meta.background ?: meta.poster)?.let { Art(it, Modifier.fillMaxSize()) }
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.42f to Color.Transparent, 1f to Void)))
     }
-    NameText(meta.name, color = HarborColors.Ink, fontSize = s(13f), lineHeight = s(16f), fontWeight = FontWeight.SemiBold, fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair), maxLines = 2, overflow = TextOverflow.Ellipsis)
+    NameText(meta.name, color = HarborColors.Ink, fontSize = s(13f), lineHeight = s(16f), fontWeight = FontWeight.SemiBold, fontFamily = HarborFonts.display(HarborDisplay.fontPair), maxLines = 2, overflow = TextOverflow.Ellipsis)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u(8f))) {
         meta.imdbRating?.takeIf { it.isNotBlank() }?.let { ImdbBadge(it) }
         Text(listOfNotNull(meta.releaseInfo, meta.genres?.firstOrNull()).joinToString("  •  ") { I18n.tr(it) }, color = HarborColors.InkSubtle, fontSize = s(7.3f), fontWeight = FontWeight.SemiBold, maxLines = 1)

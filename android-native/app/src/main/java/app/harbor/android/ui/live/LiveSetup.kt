@@ -1,5 +1,6 @@
 package app.harbor.android.ui.live
 
+import app.harbor.android.ui.theme.harborPage
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -142,7 +143,7 @@ internal fun LiveStart(topInset: Dp, onRadio: () -> Unit) {
     var form by rememberSaveable { mutableStateOf(false) }
     BackHandler(form) { form = false }
     Column(
-        Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding().padding(top = topInset).imePadding().verticalScroll(rememberScrollState())
+        Modifier.fillMaxSize().harborPage().statusBarsPadding().padding(top = topInset).imePadding().verticalScroll(rememberScrollState())
             .padding(top = 24.dp, bottom = 40.dp + LocalBarInset.current, start = 24.dp, end = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

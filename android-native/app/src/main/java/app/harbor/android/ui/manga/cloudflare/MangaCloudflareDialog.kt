@@ -1,5 +1,6 @@
 package app.harbor.android.ui.manga.cloudflare
 
+import app.harbor.android.ui.theme.harborPage
 import android.annotation.SuppressLint
 import android.webkit.CookieManager
 import android.webkit.WebView
@@ -322,7 +323,7 @@ private fun MangaCloudflareDialog(request: MangaCloudflare.Request, solver: Clou
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = true, dismissOnClickOutside = false),
     ) {
         Column(
-            modifier = Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding().navigationBarsPadding(),
+            modifier = Modifier.fillMaxSize().harborPage().statusBarsPadding().navigationBarsPadding(),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth().background(HarborColors.Surface).padding(horizontal = 4.dp, vertical = 6.dp),
