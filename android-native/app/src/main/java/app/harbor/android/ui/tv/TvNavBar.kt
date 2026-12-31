@@ -61,6 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -355,14 +356,15 @@ private fun SideRow(
         on -> HarborColors.Ink.copy(alpha = 0.12f)
         else -> Color.Transparent
     }
-    val fill = if (Perf.motion) animateColorAsState(target, tween(120), label = "tvSideRow").value else target
+    // Read while drawing: read here, each frame of the fade composed the row again.
+    val fill = if (Perf.motion) animateColorAsState(target, tween(120), label = "tvSideRow") else null
     val tint = when {
         focused -> HarborColors.Canvas
         on -> HarborColors.Accent
         else -> HarborColors.Ink.copy(alpha = 0.62f)
     }
     Row(
-        Modifier.fillMaxWidth().height(RowHeight).focusRequester(requester).clip(RowShape).background(fill)
+        Modifier.fillMaxWidth().height(RowHeight).focusRequester(requester).clip(RowShape).drawBehind { drawRect(fill?.value ?: target) }
             .semantics { selected = on; contentDescription = app.harbor.android.i18n.I18n.tr(label) }
             .clickable(interactionSource = source, indication = if (ring) HarborIndication else null, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
