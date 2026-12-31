@@ -272,13 +272,13 @@ internal fun AddonsScreen(repository: Repository, onBack: () -> Unit, hub: Addon
 }
 
 @Composable
-private fun SearchField(query: String, onChange: (String) -> Unit) {
+internal fun SearchField(query: String, hint: String = "Search addons", onChange: (String) -> Unit) {
     val keyboard = LocalSoftwareKeyboardController.current
     OutlinedTextField(
         value = query,
         onValueChange = onChange,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-        placeholder = { Text("Search addons") },
+        placeholder = { Text(hint) },
         leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
         trailingIcon = if (query.isNotEmpty()) ({ IconButton(onClick = { onChange("") }) { Icon(Icons.Rounded.Close, "Clear") } }) else null,
         singleLine = true,
@@ -295,7 +295,7 @@ private fun SearchField(query: String, onChange: (String) -> Unit) {
 }
 
 @Composable
-private fun Segment(label: String, selected: Boolean, onClick: () -> Unit) {
+internal fun Segment(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         Modifier.clip(RoundedCornerShape(50)).background(if (selected) HarborColors.Ink else HarborColors.Surface)
             .clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 9.dp),
@@ -1087,7 +1087,7 @@ private fun InstallBottomSheet(
 }
 
 @Composable
-private fun InstallTag(text: String, color: Color) {
+internal fun InstallTag(text: String, color: Color) {
     Text(
         text, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
         modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(50)).padding(horizontal = 11.dp, vertical = 5.dp),

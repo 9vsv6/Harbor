@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -74,7 +75,6 @@ import app.harbor.android.ui.manga.LocalAndHtmlTab
 import app.harbor.android.ui.manga.MangaChrome
 import app.harbor.android.ui.manga.MangaSourceJump
 import app.harbor.android.ui.manga.RefreshIcon
-import app.harbor.android.ui.manga.SegmentedTabs
 import app.harbor.android.ui.manga.StoreTrouble
 import app.harbor.android.ui.manga.mangaSources
 import app.harbor.android.ui.manga.tabSelectable
@@ -84,7 +84,7 @@ import kotlinx.coroutines.launch
 
 /** What brings Harbor content, a page each. [add] says what link its Add takes; null when the page adds its own. */
 enum class HubTab(val label: String, @DrawableRes val icon: Int, val add: String?) {
-    Video("Stremio addons", R.drawable.nav_movies, "Paste an addon's manifest link (…/manifest.json, or a stremio:// link)."),
+    Video("Addons", R.drawable.nav_movies, "Paste an addon's manifest link (…/manifest.json, or a stremio:// link)."),
     Plugins("Plugins", R.drawable.set_puzzle, "Paste a CloudStream repository's link."),
     Live("Live TV playlists", R.drawable.nav_live, null),
     Manga("Manga sources", R.drawable.nav_manga, "Paste a Mihon, Harbor or Mangayomi store's link."),
@@ -186,7 +186,7 @@ internal fun SourcesHub(
                     var checked by remember { mutableStateOf<InstalledPlugin?>(null) }
                     val set = pluginSources({ openPage("plugins") }) { checked = it }
                     ExtensionsTab(
-                        listOf(set), side, wide, sub, showSub, { adding = "" }, hint = "Search plugins...", notices = pluginNotices(set),
+                        listOf(set), side, sub, showSub, { adding = "" }, hint = "Search plugins...", notices = pluginNotices(set),
                         optionsTitle = "Plugin settings", options = {
                             val prefs = Plugins.state.collectAsState().value.prefs
                             SettingsFlow {
@@ -203,7 +203,7 @@ internal fun SourcesHub(
                     val open = onOpenManga ?: { id -> MangaSources.setActiveSource(id); MangaSourceJump.value = true; openPage("manga") }
                     // Multi first, as Mihon does (the user's pick); a search looks through every language.
                     ExtensionsTab(
-                        mangaSources(open), side, wide, sub, showSub, { adding = "" }, startLang = "all",
+                        mangaSources(open), side, sub, showSub, { adding = "" }, startLang = "all",
                         ownTitle = "Your folders and sites", ownAbout = "Manga on this device, or a site you describe", own = { LocalAndHtmlTab(side, LocalBarInset.current, open) },
                     )
                 }
@@ -211,7 +211,7 @@ internal fun SourcesHub(
                     var busy by remember { mutableStateOf(false) }
                     val editor = rememberEbookEditor(repository) { busy = it }
                     ExtensionsTab(
-                        ebookSources(editor, onOpenBook ?: { id -> EbookSourceJump.value = id; openPage("ebooks") }), side, wide, sub, showSub, { adding = "" },
+                        ebookSources(editor, onOpenBook ?: { id -> EbookSourceJump.value = id; openPage("ebooks") }), side, sub, showSub, { adding = "" },
                         ownTitle = "Your files and sites", ownAbout = "EPUB, PDF and more from this device, or a site you describe", own = { EbookOwnSources(editor, busy, side) },
                         optionsTitle = "Metadata & translation", options = { EbookMetadataAndTranslation(repository) },
                     )
@@ -240,17 +240,18 @@ private fun AddButton(onClick: () -> Unit) = Row(
 
 private val OnAccent = Color(0xFF1A1206)
 
-/** Installed or Browse, the search, and the page's own buttons: one row where there's room. */
+/** As the Addons page: the search, then Browse and Installed with the page's own buttons beside them. */
 @Composable
-private fun HubBar(side: Dp, wide: Boolean, browsing: Boolean, installed: Int, onBrowsing: (Boolean) -> Unit, query: String, onQuery: (String) -> Unit, hint: String, buttons: @Composable RowScope.() -> Unit = {}) {
-    val segments = @Composable { modifier: Modifier -> SegmentedTabs(listOf("${I18n.tr("Installed")} · $installed" to null, "Browse" to null), if (browsing) 1 else 0, modifier) { onBrowsing(it == 1) } }
-    val search = @Composable { modifier: Modifier -> PluginSearchBox(query, onQuery, modifier, onSubmit = {}, onClear = { onQuery("") }, hint = hint) }
-    Column(Modifier.fillMaxWidth().padding(start = side, end = side, top = 12.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (wide) { segments(Modifier.width(300.dp)); search(Modifier.weight(1f)) } else segments(Modifier.weight(1f))
+private fun HubBar(side: Dp, browsing: Boolean, installed: Int, onBrowsing: (Boolean) -> Unit, query: String, onQuery: (String) -> Unit, hint: String, buttons: @Composable RowScope.() -> Unit = {}) {
+    // The search keeps 16 dp at its sides itself.
+    Column(Modifier.fillMaxWidth().padding(horizontal = (side - 16.dp).coerceAtLeast(0.dp))) {
+        SearchField(query, hint, onQuery)
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Segment("Browse", browsing) { onBrowsing(true) }
+            Segment("Installed · $installed", !browsing) { onBrowsing(false) }
+            Spacer(Modifier.weight(1f))
             buttons()
         }
-        if (!wide) search(Modifier)
     }
 }
 
@@ -283,7 +284,7 @@ private fun pluginNotices(set: SourceSet): List<@Composable () -> Unit> {
 /** A page of extensions: what you have, what your stores offer, and its own pages ([sub] is the one that's open). */
 @Composable
 private fun ExtensionsTab(
-    sets: List<SourceSet>, side: Dp, wide: Boolean, sub: String, onSub: (String) -> Unit, onAdd: () -> Unit,
+    sets: List<SourceSet>, side: Dp, sub: String, onSub: (String) -> Unit, onAdd: () -> Unit,
     hint: String = "Search extensions…", startLang: String = "any", notices: List<@Composable () -> Unit> = emptyList(),
     ownTitle: String = "", ownAbout: String = "", own: (@Composable () -> Unit)? = null,
     optionsTitle: String = "", options: (@Composable () -> Unit)? = null,
@@ -313,7 +314,7 @@ private fun ExtensionsTab(
             own()
         }
         else -> Column(Modifier.fillMaxSize()) {
-            HubBar(side, wide, browsing, installed, { browsing = it }, query, { query = it }, hint) {
+            HubBar(side, browsing, installed, { browsing = it }, query, { query = it }, hint) {
                 RefreshIcon(sets.any { it.loading }) { scope.launch { sets.map { set -> async { set.refresh() } }.awaitAll() } }
                 if (options != null) HeaderIcon(Icons.Rounded.Settings, optionsTitle) { onSub(OPTIONS) }
             }
