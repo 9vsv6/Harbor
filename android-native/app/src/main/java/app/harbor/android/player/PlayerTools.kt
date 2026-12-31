@@ -9,38 +9,38 @@ import java.util.Locale
  * PlayerToolsUi.kt; screenshots, GIFs and clips in PlayerCaptures.kt.
  */
 
-/** Where a tool's button is: on a bar, or in the "More" menu. */
+/** Where a tool's button is: on a bar, or in the "Player tools" panel. */
 enum class ToolPlace(val id: String, val label: String) {
     Top("top", "Top bar"),
     Bottom("bottom", "Bottom bar"),
-    More("more", "More"),
+    More("more", "Player tools"),
 }
 
 /**
- * In the order they stand on a bar and in the menu: the release's own phone layout (player-chrome.ts,
- * phonePlayerLayout). What it leaves off the bars is in "More". [id] is what the settings keep.
+ * In the order they stand on a bar: the release's own phone layout (player-chrome.ts, phonePlayerLayout).
+ * The bar has the menus every video needs; the rest is in the panel. [id] is what the settings keep.
  */
 enum class PlayerTool(val id: String, val label: String, val home: ToolPlace) {
-    Edit("edit-layout", "Edit player layout", ToolPlace.Top),
-    Stats("stats", "Show stats", ToolPlace.Top),
-    Screenshot("screenshot", "Screenshot", ToolPlace.Top),
-    Gif("gif-record", "Record GIF", ToolPlace.Top),
-    Clip("clip-record", "Save video clip", ToolPlace.Top),
-    Pip("pip", "Picture in picture", ToolPlace.Top),
-    Volume("volume", "Volume", ToolPlace.Bottom),
+    Edit("edit-layout", "Edit player layout", ToolPlace.More),
+    Stats("stats", "Show stats", ToolPlace.More),
+    Screenshot("screenshot", "Screenshot", ToolPlace.More),
+    Gif("gif-record", "Record GIF", ToolPlace.More),
+    Clip("clip-record", "Save video clip", ToolPlace.More),
+    Pip("pip", "Picture in picture", ToolPlace.More),
+    Volume("volume", "Volume", ToolPlace.More),
     Sources("pick-another", "Sources", ToolPlace.Bottom),
     Audio("audio", "Audio tracks", ToolPlace.Bottom),
     Subtitles("subtitles", "Subtitles", ToolPlace.Bottom),
     Chapters("chapter-menu", "Chapters", ToolPlace.More),
     Shape("aspect-menu", "Picture", ToolPlace.More),
     Speed("speed", "Speed", ToolPlace.Bottom),
-    AutoSkip("skip-toggle", "Auto-skip", ToolPlace.Bottom),
+    AutoSkip("skip-toggle", "Auto-skip", ToolPlace.More),
     Loop("ab-loop", "A-B loop", ToolPlace.More),
     Lock("screen-lock", "Lock controls", ToolPlace.More),
     Reload("reload-source", "Reload source", ToolPlace.More),
-    Cast("cast", "Cast", ToolPlace.Bottom),
-    Shaders("shader-menu", "Anime4K", ToolPlace.Bottom),
-    Processing("processing", "Video processing", ToolPlace.Bottom),
+    Cast("cast", "Cast to device", ToolPlace.More),
+    Shaders("shader-menu", "Anime4K", ToolPlace.More),
+    Processing("processing", "Video processing", ToolPlace.More),
     Queue("queue", "Queue", ToolPlace.More),
     Jump("jump", "Jump to", ToolPlace.More),
     Sleep("sleep", "Sleep timer", ToolPlace.More),
@@ -57,6 +57,8 @@ internal object ToolLayout {
         }
 
     fun at(place: ToolPlace, settings: AppSettings): List<PlayerTool> = PlayerTool.entries.filter { placeOf(it, settings) == place }
+        // What you pinned comes after the menus that are always there.
+        .sortedBy { pinned(it, settings) }
 
     fun moved(tool: PlayerTool, place: ToolPlace, settings: AppSettings): AppSettings =
         settings.withPlayerTools { it.copy(playerToolPlaces = it.playerToolPlaces + (tool.id to place.id)) }
@@ -64,6 +66,35 @@ internal object ToolLayout {
     /** Back to its usual place, for the older switches in Settings: the last one you touched decides. */
     fun unmoved(tool: PlayerTool, settings: AppSettings): AppSettings =
         settings.withPlayerTools { it.copy(playerToolPlaces = it.playerToolPlaces - tool.id) }
+
+    /** On the bar without being pinned (phoneCore). */
+    private val core = setOf(PlayerTool.Sources, PlayerTool.Audio, PlayerTool.Subtitles, PlayerTool.Speed)
+
+    /** With the core menus and the panel's own button, more than this crowds an upright bar. */
+    private const val PINS = 2
+
+    /** The panel's order (phonePanelTools), then the tools only this player has. */
+    private val panelOrder = listOf(
+        PlayerTool.Cast, PlayerTool.Volume, PlayerTool.AutoSkip, PlayerTool.Shaders, PlayerTool.Processing, PlayerTool.Pip, PlayerTool.Screenshot,
+        PlayerTool.Clip, PlayerTool.Gif, PlayerTool.Stats, PlayerTool.Edit, PlayerTool.Shape, PlayerTool.Chapters, PlayerTool.Loop, PlayerTool.Lock, PlayerTool.Reload,
+    )
+
+    fun pinned(tool: PlayerTool, settings: AppSettings): Boolean = tool !in core && placeOf(tool, settings) == ToolPlace.Bottom
+
+    /** What the panel shows: everything that isn't on a bar, and what you pinned from it. */
+    fun panel(settings: AppSettings): List<PlayerTool> = PlayerTool.entries
+        .filter { placeOf(it, settings) == ToolPlace.More || pinned(it, settings) }
+        .sortedBy { tool -> panelOrder.indexOf(tool).let { if (it < 0) panelOrder.size else it } }
+
+    /** Puts [tool] on the bar or back in the panel; null when the bar has no room for it. */
+    fun togglePin(tool: PlayerTool, settings: AppSettings): AppSettings? = when {
+        placeOf(tool, settings) == ToolPlace.Bottom -> moved(tool, ToolPlace.More, settings)
+        tool !in core && PlayerTool.entries.count { pinned(it, settings) } >= PINS -> null
+        else -> moved(tool, ToolPlace.Bottom, settings)
+    }
+
+    /** Something stands beside or under the title. */
+    fun topRow(settings: AppSettings): Boolean = settings.playerClock || at(ToolPlace.Top, settings).isNotEmpty()
 
     fun reset(settings: AppSettings): AppSettings = settings.withPlayerTools { it.copy(playerToolPlaces = emptyMap()) }
 }

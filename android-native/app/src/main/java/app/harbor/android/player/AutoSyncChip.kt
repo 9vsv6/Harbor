@@ -98,8 +98,8 @@ internal fun AutoSyncChip(state: PlayerState, actions: PlayerActions) {
     BackHandler(enabled = panel && open) { actions.dismissAutoSync() }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        // Held upright the tools have a row of their own under the title.
-        val top = if (maxWidth < 600.dp && state.controlsVisible) 200.dp else 68.dp
+        // Held upright the title comes first, and tools you moved up have a row of their own under it.
+        val top = if (maxWidth < 600.dp && state.controlsVisible) (if (ToolLayout.topRow(state.settings)) 200.dp else 144.dp) else 68.dp
         val room = (maxHeight - top - 60.dp).coerceAtLeast(120.dp)
         Column(
             Modifier.align(Alignment.TopCenter).padding(top = top, start = 24.dp, end = 24.dp),

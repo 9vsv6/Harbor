@@ -11,14 +11,33 @@ import org.junit.Test
 class PlayerToolsTest {
     @Test fun toolsStandWhereYouPutThem() {
         val settings = AppSettings()
-        assertEquals(ToolPlace.Top, ToolLayout.placeOf(PlayerTool.Screenshot, settings))
-        val moved = ToolLayout.moved(PlayerTool.Screenshot, ToolPlace.More, settings)
-        assertTrue(PlayerTool.Screenshot in ToolLayout.at(ToolPlace.More, moved))
-        assertFalse(PlayerTool.Screenshot in ToolLayout.at(ToolPlace.Top, moved))
+        assertEquals(ToolPlace.More, ToolLayout.placeOf(PlayerTool.Screenshot, settings))
+        assertFalse(ToolLayout.topRow(settings))
+        val moved = ToolLayout.moved(PlayerTool.Screenshot, ToolPlace.Top, settings)
+        assertTrue(PlayerTool.Screenshot in ToolLayout.at(ToolPlace.Top, moved))
+        assertFalse(PlayerTool.Screenshot in ToolLayout.panel(moved))
+        assertTrue(ToolLayout.topRow(moved))
         assertEquals(settings, ToolLayout.reset(moved))
         // A place this version doesn't know leaves the button where it usually is.
         val odd = settings.withPlayerTools { it.copy(playerToolPlaces = mapOf("screenshot" to "left")) }
-        assertEquals(ToolPlace.Top, ToolLayout.placeOf(PlayerTool.Screenshot, odd))
+        assertEquals(ToolPlace.More, ToolLayout.placeOf(PlayerTool.Screenshot, odd))
+    }
+
+    @Test fun theBarTakesTwoPins() {
+        val one = ToolLayout.togglePin(PlayerTool.Cast, AppSettings())!!
+        assertEquals(ToolPlace.Bottom, ToolLayout.placeOf(PlayerTool.Cast, one))
+        // Pinned, it stays in the panel, where it's taken off again.
+        assertTrue(PlayerTool.Cast in ToolLayout.panel(one))
+        val two = ToolLayout.togglePin(PlayerTool.Pip, one)!!
+        assertEquals(listOf("pick-another", "audio", "subtitles", "speed", "pip", "cast"), ToolLayout.at(ToolPlace.Bottom, two).map { it.id })
+        assertEquals(null, ToolLayout.togglePin(PlayerTool.Stats, two))
+        val off = ToolLayout.togglePin(PlayerTool.Cast, two)!!
+        assertFalse(ToolLayout.pinned(PlayerTool.Cast, off))
+        assertTrue(ToolLayout.pinned(PlayerTool.Stats, ToolLayout.togglePin(PlayerTool.Stats, off)!!))
+        // A menu that is always on the bar isn't a pin, and finds its way back when the bar is full.
+        val without = ToolLayout.moved(PlayerTool.Speed, ToolPlace.More, two)
+        assertTrue(PlayerTool.Speed in ToolLayout.panel(without))
+        assertEquals(ToolPlace.Bottom, ToolLayout.placeOf(PlayerTool.Speed, ToolLayout.togglePin(PlayerTool.Speed, without)!!))
     }
 
     @Test fun everyToolIsSomewhereOnce() {
@@ -30,8 +49,10 @@ class PlayerToolsTest {
 
     @Test fun theUsualPlacesAreTheReleases() {
         val settings = AppSettings()
-        assertEquals(listOf("edit-layout", "stats", "screenshot", "gif-record", "clip-record", "pip"), ToolLayout.at(ToolPlace.Top, settings).map { it.id })
-        assertEquals(listOf("volume", "pick-another", "audio", "subtitles", "speed", "skip-toggle", "cast", "shader-menu", "processing"), ToolLayout.at(ToolPlace.Bottom, settings).map { it.id })
+        assertEquals(emptyList<String>(), ToolLayout.at(ToolPlace.Top, settings).map { it.id })
+        assertEquals(listOf("pick-another", "audio", "subtitles", "speed"), ToolLayout.at(ToolPlace.Bottom, settings).map { it.id })
+        assertEquals(listOf("cast", "volume", "skip-toggle", "shader-menu"), ToolLayout.panel(settings).take(4).map { it.id })
+        assertEquals(PlayerTool.entries.size - 4, ToolLayout.panel(settings).size)
     }
 
     @Test fun theOlderSwitchesStillCount() {

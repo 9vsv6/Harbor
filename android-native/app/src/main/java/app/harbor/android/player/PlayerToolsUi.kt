@@ -71,7 +71,7 @@ private val Line = PlayerMenuColors.Line
 
 /** Whether [tool] can do something for this video, on this device and with this engine. */
 @Composable
-private fun available(tool: PlayerTool, state: PlayerState, canCast: Boolean): Boolean = when (tool) {
+internal fun available(tool: PlayerTool, state: PlayerState, canCast: Boolean): Boolean = when (tool) {
     PlayerTool.Chapters -> state.chapters.isNotEmpty()
     PlayerTool.Shaders -> state.anime4kAvailable
     PlayerTool.Processing -> processorChosen()
@@ -110,14 +110,14 @@ private fun note(tool: PlayerTool, state: PlayerState, prefs: PlayerPrefs): Stri
 }
 
 /** Lit without its menu being open: the tool is on. */
-private fun lit(tool: PlayerTool, state: PlayerState, prefs: PlayerPrefs): Boolean = when (tool) {
+internal fun lit(tool: PlayerTool, state: PlayerState, prefs: PlayerPrefs): Boolean = when (tool) {
     PlayerTool.Subtitles -> false
     PlayerTool.Shaders -> state.settings.smartPicture || prefs.anime4kMode.isNotEmpty()
     else -> marked(tool, state, prefs)
 }
 
 /** Does what a tool's button does: opens its menu, or acts at once. */
-private fun use(tool: PlayerTool, state: PlayerState, actions: PlayerActions) {
+internal fun use(tool: PlayerTool, state: PlayerState, actions: PlayerActions) {
     val panel = tool.panel
     if (panel != null) {
         toggle(state, panel)
@@ -172,10 +172,10 @@ private fun marked(tool: PlayerTool, state: PlayerState, prefs: PlayerPrefs): Bo
     else -> false
 }
 
-private fun nameOf(tool: PlayerTool, state: PlayerState): String = if (tool == PlayerTool.Shaders && state.settings.smartPicture) "Smart picture" else tool.label
+internal fun nameOf(tool: PlayerTool, state: PlayerState): String = if (tool == PlayerTool.Shaders && state.settings.smartPicture) "Smart picture" else tool.label
 
 @Composable
-private fun painter(tool: PlayerTool, state: PlayerState): Painter = painterResource(icon(tool, state))
+internal fun painter(tool: PlayerTool, state: PlayerState): Painter = painterResource(icon(tool, state))
 
 /** The release's own icons (public/player-icons), and the lucide ones where it draws those. */
 private fun icon(tool: PlayerTool, state: PlayerState): Int = when (tool) {
@@ -206,10 +206,10 @@ private fun icon(tool: PlayerTool, state: PlayerState): Int = when (tool) {
     PlayerTool.Reload -> R.drawable.player_reload
 }
 
-/** The button that is always there: everything not on a bar, the stream's own actions, and the layout. */
+/** The last button of the bar, always there: it opens the panel with every tool that isn't on a bar. */
 @Composable
-internal fun MoreButton(state: PlayerState, modifier: Modifier = Modifier, onTouch: () -> Unit) =
-    ToolIcon(painterResource(R.drawable.player_more), "More", state.panel == Panel.More, modifier, shaded = true) { onTouch(); toggle(state, Panel.More) }
+internal fun ToolsButton(state: PlayerState, modifier: Modifier = Modifier, onTouch: () -> Unit) =
+    ToolIcon(painterResource(R.drawable.player_tools), "Player tools", state.panel == Panel.Tools, modifier) { onTouch(); toggle(state, Panel.Tools) }
 
 /** "4K HDR", measured from the picture; the source's own word for it until that is known, if you asked to see it. */
 @Composable
@@ -322,10 +322,10 @@ private fun StatRow(label: String, value: String) {
 
 /**
  * The release's "•••" menu (context-menu/player-actions.tsx): the title's own actions, saving and syncing,
- * then the stream's links. Under them stands every tool that isn't on a bar.
+ * then the stream's links.
  */
 @Composable
-internal fun ColumnScope.MoreMenu(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions, canCast: Boolean) {
+internal fun ColumnScope.MoreMenu(state: PlayerState, actions: PlayerActions) {
     val streamActions = remember(state.currentUrl, state.subChoice) { actions.streamActions() }
     val repository = (androidx.compose.ui.platform.LocalContext.current.applicationContext as app.harbor.android.HarborApp).repository
     val shelves by repository.shelves.collectAsState()
@@ -348,9 +348,6 @@ internal fun ColumnScope.MoreMenu(state: PlayerState, prefs: PlayerPrefs, action
         ).filter { it.first in streamActions }
         if (links.isNotEmpty()) Divider()
         for ((action, icon, label) in links) MenuRow(painterResource(icon), label, false) { act(action) }
-        val tools = ToolLayout.at(ToolPlace.More, state.settings)
-        if (shownTools(tools, state, canCast) > 0) Divider()
-        for (tool in tools) if (available(tool, state, canCast)) MenuRow(painter(tool, state), nameOf(tool, state), marked(tool, state, prefs)) { use(tool, state, actions) }
     }
     if (listing && meta != null) app.harbor.android.ui.AddToListDialog(repository, meta) { listing = false }
 }
@@ -390,13 +387,13 @@ internal fun ColumnScope.LayoutEditor(state: PlayerState, actions: PlayerActions
             val here = ToolLayout.placeOf(tool, settings)
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(painter(tool, state), null, tint = Color(0xD9FFFFFF), modifier = Modifier.size(18.dp))
-                Text(nameOf(tool, state), color = Color(0xE6FFFFFF), fontSize = 13.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(nameOf(tool, state), color = Color(0xE6FFFFFF), fontSize = 13.sp, lineHeight = 17.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Row(Modifier.clip(RoundedCornerShape(8.dp)).background(Raised).padding(2.dp)) {
                     ToolPlace.entries.forEach { place ->
                         val on = place == here
                         Text(place.label, color = if (on) Color(0xFF121316) else Faint, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
                             modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(if (on) Color.White else Color.Transparent)
-                                .clickable { actions.updateSettings { ToolLayout.moved(tool, place, it) } }.padding(horizontal = 9.dp, vertical = 7.dp))
+                                .clickable { actions.updateSettings { ToolLayout.moved(tool, place, it) } }.padding(horizontal = 6.dp, vertical = 7.dp))
                     }
                 }
             }

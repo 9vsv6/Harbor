@@ -65,7 +65,7 @@ internal fun StreamCheckPill(state: PlayerState, modifier: Modifier = Modifier) 
     val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 700
     val top by androidx.compose.animation.core.animateDpAsState(when {
         // Under the phone's subtitle sync chip (AutoSyncChip), wherever that is.
-        !state.tv && state.autoSync != null -> if (!wide && state.controlsVisible) 246.dp else 114.dp
+        !state.tv && state.autoSync != null -> if (!wide && state.controlsVisible) (if (ToolLayout.topRow(state.settings)) 246.dp else 190.dp) else 114.dp
         wide && state.autoSync == null -> 14.dp
         state.controlsVisible -> 92.dp
         // The subtitle sync chip sits at the top: go under it.

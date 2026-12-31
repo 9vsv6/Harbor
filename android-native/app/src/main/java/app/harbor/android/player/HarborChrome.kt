@@ -165,13 +165,13 @@ private const val NARROW_DP = 760f
 
 /** The menu [panel] belongs to a button on the top bar, so it opens under it. */
 private fun topMenu(panel: Panel, settings: app.harbor.android.data.AppSettings): Boolean =
-    panel == Panel.More || panel == Panel.Layout && ToolLayout.placeOf(PlayerTool.Edit, settings) == ToolPlace.Top ||
+    panel == Panel.Layout && ToolLayout.placeOf(PlayerTool.Edit, settings) == ToolPlace.Top ||
         panel == Panel.Clip && ToolLayout.placeOf(PlayerTool.Clip, settings) == ToolPlace.Top
 
 /**
  * Laid out as the release's player on a phone (transport.tsx, phonePlayerLayout and its CSS): back and
- * title at the top left, More and the tools at the top right; the time, seek bar and length; volume at the
- * bottom left and the menus at the bottom right. The play buttons take the middle of the picture when the
+ * title at the top left, tools you moved there at the top right; the time, seek bar and length; the menus and
+ * the button of the tools panel at the bottom right. The play buttons take the middle of the picture when the
  * screen is wide, and their own row under the seek bar when it is upright.
  */
 @Composable
@@ -207,15 +207,13 @@ internal fun HarborControls(
             val top = ToolLayout.at(ToolPlace.Top, state.settings)
             val slot = Modifier.size(width = 44.dp, height = 48.dp)
             Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-                MoreButton(state, slot, onTouch)
-                ToolButtons(top.filter { it == PlayerTool.Edit }, state, prefs, actions, canCast, slot, onTouch)
                 ClockLine(state)
-                ToolButtons(top.filter { it != PlayerTool.Edit }, state, prefs, actions, canCast, slot, onTouch)
+                ToolButtons(top, state, prefs, actions, canCast, slot, onTouch)
             }
         }
         if (oneColumn) Column(Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             title(Modifier.fillMaxWidth())
-            Box(Modifier.align(Alignment.End)) { tools() }
+            if (ToolLayout.topRow(state.settings)) Box(Modifier.align(Alignment.End)) { tools() }
         } else Row(
             Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -227,7 +225,7 @@ internal fun HarborControls(
         // Harbor's X-Ray button, faint under the title until touched.
         if (state.settings.xrayEnabled) {
             Row(
-                Modifier.align(Alignment.TopStart).padding(start = 18.dp, top = if (oneColumn) 122.dp else 72.dp).clip(RoundedCornerShape(50))
+                Modifier.align(Alignment.TopStart).padding(start = 18.dp, top = if (oneColumn && ToolLayout.topRow(state.settings)) 122.dp else 72.dp).clip(RoundedCornerShape(50))
                     .clickable { onTouch(); state.panel = Panel.XRay }.padding(horizontal = 8.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -255,20 +253,23 @@ internal fun HarborControls(
             }
             if (narrow) PlayRow(state, actions, onTouch, spinning = false, Modifier.align(Alignment.CenterHorizontally))
             val bottom = ToolLayout.at(ToolPlace.Bottom, state.settings)
-            val volume = bottom.filter { it == PlayerTool.Volume }
-            val menus = bottom.filter { it != PlayerTool.Volume }
             Row(
-                Modifier.fillMaxWidth().padding(start = if (landscape) 0.dp else 14.dp, end = if (landscape) 4.dp else 14.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
+                Modifier.fillMaxWidth().padding(start = 14.dp, end = if (landscape) 4.dp else 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(Modifier.widthIn(min = 56.dp)) { ToolButtons(volume, state, prefs, actions, canCast, Modifier.size(56.dp), onTouch) }
-                if (!landscape && !narrow) PlayRow(state, actions, onTouch, spinning = false, Modifier)
-                BoxWithConstraints(Modifier.weight(1f, fill = false)) {
-                    // Upright, the tools share the line in even columns; more than fit scroll.
-                    val shown = shownTools(menus, state, canCast)
-                    val even = if (narrow && shown > 0) maxOf(maxWidth / shown, 38.dp) else null
-                    Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (narrow) 0.dp else 2.dp)) {
-                        ToolButtons(menus, state, prefs, actions, canCast, if (even != null) Modifier.widthIn(min = even).height(48.dp) else Modifier.height(48.dp).widthIn(min = 48.dp), onTouch)
+                if (!landscape && !narrow) {
+                    Spacer(Modifier.weight(1f))
+                    PlayRow(state, actions, onTouch, spinning = false, Modifier)
+                }
+                BoxWithConstraints(Modifier.weight(1f), contentAlignment = AbsoluteAlignment.CenterRight) {
+                    // Upright, the tools share the line in even columns; more than fit scroll, but the panel's button stays.
+                    val even = if (narrow) maxOf(maxWidth / (shownTools(bottom, state, canCast) + 1), 38.dp) else null
+                    val slot = if (even != null) Modifier.widthIn(min = even).height(48.dp) else Modifier.height(48.dp).widthIn(min = 48.dp)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (narrow) 0.dp else 2.dp)) {
+                        Row(Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (narrow) 0.dp else 2.dp)) {
+                            ToolButtons(bottom, state, prefs, actions, canCast, slot, onTouch)
+                        }
+                        ToolsButton(state, slot, onTouch)
                     }
                 }
             }
@@ -604,10 +605,12 @@ internal fun HarborPopovers(state: PlayerState, prefs: PlayerPrefs, actions: Pla
     val panel = state.panel.takeUnless { state.tv && (it == Panel.Subtitles || it == Panel.Audio || it == Panel.Picture || it == Panel.Processing) }
     // On a phone the episodes have the release's panel down the side.
     val drawer = !state.tv && panel == Panel.Episodes
+    // The tools have a panel of their own too, which the menu a tool opens takes the place of.
+    val tools = panel == Panel.Tools
     // The menu the popover shows: the open one, or while it fades out, the one that was open.
     // (Falling back to Audio here flashed the Audio menu whenever a menu opened or closed.)
     var shown by remember { mutableStateOf(Panel.Audio) }
-    if (panel != null && panel != Panel.Sources && panel != Panel.SubStyle && !drawer) shown = panel
+    if (panel != null && panel != Panel.Sources && panel != Panel.SubStyle && !drawer && !tools) shown = panel
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val maxH = maxHeight
         val maxW = maxWidth
@@ -619,20 +622,19 @@ internal fun HarborPopovers(state: PlayerState, prefs: PlayerPrefs, actions: Pla
         // The subtitle style bar (SubStyleBar) sits at the top and leaves the video live.
         if (panel != null && panel != Panel.SubStyle) {
             Box(
-                Modifier.fillMaxSize().background(if (panel == Panel.Sources) Color(if (state.tv) 0x99000000 else 0xB8000000) else if (drawer) Color(0x59000000) else Color.Transparent)
+                Modifier.fillMaxSize().background(if (panel == Panel.Sources) Color(if (state.tv) 0x99000000 else 0xB8000000) else if (drawer) Color(0x59000000) else if (tools) Color(0x73000000) else Color.Transparent)
                     .then(if (state.tv) Modifier.focusProperties { canFocus = false } else Modifier)
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { state.panel = null },
             )
         }
         AnimatedVisibility(
-            visible = panel != null && panel != Panel.Sources && panel != Panel.SubStyle && !drawer,
+            visible = panel != null && panel != Panel.Sources && panel != Panel.SubStyle && !drawer && !tools,
             enter = fadeIn() + scaleIn(initialScale = 0.96f),
             exit = fadeOut() + scaleOut(targetScale = 0.96f),
             // Short screens: over the controls, so the list isn't squeezed to a row or two.
             // The controls don't mirror in Arabic, so neither does the side a menu opens on: next to its button.
             modifier = when {
                 state.tv -> Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = if (maxH < 480.dp) 14.dp else 96.dp)
-                shown == Panel.Volume && ToolLayout.placeOf(PlayerTool.Volume, state.settings) == ToolPlace.Bottom -> Modifier.align(AbsoluteAlignment.BottomLeft).windowInsetsPadding(WindowInsets.displayCutout).absolutePadding(left = 4.dp, bottom = 64.dp)
                 topMenu(shown, state.settings) -> Modifier.align(AbsoluteAlignment.TopRight).windowInsetsPadding(WindowInsets.displayCutout).absolutePadding(right = if (short) 8.dp else 12.dp, top = if (short) 8.dp else if (maxW <= 540.dp) 132.dp else 64.dp)
                 else -> Modifier.align(AbsoluteAlignment.BottomRight).windowInsetsPadding(WindowInsets.displayCutout).absolutePadding(right = 12.dp, bottom = above)
             },
@@ -705,9 +707,9 @@ internal fun HarborPopovers(state: PlayerState, prefs: PlayerPrefs, actions: Pla
                     Panel.Jump -> JumpMenu(state, actions)
                     Panel.Clip -> ClipMenu(state, actions)
                     Panel.Dials -> PictureDials(state, actions)
-                    Panel.More -> MoreMenu(state, prefs, actions, canCast)
+                    Panel.More -> MoreMenu(state, actions)
                     Panel.Layout -> LayoutEditor(state, actions)
-                    Panel.Sources -> {}
+                    Panel.Sources, Panel.Tools -> {}
                 }
             }
             }
@@ -728,6 +730,15 @@ internal fun HarborPopovers(state: PlayerState, prefs: PlayerPrefs, actions: Pla
             // On the right in Arabic too: the controls it covers don't mirror.
             modifier = Modifier.align(AbsoluteAlignment.CenterRight),
         ) { EpisodesDrawer(state, actions, Modifier) }
+        if (!state.tv) {
+            val lying = maxW > maxH
+            AnimatedVisibility(
+                visible = tools,
+                enter = fadeIn() + if (lying) androidx.compose.animation.slideInHorizontally { it / 4 } else androidx.compose.animation.slideInVertically { it / 4 },
+                exit = fadeOut(),
+                modifier = Modifier.align(if (lying) AbsoluteAlignment.CenterRight else Alignment.BottomCenter),
+            ) { ToolsPanel(state, prefs, actions, canCast, if (lying) Modifier.width(minOf(maxW * 0.5f, 340.dp)).fillMaxHeight() else Modifier.fillMaxWidth().heightIn(max = maxH * 0.8f), lying) }
+        }
     }
 }
 
