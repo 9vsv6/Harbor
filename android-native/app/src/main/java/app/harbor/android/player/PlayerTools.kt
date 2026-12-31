@@ -16,32 +16,35 @@ enum class ToolPlace(val id: String, val label: String) {
     More("more", "More"),
 }
 
-/** In the order they stand on a bar and in the menu. [id] is what the settings keep. */
+/**
+ * In the order they stand on a bar and in the menu: the release's own phone layout (player-chrome.ts,
+ * phonePlayerLayout). What it leaves off the bars is in "More". [id] is what the settings keep.
+ */
 enum class PlayerTool(val id: String, val label: String, val home: ToolPlace) {
+    Edit("edit-layout", "Edit player layout", ToolPlace.Top),
     Stats("stats", "Show stats", ToolPlace.Top),
     Screenshot("screenshot", "Screenshot", ToolPlace.Top),
     Gif("gif-record", "Record GIF", ToolPlace.Top),
     Clip("clip-record", "Save video clip", ToolPlace.Top),
-    Lock("screen-lock", "Lock controls", ToolPlace.More),
-    Queue("queue", "Queue", ToolPlace.Bottom),
+    Pip("pip", "Picture in picture", ToolPlace.Top),
+    Volume("volume", "Volume", ToolPlace.Bottom),
     Sources("pick-another", "Sources", ToolPlace.Bottom),
     Audio("audio", "Audio tracks", ToolPlace.Bottom),
     Subtitles("subtitles", "Subtitles", ToolPlace.Bottom),
     Chapters("chapter-menu", "Chapters", ToolPlace.More),
-    Shaders("shader-menu", "Anime4K", ToolPlace.Bottom),
-    Volume("volume", "Volume", ToolPlace.Bottom),
-    AutoSkip("skip-toggle", "Auto-skip", ToolPlace.Bottom),
+    Shape("aspect-menu", "Picture", ToolPlace.More),
     Speed("speed", "Speed", ToolPlace.Bottom),
-    Shape("aspect-menu", "Picture", ToolPlace.Bottom),
-    Processing("processing", "Video processing", ToolPlace.Bottom),
-    Pip("pip", "Picture in picture", ToolPlace.Bottom),
-    Cast("cast", "Cast", ToolPlace.Bottom),
-    Previous("prev-episode", "Previous episode", ToolPlace.More),
+    AutoSkip("skip-toggle", "Auto-skip", ToolPlace.Bottom),
     Loop("ab-loop", "A-B loop", ToolPlace.More),
+    Lock("screen-lock", "Lock controls", ToolPlace.More),
+    Reload("reload-source", "Reload source", ToolPlace.More),
+    Cast("cast", "Cast", ToolPlace.Bottom),
+    Shaders("shader-menu", "Anime4K", ToolPlace.Bottom),
+    Processing("processing", "Video processing", ToolPlace.Bottom),
+    Queue("queue", "Queue", ToolPlace.More),
     Jump("jump", "Jump to", ToolPlace.More),
     Sleep("sleep", "Sleep timer", ToolPlace.More),
     Dials("picture-dials", "Picture adjustments", ToolPlace.More),
-    Reload("reload-source", "Reload source", ToolPlace.More),
 }
 
 internal object ToolLayout {

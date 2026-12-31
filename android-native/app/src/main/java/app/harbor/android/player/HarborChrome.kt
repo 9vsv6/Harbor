@@ -12,6 +12,10 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.absolutePadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
@@ -80,16 +84,13 @@ import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.Replay30
 import androidx.compose.material.icons.rounded.Replay5
 import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.VerifiedUser
-import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.CircularProgressIndicator
 import app.harbor.android.i18n.Icon
@@ -103,6 +104,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -119,15 +121,17 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.harbor.android.R
 import app.harbor.android.data.PlayerPrefs
 import app.harbor.android.data.Playback
 import app.harbor.android.data.Ranking
@@ -142,18 +146,34 @@ import java.util.Locale
 
 /*
  * Harbor's desktop player chrome (src/components/player/transport.tsx and its menus), for
- * phones and tablets: back and title at the top; time, seek bar and time at the bottom; the
- * tools in a row under it; and, as Harbor does on phones, rewind, play and forward in the
- * middle of the picture where a thumb reaches them. Menus open as Harbor's popovers above
- * the control row; sources open as Harbor's centred switcher.
+ * phones and tablets, placed as Harbor's Android release places it. Menus open as Harbor's
+ * popovers next to their buttons; sources open as Harbor's centred switcher.
  */
 
-private val Pop = Color(0xFF25262A)
-private val PopRaised = Color(0xFF323337)
+private val Pop get() = PlayerMenuColors.back(Color(0xFF25262A))
+private val PopRaised get() = PlayerMenuColors.raised(Color(0xFF323337))
+private val PopTrack get() = PlayerMenuColors.track(Color(0xFF323337))
+/** Small buttons and fields on the source switcher, which is itself the menus' colour. */
+private val SwitcherButton get() = PlayerMenuColors.raised(Color(0xFF25262A))
 private val PopEdge = Color(0x33FFFFFF)
 private val Muted = Color(0x99FFFFFF)
 private val Subtle = Color(0x73FFFFFF)
 
+/** Harbor's own phone breakpoints (chrome/mobile-desktop-navigation.css). */
+private const val ONE_COLUMN_DP = 540f
+private const val NARROW_DP = 760f
+
+/** The menu [panel] belongs to a button on the top bar, so it opens under it. */
+private fun topMenu(panel: Panel, settings: app.harbor.android.data.AppSettings): Boolean =
+    panel == Panel.More || panel == Panel.Layout && ToolLayout.placeOf(PlayerTool.Edit, settings) == ToolPlace.Top ||
+        panel == Panel.Clip && ToolLayout.placeOf(PlayerTool.Clip, settings) == ToolPlace.Top
+
+/**
+ * Laid out as the release's player on a phone (transport.tsx, phonePlayerLayout and its CSS): back and
+ * title at the top left, More and the tools at the top right; the time, seek bar and length; volume at the
+ * bottom left and the menus at the bottom right. The play buttons take the middle of the picture when the
+ * screen is wide, and their own row under the seek bar when it is upright.
+ */
 @Composable
 internal fun HarborControls(
     state: PlayerState,
@@ -163,52 +183,51 @@ internal fun HarborControls(
     onTouch: () -> Unit,
 ) {
     val density = androidx.compose.ui.platform.LocalDensity.current
-    val topToolsWidth = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp * 0.45f - 48f).dp
-    Box(Modifier.fillMaxSize().onSizeChanged { state.playerHeightDp = it.height / density.density }) {
+    BoxWithConstraints(Modifier.fillMaxSize().onSizeChanged { state.playerHeightDp = it.height / density.density }) {
+        val landscape = maxWidth > maxHeight
+        val oneColumn = maxWidth <= ONE_COLUMN_DP.dp
+        val narrow = !landscape && maxWidth <= NARROW_DP.dp
         // Subtitles that keep their place are dimmed under the controls, so both can be read.
         if (!state.subtitlesLift) Box(Modifier.fillMaxSize().background(Color(0x66000000)))
-        // Harbor's scrims: from-black/55 at the top, from-black/70 at the bottom.
+        // player-scrim-top and player-scrim-bottom.
         Box(
-            Modifier.fillMaxWidth().height(130.dp).align(Alignment.TopCenter)
-                .background(Brush.verticalGradient(listOf(Color(0x8C000000), Color(0x26000000), Color.Transparent))),
+            Modifier.fillMaxWidth().height(if (oneColumn) 170.dp else 130.dp).align(Alignment.TopCenter)
+                .background(Brush.verticalGradient(0f to Color(0xCC000000), 0.3f to Color(0x6E000000), 0.55f to Color(0x35000000), 1f to Color.Transparent)),
         )
         Box(
-            Modifier.fillMaxWidth().height(190.dp).align(Alignment.BottomCenter)
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x40000000), Color(0xB3000000)))),
+            Modifier.fillMaxWidth().height(if (narrow) 230.dp else 190.dp).align(Alignment.BottomCenter)
+                .background(Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color(0x50000000), 0.7f to Color(0x97000000), 1f to Color(0xDB000000))),
         )
 
-        // Top: back, then the title with its quality and the line under it.
-        Row(
-            Modifier.fillMaxWidth().align(Alignment.TopStart).padding(start = 14.dp, end = 20.dp, top = 12.dp),
-            verticalAlignment = Alignment.Top,
-        ) {
-            Box(
-                Modifier.size(48.dp).clip(CircleShape).clickable(onClick = actions::back),
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Back", tint = Color.White, modifier = Modifier.size(34.dp)) }
-            Column(Modifier.weight(1f).padding(start = 6.dp, top = 6.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    PlayerTitle(state, Modifier.weight(1f, fill = false))
-                    QualityBadge(state)
-                }
-                (state.episodeLine ?: state.year)?.let {
-                    Text(it, color = Muted, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
-                }
+        // The shade reaches every edge; the buttons keep clear of the camera, as the release's safe area does.
+        BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout)) {
+        val width = maxWidth
+        val title = @Composable { modifier: Modifier -> TitleBlock(state, actions, modifier) }
+        val tools = @Composable {
+            val top = ToolLayout.at(ToolPlace.Top, state.settings)
+            val slot = Modifier.size(width = 44.dp, height = 48.dp)
+            Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                MoreButton(state, slot, onTouch)
+                ToolButtons(top.filter { it == PlayerTool.Edit }, state, prefs, actions, canCast, slot, onTouch)
                 ClockLine(state)
+                ToolButtons(top.filter { it != PlayerTool.Edit }, state, prefs, actions, canCast, slot, onTouch)
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // The title keeps its half of a narrow screen; the buttons scroll in theirs.
-                Row(Modifier.widthIn(max = topToolsWidth).horizontalScroll(rememberScrollState())) {
-                    ToolButtons(ToolPlace.Top, state, prefs, actions, canCast, onTouch)
-                }
-                MoreButton(state, onTouch)
-            }
+        }
+        if (oneColumn) Column(Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            title(Modifier.fillMaxWidth())
+            Box(Modifier.align(Alignment.End)) { tools() }
+        } else Row(
+            Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            title(Modifier.weight(1f))
+            Box(Modifier.widthIn(max = width * 0.6f)) { tools() }
         }
 
         // Harbor's X-Ray button, faint under the title until touched.
         if (state.settings.xrayEnabled) {
             Row(
-                Modifier.align(Alignment.TopStart).padding(start = 26.dp, top = 84.dp).clip(RoundedCornerShape(50))
+                Modifier.align(Alignment.TopStart).padding(start = 18.dp, top = if (oneColumn) 122.dp else 72.dp).clip(RoundedCornerShape(50))
                     .clickable { onTouch(); state.panel = Panel.XRay }.padding(horizontal = 8.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -218,52 +237,141 @@ internal fun HarborControls(
             }
         }
 
-        // Middle: rewind, play and forward, as Harbor's phone transport. Hidden while you drag the
-        // seek bar, as on PC, so the preview above it is clear.
-        if (!state.scrubbing) Row(
-            Modifier.align(Alignment.Center).offset(y = (-state.middleLiftDp).dp),
-            horizontalArrangement = Arrangement.spacedBy(44.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val back = state.settings.seekBackSec
-            val forward = state.settings.seekForwardSec
-            TransportButton(seekIcon(back, forward = false), "Back ${app.harbor.android.data.PlaybackSteps.label(back)} seconds", 40.dp,
-                onLongClick = { onTouch(); actions.seekBy(-(state.settings.seekBackLongSec * 1_000).toLong()) }) { onTouch(); actions.seekBy((-back * 1_000).toLong()) }
-            if (!state.buffering || state.ended) {
-                // With a remote, the controls open on Play rather than the top corner.
-                val playFocus = remember { androidx.compose.ui.focus.FocusRequester() }
-                LaunchedEffect(Unit) { if (state.keyAt > 0) runCatching { playFocus.requestFocus() } }
-                TransportButton(if (state.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (state.playing) "Pause" else "Play", 58.dp, Modifier.focusRequester(playFocus)) {
-                    onTouch()
-                    actions.togglePlay()
-                }
-            } else Spacer(Modifier.size(86.dp)) // The play button's own size, so the others stay put.
-            TransportButton(seekIcon(forward, forward = true), "Forward ${app.harbor.android.data.PlaybackSteps.label(forward)} seconds", 40.dp,
-                onLongClick = { onTouch(); actions.seekBy((state.settings.seekForwardLongSec * 1_000).toLong()) }) { onTouch(); actions.seekBy((forward * 1_000).toLong()) }
-        }
+        // Hidden while you drag the seek bar, as on PC, so the preview above it is clear; while the video
+        // loads, the ring stands where Play does.
+        if (landscape && !state.scrubbing) PlayRow(state, actions, onTouch, spinning = true, Modifier.align(Alignment.Center))
 
-        // Bottom: time, seek bar, length; then the tools.
+        UpNextTab(state, actions, onTouch, Modifier.align(Alignment.CenterEnd))
+
         Column(
             // Measured with its padding: subtitles and the Skip pill sit just above it.
-            Modifier.fillMaxWidth().align(Alignment.BottomCenter).onSizeChanged { state.controlsHeightDp = it.height / density.density }
-                .padding(start = 22.dp, end = 22.dp, bottom = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            Modifier.fillMaxWidth().align(Alignment.BottomCenter).onSizeChanged { state.controlsHeightDp = it.height / density.density }.padding(vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 PositionLabel(state)
                 HarborSeekBar(state, actions, onTouch, Modifier.weight(1f))
                 LengthLabel(state, actions)
             }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                    if (state.isSeries) ToolIcon(Icons.Rounded.VideoLibrary, "Episodes", state.panel == Panel.Episodes) { onTouch(); toggle(state, Panel.Episodes) }
-                    if (state.next != null) ToolIcon(Icons.Rounded.SkipNext, "Next episode", false) { actions.playNext() }
-                }
-                Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    ToolButtons(ToolPlace.Bottom, state, prefs, actions, canCast, onTouch)
+            if (narrow) PlayRow(state, actions, onTouch, spinning = false, Modifier.align(Alignment.CenterHorizontally))
+            val bottom = ToolLayout.at(ToolPlace.Bottom, state.settings)
+            val volume = bottom.filter { it == PlayerTool.Volume }
+            val menus = bottom.filter { it != PlayerTool.Volume }
+            Row(
+                Modifier.fillMaxWidth().padding(start = if (landscape) 0.dp else 14.dp, end = if (landscape) 4.dp else 14.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(Modifier.widthIn(min = 56.dp)) { ToolButtons(volume, state, prefs, actions, canCast, Modifier.size(56.dp), onTouch) }
+                if (!landscape && !narrow) PlayRow(state, actions, onTouch, spinning = false, Modifier)
+                BoxWithConstraints(Modifier.weight(1f, fill = false)) {
+                    // Upright, the tools share the line in even columns; more than fit scroll.
+                    val shown = shownTools(menus, state, canCast)
+                    val even = if (narrow && shown > 0) maxOf(maxWidth / shown, 38.dp) else null
+                    Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (narrow) 0.dp else 2.dp)) {
+                        ToolButtons(menus, state, prefs, actions, canCast, if (even != null) Modifier.widthIn(min = even).height(48.dp) else Modifier.height(48.dp).widthIn(min = 48.dp), onTouch)
+                    }
                 }
             }
         }
+        }
+    }
+}
+
+/** Back, then the title with its quality and the line under it. */
+@Composable
+private fun TitleBlock(state: PlayerState, actions: PlayerActions, modifier: Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = actions::back), contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.player_back), "Back", tint = Color.White, modifier = Modifier.size(24.dp))
+        }
+        Column(Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                PlayerTitle(state, Modifier.weight(1f, fill = false))
+                QualityBadge(state)
+            }
+            (state.episodeLine ?: state.year)?.let {
+                Text(it, color = Color(0xD9FFFFFF), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+/** Previous episode, back, play, forward, next episode. */
+@Composable
+private fun PlayRow(state: PlayerState, actions: PlayerActions, onTouch: () -> Unit, spinning: Boolean, modifier: Modifier) {
+    val episodes = state.previous != null || state.next != null
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(if (spinning) 14.dp else 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (episodes) TransportButton(painterResource(R.drawable.player_previous), "Previous episode", 22.dp, 44.dp, enabled = state.previous != null) { onTouch(); actions.playPrevious() }
+        SeekButton(state, actions, onTouch, forward = false)
+        if (!spinning || !state.buffering || state.ended) {
+            // With a remote, the controls open on Play rather than the top corner.
+            val playFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+            LaunchedEffect(Unit) { if (state.keyAt > 0) runCatching { playFocus.requestFocus() } }
+            TransportButton(painterResource(if (state.playing) R.drawable.player_pause else R.drawable.player_play), if (state.playing) "Pause" else "Play", 36.dp, 64.dp, Modifier.focusRequester(playFocus)) {
+                onTouch()
+                actions.togglePlay()
+            }
+        } else Spacer(Modifier.size(64.dp)) // The play button's own size, so the others stay put.
+        SeekButton(state, actions, onTouch, forward = true)
+        if (episodes) TransportButton(painterResource(R.drawable.player_next), "Next episode", 22.dp, 44.dp, enabled = state.next != null) { onTouch(); actions.playNext() }
+    }
+}
+
+/** The round arrow with your step in it; a step the release has no picture for gets its number written in. */
+@Composable
+private fun SeekButton(state: PlayerState, actions: PlayerActions, onTouch: () -> Unit, forward: Boolean) {
+    val settings = state.settings
+    val step = if (forward) settings.seekForwardSec else settings.seekBackSec
+    val long = if (forward) settings.seekForwardLongSec else settings.seekBackLongSec
+    val sign = if (forward) 1 else -1
+    val label = app.harbor.android.data.PlaybackSteps.label(step)
+    val picture = seekPicture(step, forward)
+    Box(contentAlignment = Alignment.Center) {
+        TransportButton(
+            painterResource(picture ?: if (forward) R.drawable.player_seek_forward else R.drawable.player_seek_back),
+            "${if (forward) "Forward" else "Back"} $label seconds", if (picture != null) 30.dp else 34.dp, 56.dp,
+            onLongClick = { onTouch(); actions.seekBy((sign * long * 1_000).toLong()) },
+        ) { onTouch(); actions.seekBy((sign * step * 1_000).toLong()) }
+        if (picture == null) androidx.compose.material3.Text(label, color = Color(0xD9FFFFFF), fontSize = 10.sp, lineHeight = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+    }
+}
+
+private fun seekPicture(seconds: Float, forward: Boolean): Int? = when (seconds) {
+    1f -> if (forward) R.drawable.player_seek_forward_1 else R.drawable.player_seek_back_1
+    3f -> if (forward) R.drawable.player_seek_forward_3 else R.drawable.player_seek_back_3
+    5f -> if (forward) R.drawable.player_seek_forward_5 else R.drawable.player_seek_back_5
+    10f -> if (forward) R.drawable.player_seek_forward_10 else R.drawable.player_seek_back_10
+    15f -> if (forward) R.drawable.player_seek_forward_15 else R.drawable.player_seek_back_15
+    30f -> if (forward) R.drawable.player_seek_forward_30 else R.drawable.player_seek_back_30
+    60f -> if (forward) R.drawable.player_seek_forward_60 else R.drawable.player_seek_back_60
+    90f -> if (forward) R.drawable.player_seek_forward_90 else R.drawable.player_seek_back_90
+    else -> null
+}
+
+/** The tab on the right edge that opens the episodes, or the queue for a film. */
+@Composable
+private fun UpNextTab(state: PlayerState, actions: PlayerActions, onTouch: () -> Unit, modifier: Modifier) {
+    val queued by app.harbor.android.data.PlayQueue.items.collectAsState()
+    if (!state.isSeries && queued.isEmpty() || state.panel != null || state.scrubbing) return
+    val shape = RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp)
+    Column(
+        modifier.height(128.dp).clip(shape).background(Color(0xD9000000)).border(1.dp, Color(0x1FFFFFFF), shape)
+            .clickable { onTouch(); if (state.isSeries) state.panel = Panel.Episodes else state.queueOpen = true }.padding(start = 10.dp, end = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
+    ) {
+        Icon(painterResource(R.drawable.player_up_next), null, tint = Color.White, modifier = Modifier.size(22.dp))
+        val word = app.harbor.android.i18n.I18n.tr("Up next")
+        // Spaced letters would pull Arabic's joined ones apart.
+        androidx.compose.material3.Text(word.uppercase(), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
+            letterSpacing = if (app.harbor.android.i18n.I18n.rtl) androidx.compose.ui.unit.TextUnit.Unspecified else 2.6.sp, modifier = Modifier.readUpwards())
+    }
+}
+
+/** Turned a quarter to the left, and measured that way round. */
+private fun Modifier.readUpwards(): Modifier = layout { measurable, constraints ->
+    val placed = measurable.measure(androidx.compose.ui.unit.Constraints(maxWidth = constraints.maxHeight))
+    layout(placed.height, placed.width) {
+        placed.placeWithLayer((placed.height - placed.width) / 2, (placed.width - placed.height) / 2) { rotationZ = -90f }
     }
 }
 
@@ -293,43 +401,27 @@ internal fun toggle(state: PlayerState, panel: Panel) {
 
 @Composable
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-private fun TransportButton(icon: ImageVector, description: String, iconSize: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+private fun TransportButton(icon: Painter, description: String, iconSize: androidx.compose.ui.unit.Dp, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, enabled: Boolean = true, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     Box(
-        modifier.size(iconSize + 28.dp).clip(CircleShape).background(Color(0x1F000000)).combinedClickable(onClick = onClick, onLongClick = onLongClick),
+        modifier.size(size).clip(CircleShape).combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick),
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, description, tint = Color.White, modifier = Modifier.size(iconSize)) }
+    ) { Icon(icon, description, tint = Color.White.copy(alpha = if (enabled) 1f else 0.25f), modifier = Modifier.size(iconSize)) }
 }
 
-/** Harbor's 48 dp round tool button: white/85, white/22 behind it while its menu is open. */
+/** The release's 48 dp round tool button: white/85, white/22 behind it while its menu is open or it is on. [note] stands beside the icon. */
 @Composable
-internal fun ToolIcon(icon: ImageVector, description: String, open: Boolean, dot: Boolean = false, onClick: () -> Unit) =
-    ToolIcon(rememberVectorPainter(icon), description, open, dot, onClick)
-
-@Composable
-internal fun ToolIcon(icon: Painter, description: String, open: Boolean, dot: Boolean = false, onClick: () -> Unit) {
-    Box(
-        Modifier.size(48.dp).clip(CircleShape).background(if (open) Color(0x38FFFFFF) else Color.Transparent).clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, description, tint = if (open) Color.White else Color(0xD9FFFFFF), modifier = Modifier.size(23.dp))
-        if (dot) Box(Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 10.dp).size(6.dp).clip(CircleShape).background(Color(0xFF22C55E)))
-    }
-}
-
-/** Harbor's Anime4K pill: "4K" with the mode, raised while a mode is on. */
-@Composable
-internal fun Anime4KPill(prefs: PlayerPrefs, open: Boolean, onClick: () -> Unit) {
-    val on = prefs.anime4kMode.isNotEmpty()
-    Row(
-        Modifier.padding(horizontal = 2.dp).height(42.dp).clip(RoundedCornerShape(50))
-            .background(if (open) Color(0x38FFFFFF) else if (on) Color(0x24FFFFFF) else Color.Transparent)
-            .clickable(onClick = onClick).padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-        Text("4K", color = Color(0xD9FFFFFF), fontSize = 16.sp, fontWeight = FontWeight.Medium)
-        Icon(Icons.Rounded.AutoAwesome, null, tint = Color(0xD9FFFFFF), modifier = Modifier.size(12.dp))
-        if (on) Text(Anime4K.Mode.entries.firstOrNull { it.name == prefs.anime4kMode }?.label?.removePrefix("Mode ") ?: prefs.anime4kMode, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+internal fun ToolIcon(icon: Painter, description: String, open: Boolean, modifier: Modifier = Modifier, dot: Boolean = false, note: String? = null, shaded: Boolean = false, iconSize: androidx.compose.ui.unit.Dp = 22.dp, onClick: () -> Unit) {
+    val tint = if (open) Color.White else Color(0xD9FFFFFF)
+    Box(modifier.clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Row(
+            Modifier.widthIn(min = 40.dp).height(40.dp).clip(CircleShape).background(if (open) Color(0x38FFFFFF) else if (shaded) Color(0xA6000000) else Color.Transparent)
+                .then(if (shaded) Modifier.border(1.dp, Color(0x26FFFFFF), CircleShape) else Modifier).padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+        ) {
+            Icon(icon, description, tint = tint, modifier = Modifier.size(iconSize))
+            note?.let { androidx.compose.material3.Text(it, color = tint, fontSize = 11.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
+        }
+        if (dot) Box(Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 10.dp).size(6.dp).clip(CircleShape).background(Color(0xFF34D399)))
     }
 }
 
@@ -530,7 +622,13 @@ internal fun HarborPopovers(state: PlayerState, prefs: PlayerPrefs, actions: Pla
             enter = fadeIn() + scaleIn(initialScale = 0.96f),
             exit = fadeOut() + scaleOut(targetScale = 0.96f),
             // Short screens: over the controls, so the list isn't squeezed to a row or two.
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = if (maxH < 480.dp) 14.dp else 96.dp),
+            // The controls don't mirror in Arabic, so neither does the side a menu opens on: next to its button.
+            modifier = when {
+                state.tv -> Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = if (maxH < 480.dp) 14.dp else 96.dp)
+                shown == Panel.Volume && ToolLayout.placeOf(PlayerTool.Volume, state.settings) == ToolPlace.Bottom -> Modifier.align(AbsoluteAlignment.BottomLeft).windowInsetsPadding(WindowInsets.displayCutout).absolutePadding(left = 4.dp, bottom = 64.dp)
+                topMenu(shown, state.settings) -> Modifier.align(AbsoluteAlignment.TopRight).windowInsetsPadding(WindowInsets.displayCutout).absolutePadding(right = 12.dp, top = if (maxW <= 540.dp) 132.dp else 64.dp)
+                else -> Modifier.align(AbsoluteAlignment.BottomRight).windowInsetsPadding(WindowInsets.displayCutout).absolutePadding(right = 18.dp, bottom = if (maxH < 480.dp) 14.dp else 96.dp)
+            },
         ) {
             val current = shown
             val width = when (current) {
@@ -542,7 +640,7 @@ internal fun HarborPopovers(state: PlayerState, prefs: PlayerPrefs, actions: Pla
             }
             androidx.compose.runtime.CompositionLocalProvider(LocalCompactMenu provides (maxH < 480.dp)) {
             Column(
-                Modifier.width(width).heightIn(max = if (maxH < 480.dp) maxH - 28.dp else maxH - 108.dp).clip(RoundedCornerShape(14.dp)).background(Pop)
+                Modifier.width(width).heightIn(max = if (!state.tv && topMenu(current, state.settings)) maxH - (if (maxW <= 540.dp) 220.dp else 78.dp) else if (maxH < 480.dp) maxH - 28.dp else maxH - 108.dp).clip(RoundedCornerShape(14.dp)).background(Pop)
                     .border(1.dp, Color(0x14FFFFFF), RoundedCornerShape(14.dp))
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
             ) {
@@ -649,7 +747,7 @@ internal fun ColumnScope.PopoverFrame(
 @Composable
 private fun Radio(selected: Boolean) {
     Box(
-        Modifier.size(17.dp).clip(CircleShape).background(if (selected) HarborColors.Accent else PopRaised),
+        Modifier.size(17.dp).clip(CircleShape).background(if (selected) HarborColors.Accent else PopTrack),
         contentAlignment = Alignment.Center,
     ) { if (selected) Icon(Icons.Rounded.Check, null, tint = Color(0xFF121316), modifier = Modifier.size(11.dp)) }
 }
@@ -878,7 +976,7 @@ private fun ExportProgressRing(value: Float) {
         val stroke = 2.2.dp.toPx()
         val inset = stroke / 2f
         val arcSize = Size(size.width - stroke, size.height - stroke)
-        drawArc(PopRaised, 0f, 360f, false, topLeft = Offset(inset, inset), size = arcSize, style = Stroke(stroke))
+        drawArc(PopTrack, 0f, 360f, false, topLeft = Offset(inset, inset), size = arcSize, style = Stroke(stroke))
         drawArc(accent, -90f, 360f * shown, false, topLeft = Offset(inset, inset), size = arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
     }
 }
@@ -1036,7 +1134,7 @@ private fun ExtHeading(
 @Composable
 private fun ExtProgressBar(value: Float) {
     val fraction = value.coerceIn(0.03f, 1f)
-    Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(PopRaised)) {
+    Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(PopTrack)) {
         Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().clip(CircleShape).background(HarborColors.Accent))
     }
 }
@@ -1294,7 +1392,7 @@ private fun ColumnScope.ChaptersPopover(state: PlayerState, actions: PlayerActio
             Text("Show chapter marks on seekbar", color = Muted, fontSize = 12.5.sp, modifier = Modifier.weight(1f))
             // Harbor's small switch: accent track with the knob on the right when on.
             Box(
-                Modifier.size(width = 32.dp, height = 18.dp).clip(RoundedCornerShape(50)).background(if (marks) HarborColors.Accent else PopRaised).padding(3.dp),
+                Modifier.size(width = 32.dp, height = 18.dp).clip(RoundedCornerShape(50)).background(if (marks) HarborColors.Accent else PopTrack).padding(3.dp),
                 contentAlignment = if (marks) Alignment.CenterEnd else Alignment.CenterStart,
             ) { Box(Modifier.size(12.dp).clip(CircleShape).background(HarborColors.Canvas)) }
         }
@@ -1316,7 +1414,7 @@ private fun ColumnScope.ChaptersPopover(state: PlayerState, actions: PlayerActio
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Box(
-                        Modifier.size(16.dp).clip(CircleShape).background(if (current) HarborColors.Accent else PopRaised),
+                        Modifier.size(16.dp).clip(CircleShape).background(if (current) HarborColors.Accent else PopTrack),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text("${index + 1}", color = if (current) HarborColors.Canvas else Subtle, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold)
@@ -1668,14 +1766,14 @@ private fun SourcesSwitcher(state: PlayerState, actions: PlayerActions, modifier
     }
     Column(
         modifier
-            .clip(RoundedCornerShape(20.dp)).background(Color(0xFF1A1B1E)).border(1.dp, Color(0x14FFFFFF), RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(20.dp)).background(PlayerMenuColors.back(Color(0xFF1A1B1E))).border(1.dp, Color(0x14FFFFFF), RoundedCornerShape(20.dp))
             .then(if (state.tv) Modifier.focusProperties { canFocus = false } else Modifier)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
     ) {
         val closeSource = remember { MutableInteractionSource() }
         val closeFocused by closeSource.collectIsFocusedAsState()
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(Pop), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(SwitcherButton), contentAlignment = Alignment.Center) {
                 if (sources == null) CircularProgressIndicator(Modifier.size(18.dp), color = Muted, strokeWidth = 2.dp)
                 else Icon(Icons.Rounded.Refresh, null, tint = Muted, modifier = Modifier.size(19.dp))
             }
@@ -1696,14 +1794,14 @@ private fun SourcesSwitcher(state: PlayerState, actions: PlayerActions, modifier
                 val filterFocused by filterSource.collectIsFocusedAsState()
                 val on = filtersOpen || chosen.isNotEmpty()
                 Box(
-                    Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(if (filterFocused) Color.White else if (on) Color(0x33F0A35E) else Pop)
+                    Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(if (filterFocused) Color.White else if (on) Color(0x33F0A35E) else SwitcherButton)
                         .clickable(interactionSource = filterSource, indication = null) { filtersOpen = !filtersOpen },
                     contentAlignment = Alignment.Center,
                 ) { Icon(Icons.Rounded.Tune, "Filters", tint = if (filterFocused) Color(0xFF121316) else if (on) HarborColors.Accent else Muted, modifier = Modifier.size(18.dp)) }
                 Spacer(Modifier.width(8.dp))
             }
             Box(
-                Modifier.size(40.dp).focusRequester(closeFocus).onFocusChanged { closeHasFocus = it.isFocused }.clip(RoundedCornerShape(10.dp)).background(if (closeFocused) Color.White else Pop)
+                Modifier.size(40.dp).focusRequester(closeFocus).onFocusChanged { closeHasFocus = it.isFocused }.clip(RoundedCornerShape(10.dp)).background(if (closeFocused) Color.White else SwitcherButton)
                     .clickable(interactionSource = closeSource, indication = null) { state.panel = null },
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Rounded.Close, "Close", tint = if (closeFocused) Color(0xFF121316) else Muted, modifier = Modifier.size(18.dp)) }
@@ -1732,7 +1830,7 @@ private fun SourcesSwitcher(state: PlayerState, actions: PlayerActions, modifier
                             .padding(horizontal = 20.dp, vertical = 14.dp),
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        Box(Modifier.size(42.dp).clip(RoundedCornerShape(10.dp)).background(Pop), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(42.dp).clip(RoundedCornerShape(10.dp)).background(SwitcherButton), contentAlignment = Alignment.Center) {
                             source.addon.manifest.let { app.harbor.android.ui.AddonIcon(it.id, it.name, it.logo, 30.dp, tile = false) }
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -1788,7 +1886,7 @@ private fun SourceFacets(rows: List<FacetRow>, active: Boolean, onClear: () -> U
         val source = remember { MutableInteractionSource() }
         val focused by source.collectIsFocusedAsState()
         Row(
-            Modifier.clip(RoundedCornerShape(50)).background(if (on) Color.White else Pop)
+            Modifier.clip(RoundedCornerShape(50)).background(if (on) Color.White else SwitcherButton)
                 .then(if (focused) Modifier.border(2.dp, HarborColors.Accent, RoundedCornerShape(50)) else Modifier)
                 .clickable(interactionSource = source, indication = null, onClick = onClick).padding(horizontal = 13.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),

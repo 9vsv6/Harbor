@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Harbor's own player icon (player-icons, previous). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="512" android:viewportHeight="512">
+    <path android:pathData="m279.033,504.811c3.75,3.75,8.656,5.625,13.573,5.625s9.823-1.875,13.573-5.625c7.5-7.5,7.5-19.667,0-27.167L83.283,254.749,306.179,31.853c7.5-7.5,7.5-19.667,0-27.167s-19.646-7.5-27.146,0L42.554,241.165c-7.5,7.5-7.5,19.667,0,27.167l236.479,236.479Z" android:fillColor="#FFFFFFFF" />
+    <path android:pathData="m207.794,268.332l236.479,236.479c3.75,3.75,8.656,5.625,13.573,5.625s9.823-1.875,13.573-5.625c7.5-7.5,7.5-19.667,0-27.167l-222.896-222.896L471.419,31.853c7.5-7.5,7.5-19.667,0-27.167s-19.646-7.5-27.146,0l-236.479,236.479c-7.5,7.5-7.5,19.667,0,27.167Z" android:fillColor="#FFFFFFFF" />
+</vector>

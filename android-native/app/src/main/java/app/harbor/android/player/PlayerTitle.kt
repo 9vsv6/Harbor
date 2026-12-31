@@ -18,7 +18,7 @@ internal fun PlayerTitle(state: PlayerState, modifier: Modifier = Modifier) {
     val logo = state.meta?.logoUrl?.takeIf { state.settings.playerTitleArtwork }
     var failed by remember(logo) { mutableStateOf(false) }
     if (logo != null && !failed) AsyncImage(logo, state.title, contentScale = ContentScale.Fit,
-        onError = { failed = true }, modifier = modifier.heightIn(max = 50.dp).widthIn(max = 230.dp))
+        onError = { failed = true }, modifier = modifier.heightIn(max = 42.dp).widthIn(max = minOf(460f, androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp * 0.52f).dp))
     else NameText(state.title, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold,
         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
 }

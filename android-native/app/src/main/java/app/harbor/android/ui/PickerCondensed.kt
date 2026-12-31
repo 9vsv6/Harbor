@@ -53,11 +53,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -271,7 +269,7 @@ private fun DownloadButton(item: RankedStream, size: Dp, onDownload: (RankedStre
     ) { saving = true; onDownload(item) { saving = false } }
 }
 
-/** The title's art behind its logo, with Back, Filters and Refresh over it. */
+/** The title's logo and details under Back, Filters and Refresh; [SourcesBackdrop] is behind the whole page. */
 @Composable
 internal fun CondensedHero(
     repository: Repository,
@@ -279,7 +277,9 @@ internal fun CondensedHero(
     /** False until the title's details have answered: its name waits for the logo rather than showing first. */
     settled: Boolean,
     name: String,
+    /** Stands in until [video] is known. */
     episode: String?,
+    video: app.harbor.android.data.Video?,
     height: Dp,
     side: Dp,
     wide: Boolean,
@@ -291,18 +291,7 @@ internal fun CondensedHero(
     onFilters: () -> Unit,
     onRefresh: () -> Unit,
 ) {
-    Box(Modifier.pageWide(side).height(height)) {
-        if (meta != null) {
-            val art = rememberContinueWatchingArtwork(meta)
-            art.image?.let {
-                AsyncImage(
-                    it, null, contentScale = ContentScale.Crop, alignment = BiasAlignment(0f, -0.4f),
-                    onError = { state -> art.onError(state.result.request.data as? String) }, modifier = Modifier.fillMaxSize(),
-                )
-            }
-        }
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x80000000), 0.3f to Color.Transparent, 0.5f to Color.Transparent, 1f to HarborColors.Canvas)))
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to HarborColors.Canvas.copy(alpha = 0.55f))))
+    Column(Modifier.pageWide(side)) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = side, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             val glass = HarborColors.Canvas.copy(alpha = 0.6f)
             PickerButton(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Back", fill = glass, onClick = onBack)
@@ -316,11 +305,12 @@ internal fun CondensedHero(
             }
             if (!refreshNextToBack) PickerButton(Icons.Rounded.Refresh, "Refresh", fill = glass, busy = loading, onClick = onRefresh)
         }
-        Column(Modifier.align(Alignment.BottomStart).padding(horizontal = side), verticalArrangement = Arrangement.spacedBy(if (wide) 12.dp else 10.dp)) {
+        Column(Modifier.padding(horizontal = side).padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(if (wide) 12.dp else 10.dp)) {
             SourceHeroName(repository, meta, settled, name, wide, height)
             val line = listOfNotNull(meta?.year, meta?.genres.orEmpty().take(2).joinToString(", ") { I18n.tr(it) }.ifEmpty { null })
             if (line.isNotEmpty()) Text(line.joinToString("  ·  "), color = HarborColors.InkMuted, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            episode?.let { Text(it, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            if (video != null) SourcesEpisodeHeader(null, video, if (wide) 34f else 26f, Modifier.padding(top = 4.dp))
+            else episode?.let { Text(it, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
     }
 }

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -28,38 +29,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
-import androidx.compose.material.icons.automirrored.rounded.VolumeOff
-import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material.icons.outlined.AspectRatio
-import androidx.compose.material.icons.outlined.ClosedCaption
-import androidx.compose.material.icons.outlined.Devices
-import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material.icons.outlined.Speed
-import androidx.compose.material.icons.outlined.Translate
-import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.ContentCut
-import androidx.compose.material.icons.rounded.DashboardCustomize
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.Gif
-import androidx.compose.material.icons.rounded.HighQuality
-import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material.icons.rounded.PhotoCamera
-import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.rounded.QueryStats
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.Update
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.runtime.Composable
@@ -74,8 +48,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -94,7 +66,7 @@ import kotlinx.coroutines.delay
 /** What the "More" menu can do with the stream itself. */
 enum class StreamAction { CopyLink, OpenInPlayer, OpenInBrowser, CopyMagnet, SaveSubtitle }
 
-private val Raised = Color(0xFF323337)
+private val Raised = PlayerMenuColors.raised(Color(0xFF323337))
 private val Faint = Color(0x99FFFFFF)
 private val Line = Color(0x14FFFFFF)
 
@@ -107,25 +79,44 @@ private fun available(tool: PlayerTool, state: PlayerState, canCast: Boolean): B
     PlayerTool.Shaders -> state.anime4kAvailable
     PlayerTool.Processing -> processorChosen()
     PlayerTool.Cast -> canCast
-    PlayerTool.Previous -> state.previous != null
     PlayerTool.Loop, PlayerTool.Jump -> state.durationMs > 0
     PlayerTool.Dials -> state.pictureDials
     else -> true
 }
 
-/** The tools of one bar, in order. */
+/** How many of [tools] have a button right now. */
 @Composable
-internal fun ToolButtons(place: ToolPlace, state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions, canCast: Boolean, onTouch: () -> Unit) {
-    for (tool in ToolLayout.at(place, state.settings)) {
+internal fun shownTools(tools: List<PlayerTool>, state: PlayerState, canCast: Boolean): Int {
+    var shown = 0
+    for (tool in tools) if (available(tool, state, canCast)) shown++
+    return shown
+}
+
+/** [tools] as buttons, each [modifier] wide. */
+@Composable
+internal fun ToolButtons(tools: List<PlayerTool>, state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions, canCast: Boolean, modifier: Modifier = Modifier, onTouch: () -> Unit) {
+    for (tool in tools) {
         if (!available(tool, state, canCast)) continue
         val press = { onTouch(); use(tool, state, actions) }
-        val open = tool.panel != null && state.panel == tool.panel || tool == PlayerTool.Queue && state.queueOpen || tool == PlayerTool.Subtitles && state.panel == Panel.SubStyle
-        if (tool == PlayerTool.Shaders) {
-            if (state.settings.smartPicture) Text("Smart picture", color = Color.White, fontSize = 12.sp,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = press).padding(8.dp))
-            else Anime4KPill(prefs, open, press)
-        } else ToolIcon(painter(tool, state), nameOf(tool, state), open, dot = marked(tool, state, prefs), onClick = press)
+        val open = tool.panel != null && state.panel == tool.panel || tool == PlayerTool.Queue && state.queueOpen || tool == PlayerTool.Edit && state.panel == Panel.Layout || tool == PlayerTool.Subtitles && state.panel == Panel.SubStyle
+        ToolIcon(painterResource(icon(tool, state)), nameOf(tool, state), open || lit(tool, state, prefs), modifier,
+            dot = tool == PlayerTool.Subtitles && marked(tool, state, prefs), note = note(tool, state, prefs), iconSize = if (tool == PlayerTool.Volume) 26.dp else 22.dp, onClick = press)
     }
+}
+
+/** What stands beside the icon while a tool is changing something, as on the release's own buttons. */
+private fun note(tool: PlayerTool, state: PlayerState, prefs: PlayerPrefs): String? = when (tool) {
+    PlayerTool.Speed -> if (state.speed != 1f) state.speed.toString().removeSuffix(".0") + "×" else null
+    PlayerTool.AutoSkip -> autoSkips(state.settings, prefs).takeIf { it > 0 }?.toString()
+    PlayerTool.Shaders -> if (state.settings.smartPicture) null else Anime4K.Mode.entries.firstOrNull { it.name == prefs.anime4kMode }?.label?.removePrefix("Mode ")
+    else -> null
+}
+
+/** Lit without its menu being open: the tool is on. */
+private fun lit(tool: PlayerTool, state: PlayerState, prefs: PlayerPrefs): Boolean = when (tool) {
+    PlayerTool.Subtitles -> false
+    PlayerTool.Shaders -> state.settings.smartPicture || prefs.anime4kMode.isNotEmpty()
+    else -> marked(tool, state, prefs)
 }
 
 /** Does what a tool's button does: opens its menu, or acts at once. */
@@ -143,9 +134,9 @@ private fun use(tool: PlayerTool, state: PlayerState, actions: PlayerActions) {
         PlayerTool.Screenshot -> actions.takeScreenshot()
         PlayerTool.Gif -> actions.toggleGif()
         PlayerTool.Pip -> actions.enterPip()
-        PlayerTool.Previous -> actions.playPrevious()
         PlayerTool.Reload -> actions.reloadSource()
         PlayerTool.Lock -> state.locked = true
+        PlayerTool.Edit -> state.panel = Panel.Layout
         else -> Unit
     }
 }
@@ -187,50 +178,57 @@ private fun marked(tool: PlayerTool, state: PlayerState, prefs: PlayerPrefs): Bo
 private fun nameOf(tool: PlayerTool, state: PlayerState): String = if (tool == PlayerTool.Shaders && state.settings.smartPicture) "Smart picture" else tool.label
 
 @Composable
-private fun painter(tool: PlayerTool, state: PlayerState): Painter =
-    if (tool == PlayerTool.Chapters) painterResource(R.drawable.pl_list_tree) else rememberVectorPainter(icon(tool, state))
+private fun painter(tool: PlayerTool, state: PlayerState): Painter = painterResource(icon(tool, state))
 
-private fun icon(tool: PlayerTool, state: PlayerState): ImageVector = when (tool) {
-    PlayerTool.Stats -> Icons.Rounded.QueryStats
-    PlayerTool.Screenshot -> Icons.Rounded.PhotoCamera
-    PlayerTool.Gif -> Icons.Rounded.Gif
-    PlayerTool.Clip -> Icons.Rounded.ContentCut
-    PlayerTool.Lock -> Icons.Rounded.Lock
-    PlayerTool.Queue -> Icons.AutoMirrored.Rounded.PlaylistPlay
-    PlayerTool.Sources -> Icons.Rounded.SwapHoriz
-    PlayerTool.Audio -> Icons.Outlined.Translate
-    PlayerTool.Subtitles, PlayerTool.Chapters -> Icons.Outlined.ClosedCaption
-    PlayerTool.Shaders -> Icons.Rounded.HighQuality
-    PlayerTool.Volume -> if (state.muted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp
-    PlayerTool.AutoSkip -> Icons.Rounded.FastForward
-    PlayerTool.Speed -> Icons.Outlined.Speed
-    PlayerTool.Shape -> Icons.Outlined.AspectRatio
-    PlayerTool.Processing -> Icons.Outlined.Devices
-    PlayerTool.Pip -> Icons.Outlined.PictureInPictureAlt
-    PlayerTool.Cast -> Icons.Rounded.Cast
-    PlayerTool.Previous -> Icons.Rounded.SkipPrevious
-    PlayerTool.Loop -> Icons.Rounded.Repeat
-    PlayerTool.Jump -> Icons.Rounded.Update
-    PlayerTool.Sleep -> Icons.Rounded.Bedtime
-    PlayerTool.Dials -> Icons.Rounded.Tune
-    PlayerTool.Reload -> Icons.Rounded.Refresh
+/** The release's own icons (public/player-icons), and the lucide ones where it draws those. */
+private fun icon(tool: PlayerTool, state: PlayerState): Int = when (tool) {
+    PlayerTool.Edit -> R.drawable.player_layout
+    PlayerTool.Stats -> R.drawable.player_stats
+    PlayerTool.Screenshot -> R.drawable.player_screenshot
+    PlayerTool.Gif -> R.drawable.player_gif
+    PlayerTool.Clip -> R.drawable.player_clip
+    PlayerTool.Lock -> R.drawable.player_lock
+    PlayerTool.Queue -> R.drawable.player_queue
+    PlayerTool.Sources -> R.drawable.player_sources
+    PlayerTool.Audio -> R.drawable.player_audio
+    PlayerTool.Subtitles -> R.drawable.player_subtitles
+    PlayerTool.Chapters -> R.drawable.pl_list_tree
+    PlayerTool.Shaders -> R.drawable.player_shader
+    // The release has one button for both; ours stand side by side when mpv can run shaders too.
+    PlayerTool.Processing -> if (state.anime4kAvailable) R.drawable.player_layers else R.drawable.player_shader
+    PlayerTool.AutoSkip -> R.drawable.player_auto_skip
+    PlayerTool.Speed -> R.drawable.player_speed
+    PlayerTool.Shape -> R.drawable.player_picture
+    PlayerTool.Volume -> if (state.muted) R.drawable.player_volume_off else R.drawable.player_volume
+    PlayerTool.Pip -> R.drawable.player_pip
+    PlayerTool.Cast -> if (state.castingTo != null) R.drawable.player_cast_on else R.drawable.player_cast
+    PlayerTool.Loop -> R.drawable.player_loop
+    PlayerTool.Jump -> R.drawable.player_jump
+    PlayerTool.Sleep -> R.drawable.player_sleep
+    PlayerTool.Dials -> R.drawable.player_dials
+    PlayerTool.Reload -> R.drawable.player_reload
 }
 
 /** The button that is always there: everything not on a bar, the stream's own actions, and the layout. */
 @Composable
-internal fun MoreButton(state: PlayerState, onTouch: () -> Unit) =
-    ToolIcon(Icons.Rounded.MoreHoriz, "More", state.panel == Panel.More || state.panel == Panel.Layout) { onTouch(); toggle(state, Panel.More) }
+internal fun MoreButton(state: PlayerState, modifier: Modifier = Modifier, onTouch: () -> Unit) =
+    ToolIcon(painterResource(R.drawable.player_more), "More", state.panel == Panel.More, modifier, shaded = true) { onTouch(); toggle(state, Panel.More) }
 
 /** "4K HDR", measured from the picture; the source's own word for it until that is known, if you asked to see it. */
 @Composable
 internal fun QualityBadge(state: PlayerState) {
     val measured = state.measuredQuality.takeIf { state.settings.playerQualityBadge }
-    val quality = listOfNotNull(measured, state.videoRange.takeIf { measured != null }).joinToString(" ").ifEmpty { state.quality.takeIf { state.settings.qualityInPlayer } ?: return }
-    Box(Modifier.padding(start = 10.dp, end = 6.dp).size(width = 2.dp, height = 13.dp).background(HarborColors.Accent))
-    androidx.compose.material3.Text(quality, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    val labels = listOfNotNull(measured, state.videoRange.takeIf { measured != null }).ifEmpty { listOf(state.quality.takeIf { state.settings.qualityInPlayer } ?: return) }
+    Row(Modifier.padding(start = 8.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.width(2.5.dp).fillMaxHeight().clip(CircleShape).background(HarborColors.Accent))
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            for (label in labels) androidx.compose.material3.Text(label.uppercase(), color = if (label.startsWith("HDR") || label == "DV") Color(0xFFFCD34D) else Color(0xE6FFFFFF),
+                fontSize = 12.5.sp, lineHeight = 14.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
+    }
 }
 
-/** The time now and when the video ends at this speed, for the line under the title. */
+/** The time now and when the video ends at this speed, beside the top tools. */
 @Composable
 internal fun ClockLine(state: PlayerState) {
     if (!state.settings.playerClock) return
@@ -244,7 +242,7 @@ internal fun ClockLine(state: PlayerState) {
         val ends = if (state.durationMs > 0) I18n.tr("Ends {time}").replace("{time}", format.format(now + (left / state.speed.coerceAtLeast(0.1f)).toLong())) else null
         listOfNotNull(format.format(now), ends).joinToString("  \u00B7  ")
     }
-    androidx.compose.material3.Text(line, color = Faint, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+    androidx.compose.material3.Text(line, color = Faint, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(horizontal = 8.dp))
 }
 
 // ---- Over the video ----
@@ -268,7 +266,7 @@ internal fun BoxScope.PlayerToolOverlays(state: PlayerState, actions: PlayerActi
             }
         }
         if (state.loop.active && state.controlsVisible && !state.locked) Pill {
-            Icon(Icons.Rounded.Repeat, null, tint = HarborColors.Accent, modifier = Modifier.size(15.dp))
+            Icon(painterResource(R.drawable.player_loop), null, tint = HarborColors.Accent, modifier = Modifier.size(15.dp))
             androidx.compose.material3.Text(loopText(state.loop), color = Color.White, fontSize = 13.sp)
             PillButton("Clear") { state.loop = AbLoop() }
         }
@@ -293,7 +291,7 @@ private fun PillButton(label: String, onClick: () -> Unit) = Text(label, color =
 @Composable
 private fun StatsPanel(state: PlayerState, actions: PlayerActions, modifier: Modifier) {
     Column(
-        modifier.widthIn(max = 340.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Canvas.copy(alpha = 0.9f))
+        modifier.widthIn(max = 340.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xE6000000))
             .clickable { actions.toggleStats() }.verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -336,16 +334,14 @@ internal fun ColumnScope.MoreMenu(state: PlayerState, prefs: PlayerPrefs, action
         if (streamActions.isNotEmpty()) Divider()
         for (action in streamActions) {
             val (icon, label) = when (action) {
-                StreamAction.CopyLink -> Icons.Rounded.ContentCopy to "Copy stream link"
-                StreamAction.OpenInPlayer -> Icons.AutoMirrored.Rounded.OpenInNew to "Open in another player"
-                StreamAction.OpenInBrowser -> Icons.Rounded.Public to "Open stream in browser"
-                StreamAction.CopyMagnet -> Icons.Rounded.Link to "Copy magnet link"
-                StreamAction.SaveSubtitle -> Icons.Rounded.Download to "Download subtitle"
+                StreamAction.CopyLink -> R.drawable.player_link to "Copy stream link"
+                StreamAction.OpenInPlayer -> R.drawable.player_open to "Open in another player"
+                StreamAction.OpenInBrowser -> R.drawable.player_open to "Open stream in browser"
+                StreamAction.CopyMagnet -> R.drawable.player_magnet to "Copy magnet link"
+                StreamAction.SaveSubtitle -> R.drawable.player_save to "Download subtitle"
             }
-            MenuRow(rememberVectorPainter(icon), label, false) { state.panel = null; actions.useStream(action) }
+            MenuRow(painterResource(icon), label, false) { state.panel = null; actions.useStream(action) }
         }
-        Divider()
-        MenuRow(rememberVectorPainter(Icons.Rounded.DashboardCustomize), "Edit player layout", false) { state.panel = Panel.Layout }
     }
 }
 
@@ -367,7 +363,7 @@ private fun MenuRow(icon: Painter, label: String, on: Boolean, onClick: () -> Un
 /** Where each button goes, and the small lines you can turn on. */
 @Composable
 internal fun ColumnScope.LayoutEditor(state: PlayerState, actions: PlayerActions) = PopoverFrame(
-    "Edit player layout", null, onBack = { state.panel = Panel.More }, onClose = { state.panel = null },
+    "Edit player layout", null, onClose = { state.panel = null },
     actions = {
         Text("Reset", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { actions.updateSettings(ToolLayout::reset) }.padding(horizontal = 10.dp, vertical = 7.dp))
@@ -467,7 +463,7 @@ internal fun VolumeMenu(state: PlayerState, actions: PlayerActions) {
             // Unmuting something turned all the way down would change nothing you can hear.
             if (!state.muted && level <= 0f) set(1f) else { touched++; actions.toggleMute() }
         }, contentAlignment = Alignment.Center) {
-            Icon(if (state.muted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp, if (state.muted) "Unmute" else "Mute", tint = Color.White, modifier = Modifier.size(20.dp))
+            Icon(painterResource(if (state.muted) R.drawable.player_volume_off else R.drawable.player_volume), if (state.muted) "Unmute" else "Mute", tint = Color.White, modifier = Modifier.size(20.dp))
         }
     }
 }

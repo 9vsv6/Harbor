@@ -214,7 +214,7 @@ private val Scrim = Color(0xB3000000)
 
 /** How far subtitles move up, as a fraction of the height, while the controls show. */
 const val CONTROLS_LIFT = 0.16f
-private val PanelColor = Color(0xF21A1C20)
+private val PanelColor = PlayerMenuColors.back(Color(0xF21A1C20))
 
 @Composable
 fun PlayerUi(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions, canCast: Boolean = false) {
@@ -342,7 +342,7 @@ fun PlayerUi(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions, can
         // Nothing of the player shows over a Connecting screen (PC's auto-play-transition), on TV or not.
         val covered = connecting || state.tvCovered
         if (!connecting && state.buffering && !state.ended && state.error == null) {
-            CircularProgressIndicator(Modifier.align(Alignment.Center).offset(y = (-state.middleLiftDp).dp).size(56.dp), color = Color.White, strokeWidth = 3.dp)
+            CircularProgressIndicator(Modifier.align(Alignment.Center).size(56.dp), color = Color.White, strokeWidth = 3.dp)
         }
         // Mirrors PC's src/components/player/p2p-status-chip.tsx (phones/tablets only; TV layout untouched).
         if (!state.tv && !covered && state.settings.playerP2pChip && state.p2pStats != null) {
@@ -743,7 +743,7 @@ private fun SkipButton(skip: app.harbor.android.data.SkipSegment?, state: Player
         }
         val shape = RoundedCornerShape(50)
         Row(
-            Modifier.height(46.dp).clip(shape).background(Color(0xD9121316)).border(1.dp, if (ad) Color(0x80FB7185) else Color(0x2EFFFFFF), shape)
+            Modifier.height(46.dp).clip(shape).background(PlayerMenuColors.back(Color(0xD9121316)).copy(alpha = 0.85f)).border(1.dp, if (ad) Color(0x80FB7185) else Color(0x2EFFFFFF), shape)
                 .clickable { actions.skipSegment() }
                 .drawBehind {
                     val line = 3.dp.toPx()
@@ -801,7 +801,7 @@ private fun AdReportButton(state: PlayerState, actions: PlayerActions) {
     var sending by remember { mutableStateOf(false) }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = { open = false },
-        containerColor = HarborColors.Surface,
+        containerColor = PlayerMenuColors.back(HarborColors.Surface),
         title = { Text(if (about) "What is this?" else "Report an injected ad", color = Color.White, fontWeight = FontWeight.SemiBold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -817,7 +817,7 @@ private fun AdReportButton(state: PlayerState, actions: PlayerActions) {
                     color = Color(0xCCFFFFFF), fontSize = 14.sp, lineHeight = 20.sp,
                 )
                 ranges.forEachIndexed { i, (start, end) ->
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(PlayerMenuColors.raised(HarborColors.Elevated)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("Starts at ${adClock(start)}", color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
                             Text("Now", color = HarborColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { ranges[i] = state.positionMs to end }.padding(6.dp))
@@ -905,7 +905,7 @@ private fun ResumePill(state: PlayerState, actions: PlayerActions, modifier: Mod
 @Composable
 private fun ErrorCard(message: String, state: PlayerState, actions: PlayerActions, modifier: Modifier) {
     Column(
-        modifier.widthIn(max = 420.dp).background(Color(0xF0181A1E), RoundedCornerShape(20.dp)).padding(22.dp),
+        modifier.widthIn(max = 420.dp).background(PlayerMenuColors.back(Color(0xF0181A1E)).copy(alpha = 0.94f), RoundedCornerShape(20.dp)).padding(22.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -1075,7 +1075,7 @@ private fun Muted(text: String) {
 private fun Pill(label: String, primary: Boolean, onClick: () -> Unit) {
     Box(
         // A dark glass with a light edge: readable over bright scenes too (white on 15% white vanished there).
-        Modifier.clip(RoundedCornerShape(50)).background(if (primary) Color.White else Color(0xB3121316))
+        Modifier.clip(RoundedCornerShape(50)).background(if (primary) Color.White else PlayerMenuColors.back(Color(0xB3121316)).copy(alpha = 0.7f))
             .then(if (primary) Modifier else Modifier.border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(50)))
             .clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 10.dp),
     ) {

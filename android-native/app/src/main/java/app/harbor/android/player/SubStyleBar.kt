@@ -64,11 +64,11 @@ import app.harbor.android.ui.HarborColors
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
-private val BarBg = Color(0xFF1C1E22)
+private val BarBg = PlayerMenuColors.back(Color(0xFF1C1E22))
 
 /** The styled-subtitle mode before "Override embedded styles" was switched on, to go back to. */
 @Volatile private var assLookBefore = "no"
-private val GroupBg = Color(0xFF2A2C31)
+private val GroupBg = PlayerMenuColors.raised(Color(0xFF2A2C31))
 private val Edge = Color(0x24FFFFFF)
 private val Ink = Color(0xFFF2F2F3)
 private val InkMuted = Color(0xFFB4B6BC)

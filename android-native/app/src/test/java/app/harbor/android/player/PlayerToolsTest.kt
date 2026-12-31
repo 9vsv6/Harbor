@@ -28,6 +28,12 @@ class PlayerToolsTest {
         assertEquals(PlayerTool.entries.size, PlayerTool.entries.map { it.id }.toSet().size)
     }
 
+    @Test fun theUsualPlacesAreTheReleases() {
+        val settings = AppSettings()
+        assertEquals(listOf("edit-layout", "stats", "screenshot", "gif-record", "clip-record", "pip"), ToolLayout.at(ToolPlace.Top, settings).map { it.id })
+        assertEquals(listOf("volume", "pick-another", "audio", "subtitles", "speed", "skip-toggle", "cast", "shader-menu", "processing"), ToolLayout.at(ToolPlace.Bottom, settings).map { it.id })
+    }
+
     @Test fun theOlderSwitchesStillCount() {
         val old = AppSettings(screenLock = true, chapterMenu = true)
         assertEquals(ToolPlace.Top, ToolLayout.placeOf(PlayerTool.Lock, old))

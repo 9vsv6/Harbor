@@ -485,7 +485,7 @@ private fun Still(v: Video, spoiler: Boolean, watched: Boolean, rating: String?,
 }
 
 /** The episode's own title; "TBA" and "Episode 4" placeholders read as "Episode 4" everywhere. */
-private fun episodeTitle(v: Video): String =
+internal fun episodeTitle(v: Video): String =
     app.harbor.android.data.EpisodeText.specificTitle(v.title ?: v.name, v.episode) ?: app.harbor.android.i18n.I18n.tr("Episode ${v.episode ?: ""}")
 
 private fun episodeCode(v: Video): String = if (v.season != null && v.episode != null) "S${v.season} · E${v.episode}" else episodeTitle(v)
