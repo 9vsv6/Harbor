@@ -445,12 +445,14 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
      * to stay in step. Anything else, and Motion smoothing (its own mode), stays as it was.
      */
     private val lockToDisplay = Runnable {
-        if (settings.motionSmoothing) return@Runnable
+        if (settings.motionSmoothing && !smoothingOffFor4K) return@Runnable
         val refresh = surface.display?.refreshRate ?: return@Runnable
         val fps = videoFps * playSpeed
         val ratio = if (fps > 0f) refresh / fps else 0f
         val multiple = ratio >= 1.5f && kotlin.math.abs(ratio - kotlin.math.round(ratio)) < 0.01f * ratio
         later {
+            // The 4K video may have ended since this was posted: Motion smoothing's own timing stays.
+            if (settings.motionSmoothing && !smoothingOffFor4K) return@later
             if (multiple) {
                 runCatching { mpv.setPropertyDouble("display-fps-override", refresh.toDouble()) }
                 runCatching { mpv.setPropertyString("video-sync", "display-resample") }
@@ -660,6 +662,34 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
         // Drawing 4K with mpv's full-quality passes is more than most phone GPUs manage in time.
         if (settings.mpvQuality != "quality") updateRendering()
         growBuffer(fourKBufferBytes)
+        pauseSmoothingFor4K()
+    }
+
+    /**
+     * Motion smoothing draws every frame at the screen's rate and blends two 4K frames into each one:
+     * about 2.5 times the GPU work of plain 4K at 24 fps, which drops frames on most phones. Off while
+     * a 4K video plays, then back on for the next video. An "interpolation" you typed in Settings wins.
+     * With it off, the 4K video is timed to the screen like any other ([lockToDisplay]).
+     */
+    @Volatile private var smoothingOffFor4K = false
+
+    private fun pauseSmoothingFor4K() {
+        if (!settings.motionSmoothing || Perf.playerLowEnd || "interpolation" in typedOptions()) return
+        runCatching { mpv.setPropertyString("interpolation", "no") }
+        smoothingOffFor4K = true
+        main.removeCallbacks(lockToDisplay)
+        main.post(lockToDisplay)
+    }
+
+    private fun resumeSmoothingAfter4K() {
+        if (!smoothingOffFor4K) return
+        smoothingOffFor4K = false
+        main.removeCallbacks(lockToDisplay)
+        val typed = typedOptions()
+        // The screen's rate may change for the next video: Motion smoothing reads it from the display again.
+        if ("display-fps-override" !in typed) runCatching { mpv.setPropertyDouble("display-fps-override", 0.0) }
+        if ("video-sync" !in typed) runCatching { mpv.setPropertyString("video-sync", "display-resample") }
+        runCatching { mpv.setPropertyString("interpolation", "yes") }
     }
 
     private fun restoreAfterFourK() = later {
@@ -668,6 +698,7 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
             fourK = false
             updateRendering()
         }
+        resumeSmoothingAfter4K()
         bufferBefore4K?.let { mpv.setPropertyString("demuxer-max-bytes", it) }
         bufferBefore4K = null
     }
