@@ -401,6 +401,38 @@ fn spawn_cache_sweeper() -> CacheSweeper {
     CacheSweeper { task, cancelled }
 }
 
+/// Clears old cached files while the engine isn't running (P2P turned off, or not started yet), when
+/// there is no session with a sweeper of its own. Started once for the life of the app.
+fn spawn_stopped_sweeper() {
+    static STARTED: AtomicBool = AtomicBool::new(false);
+    if STARTED.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    runtime().spawn(async {
+        tokio::time::sleep(Duration::from_secs(CACHE_SWEEP_INITIAL_DELAY_SECS)).await;
+        loop {
+            sweep_while_stopped().await;
+            tokio::time::sleep(Duration::from_secs(CACHE_SWEEP_INTERVAL_SECS)).await;
+        }
+    });
+}
+
+async fn sweep_while_stopped() {
+    // Held throughout, so the engine can't start on files that are being deleted.
+    let _transition = lifecycle().lock().await;
+    if current_session().is_some() {
+        return;
+    }
+    let Some(dir) = engine_dir().ok().filter(|dir| dir.is_dir()) else {
+        return;
+    };
+    let cfg = current_config();
+    let _ = tokio::task::spawn_blocking(move || {
+        cache_sweep::run_stopped(&dir, cfg.retention_hours, cfg.max_gb)
+    })
+    .await;
+}
+
 async fn new_session(
     dir: &Path,
     cfg: &EngineConfig,
@@ -1065,6 +1097,7 @@ pub extern "system" fn Java_app_harbor_android_data_TorrentEngine_nativeConfigur
                 disable_upload: disable_upload || upload_bps == 0,
             };
         }
+        spawn_stopped_sweeper();
         let change = lifecycle().request(enabled);
         if enabled {
             lifecycle().enable(change);
