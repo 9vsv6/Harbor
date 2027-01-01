@@ -201,31 +201,37 @@ object Playback {
         streamKey(stream), videoId,
     )
 
+    private fun same(a: String?, b: String?) = !a.isNullOrBlank() && a == b
+
+    /** Whether [item] is another episode of the release [ref] came from. */
+    private fun lineage(item: RankedStream, ref: SourceRef): Boolean {
+        val s = item.stream
+        val r = release(s)
+        val resolution = Ranking.traits(s).resolution
+        if (ref.resolution > 0 && resolution > 0 && ref.resolution != resolution) return false
+        if (!same(s.infoHash?.lowercase(), ref.infoHash) && !same(s.behaviorHints?.bingeGroup, ref.bingeGroup) && !same(r.group, ref.releaseGroup)) return false
+        return ref.languages.isEmpty() || r.languages.isEmpty() || ref.languages.any { it in r.languages }
+    }
+
+    private fun lineageScore(item: RankedStream, ref: SourceRef): Int {
+        val r = release(item.stream)
+        return (if (item.addon.manifest.id == ref.addonId) 4 else 0) +
+            (if (same(r.group, ref.releaseGroup)) 2 else 0) +
+            (if (ref.languages.any { it in r.languages }) 2 else 0) +
+            (if (ref.resolution > 0 && ref.resolution == Ranking.traits(item.stream).resolution) 1 else 0)
+    }
+
     /** Exact file from its serving addon, then its release lineage, before aggregator copies. */
     fun preferRemembered(ordered: List<RankedStream>, ref: SourceRef, debrid: Boolean, videoId: String? = ref.videoId, localTorrent: Boolean = false): List<RankedStream> {
         val playable = ordered.filter { it.stream.playable(debrid, localTorrent) && StreamFit.decodes(it.stream) }
-        fun same(a: String?, b: String?) = !a.isNullOrBlank() && a == b
         fun exact(item: RankedStream): Boolean {
             if (ref.videoId != null && videoId != ref.videoId) return false
             val s = item.stream
             if (same(s.infoHash?.lowercase(), ref.infoHash)) return ref.fileIdx == null || s.fileIdx == null || ref.fileIdx == s.fileIdx
             return !ref.urlFingerprint.isNullOrBlank() && release(s).fingerprint == ref.urlFingerprint
         }
-        fun lineage(item: RankedStream): Boolean {
-            val s = item.stream
-            val r = release(s)
-            val resolution = Ranking.traits(s).resolution
-            if (ref.resolution > 0 && resolution > 0 && ref.resolution != resolution) return false
-            if (!same(s.infoHash?.lowercase(), ref.infoHash) && !same(s.behaviorHints?.bingeGroup, ref.bingeGroup) && !same(r.group, ref.releaseGroup)) return false
-            return ref.languages.isEmpty() || r.languages.isEmpty() || ref.languages.any { it in r.languages }
-        }
-        fun score(item: RankedStream): Int {
-            val r = release(item.stream)
-            return (if (item.addon.manifest.id == ref.addonId) 4 else 0) +
-                (if (same(r.group, ref.releaseGroup)) 2 else 0) +
-                (if (ref.languages.any { it in r.languages }) 2 else 0) +
-                (if (ref.resolution > 0 && ref.resolution == Ranking.traits(item.stream).resolution) 1 else 0)
-        }
+        fun lineage(item: RankedStream) = lineage(item, ref)
+        fun score(item: RankedStream) = lineageScore(item, ref)
         val served = playable.filter { it.addon.manifest.id == ref.addonId }
         val pick = served.firstOrNull(::exact) ?: served.filter(::lineage).maxByOrNull(::score)
             ?: playable.firstOrNull(::exact) ?: playable.filter(::lineage).maxByOrNull(::score)
@@ -289,6 +295,57 @@ object Playback {
             ?: playable.firstOrNull { ref.resolution > 0 && refs(it).resolution == ref.resolution }
             ?: return ordered
         return listOf(pick) + (ordered - pick)
+    }
+
+    /**
+     * What [preferSource] is bound to pick once every addon has answered, or null while that can't be told from
+     * [partial]. Its own addon's release comes before anything from elsewhere, so the rest can only change the
+     * pick where two of the addon's own match equally well: their order is then up to the whole list.
+     */
+    suspend fun settledSource(
+        partial: List<RankedStream>, ref: SourceRef, addons: List<Addon>, type: String, videoId: String, debrid: Boolean, settings: AppSettings, localTorrent: Boolean = false,
+        accepted: suspend (RankedStream) -> Boolean = { HarborCore.rank(listOf(it), addons, type, settings, emptyList(), AnimeStreams.request(videoId, settings))?.order?.isEmpty() != true },
+    ): RankedStream? {
+        // Two addons can share an id, and the other one could still be out.
+        if (addons.count { it.manifest.id == ref.addonId } != 1) return null
+        // The place in the whole show finds the file in a pack, and is still being looked up.
+        if (type != "movie" && EpisodeCounts.needed(videoId) && !EpisodeCounts.knows(videoId)) return null
+        val own = partial.filter { it.addon.manifest.id == ref.addonId && it.stream.playable(debrid, localTorrent) && StreamFit.decodes(it.stream) && lineage(it, ref) }
+        val best = own.maxOfOrNull { lineageScore(it, ref) } ?: return null
+        val pick = own.singleOrNull { lineageScore(it, ref) == best } ?: return null
+        if (pick.selection.absolute != EpisodeCounts.absolute(videoId) && type != "movie") return null
+        if (app.harbor.android.player.DeadSources.has(pick.stream)) return null
+        // Sources the core refuses are still listed when it refuses them all, but not once another addon has a good one.
+        return pick.takeIf { accepted(it) }
+    }
+
+    /**
+     * Opens what [settled] finds in the answers so far, without waiting for the slowest addon. Nothing settled, or
+     * it doesn't open: [finish] gets the whole list. [search] runs in [scope], so giving it up never waits for it.
+     */
+    internal suspend fun startEarly(
+        scope: kotlinx.coroutines.CoroutineScope,
+        search: suspend (onPartial: suspend (List<RankedStream>) -> Unit) -> List<RankedStream>,
+        settled: suspend (List<RankedStream>) -> RankedStream?,
+        open: suspend (RankedStream) -> Ready?,
+        finish: suspend (List<RankedStream>) -> Ready?,
+    ): Ready? {
+        val early = kotlinx.coroutines.CompletableDeferred<RankedStream?>()
+        val all = scope.async {
+            try {
+                search { list -> if (!early.isCompleted) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { settled(list) }?.let { early.complete(it) } }
+            } finally {
+                early.complete(null)
+            }
+        }
+        try {
+            val ready = early.await()?.let { pick ->
+                try { open(pick) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+            }
+            return ready ?: finish(all.await())
+        } finally {
+            all.cancel()
+        }
     }
 
     /** One source's identity within a list. Unique in what `ranked` returns, so lists can key on it. */

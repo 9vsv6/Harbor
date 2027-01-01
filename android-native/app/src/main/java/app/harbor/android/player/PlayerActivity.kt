@@ -3490,10 +3490,25 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
                     switchTo(video.id, local, startAt = null)
                     return@launch
                 }
-                var ranked = Playback.ranked(repository.addons.value, type, video.id, debrid, settings, media3 = engine is ExoEngine, prefer = prefer, preferred = repository.preferredRelease(metaId, video.id), accounts = repository.debridAccounts())
+                val addons = repository.addons.value
+                val accounts = repository.debridAccounts()
+                val exact = remembered?.takeIf { !keep || it.videoId == video.id }
+                val localTorrent = app.harbor.android.data.TorrentEngine.canPlay(settings)
                 // Harbor keeps the addon, quality, release group and dub you chose (or switched to).
-                if (keep) ranked = Playback.preferSource(ranked, repository.seasonSource(metaId, video.id) ?: currentRef(), debrid != null, app.harbor.android.data.TorrentEngine.canPlay(settings))
-                Playback.best(ranked, debrid, accounts = repository.debridAccounts(), preferred = remembered?.takeIf { !keep || it.videoId == video.id }, videoId = video.id, settings = settings)
+                val kept = if (keep) repository.seasonSource(metaId, video.id) ?: currentRef() else null
+                suspend fun search(onPartial: (suspend (List<RankedStream>) -> Unit)?) =
+                    Playback.ranked(addons, type, video.id, debrid, settings, media3 = engine is ExoEngine, prefer = prefer, preferred = remembered, onPartial = onPartial, accounts = accounts)
+                suspend fun finish(ranked: List<RankedStream>) = Playback.best(
+                    if (kept != null) Playback.preferSource(ranked, kept, debrid != null, localTorrent) else ranked,
+                    debrid, accounts = accounts, preferred = exact, videoId = video.id, settings = settings,
+                )
+                if (kept == null || exact != null) finish(search(null))
+                else Playback.startEarly(
+                    lifecycleScope, ::search,
+                    settled = { Playback.settledSource(it, kept, addons, type, video.id, debrid != null, settings, localTorrent) },
+                    open = { Playback.best(listOf(it), debrid, accounts = accounts, addons = addons, videoId = video.id, settings = settings) },
+                    finish = ::finish,
+                )
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
