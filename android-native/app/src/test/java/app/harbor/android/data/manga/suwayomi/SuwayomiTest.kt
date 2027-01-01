@@ -149,6 +149,31 @@ class SuwayomiTest {
         assertNull(SuwayomiIds.toDateIso("not-a-date"))
     }
 
+    @Test fun historyIsOnePlacePerMangaNewestFirst() = runBlocking {
+        fun chapter(order: Int, read: Boolean, page: Int, at: String, manga: Int) =
+            """{"id":${manga * 10 + order},"sourceOrder":$order,"name":"Chapter $order","chapterNumber":$order.0,"pageCount":20,"isRead":$read,"lastPageRead":$page,"lastReadAt":"$at","manga":{"id":$manga,"title":"Manga $manga","status":"ONGOING","sourceId":"${if (manga == 3) 30 else 10}"}}"""
+        val body = """{"data":{"chapters":{"nodes":[${chapter(3, false, 6, "1798785115", 1)},${chapter(2, true, 19, "1798785000", 1)},${chapter(5, true, 19, "1798780000", 2)},${chapter(1, false, 1, "1798770000", 3)}]}}}"""
+        TestHttpServer { req ->
+            when {
+                req.path == "/api/graphql" && "LAST_READ_AT" in req.body -> TestResponse(200, body)
+                req.path == "/api/v1/settings/about" -> TestResponse(200, """{"name":"Suwayomi","version":"v2"}""")
+                req.path == "/api/v1/source/list" -> TestResponse(200, """[{"id":"10","name":"Alpha","lang":"en","isNsfw":false},{"id":"30","name":"Adult","lang":"en","isNsfw":true}]""")
+                else -> TestResponse(404, "{}")
+            }
+        }.use { srv ->
+            val server = SuwayomiServer("s", "Home", srv.baseUrl)
+            // The third is an adult source's, which is hidden.
+            val reads = SuwayomiProvider(server, SuwayomiClient(srv.baseUrl), { emptySet() }, { true }).history()
+            assertEquals(listOf("s::10~1", "s::10~2"), reads.map { it.id })
+            assertEquals(listOf("s::10~1~3", "s::10~2~5"), reads.map { it.chapterId })
+            assertEquals(listOf(7 to false, 20 to true), reads.map { it.page to it.completed })
+            assertEquals("Ch. 3", reads[0].chapterLabel)
+            assertEquals(1798785115000L, reads[0].updatedAt)
+        }
+        // A server with only the REST API keeps no such list.
+        TestHttpServer { TestResponse(404, "{}") }.use { srv -> assertEquals(emptyList<RawRead>(), SuwayomiClient(srv.baseUrl).history()) }
+    }
+
     @Test fun restServerProbeSourcesChaptersPagesAndProgressNeverUnreads() = runBlocking {
         val requests = CopyOnWriteArrayList<TestRequest>()
         val authHeader = SuwayomiIds.basicAuthHeader("reader", "s3cr3t")

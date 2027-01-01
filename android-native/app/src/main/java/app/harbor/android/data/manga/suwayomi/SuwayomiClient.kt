@@ -403,6 +403,22 @@ class SuwayomiClient(
         }
     }
 
+    /** The chapters read last, the newest first. Only over GraphQL: the REST API has no such list, and then it's empty. */
+    suspend fun history(): List<RawRead> {
+        val fields = "nodes { id sourceOrder name chapterNumber pageCount isRead lastPageRead lastReadAt manga { id title author artist status sourceId } }"
+        val filter = "filter: { lastReadAt: { greaterThan: \"0\" } }, first: $HISTORY_SIZE"
+        val data = gql("query { chapters($filter, order: [{ by: LAST_READ_AT, byType: DESC }]) { $fields } }")
+            // Servers from before a list could be ordered by several things.
+            ?: gql("query { chapters($filter, orderBy: LAST_READ_AT, orderByType: DESC) { $fields } }")
+            ?: return emptyList()
+        val nodes = (data["chapters"] as? JsonObject)?.get("nodes") as? JsonArray ?: return emptyList()
+        return nodes.filterIsInstance<JsonObject>().mapNotNull { node ->
+            val seconds = jsonString(node["lastReadAt"])?.toLongOrNull()?.takeIf { it > 0 } ?: return@mapNotNull null
+            val manga = node["manga"] as? JsonObject ?: return@mapNotNull null
+            RawRead(mapGqlChapters(JsonArray(listOf(node))).firstOrNull() ?: return@mapNotNull null, manga, seconds * 1_000)
+        }
+    }
+
     suspend fun setInLibrary(mangaId: String, inLibrary: Boolean) {
         withTransportFallback { t ->
             val ok = if (t == Transport.REST) {
@@ -1080,6 +1096,8 @@ class SuwayomiClient(
         const val MAX_BODY_BYTES = 8 * 1024 * 1024
         const val MAX_CONCURRENT_REQUESTS = 4
         const val MAX_REDIRECTS = 5
+        /** Chapters, not titles: a long evening with one manga is many of them. */
+        const val HISTORY_SIZE = 300
         const val SOURCES_CACHE_TTL_MS = 5 * 60_000L
         val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
         val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()

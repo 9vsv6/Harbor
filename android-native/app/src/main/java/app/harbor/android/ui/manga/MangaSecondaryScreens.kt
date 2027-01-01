@@ -106,6 +106,7 @@ fun MangaLibraryScreen(
     val bookmarks by MangaState.bookmarks.collectAsState()
     val progress by MangaState.progress.collectAsState()
     val savedPages by MangaState.savedPages.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.harbor.android.data.manga.suwayomi.SuwayomiServers.readHistory() } }
     val completed = remember(progress) { progress.filter { it.titleStatus == MangaTitleStatus.COMPLETED } }
     var tab by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
     val barInset = LocalBarInset.current

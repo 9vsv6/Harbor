@@ -69,6 +69,26 @@ object SuwayomiServers : Interceptor {
         }
     }
 
+    private val readingHistory = Mutex()
+
+    /** Brings what you read on your servers, in any app, into Harbor's history. A server that doesn't answer is left out. */
+    suspend fun readHistory() {
+        if (links.isEmpty() || !readingHistory.tryLock()) return
+        try {
+            coroutineScope {
+                links.forEach { link ->
+                    launch {
+                        val reads = try { link.provider.history() } catch (e: CancellationException) { throw e } catch (_: Exception) { return@launch }
+                        // Taken off this device meanwhile.
+                        if (_servers.value.any { it.id == link.server.id }) MangaState.addServerHistory(reads)
+                    }
+                }
+            }
+        } finally {
+            readingHistory.unlock()
+        }
+    }
+
     /** What to call a server: the name you gave it, or what it is when that's only its address. */
     fun label(id: String): String? {
         val list = _servers.value

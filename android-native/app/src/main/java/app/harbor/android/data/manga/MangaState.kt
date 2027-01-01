@@ -274,6 +274,7 @@ object MangaState {
         _savedPages.value = load("saved_pages.json", ListSerializer(SavedIndividualPage.serializer()), emptyList())
         _trackerMatches.value = load("tracker_matches.json", MapSerializer(String.serializer(), Int.serializer()), emptyMap())
         _prefs.value = load("reader_prefs.json", ReaderPrefs.serializer(), ReaderPrefs())
+        removedHistory = load("removed_history.json", MapSerializer(String.serializer(), Long.serializer()), emptyMap())
         loaded = !damaged
     }
 
@@ -281,6 +282,8 @@ object MangaState {
     @Volatile var loaded = false
         private set
     private var damaged = false
+    /** When each title of a Suwayomi server was taken out of the history here. */
+    private var removedHistory: Map<String, Long> = emptyMap()
 
     // ---- What the Harbor account brings (ProfileSyncMedia) ----
 
@@ -393,7 +396,22 @@ object MangaState {
         )
     }
 
+    /** What was read on a Suwayomi server, added to the history here; see [withServerHistory]. */
+    suspend fun addServerHistory(reads: List<MangaProgressEntry>) = withContext(Dispatchers.Main) {
+        if (!loaded || _prefs.value.privateReading) return@withContext
+        val now = _progress.value
+        val next = withServerHistory(now, reads, _readChapters.value, removedHistory)
+        if (next == now) return@withContext
+        _progress.value = next
+        saveProgress()
+    }
+
     fun removeProgress(mangaId: String) {
+        // Its server still has it: remembered, or it would be back at the next look.
+        if (app.harbor.android.data.manga.suwayomi.SuwayomiServers.client(mangaId.substringBefore("::")) != null) {
+            removedHistory = removedHistory + (mangaId to maxOf(System.currentTimeMillis(), progressFor(mangaId)?.updatedAt ?: 0L))
+            save("removed_history.json", MapSerializer(String.serializer(), Long.serializer()), removedHistory)
+        }
         val next = _progress.value.filterNot { it.id == mangaId }
         _progress.value = next
         saveProgress()

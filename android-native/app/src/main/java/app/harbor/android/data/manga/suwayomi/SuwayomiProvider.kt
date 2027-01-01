@@ -2,9 +2,11 @@ package app.harbor.android.data.manga.suwayomi
 
 import app.harbor.android.data.manga.MangaChapter
 import app.harbor.android.data.manga.MangaPage
+import app.harbor.android.data.manga.MangaProgressEntry
 import app.harbor.android.data.manga.MangaProvider
 import app.harbor.android.data.manga.MangaSummary
 import app.harbor.android.data.manga.MangaTag
+import app.harbor.android.data.manga.chapterLabel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -447,6 +449,34 @@ class SuwayomiProvider(
         }
 
         categoryTags + sourceTags
+    }
+
+    /** What was read last on the server, one place per manga, with the ids Harbor knows them by. */
+    suspend fun history(): List<MangaProgressEntry> {
+        val reads = client.history().distinctBy { jsonString(it.manga["id"]) }
+        val shown = mapSavedManga(reads.map { it.manga }).associateBy { it.id }
+        return reads.mapNotNull { read ->
+            val sourceId = jsonString(read.manga["sourceId"]).orEmpty()
+            val mangaId = jsonString(read.manga["id"]) ?: return@mapNotNull null
+            val manga = shown[SuwayomiIds.encodeMangaId(sourceId, mangaId)] ?: return@mapNotNull null
+            val c = read.chapter
+            val number = c.chapterNumber?.let(::formatChapterNumber)
+            val page = (c.lastPageRead ?: 0).coerceAtLeast(0) + 1
+            MangaProgressEntry(
+                id = "$id::${manga.id}",
+                title = manga.title,
+                cover = manga.cover,
+                sourceId = id,
+                chapterId = "$id::${SuwayomiIds.encodeChapterId(sourceId, mangaId, c.key)}",
+                chapterNumber = number,
+                chapterLabel = chapterLabel(MangaChapter("", chapter = number, title = c.name)),
+                page = if (c.isRead && c.pageCount > 0) c.pageCount else page,
+                totalPages = c.pageCount,
+                fraction = if (c.isRead) 1f else if (c.pageCount > 0) (page.toFloat() / c.pageCount).coerceAtMost(1f) else 0f,
+                updatedAt = read.readAt,
+                completed = c.isRead,
+            )
+        }
     }
 
     /** What the server has to list: its library and the sources of its extensions. */

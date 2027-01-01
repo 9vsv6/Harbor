@@ -967,8 +967,16 @@ fun MangaContinueRail(
         entries.filter { it.titleStatus != MangaTitleStatus.COMPLETED && it.chapterId.isNotBlank() }.take(20)
     }
     if (visible.isEmpty()) return
+    // A row at its start stays there: a title read on a server just now comes in front of the first one, out of view otherwise.
+    val row = androidx.compose.foundation.lazy.rememberLazyListState()
+    val first = visible.first().id
+    val shownFirst = remember { arrayOf(first) }
+    if (shownFirst[0] != first) {
+        shownFirst[0] = first
+        if (row.firstVisibleItemIndex == 0) row.requestScrollToItem(0)
+    }
     MangaCollapsibleSection(title = "Continue Reading") {
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyRow(state = row, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(visible, key = { it.id }) { entry ->
                 val isCaughtUp = entry.titleStatus == MangaTitleStatus.CAUGHT_UP
                 val showProgressBar = !entry.upNext && !entry.completed && !isCaughtUp

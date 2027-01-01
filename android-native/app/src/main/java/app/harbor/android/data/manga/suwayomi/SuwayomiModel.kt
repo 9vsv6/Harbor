@@ -75,6 +75,9 @@ data class RawChapter(
     val lastPageRead: Int? = null,
 )
 
+/** A chapter as it stands in the server's history, with its manga. [readAt] is in milliseconds. */
+data class RawRead(val chapter: RawChapter, val manga: JsonObject, val readAt: Long)
+
 data class RawPage(
     val items: List<JsonObject>,
     val hasNextPage: Boolean,

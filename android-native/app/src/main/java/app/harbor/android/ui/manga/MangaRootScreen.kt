@@ -2,6 +2,7 @@
 // Phones and tablets ONLY (never shown on Android TV / Perf.isTv).
 package app.harbor.android.ui.manga
 
+import androidx.lifecycle.repeatOnLifecycle
 import app.harbor.android.ui.theme.harborPage
 import androidx.compose.runtime.mutableIntStateOf
 import eu.kanade.tachiyomi.source.model.FilterList
@@ -195,6 +196,11 @@ fun MangaRootScreen(
     val libraryChanges by SuwayomiServers.libraryChanges.collectAsState()
     val serverSources by SuwayomiServers.sources.collectAsState()
     LaunchedEffect(sourcesRevision, asked) { withContext(Dispatchers.IO) { SuwayomiServers.readSources() } }
+    // What you read on a server in another app, each time Harbor comes back to the front too.
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(sourcesRevision, asked, owner) {
+        owner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) { withContext(Dispatchers.IO) { SuwayomiServers.readHistory() } }
+    }
     // The extension picked was removed on its server.
     LaunchedEffect(picked, serverSources) {
         val its = serverSources[activeSourceId].orEmpty()
