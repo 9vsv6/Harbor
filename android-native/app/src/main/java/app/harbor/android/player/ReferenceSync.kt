@@ -127,31 +127,94 @@ internal object ReleaseMatch {
     private val services = setOf("amzn", "nf", "dsnp", "hmax", "max", "atvp", "hulu", "pcok", "pmtp", "skst", "itunes", "it", "stan", "crav")
     private val resolutions = setOf("2160p", "1080p", "720p", "480p")
     private val noise = setOf("mkv", "mp4", "srt", "avi", "x264", "x265", "h264", "h265", "hevc", "avc", "ddp5", "dd5", "aac", "atmos", "10bit", "hdr", "dv", "ar", "en", "ara", "eng")
+    private val groupRegex = Regex(
+        """-([A-Za-z0-9]{2,20})(?:\.[a-z]{2,3})?(?:\.(?:srt|ass|ssa|vtt|sub|mkv|mp4|avi))?\s*$""",
+        RegexOption.IGNORE_CASE,
+    )
 
-    private fun words(name: String) = name.lowercase()
-        .replace("web-dl", "webdl").replace("web dl", "webdl").replace("blu-ray", "bluray")
-        .split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
+    class Prepared internal constructor(
+        internal val blank: Boolean,
+        internal val group: String?,
+        internal val sources: Set<String>,
+        internal val services: Set<String>,
+        internal val resolutions: Set<String>,
+    )
+
+    private inline fun forEachWord(name: String, block: (String) -> Unit) {
+        val norm = name.lowercase()
+            .replace("web-dl", "webdl").replace("web dl", "webdl").replace("blu-ray", "bluray")
+        var i = 0
+        val n = norm.length
+        while (i < n) {
+            val c = norm[i]
+            if (c in 'a'..'z' || c in '0'..'9') {
+                val start = i
+                i++
+                while (i < n) {
+                    val ch = norm[i]
+                    if (ch in 'a'..'z' || ch in '0'..'9') i++ else break
+                }
+                block(norm.substring(start, i))
+            } else {
+                i++
+            }
+        }
+    }
 
     /** The release group: the last word after a dash ("…-SUGOI.ar.srt" → "sugoi"). */
-    private fun group(name: String): String? =
-        Regex("""-([A-Za-z0-9]{2,20})(?:\.[a-z]{2,3})?(?:\.(?:srt|ass|ssa|vtt|sub|mkv|mp4|avi))?\s*$""", RegexOption.IGNORE_CASE)
-            .find(name.trim())?.groupValues?.get(1)?.lowercase()?.takeIf { it !in noise }
+    private fun group(name: String): String? {
+        if ('-' !in name) return null
+        return groupRegex.find(name.trim())?.groupValues?.get(1)?.lowercase()?.takeIf { it !in noise }
+    }
+
+    fun prepare(video: String): Prepared {
+        if (video.isBlank()) return Prepared(true, null, emptySet(), emptySet(), emptySet())
+        val vSources = HashSet<String>()
+        val vServices = HashSet<String>()
+        val vResolutions = HashSet<String>()
+        forEachWord(video) { w ->
+            sources[w]?.let { vSources.add(it) }
+            if (w in services) vServices.add(w)
+            if (w in resolutions) vResolutions.add(w)
+        }
+        return Prepared(false, group(video), vSources, vServices, vResolutions)
+    }
+
+    /** 0 when nothing in common; higher is closer. The group alone is a strong hint (3), the rest 1 each. */
+    fun score(subtitle: String, video: Prepared): Int {
+        if (video.blank || subtitle.isBlank()) return 0
+        val wantGroup = video.group
+        val wantSources = video.sources
+        val wantServices = video.services
+        val wantRes = video.resolutions
+        if (wantGroup == null && wantSources.isEmpty() && wantServices.isEmpty() && wantRes.isEmpty()) return 0
+        var matchedGroup = false
+        var matchedSource = false
+        var matchedService = false
+        var matchedRes = false
+        forEachWord(subtitle) { w ->
+            if (!matchedGroup && wantGroup != null && w == wantGroup) matchedGroup = true
+            if (!matchedSource && wantSources.isNotEmpty() && sources[w]?.let { it in wantSources } == true) matchedSource = true
+            if (!matchedService && wantServices.isNotEmpty() && w in wantServices) matchedService = true
+            if (!matchedRes && wantRes.isNotEmpty() && w in wantRes) matchedRes = true
+        }
+        if (!matchedGroup && wantGroup != null && group(subtitle) == wantGroup) matchedGroup = true
+        var score = 0
+        if (matchedGroup) score += 3
+        if (matchedSource) score += 1
+        if (matchedService) score += 1
+        if (matchedRes) score += 1
+        return score
+    }
 
     /** 0 when nothing in common; higher is closer. The group alone is a strong hint (3), the rest 1 each. */
     fun score(subtitle: String, video: String): Int {
         if (subtitle.isBlank() || video.isBlank()) return 0
-        val s = words(subtitle).toSet()
-        val v = words(video).toSet()
-        var score = 0
-        val g = group(video)
-        if (g != null && (g in s || group(subtitle) == g)) score += 3
-        val vs = v.mapNotNull { sources[it] }.toSet()
-        if (vs.isNotEmpty() && s.mapNotNull { sources[it] }.any { it in vs }) score += 1
-        if ((v intersect services).isNotEmpty() && (s intersect services intersect v).isNotEmpty()) score += 1
-        if ((v intersect resolutions).isNotEmpty() && (s intersect resolutions intersect v).isNotEmpty()) score += 1
-        return score
+        return score(subtitle, prepare(video))
     }
 
     /** Close enough to call it made for this release: the same group, or the same source and service. */
     fun matches(subtitle: String, video: String) = score(subtitle, video) >= 3
+
+    fun matches(subtitle: String, video: Prepared) = score(subtitle, video) >= 3
 }

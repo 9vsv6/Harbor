@@ -1941,7 +1941,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     private fun ranked(subs: List<app.harbor.android.data.Subtitle>): List<app.harbor.android.data.Subtitle> {
         val video = videoRelease()
         if (video.isBlank()) { state.matchingSubs = emptySet(); return subs }
-        val score = subs.associate { it.url to ReleaseMatch.score(listOfNotNull(it.label, it.release, it.id).joinToString(" "), video) }
+        val score = ReleaseMatch.prepare(video).let { v -> subs.associate { it.url to ReleaseMatch.score(listOfNotNull(it.label, it.release, it.id).joinToString(" "), v) } }
         state.matchingSubs = subs.filter { (score[it.url] ?: 0) >= 3 }.map { it.url }.toSet()
         return subs.sortedByDescending { score[it.url] ?: 0 }
     }
