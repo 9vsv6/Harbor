@@ -152,13 +152,22 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
     // A kids profile's Home is its own rows and nothing else (PC: views/kids.tsx).
     val kids = app.harbor.android.data.KidsFilter.activeKid != null
     val kidCacheScope = app.harbor.android.data.KidsFilter.activeKid?.let { "-kid-${it.age}" }.orEmpty()
-    val cacheKey = HomeCache.key(view, tmdbKey != null, settings) + kidCacheScope
+    // PC's Classic home, on a TV: what you're watching, then your addons' catalogs in install order.
+    val classicHome = Perf.isTv && !kids && settings.homeGroup.tvClassicHome
+    val classicScope = if (classicHome) "-classic" else ""
+    fun cacheScope(of: BrowseView) = kidCacheScope + if (of == BrowseView.Home) classicScope else ""
+    val cacheKey = HomeCache.key(view, tmdbKey != null, settings) + cacheScope(view)
+    if (Perf.isTv) {
+        // Another layout has rows of its own: the ones on screen belong to the last.
+        var shownScope by remember { mutableStateOf(classicScope) }
+        if (shownScope != classicScope) { shownScope = classicScope; rows.remove(BrowseView.Home) }
+    }
     val trackerKey = TrackerRows.key(view, settings, trackers)
     val trackerFile = HomeCache.trackerFile(trackerKey)
-    val activeCacheKeys = remember(tmdbKey != null, settings, trackers, kidCacheScope) {
+    val activeCacheKeys = remember(tmdbKey != null, settings, trackers, kidCacheScope, classicScope) {
         BrowseView.entries.flatMap {
             listOf(
-                HomeCache.key(it, tmdbKey != null, settings) + kidCacheScope,
+                HomeCache.key(it, tmdbKey != null, settings) + cacheScope(it),
                 HomeCache.trackerFile(TrackerRows.key(it, settings, trackers)),
             )
         }.toSet()
@@ -168,7 +177,7 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
     if (rows[view] == null) HomeCache.peek(cacheKey)?.let { rows[view] = it }
     // Fresh rows are fetched at most every 15 minutes per row set, not on every return to Home.
     val refreshKey = "$cacheKey|${addons.joinToString(",") { it.manifest.id }}"
-    LaunchedEffect(view, addons, builtins, tmdbKey, homeLanguages, textLanguages) {
+    LaunchedEffect(view, addons, builtins, tmdbKey, homeLanguages, textLanguages, classicHome) {
         if (rows[view] == null) HomeCache.load(context, cacheKey)?.let { if (rows[view] == null) rows[view] = it }
         if (addons.isEmpty() || (rows[view] != null && HomeRefresh.isFresh(refreshKey))) return@LaunchedEffect
         // With cached rows on screen, the fresh set is gathered aside and swapped in whole.
@@ -181,6 +190,7 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
         val built = when {
             view == BrowseView.Anime -> emptyList()
             kid != null -> kidsRows(view, key, kid.age, repository.metaAddons())
+            classicHome && view == BrowseView.Home -> buildRows(view, repository.metaAddons(), repository.metaAddons())
             key != null -> tmdbRows(view, key).ifEmpty { buildRows(view, addons, repository.metaAddons()) }
             view == BrowseView.Home -> cinemetaRows(repository.metaAddons()).ifEmpty { buildRows(view, addons, repository.metaAddons()) }
             else -> buildRows(view, addons, repository.metaAddons())
@@ -192,7 +202,7 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
         // Anime rows arrive one at a time (the anime catalogs allow a few calls a second).
         val anime = when {
             view == BrowseView.Anime -> Jikan.animeRows()
-            view == BrowseView.Home && kid == null && !HarborDisplay.settings.hideAnime && !HarborDisplay.settings.animeRoomOnly -> Jikan.homeRows()
+            view == BrowseView.Home && kid == null && !classicHome && !HarborDisplay.settings.hideAnime && !HarborDisplay.settings.animeRoomOnly -> Jikan.homeRows()
             else -> emptyList()
         }
         // The Anime page's AniList rows come in alongside MyAnimeList's (anime.tsx).
@@ -246,7 +256,7 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
     if (Perf.isTv) LaunchedEffect(activeCacheKeys, rows[view] != null) {
         if (rows[view] == null) return@LaunchedEffect
         kotlinx.coroutines.delay(2_500)
-        BrowseView.entries.forEach { if (it != view) HomeCache.load(context, HomeCache.key(it, tmdbKey != null, settings) + kidCacheScope) }
+        BrowseView.entries.forEach { if (it != view) HomeCache.load(context, HomeCache.key(it, tmdbKey != null, settings) + cacheScope(it)) }
     }
 
     // Trakt, Simkl and MyAnimeList rows, loaded beside the catalogs.
@@ -631,7 +641,8 @@ private fun bigPictureRows(
         "cw", if (view == BrowseView.Shows) "Pick up where you left off" else "Jump back in",
         cw = resume, action = "Your library", onAction = { openPage("mystuff") },
     )
-    if (view == BrowseView.Home && hasTmdb) {
+    val classic = view == BrowseView.Home && display.homeGroup.tvClassicHome && app.harbor.android.data.KidsFilter.activeKid == null
+    if (view == BrowseView.Home && hasTmdb && !classic) {
         val services = app.harbor.android.data.StreamingServices.enabled(display).map { service ->
             app.harbor.android.ui.tv.TvService(
                 service.key, service.name, service.logo,
@@ -647,7 +658,7 @@ private fun bigPictureRows(
     fun catalog(row: CatalogRow, title: String = row.title) = app.harbor.android.ui.tv.TvRow(
         row.key, title, metas = row.metas.distinctBy { it.id }.take(24), action = "View all", onAction = { nav.openCatalog(row) },
     )
-    val rankFirst = display.showTop10 || ((view == BrowseView.Shows || view == BrowseView.Movies) && (current.firstOrNull()?.metas?.size ?: 0) >= 10)
+    val rankFirst = !classic && display.showTop10 || ((view == BrowseView.Shows || view == BrowseView.Movies) && (current.firstOrNull()?.metas?.size ?: 0) >= 10)
     current.firstOrNull()?.takeIf { rankFirst }?.let { first ->
         out += catalog(first, when (view) {
             BrowseView.Home -> "Top 10 Today"

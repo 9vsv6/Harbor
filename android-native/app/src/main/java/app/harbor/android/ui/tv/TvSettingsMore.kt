@@ -211,6 +211,7 @@ internal fun titlePageControls(s: AppSettings): List<Control> = buildList {
 }
 
 internal fun homeRowControls(s: AppSettings): List<Control> = buildList {
+    add(Control.Options("homeMode", "Home layout", if (s.homeGroup.tvClassicHome) "classic" else "harbor", options("harbor" to "Harbor", "classic" to "Classic")))
     add(Control.Push("pageBlocks", "Customize pages", "Move or hide the rows on Home, Movies, Shows and Anime."))
     add(switch("heroRotate", "Rotate the featured title", s.heroAutoRotate))
     add(switch("top10", "Top 10 row", s.showTop10))
@@ -381,6 +382,7 @@ internal fun commitMore(repository: Repository, id: String, value: String): Bool
         "spooktoberBanner" -> set { it.copy(spooktoberBanner = value) }
         "cwPlugins" -> app.harbor.android.data.plugins.Plugins.setPrefs { it.copy(continueOnHome = on) }
         "cwTrakt" -> set { it.copy(traktInContinueWatching = on) }
+        "homeMode" -> set { it.copy(homeGroup = it.homeGroup.copy(tvClassicHome = value == "classic")) }
         "libraryBookmarkedOnly" -> set { it.copy(homeGroup = it.homeGroup.copy(libraryBookmarkedOnly = on)) }
         "cwEpisodeStill" -> set { it.copy(homeGroup = it.homeGroup.copy(cwPreferEpisodeStill = on)) }
         "cwClear" -> set { it.copy(cwClearProviderProgress = on) }

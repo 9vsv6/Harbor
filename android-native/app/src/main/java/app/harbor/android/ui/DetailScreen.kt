@@ -113,6 +113,8 @@ fun DetailScreen(
     onStreams: (videoId: String, title: String) -> Unit,
     onOpen: (Meta) -> Unit = {},
     onOpenProfile: ((String) -> Unit)? = null,
+    /** TV: the list of sources, even when the best one would start by itself. */
+    onSources: (videoId: String, title: String) -> Unit = onStreams,
 ) {
     // A reviewer's Harbor profile opens over the page, as the reviews section's own links do.
     var profileOf by remember(id) { mutableStateOf<String?>(null) }
@@ -126,6 +128,8 @@ fun DetailScreen(
     // once, rather than an empty page under the top bar while the addons answer a second time.
     var meta by remember { mutableStateOf(MetaPreview.full(id) ?: MetaPreview.get(id)) }
     var full by remember { mutableStateOf(MetaPreview.full(id) != null) }
+    // "Play now" from the Discovery Queue: this page starts the title once it knows what to play.
+    var playAsked by remember(id) { mutableStateOf(app.harbor.android.ui.tv.TvPlayRequest.take(id)) }
     // Asked the addons this time: a page shown from memory still refreshes (a new episode, say).
     var fetched by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
@@ -368,11 +372,12 @@ fun DetailScreen(
                 shownScores,
                 listState,
                 onStreams,
+                onSources,
                 onOpen,
-                network,
-                anime,
-                relatedKitsu,
-                holdText,
+                playNow = playAsked && full, onPlayed = { playAsked = false }, network = network,
+                anime = anime,
+                relatedKitsu = relatedKitsu,
+                holdText = holdText,
                 episodeOrder = episodeOrder,
                 onOpenProfile = openProfile,
             )
@@ -413,7 +418,10 @@ private fun DetailBody(
     scores: List<Score>,
     listState: LazyListState,
     onStreams: (String, String) -> Unit,
+    onSources: (String, String) -> Unit,
     onOpen: (Meta) -> Unit,
+    playNow: Boolean = false,
+    onPlayed: () -> Unit = {},
     network: String? = null,
     anime: AnimeExtra? = null,
     relatedKitsu: Map<Int, Int> = emptyMap(),
@@ -747,6 +755,7 @@ private fun DetailBody(
     val play: () -> Unit = {
         if (isSeries) next?.let { onStreams(it.id, "${meta.name} · ${episodeLabel(it)}") } else onStreams(meta.id, meta.name)
     }
+    LaunchedEffect(playNow, next?.id) { if (playNow && (!isSeries || next != null)) { onPlayed(); play() } }
 
     // Harbor's Season Explorer: with a TVDB or TMDB key, or Harbor's TVDB service for anime.
     val providerKeys by repository.providerKeys.collectAsState()
@@ -867,15 +876,15 @@ private fun DetailBody(
                     }
                     app.harbor.android.ui.tv.TvDetailHero(
                         meta, details?.logo ?: meta.logoUrl, details?.tagline, tvScores, facts, details?.overview ?: meta.description, holdText,
-                        height = (screenH * 0.74f).dp,
-                    ) {
-                        TvHeroActions(
-                            repository, meta, details, isSeries, playLabel, 0f, play,
+                        height = (screenH * 0.72f).dp, awards = awards, keyNote = tmdbKey == null,
+                    ) { readMore ->
+                        app.harbor.android.ui.tv.TvHeroActions(
+                            repository, meta, details, isSeries, playLabel, repository.progressFor(if (isSeries) next?.id ?: meta.id else meta.id, meta.id), play,
+                            sources = { onSources(meta.id, meta.name) },
                             trailer = { trailersOpen = true },
                             trailerOpen = trailersOpen,
                             prepareTrailer = { app.harbor.android.data.Trailers.prepare(meta, repository.tmdbKey.value, repository.metaAddons(), season, app.harbor.android.data.Trailers.height(HarborDisplay.settings.trailerQuality)) },
-                            download = { onStreams(meta.id, meta.name) },
-                            playFocus = tvPlay,
+                            playFocus = tvPlay, readMore = readMore,
                         )
                     }
                     LaunchedEffect(Unit) { runCatching { tvPlay.requestFocus() } }
@@ -908,6 +917,7 @@ private fun DetailBody(
                     onPlay = { video -> onStreams(video.id, "${meta.name} · ${episodeLabel(video)}") },
                     reviewMeta = meta,
                     page = episodePage, onPage = selectPage, next = next,
+                    watched = { it.id in shelves.watched }, progress = { repository.progressFor(it.id, meta.id) },
                 )
             }
             if (tv && isSeries && seasons.isNotEmpty()) item(key = "tv-episode-heatmap") {
@@ -1029,7 +1039,7 @@ private fun DetailBody(
             if (details != null && (details.backdrops.isNotEmpty() || details.posters.isNotEmpty())) {
                 item(key = "media") { MediaGallery(details, side, wide) }
             }
-            if (awards.isNotEmpty()) item(key = "awards") { AwardsSection(awards, side) }
+            if (awards.isNotEmpty()) item(key = "awards") { if (tv) app.harbor.android.ui.tv.TvAwardsRow(awards) else AwardsSection(awards, side) }
             if (canon.isNotEmpty()) item(key = "canon") { CanonSection(canon, side) }
             if (titles.isNotEmpty()) item(key = "titles") { Titled("Titles", titles, if (wide) 3 else 2, side) }
             if (info.isNotEmpty()) item(key = "info") { Information(info, if (wide) 3 else 2, side) }

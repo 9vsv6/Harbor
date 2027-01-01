@@ -123,6 +123,8 @@ fun StreamsScreen(
     onBack: () -> Unit,
     /** Start the best source without asking (the play queue), whatever the auto-play setting says. */
     forceAutoPlay: Boolean = false,
+    /** Opened to look at the list: nothing starts by itself, whatever the auto-play setting says. */
+    browse: Boolean = false,
     /** Harbor PC: a plugin's links fill this same page, each as its server answers. */
     plugin: PluginLinks? = null,
     /** Opens Addons, from the page that says none of them has streams for this. */
@@ -131,7 +133,7 @@ fun StreamsScreen(
 ) {
     // The rows' DUB/SUB pill is only for anime (PC's isAnime).
     androidx.compose.runtime.CompositionLocalProvider(LocalAnimeStreams provides app.harbor.android.data.AnimeDetect.isAnimeId(metaId)) {
-        StreamsScreenBody(repository, type, metaId, videoId, title, onBack, forceAutoPlay, plugin, onOpenAddons, onPlay)
+        StreamsScreenBody(repository, type, metaId, videoId, title, onBack, forceAutoPlay, browse, plugin, onOpenAddons, onPlay)
     }
 }
 
@@ -144,6 +146,7 @@ private fun StreamsScreenBody(
     title: String,
     onBack: () -> Unit,
     forceAutoPlay: Boolean,
+    browse: Boolean,
     plugin: PluginLinks?,
     onOpenAddons: (() -> Unit)?,
     onPlay: (Ready) -> Unit,
@@ -193,7 +196,7 @@ private fun StreamsScreenBody(
         restore = { l -> l.mapNotNull { e -> Facet.entries.firstOrNull { it.name == e.substringBefore('=') }?.let { it to e.substringAfter('=') } }.toMap() },
     )) { mutableStateOf<Map<Facet, String>>(emptyMap()) }
     // Auto-play once per visit: coming back from the player shows the list instead.
-    var autoPlayed by rememberSaveable(videoId) { mutableStateOf(false) }
+    var autoPlayed by rememberSaveable(videoId) { mutableStateOf(browse) }
 
     // TV: the source whose link is being fetched, for Big Picture's Connecting screen.
     var connecting by remember { mutableStateOf<RankedStream?>(null) }

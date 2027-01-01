@@ -693,6 +693,9 @@ private fun HarborRoot(repository: Repository) {
                         onGenre = { type, genre -> nav.openCatalog(AddonClient.CINEMETA_ID, type, "top", genre, "$genre Movies") },
                     )
                 }
+                if (tv) tvPage("queue") {
+                    app.harbor.android.ui.tv.TvQueue(repository, onOpen = { open(it) }, onSettings = { nav.selectTab(Tab.Profile) }, onBack = { nav.popBackStack() })
+                }
                 if (!tv) tvPage("manga") {
                     app.harbor.android.ui.manga.MangaRootScreen(repository, wide, onFullscreenChange = { readerFullscreen = it }, onOpenTitle = { open(it) })
                 }
@@ -904,6 +907,7 @@ private fun HarborRoot(repository: Repository) {
                         id,
                         onBack = { nav.popBackStack() },
                         onStreams = { videoId, title -> nav.playHere(type, id, videoId, title) },
+                        onSources = { videoId, title -> nav.openStreams(type, id, videoId, title, browse = true) },
                         onOpen = { open(it) },
                     )
                 }
@@ -947,13 +951,14 @@ private fun HarborRoot(repository: Repository) {
                     )
                 }
                 tvPage(
-                    "streams/{type}/{metaId}/{videoId}?title={title}&queue={queue}",
+                    "streams/{type}/{metaId}/{videoId}?title={title}&queue={queue}&browse={browse}",
                     arguments = listOf(
                         navArgument("type") { type = NavType.StringType },
                         navArgument("metaId") { type = NavType.StringType },
                         navArgument("videoId") { type = NavType.StringType },
                         navArgument("title") { type = NavType.StringType; defaultValue = "" },
                         navArgument("queue") { type = NavType.StringType; defaultValue = "" },
+                        navArgument("browse") { type = NavType.BoolType; defaultValue = false },
                     ),
                 ) { back ->
                     val args = back.arguments
@@ -963,7 +968,7 @@ private fun HarborRoot(repository: Repository) {
                     val title = args?.getString("title").orEmpty()
                     // Played from the queue: the best source starts on its own, and the player knows which item it is.
                     val queueItem = args?.getString("queue").orEmpty().ifEmpty { null }
-                    StreamsScreen(repository, type, metaId, videoId, title, onBack = { nav.popBackStack() }, forceAutoPlay = queueItem != null || app.harbor.android.data.together.Together.autoPlays(metaId, videoId), onOpenAddons = { nav.navigate("addons") }) { ready ->
+                    StreamsScreen(repository, type, metaId, videoId, title, onBack = { nav.popBackStack() }, forceAutoPlay = queueItem != null || app.harbor.android.data.together.Together.autoPlays(metaId, videoId), browse = args?.getBoolean("browse") == true, onOpenAddons = { nav.navigate("addons") }) { ready ->
                         context.startActivity(PlayerActivity.intent(context, ready, type, metaId, videoId, title).apply { queueItem?.let { putExtra(PlayerActivity.EXTRA_QUEUE_ITEM, it) } })
                     }
                 }
@@ -1325,8 +1330,8 @@ private fun NavHostController.playHere(type: String, metaId: String, videoId: St
     } else openStreams(type, metaId, videoId, title, queueItem)
 }
 
-private fun NavHostController.openStreams(type: String, metaId: String, videoId: String, title: String, queueItem: String? = null) =
-    navigate("streams/${enc(type)}/${enc(metaId)}/${enc(videoId)}?title=${enc(title)}&queue=${enc(queueItem.orEmpty())}")
+private fun NavHostController.openStreams(type: String, metaId: String, videoId: String, title: String, queueItem: String? = null, browse: Boolean = false) =
+    navigate("streams/${enc(type)}/${enc(metaId)}/${enc(videoId)}?title=${enc(title)}&queue=${enc(queueItem.orEmpty())}&browse=$browse")
 
 private fun NavHostController.openCatalog(addonId: String, type: String, catalogId: String, genre: String?, title: String) =
     navigate("catalog/${enc(addonId)}/${enc(type)}/${enc(catalogId)}?genre=${enc(genre.orEmpty())}&title=${enc(title)}")
