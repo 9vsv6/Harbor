@@ -73,12 +73,17 @@ object LogoTone {
  */
 class ToneLogo(val request: ImageRequest, val filter: ColorFilter?, val onSuccess: (coil.compose.AsyncImagePainter.State.Success) -> Unit)
 
+/** On a TV no larger than its largest place: some logos are several thousand dots wide, and each one you stop on is read and sent to the GPU. */
+internal fun toneLogoRequest(context: android.content.Context, url: String): ImageRequest =
+    ImageRequest.Builder(context).data(url).allowHardware(false)
+        .apply { if (app.harbor.android.perf.Perf.isTv) size(1000, 500).precision(coil.size.Precision.INEXACT) }.build()
+
 @Composable
 fun rememberToneLogo(url: String): ToneLogo {
     val context = LocalContext.current
     var dark by remember(url) { mutableStateOf(LogoTone.isDark(url)) }
     val scope = rememberCoroutineScope()
-    val request = remember(url) { ImageRequest.Builder(context).data(url).allowHardware(false).build() }
+    val request = remember(url) { toneLogoRequest(context, url) }
     return ToneLogo(request, if (dark == true) LogoTone.invert else null) { state ->
         if (dark == null) scope.launch {
             // Off the main thread: each title you stop on brings a new logo, and its pixels are read one by one.

@@ -12,15 +12,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -136,14 +134,18 @@ fun Modifier.harborPage(): Modifier = this then HarborPageElement
 @Composable
 internal fun PageFade(modifier: Modifier) {
     if (!HarborBackdrop.shown) return
-    Box(
-        modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            .drawWithContent {
-                drawContent()
-                drawRect(Brush.verticalGradient(0.35f to Color.Transparent, 0.97f to Color.Black), blendMode = BlendMode.DstIn)
-            }
-            .harborPage(),
-    )
+    Box(modifier.harborPage(PageFadeIn))
+}
+
+private val PageFadeIn = listOf(0.35f to 0f, 0.97f to 1f)
+
+/** The page's background, coming and going down its height as [fade] says: how much of it there is, at each part of the way. */
+internal fun Modifier.harborPage(fade: List<Pair<Float, Float>>): Modifier = this then FadedPageElement(fade)
+
+private data class FadedPageElement(val fade: List<Pair<Float, Float>>) : ModifierNodeElement<HarborPageNode>() {
+    override fun create() = HarborPageNode(fade)
+    override fun update(node: HarborPageNode) { node.fade = fade; node.invalidateDraw() }
+    override fun InspectorInfo.inspectableProperties() { name = "harborPage" }
 }
 
 private data object HarborPageElement : ModifierNodeElement<HarborPageNode>() {
@@ -152,7 +154,7 @@ private data object HarborPageElement : ModifierNodeElement<HarborPageNode>() {
     override fun InspectorInfo.inspectableProperties() { name = "harborPage" }
 }
 
-private class HarborPageNode : Modifier.Node(), DrawModifierNode, LayoutAwareModifierNode, GlobalPositionAwareModifierNode {
+private class HarborPageNode(var fade: List<Pair<Float, Float>>? = null) : Modifier.Node(), DrawModifierNode, LayoutAwareModifierNode, GlobalPositionAwareModifierNode {
     private var place: LayoutCoordinates? = null
     private var drawnAt = Offset.Zero
 
@@ -163,7 +165,16 @@ private class HarborPageNode : Modifier.Node(), DrawModifierNode, LayoutAwareMod
         if (HarborBackdrop.shown && coordinates.isAttached && coordinates.positionInRoot() != drawnAt) invalidateDraw()
     }
 
+    private var mixed: List<Any>? = null
+    private var mixedBrush: Brush? = null
+
     override fun ContentDrawScope.draw() {
+        fade?.let { drawFaded(it); return drawContent() }
+        drawPage()
+        drawContent()
+    }
+
+    private fun DrawScope.drawPage() {
         drawRect(HarborColors.Canvas)
         if (HarborBackdrop.shown) {
             val here = place?.takeIf { it.isAttached }
@@ -171,7 +182,41 @@ private class HarborPageNode : Modifier.Node(), DrawModifierNode, LayoutAwareMod
             if (window == null) drawBackdrop(Offset.Zero, size)
             else drawBackdrop(here.positionInRoot().also { drawnAt = it }, Size(window.width.toFloat(), window.height.toFloat()))
         }
-        drawContent()
+    }
+
+    private fun DrawScope.drawFaded(fade: List<Pair<Float, Float>>) {
+        val canvas = HarborColors.Canvas
+        if (!HarborBackdrop.shown) return drawRect(Brush.verticalGradient(*fade.map { (at, much) -> at to canvas.copy(alpha = much) }.toTypedArray()))
+        val mask = Brush.verticalGradient(*fade.map { (at, much) -> at to Color.Black.copy(alpha = much) }.toTypedArray())
+        if (HarborBackdrop.image != null) {
+            // A picture and what darkens it have to be put together before they can fade as one.
+            drawContext.canvas.saveLayer(androidx.compose.ui.geometry.Rect(Offset.Zero, size), androidx.compose.ui.graphics.Paint())
+            drawPage()
+            drawRect(mask, blendMode = BlendMode.DstIn)
+            return drawContext.canvas.restore()
+        }
+        // Gradients are one small picture already: it is thinned out as it is drawn, with no layer of its own.
+        val here = place?.takeIf { it.isAttached }
+        val at = here?.positionInRoot() ?: Offset.Zero
+        val window = here?.findRootCoordinates()?.size?.let { Size(it.width.toFloat(), it.height.toFloat()) } ?: size
+        drawnAt = at
+        val picture = MixedGradients.of(HarborBackdrop.gradients, canvas, window)
+        val key = listOf(picture, at, window, size, fade)
+        if (mixed != key) {
+            mixed = key
+            val page = android.graphics.BitmapShader(picture.asAndroidBitmap(), android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP)
+            page.setLocalMatrix(android.graphics.Matrix().apply {
+                setScale(ceil(window.width) / picture.width, ceil(window.height) / picture.height)
+                postTranslate(-at.x, -at.y)
+            })
+            val thin = (mask as androidx.compose.ui.graphics.ShaderBrush).createShader(size)
+            mixedBrush = androidx.compose.ui.graphics.ShaderBrush(android.graphics.ComposeShader(page, thin, android.graphics.PorterDuff.Mode.DST_IN))
+        }
+        mixedBrush?.let { drawRect(it) }
+        // Where the page is whole again it is drawn plainly: thinned out, its last row went missing at some places of a
+        // scrolling page, and the art's shade showed there as a line.
+        val (whole, much) = fade.last()
+        if (much == 1f && whole < 1f) clipRect(top = ceil(size.height * whole)) { this@drawFaded.drawPage() }
     }
 }
 

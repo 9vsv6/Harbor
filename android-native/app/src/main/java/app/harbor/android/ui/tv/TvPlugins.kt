@@ -270,7 +270,8 @@ private fun pluginBand(key: String, plugin: String, title: String, blurb: String
 /** A plugin's poster as Big Picture draws one: the name over a fade while it holds the ring. */
 @Composable
 private fun PluginTile(item: PluginBrowse.Item, width: Dp, focus: FocusRequester, onFocused: () -> Unit, onClick: () -> Unit) {
-    TvTileBox(width, 2f / 3f, u(5f), focus, onFocused, onClick) { focused ->
+    TvTileBox(width, 2f / 3f, u(5f), focus, onFocused, onClick) { ring ->
+        val focused by ring
         PluginImage(item.poster, item.posterHeaders, Modifier.fillMaxSize())
         val prefs = Plugins.prefs
         val badges = listOfNotNull(item.quality?.takeIf { prefs.posterQuality }, item.language?.takeIf { prefs.posterLanguages })

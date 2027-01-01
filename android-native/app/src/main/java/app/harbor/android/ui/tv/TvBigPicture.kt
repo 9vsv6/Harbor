@@ -1,5 +1,6 @@
 package app.harbor.android.ui.tv
 
+import androidx.compose.ui.graphics.drawscope.clipRect
 import android.view.KeyEvent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -106,6 +107,7 @@ import coil.size.Precision
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 // Harbor PC's Big Picture (src/views/big-picture: bp-home, bp-spotlight, bp-rail, bp-row, bp-tile,
@@ -336,7 +338,7 @@ fun TvBigPictureHome(
                                 },
                         ) {
                             TvRailRow(
-                                row, active = position == 0,
+                                row, active = { position == 0 },
                                 takeFocus = takeFocus,
                                 onFocusTaken = { focusRowAbove = null },
                                 firstFocus = if (index == 0) firstFocus else null,
@@ -479,53 +481,36 @@ internal fun TvAmbient(meta: Meta?, headers: Map<String, String> = emptyMap(), w
         delay(if (art == null) 0 else 260)
         art = next
     }
-    // The page colour is the window's own (nothing paints it again), the art is drawn straight onto
-    // it, and all of the shading is a single layer the GPU keeps: the art changes with every focus
-    // move, but the shading never does, so each frame puts it on screen in one pass instead of six.
-    Box(Modifier.fillMaxSize()) {
-        // The art takes the right 76 % of the screen.
-        Box(Modifier.fillMaxHeight().fillMaxWidth(0.76f).align(Alignment.TopEnd)) {
+    // The page colour is the window's own (nothing paints it again). Each backdrop has its shading painted into it
+    // as it is read (AmbientShade), so a frame puts both on screen in one pass.
+    val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
+    val density = LocalDensity.current
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val page = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
+        if (page.width < 4f || page.height < 4f) return@BoxWithConstraints
+        val shade = remember(page, direction, HarborColors.Canvas) { AmbientShade(page, direction == androidx.compose.ui.unit.LayoutDirection.Rtl, density) }
+        SideEffect { AmbientShade.last = shade }
+        // The shaded backdrop that covers its part of the page; until one does, the shading lies there by itself.
+        var covered by remember(shade) { mutableStateOf<String?>(null) }
+        var under by remember { mutableStateOf(art) }
+        Spacer(Modifier.fillMaxSize().drawBehind {
+            if (covered == null || covered != under) drawSmall(shade.picture)
+            else clipRect(
+                left = if (shade.artLeft == 0) shade.artWidth.toFloat() else 0f,
+                right = if (shade.artLeft == 0) size.width else shade.artLeft.toFloat(),
+            ) { this@drawBehind.drawSmall(shade.picture) }
+        })
+        Box(Modifier.fillMaxHeight().width(with(density) { shade.artWidth.toDp() }).align(Alignment.TopEnd)) {
             val layer: @Composable (String, Modifier, () -> Unit) -> Unit = { url, modifier, onLoaded ->
-                val request = remember(url) { ambientRequest(context, url, headers) }
-                AsyncImage(request, null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, onSuccess = { onLoaded() }, modifier = modifier.fillMaxSize())
+                val request = remember(url, shade) { ambientRequest(context, url, headers, shade) }
+                AsyncImage(request, null, contentScale = ContentScale.FillBounds, onSuccess = { onLoaded() }, modifier = modifier.fillMaxSize())
             }
-            if (Perf.motion) AmbientFade(art, layer) else art?.let { androidx.compose.runtime.key(it) { layer(it, Modifier) {} } }
+            if (Perf.motion) AmbientFade(art, under, { under = it }, { covered = it }, layer)
+            else {
+                SideEffect { under = art }
+                art?.let { androidx.compose.runtime.key(it) { layer(it, Modifier) { covered = it } } }
+            }
         }
-        // The art fading in from its left edge (ENVELOPE), scrim-side, the page fade at the bottom, the
-        // top fade and the void behind the copy.
-        Box(
-            Modifier.fillMaxSize().then(LowTierLayer).drawWithCache {
-                val artLeft = size.width * 0.24f
-                val envelope = Brush.horizontalGradient(
-                    0f to HarborColors.Canvas, 0.17f to HarborColors.Canvas.copy(alpha = 0.5f), 0.38f to Color.Transparent,
-                    startX = artLeft, endX = size.width,
-                )
-                val side = Brush.horizontalGradient(
-                    0f to Void.copy(alpha = 0.82f), 0.3f to Void.copy(alpha = 0.52f), 0.52f to Void.copy(alpha = 0.16f), 0.7f to Color.Transparent,
-                    endX = size.width,
-                )
-                val floor = Brush.verticalGradient(
-                    0.42f to Color.Transparent, 0.62f to HarborColors.Canvas.copy(alpha = 0.55f), 0.8f to HarborColors.Canvas.copy(alpha = 0.92f), 1f to HarborColors.Canvas,
-                    endY = size.height,
-                )
-                val top = Brush.verticalGradient(0f to Void.copy(alpha = 0.8f), 0.26f to Color.Transparent, endY = size.height)
-                val left = Brush.radialGradient(
-                    0f to Void, 0.38f to Void.copy(alpha = 0.55f), 0.7f to Color.Transparent,
-                    center = Offset(size.width * 0.08f, size.height * 0.38f), radius = size.width * 0.75f,
-                )
-                val rtl = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
-                shading("ambient") {
-                    // The art and the words swap sides in Arabic, so the shading between them does too.
-                    scale(if (rtl) -1f else 1f, 1f) {
-                        drawRect(envelope, topLeft = Offset(artLeft, 0f), size = Size(size.width - artLeft, size.height))
-                        drawRect(side)
-                        drawRect(left)
-                    }
-                    drawRect(floor)
-                    drawRect(top)
-                }
-            },
-        )
     }
 }
 
@@ -536,18 +521,17 @@ internal fun TvAmbient(meta: Meta?, headers: Map<String, String> = emptyMap(), w
  * at that alpha (ModulateAlpha), and the old one stays opaque under it.
  */
 @Composable
-private fun AmbientFade(art: String?, layer: @Composable (String, Modifier, () -> Unit) -> Unit) {
-    var under by remember { mutableStateOf(art) }
+private fun AmbientFade(art: String?, under: String?, onUnder: (String?) -> Unit, onCovered: (String) -> Unit, layer: @Composable (String, Modifier, () -> Unit) -> Unit) {
     var over by remember { mutableStateOf<String?>(null) }
     val fade = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(art) {
         when {
             art == under -> over = null
-            art == null -> { under = null; over = null }
+            art == null -> { onUnder(null); over = null }
             else -> {
                 // A fade more than half done is kept: the next one starts from it.
-                if (over != null && fade.value >= 0.5f) under = over
+                over?.takeIf { fade.value >= 0.5f }?.let { onCovered(it); onUnder(it) }
                 fade.snapTo(0f)
                 over = art
             }
@@ -557,10 +541,11 @@ private fun AmbientFade(art: String?, layer: @Composable (String, Modifier, () -
     // By address, so the picture that finishes fading in keeps its image as it becomes the one under.
     for (url in listOfNotNull(under, over).distinct()) androidx.compose.runtime.key(url) {
         layer(url, if (url == over) fading else Modifier) {
-            if (url == over) scope.launch {
+            if (url == under) onCovered(url)
+            else if (url == over) scope.launch {
                 // Interrupted by a newer backdrop (snapTo above), which then fades in from this one.
                 fade.animateTo(1f, tween(520))
-                if (over == url) { under = url; over = null }
+                if (over == url) { onCovered(url); onUnder(url); over = null }
             }
         }
     }
@@ -638,7 +623,7 @@ private fun SpotlightTitle(meta: Meta) {
 @Composable
 private fun TvRailRow(
     row: TvRow,
-    active: Boolean,
+    active: () -> Boolean,
     takeFocus: Boolean,
     onFocusTaken: () -> Unit,
     firstFocus: FocusRequester?,
@@ -730,7 +715,7 @@ private fun TvRailRow(
 }
 
 @Composable
-private fun RowHeader(row: TvRow, active: Boolean, seeAll: FocusRequester, armed: Boolean, onArmed: (Boolean) -> Unit) {
+private fun RowHeader(row: TvRow, active: () -> Boolean, seeAll: FocusRequester, armed: Boolean, onArmed: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = TvInsets.Gutter),
         verticalAlignment = Alignment.CenterVertically,
@@ -746,7 +731,7 @@ private fun RowHeader(row: TvRow, active: Boolean, seeAll: FocusRequester, armed
             val focused by source.collectIsFocusedAsState()
             // Printed while the row holds the ring, so where it leads is taught rather than hidden.
             Row(
-                Modifier.graphicsLayer { alpha = if (active || focused) 1f else 0f }
+                Modifier.graphicsLayer { alpha = if (active() || focused) 1f else 0f }
                     .clip(RoundedCornerShape(50))
                     // Its own dark ground: over a bright backdrop the words alone could not be read.
                     .background(if (focused) HarborColors.Ink else HarborColors.Canvas.copy(alpha = 0.72f))
@@ -770,16 +755,24 @@ private const val FOCUSED_TILE_SCALE = 1.03f
 
 @Composable
 internal fun Modifier.bpFocus(focused: Boolean, radius: Dp): Modifier {
-    val targetScale = if (focused) FOCUSED_TILE_SCALE else 1f
-    // Read while drawing, not here: here, every frame of the lift composed the whole card again.
-    val lift = if (Perf.motion) animateFloatAsState(targetScale, tween(190), label = "lift") else null
+    val now = androidx.compose.runtime.rememberUpdatedState(focused)
+    return bpFocus(now, radius)
+}
+
+/** [focused] is read while drawing: the card the ring leaves and the one it comes to aren't composed again for it. */
+@Composable
+internal fun Modifier.bpFocus(focused: State<Boolean>, radius: Dp): Modifier {
+    val lift = remember { Animatable(if (focused.value) FOCUSED_TILE_SCALE else 1f) }
+    if (Perf.motion) LaunchedEffect(focused) {
+        androidx.compose.runtime.snapshotFlow { focused.value }.collectLatest { lift.animateTo(if (it) FOCUSED_TILE_SCALE else 1f, tween(190)) }
+    }
     val density = LocalDensity.current
     val r = with(density) { radius.toPx() }
     val gap = with(density) { 2.dp.toPx() }
     return this
-        .graphicsLayer { val scale = lift?.value ?: targetScale; scaleX = scale; scaleY = scale; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f) }
+        .graphicsLayer { val scale = if (Perf.motion) lift.value else if (focused.value) FOCUSED_TILE_SCALE else 1f; scaleX = scale; scaleY = scale; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f) }
         .drawBehind {
-            if (!focused) return@drawBehind
+            if (!focused.value) return@drawBehind
             drawRoundRect(FocusStroke, Offset(-2 * gap, -2 * gap), Size(size.width + 4 * gap, size.height + 4 * gap), CornerRadius(r + 2 * gap))
             drawRoundRect(Void, Offset(-gap, -gap), Size(size.width + 2 * gap, size.height + 2 * gap), CornerRadius(r + gap))
         }
@@ -794,11 +787,11 @@ internal fun TvTileBox(
     onFocused: () -> Unit,
     onClick: () -> Unit,
     background: Color = Panel,
-    content: @Composable androidx.compose.foundation.layout.BoxScope.(focused: Boolean) -> Unit,
+    content: @Composable androidx.compose.foundation.layout.BoxScope.(focused: State<Boolean>) -> Unit,
 ) {
     val source = remember { MutableInteractionSource() }
-    val focused by source.collectIsFocusedAsState()
-    val shape = RoundedCornerShape(radius)
+    val focused = source.collectIsFocusedAsState()
+    val shape = remember(radius) { RoundedCornerShape(radius) }
     Box(
         Modifier.width(width).aspectRatio(ratio)
             .bpFocus(focused, radius)
@@ -837,21 +830,26 @@ internal fun PosterTile(meta: Meta, focus: FocusRequester?, onFocused: () -> Uni
             placeholder = if (swap == null) PanelPainter else null, error = PanelPainter, fallback = PanelPainter,
         )
         CardTag(meta, Modifier.align(Alignment.TopStart))
-        // The title shows on the focused card (or a card with no art), over a fade (bp-tile).
-        val titled = poster == null && !waiting || focused && !HarborDisplay.settings.hidePosterTitles
-        if (titled) Box(Modifier.fillMaxSize().background(PosterTitleFade))
-        // The title sits on the score badges by layout. Measuring the badges into a state and padding the
-        // title by it composed each card twice as it scrolled in, and again as each score arrived.
-        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(bottom = u(5f))) {
-            if (titled) NameText(
-                title, color = HarborColors.Ink, fontSize = s(9f), fontWeight = FontWeight.Bold, lineHeight = s(11f),
-                maxLines = 2, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = u(6f), end = u(6f), top = u(5f)),
-            )
-            TvScoreBadges(meta, Modifier.align(Alignment.End).padding(horizontal = u(5f)))
-        }
+        PosterTitle(title, meta, focused, always = poster == null && !waiting)
     }
     if (restore) LaunchedEffect(meta.id) { if (TvReturnFocus.consume(meta.id)) runCatching { requester.requestFocus() } }
+}
+
+/** The title shows on the focused card (or [always], on a card with no art), over a fade (bp-tile). Apart from the card, which isn't composed again for it. */
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.PosterTitle(title: String, meta: Meta, focused: State<Boolean>, always: Boolean) {
+    val titled = always || focused.value && !HarborDisplay.settings.hidePosterTitles
+    if (titled) Box(Modifier.fillMaxSize().background(PosterTitleFade))
+    // The title sits on the score badges by layout. Measuring the badges into a state and padding the
+    // title by it composed each card twice as it scrolled in, and again as each score arrived.
+    Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(bottom = u(5f))) {
+        if (titled) NameText(
+            title, color = HarborColors.Ink, fontSize = s(9f), fontWeight = FontWeight.Bold, lineHeight = s(11f),
+            maxLines = 2, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = u(6f), end = u(6f), top = u(5f)),
+        )
+        TvScoreBadges(meta, Modifier.align(Alignment.End).padding(horizontal = u(5f)))
+    }
 }
 
 /** The fade under a card's title, made once rather than on every recomposition of a card. */
@@ -929,7 +927,7 @@ private fun ServiceTile(service: TvService, focus: FocusRequester?, onFocused: (
     // White brands sit at 18 %, colours at 62 %; focus deepens the fill (bp-service-row's FILL).
     val white = service.tint == Color.White
     TvTileBox(u(119f), 1.2f, u(8f), focus, onFocused, onClick = service.onOpen, background = Color.Transparent) { focused ->
-        val alpha = (if (white) 0.18f else 0.62f) + if (focused) 0.18f else 0f
+        val alpha = (if (white) 0.18f else 0.62f) + if (focused.value) 0.18f else 0f
         Box(
             Modifier.fillMaxSize().background(lerpColor(Panel, service.tint, alpha))
                 .background(Brush.verticalGradient(0f to HarborColors.Ink.copy(alpha = 0.12f), 0.46f to Color.Transparent, 1f to Void.copy(alpha = 0.55f)))
@@ -1068,14 +1066,6 @@ private fun ServiceSpotlight(service: TvService, modifier: Modifier) {
     }
 }
 
-/**
- * An offscreen layer for the page's gradients, except where [shading] draws them from a small picture:
- * no blend modes here, so it only cost a full-screen 1080p buffer (about 8 MB) there.
- */
-internal val LowTierLayer: Modifier
-    get() = if (smallShading) Modifier
-    else Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-
 /** Every TV but the strongest: a 2 GB box with a newer Android has the same GPU as an older one. */
 private val smallShading get() = app.harbor.android.perf.Perf.tier != app.harbor.android.perf.DeviceTier.HIGH
 
@@ -1098,14 +1088,20 @@ private val pictures = object : LinkedHashMap<List<Any>, androidx.compose.ui.gra
 }
 
 /** [draw], made for the page's size, painted into a picture a quarter as wide and high; [name] says which one it is. */
-internal fun androidx.compose.ui.draw.CacheDrawScope.smallPicture(name: String, draw: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit): androidx.compose.ui.graphics.ImageBitmap {
+internal fun androidx.compose.ui.draw.CacheDrawScope.smallPicture(name: String, draw: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit) =
+    smallPicture(name, size, layoutDirection, this, draw)
+
+internal fun smallPicture(
+    name: String, size: Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density,
+    draw: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit,
+): androidx.compose.ui.graphics.ImageBitmap {
     val w = (size.width / 4f).toInt().coerceAtLeast(1)
     val h = (size.height / 4f).toInt().coerceAtLeast(1)
     val key = listOf(name, w, h, layoutDirection, HarborColors.Canvas, HarborColors.Elevated)
     pictures[key]?.let { return it }
     val picture = androidx.compose.ui.graphics.ImageBitmap(w, h)
     val full = size
-    androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(this, layoutDirection, androidx.compose.ui.graphics.Canvas(picture), Size(w.toFloat(), h.toFloat())) {
+    androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(density, layoutDirection, androidx.compose.ui.graphics.Canvas(picture), Size(w.toFloat(), h.toFloat())) {
         scale(w / full.width, h / full.height, pivot = Offset.Zero) {
             // Inside, size is the picture's: the gradients were built for the page's size.
             drawContext.size = full

@@ -2,6 +2,7 @@
 
 package app.harbor.android.ui
 
+import androidx.compose.ui.graphics.graphicsLayer
 import app.harbor.android.ui.theme.glass
 import app.harbor.android.ui.theme.harborPage
 import androidx.compose.ui.focus.focusProperties
@@ -989,7 +990,7 @@ internal fun TvConnecting(
         (meta?.background ?: meta?.poster)?.let { art ->
             AsyncImage(
                 art, null, contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().then(if (android.os.Build.VERSION.SDK_INT >= 31) Modifier.blur(24.dp) else Modifier).alpha(0.35f),
+                modifier = Modifier.fillMaxSize().then(if (android.os.Build.VERSION.SDK_INT >= 31) Modifier.blur(24.dp) else Modifier), alpha = 0.35f,
             )
         }
         Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0.3f to Color.Transparent, 1f to app.harbor.android.ui.tv.Void)))
@@ -1012,9 +1013,11 @@ internal fun TvConnecting(
             } else {
                 // A bar that runs while the link is fetched: there is no real percentage to show.
                 val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "connecting")
-                val x by transition.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1400)), label = "bar")
+                // Read while drawing, or every frame would compose and lay out the bar again.
+                val x = transition.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1400)), label = "bar")
                 BoxWithConstraints(Modifier.padding(top = app.harbor.android.ui.tv.u(6f)).fillMaxWidth().height(app.harbor.android.ui.tv.u(2.5f)).clip(RoundedCornerShape(50)).background(HarborColors.Ink.copy(alpha = 0.12f))) {
-                    Box(Modifier.offset(x = (maxWidth * 0.8f) * x).fillMaxWidth(0.2f).fillMaxHeight().clip(RoundedCornerShape(50)).background(HarborColors.Ink.copy(alpha = 0.85f)))
+                    val way = constraints.maxWidth * if (androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl) -0.8f else 0.8f
+                    Box(Modifier.graphicsLayer { translationX = way * x.value }.fillMaxWidth(0.2f).fillMaxHeight().clip(RoundedCornerShape(50)).background(HarborColors.Ink.copy(alpha = 0.85f)))
                 }
                 Text((status?.takeIf { it.isNotBlank() } ?: "Connecting").let { if (it.startsWith("Getting the link")) "Connecting" else it.removeSuffix("…") }.uppercase(), color = HarborColors.Ink, fontSize = app.harbor.android.ui.tv.s(8.5f), fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
             }

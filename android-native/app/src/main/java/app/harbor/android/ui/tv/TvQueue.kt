@@ -51,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -292,8 +293,12 @@ private fun QueueArt(meta: Meta?, forward: Boolean, rtl: Boolean) {
             }
         }
     }
-    Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(sideStops(rtl, 0.88f, 0.4f, 0f))))
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Void.copy(alpha = 0.94f))))
+    Box(Modifier.fillMaxSize().drawWithCache {
+        shading("queue") {
+            drawRect(Brush.horizontalGradient(sideStops(rtl, 0.88f, 0.4f, 0f)))
+            drawRect(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Void.copy(alpha = 0.94f)))
+        }
+    })
 }
 
 @Composable

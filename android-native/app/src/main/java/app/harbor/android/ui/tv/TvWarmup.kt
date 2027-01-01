@@ -70,7 +70,7 @@ internal object TvWarmup {
         val full = TvEnrich.load(meta, tmdbKey, metaAddons)
         // As TvAmbient and the spotlight's logo ask for them, so they are found in memory.
         full.background?.let { get(context, ambientRequest(context, it)) }
-        full.logoUrl?.let { get(context, ImageRequest.Builder(context).data(it).allowHardware(false).build()) }
+        full.logoUrl?.let { get(context, app.harbor.android.ui.toneLogoRequest(context, it)) }
     }
 
     private suspend fun poster(context: Context, meta: Meta, tmdbKey: String?) {
@@ -88,5 +88,5 @@ internal object TvWarmup {
 internal fun posterRequest(context: Context, url: String): ImageRequest =
     ImageRequest.Builder(context).data(url).size(Perf.posterWidthPx, (Perf.posterWidthPx * 1.5f).toInt()).build()
 
-internal fun ambientRequest(context: Context, url: String, headers: Map<String, String> = emptyMap()): ImageRequest =
-    ImageRequest.Builder(context).data(url).size(1280, 720).precision(Precision.INEXACT).apply { headers.forEach { (k, v) -> addHeader(k, v) } }.build()
+internal fun ambientRequest(context: Context, url: String, headers: Map<String, String> = emptyMap(), shade: AmbientShade? = AmbientShade.last): ImageRequest =
+    ImageRequest.Builder(context).data(url).size(1280, 720).precision(Precision.INEXACT).apply { headers.forEach { (k, v) -> addHeader(k, v) }; shade?.let { transformations(it.onto) } }.build()

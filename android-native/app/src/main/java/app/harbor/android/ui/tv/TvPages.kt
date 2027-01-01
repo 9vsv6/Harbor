@@ -135,7 +135,8 @@ internal fun TvWideCard(meta: Meta, width: Dp, focus: FocusRequester? = null, sh
     // Search's cards wear the title's logo; under the ring the name takes its place (bp-result-card.tsx).
     val logo = if (showLogo) meta.logoUrl else null
     var badLogo by remember(logo) { mutableStateOf(false) }
-    TvTileBox(width, 16f / 9f, u(6f), requester, onFocused = {}, onClick = { TvReturnFocus.mark(meta.id); onClick() }) { focused ->
+    TvTileBox(width, 16f / 9f, u(6f), requester, onFocused = {}, onClick = { TvReturnFocus.mark(meta.id); onClick() }) { ring ->
+        val focused by ring
         artwork?.let { AsyncImage(it, meta.name, contentScale = ContentScale.Crop, onError = { serviceFailed = true }, modifier = Modifier.fillMaxSize()) }
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Void.copy(alpha = 0.9f))))
         if (logo != null && !badLogo && !focused) {
@@ -499,7 +500,7 @@ private fun SearchMosaic(metas: List<Meta>) {
     val posters = remember(metas) { metas.mapNotNull { it.poster }.take(16) }
     if (posters.size < 8) return
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().graphicsLayer { alpha = 0.07f }, verticalArrangement = Arrangement.spacedBy(u(8f))) {
+        Column(Modifier.fillMaxSize().graphicsLayer { alpha = 0.07f; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }, verticalArrangement = Arrangement.spacedBy(u(8f))) {
             posters.chunked(8).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(u(8f))) {
                     row.forEach { AsyncImage(it, null, contentScale = ContentScale.Crop, modifier = Modifier.weight(1f).aspectRatio(2f / 3f).clip(RoundedCornerShape(u(5f)))) }

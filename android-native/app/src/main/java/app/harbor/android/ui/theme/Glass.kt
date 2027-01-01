@@ -17,14 +17,11 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
@@ -32,7 +29,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawOutline
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -137,11 +133,9 @@ fun Modifier.glassWindow(shape: Shape, solid: Color, edge: Color = Color.Transpa
 fun Modifier.glassButton(shape: Shape): Modifier = if (HarborGlass.on) glassWindow(shape, Color.Transparent) else clip(shape)
 
 /** Behind the glass search bar: the page's own colours over what scrolls up there, thinning out downwards. */
-internal fun Modifier.glassPageTop(): Modifier = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-    .drawWithContent {
-        drawContent()
-        drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.96f), 0.55f to Color.Black.copy(alpha = 0.86f), 1f to Color.Transparent), blendMode = BlendMode.DstIn)
-    }.harborPage()
+internal fun Modifier.glassPageTop(): Modifier = harborPage(PageTop)
+
+private val PageTop = listOf(0f to 0.96f, 0.55f to 0.86f, 1f to 0f)
 
 /** A page's panel as clear glass: a light veil, brighter at the top, and a lit edge. For panels drawn by hand. */
 internal fun DrawScope.drawGlassVeil(outline: Outline) = GlassVeil(outline).run { draw() }
@@ -223,6 +217,7 @@ private class GlassNode(var shape: Shape, val under: Under) :
     private var shader: Any? = null
     private var made: List<Any>? = null
     private var softness = -1f
+    private var stained = Color.Unspecified
     private var veil: GlassVeil? = null
     private var source: GlassSource? = null
     private var within = false
@@ -259,6 +254,7 @@ private class GlassNode(var shape: Shape, val under: Under) :
         lens = null
         small?.let { requireGraphicsContext().releaseGraphicsLayer(it) }
         small = null
+        softness = -1f
         made = null
         veil = null
     }
@@ -316,11 +312,13 @@ private class GlassNode(var shape: Shape, val under: Under) :
         val key = listOf(size, outline, blur, tint)
         if (made != key) {
             made = key
-            if (softness != blur * scale) {
+            if (softness != blur * scale || stained != tint) {
                 softness = blur * scale
-                under.renderEffect = if (blur >= 0.5f) RenderEffect.createBlurEffect(softness, softness, Shader.TileMode.CLAMP).asComposeRenderEffect() else null
+                stained = tint
+                val soft = if (blur >= 0.5f) RenderEffect.createBlurEffect(softness, softness, Shader.TileMode.CLAMP) else null
+                under.renderEffect = (if (bends) stain(tint, soft) else soft)?.asComposeRenderEffect()
             }
-            if (bends) (lens ?: requireGraphicsContext().createGraphicsLayer().also { lens = it }).renderEffect = bend(outline, tint).asComposeRenderEffect()
+            if (bends) (lens ?: requireGraphicsContext().createGraphicsLayer().also { lens = it }).renderEffect = bend(outline).asComposeRenderEffect()
         }
         under.clip = true
         under.record(IntSize(ceil(width * scale).toInt(), ceil(height * scale).toInt())) {
@@ -354,8 +352,16 @@ private class GlassNode(var shape: Shape, val under: Under) :
         }
     }
 
+    /** The glass's colour, worked out on the small picture: for each dot of a tall panel it was most of its cost. */
     @RequiresApi(33)
-    private fun ContentDrawScope.bend(outline: Outline, tint: Color): RenderEffect {
+    private fun stain(tint: Color, soft: RenderEffect?): RenderEffect {
+        val glass = RuntimeShader(STAIN).apply { setColorUniform("tint", tint.toArgb()) }
+        val stain = RenderEffect.createRuntimeShaderEffect(glass, "page")
+        return if (soft == null) stain else RenderEffect.createChainEffect(stain, soft)
+    }
+
+    @RequiresApi(33)
+    private fun ContentDrawScope.bend(outline: Outline): RenderEffect {
         val glass = shader as? RuntimeShader ?: RuntimeShader(LENS).also { shader = it }
         val round = (outline as? Outline.Rounded)?.roundRect
         glass.setFloatUniform("size", size.width, size.height)
@@ -366,10 +372,24 @@ private class GlassNode(var shape: Shape, val under: Under) :
         glass.setFloatUniform("rim", minOf(18.dp.toPx(), size.minDimension * 0.42f))
         glass.setFloatUniform("bend", minOf(26.dp.toPx(), size.minDimension * 0.5f))
         glass.setFloatUniform("dp", 1.dp.toPx())
-        glass.setColorUniform("tint", tint.toArgb())
         return RenderEffect.createRuntimeShaderEffect(glass, "page")
     }
 }
+
+/** The blurred page as the glass colours it: livelier, tinted, and a little lit. */
+private const val STAIN = """
+uniform shader page;
+layout(color) uniform half4 tint;
+
+half4 main(float2 at) {
+    half3 c = page.eval(at).rgb;
+    half grey = dot(c, half3(0.2126, 0.7152, 0.0722));
+    c = clamp(mix(half3(grey), c, 1.3), 0.0, 1.0);
+    // White writing has to stay readable over a bright poster.
+    c = mix(c, tint.rgb, min(tint.a + 0.48 * grey * grey, 1.0));
+    return half4(half3(clamp(c + 0.035, 0.0, 1.0)), 1.0);
+}
+"""
 
 /**
  * A thick pane with a rounded rim: flat in the middle, and towards the edge it shows what lies further in, the
@@ -382,19 +402,11 @@ uniform float4 radii;
 uniform float rim;
 uniform float bend;
 uniform float dp;
-layout(color) uniform half4 tint;
 
 float away(float2 p) {
     float r = p.y < 0.0 ? (p.x < 0.0 ? radii.x : radii.y) : (p.x < 0.0 ? radii.w : radii.z);
     float2 q = abs(p) - size * 0.5 + r;
     return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
-}
-
-half3 coloured(half3 c) {
-    half grey = dot(c, half3(0.2126, 0.7152, 0.0722));
-    c = clamp(mix(half3(grey), c, 1.3), 0.0, 1.0);
-    // White writing has to stay readable over a bright poster.
-    return mix(c, tint.rgb, min(tint.a + 0.48 * grey * grey, 1.0));
 }
 
 half4 main(float2 at) {
@@ -403,7 +415,7 @@ half4 main(float2 at) {
     float cover = clamp(0.5 - d, 0.0, 1.0);
     if (cover <= 0.0) return half4(0.0);
     // The flat middle, most of it, shows the page as it lies.
-    if (d <= -rim) return half4(half3(clamp(coloured(page.eval(at).rgb) + 0.035, 0.0, 1.0)), 1.0);
+    if (d <= -rim) return half4(page.eval(at).rgb, 1.0);
     float2 n = float2(away(p + float2(1.0, 0.0)) - away(p - float2(1.0, 0.0)), away(p + float2(0.0, 1.0)) - away(p - float2(0.0, 1.0)));
     n = n / max(length(n), 0.0001);
     float t = clamp(1.0 + d / rim, 0.0, 1.0);
@@ -411,11 +423,10 @@ half4 main(float2 at) {
     float2 from = at - n * curve * bend;
     float2 part = n * curve * 2.5 * dp;
     half3 c = half3(page.eval(from + part).r, page.eval(from).g, page.eval(from - part).b);
-    c = coloured(c);
     float lit = dot(n, float2(-0.5, -0.866));
     float line = smoothstep(-1.5 * dp, -0.25 * dp, d);
     float shine = line * (0.10 + 0.50 * pow(max(lit, 0.0), 1.6) + 0.28 * pow(max(-lit, 0.0), 2.2));
-    shine += 0.10 * t * t * t * abs(lit) + 0.035;
+    shine += 0.10 * t * t * t * abs(lit);
     c = clamp(c + shine, 0.0, 1.0);
     return half4(c * cover, cover);
 }
