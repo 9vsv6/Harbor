@@ -189,6 +189,8 @@ class HtmlMangaProvider(val config: HtmlSourceConfig) : MangaProvider {
         }
     }
 
+    override suspend fun chapterUrl(chapterId: String): String? = resolveUrl(chapterId)
+
     override suspend fun pageUrls(chapterId: String): List<MangaPage> {
         val base = resolveUrl(chapterId)
         val url = config.pages.pathSuffix?.let { base.trimEnd('/') + it } ?: base

@@ -8,7 +8,10 @@ import app.harbor.android.data.Net
 import app.harbor.android.data.manga.suwayomi.SuwayomiProvider
 import app.harbor.android.data.manga.suwayomi.SuwayomiServers
 import app.harbor.android.data.manga.tachiyomi.TachiyomiLoader
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -214,6 +217,9 @@ object MangaApi {
     private val detailCache = ConcurrentHashMap<String, CacheEntry<MangaSummary>>()
     private val chapterCache = ConcurrentHashMap<String, CacheEntry<List<MangaChapter>>>()
     private val pageCache = ConcurrentHashMap<String, CacheEntry<List<MangaPage>>>()
+    /** Page lists being asked for: opening the chapter that is being made ready joins in rather than asking again. */
+    private val pageAsks = ConcurrentHashMap<String, Deferred<List<MangaPage>>>()
+    private val asking = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val summarySeeds = ConcurrentHashMap<String, MangaSummary>()
 
     /** Why a source's last list didn't come, by source: "nothing found" is only for one that answered. */
@@ -446,11 +452,25 @@ object MangaApi {
             pageCache[chapterId]?.takeIf { now - it.at < 5 * 60_000L }?.let { return@withContext it.value }
         }
         val (provider, orig) = MangaSources.routeById(chapterId) ?: return@withContext emptyList()
-        val pages = withTimeoutOrNull(PAGES_TIMEOUT_MS) {
-            runCatching { provider.pageUrls(orig) }.getOrDefault(emptyList())
-        }.orEmpty()
-        if (pages.isNotEmpty()) pageCache[chapterId] = CacheEntry(now, pages)
-        pages
+        val ask = synchronized(pageAsks) {
+            pageAsks[chapterId]?.takeIf { it.isActive } ?: asking.async {
+                withTimeoutOrNull(PAGES_TIMEOUT_MS) { runCatching { provider.pageUrls(orig) }.getOrDefault(emptyList()) }.orEmpty()
+                    .also { if (it.isNotEmpty()) pageCache[chapterId] = CacheEntry(System.currentTimeMillis(), it) }
+            }.also { started ->
+                pageAsks[chapterId] = started
+                started.invokeOnCompletion { pageAsks.remove(chapterId, started) }
+            }
+        }
+        ask.await()
+    }
+
+    /** Where the chapter can be seen on the web: its own page, else the picture of [page], else its source's site. */
+    suspend fun chapterUrl(chapterId: String, page: MangaPage?): String? = withContext(Dispatchers.IO) {
+        val (provider, orig) = MangaSources.routeById(chapterId) ?: return@withContext null
+        val own = withTimeoutOrNull(CALL_TIMEOUT_MS) { runCatching { provider.chapterUrl(orig) }.getOrNull() }
+        // A server's address needs its password and shows nothing a browser could help with.
+        listOf(own, page?.url?.takeIf { provider !is SuwayomiProvider && !app.harbor.android.data.manga.tachiyomi.ExtensionPages.standsIn(it) }, provider.baseUrl.takeIf { provider !is SuwayomiProvider })
+            .firstOrNull { it?.startsWith("http") == true }
     }
 
     private fun <T> interleave(lists: List<List<T>>): List<T> {

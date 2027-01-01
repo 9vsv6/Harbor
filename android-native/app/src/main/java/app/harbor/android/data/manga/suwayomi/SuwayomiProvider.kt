@@ -402,6 +402,9 @@ class SuwayomiProvider(
     private fun formatChapterNumber(n: Double): String =
         if (n % 1.0 == 0.0) n.toLong().toString() else n.toString()
 
+    override suspend fun chapterUrl(chapterId: String): String? =
+        SuwayomiIds.decodeChapterId(chapterId)?.takeIf { sourceAllowed(it.sourceId) }?.let { client.chapterUrl(it.mangaId, it.key) }
+
     override suspend fun pageUrls(chapterId: String): List<MangaPage> {
         val parsed = SuwayomiIds.decodeChapterId(chapterId) ?: return emptyList()
         if (!sourceAllowed(parsed.sourceId)) return emptyList()

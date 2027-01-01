@@ -12,6 +12,7 @@ import coil.request.ErrorResult
 import coil.request.ImageRequest
 import coil.request.ImageResult
 import coil.request.SuccessResult
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -19,6 +20,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
@@ -92,6 +94,14 @@ object MangaPageLoads : Interceptor {
         } finally {
             synchronized(lines) { if (--line.users == 0) lines.remove(url) }
         }
+    }
+
+    /** Lets go of a page that came out wrong, so the next load asks its site again. */
+    @OptIn(ExperimentalCoilApi::class)
+    suspend fun forget(context: Context, page: MangaPage) = withContext(Dispatchers.IO) {
+        val loader = context.imageLoader
+        loader.diskCache?.remove(page.url)
+        loader.memoryCache?.let { kept -> kept.keys.filter { it.key == page.url }.forEach(kept::remove) }
     }
 
     /** Reads the file of an online page with [read], downloading it only when it isn't kept yet. */

@@ -78,7 +78,16 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.ui.graphics.luminance
+import app.harbor.android.data.manga.PageProgress
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.AlertDialog
@@ -187,6 +196,9 @@ fun MangaReaderScreen(
 
     var currentPage by remember(chapterIdx) { mutableIntStateOf(if (chapterIdx == initialIndex) initialPage.coerceAtLeast(0) else chapters.getOrNull(chapterIdx)?.openAt(MangaState.readChapters.value[manga.id].orEmpty(), MangaState.progressFor(manga.id)) ?: 0) }
     var pendingJumpPage by remember { mutableStateOf<Int?>(null) }
+    // Pages loaded again by hand, and how often the chapter itself was.
+    val attempts = remember(chapterIdx) { mutableStateMapOf<Int, Int>() }
+    var chapterTries by remember(chapterIdx) { mutableIntStateOf(0) }
     val readerFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { readerFocus.requestFocus() } }
     var hudVisible by remember { mutableStateOf(false) }
@@ -230,14 +242,14 @@ fun MangaReaderScreen(
     }
 
     // Load chapter pages (checking PreparedChapters first for instant chapter transitions)
-    LaunchedEffect(currentChapter?.id) {
+    LaunchedEffect(currentChapter?.id, chapterTries) {
         val ch = currentChapter ?: return@LaunchedEffect
         readingPace.reset()
         app.harbor.android.data.manga.upscale.MangaUpscaleEngine.activateChapter("${manga.id}:${ch.id}")
         loading = true
         error = null
         pages = emptyList()
-        val loaded = preparedChapters.take(ch.id) ?: MangaApi.pageUrls(ch.id)
+        val loaded = preparedChapters.take(ch.id) ?: MangaApi.pageUrls(ch.id, refresh = chapterTries > 0)
         if (loaded.isEmpty()) {
             error = "Could not load pages for ${chapterLabel(ch)}."
         } else {
@@ -256,19 +268,47 @@ fun MangaReaderScreen(
         loading = false
     }
 
+    fun reload(idx: Int) {
+        val ch = currentChapter ?: return
+        val page = pages.getOrNull(idx) ?: return
+        scope.launch {
+            MangaPageLoads.forget(context, page)
+            // Still not there after one more try: its address may have run out, so the list is asked for again.
+            if ((attempts[idx] ?: 0) > 0) {
+                val fresh = MangaApi.pageUrls(ch.id, refresh = true)
+                if (currentChapter.id == ch.id && fresh.size == pages.size) pages = fresh
+            }
+            attempts[idx] = (attempts[idx] ?: 0) + 1
+        }
+    }
+    fun openOnWeb(idx: Int?) {
+        val ch = currentChapter ?: return
+        scope.launch {
+            val url = MangaApi.chapterUrl(ch.id, idx?.let(pages::getOrNull))
+            if (url == null) app.harbor.android.i18n.I18n.toast(context, "This chapter has no page on the web.", Toast.LENGTH_SHORT).show()
+            else app.harbor.android.ui.manga.cloudflare.openMangaSourceInWebView(url) { if (idx == null) chapterTries++ else reload(idx) }
+        }
+    }
+    fun helpFor(idx: Int?) = PageHelp(onRetry = { if (idx == null) chapterTries++ else reload(idx) }, onWeb = { openOnWeb(idx) })
+
     val view = androidx.compose.ui.platform.LocalView.current
     val screen = androidx.compose.ui.unit.IntSize(view.width, view.height)
     // Asked for already in this chapter: turning a page must not start the same downloads again.
     val askedAhead = remember(pages) { mutableSetOf<Pair<Int, MangaPageLoads.Use>>() }
-    val loadsAhead = remember(pages) { mutableListOf<coil.request.Disposable>() }
-    androidx.compose.runtime.DisposableEffect(pages) { onDispose { loadsAhead.forEach { it.dispose() } } }
-    val preparing = remember { mutableSetOf<String>() }
+    val loadsAhead = remember(pages) { mutableMapOf<Pair<Int, MangaPageLoads.Use>, coil.request.Disposable>() }
+    androidx.compose.runtime.DisposableEffect(pages) { onDispose { loadsAhead.values.forEach { it.dispose() } } }
+    // When each chapter was made ready, and the ones still on their way.
+    val preparedAt = remember { mutableMapOf<String, Long>() }
+    val preparing = remember { mutableStateMapOf<String, Boolean>() }
 
     // Adaptive page preloading + foreground ONNX upscaling + next-chapter preparation
     val latestPage by androidx.compose.runtime.rememberUpdatedState(currentPage)
     LaunchedEffect(currentPage, pages, appSettings.mangaUpscaleEnabled, appSettings.mangaUpscaleQuality) {
         val ch = currentChapter ?: return@LaunchedEffect
         if (pages.isEmpty()) return@LaunchedEffect
+        // Moved elsewhere with the slider: the pages asked for on the way no longer stand before the ones wanted now.
+        loadsAhead.keys.filter { it.first !in currentPage - 1..currentPage + PAGES_KEPT_AHEAD }.forEach { loadsAhead.remove(it)?.dispose() }
+        delay(SETTLE_MS)
         val paceSec = readingPace.sample(currentPage)
         val plan = app.harbor.android.data.manga.upscale.AdaptivePreload.plan(
             app.harbor.android.data.manga.upscale.PreloadSignals(
@@ -281,7 +321,7 @@ fun MangaReaderScreen(
         fun load(idx: Int, use: MangaPageLoads.Use) {
             val p = pages.getOrNull(idx) ?: return
             if (!askedAhead.add(idx to use)) return
-            loadsAhead += loader.enqueue(
+            loadsAhead[idx to use] = loader.enqueue(
                 ImageRequest.Builder(context)
                     .mangaPage(p, use)
                     .apply { if (use == MangaPageLoads.Use.NEXT) drawnAs(prefs.readerMode, prefs.readerFit, screen) }
@@ -297,21 +337,34 @@ fun MangaReaderScreen(
         for (offset in 1..maxOf(plan.pages, MIN_PAGES_AHEAD)) {
             load(currentPage + offset, if (offset <= ready) MangaPageLoads.Use.NEXT else MangaPageLoads.Use.AHEAD)
         }
-        // Prepare next chapter when nearing the end of the current chapter
-        if (currentPage >= (pages.size - plan.leadPages).coerceAtLeast(0)) {
+        // Prepare the next chapter from halfway on, or nearer the end of a long one.
+        if (currentPage >= minOf(pages.size / 2, pages.size - maxOf(plan.leadPages, MIHON_LEAD))) {
             val nextIdx = (if (chapters.size < 2 || (chapters.first().chapter?.toDoubleOrNull() ?: 0.0) >= (chapters.last().chapter?.toDoubleOrNull() ?: 0.0)) chapterIdx - 1 else chapterIdx + 1)
                 .takeIf { it in chapters.indices }
             val nextCh = nextIdx?.let { chapters[it] }
-            if (nextCh != null && preparing.add(nextCh.id)) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            val before = nextCh?.let { preparedAt[it.id] }
+            // A list kept long is asked for again: some sites' addresses run out.
+            if (nextCh != null && nextCh.id !in preparing && (before == null || now - before > PREPARED_FOR_MS)) {
+                preparing[nextCh.id] = true
                 scope.launch {
-                    // The page on screen has only just been asked for.
-                    delay(NEXT_CHAPTER_AFTER_MS)
-                    MangaPageLoads.afterShown()
-                    val nextPages = MangaApi.pageUrls(nextCh.id)
-                    if (nextPages.isNotEmpty()) {
+                    try {
+                        // The page on screen has only just been asked for; the list itself is no load on the line.
+                        if (before == null) delay(NEXT_CHAPTER_AFTER_MS)
+                        val nextPages = MangaApi.pageUrls(nextCh.id, refresh = before != null)
+                        if (nextPages.isEmpty()) return@launch
+                        preparedAt[nextCh.id] = android.os.SystemClock.elapsedRealtime()
                         preparedChapters.put(nextCh.id, nextPages)
-                        loader.enqueue(ImageRequest.Builder(context).mangaPage(nextPages.first(), MangaPageLoads.Use.AHEAD).build())
-                    } else {
+                        // Where it will open: that page ready to draw, the ones after it as files.
+                        val start = nextCh.openAt(MangaState.readChapters.value[manga.id].orEmpty(), MangaState.progressFor(manga.id)).let { (it ?: 0).coerceIn(0, nextPages.lastIndex) }
+                        nextPages.drop(start).take(NEXT_CHAPTER_PAGES).forEachIndexed { at, page ->
+                            val use = if (at == 0) MangaPageLoads.Use.NEXT else MangaPageLoads.Use.AHEAD
+                            loader.enqueue(
+                                ImageRequest.Builder(context).mangaPage(page, use)
+                                    .apply { if (at == 0) drawnAs(prefs.readerMode, prefs.readerFit, screen) }.build(),
+                            )
+                        }
+                    } finally {
                         preparing.remove(nextCh.id)
                     }
                 }
@@ -470,6 +523,7 @@ fun MangaReaderScreen(
     fun stepLogical(forward: Boolean) = goPage(if (forward) 1 else -1)
 
     val bgColor = Color(prefs.readerBg.hex)
+    val onPaper = if (bgColor.luminance() > 0.5f) Color.Black else Color.White
     val bgPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             scope.launch { MangaState.saveCustomBackground(uri) }
@@ -520,18 +574,13 @@ fun MangaReaderScreen(
         Box(Modifier.fillMaxSize().readerZoomLayer(zoom), contentAlignment = Alignment.Center) {
         when {
             loading -> {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = HarborColors.Accent)
+                androidx.compose.runtime.key(chapterTries) {
+                    ReaderPageStatus(failed = null, progress = null, help = helpFor(null), modifier = Modifier.fillMaxSize(), onPaper = onPaper)
                 }
             }
             error != null -> {
-                Column(
-                    Modifier.fillMaxSize().padding(32.dp),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(error!!, color = HarborColors.InkMuted, fontSize = 15.sp)
-                    Spacer(Modifier.height(14.dp))
+                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                    ReaderPageStatus(failed = error, progress = null, help = helpFor(null), onPaper = onPaper)
                     TextButton(onClick = onClose) { Text("Back", color = HarborColors.Accent) }
                 }
             }
@@ -551,6 +600,9 @@ fun MangaReaderScreen(
                             nightFilter = nightFilter,
                             page = page,
                             pageKey = "${manga.id}:${currentChapter?.id}:$idx",
+                            attempt = attempts[idx] ?: 0,
+                            help = helpFor(idx),
+                            onPaper = onPaper,
                             cropBorders = prefs.cropBorders,
                             fit = prefs.readerFit,
                             zoom = prefs.zoom,
@@ -564,6 +616,7 @@ fun MangaReaderScreen(
                             ChapterEndFooter(
                                 nextChapter = nextIdxForCurrent?.let { chapters[it] },
                                 titleCompleted = titleCompleted,
+                                gettingReady = nextIdxForCurrent?.let { chapters[it].id in preparing } == true,
                                 onNext = { nextIdxForCurrent?.let { chapterIdx = it; currentPage = 0 } },
                                 onExit = onClose,
                             )
@@ -588,6 +641,9 @@ fun MangaReaderScreen(
                             nightFilter = nightFilter,
                             page = page,
                             pageKey = "${manga.id}:${currentChapter?.id}:$idx",
+                            attempt = attempts[idx] ?: 0,
+                            help = helpFor(idx),
+                            onPaper = onPaper,
                             cropBorders = prefs.cropBorders,
                             fit = ReaderFit.HEIGHT,
                             zoom = prefs.zoom,
@@ -625,6 +681,9 @@ fun MangaReaderScreen(
                             nightFilter = nightFilter,
                             page = page,
                             pageKey = "${manga.id}:${currentChapter?.id}:$currentPage",
+                            attempt = attempts[currentPage] ?: 0,
+                            help = helpFor(currentPage),
+                            onPaper = onPaper,
                             cropBorders = prefs.cropBorders,
                             fit = prefs.readerFit,
                             zoom = prefs.zoom,
@@ -680,6 +739,9 @@ fun MangaReaderScreen(
                                 nightFilter = nightFilter,
                                 page = pg,
                                 pageKey = "${manga.id}:${currentChapter?.id}:$pIdx",
+                                attempt = attempts[pIdx] ?: 0,
+                                help = helpFor(pIdx),
+                                onPaper = onPaper,
                                 cropBorders = prefs.cropBorders,
                                 fit = ReaderFit.HEIGHT,
                                 zoom = prefs.zoom,
@@ -835,6 +897,24 @@ fun MangaReaderScreen(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(Icons.Rounded.Settings, "Reader settings", tint = HarborColors.Ink)
+                }
+                Box {
+                    var more by remember { mutableStateOf(false) }
+                    Box(Modifier.size(38.dp).clip(CircleShape).clickable { more = true }, contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.MoreVert, "More", tint = HarborColors.Ink)
+                    }
+                    DropdownMenu(more, onDismissRequest = { more = false }, containerColor = HarborColors.Elevated) {
+                        DropdownMenuItem(
+                            text = { Text("Reload page", color = HarborColors.Ink) },
+                            leadingIcon = { Icon(Icons.Rounded.Refresh, null, tint = HarborColors.InkMuted) },
+                            onClick = { more = false; if (pages.isEmpty()) chapterTries++ else reload(currentPage) },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Open in WebView", color = HarborColors.Ink) },
+                            leadingIcon = { Icon(Icons.Rounded.Public, null, tint = HarborColors.InkMuted) },
+                            onClick = { more = false; openOnWeb(if (pages.isEmpty()) null else currentPage) },
+                        )
+                    }
                 }
             }
         }
@@ -1073,6 +1153,7 @@ private fun HudPill(
 private fun ChapterEndFooter(
     nextChapter: MangaChapter?,
     titleCompleted: Boolean,
+    gettingReady: Boolean,
     onNext: () -> Unit,
     onExit: () -> Unit,
 ) {
@@ -1104,7 +1185,8 @@ private fun ChapterEndFooter(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text("Next: ${chapterLabel(nextChapter)}", color = HarborColors.OnAccent, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
-                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = HarborColors.OnAccent, modifier = Modifier.size(18.dp))
+                if (gettingReady) CircularProgressIndicator(color = HarborColors.OnAccent, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                else Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = HarborColors.OnAccent, modifier = Modifier.size(18.dp))
             }
         } else {
             Row(
@@ -1126,6 +1208,17 @@ private fun ChapterEndFooter(
 private const val MIN_PAGES_AHEAD = 4
 
 private const val NEXT_CHAPTER_AFTER_MS = 500L
+
+/** Mihon starts on the next chapter with this many pages left. */
+private const val MIHON_LEAD = 5
+private const val NEXT_CHAPTER_PAGES = 4
+private const val PREPARED_FOR_MS = 4 * 60_000L
+
+/** Loads for pages further than this from the one being read are dropped. */
+private const val PAGES_KEPT_AHEAD = 13
+
+/** Long enough for a slider to pass a page by, too short to notice when turning one. */
+private const val SETTLE_MS = 120L
 
 /** Decoded the way the reader is about to draw it, so the copy in memory is the one it uses. */
 private fun ImageRequest.Builder.drawnAs(mode: ReaderMode, fit: ReaderFit, screen: androidx.compose.ui.unit.IntSize) = apply {
@@ -1170,6 +1263,10 @@ private fun ReaderPageBitmap(
      * all of them would fit on the screen at once, and opening one in the middle would end up at the last.
      */
     waiting: Modifier = modifier,
+    /** How often it was loaded again by hand. */
+    attempt: Int = 0,
+    help: PageHelp,
+    onPaper: Color,
 ) {
     val view = androidx.compose.ui.platform.LocalView.current
     val context = LocalContext.current
@@ -1181,15 +1278,16 @@ private fun ReaderPageBitmap(
     }
 
     // Live-upgrade to enhanced cached file as soon as foreground or WorkManager upscaling finishes.
-    var enhancedFile by remember(pageKey, appSettings.mangaUpscaleEnabled, preferredQuality) {
+    // A page loaded again shows as it came: the copy was made of the one that came out wrong.
+    var enhancedFile by remember(pageKey, appSettings.mangaUpscaleEnabled, preferredQuality, attempt) {
         mutableStateOf(
-            if (appSettings.mangaUpscaleEnabled) {
+            if (appSettings.mangaUpscaleEnabled && attempt == 0) {
                 app.harbor.android.data.manga.upscale.MangaUpscaleEngine.cachedPageFile(pageKey, preferredQuality)
             } else null,
         )
     }
-    LaunchedEffect(pageKey, appSettings.mangaUpscaleEnabled, preferredQuality) {
-        if (!appSettings.mangaUpscaleEnabled) {
+    LaunchedEffect(pageKey, appSettings.mangaUpscaleEnabled, preferredQuality, attempt) {
+        if (!appSettings.mangaUpscaleEnabled || attempt > 0) {
             enhancedFile = null
             return@LaunchedEffect
         }
@@ -1205,11 +1303,12 @@ private fun ReaderPageBitmap(
     val displayHeaders: Map<String, String>? = if (enhancedFile != null) null else page.headers
 
     // Kept from the original to its upscaled copy, which takes its place without a blank moment.
-    var loaded by remember(pageKey) { mutableStateOf(false) }
-    var shownKey by remember(pageKey) { mutableStateOf<coil.memory.MemoryCache.Key?>(null) }
-    var cropped by remember(displayModel, cropBorders) { mutableStateOf<Painter?>(null) }
+    var loaded by remember(pageKey, attempt) { mutableStateOf(false) }
+    var failed by remember(displayModel, attempt) { mutableStateOf(false) }
+    var shownKey by remember(pageKey, attempt) { mutableStateOf<coil.memory.MemoryCache.Key?>(null) }
+    var cropped by remember(displayModel, cropBorders, attempt) { mutableStateOf<Painter?>(null) }
 
-    LaunchedEffect(displayModel, cropBorders) {
+    LaunchedEffect(displayModel, cropBorders, attempt) {
         if (!cropBorders) {
             cropped = null
             return@LaunchedEffect
@@ -1254,13 +1353,15 @@ private fun ReaderPageBitmap(
             colorFilter = nightFilter,
         )
     } else {
-        val request = remember(displayModel, displayHeaders) {
+        val request = remember(displayModel, displayHeaders, attempt) {
             ImageRequest.Builder(context)
                 .data(displayModel)
                 .apply { displayHeaders?.forEach { (k, v) -> setHeader(k, v) } }
                 .forManga(MangaPageLoads.Use.SHOWN)
                 .placeholderMemoryCacheKey(shownKey)
-                .listener(onSuccess = { _, result ->
+                // Makes it another request, or the one that failed would be taken for this one.
+                .setParameter("harbor-attempt", attempt, memoryCacheKey = null)
+                .listener(onError = { _, _ -> failed = true }, onSuccess = { _, result ->
                     loaded = true
                     shownKey = result.memoryCacheKey
                     val d = result.drawable
@@ -1270,13 +1371,30 @@ private fun ReaderPageBitmap(
                 })
                 .build()
         }
-        AsyncImage(
-            model = request,
-            contentDescription = null,
-            contentScale = scale,
-            modifier = zoomMod,
-            colorFilter = nightFilter,
-        )
+        Box(zoomMod, propagateMinConstraints = true) {
+            AsyncImage(
+                model = request,
+                contentDescription = null,
+                contentScale = scale,
+                colorFilter = nightFilter,
+            )
+            if (!loaded) {
+                val progress by remember(page.url, attempt) { PageProgress.watch(page.url) }.collectAsState()
+                androidx.compose.runtime.DisposableEffect(page.url, attempt) { onDispose { PageProgress.forget(page.url) } }
+                // In a strip the room kept for a page can be many screens tall: the circle is on the first.
+                val oneScreen = with(androidx.compose.ui.platform.LocalDensity.current) { view.height.toDp() }
+                // Loading it again starts from the circle alone.
+                androidx.compose.runtime.key(attempt) {
+                    ReaderPageStatus(
+                        failed = if (failed) "Couldn't load this page." else null,
+                        progress = progress,
+                        help = help,
+                        modifier = Modifier.wrapContentHeight(Alignment.Top).heightIn(max = oneScreen).fillMaxHeight(),
+                        onPaper = onPaper,
+                    )
+                }
+            }
+        }
     }
 }
 

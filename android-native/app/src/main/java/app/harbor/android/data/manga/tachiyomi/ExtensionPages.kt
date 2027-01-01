@@ -46,6 +46,9 @@ internal object ExtensionPages : Interceptor {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Source>?) = size > KEPT
     }
 
+    /** An address of [later]'s, which is no place on the web. */
+    fun standsIn(url: String): Boolean = url.startsWith("https://$LATER_HOST/")
+
     fun remember(url: String, client: OkHttpClient, request: Request) {
         synchronized(pages) { pages[url] = Source(client) { request } }
     }

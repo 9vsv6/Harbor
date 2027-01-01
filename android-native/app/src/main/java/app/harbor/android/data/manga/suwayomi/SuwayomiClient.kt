@@ -403,6 +403,14 @@ class SuwayomiClient(
         }
     }
 
+    /** The chapter on the site it comes from, or its manga there. The REST API doesn't say. */
+    suspend fun chapterUrl(mangaId: String, key: String): String? {
+        if (!SuwayomiIds.isDigits(mangaId) || !SuwayomiIds.isDigits(key)) return null
+        val data = gql("query { chapters(condition: { mangaId: $mangaId, sourceOrder: $key }) { nodes { realUrl manga { realUrl } } } }") ?: return null
+        val node = ((data["chapters"] as? JsonObject)?.get("nodes") as? JsonArray)?.firstOrNull() as? JsonObject ?: return null
+        return jsonString(node["realUrl"])?.ifBlank { null } ?: jsonString((node["manga"] as? JsonObject)?.get("realUrl"))?.ifBlank { null }
+    }
+
     /** The chapters read last, the newest first. Only over GraphQL: the REST API has no such list, and then it's empty. */
     suspend fun history(): List<RawRead> {
         val fields = "nodes { id sourceOrder name chapterNumber pageCount isRead lastPageRead lastReadAt manga { id title author artist status sourceId } }"

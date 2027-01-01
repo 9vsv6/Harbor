@@ -95,6 +95,8 @@ interface MangaProvider {
     suspend fun detail(id: String): MangaSummary?
     suspend fun chapters(id: String, refresh: Boolean = false): List<MangaChapter>
     suspend fun pageUrls(chapterId: String): List<MangaPage>
+    /** The chapter's own page on its site. */
+    suspend fun chapterUrl(chapterId: String): String? = null
     suspend fun tags(): List<MangaTag> = emptyList()
 }
 

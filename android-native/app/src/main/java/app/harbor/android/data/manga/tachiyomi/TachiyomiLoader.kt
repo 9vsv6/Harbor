@@ -355,6 +355,12 @@ class TachiyomiMangaProvider(
         }
     }
 
+    override suspend fun chapterUrl(chapterId: String): String? = withContext(Dispatchers.IO) {
+        val http = source as? HttpSource ?: return@withContext null
+        val ch = chapterCache[chapterId] ?: SChapter.create().apply { url = chapterId; name = chapterId }
+        try { http.getChapterUrl(ch) } catch (e: Exception) { null } catch (e: LinkageError) { null }
+    }
+
     override suspend fun pageUrls(chapterId: String): List<MangaPage> = withContext(Dispatchers.IO) {
         val ch = chapterCache[chapterId] ?: SChapter.create().apply {
             url = chapterId
