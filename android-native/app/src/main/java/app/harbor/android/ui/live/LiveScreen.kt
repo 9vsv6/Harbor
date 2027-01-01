@@ -96,7 +96,7 @@ internal fun rememberShown(lineup: LiveLineup, group: String?, query: String, gu
         if (query.isNotBlank() && value != null) delay(180)
         value = withContext(Dispatchers.Default) {
             val base = when (group) {
-                null -> if (guide && query.isBlank()) IptvLogic.promoteTopNetworks(lineup.channels, LiveTv.region) else lineup.channels
+                null -> if (guide && query.isBlank()) lineup.networksFirst(LiveTv.region) else lineup.channels
                 FAVORITES -> LiveTv.favoriteChannels(lineup, favorites)
                 else -> lineup.channels.filter { it.group == group }
             }
