@@ -74,6 +74,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -620,8 +621,8 @@ private fun HarborRoot(repository: Repository) {
     }
     // The app rail stays on every page except full-screen readers (PC setChromeHidden).
     val railWidth = if (!tv && wide && !readerFullscreen) SideRailWidth else 0.dp
-    // What the rail's "More" lists, whether its card is out, and how far down it sits.
-    var railMoreAt by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    // What the rail's "More" lists, whether it is out, and where the rail's icons stand.
+    var railRows by remember { mutableStateOf(RailRows()) }
     var railMore by remember { mutableStateOf(emptyList<RailItem>()) }
     var railMoreOpen by remember { mutableStateOf(false) }
     LaunchedEffect(railWidth > 0.dp, route) { railMoreOpen = false }
@@ -647,7 +648,7 @@ private fun HarborRoot(repository: Repository) {
             if (railWidth > 0.dp && !remote && (route !in SettingsPages || shownPages.any { it.destination.route !in SettingsPages })) SideRail(route, browseView, railMoreOpen, onMore = { rest ->
                 rest?.let { railMore = it }
                 railMoreOpen = rest != null
-            }, onMoreAt = { railMoreAt = it }, onSelect = { nav.selectTab(it) }, onView = { v ->
+            }, onRows = { railRows = it }, onSelect = { nav.selectTab(it) }, onView = { v ->
                 browseView = v
                 if (route != Tab.Home.route) nav.selectTab(Tab.Home)
             }, onPage = { nav.navigate(it) { popUpTo(Tab.Home.route); launchSingleTop = true } }, onOpenProfile = { myProfile = it })
@@ -1049,7 +1050,7 @@ private fun HarborRoot(repository: Repository) {
                 onPlayItem = ::startQueueItem,
                 onOpen = { open(it) },
             )
-            if (railWidth > 0.dp) RailMoreCard(railMoreOpen, railMore, railMoreAt) { railMoreOpen = false }
+            if (railWidth > 0.dp) RailMore(railMoreOpen, railMore, railRows) { railMoreOpen = false }
             if (accountOpen && !wide) {
                 val profile = repository.activeProfile.collectAsState().value
                 fun page(route: String) = { nav.navigate(route) { popUpTo(Tab.Home.route); launchSingleTop = true } }
@@ -1213,31 +1214,44 @@ private fun TabBar(route: String?, view: BrowseView, inTopBar: Boolean = false, 
     // An upright tablet has the room for a slightly bigger pill.
     val big = !inTopBar && !sideways && app.harbor.android.ui.tabletLayout()
     val chipHeight = if (inTopBar) 34.dp else if (sideways) 36.dp else if (big) 52.dp else 44.dp
-    Box(
-        // In the top bar (a phone held sideways) the bar itself places it; at the bottom it clears the gesture bar.
-        if (inTopBar) Modifier.fillMaxWidth()
-        else Modifier.fillMaxWidth().navigationBarsPadding()
-            .padding(start = 14.dp, end = 14.dp, top = if (sideways) 4.dp else 6.dp, bottom = if (sideways) 6.dp else 10.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(
-            Modifier.widthIn(max = if (inTopBar) 420.dp else if (big) 490.dp else 440.dp).fillMaxWidth()
-                .height(if (inTopBar) 44.dp else if (sideways) 48.dp else if (big) 68.dp else 58.dp).clip(RoundedCornerShape(50))
-                .background(HarborColors.Elevated)
-                .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(50))
-                .padding(horizontal = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+    val barHeight = if (inTopBar) 44.dp else if (sideways) 48.dp else if (big) 68.dp else 58.dp
+    val chips: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
+        sections.forEach { section ->
+            TabChip(section.glyph, section.label, section == current, chipHeight, big = big) { moreOpen = false; onSelect(section) }
+        }
+        if (folded) {
+            // Inside one of them, "More" turns into that section, so the bar still says where you are.
+            val inside = current?.takeIf { it in extras }
+            if (inside != null) TabChip(inside.glyph, inside.label, true, chipHeight, opensMenu = true, big = big) { moreOpen = !moreOpen }
+            else TabChip(null, "More", false, chipHeight, opensMenu = true, big = big, menuOut = moreOpen) { moreOpen = !moreOpen }
+        }
+    }
+    val motion = app.harbor.android.ui.rememberMoreMotion(moreOpen && folded)
+    val grow: @Composable (up: Boolean) -> Unit = { up ->
+        app.harbor.android.ui.GrowingBar(motion, barHeight, up, big, extras, current, onPick = { moreOpen = false; onSelect(it) }, chips = chips)
+    }
+    Box(Modifier.fillMaxWidth()) {
+        if (moreOpen && folded && !inTopBar) app.harbor.android.ui.TapAway(Modifier.align(Alignment.BottomStart)) { moreOpen = false }
+        Box(
+            // In the top bar (a phone held sideways) the bar itself places it; at the bottom it clears the gesture bar.
+            if (inTopBar) Modifier.fillMaxWidth()
+            else Modifier.fillMaxWidth().navigationBarsPadding()
+                .padding(start = 14.dp, end = 14.dp, top = if (sideways) 4.dp else 6.dp, bottom = if (sideways) 6.dp else 10.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            sections.forEach { section ->
-                TabChip(section.glyph, section.label, section == current, chipHeight, big = big) { moreOpen = false; onSelect(section) }
-            }
-            if (folded) Box {
-                // Inside one of them, "More" turns into that section, so the bar still says where you are.
-                val inside = current?.takeIf { it in extras }
-                if (inside != null) TabChip(inside.glyph, inside.label, true, chipHeight, opensMenu = true, big = big) { moreOpen = !moreOpen }
-                else TabChip(null, "More", moreOpen, chipHeight, opensMenu = true, big = big) { moreOpen = !moreOpen }
-                if (moreOpen) MorePanel(extras, current, below = inTopBar, onDismiss = { moreOpen = false }) { moreOpen = false; onSelect(it) }
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.widthIn(max = if (inTopBar) 420.dp else if (big) 490.dp else 440.dp).fillMaxWidth()) {
+                if (!inTopBar) grow(true)
+                else {
+                    Row(
+                        Modifier.fillMaxWidth().height(barHeight).clip(RoundedCornerShape(50)).background(HarborColors.Elevated)
+                            .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(50)).padding(horizontal = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, content = chips,
+                    )
+                    // The page lies over the top bar, so the grown one is a window of its own, right over this one.
+                    if (motion.out) androidx.compose.ui.window.Popup(
+                        onDismissRequest = { moreOpen = false }, properties = androidx.compose.ui.window.PopupProperties(focusable = moreOpen),
+                    ) { Box(Modifier.width(maxWidth)) { grow(false) } }
+                }
             }
         }
     }
@@ -1245,83 +1259,26 @@ private fun TabBar(route: String?, view: BrowseView, inTopBar: Boolean = false, 
 
 /** One place in the phone's section bar: the open one is a white capsule with its name, the rest icons. */
 @Composable
-private fun TabChip(glyph: Int?, label: String, on: Boolean, height: androidx.compose.ui.unit.Dp, opensMenu: Boolean = false, big: Boolean = false, onClick: () -> Unit) {
+private fun TabChip(glyph: Int?, label: String, on: Boolean, height: androidx.compose.ui.unit.Dp, opensMenu: Boolean = false, big: Boolean = false, menuOut: Boolean = false, onClick: () -> Unit) {
     val name = app.harbor.android.i18n.I18n.tr(label)
+    // While the bar is grown, the dots stand up in a soft circle.
+    val turn by androidx.compose.animation.core.animateFloatAsState(if (menuOut) 90f else 0f, tween(260), label = "dots")
+    val held = 0.13f * turn / 90f
     Row(
         Modifier.height(height).clip(RoundedCornerShape(50))
-            .background(if (on) HarborColors.Ink else Color.Transparent)
+            .background(if (on) HarborColors.Ink else HarborColors.Ink.copy(alpha = held))
             .clickable(onClickLabel = name, onClick = onClick)
             .animateContentSize()
             .padding(horizontal = if (on && glyph != null) (if (big) 19.dp else 16.dp) else (if (big) 14.dp else 12.dp)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        val tint = if (on) HarborColors.Canvas else HarborColors.InkSubtle
+        val tint = if (on) HarborColors.Canvas else if (menuOut) HarborColors.Ink else HarborColors.InkSubtle
         if (glyph != null) Icon(androidx.compose.ui.res.painterResource(glyph), if (on) null else name, tint = tint, modifier = Modifier.size(if (big) 25.dp else 21.dp))
-        else Icon(androidx.compose.material.icons.Icons.Rounded.MoreHoriz, name, tint = tint, modifier = Modifier.size(if (big) 28.dp else 24.dp))
+        else Icon(androidx.compose.material.icons.Icons.Rounded.MoreHoriz, name, tint = tint, modifier = Modifier.size(if (big) 28.dp else 24.dp).graphicsLayer { rotationZ = turn })
         if (on && glyph != null) {
             app.harbor.android.i18n.Text(label, color = HarborColors.Canvas, fontSize = if (big) 15.sp else 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             if (opensMenu) Icon(androidx.compose.material.icons.Icons.Rounded.UnfoldMore, null, tint = HarborColors.Canvas.copy(alpha = 0.6f), modifier = Modifier.size(15.dp))
-        }
-    }
-}
-
-/**
- * The sections behind "More": a small panel that rises from the bar, its right edge on the bar's
- * (a phone held sideways: it drops below the top bar instead). Tapping outside or Back closes it.
- */
-@Composable
-private fun MorePanel(
-    items: List<app.harbor.android.ui.PhoneSection>,
-    current: app.harbor.android.ui.PhoneSection?,
-    below: Boolean,
-    onDismiss: () -> Unit,
-    onPick: (app.harbor.android.ui.PhoneSection) -> Unit,
-) {
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val gap = with(density) { 10.dp.roundToPx() }
-    val edge = with(density) { 7.dp.roundToPx() }
-    val position = remember(below, gap, edge) {
-        object : androidx.compose.ui.window.PopupPositionProvider {
-            override fun calculatePosition(
-                anchorBounds: androidx.compose.ui.unit.IntRect, windowSize: androidx.compose.ui.unit.IntSize,
-                layoutDirection: androidx.compose.ui.unit.LayoutDirection, popupContentSize: androidx.compose.ui.unit.IntSize,
-            ): androidx.compose.ui.unit.IntOffset {
-                val x = (anchorBounds.right + edge - popupContentSize.width).coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0))
-                val y = if (below) anchorBounds.bottom + gap else anchorBounds.top - gap - popupContentSize.height
-                return androidx.compose.ui.unit.IntOffset(x, y)
-            }
-        }
-    }
-    androidx.compose.ui.window.Popup(popupPositionProvider = position, onDismissRequest = onDismiss, properties = androidx.compose.ui.window.PopupProperties(focusable = true)) {
-        val shown = remember { androidx.compose.animation.core.MutableTransitionState(false) }.apply { targetState = true }
-        androidx.compose.animation.AnimatedVisibility(
-            shown,
-            enter = if (!app.harbor.android.perf.Perf.motion) EnterTransition.None
-            else fadeIn(tween(140)) + androidx.compose.animation.scaleIn(tween(180), initialScale = 0.88f,
-                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, if (below) 0f else 1f)),
-        ) {
-            androidx.compose.foundation.layout.Column(
-                Modifier.width(196.dp).clip(RoundedCornerShape(24.dp)).background(HarborColors.Elevated)
-                    .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(24.dp))
-                    // A phone held sideways may not fit them all.
-                    .verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(6.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                items.forEach { s ->
-                    val on = s == current
-                    Row(
-                        Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(18.dp))
-                            .background(if (on) HarborColors.Ink else Color.Transparent)
-                            .clickable { onPick(s) }.padding(horizontal = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        Icon(androidx.compose.ui.res.painterResource(s.glyph), null, tint = if (on) HarborColors.Canvas else HarborColors.Ink, modifier = Modifier.size(22.dp))
-                        app.harbor.android.i18n.Text(s.label, color = if (on) HarborColors.Canvas else HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    }
-                }
-            }
         }
     }
 }
@@ -1365,12 +1322,12 @@ private fun NavHostController.openStreams(type: String, metaId: String, videoId:
 private fun NavHostController.openCatalog(addonId: String, type: String, catalogId: String, genre: String?, title: String) =
     navigate("catalog/${enc(addonId)}/${enc(type)}/${enc(catalogId)}?genre=${enc(genre.orEmpty())}&title=${enc(title)}")
 
-/** A section in the tablet's side rail, or in the card its "More" opens. */
+/** A section in the tablet's side rail, or in what its "More" opens. */
 private class RailItem(val id: String, val glyph: Int, val label: String, val on: Boolean, val open: () -> Unit)
 
 /** Harbor's desktop sidebar, for tablets: the mark, the first sections and "More" for the rest, and the profile at the foot. */
 @Composable
-private fun SideRail(route: String?, view: BrowseView, moreOpen: Boolean, onMore: (List<RailItem>?) -> Unit, onMoreAt: (Float) -> Unit, onSelect: (Tab) -> Unit, onView: (BrowseView) -> Unit, onPage: (String) -> Unit, onOpenProfile: (String) -> Unit) {
+private fun SideRail(route: String?, view: BrowseView, moreOpen: Boolean, onMore: (List<RailItem>?) -> Unit, onRows: (RailRows) -> Unit, onSelect: (Tab) -> Unit, onView: (BrowseView) -> Unit, onPage: (String) -> Unit, onOpenProfile: (String) -> Unit) {
     val repository = (LocalContext.current.applicationContext as HarborApp).repository
     val profile = repository.activeProfile.collectAsState().value
     var menu by androidx.compose.runtime.remember { mutableStateOf(false) }
@@ -1420,8 +1377,9 @@ private fun SideRail(route: String?, view: BrowseView, moreOpen: Boolean, onMore
         )
         app.harbor.android.ui.BarSections.rail(items, shown) { it.id }.takeIf { phoneOnly && !kids }.orEmpty().ifEmpty { items }.let { all ->
             val (first, rest) = app.harbor.android.ui.BarSections.split(all, app.harbor.android.ui.BarSections.railPlaces(androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp))
-            first.forEach { RailIcon(it.glyph, it.label, it.on) { onMore(null); it.open() } }
-            if (rest.isNotEmpty()) RailIcon(null, "More", moreOpen || rest.any { it.on }, turned = moreOpen, modifier = Modifier.onGloballyPositioned { onMoreAt(it.positionInRoot().y + it.size.height / 2f) }) { onMore(rest.takeIf { !moreOpen }) }
+            var top by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+            first.forEachIndexed { i, it -> RailIcon(it.glyph, it.label, it.on, modifier = if (i == 0) Modifier.onGloballyPositioned { at -> top = at.positionInRoot().y + at.size.height / 2f } else Modifier) { onMore(null); it.open() } }
+            if (rest.isNotEmpty()) RailIcon(null, "More", moreOpen || rest.any { it.on }, turned = moreOpen, modifier = Modifier.onGloballyPositioned { onRows(RailRows(top, (it.positionInRoot().y + it.size.height / 2f - top) / first.size, first.size)) }) { onMore(rest.takeIf { !moreOpen }) }
         }
         // Settings closes the list, where Community was (Community moved into the picture's menu).
         RailIcon(R.drawable.nav_settings, "Settings", route == Tab.Profile.route, isNew = settingsNew) { onMore(null); onSelect(Tab.Profile) }
@@ -1533,7 +1491,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.RailIcon(glyph: Int?,
     ) {
         // No glyph: the three dots of "More".
         val icon = glyph?.let { androidx.compose.ui.res.painterResource(it) } ?: androidx.compose.ui.graphics.vector.rememberVectorPainter(Icons.Rounded.MoreHoriz)
-        // The dots stand up while their card is out.
+        // The dots stand up while the rest are out.
         val turn by androidx.compose.animation.core.animateFloatAsState(if (turned) 90f else 0f, tween(260), label = "dots")
         Icon(icon, app.harbor.android.i18n.I18n.tr(label), tint = if (on) HarborColors.Accent else HarborColors.Ink.copy(alpha = 0.82f), modifier = Modifier.size(26.dp).graphicsLayer { rotationZ = turn })
         if (isNew) app.harbor.android.ui.NewDot(Modifier.align(Alignment.TopEnd).padding(top = 3.dp, end = 3.dp))
@@ -1541,65 +1499,64 @@ private fun androidx.compose.foundation.layout.ColumnScope.RailIcon(glyph: Int?,
 }
 
 /**
- * The rest of the sections: a card that grows out of the side rail's "More" ([at]: that button's middle, in px).
- * It wears the rail's own colours and icons. A tap beside it closes it.
+ * The rest of the sections: the side rail slides wider, and they stand beside its icons, in line with them ([rows]).
+ * The page beside it dims; a tap there closes it.
  */
 @Composable
-private fun RailMoreCard(open: Boolean, items: List<RailItem>, at: Float, onClose: () -> Unit) {
+private fun RailMore(open: Boolean, items: List<RailItem>, rows: RailRows, onClose: () -> Unit) {
+    val motion = app.harbor.android.ui.rememberMoreMotion(open)
+    if (open) androidx.activity.compose.BackHandler(onBack = onClose)
+    if (!motion.out || items.isEmpty()) return
+    val density = androidx.compose.ui.platform.LocalDensity.current
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
-    if (open) {
-        androidx.activity.compose.BackHandler(onBack = onClose)
-        Box(Modifier.fillMaxSize().clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClick = onClose))
-    }
-    // The card springs open; its sections follow one after the other.
-    val grown = androidx.compose.animation.core.animateFloatAsState(
-        if (open) 1f else 0f, if (open) androidx.compose.animation.core.spring(0.74f, 420f) else tween(150), label = "more",
-    )
-    val along = androidx.compose.animation.core.animateFloatAsState(
-        if (open) 1f else 0f, tween(if (open) 420 else 150, easing = androidx.compose.animation.core.LinearEasing), label = "moreItems",
-    )
-    val shown by remember { androidx.compose.runtime.derivedStateOf { grown.value > 0.01f } }
-    if (!open && !shown) return
-    Row(
-        Modifier.padding(start = 10.dp).offset { androidx.compose.ui.unit.IntOffset(0, (at - RailMoreHeight.toPx() / 2).toInt()) }.height(RailMoreHeight)
-            .graphicsLayer {
-                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (rtl) 1f else 0f, 0.5f)
-                scaleX = 0.55f + 0.45f * grown.value
-                scaleY = 0.7f + 0.3f * grown.value
-                alpha = grown.value.coerceIn(0f, 1f)
-            }
-            .shadow(20.dp, RailMoreShape).background(RailColor, RailMoreShape)
-            .border(1.dp, HarborColors.Ink.copy(alpha = 0.12f), RailMoreShape).clip(RailMoreShape)
-            .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {}
-            .horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        items.forEachIndexed { i, item ->
-            val tint = if (item.on) HarborColors.Accent else HarborColors.Ink.copy(alpha = 0.82f)
-            androidx.compose.foundation.layout.Column(
-                Modifier.graphicsLayer {
-                    val late = 0.5f * i / items.size
-                    val p = androidx.compose.animation.core.FastOutSlowInEasing.transform(((along.value - late) / 0.5f).coerceIn(0f, 1f))
-                    alpha = p
-                    translationX = (1f - p) * 22.dp.toPx() * if (rtl) 1 else -1
-                    scaleX = 0.8f + 0.2f * p
-                    scaleY = scaleX
-                }.widthIn(min = 80.dp, max = 150.dp).height(72.dp).clip(RoundedCornerShape(14.dp)).clickable { onClose(); item.open() }.padding(horizontal = 9.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterVertically),
-            ) {
-                Icon(androidx.compose.ui.res.painterResource(item.glyph), null, tint = tint, modifier = Modifier.size(26.dp))
-                app.harbor.android.i18n.Text(
-                    item.label, color = if (item.on) HarborColors.Accent else HarborColors.InkMuted, fontSize = 12.sp, fontWeight = FontWeight.Medium,
-                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                )
+    Box(Modifier.fillMaxSize().clipToBounds()) {
+        Box(
+            Modifier.fillMaxSize().graphicsLayer { alpha = motion.grown.coerceIn(0f, 1f) }.background(Color(0xFF08090B).copy(alpha = 0.62f))
+                .then(if (open) Modifier.clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClick = onClose) else Modifier),
+        )
+        // It reaches a little under the rail, so the spring never opens a gap between them.
+        val shape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp)
+        Box(
+            Modifier.offset(x = -RailMoreSlack).width(RailMoreWidth + RailMoreSlack).fillMaxHeight()
+                .graphicsLayer { translationX = (motion.grown - 1f) * RailMoreWidth.toPx() * if (rtl) -1 else 1 }
+                .shadow(24.dp, shape).background(RailColor, shape).clip(shape)
+                .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {}
+                .padding(start = RailMoreSlack),
+        ) {
+            val pitch = with(density) { rows.pitch.toDp() }
+            androidx.compose.foundation.layout.Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = with(density) { (rows.first - rows.pitch / 2).coerceAtLeast(0f).toDp() }, bottom = 24.dp)) {
+                val nearest = items.indices.minOf { kotlin.math.abs(it - rows.dots) }
+                val furthest = items.indices.maxOf { kotlin.math.abs(it - rows.dots) }
+                items.forEachIndexed { i, item ->
+                    val tint = if (item.on) HarborColors.Accent else HarborColors.Ink.copy(alpha = 0.86f)
+                    Row(
+                        Modifier.fillMaxWidth().height(pitch).padding(start = 4.dp, end = 10.dp, top = 2.dp, bottom = 2.dp)
+                            // The ones nearest the dots come first.
+                            .graphicsLayer {
+                                val p = motion.item(kotlin.math.abs(i - rows.dots) - nearest, furthest - nearest + 1)
+                                alpha = p
+                                translationX = (1f - p) * 18.dp.toPx() * if (rtl) 1 else -1
+                            }.clip(RoundedCornerShape(14.dp)).clickable { onClose(); item.open() }.padding(start = 14.dp, end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        Icon(androidx.compose.ui.res.painterResource(item.glyph), null, tint = tint, modifier = Modifier.size(24.dp))
+                        app.harbor.android.i18n.Text(
+                            item.label, color = tint, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium,
+                            maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
         }
     }
 }
 
+/** Where the rail's icons stand, in px: the middle of the first, the way from one to the next, and which place the dots have. */
+private data class RailRows(val first: Float = 0f, val pitch: Float = 1f, val dots: Int = 0)
+
 private val RailColor get() = HarborColors.Rail
-private val RailMoreHeight = 88.dp
-private val RailMoreShape = RoundedCornerShape(26.dp)
+private val RailMoreWidth = 190.dp
+private val RailMoreSlack = 30.dp
 
 /** A NavHost page, inside the TV chrome's margins for its route (see TvPage). Phones: as composable. */
 private fun androidx.navigation.NavGraphBuilder.tvPage(
