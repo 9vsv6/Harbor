@@ -598,7 +598,7 @@ private fun HarborRoot(repository: Repository) {
             app.harbor.android.ui.PhoneSection.Anime -> BrowseView.Anime
             app.harbor.android.ui.PhoneSection.Discover -> null
             app.harbor.android.ui.PhoneSection.Manga, app.harbor.android.ui.PhoneSection.Ebooks, app.harbor.android.ui.PhoneSection.Plugins, app.harbor.android.ui.PhoneSection.Live, app.harbor.android.ui.PhoneSection.Library,
-            app.harbor.android.ui.PhoneSection.Calendar, app.harbor.android.ui.PhoneSection.Collections, app.harbor.android.ui.PhoneSection.Downloads, app.harbor.android.ui.PhoneSection.Devices -> null
+            app.harbor.android.ui.PhoneSection.Calendar, app.harbor.android.ui.PhoneSection.Collections, app.harbor.android.ui.PhoneSection.Downloads, app.harbor.android.ui.PhoneSection.Devices, app.harbor.android.ui.PhoneSection.Catalogs -> null
         }
         when {
             section == app.harbor.android.ui.PhoneSection.Manga && !tv ->
@@ -609,7 +609,7 @@ private fun HarborRoot(repository: Repository) {
                 nav.navigate("live") { popUpTo(Tab.Home.route); launchSingleTop = true }
             section == app.harbor.android.ui.PhoneSection.Library -> nav.selectTab(Tab.MyStuff)
             section == app.harbor.android.ui.PhoneSection.Calendar || section == app.harbor.android.ui.PhoneSection.Collections || section == app.harbor.android.ui.PhoneSection.Downloads ||
-                section == app.harbor.android.ui.PhoneSection.Devices ->
+                section == app.harbor.android.ui.PhoneSection.Devices || section == app.harbor.android.ui.PhoneSection.Catalogs ->
                 nav.navigate(section.id) { popUpTo(Tab.Home.route); launchSingleTop = true }
             section == app.harbor.android.ui.PhoneSection.Plugins ->
                 nav.navigate("plugins") { popUpTo(Tab.Home.route); launchSingleTop = true }
@@ -779,6 +779,17 @@ private fun HarborRoot(repository: Repository) {
                 tvPage("collections") {
                     if (tv) app.harbor.android.ui.tv.TvCollections(repository)
                     else app.harbor.android.ui.CollectionsScreen(repository, onBack = { nav.popBackStack() })
+                }
+                if (!tv) tvPage("catalogs") {
+                    // A section of the bar, like Plugins: no Back, and a phone's Search and picture float at the top.
+                    Box(Modifier.fillMaxSize()) {
+                        app.harbor.android.ui.CatalogsScreen(
+                            repository, browse, onBack = null,
+                            onAddons = { nav.navigate("addons") { launchSingleTop = true } },
+                            topInset = if (wide) 0.dp else app.harbor.android.ui.PhoneSectionBarHeight,
+                        )
+                        if (!wide) app.harbor.android.ui.PhoneTopBar(solid = false)
+                    }
                 }
                 tvPage("service/{key}", arguments = listOf(navArgument("key") { type = NavType.StringType })) { back ->
                     val key = back.arguments?.getString("key").orEmpty()
@@ -1128,6 +1139,7 @@ private fun HarborRoot(repository: Repository) {
                         app.harbor.android.ui.JumpTo("Anime", G.anime, view(BrowseView.Anime)).takeIf { !app.harbor.android.ui.HarborDisplay.settings.hideAnime },
                         app.harbor.android.ui.JumpTo("Manga", R.drawable.nav_manga, page("manga")).takeIf { !tv && app.harbor.android.ui.HarborDisplay.settings.mangaEnabled },
                         app.harbor.android.ui.JumpTo("eBooks", R.drawable.nav_ebook, page("ebooks")).takeIf { !tv && app.harbor.android.ui.HarborDisplay.settings.ebooksEnabled },
+                        app.harbor.android.ui.JumpTo("Catalogs", R.drawable.nav_catalogs, page("catalogs")).takeIf { !tv && app.harbor.android.ui.HarborDisplay.settings.navShown("catalogs") },
                         app.harbor.android.ui.JumpTo("Live TV", R.drawable.nav_live, page("live")).takeIf { app.harbor.android.ui.HarborDisplay.settings.navShown("live") },
                         app.harbor.android.ui.JumpTo("Calendar", G.calendar, page("calendar")),
                         app.harbor.android.ui.JumpTo("My Library", G.library) { nav.selectTab(Tab.MyStuff) },
@@ -1199,6 +1211,7 @@ private fun TabBar(route: String?, view: BrowseView, inTopBar: Boolean = false, 
         route == "calendar" -> PhoneSection.Calendar
         route == "collections" -> PhoneSection.Collections
         route == "downloads" -> PhoneSection.Downloads
+        route == "catalogs" -> PhoneSection.Catalogs
         route == "devices" -> PhoneSection.Devices
         route == "plugins" || route?.startsWith("plugintitle") == true -> PhoneSection.Plugins
         route != Tab.Home.route -> null
@@ -1368,6 +1381,7 @@ private fun SideRail(route: String?, view: BrowseView, moreOpen: Boolean, onMore
             // Manga sits right after Anime on tablets (mirrors PC nav-items.tsx; never shown on TV).
             RailItem("manga", R.drawable.nav_manga, "Manga", route == "manga") { onPage("manga") }.takeIf { phoneOnly && shown.mangaEnabled },
             RailItem("ebook", R.drawable.nav_ebook, "eBooks", route == "ebooks") { onPage("ebooks") }.takeIf { phoneOnly && shown.ebooksEnabled },
+            RailItem("catalogs", R.drawable.nav_catalogs, "Catalogs", route == "catalogs") { onPage("catalogs") }.takeIf { phoneOnly && shown.navShown("catalogs") },
             page(app.harbor.android.ui.ExtraPage.LivePage).takeIf { shown.navShown("live") },
             page(app.harbor.android.ui.ExtraPage.CalendarPage).takeIf { shown.navShown("calendar") },
             RailItem("library", Tab.MyStuff.glyph, "Library", route == Tab.MyStuff.route) { onSelect(Tab.MyStuff) },

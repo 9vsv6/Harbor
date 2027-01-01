@@ -25,7 +25,7 @@ private val settingsGroups = mapOf(
     "playerToolsGroup" to listOf("playerToolPlaces", "playerQualityBadge", "playerClock", "playerTimeLeft"),
     "loadingGroup" to listOf("parallelConnections", "parallelConnectionCount", "streamDiskCache", "streamDiskCacheGb", "seasonSourceLock"),
     "policyGroup" to listOf("adultContent", "autoSyncOnV1"),
-    "homeGroup" to listOf("cwPreferEpisodeStill", "libraryBookmarkedOnly", "pageLayouts", "tvClassicHome"),
+    "homeGroup" to listOf("cwPreferEpisodeStill", "libraryBookmarkedOnly", "pageLayouts", "tvClassicHome", "homeShowAllAddonRows", "catalogsPinned", "catalogsHidden", "pinnedCatalogs"),
     "notificationGroup" to listOf("notifyEpisodes", "notifyMessages", "notifySocial", "notifyUpdates"),
 )
 
@@ -709,8 +709,15 @@ data class HomeSettings(
     val libraryBookmarkedOnly: Boolean = true,
     /** How you arranged Home, Movies, Shows and Anime, by "home", "movies", "shows" and "anime" ([PageRows]). */
     val pageLayouts: Map<String, PageLayout> = emptyMap(),
-    /** PC's homeMode "classic", on a TV: Continue Watching, then your addons' catalogs in install order. */
+    /** PC's homeMode "classic": Continue Watching, then your addons' catalogs in install order. Named when only a TV had it. */
     val tvClassicHome: Boolean = false,
+    /** Addon rows that repeat one of Harbor's own show as well. */
+    val homeShowAllAddonRows: Boolean = false,
+    /** The Catalogs page: what sits on top, in order, and what stays away ([AddonCatalogs.Entry.key]). */
+    val catalogsPinned: List<String> = emptyList(),
+    val catalogsHidden: List<String> = emptyList(),
+    /** Catalogs you placed on Home, Movies, Shows or Anime. */
+    val pinnedCatalogs: List<PinnedCatalog> = emptyList(),
 )
 
 /** Big Picture's screensaver (TV). */

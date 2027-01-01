@@ -35,6 +35,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.sp
 import app.harbor.android.data.AddonClient
+import app.harbor.android.data.canPage
+import app.harbor.android.data.startExtras
 import app.harbor.android.data.Meta
 import app.harbor.android.data.Repository
 import app.harbor.android.data.Tmdb
@@ -65,7 +67,7 @@ fun CatalogScreen(
     var done by remember { mutableStateOf(false) }
     val grid = rememberLazyGridState()
     val nearEnd by remember { derivedStateOf { (grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= metas.size - 12 } }
-    val canPage = catalog?.let { c -> c.extra.any { it.name == "skip" } || "skip" in c.extraSupported } == true
+    val canPage = catalog?.canPage == true
     var fetchedCount by remember(addon, catalog) { mutableStateOf(0) }
     var fetchedIds by remember(addon, catalog) { mutableStateOf(emptySet<String>()) }
 
@@ -75,7 +77,9 @@ fun CatalogScreen(
         if (metas.isNotEmpty() && (!nearEnd || !canPage)) return@LaunchedEffect
         loading = true
         val extra = buildMap {
-            genre?.let { put("genre", it) }
+            // A catalog that needs a choice (a genre, a year) starts with its first one.
+            putAll(catalog.startExtras.orEmpty())
+            genre?.let { g -> put(catalog.extra.firstOrNull { it.name.equals("genre", true) }?.name ?: "genre", g) }
             if (fetchedCount > 0) put("skip", fetchedCount.toString())
         }
         // Scrolled back up mid-load: that cancels this; it mustn't count as "no more pages".

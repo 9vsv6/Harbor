@@ -256,7 +256,7 @@ class HarborImport(private val repository: Repository, private val context: Cont
                 ),
                 showTop10 = s.bool("top10Ribbon") ?: a.showTop10,
                 hideUnreleased = s.bool("hideUnreleased") ?: a.hideUnreleased,
-                homeGroup = a.homeGroup.copy(tvClassicHome = s.string("homeMode")?.let { it == "classic" } ?: a.homeGroup.tvClassicHome, cwPreferEpisodeStill = s.bool("cwPreferEpisodeStill") ?: a.cwPreferEpisodeStill, libraryBookmarkedOnly = s.bool("libraryBookmarkedOnly") ?: a.libraryBookmarkedOnly),
+                homeGroup = a.homeGroup.copy(tvClassicHome = s.string("homeMode")?.let { it == "classic" } ?: a.homeGroup.tvClassicHome, homeShowAllAddonRows = s.bool("homeShowAllAddonRows") ?: a.homeGroup.homeShowAllAddonRows, cwPreferEpisodeStill = s.bool("cwPreferEpisodeStill") ?: a.cwPreferEpisodeStill, libraryBookmarkedOnly = s.bool("libraryBookmarkedOnly") ?: a.libraryBookmarkedOnly),
                 hideSpoilers = s.bool("hideSpoilers") ?: a.hideSpoilers,
                 spoilerThumbnails = s.bool("spoilerHideThumbnails") ?: a.spoilerThumbnails,
                 spoilerTitles = s.bool("spoilerHideTitles") ?: a.spoilerTitles,

@@ -213,7 +213,7 @@ private enum class Section(
     StreamFilters("Stream filters", "Only show sources that match.", R.drawable.set_filter, "stream filters resolution 4k 1080p remux bluray web hevc av1 hdr cached size"),
     Sorting("Stream sorting", "The order sources come in.", R.drawable.set_arrow_down_up, "order sort ranking addon order", setOf("Sorting")),
     Picker("Source picker", "The picker's layout, source mode and what each source shows.", R.drawable.set_mouse_pointer_click, "picker layout condensed stremio source mode direct p2p descriptions release name file names refresh back", setOf("Picker")),
-    HomeRows("Home", "The hero and rows on Home.", R.drawable.set_house, "home top 10 hero unreleased watched hide catalogs new episodes row", setOf("Home")),
+    HomeRows("Home", "The hero and rows on Home.", R.drawable.set_house, "home top 10 hero unreleased watched hide catalogs new episodes row style classic stremio addon rows", setOf("Home")),
     ContinueWatching("Continue watching", "What happens to a show's card when you finish an episode.", R.drawable.set_clock, "continue watching next episode advance caught up timer countdown latest episode ends trakt provider progress clear episode pictures on cards still image thumbnail", setOf("Continue watching")),
     PosterCards("Cards", "What a poster card shows.", R.drawable.set_layout_grid, "poster card badge rating award dub watched check watchlist bookmark titles", setOf("Cards")),
     DetailPages("Detail pages", "Show pages, spoilers, episode cards and community.", R.drawable.set_file_text, "episodes spoilers order tvdb aired official dvd absolute alternate numbering description card size trakt comments letterboxd reviews community show pages full descriptions remember season imdb keyless free data season explorer tvdb posters synopses", setOf("Detail pages")),
@@ -1973,7 +1973,23 @@ private fun LibrarySection(repository: Repository, settings: AppSettings, set: (
     Part("Home") {
         HarborHeading("Home hero", "The featured banner at the top of Home.")
         ToggleRow("Rotate the featured title", "Moves to the next featured title every few seconds.", settings.heroAutoRotate) { v -> set { it.copy(heroAutoRotate = v) } }
+        if (!app.harbor.android.perf.Perf.isTv) {
+            // Harbor PC's Home style and addon rows (library-panel/home-tab.tsx).
+            HarborHeading("Home style", "The shape of the whole Home page.")
+            CheckList(
+                listOf(
+                    Triple(false, "Harbor curated", "The banner, Top 10, Trending, In Theaters and your streaming services. Addon catalogs follow underneath, without repeats."),
+                    Triple(true, "Classic Stremio", "Continue Watching, then your installed addons. Every catalog is its own row, in install order, with no banner."),
+                ),
+                settings.homeGroup.tvClassicHome,
+            ) { v -> set { it.copy(homeGroup = it.homeGroup.copy(tvClassicHome = v)) } }
+        }
         HarborHeading("Rows", "What Home's rows show.")
+        if (!app.harbor.android.perf.Perf.isTv && !settings.homeGroup.tvClassicHome) ToggleRow(
+            "Show every addon row",
+            "Addon rows that repeat one of Harbor's own (Trending, Popular, Top Rated) are left out, so you don't see the same row twice. Turn this on to show every one.",
+            settings.homeGroup.homeShowAllAddonRows,
+        ) { v -> set { it.copy(homeGroup = it.homeGroup.copy(homeShowAllAddonRows = v)) } }
         ToggleRow("Top 10 ribbon", "The Top 10 Today row with big numbers.", settings.showTop10) { v -> set { it.copy(showTop10 = v) } }
         ToggleRow("New Episodes row", "The last two weeks of episodes from the shows you follow.", settings.newEpisodesRow) { v -> set { it.copy(newEpisodesRow = v) } }
         ToggleRow("Hide unreleased titles", null, settings.hideUnreleased) { v -> set { it.copy(hideUnreleased = v) } }

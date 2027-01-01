@@ -15,13 +15,13 @@ class BarSectionsTest {
     fun withoutAnOrderTheBarAndTheMenuAreHarborsOwn() {
         val (bar, more) = BarSections.split(BarSections.shown(settings()))
         assertEquals(listOf(Home, Discover, Movies, Shows), bar)
-        assertEquals(listOf(Anime, Manga, Ebooks, Plugins, Live), more)
+        assertEquals(listOf(Anime, Manga, Ebooks, Catalogs, Plugins, Live), more)
         assertEquals(listOf(Library, Calendar, Collections, Downloads, Devices), BarSections.menu(settings()))
     }
 
     @Test
     fun aSingleLeftoverSitsInTheBar() {
-        val shown = BarSections.shown(settings(hidden = listOf("plugins", "live"), manga = false, books = false))
+        val shown = BarSections.shown(settings(hidden = listOf("catalogs", "plugins", "live"), manga = false, books = false))
         assertEquals(listOf(Home, Discover, Movies, Shows, Anime) to emptyList<PhoneSection>(), BarSections.split(shown))
     }
 

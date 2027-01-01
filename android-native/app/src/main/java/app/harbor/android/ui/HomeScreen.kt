@@ -4,6 +4,11 @@ import app.harbor.android.ui.theme.harborPage
 import app.harbor.android.data.Jikan
 import app.harbor.android.data.HarborRows
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -44,6 +49,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.harbor.android.data.Addon
 import app.harbor.android.data.AddonClient
+import app.harbor.android.data.AddonCatalogs
+import app.harbor.android.data.startExtras
 import app.harbor.android.data.AppSettings
 import app.harbor.android.data.CatalogDef
 import app.harbor.android.data.CwItem
@@ -80,6 +87,10 @@ data class CatalogRow(
     /** Set for TMDB rows, which "See all" pages through TMDB instead of an addon. */
     val tmdb: Tmdb.RowSpec? = null,
 )
+
+/** An addon's catalog as a row of a page; [prefix] tells a placed one from the same catalog among the addons' own rows. */
+internal fun AddonCatalogs.Row.toRow(prefix: String = "addon:"): CatalogRow =
+    CatalogRow(prefix + entry.key, title, metas.orEmpty().take(30), entry.catalog.type, entry.addon, entry.catalog, entry.catalog.startExtras?.entries?.firstOrNull { it.key.equals("genre", true) }?.value)
 
 private val CatalogRow.blockId: String get() = PageRows.id(key, tmdb?.title)
 
@@ -153,16 +164,17 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
     // A kids profile's Home is its own rows and nothing else (PC: views/kids.tsx).
     val kids = app.harbor.android.data.KidsFilter.activeKid != null
     val kidCacheScope = app.harbor.android.data.KidsFilter.activeKid?.let { "-kid-${it.age}" }.orEmpty()
-    // PC's Classic home, on a TV: what you're watching, then your addons' catalogs in install order.
-    val classicHome = Perf.isTv && !kids && settings.homeGroup.tvClassicHome
-    val classicScope = if (classicHome) "-classic" else ""
+    // PC's Classic home: what you're watching, then your addons' catalogs in install order.
+    val classicHome = !kids && settings.homeGroup.tvClassicHome
+    // Phones and tablets: your addons' catalogs follow Harbor's own rows, without those it has already.
+    val addonRows = !Perf.isTv && !kids
+    val allAddonRows = settings.homeGroup.homeShowAllAddonRows
+    val classicScope = if (classicHome) "-classic" else if (addonRows && allAddonRows) "-all" else ""
     fun cacheScope(of: BrowseView) = kidCacheScope + if (of == BrowseView.Home) classicScope else ""
     val cacheKey = HomeCache.key(view, tmdbKey != null, settings) + cacheScope(view)
-    if (Perf.isTv) {
-        // Another layout has rows of its own: the ones on screen belong to the last.
-        var shownScope by remember { mutableStateOf(classicScope) }
-        if (shownScope != classicScope) { shownScope = classicScope; rows.remove(BrowseView.Home) }
-    }
+    // Another layout has rows of its own: the ones on screen belong to the last.
+    var shownScope by remember { mutableStateOf(classicScope) }
+    if (shownScope != classicScope) { shownScope = classicScope; rows.remove(BrowseView.Home) }
     val trackerKey = TrackerRows.key(view, settings, trackers)
     val trackerFile = HomeCache.trackerFile(trackerKey)
     val activeCacheKeys = remember(tmdbKey != null, settings, trackers, kidCacheScope, classicScope) {
@@ -178,7 +190,7 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
     if (rows[view] == null) HomeCache.peek(cacheKey)?.let { rows[view] = it }
     // Fresh rows are fetched at most every 15 minutes per row set, not on every return to Home.
     val refreshKey = "$cacheKey|${addons.joinToString(",") { it.manifest.id }}"
-    LaunchedEffect(view, addons, builtins, tmdbKey, homeLanguages, textLanguages, classicHome) {
+    LaunchedEffect(view, addons, builtins, tmdbKey, homeLanguages, textLanguages, classicScope) {
         if (rows[view] == null) HomeCache.load(context, cacheKey)?.let { if (rows[view] == null) rows[view] = it }
         if (addons.isEmpty() || (rows[view] != null && HomeRefresh.isFresh(refreshKey))) return@LaunchedEffect
         // With cached rows on screen, the fresh set is gathered aside and swapped in whole.
@@ -191,7 +203,8 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
         val built = when {
             view == BrowseView.Anime -> emptyList()
             kid != null -> kidsRows(view, key, kid.age, repository.metaAddons())
-            classicHome && view == BrowseView.Home -> buildRows(view, repository.metaAddons(), repository.metaAddons())
+            classicHome && view == BrowseView.Home && Perf.isTv -> buildRows(view, repository.metaAddons(), repository.metaAddons())
+            classicHome && view == BrowseView.Home -> AddonCatalogs.merge(emptyList(), AddonCatalogs.rows(repository.metaAddons()).answered(rows[view]), all = true).map { it.toRow() }
             key != null -> tmdbRows(view, key).ifEmpty { buildRows(view, addons, repository.metaAddons()) }
             view == BrowseView.Home -> cinemetaRows(repository.metaAddons()).ifEmpty { buildRows(view, addons, repository.metaAddons()) }
             else -> buildRows(view, addons, repository.metaAddons())
@@ -199,6 +212,14 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
         if (view != BrowseView.Anime && (built.isNotEmpty() || builtins.isNotEmpty())) {
             show(built)
             failed[view] = built.isEmpty() && !cached
+        }
+        // Your addons' own rows, between Harbor's and the anime ones, however late they answer.
+        val fromAddons = if (!addonRows || classicHome || view != BrowseView.Home) null else launch {
+            val loaded = AddonCatalogs.rows(addons).answered(rows[view]).filter {
+                !AddonCatalogs.isAnime(it.entry.catalog.type, it.entry.name, it.metas.orEmpty()) && !AddonCatalogs.isStreamingService(it.entry.name)
+            }
+            val extra = AddonCatalogs.merge(built.map { it.title to it.type }, loaded, allAddonRows).map { it.toRow() }
+            if (extra.isNotEmpty()) show(built + extra + fresh.orEmpty().drop(built.size))
         }
         // Anime rows arrive one at a time (the anime catalogs allow a few calls a second).
         val anime = when {
@@ -233,6 +254,17 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
             val fallback = buildRows(view, addons, repository.metaAddons())
             show(fallback)
             failed[view] = fallback.isEmpty() && !cached
+        }
+        fromAddons?.join()
+        // The Anime page ends with the anime your addons list (PC's use-anime-addon-rows.ts).
+        if (view == BrowseView.Anime && addonRows && !HarborDisplay.settings.hideAnime) {
+            val own = fresh.orEmpty()
+            val loaded = AddonCatalogs.rows(addons).answered(rows[view]).filter { row ->
+                AddonCatalogs.isAnime(row.entry.catalog.type, row.entry.name, row.metas.orEmpty()) &&
+                    own.none { it.addon?.manifest?.id == row.entry.addon.manifest.id && it.catalog?.id == row.entry.catalog.id && it.type == row.entry.catalog.type }
+            }
+            val extra = AddonCatalogs.merge(own.map { it.title to it.type }, loaded, all = false).map { it.toRow() }
+            if (extra.isNotEmpty()) show(own + extra)
         }
         fresh?.takeIf { it.isNotEmpty() }?.let {
             // Usually nothing has changed since last time: the rows on screen then stay as they are, neither
@@ -272,6 +304,19 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
         if (fresh.isNotEmpty() || !active) { trackerRows = fresh; HomeCache.write(context, trackerFile, fresh) }
     }
 
+    // The catalogs you placed on this page (Catalogs > Customize > Show in), in the order you placed them.
+    val placed = if (addonRows) settings.homeGroup.pinnedCatalogs.filter { view.name.lowercase(java.util.Locale.ROOT) in it.sections }.map { it.id } else emptyList()
+    val placedFile = "placed-${placed.hashCode()}"
+    var placedRows by remember(placedFile) { mutableStateOf(if (placed.isEmpty()) emptyList() else HomeCache.peek(placedFile).orEmpty()) }
+    LaunchedEffect(placedFile, addons) {
+        if (placed.isEmpty() || addons.isEmpty()) return@LaunchedEffect
+        if (placedRows.isEmpty()) HomeCache.load(context, placedFile)?.let { saved -> if (placedRows.isEmpty()) placedRows = saved }
+        val entries = AddonCatalogs.list(addons).associateBy { it.key }
+        val now = coroutineScope { placed.mapNotNull { entries[it] }.map { async { AddonCatalogs.Row(it, AddonCatalogs.first(it)) } }.awaitAll() }
+            .answered(placedRows, PLACED).filter { !it.metas.isNullOrEmpty() }.map { it.toRow(PLACED) }
+        if (now != placedRows) { placedRows = now; HomeCache.write(context, placedFile, now) }
+    }
+
     val display = HarborDisplay.settings
     LaunchedEffect(display.hideAnime) { if (display.hideAnime && view == BrowseView.Anime) onView(BrowseView.Home) }
 
@@ -297,7 +342,9 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
         // How you arranged this page (Settings > Customize pages). A TV has no banner to hide.
         val page = view.name.lowercase(java.util.Locale.ROOT)
         val layout = display.pageLayout(page)
-        val bannerHidden = !Perf.isTv && PageRows.HERO in layout.hidden
+        // PC's Classic home has no banner at all.
+        val classicPage = classicHome && view == BrowseView.Home
+        val bannerHidden = !Perf.isTv && (classicPage || PageRows.HERO in layout.hidden)
         val heroSlides = remember(view, current, bannerHidden) { current?.let { if (bannerHidden) emptyList() else heroFor(view, it) } }
         if (Perf.isTv) LaunchedEffect(heroSlides, current) {
             app.harbor.android.ui.tv.TvScreensaver.offer(heroSlides.orEmpty() + current.orEmpty().take(4).flatMap { r -> r.metas.filter { !it.logo.isNullOrBlank() } })
@@ -431,7 +478,7 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
             }
             // PC's "Your Streaming" (streaming-rail.tsx), after Continue watching: each tile opens that
             // service's "Popular on" page. The TV has Big Picture's own tiles.
-            if (!kids && view == BrowseView.Home && tmdbKey != null) {
+            if (!kids && !classicPage && view == BrowseView.Home && tmdbKey != null) {
                 val services = app.harbor.android.data.StreamingServices.enabled(display)
                 if (services.isNotEmpty()) block("services", "Your streaming") { StreamingRail(services, wide = !phone) { openPage("service/${it.key}") } }
             }
@@ -449,8 +496,10 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
                     openPage("mystuff")
                 }
             }
+            val placedHere = tidyRows(placedRows, display)
+            placedHere.forEach { rail(it) }
             // Shows and Movies always lead with Top 10 from Trending (Harbor's rank row); Home when asked.
-            val rankFirst = if (kids) false else display.showTop10 || ((view == BrowseView.Shows || view == BrowseView.Movies) && (catalogs.firstOrNull()?.metas?.size ?: 0) >= 10)
+            val rankFirst = if (kids || classicPage) false else display.showTop10 || ((view == BrowseView.Shows || view == BrowseView.Movies) && (catalogs.firstOrNull()?.metas?.size ?: 0) >= 10)
             catalogs.firstOrNull()?.takeIf { rankFirst }?.let { first ->
                 val title = when (view) {
                     BrowseView.Home -> "Top 10 Today"
@@ -460,20 +509,22 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
                 }
                 block("top10", title) { RankRail(title, first.metas.distinctBy { it.id }, browse::openMeta) }
             }
-            val rest = if (rankFirst) catalogs.drop(1) else catalogs
+            // A catalog you placed here isn't shown a second time further down.
+            val placedKeys = placedHere.map { it.key.removePrefix(PLACED) }.toSet()
+            val rest = (if (rankFirst) catalogs.drop(1) else catalogs).filter { it.key.removePrefix("addon:") !in placedKeys }
             // Anime: Top Picks and Recommended lead, then your lists (Harbor's order); elsewhere three rows lead.
             val lead = if (view == BrowseView.Anime) rest.takeWhile { it.key.startsWith("lead:") } else rest.take(3)
             lead.forEach { rail(it) }
             if (!kids) trackerRows.forEach { rail(it) }
             // Harbor's curated lists: the NYT's TV 100 for shows, the Registry's newest for films, and the shelf.
-            val curated = if (kids) emptyList() else when (view) {
+            val curated = if (kids || classicPage) emptyList() else when (view) {
                 BrowseView.Home -> listOf("nyt-tv-100", "national-film-registry-latest")
                 BrowseView.Shows -> listOf("nyt-tv-100")
                 BrowseView.Movies -> listOf("national-film-registry-latest")
                 else -> emptyList()
             }.mapNotNull { app.harbor.android.data.Curated.list(it) }
             curated.forEach { list -> block("curated-${list.id}", list.title, contentType = "curated") { CuratedRow(list, browse::openMeta) } }
-            if (!kids && (view == BrowseView.Home || view == BrowseView.Movies)) block("lists", "Lists") { CuratedShelf(app.harbor.android.data.Curated.shelf()) }
+            if (!kids && !classicPage && (view == BrowseView.Home || view == BrowseView.Movies)) block("lists", "Lists") { CuratedShelf(app.harbor.android.data.Curated.shelf()) }
             rest.drop(lead.size).forEach { rail(it) }
         }
         val shownBlocks = PageRows.show(blocks, layout) { it.id }
@@ -483,7 +534,7 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
         LaunchedEffect(page, profileId, known) {
             if (known.isEmpty() || current.isNullOrEmpty()) return@LaunchedEffect
             kotlinx.coroutines.delay(3_000)
-            val all = (if (Perf.isTv) known else listOf(PageBlock(PageRows.HERO, "Banner")) + known).distinctBy { it.id }
+            val all = (if (Perf.isTv || classicPage) known else listOf(PageBlock(PageRows.HERO, "Banner")) + known).distinctBy { it.id }
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { PageBlocks.update(context, profileId, page, all) }
         }
         if (tvRows != null) CompositionLocalProvider(LocalHomeFocusRestore provides true) {
@@ -592,12 +643,10 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
                         items(shownBlocks, key = { it.key }, contentType = { it.contentType }) { it.content() }
                         if (!kids) item(key = "customize") {
                             val openPage = LocalOpenPage.current
-                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                HGhostButton(onClick = {
-                                    PageBlocks.asked = page
-                                    SettingsJump.value = "PageRows"
-                                    openPage("profile")
-                                }) { Text("Customize this page") }
+                            CustomizeButton(if (view == BrowseView.Home) "Customize home" else "Customize this page", Modifier.padding(horizontal = 16.dp)) {
+                                PageBlocks.asked = page
+                                SettingsJump.value = "PageRows"
+                                openPage("profile")
                             }
                         }
                     }
@@ -689,6 +738,28 @@ private fun bigPictureRows(
     trackerRows.forEach { out += catalog(it) }
     rest.drop(lead.size).forEach { out += catalog(it) }
     return out.distinctBy { it.key }
+}
+
+/** A catalog you placed on a page: its row's key starts with this. */
+private const val PLACED = "placed:"
+
+/** A catalog whose addon didn't answer keeps the titles it has on screen ([before]) instead of losing its row. */
+private fun List<AddonCatalogs.Row>.answered(before: List<CatalogRow>?, prefix: String = "addon:"): List<AddonCatalogs.Row> = mapNotNull { row ->
+    if (row.metas != null) row else before?.firstOrNull { it.key == prefix + row.entry.key }?.let { row.copy(metas = it.metas) }
+}
+
+/** PC's quiet button at the end of Home (customize-bar.tsx): a thin-edged chip with a pencil, in line with the rows. */
+@Composable
+internal fun CustomizeButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(6.dp)
+    Row(
+        modifier.clip(shape).background(HarborColors.Canvas.copy(alpha = 0.8f)).border(1.dp, HarborColors.EdgeSoft.copy(alpha = 0.4f), shape)
+            .clickable(onClick = onClick).heightIn(min = 36.dp).padding(horizontal = 11.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        app.harbor.android.i18n.Icon(androidx.compose.ui.res.painterResource(app.harbor.android.R.drawable.set_pencil_outline), null, tint = HarborColors.InkMuted, modifier = Modifier.size(14.dp))
+        Text(label, color = HarborColors.InkMuted, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
+    }
 }
 
 private fun typeLabel(type: String, view: BrowseView): String = when {

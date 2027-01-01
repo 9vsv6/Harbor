@@ -51,6 +51,7 @@ enum class PhoneSection(val id: String, val label: String, val glyph: Int) {
     Anime("anime", "Anime", R.drawable.nav_anime),
     Manga("manga", "Manga", R.drawable.nav_manga),
     Ebooks("ebook", "eBooks", R.drawable.nav_ebook),
+    Catalogs("catalogs", "Catalogs", R.drawable.nav_catalogs),
     Plugins("plugins", "Plugins", R.drawable.set_puzzle),
     Live("live", "Live TV", R.drawable.nav_live),
     Library("library", "Library", R.drawable.nav_library),
