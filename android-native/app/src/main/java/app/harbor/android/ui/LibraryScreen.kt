@@ -102,6 +102,7 @@ import app.harbor.android.data.SimklListKind
 import app.harbor.android.data.SimklListStatus
 import app.harbor.android.data.TrackerAuth
 import app.harbor.android.data.Trakt
+import app.harbor.android.data.WatchlistFilter
 import app.harbor.android.data.watched
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -186,22 +187,15 @@ fun LibraryScreen(
     var finishedSeries by remember(library, shelves.watched, myList, nuvioLibrary) { mutableStateOf<Set<String>>(emptySet()) }
     LaunchedEffect(tab, library, shelves.watched, myList, nuvioLibrary, traktWatchlist, addons, builtins) {
         if (tab != LibTab.Watchlist) return@LaunchedEffect
-        val candidates = (library.filter { !it.removed || it.temp }.map { it.toMeta() } + myList + nuvioLibrary + traktWatchlist).distinctBy { it.id }
-            .filter { it.type in setOf("series", "anime") && (it.id in shelves.watched ||
-                shelves.watched.any { watched -> watched.startsWith(it.id + ":") } ||
-                library.firstOrNull { entry -> entry.id == it.id }?.state?.let { state -> !state.watched.isNullOrEmpty() } == true) }
-        val finished = mutableSetOf<String>()
-        for (meta in candidates) {
-            if (meta.id in shelves.watched) { finished += meta.id; continue }
-            val remote = library.firstOrNull { it.id == meta.id }?.state?.watched
+        val metaAddons = repository.metaAddons()
+        val cinemeta = (builtins + addons).filter { it.manifest.id == app.harbor.android.data.AddonClient.CINEMETA_ID }
+        // Trakt's watchlist can arrive after this: its finished shows are then known already and never flash up.
+        val withHistory = trackers.trakt != null
+        finishedSeries = WatchlistFilter.finished(library, myList + nuvioLibrary + traktWatchlist, shelves.watched, withHistory) { show ->
             // Bitfields belong to Cinemeta's list, never an addon's alternate episode order.
-            val sources = if (remote != null && meta.id.startsWith("tt")) (builtins + addons).filter { it.manifest.id == app.harbor.android.data.AddonClient.CINEMETA_ID } else repository.metaAddons()
-            val full = kotlinx.coroutines.withTimeoutOrNull(10_000) { app.harbor.android.data.AddonClient.meta(sources, meta.type, meta.id) } ?: continue
-            val videos = full.videos.orEmpty()
-            val watched = shelves.watched + app.harbor.android.data.LibraryProgress.watched(remote, videos)
-            if (app.harbor.android.data.LibraryProgress.seriesFinished(videos, watched)) finished += meta.id
+            val sources = if (show.remote != null && show.meta.id.startsWith("tt")) cinemeta else metaAddons
+            app.harbor.android.data.AddonClient.meta(sources, show.meta.type, show.meta.id)
         }
-        finishedSeries = finished
     }
     // Library: what you saved, in Stremio, on Trakt or on this device (watchlist-tab.tsx filterLibrary).
     // What you only played is in History. In Nuvio mode the watchlist is the Nuvio profile's library.
@@ -260,13 +254,15 @@ fun LibraryScreen(
         key(activeProfile?.id) {
         when (tab) {
             LibTab.Library -> LibraryCollectionTab(repository, all.map { LibraryTitle(it.meta, it.at) }, "library", onOpen)
-            LibTab.Watchlist -> LibraryCollectionTab(repository, all.filter { entry ->
-                val meta = entry.meta
+            LibTab.Watchlist -> {
                 // Only ever what you saved, also while the Library tab lists more.
-                (settings.libraryBookmarkedOnly || repository.isSaved(meta)) &&
-                if (meta.type == "movie") meta.id !in watchedIds && !app.harbor.android.data.LibraryProgress.movieFinished(library.firstOrNull { it.id == meta.id })
-                else meta.id !in shelves.watched && meta.id !in finishedSeries
-            }.map { LibraryTitle(it.meta, it.at) }, "watchlist", onOpen)
+                val savedIds by repository.savedIds.collectAsState()
+                val saved = if (settings.libraryBookmarkedOnly) null else savedIds
+                val titles = remember(all, library, saved, app.harbor.android.data.CardIds.learned, watchedIds, shelves.watched, finishedSeries) {
+                    WatchlistFilter.unwatched(all, { it.meta }, library, saved, watchedIds, shelves.watched, finishedSeries).map { LibraryTitle(it.meta, it.at) }
+                }
+                LibraryCollectionTab(repository, titles, "watchlist", onOpen)
+            }
             LibTab.History -> LibraryHistoryTab(repository, onOpen)
             LibTab.Local -> LibraryLocalTab(repository, onPlayLocalFile, onOpen)
             LibTab.MediaServers -> LibraryTrackerTab("media-servers", repository, onOpen, onPlayStream = onPlayStream)

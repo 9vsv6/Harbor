@@ -62,8 +62,8 @@ object LibraryProgress {
         }.toSet()
     }.getOrDefault(emptySet())
 
-    fun seriesFinished(videos: List<Video>, watched: Set<String>, now: Long = System.currentTimeMillis()): Boolean {
+    fun seriesFinished(videos: List<Video>, watched: Set<String>, now: Long = System.currentTimeMillis(), alsoWatched: Set<String> = emptySet()): Boolean {
         val released = released(videos, now)
-        return released.isNotEmpty() && released.all { it.id in watched }
+        return released.isNotEmpty() && released.all { it.id in watched || it.id in alsoWatched }
     }
 }
