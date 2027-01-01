@@ -106,7 +106,11 @@ object LiveTv {
             Ordering(r, pins, stats.filterValues { it.count >= IptvLogic.MOST_WATCHED_MIN }.mapValues { it.value.count }, prefs[r.sourceId] ?: GroupPrefs(), region, languages)
         }.distinctUntilChanged()
         lineup = order.mapLatest { o -> build(o) }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, LiveLineup.Empty)
-        guide = combine(rawGuide, lineup, store.epgOverrides) { g, l, overrides -> LiveGuide(g.epg, g.loading, g.error, g.configured, l.tvgCounts, overrides) }
+        guide = combine(rawGuide, lineup, store.epgOverrides) { g, l, overrides ->
+            // Alongside, so the guide doesn't wait for it.
+            g.epg?.let { scope.launch(Dispatchers.Default) { it.warm() } }
+            LiveGuide(g.epg, g.loading, g.error, g.configured, l.tvgCounts, overrides)
+        }
             .flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, LiveGuide.Empty)
         scope.launch(Dispatchers.IO) { followCountries() }
     }

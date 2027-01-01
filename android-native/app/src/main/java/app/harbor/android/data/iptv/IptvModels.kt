@@ -79,7 +79,17 @@ data class EpgIndex(
     val byChannel: Map<String, List<EpgProgram>> = emptyMap(),
     val channelMeta: Map<String, EpgChannelMeta> = emptyMap(),
     val fetchedAt: Long = 0,
-)
+) {
+    // Kept here and not in a map keyed by the guide: that would hash every programme on each lookup.
+    internal val idIndex: Map<String, String> by lazy { EpgResolver.idIndex(this) }
+    internal val nameIndex: Map<String, String> by lazy { EpgResolver.nameIndex(this) }
+
+    /** Builds both indexes now, so the first lookup on the main thread doesn't. */
+    internal fun warm() {
+        idIndex
+        nameIndex
+    }
+}
 
 @Serializable
 data class StoredFavorite(

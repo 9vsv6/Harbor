@@ -3,7 +3,6 @@ package app.harbor.android.data.iptv
 
 import java.text.Normalizer
 import java.util.Locale
-import java.util.WeakHashMap
 
 internal object Rtl {
     private val RTL_RANGE = Regex("[\u0590-\u05FF\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]")
@@ -57,8 +56,6 @@ internal object EpgResolver {
     private val WS = Regex("\\s+")
 
     private val QUALITY = Regex("(?<=[A-Za-z0-9._ -])[FU]?HD(?=[._ -]|$)")
-    private val idIndexCache = WeakHashMap<EpgIndex, Map<String, String>>()
-    private val nameIndexCache = WeakHashMap<EpgIndex, Map<String, String>>()
 
     private fun tokenize(name: String): List<String> =
         name.lowercase(Locale.ROOT)
@@ -78,11 +75,10 @@ internal object EpgResolver {
     fun idKey(id: String): String? =
         if (id.any { it.code > 127 }) null else alnum(id.replace(QUALITY, "")).takeIf { it.length >= 4 && !DIGITS_ONLY.matches(it) }
 
-    private fun idIndexFor(epg: EpgIndex): Map<String, String> {
-        synchronized(idIndexCache) { idIndexCache[epg]?.let { return it } }
+    /** The guide's ids by [idKey]; [EpgIndex.idIndex] keeps it. */
+    fun idIndex(epg: EpgIndex): Map<String, String> {
         val map = HashMap<String, String>()
         for (id in epg.byChannel.keys) idKey(id)?.let { map.putIfAbsent(it, id) }
-        synchronized(idIndexCache) { idIndexCache[epg] = map }
         return map
     }
 
@@ -102,10 +98,8 @@ internal object EpgResolver {
         if (Rtl.hasArabic(s)) Rtl.normalizeArabic(s).replace(WS, "")
         else s.lowercase(Locale.ROOT).replace(NON_ALNUM, "")
 
-    private fun nameIndexFor(epg: EpgIndex): Map<String, String> {
-        synchronized(nameIndexCache) {
-            nameIndexCache[epg]?.let { return it }
-        }
+    /** The guide's ids by channel name; [EpgIndex.nameIndex] keeps it. */
+    fun nameIndex(epg: EpgIndex): Map<String, String> {
         val map = HashMap<String, String>()
         for ((tvgId, meta) in epg.channelMeta) {
             val name = meta.displayName ?: continue
@@ -115,9 +109,6 @@ internal object EpgResolver {
         for (tvgId in epg.byChannel.keys) {
             val key = nameKey(tvgId)
             if (key.isNotEmpty() && !map.containsKey(key)) map[key] = tvgId
-        }
-        synchronized(nameIndexCache) {
-            nameIndexCache[epg] = map
         }
         return map
     }
@@ -176,7 +167,7 @@ internal object EpgResolver {
         }
         val tvgId = channel.tvgId
         if (tvgId.isNullOrEmpty()) return nameFallback(channel, epg, shift)
-        val programs = epg.byChannel[tvgId]?.takeIf { it.isNotEmpty() } ?: idKey(tvgId)?.let { idIndexFor(epg)[it] }?.let { epg.byChannel[it] }
+        val programs = epg.byChannel[tvgId]?.takeIf { it.isNotEmpty() } ?: idKey(tvgId)?.let { epg.idIndex[it] }?.let { epg.byChannel[it] }
         if (programs.isNullOrEmpty()) return nameFallback(channel, epg, shift)
         val count = counts[tvgId] ?: 0
         if (count <= 1) return applyShift(programs, shift)
@@ -201,7 +192,7 @@ internal object EpgResolver {
     ): List<EpgProgram> {
         val key = nameKey(channel.name)
         if (key.length < 3) return emptyList()
-        val tvgId = nameIndexFor(epg)[key] ?: return emptyList()
+        val tvgId = epg.nameIndex[key] ?: return emptyList()
         val programs = epg.byChannel[tvgId]
         if (programs.isNullOrEmpty()) return emptyList()
         return applyShift(programs, shift)
