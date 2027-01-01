@@ -39,6 +39,14 @@ class LiveLineup(
     val tvgCounts: Map<String, Int>,
 ) {
     val byId: Map<String, IptvChannel> by lazy { channels.associateBy { it.id } }
+
+    @Volatile private var promoted: Pair<String, List<IptvChannel>>? = null
+
+    /** [channels] with the big networks of [region] first. Kept for the next visit, for as long as the lineup is. */
+    fun networksFirst(region: String): List<IptvChannel> =
+        promoted?.takeIf { it.first == region }?.second
+            ?: IptvLogic.promoteTopNetworks(channels, region).also { promoted = region to it }
+
     companion object { val Empty = LiveLineup("", emptyList(), emptyList(), emptyMap(), emptyMap(), emptyMap()) }
 }
 

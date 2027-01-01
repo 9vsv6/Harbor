@@ -222,7 +222,7 @@ private fun allChannels(lineup: LiveLineup): List<IptvChannel> {
     val store = LiveTv.store
     val watched = store.stats.value.values.filter { it.sourceId == lineup.sourceId && it.count >= IptvLogic.MOST_WATCHED_MIN }.sortedByDescending { it.count }
     val first = LiveTv.favoriteChannels(lineup, store.favorites.value) + store.pins.value.mapNotNull { lineup.byId[it] } + watched.mapNotNull { lineup.byId[it.id] }
-    return (first + IptvLogic.promoteTopNetworks(lineup.channels, LiveTv.region)).distinctBy { it.id }
+    return (first + lineup.networksFirst(LiveTv.region)).distinctBy { it.id }
 }
 
 @Composable

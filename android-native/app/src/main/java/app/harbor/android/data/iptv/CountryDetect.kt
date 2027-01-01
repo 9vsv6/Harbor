@@ -298,6 +298,8 @@ internal object CountryDetect {
     private val NON_ALNUM = Regex("[^A-Z0-9]")
     private val ISO_2 = Regex("^[A-Z]{2}$")
     private val STRIP_REST_PREFIX = Regex("^[\\s|/:►▶▷»>\\-–—]+")
+    private val SPACES = Regex("\\s+")
+    private val TVG_SEP = Regex("[;,\\s]")
     private val FIRST_WORD_REST = Regex("^(\\S+)\\s+(.+)$")
 
     private fun lookup(raw: String): String? {
@@ -340,9 +342,9 @@ internal object CountryDetect {
         val cands = ArrayList<String>(3)
         if (segs.isNotEmpty()) {
             cands.add(segs[0])
-            segs[0].split(Regex("\\s+")).firstOrNull()?.let { cands.add(it) }
+            segs[0].split(SPACES).firstOrNull()?.let { cands.add(it) }
         }
-        group.trim().split(Regex("\\s+")).firstOrNull()?.let { cands.add(it) }
+        group.trim().split(SPACES).firstOrNull()?.let { cands.add(it) }
         for (c in cands) {
             lookup(c)?.let { return mk(it) }
         }
@@ -350,10 +352,13 @@ internal object CountryDetect {
     }
 
     fun countryOf(channel: IptvChannel): Country? {
-        countryOfGroup(channel.group)?.let { return it }
+        return countryOfGroup(channel.group) ?: countryOfTvg(channel)
+    }
+
+    private fun countryOfTvg(channel: IptvChannel): Country? {
         val tvg = channel.attrs["tvg-country"]
         if (!tvg.isNullOrEmpty()) {
-            val first = tvg.split(Regex("[;,\\s]")).firstOrNull().orEmpty()
+            val first = tvg.split(TVG_SEP).firstOrNull().orEmpty()
             lookup(first)?.let { return mk(it) }
         }
         return null
@@ -384,7 +389,7 @@ internal object CountryDetect {
             var c = if (groupCache.containsKey(gk)) groupCache[gk] else {
                 countryOfGroup(ch.group).also { groupCache[gk] = it }
             }
-            if (c == null) c = countryOf(ch)
+            if (c == null) c = countryOfTvg(ch)
             if (c == null) continue
             meta[c.code] = c
             channelsByCountry.getOrPut(c.code) { mutableListOf() }.add(ch)

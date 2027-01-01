@@ -8,7 +8,26 @@ internal data class NetworkDef(
     val displayName: String,
     val match: Regex,
     val exclude: Regex? = null,
-)
+) {
+    /** One of these is in every text [match] finds; "" when that can't be told. */
+    val hints: List<String> by lazy { hintsOf(match.pattern) }
+}
+
+private val ESCAPE_RE = Regex("\\\\.")
+private val CLASS_RE = Regex("\\[[^\\]]*\\]")
+private val PLAIN_GROUP_RE = Regex("\\(\\?:[^()]*\\)")
+private val LITERAL_RE = Regex("[a-z0-9!\\&]+(?![a-z0-9!\\&\\?\\*\\{])")
+
+/** The longest literal of each alternative in [pattern]. Anything it can't read, such as other kinds of group, gives "". */
+internal fun hintsOf(pattern: String): List<String> {
+    val plain = pattern.replace(ESCAPE_RE, " ").replace(CLASS_RE, " ").replace(PLAIN_GROUP_RE, " ")
+    if ('(' in plain || ')' in plain) return listOf("")
+    return plain.split('|').map { alt -> LITERAL_RE.findAll(alt).maxByOrNull { it.value.length }?.value ?: "" }.distinct()
+}
+
+/** Characters outside ASCII that a regex ignoring case can take for ASCII letters, on the JVM's engine or Android's. */
+internal const val FOLDS_TO_ASCII =
+    "\u00DF\u0130\u0131\u0149\u017F\u01F0\u1E96\u1E97\u1E98\u1E99\u1E9A\u1E9E\u212A\uFB00\uFB01\uFB02\uFB03\uFB04\uFB05\uFB06"
 
 internal data class NetworkRow(
     val id: String,
@@ -287,27 +306,71 @@ internal object TopNetworks {
 
     fun filterChannelsByRegion(channels: List<IptvChannel>, region: String): List<IptvChannel> {
         val tokenRes = REGION_GROUP_TOKENS[region.uppercase(Locale.ROOT)] ?: return channels
+        val inRegion = HashMap<String, Boolean>()
         return channels.filter { ch ->
-            val group = (ch.group ?: "").uppercase(Locale.ROOT)
-            group.isNotEmpty() && tokenRes.any { it.containsMatchIn(group) }
+            inRegion.getOrPut(ch.group ?: "") {
+                val group = (ch.group ?: "").uppercase(Locale.ROOT)
+                group.isNotEmpty() && tokenRes.any { it.containsMatchIn(group) }
+            }
         }
     }
 
-    fun resolveNetworks(channels: List<IptvChannel>, defs: List<NetworkDef>): List<NetworkTile> {
+    private class Candidate(val channel: IptvChannel, val haystack: String) {
+        val nameScore: Double by lazy(LazyThreadSafetyMode.NONE) { scoreName(channel.name) }
+    }
+
+    /** For each of [defs], the channels that hold one of its hints, in order: every channel it can match is among them. */
+    private fun candidates(channels: List<IptvChannel>, defs: List<NetworkDef>): List<List<Candidate>> {
+        val out = defs.map { ArrayList<Candidate>() }
+        val byFirst = arrayOfNulls<ArrayList<Pair<String, Int>>>(128)
+        val always = ArrayList<Int>()
+        defs.forEachIndexed { d, def ->
+            for (hint in def.hints) {
+                if (hint.isEmpty()) always.add(d)
+                else (byFirst[hint[0].code] ?: ArrayList<Pair<String, Int>>().also { byFirst[hint[0].code] = it }).add(hint to d)
+            }
+        }
+        val seenBy = IntArray(defs.size) { -1 }
+        channels.forEachIndexed { n, ch ->
+            val haystack = "${ch.name} ${ch.group ?: ""}"
+            var candidate: Candidate? = null
+            fun add(d: Int) {
+                if (seenBy[d] == n) return
+                seenBy[d] = n
+                out[d].add(candidate ?: Candidate(ch, haystack).also { candidate = it })
+            }
+            if (haystack.any { it.code >= 128 && it in FOLDS_TO_ASCII }) {
+                for (d in defs.indices) add(d)
+            } else {
+                for (d in always) add(d)
+                val lower = haystack.lowercase(Locale.ROOT)
+                for (i in lower.indices) {
+                    val first = lower[i].code
+                    val hints = (if (first < 128) byFirst[first] else null) ?: continue
+                    for ((hint, d) in hints) if (lower.startsWith(hint, i)) add(d)
+                }
+            }
+        }
+        return out
+    }
+
+    fun resolveNetworks(channels: List<IptvChannel>, defs: List<NetworkDef>): List<NetworkTile> =
+        resolve(defs, candidates(channels, defs))
+
+    private fun resolve(defs: List<NetworkDef>, candidates: List<List<Candidate>>): List<NetworkTile> {
         val out = ArrayList<NetworkTile>()
         val claimed = HashSet<String>()
-        for (def in defs) {
+        defs.forEachIndexed { d, def ->
             var bestChannel: IptvChannel? = null
             var bestScore = Double.NEGATIVE_INFINITY
-            for (ch in channels) {
-                if (ch.id in claimed) continue
-                val haystack = "${ch.name} ${ch.group ?: ""}"
-                if (def.exclude != null && def.exclude.containsMatchIn(haystack)) continue
-                if (!def.match.containsMatchIn(haystack)) continue
-                val score = scoreChannel(ch, def)
+            for (c in candidates[d]) {
+                if (c.channel.id in claimed) continue
+                if (!def.match.containsMatchIn(c.haystack)) continue
+                if (def.exclude != null && def.exclude.containsMatchIn(c.haystack)) continue
+                val score = scoreChannel(c, def)
                 if (score > bestScore) {
                     bestScore = score
-                    bestChannel = ch
+                    bestChannel = c.channel
                 }
             }
             if (bestChannel != null) {
@@ -322,9 +385,12 @@ internal object TopNetworks {
         val rows = rowsForRegion(region)
         if (rows.isEmpty()) return emptyList()
         val regional = filterChannelsByRegion(channels, region)
+        val found = candidates(regional, rows.flatMap { it.networks })
         val out = ArrayList<NetworkRail>(rows.size)
+        var at = 0
         for (row in rows) {
-            val tiles = resolveNetworks(regional, row.networks)
+            val tiles = resolve(row.networks, found.subList(at, at + row.networks.size))
+            at += row.networks.size
             if (tiles.isNotEmpty()) {
                 out.add(NetworkRail(row.id, row.title, tiles))
             }
@@ -344,10 +410,17 @@ internal object TopNetworks {
         return resolved.map { it.channel } + rest
     }
 
-    private fun scoreChannel(ch: IptvChannel, def: NetworkDef): Double {
-        val name = ch.name
-        var score = 100.0
+    private fun scoreChannel(c: Candidate, def: NetworkDef): Double {
+        val name = c.channel.name
+        var score = c.nameScore
         if (def.match.containsMatchIn(name)) score += 30.0
+        score -= name.length * 0.05
+        return score
+    }
+
+    /** The part of a channel's score that is the same for every network. */
+    private fun scoreName(name: String): Double {
+        var score = 100.0
         if (PAREN_RE.containsMatchIn(name)) score -= 25.0
         if (STATE_CODE_RE.containsMatchIn(name)) score -= 12.0
         if (QUALITY_RE.containsMatchIn(name)) score += 5.0
@@ -361,7 +434,6 @@ internal object TopNetworks {
         if (ALT_RE.containsMatchIn(name)) score -= 20.0
         if (STREAM_NUM_RE.containsMatchIn(name)) score -= 15.0
         if (TEST_RE.containsMatchIn(name)) score -= 30.0
-        score -= name.length * 0.05
         return score
     }
 }
