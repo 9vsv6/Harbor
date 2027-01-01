@@ -1068,6 +1068,10 @@ fun MangaBrowseHeader(
     listing: String,
     onListing: (String) -> Unit,
     hasLatest: Boolean,
+    /** A Suwayomi server's extensions, and the one listed (null for all); no shelves for another source. */
+    shelves: app.harbor.android.data.manga.suwayomi.SuwayomiProvider.Shelves?,
+    shelf: String?,
+    onShelf: (String?) -> Unit,
     filtering: Boolean,
     onFilter: () -> Unit,
     onManageSources: () -> Unit,
@@ -1235,7 +1239,9 @@ fun MangaBrowseHeader(
             }
         }
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val narrowControls = maxWidth < 760.dp
+        val narrowControls = maxWidth < (if (shelves != null) 960.dp else 760.dp)
+        // A phone has no room for a server's extensions beside the server.
+        val shelfBelow = maxWidth < 520.dp
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         // Narrow: the small buttons stand beside the search and the source has the row below, so a
         // long source name can't squash anything.
@@ -1264,9 +1270,11 @@ fun MangaBrowseHeader(
                     onSelectSource(it ?: MangaSources.ALL_SOURCE_ID)
                 }
             }
+            if (shelves != null && !shelfBelow) Box(if (narrowControls) Modifier.weight(1f) else Modifier.widthIn(max = 220.dp)) { ShelfDropdown(shelves, shelf, narrowControls, onShelf) }
             app.harbor.android.ui.manga.cloudflare.CloudflareButton(chosen, sources, blocked = { problems[it.id] == app.harbor.android.data.manga.SITE_BLOCKS }, site = { sourceSite(context, it) })
             if (!narrowControls) tools()
         }
+        if (shelves != null && shelfBelow) ShelfDropdown(shelves, shelf, true, onShelf)
         }
         }
 

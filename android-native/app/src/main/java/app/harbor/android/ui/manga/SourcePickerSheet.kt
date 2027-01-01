@@ -70,6 +70,9 @@ internal fun sourceGroups(sources: List<MangaSource>, query: String, shown: (Str
         .filter { g -> q.isEmpty() || g.name.contains(q, true) || g.sources.any { s -> languageName(s.lang).let { it.contains(q, true) || shown(it).contains(q, true) } || s.lang.equals(q, true) } }
 }
 
+/** A row of its own in the picker, such as a library. */
+internal class PickerExtra(val id: String, val label: String, val icon: ImageVector, val tint: Color? = null)
+
 private val RowShape = RoundedCornerShape(14.dp)
 
 /** Picks one source, or all ([all], given back as null). An extension in several languages is one row that opens. */
@@ -83,6 +86,8 @@ internal fun SourcePickerSheet(
     sources: List<MangaSource>,
     chosen: String?,
     onClose: () -> Unit,
+    /** What else can be picked, above the sources. */
+    before: List<PickerExtra> = emptyList(),
     onPick: (String?) -> Unit,
 ) {
     var text by remember { mutableStateOf("") }
@@ -90,12 +95,17 @@ internal fun SourcePickerSheet(
     var open by remember { mutableStateOf(groups.firstOrNull { g -> g.sources.any { it.id == chosen } }) }
     val pick = { id: String? -> onClose(); onPick(id) }
     // Opens at the chosen one, with the row before it in sight.
-    val list = rememberLazyListState((groups.indexOfFirst { g -> g.sources.any { it.id == chosen } }).coerceAtLeast(0))
+    val list = rememberLazyListState(groups.indexOfFirst { g -> g.sources.any { it.id == chosen } }.let { if (it < 0) 0 else it + before.size })
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = HarborColors.Surface) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.85f).imePadding().navigationBarsPadding().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(title, color = HarborColors.Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 4.dp))
             SheetSearch(text) { text = it }
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (text.isBlank()) items(before, key = { "extra:${it.id}" }) { extra ->
+                    PickerCard(chosen == extra.id, { pick(extra.id) }) {
+                        PickerLine({ SheetIcon(extra.icon, extra.tint ?: HarborColors.InkMuted) }, { Text(extra.label, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium) }) { if (chosen == extra.id) Chosen() }
+                    }
+                }
                 if (text.isBlank() && all != null) item(key = "all") {
                     PickerCard(chosen == null, { pick(null) }) {
                         PickerLine({ SheetIcon(allIcon, HarborColors.InkMuted) }, { Text(all, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium) }) { if (chosen == null) Chosen() }

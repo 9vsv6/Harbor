@@ -509,7 +509,7 @@ class SuwayomiClient(
                 indexUrl = indexUrl,
                 isLegacy = jsonBool(obj["isLegacy"]),
             )
-        }
+        }.distinctBy { it.indexUrl }
     }
 
     suspend fun addExtensionRepo(raw: String) {

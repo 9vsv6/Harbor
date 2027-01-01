@@ -292,6 +292,8 @@ internal class StoreInfo(
     val removeNote: String? = null,
     /** What kind of store it is, where several are listed together. */
     val kind: String? = null,
+    /** Tells it from the same store elsewhere, as on two servers of one name. */
+    val key: String = "$kind$url",
 )
 
 /** A store with no name of its own: its site and folder ("keiyoushi/extensions"). */
@@ -361,7 +363,7 @@ internal fun ExtensionStoresScreen(
                         Text("Add a store's link to see the $items it offers.", color = HarborColors.InkMuted, fontSize = 13.5.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     }
                 }
-                items(stores, key = { "${it.kind}${it.url}" }) { store ->
+                items(stores, key = { it.key }) { store ->
                     StoreRow(store, items, more?.invoke(store).orEmpty()) { removing = store }
                 }
             }
@@ -642,95 +644,52 @@ internal fun mangayomiSettings(id: String) = SettingsSource({
     MangaSources.bump()
 }
 
+/** Picks a folder on this device and lists its manga as a source. */
 @Composable
-internal fun LocalAndHtmlTab(
-    side: androidx.compose.ui.unit.Dp,
-    barInset: androidx.compose.ui.unit.Dp,
-    onBrowseSource: (String) -> Unit,
-    /** Opens a Suwayomi server's page. */
-    onServer: (String) -> Unit,
-) {
+internal fun rememberFolderAdder(onAdded: () -> Unit): () -> Unit {
     val context = LocalContext.current
-    val locals by MangaSources.localConfigs.collectAsState()
-    val htmls by MangaSources.htmlConfigs.collectAsState()
-    var htmlJson by remember { mutableStateOf("") }
-
-    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                )
-            }
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             val name = DocumentFile.fromTreeUri(context, uri)?.name ?: "Local Manga"
             MangaSources.addLocalSource(name, uri.toString())
             app.harbor.android.i18n.I18n.toast(context, "Added local folder: $name", Toast.LENGTH_SHORT).show()
+            onAdded()
         }
     }
+    return { picker.launch(null) }
+}
 
-    LazyColumn(
-        contentPadding = PaddingValues(start = side, end = side, top = 10.dp, bottom = barInset + 28.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        item { SuwayomiCard(onServer) }
-        item {
-            LocalCard(Icons.Rounded.FolderOpen, "On this device", "A folder with a subfolder for each manga, or .cbz and .zip files.") {
-                locals.forEach { cfg -> LocalRow(cfg.name, null, { onBrowseSource(cfg.id) }) { MangaSources.removeLocalSource(cfg.id) } }
-                Pill("Add a folder", true, { folderPicker.launch(null) })
-            }
-        }
-        item {
-            var writing by remember { mutableStateOf(false) }
-            LocalCard(Icons.Rounded.Code, "Your own site", "For a site with no extension: describe where its lists, chapters and pages are.") {
-                htmls.forEach { cfg -> LocalRow(cfg.name, cfg.baseUrl, { onBrowseSource(cfg.id) }) { MangaSources.removeHtmlSource(cfg.id) } }
-                if (writing) app.harbor.android.ui.HTextField(
-                    htmlJson, { htmlJson = it }, Modifier.fillMaxWidth(), minLines = 5,
-                    label = { NameText("""{"name":"My Site","baseUrl":"https://...","popularPath":"/page/{page}","list":{"item":".card","link":"a"},"chapters":{"item":".ch","link":"a"},"pages":{"image":".page img"}}""", color = HarborColors.InkSubtle, fontSize = 12.5.sp, lineHeight = 18.sp) },
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!writing) Pill("Add a site", true, { writing = true })
+private const val SITE_SAMPLE = """{"name":"My Site","baseUrl":"https://...","popularPath":"/page/{page}","list":{"item":".card","link":"a"},"chapters":{"item":".ch","link":"a"},"pages":{"image":".page img"}}"""
+
+/** Describes a site that no extension reads. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+internal fun SiteSheet(onClose: () -> Unit) {
+    val context = LocalContext.current
+    var json by remember { mutableStateOf("") }
+    var wrong by remember { mutableStateOf(false) }
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = HarborColors.Surface) {
+        Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text("Your own site", color = HarborColors.Ink, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+            Text("For a site with no extension: describe where its lists, chapters and pages are.", color = HarborColors.InkMuted, fontSize = 13.5.sp, lineHeight = 19.sp)
+            app.harbor.android.ui.HTextField(
+                json, { json = it; wrong = false }, Modifier.fillMaxWidth(), minLines = 5,
+                label = { NameText(SITE_SAMPLE, color = HarborColors.InkSubtle, fontSize = 12.5.sp, lineHeight = 18.sp) },
+            )
+            if (wrong) Text("Invalid HTML source JSON config.", color = Color(0xFFEF4444), fontSize = 13.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
+                app.harbor.android.ui.live.FormButton("Cancel", false, true, onClick = onClose)
+                app.harbor.android.ui.live.FormButton("Add", true, json.isNotBlank()) {
+                    val site = parseHtmlSourceConfig(json)
+                    if (site == null) wrong = true
                     else {
-                        Pill("Add", htmlJson.isNotBlank(), {
-                            val parsed = parseHtmlSourceConfig(htmlJson)
-                            if (parsed != null) {
-                                MangaSources.addHtmlSource(parsed)
-                                htmlJson = ""
-                                writing = false
-                                app.harbor.android.i18n.I18n.toast(context, "Added HTML source: ${parsed.name}", Toast.LENGTH_SHORT).show()
-                            } else app.harbor.android.i18n.I18n.toast(context, "Invalid HTML source JSON config.", Toast.LENGTH_LONG).show()
-                        })
-                        Pill("Cancel", false, { writing = false })
+                        MangaSources.addHtmlSource(site)
+                        app.harbor.android.i18n.I18n.toast(context, "Added HTML source: ${site.name}", Toast.LENGTH_SHORT).show()
+                        onClose()
                     }
                 }
             }
         }
     }
-}
-
-@Composable
-internal fun LocalCard(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, about: String, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) = Column(
-    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(18.dp)).padding(16.dp),
-    verticalArrangement = Arrangement.spacedBy(12.dp),
-) {
-    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = HarborColors.Accent, modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated).padding(11.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(title, color = HarborColors.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-            Text(about, color = HarborColors.InkMuted, fontSize = 13.sp, lineHeight = 18.sp)
-        }
-    }
-    content()
-}
-
-@Composable
-internal fun LocalRow(name: String, about: String?, onOpen: () -> Unit, onRemove: () -> Unit) = Row(
-    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated).clickable(onClick = onOpen).padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-    verticalAlignment = Alignment.CenterVertically,
-) {
-    Column(Modifier.weight(1f)) {
-        NameText(name, color = HarborColors.Ink, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        about?.let { NameText(it, color = HarborColors.InkSubtle, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-    }
-    Icon(Icons.Rounded.Delete, "Remove", tint = HarborColors.InkMuted, modifier = Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onRemove).padding(10.dp))
 }

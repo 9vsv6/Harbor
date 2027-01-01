@@ -61,7 +61,9 @@ import app.harbor.android.i18n.Text
 import app.harbor.android.i18n.appFont
 import app.harbor.android.ui.live.FormButton
 import app.harbor.android.ui.live.addPlaylist
+import app.harbor.android.ui.manga.Pill
 import app.harbor.android.ui.manga.addMangaStore
+import app.harbor.android.ui.manga.addServerStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -89,7 +91,13 @@ internal fun AddSourceSheet(
     onAddon: (String) -> Unit,
     onAdded: (SourceKind) -> Unit,
     addNovels: suspend (String) -> Result<String>,
+    /** What can be added without a link. */
+    more: List<SourceWay> = emptyList(),
+    /** Your Suwayomi servers (id and name), which can have a Mihon store too. */
+    servers: List<Pair<String, String>> = emptyList(),
 ) {
+    // The server a store goes to; null for this device.
+    var on by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val scope = rememberCoroutineScope()
@@ -125,7 +133,7 @@ internal fun AddSourceSheet(
         scope.launch {
             val answer = when (kind) {
                 SourceKind.Plugins -> addPluginStores(address)
-                SourceKind.Mihon -> TachiyomiRepoManager.addRepo(address).map { it.name }
+                SourceKind.Mihon -> on?.let { addServerStore(it, address) } ?: TachiyomiRepoManager.addRepo(address).map { it.name }
                 SourceKind.HarborManga -> addMangaStore(address, mangayomi = false)
                 SourceKind.MangayomiManga -> addMangaStore(address, mangayomi = true)
                 SourceKind.LiveTv -> Result.success(addPlaylist(address))
@@ -177,6 +185,11 @@ internal fun AddSourceSheet(
                     KindRow(kind, it.name ?: hostOf(it.address), on = kind == picked, choice = choices.size > 1, off = kind.tab != tab) { picked = kind; error = null; keyboard?.hide() }
                 }
             }
+            if (picked == SourceKind.Mihon && servers.isNotEmpty()) @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class) androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Pill("On this device", on == null, { if (!busy) on = null })
+                servers.forEach { (id, name) -> Pill(name, on == id, { if (!busy) on = id }) }
+            }
+            if (link.isEmpty()) more.forEach { WayRow(it.icon, it.title, { Text(it.about, color = HarborColors.InkMuted, fontSize = 13.sp, lineHeight = 18.sp) }, it.onOpen) }
             error?.let { Text(it, color = Red, fontSize = 13.sp, lineHeight = 18.sp) }
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
                 FormButton("Cancel", false, !busy, onClick = onClose)

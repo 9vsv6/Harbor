@@ -29,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Smartphone
@@ -110,6 +111,8 @@ internal class SourceSet(
     /** Where the installed ones are. */
     val kept: String = "Kept on this device",
     val keptIcon: ImageVector = Icons.Rounded.Smartphone,
+    /** Changes one, where there's something to change but no sheet (a server's address). */
+    val edit: ((GItem) -> (() -> Unit)?)? = null,
 )
 
 /** One card: an extension with the kind it belongs to. */
@@ -124,11 +127,13 @@ private val Red = Color(0xFFEF4444)
 internal fun langLabel(code: String) = if (code == "all") "Multi" else languageName(code)
 
 @Composable
-private fun CardGrid(side: Dp, query: String, least: Dp = 320.dp, content: LazyGridScope.() -> Unit) {
+private fun CardGrid(side: Dp, query: String, least: Dp = 320.dp, top: String = "", content: LazyGridScope.() -> Unit) {
     val grid = rememberLazyGridState()
     // The list holds on to its first card, so what comes back above it when a search is cleared would stay out of sight.
-    var listed by rememberSaveable { mutableStateOf(query) }
-    LaunchedEffect(query) { if (listed != query) { listed = query; grid.scrollToItem(0) } }
+    // So would one that was just added at the top.
+    val now = "$top|$query"
+    var listed by rememberSaveable { mutableStateOf(now) }
+    LaunchedEffect(now) { if (listed != now) { listed = now; grid.scrollToItem(0) } }
     LazyVerticalGrid(
         GridCells.Adaptive(least), Modifier.fillMaxSize(), grid,
         contentPadding = PaddingValues(start = side, end = side, top = 4.dp, bottom = LocalBarInset.current + 28.dp),
@@ -149,7 +154,7 @@ internal fun InstalledSources(side: Dp, sets: List<SourceSet>, query: String, no
     val listed = all.filter { nsfw.value || !it.set.adultFilter || !it.item.nsfw }
     val shown = listed.filter { query.isBlank() || it.item.name.contains(query.trim(), true) }.sortedWith(compareBy({ it.item.newVersion == null }, { it.item.name.lowercase() }))
     val updates = listed.filter { it.item.newVersion != null }
-    CardGrid(side, query, 420.dp) {
+    CardGrid(side, query, 420.dp, top = sets.firstOrNull()?.let { set -> "${set.id}${set.installed.size}" }.orEmpty()) {
         notices.forEachIndexed { i, notice -> full("notice$i") { notice() } }
         if (updates.size > 1) full("updates") {
             Row(
@@ -161,15 +166,17 @@ internal fun InstalledSources(side: Dp, sets: List<SourceSet>, query: String, no
             }
         }
         if (all.isEmpty()) full("none") { PluginsEmpty("Nothing installed yet", "Pick the ones you want from your stores.", "Browse", onBrowse) }
-        else full("where") {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(sets.first().keptIcon, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(15.dp))
-                Text(sets.first().kept, color = HarborColors.InkSubtle, fontSize = 12.5.sp, modifier = Modifier.weight(1f))
-                if (adult) AdultPill(nsfw.value, nsfw.turn)
+        if (all.isNotEmpty() && shown.isEmpty() && query.isNotBlank()) full("nothing") { Nothing("No extensions match your search.") }
+        // By where they are kept: your own, this device's, each server's.
+        shown.groupBy { it.set.kept }.toList().sortedBy { (kept, _) -> sets.indexOfFirst { it.kept == kept } }.forEachIndexed { i, (kept, list) ->
+        full("where_$kept") {
+            Row(Modifier.padding(top = if (i == 0) 0.dp else 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(list.first().set.keptIcon, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(15.dp))
+                Text(kept, color = HarborColors.InkSubtle, fontSize = 12.5.sp, modifier = Modifier.weight(1f))
+                if (adult && i == 0) AdultPill(nsfw.value, nsfw.turn)
             }
         }
-        if (all.isNotEmpty() && shown.isEmpty() && query.isNotBlank()) full("nothing") { Nothing("No extensions match your search.") }
-        items(shown, key = { it.id }) { e ->
+        items(list, key = { it.id }) { e ->
             val item = e.item
             val details = e.set.details
             InstalledSource(
@@ -182,11 +189,15 @@ internal fun InstalledSources(side: Dp, sets: List<SourceSet>, query: String, no
                     details != null -> SettingsPill { detailsOf = e.id }
                     else -> {
                         e.set.reread?.invoke(item)?.let { CardIcon(Icons.Rounded.Refresh, "Rescan folder", it) }
+                        e.set.edit?.invoke(item)?.let { CardIcon(Icons.Rounded.Edit, "Edit", it) }
                         CardIcon(Icons.Rounded.DeleteOutline, "Remove") { e.set.remove(item) }
                     }
                 }
             }
         }
+        }
+        // All of them hidden: the button that shows them stays.
+        if (shown.isEmpty() && adult) full("adult") { Row { AdultPill(nsfw.value, nsfw.turn) } }
     }
 }
 
@@ -271,7 +282,7 @@ private fun AdultPill(on: Boolean, turn: (Boolean) -> Unit) =
     Pill("NSFW", on, { turn(!on) }, mark = if (!on) null else ({ Icon(Icons.Rounded.Check, null, tint = HarborColors.Canvas, modifier = Modifier.size(16.dp)) }))
 
 @Composable
-private fun WayRow(icon: ImageVector, title: String, about: @Composable () -> Unit, onOpen: () -> Unit) = Row(
+internal fun WayRow(icon: ImageVector, title: String, about: @Composable () -> Unit, onOpen: () -> Unit) = Row(
     Modifier.fillMaxWidth().clip(Card).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, Card).clickable(onClick = onOpen).padding(horizontal = 14.dp, vertical = 12.dp),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
 ) {

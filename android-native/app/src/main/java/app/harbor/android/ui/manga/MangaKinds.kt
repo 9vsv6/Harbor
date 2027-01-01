@@ -30,6 +30,7 @@ import app.harbor.android.data.manga.MangaPluginStore
 import app.harbor.android.data.manga.MangaSources
 import app.harbor.android.data.manga.isNewerVersion
 import app.harbor.android.data.manga.newestById
+import app.harbor.android.data.manga.suwayomi.SuwayomiServer
 import app.harbor.android.data.manga.suwayomi.SuwayomiServers
 import app.harbor.android.data.manga.tachiyomi.TachiyomiInstaller
 import app.harbor.android.data.manga.tachiyomi.TachiyomiLoader
@@ -46,9 +47,13 @@ internal val MangaSourceJump = MutableStateFlow(false)
 
 private const val KEPT = "Its extensions stay installed; you just won't see its others or their updates."
 
-/** Manga's kinds of source: Mihon, Harbor's own, Mangayomi, and your folders and sites. [onOpen] lists one's manga. */
+/** Manga's kinds of source: your servers, folders and sites, then Mihon, Harbor's own, Mangayomi, and what your servers have. [onOpen] lists one's manga. */
 @Composable
-internal fun mangaSources(onOpen: (String) -> Unit): List<SourceSet> = listOf(mihonSources(onOpen), harborSources(onOpen), mangayomiSources(onOpen), ownSources(onOpen))
+internal fun mangaSources(onOpen: (String) -> Unit, onEditServer: (SuwayomiServer) -> Unit): List<SourceSet> {
+    val servers by SuwayomiServers.servers.collectAsState()
+    val theirs = servers.map { androidx.compose.runtime.key(it.id) { it to serverSources(it, servers.size == 1, onOpen) } }
+    return listOf(ownSources(theirs.associate { (server, own) -> server.id to own.trouble }, onOpen, onEditServer), mihonSources(onOpen), harborSources(onOpen), mangayomiSources(onOpen)) + theirs.map { it.second.set }
+}
 
 @Composable
 private fun mihonSources(onOpen: (String) -> Unit): SourceSet {
@@ -247,17 +252,19 @@ private fun mangayomiSources(onOpen: (String) -> Unit): SourceSet {
 
 /** Your servers, folders on this device, and sites you described yourself. */
 @Composable
-private fun ownSources(onOpen: (String) -> Unit): SourceSet {
+private fun ownSources(troubles: Map<String, String?>, onOpen: (String) -> Unit, onEditServer: (SuwayomiServer) -> Unit): SourceSet {
     val folders by MangaSources.localConfigs.collectAsState()
     val sites by MangaSources.htmlConfigs.collectAsState()
     val servers by SuwayomiServers.servers.collectAsState()
-    val items = remember(folders, sites, servers) {
-        servers.map { GItem(it.id, it.name, "", "", false, null, kind = "Suwayomi server", glyph = Icons.Rounded.Dns) } +
+    val items = remember(folders, sites, servers, troubles) {
+        servers.map { s -> GItem(s.id, s.name, "", "", false, null, kind = "Suwayomi server", glyph = Icons.Rounded.Dns, about = s.baseUrl.substringAfter("://").takeIf { it != s.name }, error = troubles[s.id]) } +
         folders.map { GItem(it.id, it.name, "", "", false, null, kind = "Local folder", glyph = Icons.Rounded.Folder) } +
-            sites.map { GItem(it.id, it.name, "", "", false, null, kind = "HTML source", glyph = Icons.Rounded.Code) }
+            sites.map { GItem(it.id, it.name, "", "", false, null, kind = "HTML source", glyph = Icons.Rounded.Code, about = it.baseUrl.substringAfter("://")) }
     }
     return SourceSet(
         "own", "Local", items, emptyList(), open = { onOpen(it.key) },
+        edit = { item -> servers.firstOrNull { it.id == item.key }?.let { { onEditServer(it) } } },
+        kept = "Your servers, folders and sites", keptIcon = Icons.Rounded.Dns,
         remove = { item -> if (servers.any { it.id == item.key }) SuwayomiServers.remove(item.key) else if (folders.any { it.id == item.key }) MangaSources.removeLocalSource(item.key) else MangaSources.removeHtmlSource(item.key) },
     )
 }

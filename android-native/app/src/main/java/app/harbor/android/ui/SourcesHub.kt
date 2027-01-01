@@ -27,6 +27,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Settings
@@ -71,7 +73,6 @@ import app.harbor.android.ui.live.LivePlaylists
 import app.harbor.android.ui.manga.ExtensionStoresScreen
 import app.harbor.android.ui.manga.GItem
 import app.harbor.android.ui.manga.HeaderIcon
-import app.harbor.android.ui.manga.LocalAndHtmlTab
 import app.harbor.android.ui.manga.MangaChrome
 import app.harbor.android.ui.manga.MangaSourceJump
 import app.harbor.android.ui.manga.RefreshIcon
@@ -119,6 +120,8 @@ internal val SourceKind.tab get() = when (this) {
 internal const val STORES = "stores"
 private const val OPTIONS = "options"
 private const val OWN = "own"
+private const val ServerForm = "server"
+private const val SiteForm = "site"
 
 /**
  * One kind of source on phones and tablets, all laid out alike: Stremio addons, CloudStream plugins, Live TV
@@ -144,6 +147,8 @@ internal fun SourcesHub(
     val showSub = { page: String -> if (page.isEmpty() && startOnStores && pane == null) onBack() else sub = page }
     var addonOpen by remember { mutableStateOf(false) }
     var adding by rememberSaveable { mutableStateOf<String?>(null) }
+    var form by remember { mutableStateOf("") }
+    var server by remember { mutableStateOf<app.harbor.android.data.manga.suwayomi.SuwayomiServer?>(null) }
     var installAddon by remember { mutableStateOf<String?>(null) }
     val openPage = LocalOpenPage.current
     val books = rememberEbookEditor(repository)
@@ -201,15 +206,8 @@ internal fun SourcesHub(
                 HubTab.Live -> LivePlaylists(side) { openPage("live") }
                 HubTab.Manga -> {
                     val open = onOpenManga ?: { id -> MangaSources.setActiveSource(id); MangaSourceJump.value = true; openPage("manga") }
-                    // A Suwayomi server's page, opened from your own sources.
-                    var server by rememberSaveable { mutableStateOf<String?>(null) }
-                    val at = server
-                    if (at != null && sub == OWN) app.harbor.android.ui.manga.SuwayomiServerPage(at, side, open) { server = null }
                     // Multi first, as Mihon does (the user's pick); a search looks through every language.
-                    else ExtensionsTab(
-                        mangaSources(open), side, sub, showSub, { adding = "" }, startLang = "all",
-                        ownTitle = "Your servers, folders and sites", ownAbout = "A Suwayomi server, manga on this device, or a site you describe", own = { LocalAndHtmlTab(side, LocalBarInset.current, open, onServer = { server = it }) },
-                    )
+                    ExtensionsTab(mangaSources(open) { server = it; form = ServerForm }, side, sub, showSub, { adding = "" }, startLang = "all")
                 }
                 HubTab.Books -> {
                     var busy by remember { mutableStateOf(false) }
@@ -223,12 +221,25 @@ internal fun SourcesHub(
             }
         }
     }
+    // What else the manga page's Add takes, each with a form of its own.
+    val addFolder = if (tab == HubTab.Manga) app.harbor.android.ui.manga.rememberFolderAdder { adding = null } else null
+    when (form) {
+        ServerForm -> app.harbor.android.ui.manga.ServerSheet(server) { form = ""; server = null }
+        SiteForm -> app.harbor.android.ui.manga.SiteSheet { form = "" }
+    }
+    val servers by app.harbor.android.data.manga.suwayomi.SuwayomiServers.servers.collectAsState()
     adding?.let { link ->
         AddSourceSheet(
             link, tab, onClose = { adding = null },
             onAddon = { url -> adding = null; installAddon = url },
             onAdded = { adding = null; if (!startOnStores) sub = "" },
             addNovels = books::addStore,
+            more = if (addFolder == null) emptyList() else listOf(
+                SourceWay(Icons.Rounded.Dns, "Suwayomi server", "Your self-hosted library: its extensions, chapters and reading progress.") { adding = null; form = ServerForm },
+                SourceWay(Icons.Rounded.FolderOpen, "Folder on this device", "A subfolder for each manga, or .cbz and .zip files.", addFolder),
+                SourceWay(Icons.Rounded.Code, "Your own site", "For a site with no extension.") { adding = null; form = SiteForm },
+            ),
+            servers = if (tab == HubTab.Manga) servers.map { it.id to it.name } else emptyList(),
         )
     }
 }

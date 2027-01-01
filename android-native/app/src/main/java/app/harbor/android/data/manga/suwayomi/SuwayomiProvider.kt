@@ -5,8 +5,6 @@ import app.harbor.android.data.manga.MangaPage
 import app.harbor.android.data.manga.MangaProvider
 import app.harbor.android.data.manga.MangaSummary
 import app.harbor.android.data.manga.MangaTag
-import eu.kanade.tachiyomi.source.model.Filter
-import eu.kanade.tachiyomi.source.model.FilterList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -16,6 +14,9 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.JsonObject
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+
+/** The server's own folder, which Suwayomi lists as a source in a language of its own. */
+val SuwayomiSource.isLocalShelf get() = isLocal || id == "0" || lang.equals("localsourcelang", ignoreCase = true)
 
 class SuwayomiProvider(
     val server: SuwayomiServer,
@@ -448,23 +449,23 @@ class SuwayomiProvider(
         categoryTags + sourceTags
     }
 
-    /** What to list: the server's sources together, or one source or category. */
-    private class Shelf(val tags: List<MangaTag>, labels: Array<String>) : Filter.Select<String>("Show", labels)
+    /** What the server has to list: its library, categories and the sources of its extensions. */
+    class Shelves(val library: List<MangaSummary>, val categories: List<MangaTag>, val sources: List<SuwayomiSource>)
 
-    override suspend fun filters(): FilterList {
-        val tags = tags()
-        return FilterList(Shelf(tags, (listOf("All sources") + tags.map { if (it.group == "Categories") "Category: ${it.name}" else it.name }).toTypedArray()))
+    suspend fun shelves(): Shelves = coroutineScope {
+        val saved = async { try { library() } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() } }
+        val sources = visibleSources(client.sources()).sortedWith(compareBy({ it.isLocalShelf }, { it.name.lowercase(Locale.ROOT) }, { it.lang }))
+        Shelves(saved.await(), tags().filter { it.group == "Categories" }, sources)
     }
 
-    override suspend fun filtered(query: String, filters: FilterList, offset: Int): List<MangaSummary> {
-        val shelf = filters.filterIsInstance<Shelf>().firstOrNull()
-        return search(query, offset, shelf?.let { it.tags.getOrNull(it.state - 1)?.id })
-    }
+    /** One source's list, or a category's; the server's sources together when [tagId] is null. */
+    suspend fun latest(offset: Int, tagId: String?): List<MangaSummary> =
+        if (tagId == null) latest(offset) else if (tagId.startsWith(CATEGORY_TAG)) categoryManga(tagId, offset, "") else browseSource(tagId, BrowseKind.Latest, offset, "")
 
     private companion object {
         const val CATEGORY_TAG = "category:"
         const val FEED_CACHE_TTL_MS = 5 * 60_000L
-        const val MERGED_PAGES = 3
+        const val MERGED_PAGES = 1
         const val MERGED_SOURCE_CAP = 20
         const val MERGED_MAX_TOTAL = 150
         const val FEED_CONCURRENCY = 4
