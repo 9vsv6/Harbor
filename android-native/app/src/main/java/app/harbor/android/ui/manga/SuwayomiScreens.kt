@@ -107,6 +107,12 @@ private fun why(reason: ProbeReason?) = when (reason) {
     else -> "Could not reach this server"
 }
 
+/** An address that means the device it's typed on, as a server shows on the computer it runs on. */
+internal fun thisDevice(address: String): Boolean =
+    Regex("^(?:https?://)?(?:[^/@]*@)?(?:127(?:\\.\\d+){3}|localhost|0\\.0\\.0\\.0|\\[::1?])(?:[:/].*)?$", RegexOption.IGNORE_CASE).matches(address.trim())
+
+private const val THIS_DEVICE = "This address means this device. Use your computer's address on your Wi-Fi, like 192.168.1.10:4567"
+
 /** What the server itself said; not the client's own codes. */
 private fun said(e: Exception) = e.message?.takeIf { it.isNotBlank() && !it.startsWith("suwayomi_") }
 
@@ -154,7 +160,7 @@ private fun ServerSheet(edit: SuwayomiServer?, onClose: () -> Unit) {
             if (wrong) Text("Enter a valid http(s):// server address", color = Red, fontSize = 13.sp)
             result?.let { r ->
                 if (r.ok) Text(I18n.tr("Connected to {name}").replace("{name}", listOfNotNull(r.name ?: "Suwayomi", r.version).joinToString(" · ")), color = HarborColors.Accent, fontSize = 13.sp)
-                else Text(if (r.reason == ProbeReason.Auth && username.isBlank()) "This server needs a username and password" else why(r.reason), color = Red, fontSize = 13.sp)
+                else Text(if (r.reason == ProbeReason.Auth && username.isBlank()) "This server needs a username and password" else if (r.reason != ProbeReason.Auth && thisDevice(address)) THIS_DEVICE else why(r.reason), color = Red, fontSize = 13.sp)
             }
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
                 if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = HarborColors.Accent, strokeWidth = 2.dp)
