@@ -1403,7 +1403,7 @@ class Repository(private val context: Context) {
         if (id != previous) {
             // PC rebuilds Home on harbor:active-profile-changed. Without this the last profile's Stremio
             // library (and its Continue watching) and addons stayed until a restart, kids profiles included.
-            if (libraryAuth != _account.value?.authKey) { _library.value = emptyList(); libraryAuth = null; libraryMark = null }
+            if (libraryAuth != _account.value?.authKey) { _library.value = emptyList(); libraryAuth = null; libraryMark = null; libraryCopy.clear() }
             libraryLoadedAt = 0L
             traktLoadedAt = 0L
             scope.launch { runCatching { refresh() } }
@@ -1643,6 +1643,8 @@ class Repository(private val context: Context) {
     private val leaving: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     /** Stremio's mark of the library in [_library], and whose it is: the same mark isn't fetched again. */
     @Volatile private var libraryMark: Pair<String, kotlinx.serialization.json.JsonElement>? = null
+    /** What Stremio last sent, without what changed here since, so the next read asks only for what is new. */
+    private val libraryCopy = LibraryCopy()
 
     /** The titles that were saved in Stremio when this profile last looked, kept over restarts. */
     private val stremioKnown by lazy { context.getSharedPreferences("harbor-stremio-saved", android.content.Context.MODE_PRIVATE) }
@@ -1667,7 +1669,7 @@ class Repository(private val context: Context) {
         repeat(3) {
             val edits = libraryEdits.get()
             val seen = libraryMark?.takeIf { it.first == authKey && libraryAuth == authKey }?.second
-            val (mark, items) = runCatching { StremioApi.libraryIfChanged(authKey, seen) }.getOrNull() ?: return false
+            val (mark, items) = runCatching { libraryCopy.read(authKey, seen) }.getOrNull() ?: return false
             if (_account.value?.authKey != authKey) return true
             if (edits == libraryEdits.get()) {
                 if (items != null) { _library.value = items.map { if (it.id in leaving) it.copy(removed = true, temp = true) else it }; libraryAuth = authKey; followRemovals(authKey, items) }
@@ -1743,7 +1745,7 @@ class Repository(private val context: Context) {
         if (fetched.isNotEmpty() || (accounts.nuvioActive && remote != null)) runCatching { cache.writeText(kotlinx.serialization.json.JsonArray(fetched).toString()) }
         _addons.value = decodeCollection(rawCollection)
         // A failed library fetch keeps the library you had (same account), instead of emptying it.
-        if (libraryAuth != account?.authKey) { _library.value = emptyList(); libraryAuth = account?.authKey; libraryMark = null }
+        if (libraryAuth != account?.authKey) { _library.value = emptyList(); libraryAuth = account?.authKey; libraryMark = null; libraryCopy.clear() }
         if (account != null && loadLibrary(account.authKey)) libraryLoadedAt = System.currentTimeMillis()
         if (remote != null) _addonsSyncedAt.value = System.currentTimeMillis()
     }
