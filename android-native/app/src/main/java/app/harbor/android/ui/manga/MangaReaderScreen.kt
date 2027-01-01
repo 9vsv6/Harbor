@@ -58,7 +58,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -187,18 +187,24 @@ fun MangaReaderScreen(
         if (nightActive) night.matrix()?.let { ColorFilter.colorMatrix(ColorMatrix(it)) } else null
     }
 
-    var chapterIdx by remember(initialIndex) { mutableIntStateOf(initialIndex.coerceIn(0, maxOf(0, chapters.lastIndex))) }
-    val currentChapter = chapters.getOrNull(chapterIdx)
-
-    var pages by remember(chapterIdx) { mutableStateOf<List<MangaPage>>(emptyList()) }
-    var loading by remember(chapterIdx) { mutableStateOf(true) }
-    var error by remember(chapterIdx) { mutableStateOf<String?>(null) }
-
-    var currentPage by remember(chapterIdx) { mutableIntStateOf(if (chapterIdx == initialIndex) initialPage.coerceAtLeast(0) else chapters.getOrNull(chapterIdx)?.openAt(MangaState.readChapters.value[manga.id].orEmpty(), MangaState.progressFor(manga.id)) ?: 0) }
-    var pendingJumpPage by remember { mutableStateOf<Int?>(null) }
-    // Pages loaded again by hand, and how often the chapter itself was.
-    val attempts = remember(chapterIdx) { mutableStateMapOf<Int, Int>() }
-    var chapterTries by remember(chapterIdx) { mutableIntStateOf(0) }
+    fun opened(idx: Int, page: Int? = null): ReaderChapter {
+        val ch = chapters.getOrNull(idx)
+        return ReaderChapter(ch, page ?: ch?.openAt(MangaState.readChapters.value[manga.id].orEmpty(), MangaState.progressFor(manga.id)) ?: 0)
+    }
+    // The chapter being read, and in a strip the ones around it that were scrolled into or are about to be.
+    var reading by remember(initialIndex) { mutableStateOf(opened(initialIndex.coerceIn(0, maxOf(0, chapters.lastIndex)), initialPage)) }
+    var strip by remember(initialIndex) { mutableStateOf(listOf(reading)) }
+    val active = reading
+    val currentChapter = active.chapter
+    val chapterIdx = chapters.indexOfFirst { it.id == currentChapter?.id }.coerceAtLeast(0)
+    val pages by active::pages
+    val loading by active::loading
+    val error by active::error
+    var currentPage by active::page
+    val attempts = active.attempts
+    val widePages = active.widePages
+    // Asks the strip to show the page being read: after opening a chapter, or coming from another way to read.
+    var placeAsks by remember { mutableIntStateOf(0) }
     val readerFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { readerFocus.requestFocus() } }
     var hudVisible by remember { mutableStateOf(false) }
@@ -216,10 +222,6 @@ fun MangaReaderScreen(
     var autoScrollOn by remember { mutableStateOf(false) }
     var autoScrollSpeed by remember { mutableFloatStateOf(1.2f) }
 
-    // Track wide pages for Smart Spreads
-    val widePages = remember(chapterIdx) { mutableStateMapOf<Int, Boolean>() }
-    // Width / height of the strip pages seen so far, so one scrolled back to keeps its place while it loads again.
-    val pageRatios = remember(chapterIdx) { mutableStateMapOf<Int, Float>() }
     // Book 3D page flip animatable (-1f..1f)
     val bookTurnAnim = remember { Animatable(0f) }
 
@@ -232,6 +234,51 @@ fun MangaReaderScreen(
     val longListState = rememberLazyListState()
     val horizListState = rememberLazyListState()
 
+    // Chapters are typically newest-first in chapter list, so "next chapter" is chapterIdx - 1 (higher number)
+    // unless chapters are ascending. Detect direction from first/last chapter numbers.
+    val newestFirst = remember(chapters) {
+        if (chapters.size < 2) true
+        else {
+            val first = chapters.first().chapter?.toDoubleOrNull() ?: 0.0
+            val last = chapters.last().chapter?.toDoubleOrNull() ?: 0.0
+            first >= last
+        }
+    }
+    fun nextChapterIndex(): Int? = (if (newestFirst) chapterIdx - 1 else chapterIdx + 1).takeIf { it in chapters.indices }
+    fun prevChapterIndex(): Int? = (if (newestFirst) chapterIdx + 1 else chapterIdx - 1).takeIf { it in chapters.indices }
+
+    // Chapters run on into each other in a strip.
+    val flows = stripMode && prefs.autoNextChapter
+    val stripState = if (prefs.readerMode == ReaderMode.LONG_H) horizListState else longListState
+    fun around(of: ReaderChapter?, step: Int): MangaChapter? {
+        val at = chapters.indexOfFirst { it.id == of?.chapter?.id }
+        if (at < 0) return null
+        return chapters.getOrNull(if (newestFirst) at - step else at + step)?.takeIf { near -> strip.none { it.chapter?.id == near.id } }
+    }
+    val stripShown = remember(strip, flows, chapters, prefs.readerMode, prefs.hideChapterEndHint) {
+        derivedStateOf {
+            stripItems(
+                strip,
+                previous = if (flows) around(strip.first(), -1) else null,
+                next = if (flows) around(strip.last(), 1) else null,
+                footer = prefs.readerMode == ReaderMode.LONG && !prefs.hideChapterEndHint,
+            )
+        }
+    }
+    fun stripIndex(of: ReaderChapter, page: Int) =
+        stripShown.value.indexOfFirst { it is StripItem.Page && it.of === of && it.index == page }.coerceAtLeast(0)
+    fun openChapter(idx: Int, page: Int? = null) {
+        val there = strip.firstOrNull { it.chapter?.id == chapters[idx].id && it.pages.isNotEmpty() }?.takeIf { flows }
+        if (there != null) {
+            there.page = (page ?: opened(idx).page).coerceIn(0, there.pages.lastIndex)
+            reading = there
+        } else {
+            reading = opened(idx, page)
+            strip = listOf(reading)
+        }
+        placeAsks++
+    }
+
     BackHandler {
         when {
             settingsOpen -> settingsOpen = false
@@ -242,54 +289,58 @@ fun MangaReaderScreen(
     }
 
     // Load chapter pages (checking PreparedChapters first for instant chapter transitions)
-    LaunchedEffect(currentChapter?.id, chapterTries) {
+    LaunchedEffect(active, active.tries) {
         val ch = currentChapter ?: return@LaunchedEffect
         readingPace.reset()
         app.harbor.android.data.manga.upscale.MangaUpscaleEngine.activateChapter("${manga.id}:${ch.id}")
-        loading = true
-        error = null
-        pages = emptyList()
-        val loaded = preparedChapters.take(ch.id) ?: MangaApi.pageUrls(ch.id, refresh = chapterTries > 0)
+        // Scrolled into: it came with the strip.
+        if (active.pages.isNotEmpty()) return@LaunchedEffect
+        active.loading = true
+        active.error = null
+        val loaded = preparedChapters.take(ch.id) ?: MangaApi.pageUrls(ch.id, refresh = active.tries > 0)
         if (loaded.isEmpty()) {
-            error = "Could not load pages for ${chapterLabel(ch)}."
+            active.error = "Could not load pages for ${chapterLabel(ch)}."
         } else {
-            pages = loaded
-            val targetPage = pendingJumpPage?.also { pendingJumpPage = null } ?: currentPage
-            currentPage = targetPage.coerceIn(0, loaded.lastIndex)
-            // The strip lists are only composed once loading is off, and scrollToItem waits for their
-            // first layout: clear loading first, or the reader spins forever in the long-strip modes.
-            loading = false
-            if (prefs.readerMode == ReaderMode.LONG) {
-                longListState.scrollToItem(currentPage)
-            } else if (prefs.readerMode == ReaderMode.LONG_H) {
-                horizListState.scrollToItem(currentPage)
-            }
+            active.pages = loaded
+            active.page = active.page.coerceIn(0, loaded.lastIndex)
+            placeAsks++
         }
-        loading = false
+        active.loading = false
     }
 
-    fun reload(idx: Int) {
-        val ch = currentChapter ?: return
-        val page = pages.getOrNull(idx) ?: return
+    // Until the strip shows the page asked for, what it shows says nothing about the page being read.
+    var placed by remember { mutableStateOf<Pair<ReaderMode, Int>?>(null) }
+    LaunchedEffect(prefs.readerMode, placeAsks) {
+        if (!stripMode || reading.pages.isEmpty()) return@LaunchedEffect
+        stripState.scrollToItem(stripIndex(reading, reading.page))
+        placed = prefs.readerMode to placeAsks
+    }
+
+    fun reload(of: ReaderChapter, idx: Int) {
+        val ch = of.chapter ?: return
+        val page = of.pages.getOrNull(idx) ?: return
         scope.launch {
             MangaPageLoads.forget(context, page)
             // Still not there after one more try: its address may have run out, so the list is asked for again.
-            if ((attempts[idx] ?: 0) > 0) {
+            if ((of.attempts[idx] ?: 0) > 0) {
                 val fresh = MangaApi.pageUrls(ch.id, refresh = true)
-                if (currentChapter.id == ch.id && fresh.size == pages.size) pages = fresh
+                if (fresh.size == of.pages.size) of.pages = fresh
             }
-            attempts[idx] = (attempts[idx] ?: 0) + 1
+            of.attempts[idx] = (of.attempts[idx] ?: 0) + 1
         }
     }
-    fun openOnWeb(idx: Int?) {
-        val ch = currentChapter ?: return
+    fun openOnWeb(ch: MangaChapter?, page: MangaPage?, again: () -> Unit) {
+        if (ch == null) return
         scope.launch {
-            val url = MangaApi.chapterUrl(ch.id, idx?.let(pages::getOrNull))
+            val url = MangaApi.chapterUrl(ch.id, page)
             if (url == null) app.harbor.android.i18n.I18n.toast(context, "This chapter has no page on the web.", Toast.LENGTH_SHORT).show()
-            else app.harbor.android.ui.manga.cloudflare.openMangaSourceInWebView(url) { if (idx == null) chapterTries++ else reload(idx) }
+            else app.harbor.android.ui.manga.cloudflare.openMangaSourceInWebView(url, again)
         }
     }
-    fun helpFor(idx: Int?) = PageHelp(onRetry = { if (idx == null) chapterTries++ else reload(idx) }, onWeb = { openOnWeb(idx) })
+    fun helpFor(of: ReaderChapter, idx: Int?): PageHelp {
+        val again: () -> Unit = { if (idx == null) of.tries++ else reload(of, idx) }
+        return PageHelp(onRetry = again, onWeb = { openOnWeb(of.chapter, idx?.let(of.pages::getOrNull), again) })
+    }
 
     val view = androidx.compose.ui.platform.LocalView.current
     val screen = androidx.compose.ui.unit.IntSize(view.width, view.height)
@@ -301,9 +352,89 @@ fun MangaReaderScreen(
     val preparedAt = remember { mutableMapOf<String, Long>() }
     val preparing = remember { mutableStateMapOf<String, Boolean>() }
 
+    // Chapters that were to run on in the strip and didn't come.
+    val flowFailed = remember { mutableStateMapOf<String, Boolean>() }
+    fun prepareNext(next: MangaChapter) {
+        if (next.id in preparing) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        val before = preparedAt[next.id]
+        val inStrip = strip.any { it.chapter?.id == next.id }
+        // A list kept long is asked for again: some sites' addresses run out.
+        val old = before != null && now - before > PREPARED_FOR_MS
+        if (before != null && !old && (!flows || inStrip)) return
+        val from = reading
+        preparing[next.id] = true
+        flowFailed.remove(next.id)
+        scope.launch {
+            try {
+                // The page on screen has only just been asked for; the list itself is no load on the line.
+                if (before == null) delay(NEXT_CHAPTER_AFTER_MS)
+                val nextPages = MangaApi.pageUrls(next.id, refresh = old)
+                if (nextPages.isEmpty()) {
+                    if (!inStrip) flowFailed[next.id] = true
+                    return@launch
+                }
+                preparedAt[next.id] = android.os.SystemClock.elapsedRealtime()
+                val there = strip.firstOrNull { it.chapter?.id == next.id }
+                when {
+                    !flows -> preparedChapters.put(next.id, nextPages)
+                    there == null -> if (strip.last() === from) strip = strip + ReaderChapter(next, pages = nextPages)
+                    // Not under the reader's eyes.
+                    there !== reading && stripState.layoutInfo.visibleItemsInfo.none { (it.key as? String)?.startsWith("page:${next.id}:") == true } -> there.pages = nextPages
+                }
+                // Where it will open: that page ready to draw, the ones after it as files.
+                val start = if (flows) 0 else opened(chapters.indexOf(next)).page.coerceIn(0, nextPages.lastIndex)
+                nextPages.drop(start).take(NEXT_CHAPTER_PAGES).forEachIndexed { at, page ->
+                    val use = if (at == 0) MangaPageLoads.Use.NEXT else MangaPageLoads.Use.AHEAD
+                    context.imageLoader.enqueue(
+                        ImageRequest.Builder(context).mangaPage(page, use)
+                            .apply { if (at == 0) drawnAs(prefs.readerMode, prefs.readerFit, screen) }.build(),
+                    )
+                }
+            } finally {
+                preparing.remove(next.id)
+            }
+        }
+    }
+
+    /** The chapter before, put above the strip once it's scrolled up to. */
+    fun bringPrevious(previous: MangaChapter) {
+        if (previous.id in preparing) return
+        val above = strip.first()
+        preparing[previous.id] = true
+        flowFailed.remove(previous.id)
+        scope.launch {
+            try {
+                val got = MangaApi.pageUrls(previous.id)
+                if (got.isEmpty()) {
+                    flowFailed[previous.id] = true
+                    return@launch
+                }
+                // Under a moving finger the strip would jump.
+                snapshotFlow { stripState.isScrollInProgress }.first { !it }
+                if (strip.first() !== above || !flows) return@launch
+                val items = stripShown.value.size
+                val at = stripState.firstVisibleItemIndex
+                val offset = stripState.firstVisibleItemScrollOffset
+                strip = listOf(ReaderChapter(previous, got.lastIndex, got)) + strip
+                stripState.requestScrollToItem(at + stripShown.value.size - items, offset)
+                // The one on screen next ready to draw.
+                got.takeLast(2).reversed().forEachIndexed { near, page ->
+                    val use = if (near == 0) MangaPageLoads.Use.NEXT else MangaPageLoads.Use.AHEAD
+                    context.imageLoader.enqueue(
+                        ImageRequest.Builder(context).mangaPage(page, use)
+                            .apply { if (near == 0) drawnAs(prefs.readerMode, prefs.readerFit, screen) }.build(),
+                    )
+                }
+            } finally {
+                preparing.remove(previous.id)
+            }
+        }
+    }
+
     // Adaptive page preloading + foreground ONNX upscaling + next-chapter preparation
     val latestPage by androidx.compose.runtime.rememberUpdatedState(currentPage)
-    LaunchedEffect(currentPage, pages, appSettings.mangaUpscaleEnabled, appSettings.mangaUpscaleQuality) {
+    LaunchedEffect(currentPage, pages, flows, appSettings.mangaUpscaleEnabled, appSettings.mangaUpscaleQuality) {
         val ch = currentChapter ?: return@LaunchedEffect
         if (pages.isEmpty()) return@LaunchedEffect
         // Moved elsewhere with the slider: the pages asked for on the way no longer stand before the ones wanted now.
@@ -339,36 +470,7 @@ fun MangaReaderScreen(
         }
         // Prepare the next chapter from halfway on, or nearer the end of a long one.
         if (currentPage >= minOf(pages.size / 2, pages.size - maxOf(plan.leadPages, MIHON_LEAD))) {
-            val nextIdx = (if (chapters.size < 2 || (chapters.first().chapter?.toDoubleOrNull() ?: 0.0) >= (chapters.last().chapter?.toDoubleOrNull() ?: 0.0)) chapterIdx - 1 else chapterIdx + 1)
-                .takeIf { it in chapters.indices }
-            val nextCh = nextIdx?.let { chapters[it] }
-            val now = android.os.SystemClock.elapsedRealtime()
-            val before = nextCh?.let { preparedAt[it.id] }
-            // A list kept long is asked for again: some sites' addresses run out.
-            if (nextCh != null && nextCh.id !in preparing && (before == null || now - before > PREPARED_FOR_MS)) {
-                preparing[nextCh.id] = true
-                scope.launch {
-                    try {
-                        // The page on screen has only just been asked for; the list itself is no load on the line.
-                        if (before == null) delay(NEXT_CHAPTER_AFTER_MS)
-                        val nextPages = MangaApi.pageUrls(nextCh.id, refresh = before != null)
-                        if (nextPages.isEmpty()) return@launch
-                        preparedAt[nextCh.id] = android.os.SystemClock.elapsedRealtime()
-                        preparedChapters.put(nextCh.id, nextPages)
-                        // Where it will open: that page ready to draw, the ones after it as files.
-                        val start = nextCh.openAt(MangaState.readChapters.value[manga.id].orEmpty(), MangaState.progressFor(manga.id)).let { (it ?: 0).coerceIn(0, nextPages.lastIndex) }
-                        nextPages.drop(start).take(NEXT_CHAPTER_PAGES).forEachIndexed { at, page ->
-                            val use = if (at == 0) MangaPageLoads.Use.NEXT else MangaPageLoads.Use.AHEAD
-                            loader.enqueue(
-                                ImageRequest.Builder(context).mangaPage(page, use)
-                                    .apply { if (at == 0) drawnAs(prefs.readerMode, prefs.readerFit, screen) }.build(),
-                            )
-                        }
-                    } finally {
-                        preparing.remove(nextCh.id)
-                    }
-                }
-            }
+            nextChapterIndex()?.let { prepareNext(chapters[it]) }
         }
         // Foreground ONNX upscaling of current page + next 2 pages (background WorkManager yields while active)
         if (appSettings.mangaUpscaleEnabled) {
@@ -398,19 +500,6 @@ fun MangaReaderScreen(
             }
         }
     }
-
-    // Chapters are typically newest-first in chapter list, so "next chapter" is chapterIdx - 1 (higher number)
-    // unless chapters are ascending. Detect direction from first/last chapter numbers.
-    val newestFirst = remember(chapters) {
-        if (chapters.size < 2) true
-        else {
-            val first = chapters.first().chapter?.toDoubleOrNull() ?: 0.0
-            val last = chapters.last().chapter?.toDoubleOrNull() ?: 0.0
-            first >= last
-        }
-    }
-    fun nextChapterIndex(): Int? = (if (newestFirst) chapterIdx - 1 else chapterIdx + 1).takeIf { it in chapters.indices }
-    fun prevChapterIndex(): Int? = (if (newestFirst) chapterIdx + 1 else chapterIdx - 1).takeIf { it in chapters.indices }
 
     val nextIdxForCurrent = nextChapterIndex()
     val atLastChapter = nextIdxForCurrent == null
@@ -450,22 +539,22 @@ fun MangaReaderScreen(
         }
     }
 
-    // Sync Long-strip scroll position -> currentPage. A last page shorter than the screen never becomes the
-    // first one showing, so once it's all in view it's the page you're on.
-    fun stripPage(list: LazyListState): Int {
-        val last = pages.lastIndex
-        val end = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == last }
-        val finished = end != null && pageRatios[last] != null && end.offset + end.size <= list.layoutInfo.viewportEndOffset + 1
-        return if (finished) last else list.firstVisibleItemIndex.coerceIn(0, maxOf(0, last))
+    // Sync the strip's scroll position -> the chapter and page being read.
+    val stripAt by remember(stripState, stripShown) { derivedStateOf { stripPlace(stripState, stripShown.value, reading) } }
+    LaunchedEffect(stripAt, placed, prefs.readerMode, placeAsks) {
+        val (of, page) = stripAt ?: return@LaunchedEffect
+        if (!stripMode || placed != prefs.readerMode to placeAsks) return@LaunchedEffect
+        reading = of
+        of.page = page
     }
-    val longPage by remember(chapterIdx) { derivedStateOf { stripPage(longListState) } }
-    LaunchedEffect(longPage, prefs.readerMode) {
-        if (prefs.readerMode == ReaderMode.LONG && pages.isNotEmpty()) currentPage = longPage
+    // Scrolled up past the first page: the chapter before comes in above.
+    val topGap by remember(stripState, stripShown) {
+        derivedStateOf {
+            (stripShown.value.firstOrNull() as? StripItem.Gap)?.takeIf { gap -> stripState.layoutInfo.visibleItemsInfo.any { it.key == gap.key && it.size > 0 } }?.before
+        }
     }
-
-    val horizPage by remember(chapterIdx) { derivedStateOf { stripPage(horizListState) } }
-    LaunchedEffect(horizPage, prefs.readerMode) {
-        if (prefs.readerMode == ReaderMode.LONG_H && pages.isNotEmpty()) currentPage = horizPage
+    LaunchedEffect(topGap?.id, placed) {
+        if (placed != null) topGap?.takeIf { it.id !in flowFailed }?.let(::bringPrevious)
     }
 
     // Auto-scroll loop for Long Strip
@@ -476,7 +565,7 @@ fun MangaReaderScreen(
         }
     }
 
-    val spreads = remember(pages.size, widePages.size, prefs.singleCover, prefs.smartSpreads) {
+    val spreads = remember(active, pages.size, widePages.size, prefs.singleCover, prefs.smartSpreads) {
         SpreadLayout.buildSpreads(
             pageCount = pages.size,
             widePages = widePages.filterValues { it }.keys,
@@ -502,20 +591,20 @@ fun MangaReaderScreen(
                     currentPage = spreads[targetSpread].first()
                 }
             } else if (delta > 0 && prefs.autoNextChapter) {
-                nextChapterIndex()?.let { chapterIdx = it; currentPage = 0 }
+                nextChapterIndex()?.let { openChapter(it) }
             } else if (delta < 0) {
-                prevChapterIndex()?.let { chapterIdx = it; currentPage = 0 }
+                prevChapterIndex()?.let { openChapter(it) }
             }
         } else {
             val target = currentPage + delta
             if (target in pages.indices) {
                 currentPage = target
-                if (mode == ReaderMode.LONG) scope.launch { longListState.animateScrollToItem(target) }
-                else if (mode == ReaderMode.LONG_H) scope.launch { horizListState.animateScrollToItem(target) }
+                if (mode == ReaderMode.LONG) scope.launch { longListState.animateScrollToItem(stripIndex(active, target)) }
+                else if (mode == ReaderMode.LONG_H) scope.launch { horizListState.animateScrollToItem(stripIndex(active, target)) }
             } else if (delta > 0 && prefs.autoNextChapter) {
-                nextChapterIndex()?.let { chapterIdx = it; currentPage = 0 }
+                nextChapterIndex()?.let { openChapter(it) }
             } else if (delta < 0) {
-                prevChapterIndex()?.let { chapterIdx = it; currentPage = 0 }
+                prevChapterIndex()?.let { openChapter(it) }
             }
         }
     }
@@ -569,18 +658,30 @@ fun MangaReaderScreen(
             }
         }
 
+        val gap: @Composable (StripItem.Gap) -> Unit = { item ->
+            val missing = if (item.above == null) item.before else item.after
+            val again = { if (item.above == null) bringPrevious(missing) else prepareNext(missing) }
+            ChapterGap(
+                item,
+                failed = missing.id in flowFailed,
+                hint = !prefs.hideChapterEndHint,
+                help = PageHelp(onRetry = again, onWeb = { openOnWeb(missing, null, again) }),
+                onPaper = onPaper,
+            )
+        }
+
         // Main reading surface, inside the pinch/double-tap zoom (ReaderZoom.kt)
         Box(Modifier.fillMaxSize().readerZoomGestures(zoom, panVertical = prefs.readerMode != ReaderMode.LONG && prefs.readerMode != ReaderMode.LONG_H)) {
         Box(Modifier.fillMaxSize().readerZoomLayer(zoom), contentAlignment = Alignment.Center) {
         when {
             loading -> {
-                androidx.compose.runtime.key(chapterTries) {
-                    ReaderPageStatus(failed = null, progress = null, help = helpFor(null), modifier = Modifier.fillMaxSize(), onPaper = onPaper)
+                androidx.compose.runtime.key(active.tries) {
+                    ReaderPageStatus(failed = null, progress = null, help = helpFor(active, null), modifier = Modifier.fillMaxSize(), onPaper = onPaper)
                 }
             }
             error != null -> {
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                    ReaderPageStatus(failed = error, progress = null, help = helpFor(null), onPaper = onPaper)
+                    ReaderPageStatus(failed = error, progress = null, help = helpFor(active, null), onPaper = onPaper)
                     TextButton(onClick = onClose) { Text("Back", color = HarborColors.Accent) }
                 }
             }
@@ -595,29 +696,28 @@ fun MangaReaderScreen(
                         },
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    itemsIndexed(pages, key = { idx, p -> "${p.url}_$idx" }) { idx, page ->
-                        ReaderPageBitmap(
-                            nightFilter = nightFilter,
-                            page = page,
-                            pageKey = "${manga.id}:${currentChapter?.id}:$idx",
-                            attempt = attempts[idx] ?: 0,
-                            help = helpFor(idx),
-                            onPaper = onPaper,
-                            cropBorders = prefs.cropBorders,
-                            fit = prefs.readerFit,
-                            zoom = prefs.zoom,
-                            onMeasured = { w, h -> if (w > h) widePages[idx] = true; pageRatios[idx] = w.toFloat() / h },
-                            modifier = Modifier.fillMaxWidth(),
-                            waiting = pageRatios[idx]?.let { Modifier.fillMaxWidth().aspectRatio(it) } ?: Modifier.fillMaxWidth().fillParentMaxHeight(),
-                        )
-                    }
-                    if (!prefs.hideChapterEndHint) {
-                        item {
-                            ChapterEndFooter(
+                    items(stripShown.value, key = { it.key }, contentType = { it::class }) { item ->
+                        when (item) {
+                            is StripItem.Page -> ReaderPageBitmap(
+                                nightFilter = nightFilter,
+                                page = item.of.pages[item.index],
+                                pageKey = "${manga.id}:${item.of.chapter?.id}:${item.index}",
+                                attempt = item.of.attempts[item.index] ?: 0,
+                                help = helpFor(item.of, item.index),
+                                onPaper = onPaper,
+                                cropBorders = prefs.cropBorders,
+                                fit = prefs.readerFit,
+                                zoom = prefs.zoom,
+                                onMeasured = { w, h -> if (w > h) item.of.widePages[item.index] = true; item.of.pageRatios[item.index] = w.toFloat() / h },
+                                modifier = Modifier.fillMaxWidth(),
+                                waiting = item.of.pageRatios[item.index]?.let { Modifier.fillMaxWidth().aspectRatio(it) } ?: Modifier.fillMaxWidth().fillParentMaxHeight(),
+                            )
+                            is StripItem.Gap -> gap(item)
+                            StripItem.End -> ChapterEndFooter(
                                 nextChapter = nextIdxForCurrent?.let { chapters[it] },
                                 titleCompleted = titleCompleted,
                                 gettingReady = nextIdxForCurrent?.let { chapters[it].id in preparing } == true,
-                                onNext = { nextIdxForCurrent?.let { chapterIdx = it; currentPage = 0 } },
+                                onNext = { nextIdxForCurrent?.let { openChapter(it) } },
                                 onExit = onClose,
                             )
                         }
@@ -636,23 +736,27 @@ fun MangaReaderScreen(
                         },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    itemsIndexed(pages, key = { idx, p -> "${p.url}_$idx" }) { idx, page ->
-                        ReaderPageBitmap(
-                            nightFilter = nightFilter,
-                            page = page,
-                            pageKey = "${manga.id}:${currentChapter?.id}:$idx",
-                            attempt = attempts[idx] ?: 0,
-                            help = helpFor(idx),
-                            onPaper = onPaper,
-                            cropBorders = prefs.cropBorders,
-                            fit = ReaderFit.HEIGHT,
-                            zoom = prefs.zoom,
-                            onMeasured = { w, h -> if (w > h) widePages[idx] = true; pageRatios[idx] = w.toFloat() / h },
-                            modifier = Modifier.fillParentMaxHeight(),
-                            waiting = Modifier.fillParentMaxHeight().then(
-                                pageRatios[idx]?.let { Modifier.aspectRatio(it, matchHeightConstraintsFirst = true) } ?: Modifier.fillParentMaxWidth(),
-                            ),
-                        )
+                    items(stripShown.value, key = { it.key }, contentType = { it::class }) { item ->
+                        when (item) {
+                            is StripItem.Page -> ReaderPageBitmap(
+                                nightFilter = nightFilter,
+                                page = item.of.pages[item.index],
+                                pageKey = "${manga.id}:${item.of.chapter?.id}:${item.index}",
+                                attempt = item.of.attempts[item.index] ?: 0,
+                                help = helpFor(item.of, item.index),
+                                onPaper = onPaper,
+                                cropBorders = prefs.cropBorders,
+                                fit = ReaderFit.HEIGHT,
+                                zoom = prefs.zoom,
+                                onMeasured = { w, h -> if (w > h) item.of.widePages[item.index] = true; item.of.pageRatios[item.index] = w.toFloat() / h },
+                                modifier = Modifier.fillParentMaxHeight(),
+                                waiting = Modifier.fillParentMaxHeight().then(
+                                    item.of.pageRatios[item.index]?.let { Modifier.aspectRatio(it, matchHeightConstraintsFirst = true) } ?: Modifier.fillParentMaxWidth(),
+                                ),
+                            )
+                            is StripItem.Gap -> gap(item)
+                            StripItem.End -> Unit
+                        }
                     }
                 }
             }
@@ -682,7 +786,7 @@ fun MangaReaderScreen(
                             page = page,
                             pageKey = "${manga.id}:${currentChapter?.id}:$currentPage",
                             attempt = attempts[currentPage] ?: 0,
-                            help = helpFor(currentPage),
+                            help = helpFor(active, currentPage),
                             onPaper = onPaper,
                             cropBorders = prefs.cropBorders,
                             fit = prefs.readerFit,
@@ -740,7 +844,7 @@ fun MangaReaderScreen(
                                 page = pg,
                                 pageKey = "${manga.id}:${currentChapter?.id}:$pIdx",
                                 attempt = attempts[pIdx] ?: 0,
-                                help = helpFor(pIdx),
+                                help = helpFor(active, pIdx),
                                 onPaper = onPaper,
                                 cropBorders = prefs.cropBorders,
                                 fit = ReaderFit.HEIGHT,
@@ -774,7 +878,7 @@ fun MangaReaderScreen(
         // Floating end-of-chapter hint for non-vertical-strip modes (mirrors PC EndOfChapterHint)
         val atChapterEnd = !loading && error == null && pages.isNotEmpty() && currentPage >= pages.lastIndex
         AnimatedVisibility(
-            visible = atChapterEnd && prefs.readerMode != ReaderMode.LONG && !prefs.hideChapterEndHint && !hudVisible,
+            visible = atChapterEnd && prefs.readerMode != ReaderMode.LONG && !(flows && nextIdxForCurrent != null) && !prefs.hideChapterEndHint && !hudVisible,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
@@ -821,7 +925,7 @@ fun MangaReaderScreen(
                         Modifier
                             .clip(RoundedCornerShape(50))
                             .background(HarborColors.Accent)
-                            .clickable { nextIdxForCurrent?.let { chapterIdx = it; currentPage = 0 } }
+                            .clickable { nextIdxForCurrent?.let { openChapter(it) } }
                             .padding(horizontal = 14.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -907,12 +1011,12 @@ fun MangaReaderScreen(
                         DropdownMenuItem(
                             text = { Text("Reload page", color = HarborColors.Ink) },
                             leadingIcon = { Icon(Icons.Rounded.Refresh, null, tint = HarborColors.InkMuted) },
-                            onClick = { more = false; if (pages.isEmpty()) chapterTries++ else reload(currentPage) },
+                            onClick = { more = false; if (pages.isEmpty()) active.tries++ else reload(active, currentPage) },
                         )
                         DropdownMenuItem(
                             text = { Text("Open in WebView", color = HarborColors.Ink) },
                             leadingIcon = { Icon(Icons.Rounded.Public, null, tint = HarborColors.InkMuted) },
-                            onClick = { more = false; openOnWeb(if (pages.isEmpty()) null else currentPage) },
+                            onClick = { more = false; helpFor(active, if (pages.isEmpty()) null else currentPage).onWeb() },
                         )
                     }
                 }
@@ -948,8 +1052,8 @@ fun MangaReaderScreen(
                             onValueChange = { v ->
                                 val idx = v.toInt().coerceIn(0, pages.lastIndex)
                                 currentPage = idx
-                                if (prefs.readerMode == ReaderMode.LONG) scope.launch { longListState.scrollToItem(idx) }
-                                else if (prefs.readerMode == ReaderMode.LONG_H) scope.launch { horizListState.scrollToItem(idx) }
+                                if (prefs.readerMode == ReaderMode.LONG) scope.launch { longListState.scrollToItem(stripIndex(active, idx)) }
+                                else if (prefs.readerMode == ReaderMode.LONG_H) scope.launch { horizListState.scrollToItem(stripIndex(active, idx)) }
                             },
                             valueRange = 0f..pages.lastIndex.toFloat(),
                             colors = SliderDefaults.colors(thumbColor = HarborColors.Accent, activeTrackColor = HarborColors.Accent),
@@ -967,10 +1071,10 @@ fun MangaReaderScreen(
                         val prevIdx = prevChapterIndex()
                         val nextIdx = nextChapterIndex()
                         HudPill("Prev ch", enabled = prevIdx != null, icon = Icons.Rounded.SkipPrevious) {
-                            if (prevIdx != null) { chapterIdx = prevIdx; currentPage = 0 }
+                            if (prevIdx != null) openChapter(prevIdx)
                         }
                         HudPill("Next ch", enabled = nextIdx != null, icon = Icons.Rounded.SkipNext) {
-                            if (nextIdx != null) { chapterIdx = nextIdx; currentPage = 0 }
+                            if (nextIdx != null) openChapter(nextIdx)
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1043,11 +1147,10 @@ fun MangaReaderScreen(
                                             if (idx == chapterIdx) {
                                                 val clamped = target.coerceIn(0, maxOf(0, pages.lastIndex))
                                                 currentPage = clamped
-                                                if (prefs.readerMode == ReaderMode.LONG) scope.launch { longListState.scrollToItem(clamped) }
-                                                else if (prefs.readerMode == ReaderMode.LONG_H) scope.launch { horizListState.scrollToItem(clamped) }
+                                                if (prefs.readerMode == ReaderMode.LONG) scope.launch { longListState.scrollToItem(stripIndex(active, clamped)) }
+                                                else if (prefs.readerMode == ReaderMode.LONG_H) scope.launch { horizListState.scrollToItem(stripIndex(active, clamped)) }
                                             } else {
-                                                pendingJumpPage = target
-                                                chapterIdx = idx
+                                                openChapter(idx, target)
                                             }
                                         }
                                         bookmarksOpen = false
@@ -1100,8 +1203,8 @@ fun MangaReaderScreen(
                 TextButton(onClick = {
                     val target = (input.toIntOrNull()?.minus(1) ?: currentPage).coerceIn(0, pages.lastIndex)
                     currentPage = target
-                    if (prefs.readerMode == ReaderMode.LONG) scope.launch { longListState.scrollToItem(target) }
-                    else if (prefs.readerMode == ReaderMode.LONG_H) scope.launch { horizListState.scrollToItem(target) }
+                    if (prefs.readerMode == ReaderMode.LONG) scope.launch { longListState.scrollToItem(stripIndex(active, target)) }
+                    else if (prefs.readerMode == ReaderMode.LONG_H) scope.launch { horizListState.scrollToItem(stripIndex(active, target)) }
                     pageJumpOpen = false
                 }) { Text("Go", color = HarborColors.Accent) }
             },
