@@ -1023,8 +1023,8 @@ fun MangaReaderScreen(
             }
         }
 
-        // The bar with the pages: down the side where the strip is read downwards, along the bottom elsewhere.
-        val sideBar = prefs.readerMode == ReaderMode.LONG &&
+        // The bar with the pages: down the side or along the bottom, as picked; a low screen only has room for the second.
+        val sideBar = prefs.barPlace == app.harbor.android.data.manga.ReaderBarPlace.SIDE &&
             androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp >= SIDE_BAR_FROM_DP
         val prevIdx = prevChapterIndex()
         val bar = ReaderBarState(

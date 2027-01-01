@@ -1,6 +1,13 @@
 // Mirrors PC src/views/manga/manga-reader/reader-settings.tsx and reader-settings-frame.tsx.
 package app.harbor.android.ui.manga
 
+import app.harbor.android.data.manga.ReaderBarPlace
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.foundation.Canvas
 import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -78,6 +85,7 @@ private const val READER_ICON_BASE = "file:///android_asset/reader-icons"
 
 private enum class ReaderSettingsCategory(val label: String, val icon: String) {
     MODE("Reading mode", "reading-mode"),
+    BAR("Page bar", ""),
     DIRECTION("Direction", "flip-direction"),
     FIT("Fit", "image-position"),
     BACKGROUND("Background", "brightness"),
@@ -90,6 +98,8 @@ private enum class ReaderSettingsCategory(val label: String, val icon: String) {
 private fun CategoryGlyph(item: ReaderSettingsCategory, active: Boolean, size: androidx.compose.ui.unit.Dp) {
     if (item == ReaderSettingsCategory.NIGHT) {
         Icon(Icons.Rounded.DarkMode, null, tint = if (active) HarborColors.Accent else HarborColors.InkMuted, modifier = Modifier.size(size))
+    } else if (item == ReaderSettingsCategory.BAR) {
+        BarGlyph(ReaderBarPlace.SIDE, Modifier.size(size).alpha(if (active) 1f else 0.65f))
     } else {
         AsyncImage(
             model = "$READER_ICON_BASE/${item.icon}.png",
@@ -97,6 +107,26 @@ private fun CategoryGlyph(item: ReaderSettingsCategory, active: Boolean, size: a
             contentScale = ContentScale.Fit,
             modifier = Modifier.size(size).alpha(if (active) 1f else 0.65f),
         )
+    }
+}
+
+/** A page with its bar, drawn like the reader icons: ink lines and a touch of accent. */
+@Composable
+private fun BarGlyph(place: ReaderBarPlace, modifier: Modifier) {
+    val ink = HarborColors.Ink
+    val accent = HarborColors.Accent
+    Canvas(modifier) {
+        val line = size.minDimension / 15f
+        val w = size.width * 0.68f
+        val h = size.height * 0.88f
+        val left = (size.width - w) / 2
+        val top = (size.height - h) / 2
+        drawRoundRect(ink, Offset(left, top), Size(w, h), CornerRadius(line * 1.6f), style = Stroke(line))
+        val (from, to) = when (place) {
+            ReaderBarPlace.SIDE -> Offset(left + w - line * 2.8f, top + h * 0.24f) to Offset(left + w - line * 2.8f, top + h * 0.76f)
+            ReaderBarPlace.BOTTOM -> Offset(left + w * 0.24f, top + h - line * 2.8f) to Offset(left + w * 0.76f, top + h - line * 2.8f)
+        }
+        drawLine(accent, from, to, line * 1.7f, StrokeCap.Round)
     }
 }
 
@@ -413,6 +443,19 @@ private fun CategoryContent(
                     checked = prefs.singleCover,
                     onToggle = { v -> MangaState.updatePrefs { it.copy(singleCover = v) } },
                 )
+            }
+        }
+
+        ReaderSettingsCategory.BAR -> {
+            CardRow {
+                ReaderBarPlace.entries.forEach { place ->
+                    IconCard(
+                        label = place.label,
+                        selected = prefs.barPlace == place,
+                        onClick = { MangaState.updatePrefs { it.copy(bar = place.id) } },
+                        glyph = { BarGlyph(place, Modifier.size(36.dp)) },
+                    )
+                }
             }
         }
 

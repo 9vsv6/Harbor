@@ -133,6 +133,12 @@ enum class ReaderBg(val id: String, val label: String, val hex: Long) {
     LIGHT("light", "Light", 0xFFF5F5F5L),
 }
 
+/** Where the reader has its pages to drag through. */
+enum class ReaderBarPlace(val id: String, val label: String) {
+    SIDE("side", "Side"),
+    BOTTOM("bottom", "Bottom"),
+}
+
 @Serializable
 data class ReaderPrefs(
     val mode: String = "long",
@@ -152,7 +158,9 @@ data class ReaderPrefs(
     val enablePageDownload: Boolean = false,
     val customBgPath: String? = null,
     val night: NightReading = NightReading(),
+    val bar: String = "side",
 ) {
+    val barPlace: ReaderBarPlace get() = ReaderBarPlace.entries.firstOrNull { it.id == bar } ?: ReaderBarPlace.SIDE
     val readerMode: ReaderMode get() = ReaderMode.entries.firstOrNull { it.id == mode } ?: ReaderMode.LONG
     val readerFit: ReaderFit get() = ReaderFit.entries.firstOrNull { it.id == fit } ?: ReaderFit.WIDTH
     val readerBg: ReaderBg get() = ReaderBg.entries.firstOrNull { it.id == bg } ?: ReaderBg.DARK

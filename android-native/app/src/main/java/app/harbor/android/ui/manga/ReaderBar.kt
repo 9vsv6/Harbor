@@ -69,7 +69,7 @@ internal class ReaderBarState(
     val onSave: (() -> Unit)?,
 )
 
-/** Along the bottom, for the ways to read that move sideways. */
+/** Along the bottom. */
 @Composable
 internal fun ReaderBottomBar(state: ReaderBarState, modifier: Modifier = Modifier) {
     val mirrored = if (LocalLayoutDirection.current == LayoutDirection.Rtl) 180f else 0f
@@ -91,7 +91,7 @@ internal fun ReaderBottomBar(state: ReaderBarState, modifier: Modifier = Modifie
     }
 }
 
-/** Down the side, as in Mihon, for a strip that is read downwards. */
+/** Down the side, as in Mihon. */
 @Composable
 internal fun ReaderSideBar(state: ReaderBarState, modifier: Modifier = Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
