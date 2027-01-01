@@ -474,19 +474,19 @@ class Repository(private val context: Context) {
     /** PC lib/new-episodes.ts: the unwatched episodes your library's shows got since you last watched them, newest first. */
     internal suspend fun newEpisodes(): List<NewEpisode> {
         val now = System.currentTimeMillis()
-        val shows = _library.value
-            .filter { it.type == "series" && it.id.startsWith("tt") && !it.removed && !it.temp && parseTime(it.state?.lastWatched ?: it.mtime) > 0 }
-            .sortedByDescending { parseTime(it.state?.lastWatched ?: it.mtime) }.take(CwResurface.BELL_SHOWS)
+        val library = _library.value
+        // The bell asks from the main thread: reading a big library's dates there would drop frames.
+        val shows = withContext(Dispatchers.Default) { CwResurface.bellShows(library) }
         if (shows.isEmpty()) return emptyList()
         val trackers = trackerWatched()
         val gate = kotlinx.coroutines.sync.Semaphore(4)
         return kotlinx.coroutines.coroutineScope {
-            shows.map { item ->
-                async {
+            shows.map { (item, lastWatched) ->
+                async(Dispatchers.Default) {
                     val episodes = gate.withPermit { cwEpisodeList(item.id) }
                     // Season 0 is no episode's: only what is really marked counts as watched here.
                     val watched = cwWatched(item.id, episodes, 0, 0, currentFinished = false, trackers)
-                    CwResurface.since(episodes, parseTime(item.state?.lastWatched ?: item.mtime), now, watched).map { (video, at) -> NewEpisode(item.toMeta(), video, at) }
+                    CwResurface.since(episodes, lastWatched, now, watched).map { (video, at) -> NewEpisode(item.toMeta(), video, at) }
                 }
             }.awaitAll()
         }.flatten().sortedByDescending { it.at }.take(CwResurface.BELL_EPISODES)

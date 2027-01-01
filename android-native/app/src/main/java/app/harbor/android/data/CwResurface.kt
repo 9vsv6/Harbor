@@ -98,6 +98,13 @@ object CwResurface {
     const val BELL_SHOWS = 60
     const val BELL_EPISODES = 60
 
+    /** The shows the bell looks at, last watched first, each with when that was. */
+    fun bellShows(library: List<LibraryItem>): List<Pair<LibraryItem, Long>> = library
+        .filter { it.type == "series" && it.id.startsWith("tt") && !it.removed && !it.temp }
+        .map { it to parseTime(it.state?.lastWatched ?: it.mtime) }
+        .filter { (_, at) -> at > 0 }
+        .sortedByDescending { (_, at) -> at }.take(BELL_SHOWS)
+
     /** The bell's new episodes: out after [lastWatched], within the last 45 days, and not watched. */
     fun since(episodes: List<Video>, lastWatched: Long, now: Long, watched: (Video) -> Boolean): List<Pair<Video, Long>> = episodes.mapNotNull { v ->
         val at = parseTime(v.released)

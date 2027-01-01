@@ -84,6 +84,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.harbor.android.data.CalendarItem
 import app.harbor.android.data.Discover
+import app.harbor.android.data.LibraryItem
 import app.harbor.android.data.Meta
 import app.harbor.android.data.Repository
 import app.harbor.android.data.SimklSchedule
@@ -124,7 +125,21 @@ internal fun CalendarFilter.keeps(item: CalendarItem) = when (this) {
 /** A heading and a line in place of the releases, with what to do about it. */
 internal class CalendarNotice(val heading: String, val body: String, val action: String? = null, val onAction: () -> Unit = {})
 
-private fun normalizeName(s: String) = s.lowercase().replace(Regex("[’‘“”'\"`]"), "").replace(Regex("[^a-z0-9]+"), " ").trim()
+private val quoteMarks = Regex("[’‘“”'\"`]")
+private val nameBreaks = Regex("[^a-z0-9]+")
+
+private fun releaseKey(name: String, movie: Boolean) =
+    "${name.lowercase().replace(quoteMarks, "").replace(nameBreaks, " ").trim()}::${if (movie) "movie" else "tv"}"
+
+/** What "Watchlist only" looks for: the titles in your library and on your list, by name and kind. */
+internal fun savedReleaseKeys(library: List<LibraryItem>, myList: List<Meta>): Set<String> =
+    (library.filter { !it.removed || it.temp }.map { it.name to it.type } + myList.map { it.name to it.type })
+        .map { (name, type) -> releaseKey(name, movie = type != "series") }.toSet()
+
+/** All upcoming, narrowed by its filters. [saved] is null unless "Watchlist only" is on, and read only then. */
+internal fun upcomingReleases(items: List<CalendarItem>, filter: CalendarFilter, saved: Lazy<Set<String>>?) = items.filter { item ->
+    filter.keeps(item) && item.kind != "anime" && (saved == null || releaseKey(item.meta.name, item.kind == "movie") in saved.value)
+}
 
 /**
  * Harbor's Calendar (views/calendar.tsx): "Releases" over the title with month controls, the
@@ -251,16 +266,11 @@ fun CalendarScreen(repository: Repository, onBack: (() -> Unit)?, onOpen: (Meta)
         }.getOrDefault(emptyList())
     }
 
-    val savedNames = remember(library, myList) {
-        (library.filter { !it.removed || it.temp }.map { it.name to it.type } + myList.map { it.name to it.type })
-            .map { (name, type) -> "${normalizeName(name)}::${if (type == "series") "tv" else "movie"}" }.toSet()
-    }
+    // Costly with a big library, so made only when "Watchlist only" first asks for it.
+    val saved = remember(library, myList) { lazy(LazyThreadSafetyMode.NONE) { savedReleaseKeys(library, myList) } }
     val all = items.orEmpty().filter { !hideAnime || it.kind != "anime" }
     val filtered = when (source) {
-        CalendarSource.All -> all.filter { item ->
-            filter.keeps(item) && item.kind != "anime" &&
-                (!watchlistOnly || "${normalizeName(item.meta.name)}::${if (item.kind == "movie") "movie" else "tv"}" in savedNames)
-        }
+        CalendarSource.All -> upcomingReleases(all, filter, saved.takeIf { watchlistOnly })
         CalendarSource.SimklPremieres -> all.filter(premiereFilter::keeps)
         else -> all
     }
