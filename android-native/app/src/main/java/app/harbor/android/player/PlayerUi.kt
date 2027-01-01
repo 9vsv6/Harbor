@@ -118,7 +118,14 @@ interface PlayerActions {
     fun togglePlay()
     fun seekTo(positionMs: Long)
     fun seekBy(deltaMs: Long)
+    /** Kept for this title. */
     fun setSpeed(speed: Float)
+    /** To the slow speed, and from it back to the one before; not kept for the title. */
+    fun toggleSlowSpeed() {}
+    /** This title follows the default speed again. */
+    fun forgetSpeed() {}
+    /** Videos without a speed of their own start at this one from now on. */
+    fun makeDefaultSpeed(speed: Float) {}
     fun setFit(fit: Fit)
     fun selectAudio(key: String)
     fun cycleAudio()

@@ -361,6 +361,7 @@ object MangaState {
 
     fun recordProgress(entry: MangaProgressEntry) {
         if (_prefs.value.privateReading) return
+        app.harbor.android.data.manga.suwayomi.SuwayomiServers.reading(entry.chapterId, entry.page - 1, entry.completed)
         val merged = mergeRecordedProgress(
             previous = progressFor(entry.id),
             incoming = entry.copy(updatedAt = System.currentTimeMillis()),

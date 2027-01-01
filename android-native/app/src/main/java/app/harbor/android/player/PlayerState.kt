@@ -121,6 +121,9 @@ class PlayerState {
     var xrayOverview by mutableStateOf<String?>(null)
 
     var speed by mutableFloatStateOf(1f)
+    /** The speed kept for this title, if one is. */
+    var savedSpeed by mutableStateOf<Float?>(null)
+    var defaultSpeed by mutableFloatStateOf(1f)
     var fit by mutableStateOf(Fit.Fit)
 
     var audioTracks by mutableStateOf<List<TrackOption>>(emptyList())

@@ -647,6 +647,8 @@ internal fun LocalAndHtmlTab(
     side: androidx.compose.ui.unit.Dp,
     barInset: androidx.compose.ui.unit.Dp,
     onBrowseSource: (String) -> Unit,
+    /** Opens a Suwayomi server's page. */
+    onServer: (String) -> Unit,
 ) {
     val context = LocalContext.current
     val locals by MangaSources.localConfigs.collectAsState()
@@ -671,6 +673,7 @@ internal fun LocalAndHtmlTab(
         contentPadding = PaddingValues(start = side, end = side, top = 10.dp, bottom = barInset + 28.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        item { SuwayomiCard(onServer) }
         item {
             LocalCard(Icons.Rounded.FolderOpen, "On this device", "A folder with a subfolder for each manga, or .cbz and .zip files.") {
                 locals.forEach { cfg -> LocalRow(cfg.name, null, { onBrowseSource(cfg.id) }) { MangaSources.removeLocalSource(cfg.id) } }
@@ -706,7 +709,7 @@ internal fun LocalAndHtmlTab(
 }
 
 @Composable
-private fun LocalCard(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, about: String, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) = Column(
+internal fun LocalCard(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, about: String, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) = Column(
     Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(18.dp)).padding(16.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp),
 ) {
@@ -721,7 +724,7 @@ private fun LocalCard(icon: androidx.compose.ui.graphics.vector.ImageVector, tit
 }
 
 @Composable
-private fun LocalRow(name: String, about: String?, onOpen: () -> Unit, onRemove: () -> Unit) = Row(
+internal fun LocalRow(name: String, about: String?, onOpen: () -> Unit, onRemove: () -> Unit) = Row(
     Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated).clickable(onClick = onOpen).padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {

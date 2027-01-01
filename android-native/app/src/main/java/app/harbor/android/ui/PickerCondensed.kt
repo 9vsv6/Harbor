@@ -405,7 +405,7 @@ internal fun CondensedPick(
                     )
                 }
                 DownloadButton(item, 48.dp, onDownload)
-                if (wide) stream.url?.takeIf { stream.direct }?.let { url -> PickerButton(Icons.Rounded.ContentCopy, "Copy link", 48.dp) { clipboard.setText(AnnotatedString(url)) } }
+                if (wide) stream.url?.takeIf { stream.direct && !app.harbor.android.data.mediaserver.MediaServerSources.isCopy(stream) }?.let { url -> PickerButton(Icons.Rounded.ContentCopy, "Copy link", 48.dp) { clipboard.setText(AnnotatedString(url)) } }
                 PickerButton(Icons.Rounded.Info, "Source details", 48.dp) { onDetails(item) }
             }
         }
@@ -605,7 +605,7 @@ internal fun SourceDetailsSheet(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             HButton(onClick = { onClose(); onPlay() }, Modifier.weight(1f), enabled = playable) { Text("Play") }
             DownloadButton(item, 44.dp, onDownload)
-            stream.url?.takeIf { stream.direct }?.let { url -> PickerButton(Icons.Rounded.ContentCopy, "Copy link") { clipboard.setText(AnnotatedString(url)) } }
+            stream.url?.takeIf { stream.direct && !app.harbor.android.data.mediaserver.MediaServerSources.isCopy(stream) }?.let { url -> PickerButton(Icons.Rounded.ContentCopy, "Copy link") { clipboard.setText(AnnotatedString(url)) } }
         }
     }
 }

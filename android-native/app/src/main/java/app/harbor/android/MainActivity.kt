@@ -990,7 +990,10 @@ private fun HarborRoot(repository: Repository) {
                     val title = args?.getString("title").orEmpty()
                     // Played from the queue: the best source starts on its own, and the player knows which item it is.
                     val queueItem = args?.getString("queue").orEmpty().ifEmpty { null }
-                    StreamsScreen(repository, type, metaId, videoId, title, onBack = { nav.popBackStack() }, forceAutoPlay = queueItem != null || app.harbor.android.data.together.Together.autoPlays(metaId, videoId), browse = args?.getBoolean("browse") == true, onOpenAddons = { nav.navigate("addons") }) { ready ->
+                    StreamsScreen(repository, type, metaId, videoId, title, onBack = { nav.popBackStack() }, forceAutoPlay = queueItem != null || app.harbor.android.data.together.Together.autoPlays(metaId, videoId), browse = args?.getBoolean("browse") == true, onOpenAddons = { nav.navigate("addons") }, onPlayCopy = { copy ->
+                        context.startActivity(PlayerActivity.intent(context, copy.ready, type, metaId, videoId, title, subtitles = copy.subtitles, msConnectionId = copy.connectionId, msItemId = copy.itemId, msSessionId = copy.sessionId)
+                            .apply { queueItem?.let { putExtra(PlayerActivity.EXTRA_QUEUE_ITEM, it) } })
+                    }) { ready ->
                         context.startActivity(PlayerActivity.intent(context, ready, type, metaId, videoId, title).apply { queueItem?.let { putExtra(PlayerActivity.EXTRA_QUEUE_ITEM, it) } })
                     }
                 }

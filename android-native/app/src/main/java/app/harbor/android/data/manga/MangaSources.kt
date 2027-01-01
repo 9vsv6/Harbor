@@ -5,6 +5,7 @@ package app.harbor.android.data.manga
 import eu.kanade.tachiyomi.source.model.FilterList
 import android.content.Context
 import app.harbor.android.data.Net
+import app.harbor.android.data.manga.suwayomi.SuwayomiServers
 import app.harbor.android.data.manga.tachiyomi.TachiyomiLoader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -51,6 +52,7 @@ object MangaSources {
         appContext = context.applicationContext
         dir = File(appContext.filesDir, "manga_sources").apply { mkdirs() }
         MangaPluginStore.init(appContext)
+        SuwayomiServers.init(appContext)
         _localConfigs.value = readList("local.json", LocalMangaSourceConfig.serializer())
         _htmlConfigs.value = readList("html.json", HtmlSourceConfig.serializer())
         _sourceOrder.value = readList("order.json", String.serializer())
@@ -133,7 +135,7 @@ object MangaSources {
         val mangayomi = MangaPluginStore.mangayomiSources.value.filter { it.enabled }.map { MangayomiJsProvider(it) }
         val locals = if (::appContext.isInitialized) _localConfigs.value.map { LocalMangaProvider(appContext, it) } else emptyList()
         val htmls = _htmlConfigs.value.map { HtmlMangaProvider(it) }
-        val raw = (tachi + plugins + mangayomi + locals + htmls).filterNot { app.harbor.android.data.AdultContent.hidden && it.nsfw }
+        val raw = (tachi + SuwayomiServers.providers() + plugins + mangayomi + locals + htmls).filterNot { app.harbor.android.data.AdultContent.hidden && it.nsfw }
         val order = _sourceOrder.value
         if (order.isEmpty()) return raw
         val rank = order.withIndex().associate { it.value to it.index }
@@ -158,6 +160,9 @@ object MangaSources {
         val out = mutableListOf<MangaSource>()
         TachiyomiLoader.providers.value.forEach { p ->
             out += MangaSource(p.id, p.name, p.baseUrl, MangaSourceKind.TACHIYOMI, p.lang, p.iconUrl, p.nsfw)
+        }
+        SuwayomiServers.servers.value.forEach { s ->
+            out += MangaSource(s.id, s.name, s.baseUrl, MangaSourceKind.SUWAYOMI, "all")
         }
         MangaPluginStore.plugins.value.filter { it.enabled }.forEach { p ->
             out += MangaSource(p.id, p.name, p.baseUrl, MangaSourceKind.PLUGIN, p.lang, p.icon, p.nsfw)

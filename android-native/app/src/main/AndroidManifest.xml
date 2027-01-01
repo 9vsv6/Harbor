@@ -375,6 +375,9 @@
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
         <receiver
+            android:name=".data.DownloadNotifications$Buttons"
+            android:exported="false" />
+        <receiver
             android:name=".data.AppUpdate$InstallResultReceiver"
             android:exported="false" />
         <receiver

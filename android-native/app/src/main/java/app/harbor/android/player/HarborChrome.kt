@@ -680,10 +680,13 @@ internal fun HarborPopovers(state: PlayerState, prefs: PlayerPrefs, actions: Pla
                     Panel.Speed -> if (!state.tv) SpeedMenu(state, actions) else ChoiceMenu("Speed", "How fast the video plays.", listOf(
                         MenuChoice("Speed down", false, null) { actions.setSpeed(app.harbor.android.data.PlaybackSteps.step(state.speed, -state.settings.speedDownStep)) },
                         MenuChoice("Speed up", false, null) { actions.setSpeed(app.harbor.android.data.PlaybackSteps.step(state.speed, state.settings.speedUpStep)) },
-                        MenuChoice("Toggle slow speed", state.speed == state.settings.slowSpeed, null) { actions.setSpeed(app.harbor.android.data.PlaybackSteps.toggleSlow(state.speed, state.settings.slowSpeed)) },
+                        MenuChoice("Toggle slow speed", state.speed == state.settings.slowSpeed, null) { actions.toggleSlowSpeed() },
                     ) + (state.settings.playbackSpeeds + 1f + state.speed).distinct().sorted().map { speed ->
-                        MenuChoice(if (speed == 1f) "Normal" else speed.toString().removeSuffix(".0") + "×", state.speed == speed, if (speed == 1f) "Default" else null) { actions.setSpeed(speed) }
-                    })
+                        MenuChoice(if (speed == 1f) "Normal" else speed.toString().removeSuffix(".0") + "×", state.speed == speed, if (speed == state.defaultSpeed) "Default" else null) { actions.setSpeed(speed) }
+                    } + listOfNotNull(
+                        MenuChoice("Use default", false, null) { state.panel = null; actions.forgetSpeed() }.takeIf { state.savedSpeed != null },
+                        MenuChoice("Set as default speed", false, null) { state.panel = null; actions.makeDefaultSpeed(state.speed) }.takeIf { state.speed != state.defaultSpeed },
+                    ))
                     Panel.Sleep -> {
                         val at = state.sleepAt
                         val note = if (at != null && at > 0) "Pauses at ${java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(at)}." else "Pauses the video for you."

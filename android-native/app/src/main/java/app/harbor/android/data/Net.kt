@@ -102,6 +102,14 @@ object Net {
         }
     }
 
+    suspend fun bytes(url: String, maxBytes: Long): ByteArray =
+        client.newCall(Request.Builder().url(url).header("User-Agent", USER_AGENT).build()).await { response ->
+            if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
+            val source = response.body?.source() ?: return@await ByteArray(0)
+            if (source.request(maxBytes + 1)) throw IOException("Response is too large")
+            source.readByteArray()
+        }
+
     /**
      * Runs `request` with Harbor's user agent (or, with [ownUserAgent], the one the request names);
      * non-2xx responses throw with the body's message.

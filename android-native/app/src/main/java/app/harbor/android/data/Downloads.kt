@@ -38,7 +38,7 @@ data class SavedDownload(
     val sourceStream: Stream? = null,
 )
 
-data class DownloadState(val item: SavedDownload, val status: Int, val done: Long, val total: Long, val issue: String? = null) {
+data class DownloadState(val item: SavedDownload, val status: Int, val done: Long, val total: Long, val issue: String? = null, /** Paused by you, not waiting for the network. */ val held: Boolean = false) {
     val finished get() = status == DownloadManager.STATUS_SUCCESSFUL
     val failed get() = status == DownloadManager.STATUS_FAILED
     val paused get() = status == DownloadManager.STATUS_PAUSED
@@ -55,6 +55,8 @@ private data class TransferRecord(
     val failure: String? = null,
     val attempts: Int = 0,
     val refreshed: Boolean = false,
+    /** Stopped by you, until you start it again. */
+    val paused: Boolean = false,
 )
 
 internal class OfflineFile(val item: SavedDownload, val size: Long)
@@ -122,7 +124,7 @@ object Downloads {
     private fun part(context: Context, item: SavedDownload): File? =
         DownloadPolicy.child(directory(context), item.file + ".part")
 
-    fun canSave(stream: Stream): Boolean = stream.url?.let { DownloadPolicy.url(it) } != null
+    fun canSave(stream: Stream): Boolean = stream.url?.let { DownloadPolicy.url(it) } != null || app.harbor.android.data.mediaserver.MediaServerSources.isCopy(stream)
 
     /** Use the playback ranking, skipping sources that cannot yield a downloadable file. */
     internal suspend fun resolve(ranked: List<RankedStream>, repository: Repository): Ready? {
@@ -158,7 +160,7 @@ object Downloads {
     ): Long {
         val source = requireNotNull(DownloadPolicy.url(url)) { "This source cannot be downloaded securely" }
         val related = forVideo(context, metaId, type, videoId)
-        related.firstOrNull { !it.failed }?.let { return it.item.downloadId }
+        related.firstOrNull { !it.failed }?.let { if (it.held) unpause(context, it.item.downloadId); return it.item.downloadId }
         related.forEach { check(remove(context, it.item)) { "Couldn't replace the previous download" } }
         val dir = directory(context)
         check(dir.isDirectory || dir.mkdirs()) { "Couldn't create the download folder" }
@@ -245,6 +247,7 @@ object Downloads {
             else -> {
                 val done = part(context, item)?.length() ?: 0L
                 if (size != null && done != size) return failed(item, "Saved file is missing or incomplete")
+                if (record.paused) return DownloadState(item, DownloadManager.STATUS_PAUSED, done, size ?: record.checkpoint?.total ?: -1, "Paused", held = true)
                 val status = when {
                     active?.first == item.downloadId -> DownloadManager.STATUS_RUNNING
                     offline || record.attempts > 0 || record.refreshed -> DownloadManager.STATUS_PAUSED
@@ -279,6 +282,29 @@ object Downloads {
         } catch (_: Exception) {
             false
         }
+    }
+
+    /** Keeps what has arrived; the queue goes on with the next one. */
+    @Synchronized
+    fun pause(context: Context, id: Long) {
+        val record = records(context)[id]?.takeIf { !it.item.deletePending && it.failure == null && it.size == null && !it.paused } ?: return
+        store(context, id, record.copy(paused = true))
+        if (active?.first == id) active?.second?.cancel()
+        DownloadNotifications.paused(context, record.item, part(context, record.item)?.length() ?: 0L, record.checkpoint?.total ?: -1)
+    }
+
+    @Synchronized
+    fun unpause(context: Context, id: Long) {
+        val record = records(context)[id]?.takeIf { it.paused } ?: return
+        // Hours may have passed: its link may be renewed once more, and its tries start over.
+        store(context, id, record.copy(paused = false, attempts = 0, refreshed = false))
+        DownloadNotifications.dismiss(context, id, both = true)
+        DownloadJobService.schedule(context)
+    }
+
+    @Synchronized
+    internal fun cancel(context: Context, id: Long) {
+        records(context)[id]?.takeIf { it.size == null }?.let { remove(context, it.item) }
     }
 
     private fun delete(context: Context, item: SavedDownload): Boolean {
@@ -380,13 +406,13 @@ object Downloads {
 
     @Synchronized
     internal fun hasWork(context: Context): Boolean = records(context).values.any { record ->
-        !record.item.deletePending && record.failure == null &&
+        !record.item.deletePending && record.failure == null && !record.paused &&
             (record.url != null || record.size != null && part(context, record.item)?.isFile == true)
     }
 
     @Synchronized
     private fun next(context: Context, visited: Set<Long>): TransferRecord? = records(context).values.firstOrNull {
-        !it.item.deletePending && it.failure == null && it.item.downloadId !in visited &&
+        !it.item.deletePending && it.failure == null && !it.paused && it.item.downloadId !in visited &&
             (it.url != null || it.size != null && part(context, it.item)?.isFile == true)
     }
 

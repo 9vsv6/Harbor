@@ -96,6 +96,7 @@ import app.harbor.android.data.Ready
 import app.harbor.android.data.Repository
 import app.harbor.android.data.Stream
 import app.harbor.android.data.StreamBatch
+import app.harbor.android.data.mediaserver.MediaServerSources
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
@@ -130,11 +131,13 @@ fun StreamsScreen(
     plugin: PluginLinks? = null,
     /** Opens Addons, from the page that says none of them has streams for this. */
     onOpenAddons: (() -> Unit)? = null,
+    /** Plays a copy from your own Plex, Jellyfin or Emby; without it those aren't listed. */
+    onPlayCopy: ((MediaServerSources.Opened) -> Unit)? = null,
     onPlay: (Ready) -> Unit,
 ) {
     // The rows' DUB/SUB pill is only for anime (PC's isAnime).
     androidx.compose.runtime.CompositionLocalProvider(LocalAnimeStreams provides app.harbor.android.data.AnimeDetect.isAnimeId(metaId)) {
-        StreamsScreenBody(repository, type, metaId, videoId, title, onBack, forceAutoPlay, browse, plugin, onOpenAddons, onPlay)
+        StreamsScreenBody(repository, type, metaId, videoId, title, onBack, forceAutoPlay, browse, plugin, onOpenAddons, onPlayCopy, onPlay)
     }
 }
 
@@ -150,6 +153,7 @@ private fun StreamsScreenBody(
     browse: Boolean,
     plugin: PluginLinks?,
     onOpenAddons: (() -> Unit)?,
+    onPlayCopy: ((MediaServerSources.Opened) -> Unit)?,
     onPlay: (Ready) -> Unit,
 ) {
     val addons by repository.addons.collectAsState()
@@ -171,7 +175,10 @@ private fun StreamsScreenBody(
     }
     // Kept by stream: each new list has the same ones, and reading them all takes a slow TV seconds.
     val facetsRead = remember { java.util.IdentityHashMap<Stream, Map<Facet, String?>>() }
-    suspend fun showSources(list: List<RankedStream>) {
+    // Your own servers' copies: always first, and only played when you pick one.
+    var copies by remember { mutableStateOf<List<MediaServerSources.Copy>>(emptyList()) }
+    suspend fun showSources(found: List<RankedStream>) {
+        val list = MediaServerSources.rows(copies) + found
         // Prepare facets before publishing, without blocking input on Main.
         val prepared = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             java.util.IdentityHashMap<RankedStream, Map<Facet, String?>>().apply {
@@ -207,6 +214,20 @@ private fun StreamsScreenBody(
         // You chose one: Instant play mustn't start another over it when the last addon answers.
         autoPlayed = true
         connecting = item
+        MediaServerSources.copyOf(stream, copies)?.let { copy ->
+            job?.cancel()
+            error = null
+            status = "Getting the link from ${copy.connection.name}…"
+            job = scope.launch {
+                val result = runCatching { MediaServerSources.open(downloadContext, copy, copy.item.progress?.positionMs ?: 0) }
+                if (!isActive) return@launch
+                result.onSuccess { onPlayCopy?.invoke(it) }.onFailure { if (it !is kotlinx.coroutines.CancellationException) error = it.message }
+                if (result.isSuccess && !app.harbor.android.perf.Perf.isTv) kotlinx.coroutines.delay(1500)
+                status = null
+                connecting = null
+            }
+            return
+        }
         repository.rememberRelease(metaId, videoId, stream, item.addon.manifest.id)
         if (plugin == null) repository.seasonPlayed(metaId, videoId, stream, item.addon.manifest.id, picked = true)
         job?.cancel()
@@ -286,6 +307,12 @@ private fun StreamsScreenBody(
             autoStart(ranked.orEmpty())
             return@LaunchedEffect
         }
+        if (onPlayCopy != null) {
+            copies = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                MediaServerSources.copies(downloadContext, repository.activeProfile.value?.id ?: app.harbor.android.data.MAIN_PROFILE, type, metaId, videoId)
+            }
+            if (copies.isNotEmpty()) showSources(emptyList())
+        }
         // In a room: the host's own file first, so everyone sees the same cut.
         val release = app.harbor.android.data.together.Together.hostSource(metaId, videoId) ?: repository.preferredRelease(metaId, videoId)
         val accounts = repository.debridAccounts()
@@ -312,7 +339,7 @@ private fun StreamsScreenBody(
             if ((autoPlay || forceAutoPlay) && !autoPlayed && Playback.autoReady(list, release, debrid != null || accounts.isNotEmpty(), videoId, localTorrent, waited)) autoStart(list)
         }
         // One addon that hangs (some may take a minute) doesn't hold back the rest.
-        val wait = launch { kotlinx.coroutines.delay(Playback.AUTO_WAIT_MS); waited = true; autoStartEarly(ranked.orEmpty()) }
+        val wait = launch { kotlinx.coroutines.delay(Playback.AUTO_WAIT_MS); waited = true; autoStartEarly(ranked.orEmpty().filterNot { MediaServerSources.isCopy(it.stream) }) }
         val list = Playback.ranked(addons, type, videoId, debrid, settings, prefer = remembered, preferred = release, onFailures = { failures = it }, onPartial = { showSources(it); autoStartEarly(it) }, accounts = accounts)
         wait.cancel()
         showSources(list)
@@ -383,8 +410,10 @@ private fun StreamsScreenBody(
         scope.launch {
             try {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    app.harbor.android.data.Downloads.enqueue(ctx, item.stream.url!!, metaId, type, videoId, title, null,
-                        item.stream.behaviorHints?.proxyHeaders?.request.orEmpty(), item.addon.manifest.id, Playback.streamKey(item.stream))
+                    val copy = MediaServerSources.copyOf(item.stream, copies)
+                    val stream = if (copy == null) item.stream else MediaServerSources.open(ctx, copy, original = true).ready.stream
+                    app.harbor.android.data.Downloads.enqueue(ctx, stream.url!!, metaId, type, videoId, title, null,
+                        stream.behaviorHints?.proxyHeaders?.request.orEmpty(), item.addon.manifest.id.takeIf { copy == null }, copy?.connection?.name ?: Playback.streamKey(stream))
                 }
                 app.harbor.android.i18n.I18n.toast(ctx, app.harbor.android.i18n.I18n.tr("It's in Downloads."), android.widget.Toast.LENGTH_SHORT).show()
             } catch (error: kotlinx.coroutines.CancellationException) {
@@ -785,7 +814,7 @@ private fun SourceCard(repository: Repository, item: RankedStream, wide: Boolean
                     )
                 }
             }
-            stream.url?.takeIf { stream.direct }?.let { url ->
+            stream.url?.takeIf { stream.direct && !MediaServerSources.isCopy(stream) }?.let { url ->
                 Box(
                     Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).clickable { clipboard.setText(AnnotatedString(url)) },
                     contentAlignment = Alignment.Center,

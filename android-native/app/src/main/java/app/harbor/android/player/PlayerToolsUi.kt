@@ -454,8 +454,15 @@ internal fun ColumnScope.SpeedMenu(state: PlayerState, actions: PlayerActions) {
             // As it was on opening, so the rows don't move while you press the steps.
             val opened = remember { state.speed }
             (settings.playbackSpeeds + settings.slowSpeed + 1f + opened).distinct().sorted().forEach { speed ->
-                PickRow(if (speed == 1f) "Normal" else speedText(speed), state.speed == speed) { state.panel = null; actions.setSpeed(speed) }
+                PickRow(if (speed == 1f) "Normal" else speedText(speed), state.speed == speed, hint = "Default".takeIf { speed == state.defaultSpeed }) { state.panel = null; actions.setSpeed(speed) }
             }
+            val saved = state.savedSpeed
+            if (saved != null || state.speed != state.defaultSpeed) Divider()
+            if (saved != null) {
+                Text(I18n.tr("Saved for this title: {speed}").replace("{speed}", speedText(saved)), color = PlayerMenuColors.InkMuted, fontSize = 11.5.sp, modifier = Modifier.padding(horizontal = 11.dp, vertical = 4.dp))
+                PickRow("Use default", false) { actions.forgetSpeed() }
+            }
+            if (state.speed != state.defaultSpeed) PickRow("Set as default speed", false) { actions.makeDefaultSpeed(state.speed) }
         }
         Box(Modifier.width(1.dp).fillMaxHeight().background(PlayerMenuColors.Line))
         Column(Modifier.weight(1f).padding(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {

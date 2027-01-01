@@ -116,7 +116,7 @@ internal val SourceKind.tab get() = when (this) {
     SourceKind.Novels -> HubTab.Books
 }
 
-private const val STORES = "stores"
+internal const val STORES = "stores"
 private const val OPTIONS = "options"
 private const val OWN = "own"
 
@@ -201,10 +201,14 @@ internal fun SourcesHub(
                 HubTab.Live -> LivePlaylists(side) { openPage("live") }
                 HubTab.Manga -> {
                     val open = onOpenManga ?: { id -> MangaSources.setActiveSource(id); MangaSourceJump.value = true; openPage("manga") }
+                    // A Suwayomi server's page, opened from your own sources.
+                    var server by rememberSaveable { mutableStateOf<String?>(null) }
+                    val at = server
+                    if (at != null && sub == OWN) app.harbor.android.ui.manga.SuwayomiServerPage(at, side, open) { server = null }
                     // Multi first, as Mihon does (the user's pick); a search looks through every language.
-                    ExtensionsTab(
+                    else ExtensionsTab(
                         mangaSources(open), side, sub, showSub, { adding = "" }, startLang = "all",
-                        ownTitle = "Your folders and sites", ownAbout = "Manga on this device, or a site you describe", own = { LocalAndHtmlTab(side, LocalBarInset.current, open) },
+                        ownTitle = "Your servers, folders and sites", ownAbout = "A Suwayomi server, manga on this device, or a site you describe", own = { LocalAndHtmlTab(side, LocalBarInset.current, open, onServer = { server = it }) },
                     )
                 }
                 HubTab.Books -> {
@@ -283,7 +287,7 @@ private fun pluginNotices(set: SourceSet): List<@Composable () -> Unit> {
 
 /** A page of extensions: what you have, what your stores offer, and its own pages ([sub] is the one that's open). */
 @Composable
-private fun ExtensionsTab(
+internal fun ExtensionsTab(
     sets: List<SourceSet>, side: Dp, sub: String, onSub: (String) -> Unit, onAdd: () -> Unit,
     hint: String = "Search extensions…", startLang: String = "any", notices: List<@Composable () -> Unit> = emptyList(),
     ownTitle: String = "", ownAbout: String = "", own: (@Composable () -> Unit)? = null,
@@ -332,7 +336,7 @@ private fun ExtensionsTab(
 }
 
 @Composable
-private fun SubHeader(title: String, side: Dp, onBack: () -> Unit) = Row(
+internal fun SubHeader(title: String, side: Dp, onBack: () -> Unit) = Row(
     Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = side, vertical = 12.dp),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
 ) {

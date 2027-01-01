@@ -13,6 +13,7 @@ import coil.size.Dimension
 import coil.size.Precision
 import coil.size.Scale
 import app.harbor.android.data.manga.MangaPageLoads
+import app.harbor.android.data.manga.openAt
 import app.harbor.android.data.manga.MangaPageLoads.forManga
 import app.harbor.android.data.manga.MangaPageLoads.mangaPage
 import app.harbor.android.data.manga.TallPages
@@ -184,7 +185,7 @@ fun MangaReaderScreen(
     var loading by remember(chapterIdx) { mutableStateOf(true) }
     var error by remember(chapterIdx) { mutableStateOf<String?>(null) }
 
-    var currentPage by remember(chapterIdx) { mutableIntStateOf(if (chapterIdx == initialIndex) initialPage.coerceAtLeast(0) else 0) }
+    var currentPage by remember(chapterIdx) { mutableIntStateOf(if (chapterIdx == initialIndex) initialPage.coerceAtLeast(0) else chapters.getOrNull(chapterIdx)?.openAt(MangaState.readChapters.value[manga.id].orEmpty(), MangaState.progressFor(manga.id)) ?: 0) }
     var pendingJumpPage by remember { mutableStateOf<Int?>(null) }
     val readerFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { readerFocus.requestFocus() } }

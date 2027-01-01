@@ -1030,16 +1030,16 @@ internal fun startAligned(@Suppress("UNUSED_PARAMETER") leadPx: Float) = object 
 
 // ---- Card marks (bp-card-state-marks: the top-start ribbon) ----
 
-/** "In cinema" for a movie now playing (not a re-run), "New" for this year's titles: a white tag at the top-start. */
+/** "In cinema" for a movie now playing (not a re-run), "New" for the last half year's titles: a white tag at the top-start. */
 @Composable
 private fun CardTag(meta: Meta, modifier: Modifier) {
     if (!app.harbor.android.ui.HarborDisplay.settings.showCardBadges) return
-    val label = remember(meta.id, meta.releaseDate, meta.inTheaters) {
+    val label = remember(meta.id, meta.releaseDate, meta.released, meta.releaseInfo, meta.inTheaters) {
         val rerun = meta.releaseDate?.let { runCatching { java.time.LocalDate.parse(it.take(10)) }.getOrNull() }
             ?.let { java.time.temporal.ChronoUnit.DAYS.between(it, java.time.LocalDate.now()) > 274 } ?: false
         when {
             meta.type == "movie" && meta.inTheaters && !rerun -> "IN CINEMA"
-            meta.year == java.time.Year.now().value.toString() -> "NEW"
+            meta.isNew() -> "NEW"
             else -> null
         }
     } ?: return

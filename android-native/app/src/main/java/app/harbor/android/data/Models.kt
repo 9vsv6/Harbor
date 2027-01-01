@@ -144,6 +144,14 @@ data class Meta(
         get() = logo ?: id.takeIf { it.startsWith("tt") }?.let { "https://images.metahub.space/logo/medium/${it.substringBefore(':')}/img" }
 
     val year: String? get() = releaseInfo?.take(4)?.takeIf { it.all(Char::isDigit) }
+
+    /** Out within the last half year, so a film is still new when it leaves the cinema (PC card-badges.ts). */
+    fun isNew(today: java.time.LocalDate = java.time.LocalDate.now()): Boolean {
+        val out = (releaseDate?.takeIf { it.isNotBlank() } ?: released)?.take(10)?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+        if (out != null) return java.time.temporal.ChronoUnit.DAYS.between(out, today) in 0..180
+        // Only a year: this one, and until the end of February the last one, or December would drop out overnight.
+        return year == today.year.toString() || today.monthValue <= 2 && releaseInfo == (today.year - 1).toString()
+    }
 }
 
 @Serializable

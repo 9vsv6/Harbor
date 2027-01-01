@@ -13,6 +13,8 @@ import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.VerifiedUser
 import app.harbor.android.data.manga.MangaAdaptation
+import app.harbor.android.data.manga.openAt
+import app.harbor.android.data.manga.serverResume
 import app.harbor.android.data.manga.MangaRelations
 import app.harbor.android.data.manga.MangaSources
 import androidx.compose.foundation.combinedClickable
@@ -179,7 +181,7 @@ fun MangaDetailScreen(
         val context = if (!chaptersLoading && ch != null) {
             mangaCompletionContext(chapters, ch.language, d, muInfo?.completed)
         } else null
-        onRead(d, list, idx, startPage, context)
+        onRead(d, list, idx, startPage ?: ch?.openAt(readSet, progress), context)
     }
 
     LaunchedEffect(prefs.privateReading, chaptersLoading, loading, detail, progress, chapters, muInfo?.completed) {
@@ -260,8 +262,13 @@ fun MangaDetailScreen(
     val resumeIdx = remember(filteredChapters, canResume, progress?.chapterId) {
         if (canResume) filteredChapters.indexOfFirst { it.id == progress?.chapterId }.takeIf { it >= 0 } else null
     }
+    // Read on your server and not here yet: on from there.
+    val serverIdx = remember(filteredChapters, ascending, progress) {
+        if (progress != null) null else serverResume(if (ascending) filteredChapters else filteredChapters.asReversed())?.let { if (ascending) it else filteredChapters.lastIndex - it }
+    }
     fun readOn() {
         if (resumeIdx != null) openReader(filteredChapters, resumeIdx, if (progress?.upNext != true) ((progress?.page ?: 1) - 1).coerceAtLeast(0) else 0)
+        else if (serverIdx != null) openReader(filteredChapters, serverIdx)
         else openReader(filteredChapters, if (ascending) 0 else filteredChapters.lastIndex, 0)
     }
 
@@ -454,6 +461,7 @@ fun MangaDetailScreen(
                     val readButton: @Composable (Modifier) -> Unit = { modifier ->
                         val readLabel = when {
                             resumeIdx != null -> "${app.harbor.android.i18n.I18n.tr("Resume")} ${progress?.chapterLabel ?: ""}"
+                            serverIdx != null -> "${app.harbor.android.i18n.I18n.tr("Resume")} ${chapterLabel(filteredChapters[serverIdx])}"
                             filteredChapters.isNotEmpty() -> "Start from beginning"
                             else -> "No chapters"
                         }
@@ -658,7 +666,7 @@ fun MangaDetailScreen(
         } else {
             if (shownChapters.isEmpty()) item { Text("No chapter matches your search.", color = HarborColors.InkSubtle, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp)) }
             itemsIndexed(shownChapters, key = { idx, c -> "${c.id}_$idx" }) { idx, ch ->
-                val isRead = ch.id in readSet
+                val isRead = ch.id in readSet || ch.serverRead
                 val isDownloaded = ch.id in downloadedIds
                 val activeDl = activeDownloads[ch.id]
                 var chapterMenu by remember { mutableStateOf(false) }
@@ -667,7 +675,7 @@ fun MangaDetailScreen(
                         .fillMaxWidth()
                         // Long-press: PC's chapter menu (use-manga-chapter-context.tsx).
                         .combinedClickable(
-                            onClick = { openReader(filteredChapters, if (shownChapters === filteredChapters) idx else filteredChapters.indexOf(ch), 0) },
+                            onClick = { openReader(filteredChapters, if (shownChapters === filteredChapters) idx else filteredChapters.indexOf(ch)) },
                             onLongClick = { chapterMenu = true },
                         )
                         .padding(horizontal = 16.dp, vertical = 11.dp),

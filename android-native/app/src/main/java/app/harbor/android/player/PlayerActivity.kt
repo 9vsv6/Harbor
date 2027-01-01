@@ -149,6 +149,8 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     private var audioChecked = false
     private var userPickedAudio = false
     private var audioScope = ""
+    /** What the slow speed goes back to. */
+    private var speedBeforeSlow: Float? = null
     private var originalAudio: String? = null
     private var predownloadFor = ""
     private var predownloadAt = 0L
@@ -483,6 +485,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         if (!state.tv) room.start()
         engine.setSpeed(prefs.speed)
         state.speed = prefs.speed
+        state.defaultSpeed = prefs.speed
         state.fit = Fit.entries.firstOrNull { it.name == engineSetup.settings.defaultFit } ?: Fit.Fill
         engine.setFit(state.fit)
         // mpv draws subtitles itself: keep its style in step with the settings and the controls.
@@ -616,6 +619,9 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             ?: app.harbor.android.data.Stream(name = currentStreamKey, title = intent.getStringExtra(EXTRA_STREAM_TITLE))
         currentStream?.let { stream -> currentAddonId?.let { repository.rememberRelease(metaId, videoId, stream, it) } }
         audioScope = app.harbor.android.data.AudioChoices.scope(repository)
+        speedBeforeSlow = null
+        state.savedSpeed = app.harbor.android.data.SpeedChoices.get(this, audioScope, metaId)
+        if (!room.following) applySpeed(state.savedSpeed ?: state.defaultSpeed)
         originalAudio = null
         userPickedAudio = false
         showSource()
@@ -2691,12 +2697,51 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     }
 
     override fun setSpeed(speed: Float) {
-        if (room.following) { state.hint = "The host sets the speed for the room"; state.hintIcon = 0; return }
+        if (!maySetSpeed()) return
+        speedBeforeSlow = null
+        applySpeed(speed)
+        state.panel = null
+        app.harbor.android.data.SpeedChoices.save(this, audioScope, metaId, speed)
+        state.savedSpeed = speed.takeIf { metaId.isNotBlank() }
+    }
+
+    private fun maySetSpeed(): Boolean {
+        if (room.following) { state.hint = "The host sets the speed for the room"; state.hintIcon = 0 }
+        return !room.following
+    }
+
+    private fun applySpeed(speed: Float) {
         engine.setSpeed(speed)
         state.speed = speed
-        state.panel = null
-        repository.updatePlayerPrefs { it.copy(speed = speed) }
         syncMediaSession()
+    }
+
+    override fun toggleSlowSpeed() {
+        if (!maySetSpeed()) return
+        val slow = state.settings.slowSpeed
+        if (kotlin.math.abs(state.speed - slow) < 0.001f) {
+            applySpeed(speedBeforeSlow ?: 1f)
+            speedBeforeSlow = null
+        } else {
+            speedBeforeSlow = state.speed
+            applySpeed(slow)
+        }
+        state.panel = null
+    }
+
+    override fun forgetSpeed() {
+        app.harbor.android.data.SpeedChoices.clear(this, audioScope, metaId)
+        state.savedSpeed = null
+        speedBeforeSlow = null
+        if (!room.following) applySpeed(state.defaultSpeed)
+    }
+
+    override fun makeDefaultSpeed(speed: Float) {
+        repository.updatePlayerPrefs { it.copy(speed = speed) }
+        state.defaultSpeed = speed
+        // It follows the default now, so a later change of that reaches this title too.
+        app.harbor.android.data.SpeedChoices.clear(this, audioScope, metaId)
+        state.savedSpeed = null
     }
 
     override fun setFit(fit: Fit) {

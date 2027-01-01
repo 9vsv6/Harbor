@@ -107,6 +107,9 @@ internal class SourceSet(
     val details: ((GItem) -> ExtensionDetails)? = null,
     val removeStore: suspend (String) -> Unit = {},
     val storeMenu: (StoreInfo) -> List<Pair<String, () -> Unit>> = { emptyList() },
+    /** Where the installed ones are. */
+    val kept: String = "Kept on this device",
+    val keptIcon: ImageVector = Icons.Rounded.Smartphone,
 )
 
 /** One card: an extension with the kind it belongs to. */
@@ -160,8 +163,8 @@ internal fun InstalledSources(side: Dp, sets: List<SourceSet>, query: String, no
         if (all.isEmpty()) full("none") { PluginsEmpty("Nothing installed yet", "Pick the ones you want from your stores.", "Browse", onBrowse) }
         else full("where") {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Rounded.Smartphone, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(15.dp))
-                Text("Kept on this device", color = HarborColors.InkSubtle, fontSize = 12.5.sp, modifier = Modifier.weight(1f))
+                Icon(sets.first().keptIcon, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(15.dp))
+                Text(sets.first().kept, color = HarborColors.InkSubtle, fontSize = 12.5.sp, modifier = Modifier.weight(1f))
                 if (adult) AdultPill(nsfw.value, nsfw.turn)
             }
         }

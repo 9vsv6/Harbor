@@ -972,7 +972,7 @@ internal fun remainingLabel(ms: Long): String {
 
 /**
  * Harbor's card badges (pick-card.tsx), top left: DUB, then "In cinema" for a movie now playing
- * (unless it is a re-run more than nine months old) or "New" for this year's titles, then the top award
+ * (unless it is a re-run more than nine months old) or "New" for the last half year's titles, then the top award
  * won (card-award.tsx's ClassicAwardBadge), which has its own switch, as on PC.
  */
 @Composable
@@ -999,11 +999,11 @@ private fun CardBadges(meta: Meta, modifier: Modifier) {
         meta.releaseDate?.let { runCatching { java.time.LocalDate.parse(it.take(10)) }.getOrNull() }
             ?.let { java.time.temporal.ChronoUnit.DAYS.between(it, java.time.LocalDate.now()) > 274 } ?: false
     }
-    val thisYear = remember { java.time.Year.now().value.toString() }
+    val isNew = remember(meta.releaseDate, meta.released, meta.releaseInfo) { meta.isNew() }
     val label = when {
         !display.showCardBadges -> null
         meta.type == "movie" && meta.inTheaters && !rerun -> "In cinema"
-        meta.year == thisYear -> "New"
+        isNew -> "New"
         else -> null
     }
     Column(modifier.padding(7.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

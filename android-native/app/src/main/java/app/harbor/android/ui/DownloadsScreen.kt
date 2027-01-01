@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import app.harbor.android.i18n.Icon
 import androidx.compose.material3.IconButton
@@ -136,6 +137,12 @@ fun DownloadsScreen(onBack: (() -> Unit)?, onBrowse: () -> Unit = {}, onPlay: (S
             refresh()
         }
     }
+    fun pause(state: DownloadState) {
+        scope.launch {
+            withContext(Dispatchers.IO) { runCatching { if (state.held) Downloads.unpause(context, state.item.downloadId) else Downloads.pause(context, state.item.downloadId) } }
+            refresh()
+        }
+    }
     fun retry(items: List<SavedDownload>) {
         retrying = true
         scope.launch {
@@ -159,7 +166,7 @@ fun DownloadsScreen(onBack: (() -> Unit)?, onBrowse: () -> Unit = {}, onPlay: (S
         DownloadsPage(
             states, loading, filter, { filter = it }, selecting, selected, retrying, batchStatus, onBack, onBrowse,
             onSelecting = { selecting = it; selected = emptySet() }, onSelect = { selected = it },
-            onPlay = ::play, onDelete = ::remove, onRetry = ::retry, onDeleteSelected = { confirmDelete = true },
+            onPlay = ::play, onDelete = ::remove, onRetry = ::retry, onPause = ::pause, onDeleteSelected = { confirmDelete = true },
         )
         return
     }
@@ -220,7 +227,7 @@ fun DownloadsScreen(onBack: (() -> Unit)?, onBrowse: () -> Unit = {}, onPlay: (S
         }
         items(shown, key = { it.item.downloadId }) { state ->
             DownloadRow(state, selecting = selecting, selected = state.item.downloadId in selected,
-                onSelect = { toggle(state.item.downloadId) }, onPlay = { play(state) }, onDelete = { remove(state) })
+                onSelect = { toggle(state.item.downloadId) }, onPlay = { play(state) }, onDelete = { remove(state) }, onPause = { pause(state) })
         }
     }
 }
@@ -229,7 +236,7 @@ fun DownloadsScreen(onBack: (() -> Unit)?, onBrowse: () -> Unit = {}, onPlay: (S
 internal fun savedSize(size: Long): String = app.harbor.android.i18n.I18n.tr("{size} saved").replace("{size}", bytes(size))
 
 @Composable
-private fun DownloadRow(state: DownloadState, selecting: Boolean, selected: Boolean, onSelect: () -> Unit, onPlay: () -> Unit, onDelete: () -> Unit) {
+private fun DownloadRow(state: DownloadState, selecting: Boolean, selected: Boolean, onSelect: () -> Unit, onPlay: () -> Unit, onDelete: () -> Unit, onPause: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp).clip(RoundedCornerShape(12.dp)).clickable(enabled = selecting || state.finished, onClick = if (selecting) onSelect else onPlay).padding(horizontal = 10.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -266,6 +273,9 @@ private fun DownloadRow(state: DownloadState, selecting: Boolean, selected: Bool
             Box(Modifier.size(42.dp).clip(CircleShape).background(HarborColors.Ink).clickable(onClick = onPlay), contentAlignment = Alignment.Center) {
                 Icon(Icons.Rounded.PlayArrow, "Play", tint = HarborColors.Canvas, modifier = Modifier.size(24.dp))
             }
+        }
+        if (!selecting && !state.finished && !state.failed && state.item.downloadId < 0) IconButton(onClick = onPause) {
+            Icon(if (state.held) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, if (state.held) "Resume" else "Pause", tint = HarborColors.InkSubtle)
         }
         if (!selecting) IconButton(onClick = onDelete) { Icon(Icons.Rounded.Delete, if (state.finished) "Delete" else "Cancel", tint = HarborColors.InkSubtle) }
     }

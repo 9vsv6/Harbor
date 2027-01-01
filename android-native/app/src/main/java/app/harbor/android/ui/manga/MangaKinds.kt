@@ -9,6 +9,7 @@ import app.harbor.android.ui.HarborColors
 import android.widget.Toast
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -29,6 +30,7 @@ import app.harbor.android.data.manga.MangaPluginStore
 import app.harbor.android.data.manga.MangaSources
 import app.harbor.android.data.manga.isNewerVersion
 import app.harbor.android.data.manga.newestById
+import app.harbor.android.data.manga.suwayomi.SuwayomiServers
 import app.harbor.android.data.manga.tachiyomi.TachiyomiInstaller
 import app.harbor.android.data.manga.tachiyomi.TachiyomiLoader
 import app.harbor.android.data.manga.tachiyomi.TachiyomiRepoManager
@@ -243,18 +245,20 @@ private fun mangayomiSources(onOpen: (String) -> Unit): SourceSet {
     )
 }
 
-/** Folders on this device, and sites you described yourself. */
+/** Your servers, folders on this device, and sites you described yourself. */
 @Composable
 private fun ownSources(onOpen: (String) -> Unit): SourceSet {
     val folders by MangaSources.localConfigs.collectAsState()
     val sites by MangaSources.htmlConfigs.collectAsState()
-    val items = remember(folders, sites) {
+    val servers by SuwayomiServers.servers.collectAsState()
+    val items = remember(folders, sites, servers) {
+        servers.map { GItem(it.id, it.name, "", "", false, null, kind = "Suwayomi server", glyph = Icons.Rounded.Dns) } +
         folders.map { GItem(it.id, it.name, "", "", false, null, kind = "Local folder", glyph = Icons.Rounded.Folder) } +
             sites.map { GItem(it.id, it.name, "", "", false, null, kind = "HTML source", glyph = Icons.Rounded.Code) }
     }
     return SourceSet(
         "own", "Local", items, emptyList(), open = { onOpen(it.key) },
-        remove = { item -> if (folders.any { it.id == item.key }) MangaSources.removeLocalSource(item.key) else MangaSources.removeHtmlSource(item.key) },
+        remove = { item -> if (servers.any { it.id == item.key }) SuwayomiServers.remove(item.key) else if (folders.any { it.id == item.key }) MangaSources.removeLocalSource(item.key) else MangaSources.removeHtmlSource(item.key) },
     )
 }
 

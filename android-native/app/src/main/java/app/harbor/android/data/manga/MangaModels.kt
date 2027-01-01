@@ -58,6 +58,7 @@ enum class MangaSourceKind {
     MANGAYOMI,
     LOCAL,
     HTML,
+    SUWAYOMI,
 }
 
 @Serializable
