@@ -175,7 +175,7 @@ internal object SubtitlePicker {
         var sawFourK = false
         val m = resolutionOrFourK.matcher(text)
         while (m.find()) {
-            if (m.start(1) >= 0) return m.group(1).lowercase()
+            if (m.start(1) >= 0) return m.group(1)?.lowercase()
             sawFourK = true
         }
         return if (sawFourK) "2160p" else null

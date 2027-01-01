@@ -227,6 +227,7 @@ open class MainActivity : ComponentActivity() {
                         if (!app.harbor.android.perf.Perf.isTv) app.harbor.android.ui.manga.cloudflare.MangaCloudflareHost()
                         app.harbor.android.ui.manga.MangaRepoLinkPrompt()
                         if (chosen) androidx.compose.runtime.key(screenScope) {
+                            if (app.harbor.android.perf.Perf.isTv) androidx.compose.runtime.remember { app.harbor.android.ui.LaunchGate.openProfile(screenScope) }
                             saved.SaveableStateProvider(screenScope) { HarborRoot(repository) }
                         } else WhosWatching(repository)
                     }

@@ -363,7 +363,8 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
             TvReturnFocus.clearIf(pending)
         }
         // The launch screen lifts once Home has its rows (a frame later, so the first real layout is drawn).
-        if (current != null) LaunchedEffect(Unit) {
+        // A TV's stays up a little longer, to load what the remote reaches first (below).
+        if (current != null && !Perf.isTv) LaunchedEffect(Unit) {
             kotlinx.coroutines.delay(250)
             LaunchGate.open()
         }
@@ -396,6 +397,20 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
                 val id = { row: app.harbor.android.ui.tv.TvRow -> ids[row.key] ?: row.key }
                 // With everything hidden the remote would have nowhere to go: then the page shows as it was.
                 all.map { PageBlock(id(it), PageRows.title(id(it), it.title)) } to PageRows.show(all, layout, id).ifEmpty { all }
+            }
+        }
+        if (Perf.isTv && current != null && !LaunchGate.ready) {
+            val showing by androidx.compose.runtime.rememberUpdatedState(tvRows?.second.orEmpty())
+            LaunchedEffect(Unit) {
+                val sections = BrowseView.entries.filter { it != view }.map { other ->
+                    suspend { HomeCache.load(context, HomeCache.key(other, tmdbKey != null, settings) + cacheScope(other)); Unit }
+                }
+                val warm = launch { app.harbor.android.ui.tv.TvWarmup.run(context, { showing }, tmdbKey, { repository.metaAddons() }, sections) }
+                // A press says you don't want to wait.
+                val skip = launch { androidx.compose.runtime.snapshotFlow { LaunchGate.skipped }.first { it }; warm.cancel() }
+                warm.join()
+                skip.cancel()
+                LaunchGate.open()
             }
         }
         // Everything below the banner, in Harbor's own order; the page draws it in yours.

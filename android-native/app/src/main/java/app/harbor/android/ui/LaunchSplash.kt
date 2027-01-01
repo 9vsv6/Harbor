@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -26,6 +27,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -264,8 +266,27 @@ object LaunchGate {
     internal var dismissed by mutableStateOf(false)
         private set
 
+    /** How much of what the TV loads behind the launch screen is there; null until that starts. */
+    internal var loaded by mutableStateOf<Float?>(null)
+        private set
+
     fun open() {
         ready = true
+    }
+
+    internal fun progress(part: Float) {
+        loaded = maxOf(loaded ?: 0f, part.coerceIn(0f, 1f))
+    }
+
+    private val opened = mutableSetOf<String>()
+
+    /** TV: a profile chosen in Who's watching gets the launch screen too, the first time its Home loads. */
+    internal fun openProfile(profile: String) {
+        if (!opened.add(profile) || !dismissed) return
+        loaded = null
+        skipped = false
+        ready = false
+        dismissed = false
     }
 
     /** Folds what is left of the sail-in into 150 ms. */
@@ -486,5 +507,24 @@ fun LaunchSplash() {
                 }
             }
         }
+        // A TV loads Home's pictures behind this, so it shows how far along that is.
+        if (Perf.isTv && !showTrails) LaunchProgress(Modifier.padding(top = markHeight + 72.dp))
     }
+}
+
+/** A thin line under the mark, as wide as the name and mark together. */
+@Composable
+private fun LaunchProgress(modifier: Modifier) {
+    val part by androidx.compose.animation.core.animateFloatAsState(
+        0.08f + 0.92f * if (LaunchGate.ready) 1f else LaunchGate.loaded ?: 0f, androidx.compose.animation.core.tween(220), label = "launch progress",
+    )
+    Box(
+        modifier.width(220.dp).height(3.dp).drawBehind {
+            val round = androidx.compose.ui.geometry.CornerRadius(size.height / 2f)
+            drawRoundRect(HarborColors.Ink.copy(alpha = 0.14f), cornerRadius = round)
+            val filled = size.width * part
+            val start = if (layoutDirection == LayoutDirection.Rtl) size.width - filled else 0f
+            drawRoundRect(HarborColors.Accent, topLeft = androidx.compose.ui.geometry.Offset(start, 0f), size = androidx.compose.ui.geometry.Size(filled, size.height), cornerRadius = round)
+        },
+    )
 }

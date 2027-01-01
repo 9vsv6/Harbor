@@ -486,7 +486,7 @@ internal fun TvAmbient(meta: Meta?, headers: Map<String, String> = emptyMap(), w
         // The art takes the right 76 % of the screen.
         Box(Modifier.fillMaxHeight().fillMaxWidth(0.76f).align(Alignment.TopEnd)) {
             val layer: @Composable (String, Modifier, () -> Unit) -> Unit = { url, modifier, onLoaded ->
-                val request = remember(url) { ImageRequest.Builder(context).data(url).size(1280, 720).precision(Precision.INEXACT).apply { headers.forEach { (k, v) -> addHeader(k, v) } }.build() }
+                val request = remember(url) { ambientRequest(context, url, headers) }
                 AsyncImage(request, null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, onSuccess = { onLoaded() }, modifier = modifier.fillMaxSize())
             }
             if (Perf.motion) AmbientFade(art, layer) else art?.let { androidx.compose.runtime.key(it) { layer(it, Modifier) {} } }
@@ -829,7 +829,7 @@ internal fun PosterTile(meta: Meta, focus: FocusRequester?, onFocused: () -> Uni
         width ?: u(121f), 2f / 3f, u(5f), requester, onFocused, onClick = { TvReturnFocus.mark(meta.id); onClick() },
         background = if (poster == null) Panel else Color.Transparent,
     ) { focused ->
-        val request = remember(poster) { poster?.let { ImageRequest.Builder(context).data(it).size(Perf.posterWidthPx, (Perf.posterWidthPx * 1.5f).toInt()).build() } }
+        val request = remember(poster) { poster?.let { posterRequest(context, it) } }
         val swap = app.harbor.android.ui.rememberPosterSwap(meta.id, poster) { size(Perf.posterWidthPx, (Perf.posterWidthPx * 1.5f).toInt()) }
         if (request != null) AsyncImage(
             swap ?: request, title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
