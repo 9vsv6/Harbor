@@ -271,10 +271,12 @@ class DevicesTest {
             if (command == "set") { body as JsonObject; asked += body.text("key")!!; kotlinx.coroutines.delay(60); values[body.text("key")!!] = body["value"]!! }
             JsonObject(values.toMap() + ("tmdbKey" to JsonPrimitive("never")))
         }
-        val editor = DeviceEditor("h", CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))) { ends.client }
+        // The one thread the editor is used from, as the main thread is in the app.
+        val main = Dispatchers.Default.limitedParallelism(1)
+        val editor = DeviceEditor("h", CoroutineScope(SupervisorJob() + main)) { ends.client }
         withTimeout(4_000) { while (editor.state.value.values == null) kotlinx.coroutines.delay(10) }
         assertFalse("tmdbKey" in editor.state.value.values!!)
-        for (size in 50..60) editor.set("subFontSize", JsonPrimitive(size))
+        kotlinx.coroutines.withContext(main) { for (size in 50..60) editor.set("subFontSize", JsonPrimitive(size)) }
         assertEquals(JsonPrimitive(60), editor.state.value.values!!["subFontSize"])
         withTimeout(4_000) { while (editor.state.value.saving || values["subFontSize"] != JsonPrimitive(60)) kotlinx.coroutines.delay(10) }
         assertTrue(asked.size <= 3)
