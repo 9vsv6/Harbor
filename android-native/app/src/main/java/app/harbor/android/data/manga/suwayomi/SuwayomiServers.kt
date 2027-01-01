@@ -5,16 +5,21 @@ import app.harbor.android.data.AdultContent
 import app.harbor.android.data.Net
 import app.harbor.android.data.manga.MangaProvider
 import app.harbor.android.data.manga.MangaSources
+import app.harbor.android.data.manga.MangaState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.builtins.ListSerializer
 import okhttp3.Credentials
 import okhttp3.Interceptor
@@ -24,6 +29,9 @@ import okhttp3.Response
 object SuwayomiServers : Interceptor {
     private const val LIST = "servers"
     private const val PASSWORD = "password."
+    private const val SOURCES = "sources."
+    /** Between a server and what's listed of it, in the source picked. */
+    const val SHELF = "/"
     private const val SETTLE_MS = 1_500L
 
     private class Link(val server: SuwayomiServer, val auth: String?) {
@@ -34,6 +42,12 @@ object SuwayomiServers : Interceptor {
     private lateinit var app: Context
     private val prefs by lazy { app.getSharedPreferences("harbor_suwayomi", Context.MODE_PRIVATE) }
     private val _servers = MutableStateFlow<List<SuwayomiServer>>(emptyList())
+    private val _sources = MutableStateFlow<Map<String, List<SuwayomiSource>>>(emptyMap())
+    /** What each server's extensions read, as it last said: kept, so they can be picked before it answers. */
+    val sources: StateFlow<Map<String, List<SuwayomiSource>>> = _sources.asStateFlow()
+    private val _libraryChanges = MutableStateFlow(0)
+    /** Counts what was added to or taken out of a server's library from here. */
+    val libraryChanges: StateFlow<Int> = _libraryChanges.asStateFlow()
     val servers: StateFlow<List<SuwayomiServer>> = _servers.asStateFlow()
     @Volatile private var links: List<Link> = emptyList()
 
@@ -42,7 +56,32 @@ object SuwayomiServers : Interceptor {
         show(prefs.getString(LIST, null)?.let { runCatching { Net.json.decodeFromString(ListSerializer(SuwayomiServer.serializer()), it) }.getOrNull() }.orEmpty())
     }
 
+    /** Asks each server for its sources again; one that doesn't answer keeps those it had. */
+    suspend fun readSources() = coroutineScope {
+        links.forEach { link ->
+            launch {
+                val now = try { link.client.sources() } catch (e: CancellationException) { throw e } catch (_: Exception) { return@launch }
+                val id = link.server.id
+                if (_sources.value[id] == now || _servers.value.none { it.id == id }) return@launch
+                _sources.update { it + (id to now) }
+                prefs.edit().putString(SOURCES + id, Net.json.encodeToString(ListSerializer(SuwayomiSource.serializer()), now)).apply()
+            }
+        }
+    }
+
+    /** What to call a server: the name you gave it, or what it is when that's only its address. */
+    fun label(id: String): String? {
+        val list = _servers.value
+        val server = list.firstOrNull { it.id == id } ?: return null
+        return if (server.named || list.count { !it.named } > 1) server.name else "Suwayomi"
+    }
+
+    private val SuwayomiServer.named get() = name != baseUrl.substringAfter("://")
+
     private fun show(list: List<SuwayomiServer>) {
+        _sources.value = list.associate { server ->
+            server.id to (_sources.value[server.id] ?: prefs.getString(SOURCES + server.id, null)?.let { runCatching { Net.json.decodeFromString(ListSerializer(SuwayomiSource.serializer()), it) }.getOrNull() }.orEmpty())
+        }
         links = list.map { server -> Link(server, server.username?.let { Credentials.basic(it, password(server.id), Charsets.UTF_8) }) }
         _servers.value = list
     }
@@ -82,9 +121,9 @@ object SuwayomiServers : Interceptor {
 
     fun remove(id: String) {
         val next = _servers.value.filterNot { it.id == id }
-        prefs.edit().putString(LIST, Net.json.encodeToString(ListSerializer(SuwayomiServer.serializer()), next)).remove(PASSWORD + id).apply()
+        prefs.edit().putString(LIST, Net.json.encodeToString(ListSerializer(SuwayomiServer.serializer()), next)).remove(PASSWORD + id).remove(SOURCES + id).apply()
         show(next)
-        if (MangaSources.activeSourceId.value == id) MangaSources.setActiveSource(MangaSources.ALL_SOURCE_ID)
+        if (MangaSources.activeSourceId.value.substringBefore(SHELF) == id) MangaSources.setActiveSource(MangaSources.ALL_SOURCE_ID)
         MangaSources.bump()
     }
 
@@ -104,6 +143,26 @@ object SuwayomiServers : Interceptor {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val waiting = HashMap<String, Job>()
+    private val saving = Mutex()
+
+    /** Puts a manga of a server in its library, or takes it out, as starring it in Harbor does (PC manga-favorites.tsx). [mangaId] is Harbor's. */
+    fun inLibrary(mangaId: String, on: Boolean) {
+        val client = client(mangaId.substringBefore("::", "")) ?: return
+        val raw = SuwayomiIds.decodeMangaId(mangaId.substringAfter("::"))?.mangaId ?: return
+        scope.launch {
+            // One at a time: a star tapped twice ends as it was left.
+            saving.withLock {
+                try {
+                    client.setInLibrary(raw, on)
+                    _libraryChanges.update { it + 1 }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    MangaState.emitToast(if (on) "Saved in Harbor, but your Suwayomi server couldn't be told." else "Removed from Harbor, but your Suwayomi server couldn't be told.")
+                }
+            }
+        }
+    }
 
     /** Tells the server how far you read, once you've stayed on a page. [page] counts from 0, and [chapterId] is Harbor's. */
     fun reading(chapterId: String, page: Int, finished: Boolean) {

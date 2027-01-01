@@ -51,7 +51,7 @@ private const val KEPT = "Its extensions stay installed; you just won't see its 
 @Composable
 internal fun mangaSources(onOpen: (String) -> Unit, onEditServer: (SuwayomiServer) -> Unit): List<SourceSet> {
     val servers by SuwayomiServers.servers.collectAsState()
-    val theirs = servers.map { androidx.compose.runtime.key(it.id) { it to serverSources(it, servers.size == 1, onOpen) } }
+    val theirs = servers.map { androidx.compose.runtime.key(it.id) { it to serverSources(it, onOpen) } }
     return listOf(ownSources(theirs.associate { (server, own) -> server.id to own.trouble }, onOpen, onEditServer), mihonSources(onOpen), harborSources(onOpen), mangayomiSources(onOpen)) + theirs.map { it.second.set }
 }
 

@@ -25,7 +25,7 @@ class SuwayomiProvider(
     private val hideAdult: () -> Boolean,
 ) : MangaProvider {
     override val id: String = server.id
-    override val name: String = server.name
+    override val name: String get() = SuwayomiServers.label(server.id) ?: server.name
     override val lang: String = "all"
     override val baseUrl: String = server.baseUrl
     override val hasLatest: Boolean = true
@@ -449,13 +449,13 @@ class SuwayomiProvider(
         categoryTags + sourceTags
     }
 
-    /** What the server has to list: its library, categories and the sources of its extensions. */
-    class Shelves(val library: List<MangaSummary>, val categories: List<MangaTag>, val sources: List<SuwayomiSource>)
+    /** What the server has to list: its library and the sources of its extensions. */
+    class Shelves(val library: List<MangaSummary>, val sources: List<SuwayomiSource>)
 
     suspend fun shelves(): Shelves = coroutineScope {
         val saved = async { try { library() } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() } }
         val sources = visibleSources(client.sources()).sortedWith(compareBy({ it.isLocalShelf }, { it.name.lowercase(Locale.ROOT) }, { it.lang }))
-        Shelves(saved.await(), tags().filter { it.group == "Categories" }, sources)
+        Shelves(saved.await(), sources)
     }
 
     /** One source's list, or a category's; the server's sources together when [tagId] is null. */

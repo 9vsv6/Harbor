@@ -527,6 +527,7 @@ object MangaState {
         }
         _favorites.value = next
         save("favorites.json", ListSerializer(MangaFavorite.serializer()), next)
+        app.harbor.android.data.manga.suwayomi.SuwayomiServers.inLibrary(summary.id, !exists)
         return !exists
     }
 

@@ -1068,17 +1068,17 @@ fun MangaBrowseHeader(
     listing: String,
     onListing: (String) -> Unit,
     hasLatest: Boolean,
-    /** A Suwayomi server's extensions, and the one listed (null for all); no shelves for another source. */
-    shelves: app.harbor.android.data.manga.suwayomi.SuwayomiProvider.Shelves?,
-    shelf: String?,
-    onShelf: (String?) -> Unit,
     filtering: Boolean,
     onFilter: () -> Unit,
     onManageSources: () -> Unit,
     onOpenDownloads: () -> Unit,
 ) {
     val sourcesRevision by MangaSources.revision.collectAsState()
-    val sources = remember(sourcesRevision) { MangaSources.listSources() }
+    val servers by app.harbor.android.data.manga.suwayomi.SuwayomiServers.sources.collectAsState()
+    val listed = remember(sourcesRevision) { MangaSources.listSources() }
+    // A server's extensions stand among the others, each marked as the server's.
+    val sources = remember(listed, servers) { withServerSources(listed, servers, app.harbor.android.data.AdultContent.hidden) }
+    val libraries = remember(listed) { libraryPicks(listed) }
     val langFilter by MangaSources.langFilter.collectAsState()
     val prefs by MangaState.prefs.collectAsState()
     val downloads by MangaState.downloads.collectAsState()
@@ -1239,9 +1239,7 @@ fun MangaBrowseHeader(
             }
         }
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val narrowControls = maxWidth < (if (shelves != null) 960.dp else 760.dp)
-        // A phone has no room for a server's extensions beside the server.
-        val shelfBelow = maxWidth < 520.dp
+        val narrowControls = maxWidth < 760.dp
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         // Narrow: the small buttons stand beside the search and the source has the row below, so a
         // long source name can't squash anything.
@@ -1257,24 +1255,23 @@ fun MangaBrowseHeader(
         ) {
             if (!narrowControls) searchBox(Modifier.weight(1f).widthIn(min = 140.dp, max = 320.dp))
 
-            val chosen = sources.firstOrNull { it.id == activeSourceId }
+            val chosen = (sources + listed).firstOrNull { it.id == activeSourceId }
+            val library = libraries.firstOrNull { it.id == activeSourceId }
             Box(if (narrowControls) Modifier.weight(1f) else Modifier.widthIn(max = 260.dp)) {
                 BrowseDropdownTrigger(
                     fill = narrowControls,
-                    icon = Icons.Rounded.Public,
-                    label = chosen?.name ?: "All Sources",
+                    icon = library?.icon ?: Icons.Rounded.Public,
+                    label = library?.label ?: chosen?.let { s -> s.via?.let { "${s.name} \u00b7 $it" } ?: s.name } ?: "All Sources",
                     source = chosen,
                     onClick = { sourceMenu = true },
                 )
-                if (sourceMenu) SourcePickerSheet("Sources", "All Sources", Icons.Rounded.Public, sources, chosen?.id, onClose = { sourceMenu = false }) {
+                if (sourceMenu) SourcePickerSheet("Sources", "All Sources", Icons.Rounded.Public, sources, library?.id ?: chosen?.id, onClose = { sourceMenu = false }, before = libraries) {
                     onSelectSource(it ?: MangaSources.ALL_SOURCE_ID)
                 }
             }
-            if (shelves != null && !shelfBelow) Box(if (narrowControls) Modifier.weight(1f) else Modifier.widthIn(max = 220.dp)) { ShelfDropdown(shelves, shelf, narrowControls, onShelf) }
-            app.harbor.android.ui.manga.cloudflare.CloudflareButton(chosen, sources, blocked = { problems[it.id] == app.harbor.android.data.manga.SITE_BLOCKS }, site = { sourceSite(context, it) })
+            if (library == null) app.harbor.android.ui.manga.cloudflare.CloudflareButton(chosen, sources, blocked = { problems[it.id] == app.harbor.android.data.manga.SITE_BLOCKS }, site = { sourceSite(context, it) })
             if (!narrowControls) tools()
         }
-        if (shelves != null && shelfBelow) ShelfDropdown(shelves, shelf, true, onShelf)
         }
         }
 

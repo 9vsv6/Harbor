@@ -133,7 +133,7 @@ internal class ServerSources(val set: SourceSet, val trouble: String?)
 
 /** [onOpen] lists its manga. */
 @Composable
-internal fun serverSources(server: SuwayomiServer, alone: Boolean, onOpen: (String) -> Unit): ServerSources {
+internal fun serverSources(server: SuwayomiServer, onOpen: (String) -> Unit): ServerSources {
     val id = server.id
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -182,7 +182,9 @@ internal fun serverSources(server: SuwayomiServer, alone: Boolean, onOpen: (Stri
         if (list.any { e -> e.pkgName == item.key && e.installed }) it.updateExtension(item.key) else it.installExtension(item.key)
     }
     fun uninstall(key: String) { scope.launch { change(key) { it.uninstallExtension(key) } } }
-    val name = if (alone) "Suwayomi" else server.name
+    val name = SuwayomiServers.label(id) ?: server.name
+    // The source of an extension bears its name; one with others of their own opens the server.
+    fun open(extension: String) = onOpen(SuwayomiServers.sources.value[id]?.firstOrNull { it.name == extension }?.let { id + SuwayomiServers.SHELF + it.id } ?: id)
     val hidden = AdultContent.hidden
     val shown = remember(list, hidden) { list.filterNot { hidden && it.isNsfw } }
     val (installed, available) = remember(shown) {
@@ -202,10 +204,10 @@ internal fun serverSources(server: SuwayomiServer, alone: Boolean, onOpen: (Stri
         "suwayomi:$id", name, installed, available, busy, loading = loading, missed = if (trouble != null) listOf(server.name) else emptyList(),
         // One that can't be reached has no stores to show.
         stores = if (trouble != null && list.isEmpty()) emptyList() else stores,
-        install = ::install, refresh = { read(fresh = true) }, open = { onOpen(id) }, remove = { uninstall(it.key) },
+        install = ::install, refresh = { read(fresh = true) }, open = { open(it.name) }, remove = { uninstall(it.key) },
         details = { e ->
             ExtensionDetails(
-                name = e.name, icon = e.iconUrl, version = e.version, lang = e.lang, nsfw = e.nsfw, error = e.error, newVersion = e.newVersion, onOpen = { onOpen(id) },
+                name = e.name, icon = e.iconUrl, version = e.version, lang = e.lang, nsfw = e.nsfw, error = e.error, newVersion = e.newVersion, onOpen = { open(e.name) },
                 onUpdate = { scope.launch { install(e) } }, onUninstall = { uninstall(e.key) },
             )
         },

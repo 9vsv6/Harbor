@@ -72,6 +72,8 @@ data class MangaSource(
     val nsfw: Boolean = false,
     val pkgName: String? = null,
     val enabled: Boolean = true,
+    /** The server it is read through. */
+    val via: String? = null,
 )
 
 interface MangaProvider {

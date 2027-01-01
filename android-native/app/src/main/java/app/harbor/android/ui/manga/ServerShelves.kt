@@ -15,8 +15,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
@@ -39,9 +37,10 @@ import app.harbor.android.data.manga.MangaSource
 import app.harbor.android.data.manga.MangaSourceKind
 import app.harbor.android.data.manga.MangaSummary
 import app.harbor.android.data.manga.languageName
-import app.harbor.android.data.manga.suwayomi.SuwayomiProvider
+import app.harbor.android.data.manga.suwayomi.SuwayomiServers
 import app.harbor.android.data.manga.suwayomi.SuwayomiSource
 import app.harbor.android.data.manga.suwayomi.isLocalShelf
+import app.harbor.android.i18n.I18n
 import app.harbor.android.i18n.Icon
 import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
@@ -56,29 +55,17 @@ private val Gold = Color(0xFFFBBF24)
 internal fun SuwayomiSource.asSource() =
     MangaSource(id, if (isLocalShelf) "Local source" else name, kind = MangaSourceKind.SUWAYOMI, lang = if (isLocalShelf) "all" else normLang(lang), iconUrl = iconUrl, nsfw = isNsfw)
 
-/** Picks one of a Suwayomi server's extensions, its library or a category (PC's "All Extensions" menu). */
-@Composable
-internal fun ShelfDropdown(shelves: SuwayomiProvider.Shelves, chosen: String?, fill: Boolean, onPick: (String?) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    val sources = remember(shelves) { shelves.sources.map { it.asSource() } }
-    val source = sources.firstOrNull { it.id == chosen }
-    val category = shelves.categories.firstOrNull { it.id == chosen }
-    BrowseDropdownTrigger(
-        icon = if (chosen == LIBRARY_SHELF) Icons.Rounded.Star else if (category != null) Icons.Rounded.Folder else Icons.Rounded.Layers,
-        label = when {
-            source != null -> if (sources.count { it.name == source.name } > 1) "${source.name} (${source.lang.uppercase()})" else source.name
-            category != null -> category.name
-            chosen == LIBRARY_SHELF -> "Library"
-            else -> "All Extensions"
-        },
-        source = source, fill = fill, onClick = { open = true },
-    )
-    if (open) SourcePickerSheet(
-        "Extensions", "All Extensions", Icons.Rounded.Layers, sources, chosen, onClose = { open = false },
-        before = listOf(PickerExtra(LIBRARY_SHELF, "Library", Icons.Rounded.Star, Gold)) + shelves.categories.map { PickerExtra(it.id, it.name, Icons.Rounded.Folder) },
-        onPick = onPick,
-    )
+/** [listed] with each Suwayomi server's own extensions in its place; one that was never read stays as the server. */
+internal fun withServerSources(listed: List<MangaSource>, servers: Map<String, List<SuwayomiSource>>, hideAdult: Boolean): List<MangaSource> = listed.flatMap { source ->
+    val its = if (source.kind == MangaSourceKind.SUWAYOMI) servers[source.id].orEmpty() else emptyList()
+    if (its.isEmpty()) listOf(source)
+    else its.filterNot { hideAdult && it.isNsfw }.sortedWith(compareBy({ it.isLocalShelf }, { it.name.lowercase() }, { it.lang }))
+        .map { s -> s.asSource().copy(id = source.id + SuwayomiServers.SHELF + s.id, via = source.name) }
 }
+
+/** A server's library in the picker. */
+internal fun libraryPicks(listed: List<MangaSource>): List<PickerExtra> = listed.filter { it.kind == MangaSourceKind.SUWAYOMI }
+    .map { PickerExtra(it.id + SuwayomiServers.SHELF + LIBRARY_SHELF, I18n.with("{name} library", it.name), Icons.Rounded.Star, Gold) }
 
 /** One of a server's sources on a row of its own, read when it comes into view and kept in [read] (null when it didn't come). */
 @Composable

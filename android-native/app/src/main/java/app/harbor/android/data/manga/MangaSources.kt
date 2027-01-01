@@ -163,7 +163,7 @@ object MangaSources {
             out += MangaSource(p.id, p.name, p.baseUrl, MangaSourceKind.TACHIYOMI, p.lang, p.iconUrl, p.nsfw)
         }
         SuwayomiServers.servers.value.forEach { s ->
-            out += MangaSource(s.id, s.name, s.baseUrl, MangaSourceKind.SUWAYOMI, "all")
+            out += MangaSource(s.id, SuwayomiServers.label(s.id) ?: s.name, s.baseUrl, MangaSourceKind.SUWAYOMI, "all")
         }
         MangaPluginStore.plugins.value.filter { it.enabled }.forEach { p ->
             out += MangaSource(p.id, p.name, p.baseUrl, MangaSourceKind.PLUGIN, p.lang, p.icon, p.nsfw)
@@ -262,10 +262,10 @@ object MangaApi {
     /** What the sources updated last; with all of them, only those that tell. */
     suspend fun latest(sourceId: String, offset: Int): List<MangaSummary> = listed(sourceId, { it.hasLatest }) { it.latest(offset) }
 
-    /** A Suwayomi server's library, categories and sources; null for another kind of source, or while it can't be reached. */
+    /** A Suwayomi server's library and sources; null for another kind of source, or while it can't be reached. */
     suspend fun shelves(sourceId: String): SuwayomiProvider.Shelves? = withContext(Dispatchers.IO) {
         val p = MangaSources.providerById(sourceId) as? SuwayomiProvider ?: return@withContext null
-        quietly { p.shelves() }?.let { s -> SuwayomiProvider.Shelves(s.library.map { it.of(p) }, s.categories, s.sources).also { rememberSeeds(it.library) } }
+        quietly { p.shelves() }?.let { s -> SuwayomiProvider.Shelves(s.library.map { it.of(p) }, s.sources).also { rememberSeeds(it.library) } }
     }
 
     /** The first page of a server's source, beside its others; null when it didn't come. */
