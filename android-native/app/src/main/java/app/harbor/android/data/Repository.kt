@@ -358,7 +358,7 @@ class Repository(private val context: Context) {
         // As PC's advancer: an episode finished elsewhere (Stremio's "1m left" from another device)
         // becomes the next one, Up next, from the show's episode list.
         val trackers = trackerWatched()
-        val advancedCards = ready.mapNotNull { item -> advanceFinished(item, trackers) }
+        val advancedCards = advanceFinished(ready, trackers)
             .filterNot(CwDismissals(_dismissed.value)::hides)
         val advanced = advancedCards + resurfaced(advancedCards.map { it.meta.id }.toSet(), _dismissed.value, trackers)
         if (advanced != ready) emit(ContinueWatching.merge(advanced + confirmed))
@@ -372,25 +372,8 @@ class Repository(private val context: Context) {
         emit(ContinueWatching.merge(repaired))
     }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
-    /** Episode lists for Continue watching's advancer, per series, with when they were fetched. */
-    private val cwEpisodes = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<Video>>>()
-
-    private suspend fun cwEpisodeList(metaId: String): List<Video> {
-        val now = System.currentTimeMillis()
-        cwEpisodes[metaId]?.let { (at, list) ->
-            val ttl = if (list.isEmpty()) CwResurface.NEGATIVE_TTL_MS else CwResurface.TTL_MS
-            if (now - at < ttl) return list
-        }
-        val meta = try {
-            kotlinx.coroutines.withTimeoutOrNull(8_000L) { AddonClient.meta(metaAddons(), "series", metaId) }
-        } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
-            null
-        } ?: return cwEpisodes[metaId]?.second.orEmpty() // a failed lookup is tried again next time
-        val list: List<Video> = meta.videos.orEmpty().filter { v: Video -> (v.season ?: 0) >= 1 && v.episode != null }
-        cwEpisodes[metaId] = now to list
-        return list
-    }
+    /** Episode lists for Continue watching's advancer and the bell's new episodes. */
+    private val cwEpisodes = CwEpisodeLists { id -> AddonClient.meta(metaAddons(), "series", id)?.let { it.videos.orEmpty() } }
 
     /** Your Trakt and Simkl watched shows, kept 10 minutes (PC's traktWatched / simklWatched). */
     private data class TrackerWatched(val trakt: Map<String, TrackedShow>, val simkl: Map<String, TrackedShow>)
@@ -450,22 +433,19 @@ class Repository(private val context: Context) {
     /**
      * Harbor PC's advancer (cw-resurface.ts): a series card whose episode is finished (90%, here or on
      * another device) becomes its next aired, unwatched episode; with none, the card goes.
-     * Returns the card unchanged when it isn't a finished series episode.
+     * A card that isn't a finished series episode stays unchanged.
      */
-    private suspend fun advanceFinished(item: CwItem, trackers: TrackerWatched): CwItem? {
-        if (!_settings.value.cwAdvanceNext) return item
-        if (item.upNext || ContinueWatching.kind(item) != "series") return item
-        val season = item.season ?: return item
-        val episode = item.episode ?: return item
-        if (season < 1 || !item.meta.id.startsWith("tt")) return item
-        val done = item.fraction?.toDouble() ?: if (item.durationMs > 0) item.positionMs.toDouble() / item.durationMs else 0.0
-        if (done < LibraryProgress.FINISHED) return item
+    private suspend fun advanceFinished(items: List<CwItem>, trackers: TrackerWatched): List<CwItem> {
+        if (!_settings.value.cwAdvanceNext) return items
         val now = System.currentTimeMillis()
-        if (item.updatedAt > 0 && now - item.updatedAt > CwResurface.RECENT_MS) return null
-        val episodes = cwEpisodeList(item.meta.id)
-        if (episodes.isEmpty()) return item
-        val watched = cwWatched(item.meta.id, episodes, season, episode, currentFinished = true, trackers)
-        return cardFor(item, CwResurface.resolve(episodes, season, episode, watched, now, cwMode()), season, episode)
+        val lists = cwEpisodes.all(items.filter { CwResurface.finishedEpisode(it) != null && !CwResurface.tooOld(it, now) }.map { it.meta.id })
+        return items.mapNotNull { item ->
+            val (season, episode) = CwResurface.finishedEpisode(item) ?: return@mapNotNull item
+            if (CwResurface.tooOld(item, now)) return@mapNotNull null
+            val episodes = lists[item.meta.id].orEmpty().ifEmpty { return@mapNotNull item }
+            val watched = cwWatched(item.meta.id, episodes, season, episode, currentFinished = true, trackers)
+            cardFor(item, CwResurface.resolve(episodes, season, episode, watched, now, cwMode()), season, episode)
+        }
     }
 
     /** An episode that came out since you last watched its show. */
@@ -483,7 +463,7 @@ class Repository(private val context: Context) {
         return kotlinx.coroutines.coroutineScope {
             shows.map { item ->
                 async {
-                    val episodes = gate.withPermit { cwEpisodeList(item.id) }
+                    val episodes = gate.withPermit { cwEpisodes.get(item.id) }
                     // Season 0 is no episode's: only what is really marked counts as watched here.
                     val watched = cwWatched(item.id, episodes, 0, 0, currentFinished = false, trackers)
                     CwResurface.since(episodes, parseTime(item.state?.lastWatched ?: item.mtime), now, watched).map { (video, at) -> NewEpisode(item.toMeta(), video, at) }
@@ -500,16 +480,20 @@ class Repository(private val context: Context) {
         if (!_settings.value.cwAdvanceNext) return emptyList()
         val now = System.currentTimeMillis()
         val removed = CwDismissals(dismissed)
-        return _library.value.filter { item ->
+        val shows = _library.value.filter { item ->
             val state = item.state ?: return@filter false
             item.type == "series" && item.id.startsWith("tt") && (!item.removed || item.temp) && item.id !in inRow &&
                 state.timeOffset <= 0 && now - parseTime(state.lastWatched ?: item.mtime) in 0..CwResurface.RECENT_MS
         }.mapNotNull { item ->
-            val state = item.state!!
-            val parts = state.videoId?.split(':').orEmpty()
+            val parts = item.state?.videoId?.split(':').orEmpty()
             val season = parts.getOrNull(1)?.toIntOrNull()?.takeIf { parts.size >= 3 } ?: return@mapNotNull null
             val episode = parts.getOrNull(2)?.toIntOrNull() ?: return@mapNotNull null
-            val episodes = cwEpisodeList(item.id).ifEmpty { return@mapNotNull null }
+            Triple(item, season, episode)
+        }
+        val lists = cwEpisodes.all(shows.map { it.first.id })
+        return shows.mapNotNull { (item, season, episode) ->
+            val state = item.state!!
+            val episodes = lists[item.id].orEmpty().ifEmpty { return@mapNotNull null }
             val current = episodes.firstOrNull { it.season == season && it.episode == episode }
             val seen = cwWatched(item.id, episodes, season, episode, currentFinished = false, trackers)
             val finished = state.flaggedWatched > 0 || (current != null && seen(current))
