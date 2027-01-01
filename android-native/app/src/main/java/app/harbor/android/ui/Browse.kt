@@ -1,6 +1,7 @@
 package app.harbor.android.ui
 
 import app.harbor.android.ui.theme.PageFade
+import app.harbor.android.ui.theme.glass
 import app.harbor.android.ui.theme.harborPage
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -439,7 +440,7 @@ private fun TabletHeroSlide(
                 }
                 val listed = inMyList(meta)
                 Row(
-                    Modifier.height(48.dp).clip(RoundedCornerShape(50)).background(canvas.copy(alpha = 0.8f)).clickable(onClick = onToggleList).padding(horizontal = 24.dp),
+                    Modifier.height(48.dp).glass(RoundedCornerShape(50), canvas.copy(alpha = 0.8f)).clickable(onClick = onToggleList).padding(horizontal = 24.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {

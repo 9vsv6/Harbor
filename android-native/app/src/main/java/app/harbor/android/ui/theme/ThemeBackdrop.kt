@@ -169,9 +169,15 @@ private class HarborPageNode : Modifier.Node(), DrawModifierNode, LayoutAwareMod
     }
 }
 
-private fun DrawScope.drawBackdrop(at: Offset, window: Size) {
+/** A whole window of the page's colour and backdrop. */
+internal fun DrawScope.drawPageColour(window: Size) {
+    drawRect(HarborColors.Canvas, size = window)
+    if (HarborBackdrop.shown) drawBackdrop(Offset.Zero, window, clip = false)
+}
+
+private fun DrawScope.drawBackdrop(at: Offset, window: Size, clip: Boolean = true) {
     val picture = HarborBackdrop.image
-    clipRect {
+    clipRect(right = if (clip) size.width else window.width, bottom = if (clip) size.height else window.height) {
         withTransform({ translate(-at.x, -at.y) }) {
             if (picture != null) {
                 val scale = max(window.width / picture.width, window.height / picture.height)

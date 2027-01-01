@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import app.harbor.android.data.Meta
 import app.harbor.android.data.PlayQueue
+import app.harbor.android.ui.theme.glass
 import coil.compose.AsyncImage
 
 /**
@@ -62,7 +63,7 @@ fun QueueButton(modifier: Modifier, onPlay: (resume: Boolean) -> Unit, onPlayIte
     if (items.isEmpty() && history.isEmpty()) return
     val resume = items.firstOrNull { it.id == resumeId }
     Row(
-        modifier.height(48.dp).clip(CircleShape).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, CircleShape)
+        modifier.height(48.dp).glass(CircleShape, HarborColors.Elevated, HarborColors.EdgeSoft, floats = true)
             .clickable { open = true }.padding(start = if (resume != null) 6.dp else 16.dp, end = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),

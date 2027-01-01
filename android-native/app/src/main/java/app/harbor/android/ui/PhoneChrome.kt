@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import app.harbor.android.ui.theme.glass
 import app.harbor.android.i18n.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.compositeOver
@@ -173,8 +174,7 @@ fun AccountMenu(profile: Profile?, items: List<AccountItem>, onSwitch: () -> Uni
             // It ends above the floating tab bar, so the bar never covers its last rows (a phone held sideways).
             Modifier.align(Alignment.TopEnd).statusBarsPadding().displayCutoutPadding().navigationBarsPadding()
                 .padding(end = 12.dp, top = PhoneSectionBarHeight - 4.dp, bottom = LocalBarInset.current + 8.dp).width(if (sideways) 440.dp else 236.dp)
-                .clip(RoundedCornerShape(18.dp)).background(HarborColors.Elevated)
-                .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(18.dp))
+                .glass(RoundedCornerShape(18.dp), HarborColors.Elevated, HarborColors.EdgeSoft, floats = true)
                 // Taps on the card stay on the card.
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                 // Scrolls when it doesn't fit (a phone held sideways cut Settings off at the bottom).

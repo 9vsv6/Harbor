@@ -31,6 +31,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shuffle
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
 import app.harbor.android.i18n.Icon
 import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
@@ -97,13 +99,14 @@ object SearchBridge {
 fun TopSearchBar(modifier: Modifier = Modifier, onOpen: () -> Unit) {
     Row(
         modifier.statusBarsPadding().padding(top = 10.dp).widthIn(max = 450.dp).fillMaxWidth().height(48.dp)
-            .clip(CircleShape).background(HarborColors.Surface.copy(alpha = 0.902f)).border(1.dp, HarborColors.EdgeSoft, CircleShape)
+            .glass(CircleShape, HarborColors.Surface.copy(alpha = 0.902f), HarborColors.EdgeSoft, floats = true)
             .clickable(onClick = onOpen).padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(Icons.Rounded.Search, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(20.dp))
-        Text("Search movies, shows, people...", color = HarborColors.InkSubtle, fontSize = 15.sp, modifier = Modifier.weight(1f), maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        val ink = if (HarborGlass.on) HarborColors.Ink else HarborColors.InkSubtle
+        Icon(Icons.Rounded.Search, null, tint = ink, modifier = Modifier.size(20.dp))
+        Text("Search movies, shows, people...", color = ink, fontSize = 15.sp, modifier = Modifier.weight(1f), maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         Box(Modifier.size(24.dp).clip(CircleShape).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
             Text("/", color = HarborColors.InkSubtle, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         }
@@ -127,7 +130,7 @@ fun TopBarActions(modifier: Modifier = Modifier) {
         }
         Box {
             Row(
-                Modifier.height(48.dp).widthIn(min = 48.dp).clip(CircleShape).background(HarborColors.Elevated.copy(alpha = 0.85f))
+                Modifier.height(48.dp).widthIn(min = 48.dp).glass(CircleShape, HarborColors.Elevated.copy(alpha = 0.85f), floats = true)
                     .clickable { app.harbor.android.data.together.Together.sheet.value = true }.padding(horizontal = if (room.inRoom) 16.dp else 0.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally),
             ) {

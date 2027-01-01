@@ -1,14 +1,14 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glass
+import app.harbor.android.ui.theme.glassPageTop
 import app.harbor.android.ui.theme.harborPage
 import app.harbor.android.data.Jikan
 import app.harbor.android.data.HarborRows
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -665,7 +665,10 @@ fun HomeScreen(repository: Repository, nav: BrowseNav, view: BrowseView, onView:
         } else if (!Perf.isTv) {
             Box(
                 Modifier.fillMaxWidth().height(top + 12.dp)
-                    .background(Brush.verticalGradient(0f to HarborColors.Canvas, 0.78f to HarborColors.Canvas.copy(alpha = 0.96f), 1f to Color.Transparent)),
+                    .then(
+                        if (app.harbor.android.ui.theme.HarborGlass.on) Modifier.glassPageTop()
+                        else Modifier.background(Brush.verticalGradient(0f to HarborColors.Canvas, 0.78f to HarborColors.Canvas.copy(alpha = 0.96f), 1f to Color.Transparent)),
+                    ),
             )
             Row(
                 Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
@@ -753,7 +756,7 @@ private fun List<AddonCatalogs.Row>.answered(before: List<CatalogRow>?, prefix: 
 internal fun CustomizeButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(6.dp)
     Row(
-        modifier.clip(shape).background(HarborColors.Canvas.copy(alpha = 0.8f)).border(1.dp, HarborColors.EdgeSoft.copy(alpha = 0.4f), shape)
+        modifier.glass(shape, HarborColors.Canvas.copy(alpha = 0.8f), HarborColors.EdgeSoft.copy(alpha = 0.4f))
             .clickable(onClick = onClick).heightIn(min = 36.dp).padding(horizontal = 11.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {

@@ -190,6 +190,14 @@ private fun ThemeTabPage(settings: AppSettings, set: SetSettings, onCommunity: (
         val shown = if (settings.accent == AppSettings.DEFAULT_ACCENT) own else settings.accent
         ColorSwatches(ACCENTS, shown, if (settings.accent == AppSettings.DEFAULT_ACCENT) own else AppSettings.DEFAULT_ACCENT) { c -> set { it.copy(accent = c) } }
     }
+    if (HarborGlass.on) SettingsFlow {
+        // display-section.tsx, Liquid Glass.
+        HarborHeading("Liquid Glass", "Frosted, refractive surfaces on Harbor's floating controls.")
+        RowText("Glass blur", "How much the surface blurs what is behind it.")
+        TickSlider(settings.glassBlur, (0..10).map { it * 2f }, { "${it.toInt()}px" }, 8f) { v -> set { s -> s.withTheme { it.copy(glassBlur = v) } } }
+        RowText("Glass tint", "How much theme color the surface carries.")
+        TickSlider(settings.glassTint, (0..10).map { it * 10f }, { "${it.toInt()}%" }, 30f) { v -> set { s -> s.withTheme { it.copy(glassTint = v) } } }
+    }
     BackgroundPicker(settings, set)
 }
 
@@ -198,7 +206,7 @@ private fun ThemeTabPage(settings: AppSettings, set: SetSettings, onCommunity: (
 private fun CommunityCard(onClick: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 92.dp).clip(shape).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, shape).clickable(onClick = onClick).padding(18.dp),
+        Modifier.fillMaxWidth().heightIn(min = 92.dp).glass(shape, HarborColors.Elevated, HarborColors.EdgeSoft).clickable(onClick = onClick).padding(18.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {

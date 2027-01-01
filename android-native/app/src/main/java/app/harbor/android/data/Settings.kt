@@ -19,7 +19,7 @@ private val settingsGroups = mapOf(
     "torrentGroup" to listOf("directTorrentStream", "playerP2pChip", "keepStreamDownloadsInBackground", "deferTorrentEngine", "streamCacheRetentionHours", "streamCacheMaxGb", "torrentUploadLimitKbps", "torrentDisableUpload"),
     "pictureGroup" to listOf("smartPicture", "smartPictureLook", "smartPictureStrength", "smartPictureSharpen", "smartPictureLineThinner"),
     "mangaGroup" to listOf("mangaEnabled", "mangaUpscaleEnabled", "mangaUpscaleQuality", "mangaUpscaleAutoDownload", "mangaPreUpscaleDownloads", "mangaKeepUpscaledOnly", "ebooksEnabled", "navHidden", "navOrder"),
-    "themeGroup" to listOf("themePreset", "themeColors", "themeBackground", "themeBackgroundDim", "themeWordmark", "themeMark", "rowTitleScale", "playerTitleScale", "uiScale"),
+    "themeGroup" to listOf("themePreset", "themeColors", "themeBackground", "themeBackgroundDim", "themeWordmark", "themeMark", "glassBlur", "glassTint", "rowTitleScale", "playerTitleScale", "uiScale"),
     "seasonalGroup" to listOf("christmasBanner", "christmasDismissed"),
     "screenGroup" to listOf("screensaver", "screensaverDelayMin", "screensaverStyle", "screensaverPictures", "screensaverPictureSec", "screensaverShuffle"),
     "playerToolsGroup" to listOf("playerToolPlaces", "playerQualityBadge", "playerClock", "playerTimeLeft"),
@@ -555,6 +555,8 @@ data class AppSettings(
     val themeColors: app.harbor.android.data.theme.CustomColors? get() = themeGroup.themeColors
     val themeBackground: String? get() = themeGroup.themeBackground
     val themeBackgroundDim: Float get() = themeGroup.themeBackgroundDim
+    val glassBlur: Float get() = themeGroup.glassBlur
+    val glassTint: Float get() = themeGroup.glassTint
     val themeWordmark: String? get() = themeGroup.themeWordmark
     val themeMark: String? get() = themeGroup.themeMark
     val rowTitleScale: Float get() = themeGroup.rowTitleScale
@@ -762,6 +764,9 @@ data class ThemeSettings(
     val rowTitleScale: Float = 1f,
     val playerTitleScale: Float = 1f,
     val uiScale: Float = 1f,
+    /** The Liquid Glass theme: how far it blurs what is under it, in dp, and how much of the page colour it carries, in percent. */
+    val glassBlur: Float = 8f,
+    val glassTint: Float = 30f,
 )
 
 @Serializable

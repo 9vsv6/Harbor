@@ -76,6 +76,7 @@ import androidx.compose.ui.window.Dialog
 import app.harbor.android.data.Meta
 import app.harbor.android.data.Repository
 import app.harbor.android.data.TmdbDetails
+import app.harbor.android.ui.theme.glass
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 
@@ -196,7 +197,7 @@ fun HeroActions(
             // On its own row it keeps its label, shortened if a language needs more than there is.
             Box(if (stacked) Modifier.weight(1f) else Modifier) { LibrarySplitButton(repository, meta, listed, compact = narrow && !stacked) { trackerVersion++ } }
             Box(
-                Modifier.size(48.dp).clip(CircleShape).background(if (rating != null) InkOn else Scrim)
+                Modifier.size(48.dp).then(if (rating != null) Modifier.clip(CircleShape).background(InkOn) else Modifier.glass(CircleShape, Scrim))
                     .semantics { contentDescription = I18n.tr(if (reviews != null) "Rate and reviews" else "Rate this") }
                     .clickable { if (reviewTarget != null) socialOpen = true else rateOpen = true },
                 contentAlignment = Alignment.Center,
@@ -206,8 +207,7 @@ fun HeroActions(
             }
             if (remindAlone) reminderButton()
             Box(
-                Modifier.size(48.dp).clip(CircleShape).background(HarborColors.Surface)
-                    .border(1.dp, HarborColors.EdgeSoft, CircleShape)
+                Modifier.size(48.dp).glass(CircleShape, HarborColors.Surface, HarborColors.EdgeSoft)
                     .semantics { contentDescription = I18n.tr("More actions") }.clickable { moreOpen = true },
                 contentAlignment = Alignment.Center,
             ) {
@@ -261,7 +261,7 @@ fun HeroActions(
     }, rate = {
         // Rate: the star, or your score once you've rated it.
         Box(
-            Modifier.size(48.dp).clip(CircleShape).background(if (rating != null) InkOn else Scrim)
+            Modifier.size(48.dp).then(if (rating != null) Modifier.clip(CircleShape).background(InkOn) else Modifier.glass(CircleShape, Scrim))
                 .then(Modifier.semantics { contentDescription = I18n.tr("Rate this") }).clickable { if (reviewTarget != null) socialOpen = true else rateOpen = true },
             contentAlignment = Alignment.Center,
         ) {
@@ -311,7 +311,7 @@ fun HeroActions(
             }
         }
     }, share = {
-        Row(Modifier.height(48.dp).clip(CircleShape).background(Scrim).clickable { shareOpen = true }.padding(horizontal = 20.dp),
+        Row(Modifier.height(48.dp).glass(CircleShape, Scrim).clickable { shareOpen = true }.padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.AutoMirrored.Rounded.Send, I18n.tr("Send to a friend"), tint = HarborColors.InkMuted, modifier = Modifier.size(16.dp))
             Text("Send to a friend", color = HarborColors.InkMuted, fontSize = 14.sp, maxLines = 1)
@@ -353,7 +353,7 @@ internal fun PhoneActionSheet(title: String, onDismiss: () -> Unit, content: @Co
 @Composable
 private fun RoundButton(icon: Painter, description: String, active: Boolean, onClick: () -> Unit) {
     Box(
-        Modifier.size(48.dp).clip(CircleShape).background(if (active) HarborColors.Accent.copy(alpha = 0.2f) else Scrim)
+        Modifier.size(48.dp).then(if (active) Modifier.clip(CircleShape).background(HarborColors.Accent.copy(alpha = 0.2f)) else Modifier.glass(CircleShape, Scrim))
             .semantics { contentDescription = I18n.tr(description) }.clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, null, tint = if (active) HarborColors.Accent else HarborColors.Ink, modifier = Modifier.size(20.dp)) }

@@ -49,6 +49,7 @@ import app.harbor.android.data.canPage
 import app.harbor.android.i18n.I18n
 import app.harbor.android.i18n.Icon
 import app.harbor.android.i18n.Text
+import app.harbor.android.ui.theme.glass
 import app.harbor.android.ui.theme.harborPage
 import kotlinx.coroutines.launch
 
@@ -180,8 +181,7 @@ fun CatalogsScreen(repository: Repository, nav: BrowseNav, onBack: (() -> Unit)?
                 Text(
                     "Pin the catalogs you want up top, hide the ones you never open, and reorder your pinned rails. Show in puts a catalog on Home, Movies, Shows or Anime too.",
                     color = HarborColors.InkMuted, fontSize = 13.5.sp, lineHeight = 20.sp,
-                    modifier = Modifier.padding(horizontal = side, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(HarborColors.Elevated.copy(alpha = 0.25f))
-                        .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(16.dp)).padding(horizontal = 18.dp, vertical = 14.dp),
+                    modifier = Modifier.padding(horizontal = side, vertical = 8.dp).fillMaxWidth().glass(RoundedCornerShape(16.dp), HarborColors.Elevated.copy(alpha = 0.25f), HarborColors.EdgeSoft).padding(horizontal = 18.dp, vertical = 14.dp),
                 )
             }
             fun row(entry: AddonCatalogs.Entry) = item(key = "m:${entry.key}") {
@@ -225,9 +225,10 @@ fun CatalogsScreen(repository: Repository, nav: BrowseNav, onBack: (() -> Unit)?
 @Composable
 private fun CustomizeToggle(on: Boolean, onClick: () -> Unit) {
     Row(
-        Modifier.clip(CircleShape).background(if (on) HarborColors.Ink else HarborColors.Elevated.copy(alpha = 0.4f))
-            .then(if (on) Modifier else Modifier.border(1.dp, HarborColors.EdgeSoft, CircleShape))
-            .clickable(onClick = onClick).heightIn(min = 42.dp).padding(horizontal = 16.dp),
+        Modifier.then(
+            if (on) Modifier.clip(CircleShape).background(HarborColors.Ink)
+            else Modifier.glass(CircleShape, HarborColors.Elevated.copy(alpha = 0.4f), HarborColors.EdgeSoft),
+        ).clickable(onClick = onClick).heightIn(min = 42.dp).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         val ink = if (on) HarborColors.Canvas else HarborColors.InkMuted
@@ -240,7 +241,10 @@ private fun CustomizeToggle(on: Boolean, onClick: () -> Unit) {
 @Composable
 private fun TypeChip(label: String, on: Boolean, onClick: () -> Unit) {
     Box(
-        Modifier.clip(CircleShape).background(if (on) HarborColors.Ink else HarborColors.Elevated.copy(alpha = 0.4f)).clickable(onClick = onClick).heightIn(min = 40.dp).padding(horizontal = 15.dp),
+        Modifier.then(
+            if (on) Modifier.clip(CircleShape).background(HarborColors.Ink)
+            else Modifier.glass(CircleShape, HarborColors.Elevated.copy(alpha = 0.4f)),
+        ).clickable(onClick = onClick).heightIn(min = 40.dp).padding(horizontal = 15.dp),
         contentAlignment = Alignment.Center,
     ) { Text(label, color = if (on) HarborColors.Canvas else HarborColors.InkMuted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
 }
@@ -299,7 +303,7 @@ private fun CatalogBrowser(all: List<AddonCatalogs.Entry>, modifier: Modifier, o
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Browse your catalogs", color = HarborColors.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         FlowRow(
-            Modifier.clip(RoundedCornerShape(20.dp)).background(HarborColors.Elevated.copy(alpha = 0.3f)).border(1.dp, HarborColors.EdgeSoft.copy(alpha = 0.5f), RoundedCornerShape(20.dp)).padding(10.dp),
+            Modifier.glass(RoundedCornerShape(20.dp), HarborColors.Elevated.copy(alpha = 0.3f), HarborColors.EdgeSoft.copy(alpha = 0.5f)).padding(10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             PillSelect("Type", I18n.tr(AddonCatalogs.typeName(type)), null, types.map { PillOption(it, I18n.tr(AddonCatalogs.typeName(it))) }) { pickedType = it; pickedKey = ""; pickedGenre = "" }
@@ -393,7 +397,7 @@ private fun ManageRow(entry: AddonCatalogs.Entry, home: HomeSettings, wide: Bool
         }
     }
     Column(
-        modifier.fillMaxWidth().clip(shape).background(HarborColors.Elevated.copy(alpha = 0.25f)).border(1.dp, HarborColors.EdgeSoft, shape).padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+        modifier.fillMaxWidth().glass(shape, HarborColors.Elevated.copy(alpha = 0.25f), HarborColors.EdgeSoft).padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).alpha(if (hidden) 0.45f else 1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

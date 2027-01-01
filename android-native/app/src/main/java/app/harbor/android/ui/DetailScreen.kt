@@ -1,6 +1,9 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.HarborGlass
 import app.harbor.android.ui.theme.PageFade
+import app.harbor.android.ui.theme.glass
+import app.harbor.android.ui.theme.glassPageTop
 import app.harbor.android.ui.theme.harborPage
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -391,14 +394,15 @@ fun DetailScreen(
         // Past the hero, a solid bar keeps the page out from under the status bar and Back.
         // Tall enough on a tablet to sit behind its search box too, which is lower and taller than Back.
         // It fades out below, rather than cutting pictures off at a hard line.
-        if (scrolled) Column {
+        if (scrolled && HarborGlass.on) Box(Modifier.fillMaxWidth().glassPageTop().statusBarsPadding().height(if (tabletLayout()) 108.dp else 80.dp))
+        else if (scrolled) Column {
             val bar = HarborColors.Canvas.copy(alpha = 0.97f)
             Box(Modifier.fillMaxWidth().background(bar).statusBarsPadding().height(if (tabletLayout()) 80.dp else 52.dp))
             Box(Modifier.fillMaxWidth().height(28.dp).background(Brush.verticalGradient(listOf(bar, bar.copy(alpha = 0f)))))
         }
         // Harbor's "← Back".
         Row(
-            Modifier.statusBarsPadding().padding(start = 14.dp, top = 8.dp).clip(RoundedCornerShape(50)).background(Color(0x66000000))
+            Modifier.statusBarsPadding().padding(start = 14.dp, top = 8.dp).glass(RoundedCornerShape(50), Color(0x66000000))
                 .clickable(onClick = onBack).padding(horizontal = 14.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -965,7 +969,7 @@ private fun DetailBody(
                                     return@forEach
                                 }
                                 Row(
-                                    Modifier.clip(RoundedCornerShape(50)).background(HarborColors.Surface)
+                                    Modifier.glass(RoundedCornerShape(50), HarborColors.Surface)
                                         .then(if (provider.url != null) Modifier.clickable { uri.openUri(provider.url) } else Modifier)
                                         .padding(start = 6.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -1181,7 +1185,7 @@ private fun Hero(
             FlowRow(Modifier.widthIn(max = 760.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 meta.year?.let { Fact(it) }
                 meta.imdbRating?.takeIf { it.isNotBlank() }?.let { rating ->
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.align(Alignment.CenterVertically).clip(RoundedCornerShape(50)).background(HarborColors.Canvas.copy(alpha = 0.851f)).padding(horizontal = 12.dp, vertical = 6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.align(Alignment.CenterVertically).glass(RoundedCornerShape(50), HarborColors.Canvas.copy(alpha = 0.851f)).padding(horizontal = 12.dp, vertical = 6.dp)) {
                         Box(Modifier.clip(RoundedCornerShape(3.dp)).background(Color(0xFFF5C518)).padding(horizontal = 4.dp, vertical = 1.dp)) {
                             Text("IMDb", color = Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Black)
                         }
@@ -1391,7 +1395,7 @@ private fun Fact(text: String) {
         fontSize = 14.sp,
         fontWeight = FontWeight.Medium,
         // Harbor's Pill: bg-canvas/85, px-3 py-1.
-        modifier = Modifier.clip(RoundedCornerShape(50)).background(HarborColors.Canvas.copy(alpha = 0.851f)).padding(horizontal = 12.dp, vertical = 6.dp),
+        modifier = Modifier.glass(RoundedCornerShape(50), HarborColors.Canvas.copy(alpha = 0.851f)).padding(horizontal = 12.dp, vertical = 6.dp),
     )
 }
 

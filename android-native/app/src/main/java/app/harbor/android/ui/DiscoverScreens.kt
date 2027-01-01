@@ -2,6 +2,7 @@
 
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glass
 import app.harbor.android.ui.theme.harborPage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -116,7 +117,7 @@ private fun PageHeader(title: String, onBack: (() -> Unit)?, trailing: @Composab
 @Composable
 private fun HeaderChip(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
     Row(
-        Modifier.padding(end = 8.dp).clip(RoundedCornerShape(50)).background(HarborColors.Elevated).clickable(onClick = onClick)
+        Modifier.padding(end = 8.dp).glass(RoundedCornerShape(50), HarborColors.Elevated).clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -307,7 +308,7 @@ private fun LanguageTiles(onPick: (String, String) -> Unit) {
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(Discover.languages, key = { it.first }) { (code, label) ->
                 Column(
-                    Modifier.width(150.dp).height(cardHeight).clip(RoundedCornerShape(16.dp)).background(HarborColors.Elevated)
+                    Modifier.width(150.dp).height(cardHeight).glass(RoundedCornerShape(16.dp), HarborColors.Elevated)
                         .clickable { onPick(code, label) }.padding(14.dp),
                     verticalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -377,7 +378,7 @@ fun CollectionScreen(repository: Repository, id: Int, onBack: () -> Unit, onOpen
             failed -> EmptyState("Couldn't load this collection", "TMDB didn't answer. Try again in a moment.")
             else -> Loading(Modifier.padding(top = 160.dp))
         }
-        IconButton(onClick = onBack, modifier = Modifier.statusBarsPadding().padding(8.dp).clip(CircleShape).background(Color(0x66000000))) {
+        IconButton(onClick = onBack, modifier = Modifier.statusBarsPadding().padding(8.dp).glass(CircleShape, Color(0x66000000))) {
             Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = Color.White)
         }
     }

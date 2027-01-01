@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glass
 import app.harbor.android.ui.theme.harborPage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -224,8 +225,10 @@ private fun CollectionSearch(query: String, onChange: (String) -> Unit) {
 @Composable
 internal fun PagePill(label: String, on: Boolean, count: Int? = null, onClick: () -> Unit) {
     Row(
-        Modifier.clip(RoundedCornerShape(50)).background(if (on) HarborColors.Ink else HarborColors.Surface)
-            .border(1.dp, if (on) Color.Transparent else HarborColors.EdgeSoft, RoundedCornerShape(50)).clickable(onClick = onClick).padding(horizontal = 15.dp, vertical = 9.dp),
+        Modifier.then(
+            if (on) Modifier.clip(RoundedCornerShape(50)).background(HarborColors.Ink)
+            else Modifier.glass(RoundedCornerShape(50), HarborColors.Surface, HarborColors.EdgeSoft),
+        ).clickable(onClick = onClick).padding(horizontal = 15.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         Text(label, color = if (on) HarborColors.Canvas else HarborColors.InkMuted, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)

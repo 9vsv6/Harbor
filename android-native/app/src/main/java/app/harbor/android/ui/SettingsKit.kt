@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glass
 import app.harbor.android.ui.theme.harborPage
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
@@ -100,7 +101,7 @@ fun SettingsHeader(title: String, onBack: (() -> Unit)?, query: String, icon: (@
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (onBack != null) Box(
-                    Modifier.size(44.dp).clip(CircleShape).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, CircleShape).clickable(onClick = onBack),
+                    Modifier.size(44.dp).glass(CircleShape, HarborColors.Surface, HarborColors.EdgeSoft).clickable(onClick = onBack),
                     contentAlignment = Alignment.Center,
                 ) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Back", tint = HarborColors.Ink, modifier = Modifier.size(26.dp)) }
                 icon?.invoke()
@@ -143,7 +144,7 @@ fun SettingsHeader(title: String, onBack: (() -> Unit)?, query: String, icon: (@
 @Composable
 fun SettingsSearchField(query: String, onQuery: (String) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated).padding(start = 12.dp, end = if (query.isEmpty()) 12.dp else 0.dp),
+        Modifier.fillMaxWidth().height(44.dp).glass(RoundedCornerShape(10.dp), HarborColors.Elevated).padding(start = 12.dp, end = if (query.isEmpty()) 12.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Rounded.Search, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(19.dp))
@@ -355,7 +356,7 @@ fun <T> OptionScale(options: List<Pair<T, String>>, isSelected: (T) -> Boolean, 
         return
     }
     FlowRow(
-        Modifier.clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated).padding(4.dp),
+        Modifier.glass(RoundedCornerShape(10.dp), HarborColors.Elevated).padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -425,8 +426,11 @@ private fun HarborButton(
                     androidx.compose.ui.geometry.CornerRadius(8.dp.toPx() + 1.5f * gap), style = androidx.compose.ui.graphics.drawscope.Stroke(gap),
                 )
             } else Modifier)
-            .clip(ButtonShape).background(if (focused) HarborColors.Ink else background)
-            .then(if (border != null && !focused) Modifier.border(1.dp, border, ButtonShape) else Modifier)
+            .then(
+                if (!focused && background == HarborColors.Elevated) Modifier.glass(ButtonShape, background, border ?: Color.Transparent)
+                else Modifier.clip(ButtonShape).background(if (focused) HarborColors.Ink else background)
+                    .then(if (border != null && !focused) Modifier.border(1.dp, border, ButtonShape) else Modifier),
+            )
             .clickable(source, if (tv) null else androidx.compose.foundation.LocalIndication.current, enabled = enabled, onClick = onClick)
             // Taller when a label needs two lines (large text, a long translation): a fixed height cut it.
             .heightIn(min = 44.dp).padding(horizontal = padding, vertical = 4.dp),

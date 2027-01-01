@@ -61,6 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.harbor.android.data.Languages
+import app.harbor.android.ui.theme.glass
 
 /*
  * Harbor's settings controls (src/views/settings/kit.tsx, shared.tsx and the language and
@@ -112,7 +113,7 @@ fun LanguageOrder(selected: List<String>, max: Int = 12, onChange: (List<String>
             selected.forEachIndexed { i, code ->
                 val lang = Languages.of(code)
                 Row(
-                    Modifier.heightIn(min = 48.dp).clip(Tile).background(HarborColors.Elevated).padding(start = 14.dp, end = 6.dp),
+                    Modifier.heightIn(min = 48.dp).glass(Tile, HarborColors.Elevated).padding(start = 14.dp, end = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -127,7 +128,7 @@ fun LanguageOrder(selected: List<String>, max: Int = 12, onChange: (List<String>
             }
             if (selected.size < max) {
                 Row(
-                    Modifier.heightIn(min = 48.dp).clip(Tile).background(HarborColors.Elevated).border(1.dp, HarborColors.Tint.copy(alpha = 0.078f), Tile)
+                    Modifier.heightIn(min = 48.dp).glass(Tile, HarborColors.Elevated, HarborColors.Tint.copy(alpha = 0.078f))
                         .clickable { picking = !picking; query = "" }.padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -138,7 +139,7 @@ fun LanguageOrder(selected: List<String>, max: Int = 12, onChange: (List<String>
             }
         }
         if (picking) {
-            Column(Modifier.fillMaxWidth().widthIn(max = 860.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated)) {
+            Column(Modifier.fillMaxWidth().widthIn(max = 860.dp).glass(RoundedCornerShape(12.dp), HarborColors.Elevated)) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Search, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(12.dp))
@@ -239,7 +240,7 @@ fun WordList(words: List<String>, placeholder: String, onChange: (List<String>) 
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             words.forEach { w ->
                 Row(
-                    Modifier.clip(RoundedCornerShape(6.dp)).background(HarborColors.Elevated).clickable { onChange(words - w) }.padding(horizontal = 12.dp, vertical = 7.dp),
+                    Modifier.glass(RoundedCornerShape(6.dp), HarborColors.Elevated).clickable { onChange(words - w) }.padding(horizontal = 12.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -257,7 +258,7 @@ fun <T> HarborSelect(options: List<Pair<T, String>>, selected: T, onPick: (T) ->
     var open by remember { mutableStateOf(false) }
     Box {
         Row(
-            Modifier.widthIn(min = 260.dp, max = 520.dp).fillMaxWidth().heightIn(min = 52.dp).clip(Tile).background(HarborColors.Elevated)
+            Modifier.widthIn(min = 260.dp, max = 520.dp).fillMaxWidth().heightIn(min = 52.dp).glass(Tile, HarborColors.Elevated)
                 .clickable { open = true }.padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -381,7 +382,7 @@ fun ColorSwatches(colors: List<Long>, selected: Long, defaultColor: Long, onPick
                 "Reset",
                 color = if (selected == defaultColor) HarborColors.InkSubtle.copy(alpha = 0.5f) else HarborColors.InkMuted,
                 fontSize = 15.sp,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(HarborColors.Elevated).clickable { onPick(defaultColor) }.padding(horizontal = 18.dp, vertical = 11.dp),
+                modifier = Modifier.glass(RoundedCornerShape(8.dp), HarborColors.Elevated).clickable { onPick(defaultColor) }.padding(horizontal = 18.dp, vertical = 11.dp),
             )
         }
     }
@@ -396,7 +397,7 @@ fun TileChoices(options: List<Pair<String, String>>, selected: String, columns: 
                 row.forEach { (value, label) ->
                     val on = value == selected
                     Box(
-                        Modifier.weight(1f).height(66.dp).clip(Tile).background(HarborColors.Elevated)
+                        Modifier.weight(1f).height(66.dp).glass(Tile, HarborColors.Elevated)
                             .border(1.dp, if (on) HarborColors.Accent else Color.Transparent, Tile).clickable { onPick(value) },
                         contentAlignment = Alignment.Center,
                     ) { Text(label, color = if (on) HarborColors.Ink else HarborColors.InkMuted, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, fontFamily = fontFor(value)) }
@@ -425,7 +426,8 @@ fun PositionGrid(selected: String, onPick: (String) -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     row.forEach { (value, label) ->
                         val on = value == selected
-                        val tile = Modifier.weight(1f).heightIn(min = 64.dp).clip(Tile).background(if (on) lerp(HarborColors.Canvas, HarborColors.Accent, 0.18f) else HarborColors.Elevated)
+                        val tile = Modifier.weight(1f).heightIn(min = 64.dp)
+                            .then(if (on) Modifier.clip(Tile).background(lerp(HarborColors.Canvas, HarborColors.Accent, 0.18f)) else Modifier.glass(Tile, HarborColors.Elevated))
                             .border(1.dp, if (on) HarborColors.Accent else Color.Transparent, Tile).clickable { onPick(value) }
                         val content: @Composable () -> Unit = {
                             Box(Modifier.size(width = 46.dp, height = 30.dp).clip(RoundedCornerShape(6.dp)).background(HarborColors.Canvas).padding(5.dp)) {
@@ -543,7 +545,7 @@ fun ProviderKeyBlock(
                     if (!key.isNullOrBlank()) StatusDot("Saved")
                 }
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(Tile).background(HarborColors.Elevated).padding(horizontal = 12.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 60.dp).glass(Tile, HarborColors.Elevated).padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {

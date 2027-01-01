@@ -30,8 +30,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
@@ -44,6 +47,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.drawGlassVeil
 
 /*
  * Settings on phones and tablets: whatever sits between two headings is one rounded card, with
@@ -103,8 +108,11 @@ internal fun SettingsFlow(modifier: Modifier = Modifier, content: @Composable ()
                 val stroke = 1.dp.toPx()
                 cards.forEach { c ->
                     val size = Size(size.width, (c.bottom - c.top).toFloat())
-                    drawRoundRect(surface, Offset(0f, c.top.toFloat()), size, radius)
-                    drawRoundRect(edge, Offset(stroke / 2, c.top + stroke / 2), Size(size.width - stroke, size.height - stroke), radius, Stroke(stroke))
+                    if (HarborGlass.on) drawGlassVeil(Outline.Rounded(RoundRect(Rect(Offset(0f, c.top.toFloat()), size), radius)))
+                    else {
+                        drawRoundRect(surface, Offset(0f, c.top.toFloat()), size, radius)
+                        drawRoundRect(edge, Offset(stroke / 2, c.top + stroke / 2), Size(size.width - stroke, size.height - stroke), radius, Stroke(stroke))
+                    }
                     c.lines.forEach { y -> drawLine(CardLine, Offset(CardInset.toPx(), y.toFloat()), Offset(size.width - CardInset.toPx(), y.toFloat()), stroke) }
                 }
             },

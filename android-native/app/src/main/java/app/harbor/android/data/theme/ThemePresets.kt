@@ -49,6 +49,12 @@ object ThemePresets {
             fontPair = "general-sans",
             preview = preview("noir"),
         ),
+        HarborTheme(
+            HarborTheme.GLASS_ID, "Liquid Glass", "Clear panels that bend and blur what is behind them.", listOf("#0b1020", "#31508f", "#eef4ff"),
+            ThemeTokens("#0a0e1a", "#141a2b", "#1c2438", "#29334c", "#f5f8ff", "#c3cde2", "#93a0ba", "rgba(255,255,255,0.20)", "rgba(255,255,255,0.10)", "#8cc8ff", "rgba(140,200,255,0.18)", "#ff7b86"),
+            background = "radial-gradient(ellipse 80% 55% at 12% 4%, #2b5fae 0%, transparent 70%), radial-gradient(ellipse 75% 50% at 96% 38%, #5b3a9c 0%, transparent 70%), radial-gradient(ellipse 90% 50% at 30% 102%, #12707c 0%, transparent 70%), linear-gradient(180deg, #0d1428 0%, #0a0e1a 100%)", backgroundDim = 0f,
+            preview = preview("liquid-glass"),
+        ),
     )
 
     val featured: List<HarborTheme> = listOf(

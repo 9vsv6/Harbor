@@ -2,6 +2,7 @@
 
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glass
 import app.harbor.android.ui.theme.harborPage
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.focusGroup
@@ -535,7 +536,7 @@ private fun StreamsScreenBody(
                             }
                         }
                         Box(
-                            Modifier.clip(RoundedCornerShape(50)).background(HarborColors.Elevated).clickable(onClick = refresh)
+                            Modifier.glass(RoundedCornerShape(50), HarborColors.Elevated).clickable(onClick = refresh)
                                 .padding(horizontal = 18.dp, vertical = 10.dp),
                         ) { Text("Recheck", color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
                     }
@@ -544,7 +545,7 @@ private fun StreamsScreenBody(
             status?.let { message ->
                 item(key = "status") {
                     Row(
-                        gap.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(HarborColors.Elevated).padding(horizontal = 16.dp, vertical = 8.dp),
+                        gap.fillMaxWidth().glass(RoundedCornerShape(16.dp), HarborColors.Elevated).padding(horizontal = 16.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -559,7 +560,7 @@ private fun StreamsScreenBody(
             }
             if (!nothing && !condensed) item(key = "mode") {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
-                    Row(Modifier.clip(RoundedCornerShape(50)).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(50)).padding(4.dp)) {
+                    Row(Modifier.glass(RoundedCornerShape(50), HarborColors.Surface, HarborColors.EdgeSoft).padding(4.dp)) {
                         SourceMode.entries.forEach { entry ->
                             val on = entry == mode
                             Box(
@@ -667,7 +668,7 @@ private fun HeaderPill(icon: androidx.compose.ui.graphics.vector.ImageVector, la
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(
-            Modifier.size(46.dp).clip(CircleShape).background(HarborColors.Elevated.copy(alpha = 0.7f)).border(1.dp, HarborColors.EdgeSoft, CircleShape),
+            Modifier.size(46.dp).glass(CircleShape, HarborColors.Elevated.copy(alpha = 0.7f), HarborColors.EdgeSoft),
             contentAlignment = Alignment.Center,
         ) {
             if (spin) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = HarborColors.InkMuted)
@@ -685,7 +686,7 @@ private fun AddonPicker(all: List<RankedStream>, selected: String?, onPick: (Str
     val name = selected?.let { id -> byAddon[id]?.firstOrNull()?.addon?.manifest?.name } ?: "All"
     Box {
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(HarborColors.Surface).clickable { open = true }.padding(10.dp),
+            Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp), HarborColors.Surface).clickable { open = true }.padding(10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -733,9 +734,10 @@ private fun FacetChip(row: FacetRow, onPick: (String?) -> Unit) {
     val badgeSlot = row.options.any { facetBadge(row.facet, it.first) != null }
     Box {
         Row(
-            Modifier.clip(RoundedCornerShape(50)).background(if (active) HarborColors.Ink else HarborColors.Elevated.copy(alpha = 0.5f))
-                .then(if (active) Modifier else Modifier.border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(50)))
-                .clickable { open = true }.padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+            Modifier.then(
+                if (active) Modifier.clip(RoundedCornerShape(50)).background(HarborColors.Ink)
+                else Modifier.glass(RoundedCornerShape(50), HarborColors.Elevated.copy(alpha = 0.5f), HarborColors.EdgeSoft),
+            ).clickable { open = true }.padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -828,8 +830,8 @@ private fun SourceCard(repository: Repository, item: RankedStream, wide: Boolean
         }
     }
     Column(
-        Modifier.fillMaxWidth().alpha(if (playable) 1f else 0.5f).clip(RoundedCornerShape(20.dp))
-            .background(HarborColors.Surface.copy(alpha = 0.85f))
+        Modifier.fillMaxWidth().alpha(if (playable) 1f else 0.5f)
+            .glass(RoundedCornerShape(20.dp), HarborColors.Surface.copy(alpha = 0.85f))
             .then(if (last) Modifier.border(1.dp, HarborColors.Accent.copy(alpha = 0.6f), RoundedCornerShape(20.dp)) else Modifier)
             .clickable(enabled = playable, onClick = onPlay).padding(horizontal = if (wide) 16.dp else 12.dp, vertical = if (wide) 14.dp else 10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),

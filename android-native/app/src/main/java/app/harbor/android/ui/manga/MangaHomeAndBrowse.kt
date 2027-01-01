@@ -5,6 +5,7 @@
 package app.harbor.android.ui.manga
 
 import app.harbor.android.ui.theme.PageFade
+import app.harbor.android.ui.theme.glass
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -439,9 +440,10 @@ fun MangaHeroBanner(
                     Box(
                         Modifier
                             .size(44.dp)
-                            .clip(CircleShape)
-                            .background(if (isFav) HarborColors.Ink.copy(alpha = 0.15f) else HarborColors.Canvas.copy(alpha = 0.78f))
-                            .border(1.dp, HarborColors.EdgeSoft, CircleShape)
+                            .then(
+                                if (isFav) Modifier.clip(CircleShape).background(HarborColors.Ink.copy(alpha = 0.15f)).border(1.dp, HarborColors.EdgeSoft, CircleShape)
+                                else Modifier.glass(CircleShape, HarborColors.Canvas.copy(alpha = 0.78f), HarborColors.EdgeSoft),
+                            )
                             .clickable { MangaState.toggleFavorite(item) },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -616,9 +618,7 @@ private fun CollectionsCtaCard(covers: List<String>, modifier: Modifier, onClick
     Row(
         modifier
             .heightIn(min = 80.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(HarborColors.Elevated.copy(alpha = 0.42f))
-            .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(16.dp))
+            .glass(RoundedCornerShape(16.dp), HarborColors.Elevated.copy(alpha = 0.42f), HarborColors.EdgeSoft)
             .clickable(onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -652,9 +652,7 @@ private fun UniversesCtaCard(modifier: Modifier, onClick: () -> Unit) {
     Box(
         modifier
             .heightIn(min = 80.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(HarborColors.Elevated.copy(alpha = 0.42f))
-            .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(16.dp))
+            .glass(RoundedCornerShape(16.dp), HarborColors.Elevated.copy(alpha = 0.42f), HarborColors.EdgeSoft)
             .clickable(onClick = onClick),
     ) {
         // Right-side universe banner fading smoothly into card background (mirrors PC UniversesCta)
@@ -725,9 +723,7 @@ private fun LibraryCtaCard(covers: List<String>, modifier: Modifier, onClick: ()
     Row(
         modifier
             .heightIn(min = 80.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(HarborColors.Elevated.copy(alpha = 0.42f))
-            .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(16.dp))
+            .glass(RoundedCornerShape(16.dp), HarborColors.Elevated.copy(alpha = 0.42f), HarborColors.EdgeSoft)
             .clickable(onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -890,11 +886,9 @@ private fun TrackerMangaRailBlock(
                     val selected = i == idx
                     Row(
                         Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(if (selected) HarborColors.Accent else HarborColors.Elevated.copy(alpha = 0.42f))
                             .then(
-                                if (!selected) Modifier.border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(50))
-                                else Modifier,
+                                if (selected) Modifier.clip(RoundedCornerShape(50)).background(HarborColors.Accent)
+                                else Modifier.glass(RoundedCornerShape(50), HarborColors.Elevated.copy(alpha = 0.42f), HarborColors.EdgeSoft),
                             )
                             .clickable { activeIdx = i }
                             .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -983,9 +977,7 @@ fun MangaContinueRail(
                 Column(
                     Modifier
                         .width(142.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(HarborColors.Surface)
-                        .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp))
+                        .glass(RoundedCornerShape(12.dp), HarborColors.Surface, HarborColors.EdgeSoft)
                         .clickable { onResume(entry) },
                 ) {
                     Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f)) {
@@ -1115,9 +1107,7 @@ fun MangaBrowseHeader(
                 Modifier
                     .padding(end = 8.dp)
                     .height(36.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(HarborColors.Elevated.copy(alpha = 0.42f))
-                    .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(10.dp))
+                    .glass(RoundedCornerShape(10.dp), HarborColors.Elevated.copy(alpha = 0.42f), HarborColors.EdgeSoft)
                     .clickable(onClick = onManageSources)
                     .padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1127,9 +1117,7 @@ fun MangaBrowseHeader(
             Row(
                 Modifier
                     .height(36.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(HarborColors.Elevated.copy(alpha = 0.42f))
-                    .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(10.dp))
+                    .glass(RoundedCornerShape(10.dp), HarborColors.Elevated.copy(alpha = 0.42f), HarborColors.EdgeSoft)
                     .clickable(onClick = onOpenDownloads)
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1151,9 +1139,7 @@ fun MangaBrowseHeader(
             Row(
                 boxModifier
                     .height(40.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(HarborColors.Elevated.copy(alpha = 0.42f))
-                    .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(50))
+                    .glass(RoundedCornerShape(50), HarborColors.Elevated.copy(alpha = 0.42f), HarborColors.EdgeSoft)
                     .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1188,9 +1174,10 @@ fun MangaBrowseHeader(
                 Box(
                     Modifier
                         .size(40.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if ("all" !in langFilter) HarborColors.Accent.copy(alpha = 0.18f) else HarborColors.Elevated.copy(alpha = 0.42f))
-                        .border(1.dp, if ("all" !in langFilter) HarborColors.Accent else HarborColors.EdgeSoft, RoundedCornerShape(10.dp))
+                        .then(
+                            if ("all" !in langFilter) Modifier.clip(RoundedCornerShape(10.dp)).background(HarborColors.Accent.copy(alpha = 0.18f)).border(1.dp, HarborColors.Accent, RoundedCornerShape(10.dp))
+                            else Modifier.glass(RoundedCornerShape(10.dp), HarborColors.Elevated.copy(alpha = 0.42f), HarborColors.EdgeSoft),
+                        )
                         .clickable { langMenu = true },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -1219,9 +1206,10 @@ fun MangaBrowseHeader(
             Box(
                 Modifier
                     .size(40.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (prefs.privateReading) HarborColors.Accent.copy(alpha = 0.22f) else HarborColors.Elevated.copy(alpha = 0.42f))
-                    .border(1.dp, if (prefs.privateReading) HarborColors.Accent else HarborColors.EdgeSoft, RoundedCornerShape(10.dp))
+                    .then(
+                        if (prefs.privateReading) Modifier.clip(RoundedCornerShape(10.dp)).background(HarborColors.Accent.copy(alpha = 0.22f)).border(1.dp, HarborColors.Accent, RoundedCornerShape(10.dp))
+                        else Modifier.glass(RoundedCornerShape(10.dp), HarborColors.Elevated.copy(alpha = 0.42f), HarborColors.EdgeSoft),
+                    )
                     .clickable { MangaState.setPrivateReading(!prefs.privateReading) },
                 contentAlignment = Alignment.Center,
             ) {
@@ -1237,9 +1225,7 @@ fun MangaBrowseHeader(
             if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 500) Box(
                 Modifier
                     .size(40.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(HarborColors.Elevated.copy(alpha = 0.42f))
-                    .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(10.dp))
+                    .glass(RoundedCornerShape(10.dp), HarborColors.Elevated.copy(alpha = 0.42f), HarborColors.EdgeSoft)
                     .clickable(onClick = onManageSources),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1318,9 +1304,7 @@ internal fun BrowseDropdownTrigger(
     Row(
         (if (fill) Modifier.fillMaxWidth() else Modifier)
             .height(40.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(HarborColors.Elevated.copy(alpha = 0.42f))
-            .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(10.dp))
+            .glass(RoundedCornerShape(10.dp), HarborColors.Elevated.copy(alpha = 0.42f), HarborColors.EdgeSoft)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1349,8 +1333,8 @@ fun SegmentedTabs(tabs: List<Pair<String, String?>>, selected: Int, modifier: Mo
     androidx.compose.runtime.LaunchedEffect(inside) { if (inside) runCatching { open.requestFocus() } }
     Row(
         modifier.then(if (tv) Modifier.onFocusChanged { inside = it.hasFocus } else Modifier)
-            .fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).clip(outer)
-            .background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, outer).padding(4.dp),
+            .fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min)
+            .glass(outer, HarborColors.Surface, HarborColors.EdgeSoft).padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         tabs.forEachIndexed { i, (label, sub) ->
@@ -1399,9 +1383,10 @@ fun FilterPill(
     Row(
         Modifier
             .height(36.dp)
-            .clip(RoundedCornerShape(50))
-            .background(if (active) HarborColors.Ink else HarborColors.Elevated.copy(alpha = 0.42f))
-            .border(1.dp, if (active) HarborColors.Ink else HarborColors.EdgeSoft.copy(alpha = 0.65f), RoundedCornerShape(50))
+            .then(
+                if (active) Modifier.clip(RoundedCornerShape(50)).background(HarborColors.Ink).border(1.dp, HarborColors.Ink, RoundedCornerShape(50))
+                else Modifier.glass(RoundedCornerShape(50), HarborColors.Elevated.copy(alpha = 0.42f), HarborColors.EdgeSoft.copy(alpha = 0.65f)),
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1452,9 +1437,7 @@ fun MangaEmptySourcesCard(onManageSources: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(HarborColors.Surface)
-            .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(18.dp))
+            .glass(RoundedCornerShape(18.dp), HarborColors.Surface, HarborColors.EdgeSoft)
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),

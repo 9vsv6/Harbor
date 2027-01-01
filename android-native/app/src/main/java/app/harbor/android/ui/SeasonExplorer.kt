@@ -73,6 +73,7 @@ import app.harbor.android.data.SeasonMeta
 import app.harbor.android.data.Tmdb
 import app.harbor.android.data.TmdbDetails
 import app.harbor.android.data.Video
+import app.harbor.android.ui.theme.glass
 import coil.compose.AsyncImage
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -259,8 +260,8 @@ private fun SeasonRail(items: List<SeasonItem>, state: SeasonExplorerState, acti
 @Composable
 private fun EdgeArrow(left: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Box(
-        modifier.padding(bottom = 76.dp).padding(horizontal = 6.dp).size(44.dp).clip(CircleShape)
-            .background(HarborColors.Canvas.copy(alpha = 0.85f)).border(1.dp, HarborColors.EdgeSoft, CircleShape).clickable(onClick = onClick),
+        modifier.padding(bottom = 76.dp).padding(horizontal = 6.dp).size(44.dp)
+            .glass(CircleShape, HarborColors.Canvas.copy(alpha = 0.85f), HarborColors.EdgeSoft).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -342,7 +343,7 @@ private fun monthYear(iso: String?): String? = iso?.let {
 @Composable
 private fun SelectedSeasonPanel(active: SeasonItem, items: List<SeasonItem>, state: SeasonExplorerState, background: String?, wide: Boolean) {
     val shape = RoundedCornerShape(16.dp)
-    Box(Modifier.fillMaxWidth().clip(shape).border(1.dp, HarborColors.EdgeSoft, shape).background(HarborColors.Canvas)) {
+    Box(Modifier.fillMaxWidth().glass(shape, HarborColors.Canvas, HarborColors.EdgeSoft)) {
         AnimatedContent(
             targetState = active.number,
             transitionSpec = {

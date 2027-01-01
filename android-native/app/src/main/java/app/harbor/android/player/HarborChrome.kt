@@ -139,6 +139,7 @@ import app.harbor.android.data.Subtitle
 import app.harbor.android.ui.Facet
 import app.harbor.android.ui.FacetRow
 import app.harbor.android.ui.HarborColors
+import app.harbor.android.ui.theme.glassOverVideo
 import app.harbor.android.ui.facetRows
 import app.harbor.android.ui.facetValues
 import coil.compose.AsyncImage
@@ -658,8 +659,7 @@ internal fun HarborPopovers(state: PlayerState, prefs: PlayerPrefs, actions: Pla
                     topMenu(current, state.settings) -> maxH - (if (short) 16.dp else if (maxW <= 540.dp) 220.dp else 78.dp)
                     // Not taller than the release's own menu (460) unless the screen has room to spare.
                     else -> minOf(maxH - above - (if (short) 10.dp else 24.dp), if (upright) 500.dp else 560.dp)
-                }).clip(RoundedCornerShape(12.dp)).background(Pop)
-                    .border(1.dp, if (state.tv) HarborColors.Tint.copy(alpha = 0.078f) else PlayerMenuColors.Edge, RoundedCornerShape(12.dp))
+                }).glassOverVideo(RoundedCornerShape(12.dp), Pop, if (state.tv) HarborColors.Tint.copy(alpha = 0.078f) else PlayerMenuColors.Edge)
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
             ) {
                 when (current) {

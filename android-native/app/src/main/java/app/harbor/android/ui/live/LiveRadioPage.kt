@@ -92,6 +92,7 @@ import app.harbor.android.player.RadioNow
 import app.harbor.android.player.RadioPlayer
 import app.harbor.android.ui.HarborColors
 import app.harbor.android.ui.LocalBarInset
+import app.harbor.android.ui.theme.glass
 import coil.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -376,7 +377,7 @@ internal fun RadioBar(modifier: Modifier, onOpen: (() -> Unit)?) {
     val s = now.station
     val shape = RoundedCornerShape(16.dp)
     Row(
-        modifier.fillMaxWidth().height(RadioBarHeight).clip(shape).background(HarborColors.Raised).border(1.dp, HarborColors.EdgeSoft, shape).clickable(onClick = onOpen ?: RadioPlayer::toggle).padding(start = 10.dp, end = 4.dp),
+        modifier.fillMaxWidth().height(RadioBarHeight).glass(shape, HarborColors.Raised, HarborColors.EdgeSoft, floats = true).clickable(onClick = onOpen ?: RadioPlayer::toggle).padding(start = 10.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(42.dp).clip(RoundedCornerShape(10.dp)).background(HarborColors.Canvas.copy(alpha = 0.6f))) { NowArt(now, 4.dp, 20.dp) }

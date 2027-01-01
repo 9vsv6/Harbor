@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glassRail
 import app.harbor.android.ui.theme.harborPage
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -403,7 +404,7 @@ fun SettingsScreen(repository: Repository, onOpenAddons: () -> Unit, onExit: () 
         if (wide && group != null) {
             Row(Modifier.fillMaxSize()) {
                 Column(
-                    Modifier.width(sidebar).fillMaxHeight().background(HarborColors.Surface).verticalScroll(rememberScrollState())
+                    Modifier.width(sidebar).fillMaxHeight().glassRail(HarborColors.Surface).verticalScroll(rememberScrollState())
                         .padding(start = if (snug) 8.dp else 12.dp, end = if (snug) 8.dp else 12.dp, top = 12.dp, bottom = 16.dp + LocalBarInset.current),
                 ) {
                     // Harbor's "← Back" out of Settings; the app's own rail is hidden here.

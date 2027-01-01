@@ -67,11 +67,14 @@ data class HarborTheme(
     val hasCode: Boolean = false,
 ) {
     val isUser: Boolean get() = id.startsWith(USER_PREFIX)
+    /** Its panels are see-through (ui/theme/Glass.kt). */
+    val glass: Boolean get() = id == GLASS_ID
 
     companion object {
         const val USER_PREFIX = "user:"
         const val DEFAULT_ID = "cool-grey"
         const val CUSTOM_ID = "custom"
+        const val GLASS_ID = "liquid-glass"
     }
 }
 

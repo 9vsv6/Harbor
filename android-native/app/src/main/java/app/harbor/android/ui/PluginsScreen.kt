@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glass
 import app.harbor.android.ui.theme.harborPage
 import kotlinx.coroutines.flow.first
 import androidx.compose.foundation.background
@@ -346,8 +347,7 @@ internal fun ShelfSkeleton(side: androidx.compose.ui.unit.Dp, title: String?) {
 @Composable
 internal fun PluginSearchBox(query: String, onChange: (String) -> Unit, modifier: Modifier, onSubmit: () -> Unit, onClear: () -> Unit, hint: String = "Search the plugins for a title") {
     Row(
-        modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(14.dp)).background(HarborColors.Surface)
-            .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(14.dp)).padding(start = 14.dp, end = 6.dp),
+        modifier.fillMaxWidth().height(48.dp).glass(RoundedCornerShape(14.dp), HarborColors.Surface, HarborColors.EdgeSoft).padding(start = 14.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Icon(Icons.Rounded.Search, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(18.dp))
@@ -590,7 +590,7 @@ fun PluginTitleScreen(key: String, onBack: () -> Unit, onLinks: (label: String, 
             Box(Modifier.fillMaxWidth().height(300.dp)) {
                 PluginImage(title?.background ?: title?.poster ?: item?.poster, item?.posterHeaders.orEmpty(), Modifier.fillMaxSize())
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, HarborColors.Canvas))))
-                IconButton(onClick = onBack, modifier = Modifier.statusBarsPadding().padding(8.dp).clip(RoundedCornerShape(50)).background(Color(0x99000000))) {
+                IconButton(onClick = onBack, modifier = Modifier.statusBarsPadding().padding(8.dp).glass(RoundedCornerShape(50), Color(0x99000000))) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = Color.White)
                 }
             }
@@ -625,7 +625,10 @@ fun PluginTitleScreen(key: String, onBack: () -> Unit, onLinks: (label: String, 
                             val on = s == season
                             Text(
                                 "Season $s", color = if (on) HarborColors.Canvas else HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) HarborColors.Ink else HarborColors.Elevated).clickable { season = s }.padding(horizontal = 14.dp, vertical = 8.dp),
+                                modifier = Modifier.then(
+                                    if (on) Modifier.clip(RoundedCornerShape(50)).background(HarborColors.Ink)
+                                    else Modifier.glass(RoundedCornerShape(50), HarborColors.Elevated),
+                                ).clickable { season = s }.padding(horizontal = 14.dp, vertical = 8.dp),
                             )
                         }
                     }

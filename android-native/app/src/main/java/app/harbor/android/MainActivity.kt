@@ -1,5 +1,10 @@
 package app.harbor.android
 
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
+import app.harbor.android.ui.theme.glassPageTop
+import app.harbor.android.ui.theme.glassRail
+import app.harbor.android.ui.theme.glassSource
 import app.harbor.android.ui.theme.harborPage
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.rememberScrollState
@@ -628,6 +633,8 @@ private fun HarborRoot(repository: Repository) {
     LaunchedEffect(railWidth > 0.dp, route) { railMoreOpen = false }
     // A paired device's remote covers everything, the bars too.
     val remote by remember { app.harbor.android.data.devices.RemoteSession.state.map { it?.visible == true }.distinctUntilChanged() }.collectAsState(false)
+    val glass = remember { app.harbor.android.ui.theme.GlassSource() }
+    androidx.compose.runtime.CompositionLocalProvider(app.harbor.android.ui.theme.LocalGlassSource provides glass) {
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = Color.Transparent,
@@ -670,6 +677,8 @@ private fun HarborRoot(repository: Repository) {
                 app.harbor.android.ui.LocalOpenPage provides { route: String -> nav.navigate(route) { launchSingleTop = true } },
                 // Phones: the top bar's Search and your picture.
                 app.harbor.android.ui.LocalPhoneActions provides phoneActions,
+                // A page is what the glass lies over: nothing in it can look through to it.
+                app.harbor.android.ui.theme.LocalGlassSource provides null,
             ) {
             TvChrome(
                 tv, route, browseView,
@@ -683,7 +692,7 @@ private fun HarborRoot(repository: Repository) {
                 onProfile = { repository.showProfilePicker() },
             ) {
             NavHost(
-                nav, startDestination = Tab.Home.route,
+                nav, startDestination = Tab.Home.route, modifier = Modifier.glassSource(glass),
                 // TV: page changes are instant; a crossfade of two full pages costs frames on a TV box.
                 enterTransition = if (tv) ({ EnterTransition.None }) else ({ fadeIn(animationSpec = tween(700)) }),
                 exitTransition = if (tv) ({ ExitTransition.None }) else ({ fadeOut(animationSpec = tween(700)) }),
@@ -1032,7 +1041,10 @@ private fun HarborRoot(repository: Repository) {
             if (!tv && wide && !readerFullscreen) Box(
                 Modifier.align(Alignment.TopCenter).fillMaxWidth()
                     .windowInsetsTopHeight(androidx.compose.foundation.layout.WindowInsets.statusBars)
-                    .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(HarborColors.Canvas.copy(alpha = 0.92f), HarborColors.Canvas.copy(alpha = 0.55f)))),
+                    .then(
+                        if (HarborGlass.on) Modifier.glassPageTop()
+                        else Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(HarborColors.Canvas.copy(alpha = 0.92f), HarborColors.Canvas.copy(alpha = 0.55f)))),
+                    ),
             )
             // Tablets: Harbor's search bar at the top of every page, opening its search panel.
             // Not over the "See all" grids, whose titles sit where the bar would. TV has Search in its top bar.
@@ -1186,6 +1198,7 @@ private fun HarborRoot(repository: Repository) {
         }
     }
     }
+    }
 }
 
 /**
@@ -1286,7 +1299,7 @@ private fun TabChip(glyph: Int?, label: String, on: Boolean, height: androidx.co
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        val tint = if (on) HarborColors.Canvas else if (menuOut) HarborColors.Ink else HarborColors.InkSubtle
+        val tint = if (on) HarborColors.Canvas else if (menuOut || HarborGlass.on) HarborColors.Ink else HarborColors.InkSubtle
         if (glyph != null) Icon(androidx.compose.ui.res.painterResource(glyph), if (on) null else name, tint = tint, modifier = Modifier.size(if (big) 25.dp else 21.dp))
         else Icon(androidx.compose.material.icons.Icons.Rounded.MoreHoriz, name, tint = tint, modifier = Modifier.size(if (big) 28.dp else 24.dp).graphicsLayer { rotationZ = turn })
         if (on && glyph != null) {
@@ -1346,7 +1359,7 @@ private fun SideRail(route: String?, view: BrowseView, moreOpen: Boolean, onMore
     var menu by androidx.compose.runtime.remember { mutableStateOf(false) }
     val settingsNew = app.harbor.android.ui.SettingsNews.waiting()
     androidx.compose.foundation.layout.Column(
-        Modifier.width(SideRailWidth).fillMaxHeight().background(RailColor).statusBarsPadding().navigationBarsPadding().padding(vertical = 12.dp),
+        Modifier.width(SideRailWidth).fillMaxHeight().glassRail(RailColor).statusBarsPadding().navigationBarsPadding().padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         // The first sections, and "More" for the rest: on a short screen the icons share the height (at most
@@ -1533,7 +1546,7 @@ private fun RailMore(open: Boolean, items: List<RailItem>, rows: RailRows, onClo
         Box(
             Modifier.offset(x = -RailMoreSlack).width(RailMoreWidth + RailMoreSlack).fillMaxHeight()
                 .graphicsLayer { translationX = (motion.grown - 1f) * RailMoreWidth.toPx() * if (rtl) -1 else 1 }
-                .shadow(24.dp, shape).background(RailColor, shape).clip(shape)
+                .then(if (HarborGlass.on) Modifier else Modifier.shadow(24.dp, shape)).glass(shape, RailColor, floats = true)
                 .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {}
                 .padding(start = RailMoreSlack),
         ) {
