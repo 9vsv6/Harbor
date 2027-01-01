@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import app.harbor.android.perf.Perf
 import app.harbor.android.ui.HarborColors
+import app.harbor.android.ui.theme.HarborGlass
 import app.harbor.android.ui.theme.HarborLook
 
 /**
@@ -25,7 +26,7 @@ internal object PlayerMenuColors {
     val Raised: Color get() = if (own) Color(0xFF323335) else HarborColors.Raised
 
     /** Behind the side column, the tabs and the offset strip: canvas laid thinly over a menu. */
-    val Sunk: Color get() = if (own) Color(0xFF1F2022) else lerp(HarborColors.Canvas, HarborColors.Elevated, 0.6f)
+    val Sunk: Color get() = if (own) Color(0xFF1F2022) else if (HarborGlass.on) Color.Black.copy(alpha = 0.16f) else lerp(HarborColors.Canvas, HarborColors.Elevated, 0.6f)
     /** A card on [Canvas]. */
     val Card: Color get() = if (own) Color(0xFF1D1E20) else HarborColors.Surface
     val Line: Color get() = if (own) Color(0x66505154) else HarborColors.Edge

@@ -1,6 +1,7 @@
 package app.harbor.android.ui.profile.settings
 
 import app.harbor.android.ui.onPage
+import app.harbor.android.ui.theme.glassWindow
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
@@ -89,7 +90,7 @@ private fun SettingsActionText(title: String, description: String) {
 @Composable
 internal fun SettingsPrivacyChoice(label: String, selected: Boolean, enabled: Boolean, modifier: Modifier = Modifier,
     help: String = "", onClick: () -> Unit) {
-    Column(modifier.background(if (selected) HarborColors.Surface else HarborColors.Surface.copy(alpha = .4f), RoundedCornerShape(6.dp))
+    Column(modifier.background(if (selected) HarborColors.Surface else HarborColors.SurfaceSolid.copy(alpha = .4f), RoundedCornerShape(6.dp))
         .border(1.dp, if (selected) HarborColors.Ink else HarborColors.EdgeSoft, RoundedCornerShape(6.dp))
         .clickable(enabled = enabled, onClick = onClick).padding(10.dp), horizontalAlignment = if (help.isEmpty()) Alignment.CenterHorizontally else Alignment.Start,
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -148,7 +149,7 @@ internal fun SettingsModal(title: String, busy: Boolean, error: String?, onClose
     Dialog(onDismissRequest = { if (!busy) onClose() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.padding(16.dp).widthIn(max = maxWidth).fillMaxWidth()
             .then(if (compact) Modifier.heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * .88f).dp) else Modifier.fillMaxHeight(.88f))
-            .background(HarborColors.Surface, RoundedCornerShape(12.dp)).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp))) {
+            .glassWindow(RoundedCornerShape(12.dp), HarborColors.Surface, HarborColors.EdgeSoft)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, Modifier.weight(1f), color = HarborColors.Ink, fontSize = 20.sp)
                 IconButton(enabled = !busy, onClick = onClose) { SettingsIcon("Close", "Close", 20.dp, HarborColors.InkMuted) }

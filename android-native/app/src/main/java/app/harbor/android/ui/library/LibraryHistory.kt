@@ -2,6 +2,8 @@
 
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glass
+import app.harbor.android.ui.theme.glassWindow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -134,7 +136,7 @@ internal fun LibraryHistoryTab(repository: Repository, onOpen: (Meta) -> Unit) {
         val capturedAccount = remember(target) { account }
         val capturedProfile = remember(target) { profile?.id }
         Dialog(onDismissRequest = { if (!busy) clearTarget = null }) {
-            Column(Modifier.clip(RoundedCornerShape(16.dp)).background(HarborColors.Elevated).padding(28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(Modifier.glassWindow(RoundedCornerShape(16.dp), HarborColors.Elevated).padding(28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text("Clear Stremio watch history for this title?", color = HarborColors.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                 Text("This clears playback progress and watched status for all of “${target.meta.name}” in Stremio, including every episode. Your watchlist membership and Trakt history are preserved.", color = HarborColors.InkMuted, fontSize = 14.sp, lineHeight = 21.sp)
                 if (clearError.isNotEmpty()) Text(clearError, color = Color(0xFFF87171), fontSize = 13.sp)
@@ -234,7 +236,7 @@ private fun HistoryEpisodeTile(repository: Repository, entry: HistoryTitle, onOp
         .map { it.replace(Regex("/t/p/(original|w1280|w780|w500)/"), "/t/p/w500/") }.distinct()
     var imageIndex by remember(candidates) { mutableIntStateOf(0) }
     Column(Modifier.fillMaxWidth().clickable { onOpen(entry.meta) }, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).glass(RoundedCornerShape(12.dp), HarborColors.Elevated)) {
             AsyncImage(candidates.getOrNull(imageIndex), null, contentScale = ContentScale.Crop, onError = { if (imageIndex < candidates.size) imageIndex++ }, modifier = Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, HarborColors.Canvas.copy(alpha = 0.8f)))))
             val minutes = Math.round((entry.duration - entry.position).coerceAtLeast(0) / 60_000.0).toInt()

@@ -1,5 +1,8 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
+import app.harbor.android.ui.theme.glassWindow
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -166,8 +169,7 @@ private fun groupImageFrom(context: Context, uri: Uri): String {
 @Composable
 private fun GroupInput(value: String, onChange: (String) -> Unit, placeholder: String = "", keyboard: KeyboardType = KeyboardType.Text) {
     Box(
-        Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Canvas)
-            .border(1.dp, GroupEdge, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp),
+        Modifier.fillMaxWidth().height(44.dp).glass(RoundedCornerShape(12.dp), HarborColors.Canvas, GroupEdge).padding(horizontal = 14.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
         if (value.isEmpty() && placeholder.isNotEmpty()) Text(placeholder, color = HarborColors.InkSubtle, fontSize = 14.sp, maxLines = 1)
@@ -238,7 +240,7 @@ internal fun MyGroupsTab(repository: Repository, selected: String?, onSelect: (S
         itemsIndexed(groups, key = { _, g -> g.id }) { index, entry ->
             Column(Modifier.clip(RoundedCornerShape(16.dp)).border(1.dp, GroupEdge, RoundedCornerShape(16.dp)).background(HarborColors.Elevated)) {
                 Column(Modifier.fillMaxWidth().clickable { onSelect(entry.id) }) {
-                    GroupArt(entry.image, Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(HarborColors.Canvas))
+                    GroupArt(entry.image, Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(if (HarborGlass.on) Color.Black.copy(alpha = 0.16f) else HarborColors.Canvas))
                     Text(
                         entry.name, color = HarborColors.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
@@ -283,8 +285,7 @@ private fun GroupEditor(repository: Repository, group: LibraryGroup?, onCancel: 
     Dialog(onDismissRequest = onCancel, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         app.harbor.android.ui.FillDialogWindow()
         Column(
-            Modifier.padding(20.dp).widthIn(max = 480.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(HarborColors.Elevated)
-                .border(1.dp, GroupEdge, RoundedCornerShape(16.dp)).verticalScroll(rememberScrollState()),
+            Modifier.padding(20.dp).widthIn(max = 480.dp).fillMaxWidth().glassWindow(RoundedCornerShape(16.dp), HarborColors.Elevated, GroupEdge).verticalScroll(rememberScrollState()),
         ) {
             Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, top = 18.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -310,8 +311,7 @@ private fun GroupEditor(repository: Repository, group: LibraryGroup?, onCancel: 
                     }
                     GroupArt(
                         image.takeIf { it.isNotEmpty() && LibraryGroups.validImage(it) },
-                        Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(HarborColors.Canvas)
-                            .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp)),
+                        Modifier.fillMaxWidth().aspectRatio(16f / 9f).glass(RoundedCornerShape(12.dp), HarborColors.Canvas, HarborColors.EdgeSoft),
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         GroupButton(if (uploading) "Loading…" else "Upload image", enabled = !uploading, icon = Icons.Rounded.Upload) { pick.launch("image/*") }
@@ -332,7 +332,7 @@ private fun GroupEditor(repository: Repository, group: LibraryGroup?, onCancel: 
                     var sectionMenu by remember { mutableStateOf(false) }
                     Box {
                         GroupButton(settings.libraryGroupSections.firstOrNull { it.id == section }?.name ?: "My Groups") { sectionMenu = true }
-                        androidx.compose.material3.DropdownMenu(sectionMenu, { sectionMenu = false }, containerColor = HarborColors.Elevated) {
+                        app.harbor.android.ui.theme.DropdownMenu(sectionMenu, { sectionMenu = false }, containerColor = HarborColors.Elevated) {
                             androidx.compose.material3.DropdownMenuItem(text = { Text("My Groups") }, onClick = { section = null; sectionMenu = false })
                             settings.libraryGroupSections.forEach { entry ->
                                 androidx.compose.material3.DropdownMenuItem(text = { Text(entry.name) }, onClick = { section = entry.id; sectionMenu = false })

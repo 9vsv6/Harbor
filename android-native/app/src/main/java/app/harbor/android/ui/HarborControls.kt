@@ -36,7 +36,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material3.DropdownMenu
+import app.harbor.android.ui.theme.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import app.harbor.android.i18n.Icon
 import app.harbor.android.i18n.Text
@@ -339,7 +339,7 @@ fun TickSlider(value: Float, steps: List<Float>, label: (Float) -> String, defau
             contentAlignment = Alignment.CenterStart,
         ) {
             val fraction = index.toFloat() / last
-            Box(Modifier.fillMaxWidth().height(16.dp).clip(RoundedCornerShape(8.dp)).background(HarborColors.Elevated))
+            Box(Modifier.fillMaxWidth().height(16.dp).glass(RoundedCornerShape(8.dp), HarborColors.Elevated))
             Box(Modifier.fillMaxWidth(fraction.coerceAtLeast(0.02f)).height(16.dp).clip(RoundedCornerShape(8.dp)).background(HarborColors.Accent))
             // Tick marks, one per step.
             Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -427,10 +427,10 @@ fun PositionGrid(selected: String, onPick: (String) -> Unit) {
                     row.forEach { (value, label) ->
                         val on = value == selected
                         val tile = Modifier.weight(1f).heightIn(min = 64.dp)
-                            .then(if (on) Modifier.clip(Tile).background(lerp(HarborColors.Canvas, HarborColors.Accent, 0.18f)) else Modifier.glass(Tile, HarborColors.Elevated))
+                            .then(if (on) Modifier.clip(Tile).background(lerp(HarborColors.Canvas, HarborColors.Accent, 0.18f)) else Modifier.glass(Tile, HarborColors.ElevatedSolid))
                             .border(1.dp, if (on) HarborColors.Accent else Color.Transparent, Tile).clickable { onPick(value) }
                         val content: @Composable () -> Unit = {
-                            Box(Modifier.size(width = 46.dp, height = 30.dp).clip(RoundedCornerShape(6.dp)).background(HarborColors.Canvas).padding(5.dp)) {
+                            Box(Modifier.size(width = 46.dp, height = 30.dp).glass(RoundedCornerShape(6.dp), HarborColors.Canvas).padding(5.dp)) {
                                 val align = when (value) {
                                     "top-left" -> Alignment.TopStart; "top" -> Alignment.TopCenter; "top-right" -> Alignment.TopEnd
                                     "left" -> Alignment.CenterStart; "center" -> Alignment.Center; "right" -> Alignment.CenterEnd

@@ -1,5 +1,6 @@
 package app.harbor.android.player
 
+import app.harbor.android.ui.theme.glassWindow
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
@@ -135,7 +136,7 @@ private fun TrackerSyncPill(event: TrackerSyncEvent) {
             transformOrigin = TransformOrigin(1f, 0f)
             shape = CircleShape
             shadowElevation = 24.dp.toPx()
-        }.background(HarborColors.Surface.copy(alpha = 0.98f), CircleShape)
+        }.glassWindow(CircleShape, HarborColors.SurfaceSolid.copy(alpha = 0.98f))
             .border(1.dp, HarborColors.EdgeSoft, CircleShape)
             .padding(start = 10.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

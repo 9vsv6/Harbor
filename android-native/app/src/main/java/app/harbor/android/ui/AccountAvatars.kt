@@ -1,5 +1,7 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glass
+import app.harbor.android.ui.theme.glassWindow
 import android.graphics.Canvas
 import android.graphics.ColorFilter
 import android.graphics.Movie
@@ -342,13 +344,13 @@ internal fun AvatarLibraryDialog(current: String?, onPick: (String) -> Unit, onD
     val matches = all.filter { it.name.contains(query.trim(), true) }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.safeDrawingPadding().imePadding().padding(16.dp).widthIn(max = 680.dp).fillMaxWidth().heightIn(max = 700.dp)
-            .clip(RoundedCornerShape(12.dp)).background(HarborColors.Canvas).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            .glassWindow(RoundedCornerShape(12.dp), HarborColors.Canvas, HarborColors.EdgeSoft).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text("Choose an avatar", color = HarborColors.Ink, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
             OptionScale(listOf("" to "Harbor (${bundled.size})") + packs.map { it.id to "${it.name} (${it.items.size})" }, { it == selected }) { selected = it }
             HTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("Search") }, singleLine = true)
             LazyVerticalGrid(columns = GridCells.Adaptive(64.dp), modifier = Modifier.weight(1f, fill = false).heightIn(max = 400.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(matches.size) { index -> val avatar = matches[index]
-                    Box(Modifier.size(64.dp).border(3.dp, if (current == avatar.url) HarborColors.Accent else Color.Transparent, CircleShape).padding(3.dp).clip(CircleShape).background(HarborColors.Elevated).clickable { onPick(avatar.url) }) {
+                    Box(Modifier.size(64.dp).border(3.dp, if (current == avatar.url) HarborColors.Accent else Color.Transparent, CircleShape).padding(3.dp).glass(CircleShape, HarborColors.Elevated).clickable { onPick(avatar.url) }) {
                         AccountAvatarImage(avatar.url, avatar.name, Modifier.fillMaxSize())
                     }
                 }

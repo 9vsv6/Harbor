@@ -1,5 +1,7 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glass
+import app.harbor.android.ui.theme.glassWindow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,7 +24,7 @@ import androidx.compose.material.icons.rounded.PriorityHigh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
+import app.harbor.android.ui.theme.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -60,7 +62,7 @@ private val Broken = Color(0xFFEF4444)
 @Composable
 internal fun PluginCheckSheet(plugin: InstalledPlugin, onClose: () -> Unit) {
     if (Perf.isTv) Dialog(onDismissRequest = onClose) {
-        Column(Modifier.widthIn(max = 460.dp).clip(RoundedCornerShape(24.dp)).background(HarborColors.Surface).verticalScroll(rememberScrollState()).padding(24.dp)) { CheckBody(plugin, onClose) }
+        Column(Modifier.widthIn(max = 460.dp).glassWindow(RoundedCornerShape(24.dp), HarborColors.Surface).verticalScroll(rememberScrollState()).padding(24.dp)) { CheckBody(plugin, onClose) }
     } else ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = HarborColors.Surface) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 20.dp)) { CheckBody(plugin, onClose) }
     }
@@ -111,7 +113,7 @@ private fun CheckBody(plugin: InstalledPlugin, onClose: () -> Unit) {
                 )
             }
         }
-        if (!done?.found.isNullOrEmpty()) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(HarborColors.Elevated)) {
+        if (!done?.found.isNullOrEmpty()) Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(16.dp), HarborColors.Elevated)) {
             done?.found?.forEachIndexed { i, (name, count) ->
                 if (i > 0) Box(Modifier.fillMaxWidth().padding(start = 16.dp).height(1.dp).background(HarborColors.EdgeSoft))
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

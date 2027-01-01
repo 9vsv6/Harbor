@@ -1,5 +1,7 @@
 package app.harbor.android.player
 
+import app.harbor.android.ui.theme.glassWindow
+import app.harbor.android.ui.theme.glass
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearOutSlowInEasing
@@ -111,7 +113,7 @@ private fun Modifier.roomButton(state: PlayerState) = padding(start = 22.dp, top
 @Composable
 private fun RoomPill(people: Int?, onClick: () -> Unit) {
     Row(
-        Modifier.clip(RoundedCornerShape(50)).background(if (people == null) Color.Transparent else Glass).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 7.dp),
+        Modifier.glassWindow(RoundedCornerShape(50), if (people == null) Color.Transparent else Glass).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         Icon(painterResource(R.drawable.set_users), null, tint = HarborColors.Accent, modifier = Modifier.size(15.dp))
@@ -129,7 +131,7 @@ private fun RoomTools(people: Int) {
             RoomPill(people) { Together.sheet.value = true }
             if (unread) Box(Modifier.align(Alignment.TopEnd).size(9.dp).clip(CircleShape).background(HarborColors.Accent))
         }
-        Row(Modifier.widthIn(max = 420.dp).clip(RoundedCornerShape(50)).background(Glass).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.widthIn(max = 420.dp).glassWindow(RoundedCornerShape(50), Glass).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
             if (!reacting) Emoji("😂", 15) { reacting = true }
             else ROOM_REACTIONS.forEach { emoji -> Emoji(emoji, 22) { Together.react(emoji) } }
         }
@@ -144,7 +146,7 @@ private fun Emoji(emoji: String, size: Int, onClick: () -> Unit) {
 @Composable
 private fun Pill(modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
     Row(
-        modifier.clip(RoundedCornerShape(50)).background(Glass).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(50)).padding(horizontal = 16.dp, vertical = 9.dp),
+        modifier.glassWindow(RoundedCornerShape(50), Glass, HarborColors.EdgeSoft).padding(horizontal = 16.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) { content() }
 }
@@ -204,7 +206,7 @@ private fun BoxScope.Lobby(sync: RoomSync, hosting: Boolean) {
     var longWait by remember(sync) { mutableStateOf(false) }
     LaunchedEffect(sync) { delay(45_000); longWait = true }
     Column(
-        Modifier.align(Alignment.Center).padding(20.dp).widthIn(max = 460.dp).clip(RoundedCornerShape(24.dp)).background(lerp(HarborColors.Canvas, HarborColors.Surface, 0.625f).copy(alpha = 0.949f))
+        Modifier.align(Alignment.Center).padding(20.dp).widthIn(max = 460.dp).clip(RoundedCornerShape(24.dp)).background(lerp(HarborColors.Canvas, HarborColors.SurfaceSolid, 0.625f).copy(alpha = 0.949f))
             .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(24.dp)).clickable(enabled = false) {}.padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -221,7 +223,7 @@ private fun BoxScope.Lobby(sync: RoomSync, hosting: Boolean) {
         FlowRow(Modifier.heightIn(max = 96.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             room.participants.forEach { person ->
                 Row(
-                    Modifier.clip(RoundedCornerShape(50)).background(HarborColors.Elevated).padding(horizontal = 11.dp, vertical = 6.dp),
+                    Modifier.glass(RoundedCornerShape(50), HarborColors.Elevated).padding(horizontal = 11.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
                 ) {
                     Box(Modifier.size(8.dp).clip(CircleShape).background(if (person.ready) app.harbor.android.ui.Success else HarborColors.InkSubtle))
@@ -254,7 +256,7 @@ private fun ChatPeek(modifier: Modifier) {
     }
     AnimatedVisibility(until > 0 && line != null, modifier, enter = fadeIn(), exit = fadeOut()) {
         if (line != null) Column(
-            Modifier.widthIn(max = 340.dp).clip(RoundedCornerShape(16.dp)).background(Glass).clickable { Together.sheet.value = true }.padding(horizontal = 14.dp, vertical = 9.dp),
+            Modifier.widthIn(max = 340.dp).glassWindow(RoundedCornerShape(16.dp), Glass).clickable { Together.sheet.value = true }.padding(horizontal = 14.dp, vertical = 9.dp),
         ) {
             NameText(line.name, color = HarborColors.Accent, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             NameText(line.text, color = Color.White, fontSize = 14.5.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -300,7 +302,7 @@ private fun BoxScope.HostLeft(session: RoomSession) {
     val name = session.hostLeft.collectAsState().value ?: return
     val context = LocalContext.current
     Column(
-        Modifier.align(Alignment.Center).padding(20.dp).widthIn(max = 420.dp).clip(RoundedCornerShape(24.dp)).background(lerp(HarborColors.Canvas, HarborColors.Surface, 0.625f).copy(alpha = 0.949f))
+        Modifier.align(Alignment.Center).padding(20.dp).widthIn(max = 420.dp).clip(RoundedCornerShape(24.dp)).background(lerp(HarborColors.Canvas, HarborColors.SurfaceSolid, 0.625f).copy(alpha = 0.949f))
             .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(24.dp)).clickable(enabled = false) {}.padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

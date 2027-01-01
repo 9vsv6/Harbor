@@ -1,5 +1,7 @@
 package app.harbor.android.ui.live
 
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -156,7 +158,7 @@ private fun Hero(items: List<NowItem>, now: State<Long>, height: Dp, wide: Boole
         delay(9_000)
         if (!pager.isScrollInProgress) pager.animateScrollToPage((pager.settledPage + 1) % items.size)
     }
-    Box(modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(12.dp)).background(HarborColors.Surface)) {
+    Box(modifier.fillMaxWidth().height(height).glass(RoundedCornerShape(12.dp), HarborColors.Surface)) {
         HorizontalPager(pager, key = { items.getOrNull(it)?.channel?.id ?: it }) { page ->
             val item = items.getOrNull(page) ?: return@HorizontalPager
             HeroPage(item, now.value, wide, page == pager.settledPage, { playing = it }) { onPlay(item.channel) }
@@ -232,7 +234,7 @@ private fun MoreOnNow(items: List<NowItem>, modifier: Modifier, onPlay: (IptvCha
                 var broken by remember(item.channel.id) { mutableStateOf(setOf<String>()) }
                 val picture = listOfNotNull(art?.poster, item.now.current?.iconUrl).firstOrNull { it !in broken }
                 Column(Modifier.width(164.dp).clickable { onPlay(item.channel) }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
+                    Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).glass(RoundedCornerShape(10.dp), HarborColors.Elevated), contentAlignment = Alignment.Center) {
                         if (picture != null) AsyncImage(picture, null, contentScale = ContentScale.Crop, onError = { broken = broken + picture }, modifier = Modifier.fillMaxSize())
                         else ChannelLogo(item.channel.logo, Modifier.width(112.dp).height(90.dp), 34.dp)
                         Box(Modifier.align(Alignment.TopStart).padding(8.dp)) { LiveBadge(small = true) }
@@ -253,11 +255,11 @@ private fun GuideCard(item: NowItem, modifier: Modifier, onPlay: (IptvChannel) -
     val context = LocalContext.current
     val ch = item.channel
     Column(
-        modifier.height(132.dp).clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(10.dp)).clickable { onPlay(ch) }.padding(14.dp),
+        modifier.height(132.dp).glass(RoundedCornerShape(10.dp), HarborColors.Elevated, HarborColors.EdgeSoft).clickable { onPlay(ch) }.padding(14.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.size(48.dp, 28.dp).clip(RoundedCornerShape(4.dp)).background(HarborColors.Canvas.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(48.dp, 28.dp).glass(RoundedCornerShape(4.dp), if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
                 ChannelLogo(ch.logo, Modifier.fillMaxSize().padding(4.dp), 14.dp)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -288,7 +290,7 @@ internal fun NowCard(item: NowItem, now: Long, modifier: Modifier, onPlay: (Iptv
     val art = rememberLiveArt(ch, item.artKey)
     var broken by remember(ch.id) { mutableStateOf(setOf<String>()) }
     val picture = listOfNotNull(art?.background, item.now.current?.iconUrl).firstOrNull { it !in broken }
-    Box(modifier.aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(10.dp)).clickable { onPlay(ch) }) {
+    Box(modifier.aspectRatio(16f / 9f).glass(RoundedCornerShape(10.dp), HarborColors.Elevated, HarborColors.EdgeSoft).clickable { onPlay(ch) }) {
         if (picture != null) AsyncImage(picture, null, contentScale = ContentScale.Crop, onError = { broken = broken + picture }, modifier = Modifier.fillMaxSize())
         else Box(Modifier.fillMaxSize().padding(bottom = 34.dp), contentAlignment = Alignment.Center) { ChannelLogo(ch.logo, Modifier.width(120.dp).height(56.dp), 32.dp) }
         Box(Modifier.fillMaxSize().background(HeroShade))

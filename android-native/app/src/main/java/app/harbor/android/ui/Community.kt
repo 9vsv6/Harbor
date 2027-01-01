@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glass
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -25,7 +26,7 @@ import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.automirrored.rounded.StarHalf
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
+import app.harbor.android.ui.theme.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.draw.rotate
@@ -138,7 +139,7 @@ internal fun TraktCommentsSection(
             }
             AnimatedVisibility(!collapsed, enter = expandVertically(tween(280)), exit = shrinkVertically(tween(280))) {
                 Text(unavailableReason, color = HarborColors.InkMuted, fontSize = 13.sp,
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp)).padding(16.dp))
+                    modifier = Modifier.fillMaxWidth().glass(RoundedCornerShape(12.dp), HarborColors.Elevated, HarborColors.EdgeSoft).padding(16.dp))
             }
         }
         return
@@ -324,8 +325,7 @@ private fun DetailCommentComposer(actions: TraktCommentInteractions, onPost: sus
             CommentAvatar(actions.username.orEmpty(), actions.username?.let { "https://walter.trakt.tv/users/$it/avatars/medium" }, 32.dp)
             BasicTextField(text, { text = it; error = null }, enabled = !busy,
                 textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 13.sp, textDirection = TextDirection.Content), cursorBrush = SolidColor(HarborColors.Ink),
-                modifier = Modifier.weight(1f).heightIn(min = 36.dp, max = 128.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated)
-                    .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 8.dp),
+                modifier = Modifier.weight(1f).heightIn(min = 36.dp, max = 128.dp).glass(RoundedCornerShape(12.dp), HarborColors.Elevated, HarborColors.EdgeSoft).padding(horizontal = 14.dp, vertical = 8.dp),
                 decorationBox = { field -> Box { if (text.isEmpty()) Text("Write a comment...", color = HarborColors.InkMuted.copy(alpha = 0.5f), fontSize = 13.sp); field() } })
             Box(Modifier.size(42.dp, 36.dp).clip(RoundedCornerShape(12.dp)).background(if (busy || text.isBlank()) HarborColors.InkMuted.copy(alpha = 0.2f) else HarborColors.Ink)
                 .clickable(enabled = !busy && text.isNotBlank(), onClickLabel = "Post comment") {
@@ -363,7 +363,7 @@ private fun DetailCommentCard(comment: TraktComment, actions: TraktCommentIntera
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val shape = RoundedCornerShape(if (reply) 8.dp else 12.dp)
-    Row(Modifier.fillMaxWidth().clip(shape).background(if (reply) HarborColors.Raised.copy(alpha = 0.5f) else HarborColors.Elevated)
+    Row(Modifier.fillMaxWidth().clip(shape).background(if (reply) HarborColors.RaisedSolid.copy(alpha = 0.5f) else HarborColors.Elevated)
         .then(if (reply) Modifier else Modifier.border(1.dp, HarborColors.EdgeSoft, shape)).padding(if (reply) 12.dp else 16.dp), horizontalArrangement = Arrangement.spacedBy(if (reply) 8.dp else 12.dp)) {
         CommentAvatar(comment.user, comment.avatar ?: comment.username?.let { "https://walter.trakt.tv/users/$it/avatars/medium" }, if (reply) 24.dp else 36.dp)
         Column(Modifier.weight(1f)) {
@@ -554,7 +554,7 @@ private fun CommentTranslationBar(translator: CommentTranslator, texts: List<Str
 private fun CommentSkeleton() {
     val pulse by rememberInfiniteTransition(label = "Comment loading").animateFloat(1f, 0.5f, infiniteRepeatable(tween(1000), RepeatMode.Reverse), label = "Comment loading opacity")
     val color = HarborColors.InkMuted.copy(alpha = 0.2f * pulse)
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp)).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(Modifier.fillMaxWidth().glass(RoundedCornerShape(12.dp), HarborColors.Elevated, HarborColors.EdgeSoft).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(Modifier.size(36.dp).clip(CircleShape).background(color))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Box(Modifier.size(96.dp, 12.dp).background(color))
@@ -663,11 +663,11 @@ internal fun ReviewCard(
     var translationError by remember(text, translationTarget) { mutableStateOf(false) }
     val translationScope = rememberCoroutineScope()
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(HarborColors.Surface).animateContentSize().padding(18.dp),
+        Modifier.fillMaxWidth().glass(RoundedCornerShape(18.dp), HarborColors.Surface).animateContentSize().padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.size(34.dp).clip(CircleShape).background(HarborColors.Elevated).clickable(enabled = onAuthor != null) { onAuthor?.invoke() }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(34.dp).glass(CircleShape, HarborColors.Elevated).clickable(enabled = onAuthor != null) { onAuthor?.invoke() }, contentAlignment = Alignment.Center) {
                 if (avatar != null) AsyncImage(avatar, null, contentScale = ContentScale.Crop, modifier = Modifier.size(34.dp))
                 else Text(name.take(1).uppercase(), color = HarborColors.InkMuted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
@@ -700,7 +700,7 @@ internal fun ReviewCard(
                     color = HarborColors.Ink,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.align(Alignment.Center).clip(RoundedCornerShape(50)).background(HarborColors.Elevated).padding(horizontal = 14.dp, vertical = 7.dp),
+                    modifier = Modifier.align(Alignment.Center).glass(RoundedCornerShape(50), HarborColors.Elevated).padding(horizontal = 14.dp, vertical = 7.dp),
                 )
             }
         }

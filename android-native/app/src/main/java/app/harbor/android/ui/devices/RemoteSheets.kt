@@ -1,5 +1,8 @@
 package app.harbor.android.ui.devices
 
+import app.harbor.android.ui.theme.harborPage
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -135,9 +138,7 @@ private fun RemoteBottomSheet(
                     .fillMaxWidth()
                     .heightIn(max = maxSheetHeight)
                     .graphicsLayer { translationY = animatedOffset.coerceAtLeast(0f) }
-                    .clip(SheetTopShape)
-                    .background(HarborColors.Elevated)
-                    .border(1.dp, HarborColors.EdgeSoft.copy(alpha = 0.6f), SheetTopShape)
+                    .glass(SheetTopShape, HarborColors.Elevated, HarborColors.edgeSoft(0.6f))
                     .clickable(remember { MutableInteractionSource() }, null) {}
                     .navigationBarsPadding(),
             ) {
@@ -391,8 +392,7 @@ private fun RendererRow(
                 )
                 if (badge != null) {
                     Box(
-                        Modifier.clip(RoundedCornerShape(6.dp))
-                            .background(HarborColors.Raised)
+                        Modifier.glass(RoundedCornerShape(6.dp), HarborColors.Raised)
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                     ) {
                         NameText(badge, color = HarborColors.InkSubtle, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
@@ -445,8 +445,7 @@ internal fun LeaveConfirmSheet(
             if (hasCard) {
                 Row(
                     Modifier.fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(HarborColors.Raised.copy(alpha = 0.4f))
+                        .glass(RoundedCornerShape(16.dp), if (HarborGlass.on) HarborColors.Raised else HarborColors.RaisedSolid.copy(alpha = 0.4f))
                         .padding(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -457,8 +456,7 @@ internal fun LeaveConfirmSheet(
                             null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.width(38.dp).height(56.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(HarborColors.Raised),
+                                .glass(RoundedCornerShape(8.dp), HarborColors.Raised),
                         )
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -489,8 +487,7 @@ internal fun LeaveConfirmSheet(
                 Box(
                     Modifier.weight(1f)
                         .heightIn(min = 48.dp)
-                        .clip(CircleShape)
-                        .background(HarborColors.Raised)
+                        .glass(CircleShape, HarborColors.Raised)
                         .clickable(onClick = onCancel)
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     contentAlignment = Alignment.Center,
@@ -556,7 +553,7 @@ internal fun RemoteKeyboardOverlay(
 
         Column(
             Modifier.fillMaxSize()
-                .background(HarborColors.Canvas)
+                .harborPage()
                 .clickable(remember { MutableInteractionSource() }, null) {}
                 .statusBarsPadding()
                 .navigationBarsPadding()
@@ -576,8 +573,7 @@ internal fun RemoteKeyboardOverlay(
                 )
                 Box(
                     Modifier.heightIn(min = 44.dp)
-                        .clip(CircleShape)
-                        .background(HarborColors.Elevated)
+                        .glass(CircleShape, HarborColors.Elevated)
                         .clickable(onClick = finish)
                         .padding(horizontal = 18.dp, vertical = 10.dp),
                     contentAlignment = Alignment.Center,

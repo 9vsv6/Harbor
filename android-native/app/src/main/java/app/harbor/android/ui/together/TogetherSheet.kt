@@ -1,5 +1,8 @@
 package app.harbor.android.ui.together
 
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
+import app.harbor.android.ui.theme.glassWindow
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -166,7 +169,7 @@ private fun Popover(title: String, onClose: () -> Unit, action: @Composable () -
                 enter = fadeIn(tween(160)) + slideInVertically(tween(200)) { -it / 24 },
             ) {
                 Column(
-                    Modifier.widthIn(max = 444.dp).fillMaxWidth().shadow(18.dp, PopoverShape).clip(PopoverShape).background(HarborColors.Elevated)
+                    Modifier.widthIn(max = 444.dp).fillMaxWidth().shadow(18.dp, PopoverShape).glassWindow(PopoverShape, HarborColors.Elevated)
                         // Taps on the panel stay on it.
                         .clickable(remember { MutableInteractionSource() }, null) {}
                         .verticalScroll(rememberScrollState()).padding(22.dp),
@@ -198,7 +201,7 @@ private fun Small(text: String, color: Color = HarborColors.InkSubtle) =
 /** A darker part of the panel. */
 @Composable
 private fun Part(gap: Dp = 8.dp, content: @Composable ColumnScope.() -> Unit) =
-    Column(Modifier.fillMaxWidth().clip(FieldShape).background(HarborColors.Canvas.copy(alpha = 0.5f)).padding(horizontal = 15.dp, vertical = 13.dp), verticalArrangement = Arrangement.spacedBy(gap), content = content)
+    Column(Modifier.fillMaxWidth().glass(FieldShape, if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.5f)).padding(horizontal = 15.dp, vertical = 13.dp), verticalArrangement = Arrangement.spacedBy(gap), content = content)
 
 /** PC's three buttons: the white one across the panel, and the quiet ones. */
 @Composable
@@ -226,7 +229,7 @@ private fun DarkField(value: String, hint: String, modifier: Modifier = Modifier
         fontFamily = if (spaced) FontFamily.Monospace else appFont(), color = HarborColors.Ink, fontSize = if (spaced) 17.sp else 15.sp,
         letterSpacing = if (spaced) 5.sp else 0.sp, textAlign = if (spaced) TextAlign.Center else TextAlign.Start, textDirection = if (spaced) TextDirection.Ltr else TextDirection.Content,
     )
-    Box(modifier.heightIn(min = 44.dp).clip(FieldShape).background(HarborColors.Canvas).tvFieldRing(FieldShape).padding(horizontal = 14.dp, vertical = 10.dp), contentAlignment = Alignment.CenterStart) {
+    Box(modifier.heightIn(min = 44.dp).glass(FieldShape, HarborColors.Canvas).tvFieldRing(FieldShape).padding(horizontal = 14.dp, vertical = 10.dp), contentAlignment = Alignment.CenterStart) {
         if (value.isEmpty()) androidx.compose.material3.Text(hint, style = style, color = HarborColors.InkSubtle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
         BasicTextField(
             value, onChange, Modifier.fillMaxWidth().then(typing.modifier), singleLine = true, readOnly = !typing.active, textStyle = style,
@@ -306,7 +309,7 @@ private fun NeedsRelay(onSettings: (() -> Unit)?) {
 private fun Outside() {
     val settings by Together.settings.collectAsState()
     Together.rejoinable()?.let { saved ->
-        Row(Modifier.fillMaxWidth().clip(FieldShape).background(HarborColors.Canvas.copy(alpha = 0.5f)).padding(start = 15.dp, end = 10.dp, top = 9.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth().glass(FieldShape, if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.5f)).padding(start = 15.dp, end = 10.dp, top = 9.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(Modifier.weight(1f)) {
                 Text("Rejoin watch party", color = HarborColors.Ink, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
                 NameText(saved.room, color = HarborColors.InkMuted, fontSize = 13.sp, fontFamily = FontFamily.Monospace, letterSpacing = 2.sp)
@@ -340,7 +343,7 @@ private fun Invite(onBack: () -> Unit) {
     val link = Together.roomInvite()?.webLink()
     var copied by remember { mutableStateOf(false) }
     LaunchedEffect(copied) { if (copied) { delay(1400); copied = false } }
-    Column(Modifier.fillMaxWidth().clip(WideShape).background(HarborColors.Canvas.copy(alpha = 0.6f)).border(1.dp, PanelEdge, WideShape).padding(15.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+    Column(Modifier.fillMaxWidth().glass(WideShape, if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.6f), PanelEdge).padding(15.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
         if (link == null) {
             Text("Start a room first.", color = HarborColors.Ink, fontSize = 14.5.sp)
             Text("Once you're in a room you can copy a link that joins anyone instantly: it sets the relay URL and the room code in one click.", color = HarborColors.InkMuted, fontSize = 13.5.sp, lineHeight = 19.sp)
@@ -350,7 +353,7 @@ private fun Invite(onBack: () -> Unit) {
         Small("Invite link")
         NameText(
             "\u200E$link", color = HarborColors.Ink, fontFamily = FontFamily.Monospace, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth().clip(FieldShape).background(HarborColors.Canvas).border(1.dp, PanelEdge, FieldShape).padding(horizontal = 13.dp, vertical = 13.dp),
+            modifier = Modifier.fillMaxWidth().glass(FieldShape, HarborColors.Canvas, PanelEdge).padding(horizontal = 13.dp, vertical = 13.dp),
         )
         WhiteButton(if (copied) "Link copied" else "Copy invite link", Modifier.fillMaxWidth(), if (copied) Icons.Rounded.Check else Icons.Rounded.Link) { copy(context, link, "Link copied"); copied = true }
         QuietButton("Share", Modifier.fillMaxWidth(), Icons.Rounded.Share) {
@@ -393,7 +396,7 @@ private fun InRoom(room: RoomSnapshot, onSettings: (() -> Unit)?, onClose: () ->
         NowWatching(state, if (opens) ({ Together.offerAgain(); onClose() }) else null)
     }
 
-    Row(Modifier.fillMaxWidth().clip(FieldShape).background(HarborColors.Canvas.copy(alpha = 0.5f)).padding(start = 15.dp, end = 11.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().glass(FieldShape, if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.5f)).padding(start = 15.dp, end = 11.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Small("Room code")
             Code(room.room.orEmpty())
@@ -417,7 +420,7 @@ private fun NowWatching(state: SyncState, onOpen: (() -> Unit)?) = Row(
         .then(if (onOpen != null) Modifier.clickable(role = Role.Button, onClick = onOpen) else Modifier).padding(9.dp),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp),
 ) {
-    Box(Modifier.size(36.dp, 53.dp).clip(PopoverShape).background(HarborColors.Canvas.copy(alpha = 0.6f))) {
+    Box(Modifier.size(36.dp, 53.dp).glass(PopoverShape, if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.6f))) {
         state.posterUrl?.let { coil.compose.AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop) }
     }
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -446,7 +449,7 @@ private fun Initial(name: String, color: Color, size: Int) = Box(Modifier.size(s
 @Composable
 private fun Person(person: Participant, room: RoomSnapshot) = Row(
     // PC's chips are the panel's own colour there; a step lighter, they can be seen.
-    Modifier.clip(CircleShape).background(HarborColors.Raised.copy(alpha = 0.7f)).padding(start = 3.dp, end = 12.dp, top = 3.dp, bottom = 3.dp),
+    Modifier.glass(CircleShape, if (HarborGlass.on) HarborColors.Raised else HarborColors.RaisedSolid.copy(alpha = 0.7f)).padding(start = 3.dp, end = 12.dp, top = 3.dp, bottom = 3.dp),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
 ) {
     Initial(person.name, tint(person.color), 24)
@@ -466,7 +469,7 @@ private fun Chat(room: RoomSnapshot) {
     LaunchedEffect(lines.size) { if (lines.isNotEmpty()) list.animateScrollToItem(lines.lastIndex) }
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Small("Chat")
-        Box(Modifier.fillMaxWidth().height(160.dp).clip(FieldShape).background(HarborColors.Canvas.copy(alpha = 0.6f)).border(1.dp, PanelEdge, FieldShape)) {
+        Box(Modifier.fillMaxWidth().height(160.dp).glass(FieldShape, if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.6f), PanelEdge)) {
             if (lines.isEmpty()) Text("Say hi.", color = HarborColors.InkSubtle, fontSize = 13.sp, modifier = Modifier.align(Alignment.Center))
             else LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(11.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(lines) { line ->

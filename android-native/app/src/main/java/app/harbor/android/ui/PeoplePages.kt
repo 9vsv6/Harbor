@@ -1,5 +1,7 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glassPageTop
+import app.harbor.android.ui.theme.glass
 import app.harbor.android.ui.theme.PageFade
 import app.harbor.android.ui.theme.harborPage
 import android.net.Uri
@@ -89,7 +91,8 @@ private fun BackBar(onBack: () -> Unit) {
     // The remote's Back key goes back on a TV; the button is for touch.
     if (Perf.isTv) return
     // A shade behind the status bar, so the page doesn't scroll under the clock.
-    Column {
+    if (app.harbor.android.ui.theme.HarborGlass.on) Box(Modifier.fillMaxWidth().glassPageTop().windowInsetsTopHeight(androidx.compose.foundation.layout.WindowInsets.statusBars))
+    else Column {
         Box(Modifier.fillMaxWidth().windowInsetsTopHeight(androidx.compose.foundation.layout.WindowInsets.statusBars).harborPage())
         Box(Modifier.fillMaxWidth().height(14.dp).background(Brush.verticalGradient(0f to HarborColors.Canvas, 1f to Color.Transparent)))
     }
@@ -220,7 +223,7 @@ private fun PersonHead(p: PersonDetail, awards: List<AwardEntry>, side: Dp, wide
 @Composable
 private fun Portrait(p: PersonDetail, width: Dp) {
     Box(
-        Modifier.width(width).aspectRatio(2f / 3f).clip(PageShape).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, PageShape),
+        Modifier.width(width).aspectRatio(2f / 3f).glass(PageShape, HarborColors.Elevated, HarborColors.EdgeSoft),
         contentAlignment = Alignment.Center,
     ) {
         if (p.photo != null) AsyncImage(p.photo, p.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -382,7 +385,7 @@ fun AwardsScreen(onBack: () -> Unit, onRoute: (String) -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     rowAwards.forEach { a ->
                         Column(
-                            Modifier.weight(1f).let { if (a.key == list.first().key) it.focusRequester(first) else it }.clip(PageShape).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, PageShape)
+                            Modifier.weight(1f).let { if (a.key == list.first().key) it.focusRequester(first) else it }.glass(PageShape, HarborColors.Surface, HarborColors.EdgeSoft)
                                 .clickable { onRoute(PeopleRoutes.award(a.key)) }.padding(18.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {

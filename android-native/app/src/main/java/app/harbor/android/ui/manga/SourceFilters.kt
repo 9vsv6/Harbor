@@ -1,5 +1,6 @@
 package app.harbor.android.ui.manga
 
+import app.harbor.android.ui.theme.glass
 import android.icu.util.ULocale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,11 +34,11 @@ import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
+import app.harbor.android.ui.theme.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import app.harbor.android.i18n.Icon
-import androidx.compose.material3.ModalBottomSheet
+import app.harbor.android.ui.theme.ModalBottomSheet
 import app.harbor.android.i18n.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -211,7 +212,7 @@ internal fun LanguageMark(lang: String, width: Dp = 27.dp) {
         val stripe = size.height / 9
         for (i in 0 until 4) drawRect(Color(0xFFDA121A), androidx.compose.ui.geometry.Offset(0f, stripe * (2 * i + 1)), androidx.compose.ui.geometry.Size(size.width, stripe))
     }
-    else if (flag != null && !failed) AsyncImage("https://flagcdn.com/w80/$flag.png", null, contentScale = ContentScale.Crop, onError = { failed = true }, modifier = Modifier.size(width, width * 2 / 3).clip(shape).background(HarborColors.Raised).border(1.dp, HarborColors.EdgeSoft, shape))
+    else if (flag != null && !failed) AsyncImage("https://flagcdn.com/w80/$flag.png", null, contentScale = ContentScale.Crop, onError = { failed = true }, modifier = Modifier.size(width, width * 2 / 3).glass(shape, HarborColors.Raised, HarborColors.EdgeSoft))
     else Box(Modifier.size(width, width * 2 / 3), contentAlignment = Alignment.Center) {
         Icon(if (lang == "all" || lang == "any") Icons.Rounded.Language else Icons.Rounded.Translate, null, tint = HarborColors.InkMuted, modifier = Modifier.size(width * 2 / 3))
     }

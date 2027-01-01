@@ -1,5 +1,6 @@
 package app.harbor.android.ui.sharedlist
 
+import app.harbor.android.ui.theme.glass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -90,9 +91,7 @@ private fun SharedListPosterCard(
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
-                .clip(shape)
-                .background(HarborColors.Elevated)
-                .border(1.dp, HarborColors.EdgeSoft, shape),
+                .glass(shape, HarborColors.Elevated, HarborColors.EdgeSoft),
             contentAlignment = Alignment.Center,
         ) {
             if (posterUrl != null) {

@@ -323,7 +323,7 @@ private fun TvMidwinterHero(
                     .background(
                         Brush.linearGradient(
                             0f to XfIce.copy(alpha = 0.14f),
-                            1f to HarborColors.Surface.copy(alpha = 0.65f),
+                            1f to HarborColors.SurfaceSolid.copy(alpha = 0.65f),
                         ),
                     )
                     .border(1.dp, XfFrostEdge, cardShape)

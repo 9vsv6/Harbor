@@ -1,5 +1,7 @@
 package app.harbor.android.ui.live
 
+import app.harbor.android.ui.theme.HarborGlass
+
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -44,12 +46,12 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
-import androidx.compose.material3.AlertDialog
+import app.harbor.android.ui.theme.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
+import app.harbor.android.ui.theme.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import app.harbor.android.i18n.Icon
-import androidx.compose.material3.ModalBottomSheet
+import app.harbor.android.ui.theme.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -204,7 +206,7 @@ internal fun RadioPage(lineup: LiveLineup, query: String, wide: Boolean) {
         } else if (text.isEmpty()) item(key = "hint", span = { GridItemSpan(maxLineSpan) }) {
             Text(
                 "Press the star on a station to keep it here, or add one by its address.", color = HarborColors.InkMuted, fontSize = 14.sp, lineHeight = 20.sp,
-                modifier = Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(HarborColors.Elevated).padding(16.dp),
+                modifier = Modifier.padding(top = 10.dp).fillMaxWidth().glass(RoundedCornerShape(14.dp), HarborColors.Elevated).padding(16.dp),
             )
         }
         if (theirs.isNotEmpty()) {
@@ -333,10 +335,10 @@ private fun StationCard(s: RadioStation, on: RadioNow?, saved: Boolean, onEdit: 
     val shape = RoundedCornerShape(14.dp)
     Box {
         Column(
-            Modifier.fillMaxWidth().height(156.dp).clip(shape).background(HarborColors.Elevated).border(1.dp, if (on != null) HarborColors.Ink.copy(alpha = 0.7f) else HarborColors.EdgeSoft, shape)
+            Modifier.fillMaxWidth().height(156.dp).glass(shape, HarborColors.Elevated, if (on != null) HarborColors.Ink.copy(alpha = 0.7f) else HarborColors.EdgeSoft)
                 .combinedClickable(onLongClick = { menu = true }, onClick = onPlay),
         ) {
-            Box(Modifier.fillMaxWidth().height(92.dp).background(HarborColors.Surface.copy(alpha = 0.7f))) {
+            Box(Modifier.fillMaxWidth().height(92.dp).background(if (HarborGlass.on) Color.Black.copy(alpha = 0.16f) else HarborColors.SurfaceSolid.copy(alpha = 0.7f))) {
                 StationLogo(s, Modifier.fillMaxSize().padding(horizontal = 36.dp, vertical = 14.dp))
                 if (on != null) Box(Modifier.align(Alignment.Center).size(42.dp).clip(CircleShape).background(HarborColors.Canvas.copy(alpha = 0.85f)), contentAlignment = Alignment.Center) { PlayGlyph(on, 24) }
                 Box(Modifier.align(Alignment.TopEnd).padding(5.dp)) { StarButton(saved, plate = true, size = 30.dp, icon = 17.dp) { Radio.toggle(s) } }
@@ -380,7 +382,7 @@ internal fun RadioBar(modifier: Modifier, onOpen: (() -> Unit)?) {
         modifier.fillMaxWidth().height(RadioBarHeight).glass(shape, HarborColors.Raised, HarborColors.EdgeSoft, floats = true).clickable(onClick = onOpen ?: RadioPlayer::toggle).padding(start = 10.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(42.dp).clip(RoundedCornerShape(10.dp)).background(HarborColors.Canvas.copy(alpha = 0.6f))) { NowArt(now, 4.dp, 20.dp) }
+        Box(Modifier.size(42.dp).glass(RoundedCornerShape(10.dp), if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.6f))) { NowArt(now, 4.dp, 20.dp) }
         Column(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             NameText(s.name, color = HarborColors.Ink, fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
@@ -405,7 +407,7 @@ internal val RadioBarRoom = RadioBarHeight + 12.dp
 @Composable
 internal fun CountryFlag(code: String, modifier: Modifier) {
     val shape = RoundedCornerShape(3.dp)
-    AsyncImage(remember(code) { IptvLogic.flagUrl(code)?.replace("/w40/", "/w80/") }, null, contentScale = ContentScale.Crop, modifier = modifier.clip(shape).background(HarborColors.Raised).border(1.dp, HarborColors.EdgeSoft, shape))
+    AsyncImage(remember(code) { IptvLogic.flagUrl(code)?.replace("/w40/", "/w80/") }, null, contentScale = ContentScale.Crop, modifier = modifier.glass(shape, HarborColors.Raised, HarborColors.EdgeSoft))
 }
 
 /** Takes the playlist button's place while the radio is open. */
@@ -413,7 +415,7 @@ internal fun CountryFlag(code: String, modifier: Modifier) {
 internal fun AddStationButton(modifier: Modifier) {
     var adding by remember { mutableStateOf(false) }
     Row(
-        modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp)).clickable { adding = true }.padding(start = 12.dp, end = 16.dp),
+        modifier.height(44.dp).glass(RoundedCornerShape(12.dp), HarborColors.Elevated, HarborColors.EdgeSoft).clickable { adding = true }.padding(start = 12.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Icon(Icons.Rounded.Add, null, tint = HarborColors.InkMuted, modifier = Modifier.size(18.dp))

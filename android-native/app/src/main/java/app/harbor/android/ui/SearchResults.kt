@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glass
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -135,7 +136,7 @@ internal fun SearchField(
         modifier = modifier.then(fieldModifier),
         decorationBox = { field ->
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(CircleShape).background(HarborColors.Surface)
+                Modifier.fillMaxWidth().heightIn(min = 52.dp).glass(CircleShape, HarborColors.Surface)
                     .border(if (focused) 1.5.dp else 1.dp, if (focused) HarborColors.Accent else HarborColors.EdgeSoft, CircleShape)
                     .padding(start = 18.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -204,18 +205,18 @@ internal fun TopMatchCard(found: Meta, repository: Repository, wide: Boolean, on
     val words = rememberHeroText(meta)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Box(
-        Modifier.fillMaxWidth().clip(CardShape).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, CardShape)
+        Modifier.fillMaxWidth().glass(CardShape, HarborColors.Surface, HarborColors.EdgeSoft)
             .titleClickable(found, onOpen),
     ) {
         val art = meta.background ?: meta.id.takeIf { it.startsWith("tt") }?.let { "https://images.metahub.space/background/medium/$it/img" }
         if (art != null) Box(Modifier.matchParentSize()) {
             AsyncImage(art, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.5f })
             // The words stay on a quiet ground: the picture shows towards the end of the card.
-            val stops = listOf(HarborColors.Surface, HarborColors.Surface.copy(alpha = 0.86f), HarborColors.Surface.copy(alpha = if (wide) 0.25f else 0.55f))
+            val stops = listOf(HarborColors.Surface, HarborColors.SurfaceSolid.copy(alpha = 0.86f), HarborColors.SurfaceSolid.copy(alpha = if (wide) 0.25f else 0.55f))
             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(if (rtl) stops.reversed() else stops)))
         }
         Row(Modifier.fillMaxWidth().padding(if (wide) 20.dp else 14.dp), horizontalArrangement = Arrangement.spacedBy(if (wide) 22.dp else 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(if (wide) 148.dp else 112.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(14.dp)).background(HarborColors.Elevated)) {
+            Box(Modifier.width(if (wide) 148.dp else 112.dp).aspectRatio(2f / 3f).glass(RoundedCornerShape(14.dp), HarborColors.Elevated)) {
                 TitlePoster(meta, null, Modifier.fillMaxSize())
             }
             Column(Modifier.weight(1f).widthIn(max = 620.dp), verticalArrangement = Arrangement.spacedBy(if (wide) 8.dp else 6.dp)) {
@@ -274,7 +275,7 @@ internal fun PersonTile(person: Tmdb.PersonHit, modifier: Modifier = Modifier, o
     Column(modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(bottom = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         AsyncImage(
             person.photo, null, contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxWidth().aspectRatio(1f).padding(4.dp).clip(CircleShape).background(HarborColors.Elevated),
+            modifier = Modifier.fillMaxWidth().aspectRatio(1f).padding(4.dp).glass(CircleShape, HarborColors.Elevated),
         )
         Words(person.name, color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
         // Kept as a line of its own even when empty, so every person in the row is as tall.
@@ -296,7 +297,7 @@ internal fun RecentSearches(history: List<String>, onPick: (String) -> Unit, onF
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             history.forEach { text ->
                 Row(
-                    Modifier.clip(CircleShape).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, CircleShape)
+                    Modifier.glass(CircleShape, HarborColors.Surface, HarborColors.EdgeSoft)
                         .clickable { onPick(text) }.padding(start = 14.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -335,7 +336,7 @@ internal fun SearchPlaceholder(columns: GridCells, padding: PaddingValues, wide:
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
         modifier = Modifier.fillMaxHeight().graphicsLayer { alpha = pulse },
     ) {
-        item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.fillMaxWidth().height(if (wide) 262.dp else 196.dp).clip(CardShape).background(HarborColors.Elevated)) }
-        items(12) { Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated)) }
+        item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.fillMaxWidth().height(if (wide) 262.dp else 196.dp).glass(CardShape, HarborColors.Elevated)) }
+        items(12) { Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).glass(RoundedCornerShape(12.dp), HarborColors.Elevated)) }
     }
 }

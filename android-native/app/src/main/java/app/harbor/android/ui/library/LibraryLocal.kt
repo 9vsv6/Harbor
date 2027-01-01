@@ -2,6 +2,8 @@
 
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glass
+import app.harbor.android.ui.theme.glassWindow
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -23,7 +25,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Storage
-import androidx.compose.material3.DropdownMenu
+import app.harbor.android.ui.theme.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import app.harbor.android.i18n.Icon
 import androidx.compose.runtime.*
@@ -202,7 +204,7 @@ internal fun LibraryLocalTab(repository: Repository, onPlayFile: (String, String
     }
     val pendingScan = pending
     if (pendingScan != null) Dialog(onDismissRequest = { pending = null }) {
-        Column(Modifier.clip(RoundedCornerShape(24.dp)).background(HarborColors.Elevated).padding(28.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        Column(Modifier.glassWindow(RoundedCornerShape(24.dp), HarborColors.Elevated).padding(28.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Text("How should we import this folder?", color = HarborColors.Ink, fontSize = 19.sp)
             val nfoCount = pendingScan.second.count { it.nfo != null }
             Text(if (nfoCount > 0) "Found $nfoCount .nfo files in this folder." else "No .nfo files detected. TMDB matching is recommended.", color = HarborColors.InkMuted, fontSize = 12.5.sp)
@@ -280,7 +282,7 @@ internal fun LibraryLocalTab(repository: Repository, onPlayFile: (String, String
     ReportLibraryFeatured(filtered.map { it.first().meta }.filterNot { it.id.startsWith("local:") })
     val toRemove = removing
     if (toRemove != null) Dialog(onDismissRequest = { removing = null }) {
-        Column(Modifier.clip(RoundedCornerShape(16.dp)).background(HarborColors.Elevated).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.glassWindow(RoundedCornerShape(16.dp), HarborColors.Elevated).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text("Remove ${toRemove.size} items from your library? Files on your device are not deleted.", color = HarborColors.Ink, fontSize = 14.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 GroupButton("Cancel") { removing = null }
@@ -294,7 +296,7 @@ internal fun LibraryLocalTab(repository: Repository, onPlayFile: (String, String
     }
     val choice = choosing
     if (choice != null) Dialog(onDismissRequest = { choosing = null }) {
-        Column(Modifier.clip(RoundedCornerShape(16.dp)).background(HarborColors.Elevated).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.glassWindow(RoundedCornerShape(16.dp), HarborColors.Elevated).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(if (choice.first().meta.type == "movie") "Choose version" else "Choose episode", color = HarborColors.Ink, fontSize = 19.sp)
             LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(choice.sortedWith(compareBy({ it.season }, { it.episode }, { it.filename })), key = { it.uri }) { file ->
@@ -311,7 +313,7 @@ internal fun LibraryLocalTab(repository: Repository, onPlayFile: (String, String
         identifying = null
     }
     if (foldersOpen) Dialog(onDismissRequest = { foldersOpen = false }) {
-        Column(Modifier.clip(RoundedCornerShape(24.dp)).background(HarborColors.Elevated).padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        Column(Modifier.glassWindow(RoundedCornerShape(24.dp), HarborColors.Elevated).padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Text("Your folders", color = HarborColors.Ink, fontSize = 19.sp)
             Text("Folders Harbor imported your movies and shows from. Rescan to pick up new files.", color = HarborColors.InkMuted, fontSize = 12.5.sp)
             var autoScan by remember(prefs) { mutableStateOf(prefs.getBoolean("local.autoScan", true)) }
@@ -445,7 +447,7 @@ private fun LocalIdentify(repository: Repository, initial: LocalLibraryFile, onC
         finally { loading = false }
     }
     Dialog(onDismissRequest = onClose) {
-        Column(Modifier.clip(RoundedCornerShape(24.dp)).background(HarborColors.Elevated).padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        Column(Modifier.glassWindow(RoundedCornerShape(24.dp), HarborColors.Elevated).padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Text("What is this title?", color = HarborColors.Ink, fontSize = 18.sp)
             Text(initial.filename, color = HarborColors.InkSubtle, fontSize = 12.sp, maxLines = 1)
             LibrarySegments(listOf("movie" to "Movie", "series" to app.harbor.android.i18n.I18n.sense("Series", "one")), kind) { kind = it }

@@ -1,5 +1,7 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glassWindow
+
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -44,7 +46,7 @@ import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import app.harbor.android.i18n.Icon
-import androidx.compose.material3.DropdownMenu
+import app.harbor.android.ui.theme.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.material.icons.rounded.MoreHoriz
@@ -84,7 +86,7 @@ import kotlinx.coroutines.launch
 // bg-accent/20 with accent ink for favourites and watched.
 // Over the page (below the backdrop on a phone) bg-canvas/80 vanishes, so the at-rest fill is
 // the elevated surface, still translucent over the art.
-private val Scrim get() = HarborColors.Elevated.copy(alpha = 0.902f)
+private val Scrim get() = HarborColors.ElevatedSolid.copy(alpha = 0.902f)
 private val InkOn get() = HarborColors.Ink.copy(alpha = 0.149f)
 
 /**
@@ -147,7 +149,7 @@ fun HeroActions(
         if (canRemind) Box {
             RoundButton(painterResource(R.drawable.ui_remind), if (reminded) "Reminder on" else "Remind me", reminded) { remindOpen = !remindOpen }
             // PC's panel: 300 wide, over the button.
-            androidx.compose.material3.DropdownMenu(
+            app.harbor.android.ui.theme.DropdownMenu(
                 remindOpen, { remindOpen = false }, Modifier.width(300.dp),
                 shape = RoundedCornerShape(20.dp), containerColor = HarborColors.Elevated, tonalElevation = 0.dp, shadowElevation = 24.dp,
                 border = androidx.compose.foundation.BorderStroke(1.dp, HeroMenuEdge),
@@ -337,7 +339,7 @@ fun HeroActions(
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 internal fun PhoneActionSheet(title: String, onDismiss: () -> Unit, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
-    androidx.compose.material3.ModalBottomSheet(
+    app.harbor.android.ui.theme.ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = HarborColors.Canvas,
@@ -365,8 +367,7 @@ internal fun RatingDialog(title: String, poster: String?, current: Int?, onClose
     var selected by remember { mutableIntStateOf(current ?: 0) }
     Dialog(onDismissRequest = onClose) {
         Column(
-            Modifier.widthIn(max = 420.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(HarborColors.Surface)
-                .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(24.dp)).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 24.dp),
+            Modifier.widthIn(max = 420.dp).fillMaxWidth().glassWindow(RoundedCornerShape(24.dp), HarborColors.Surface, HarborColors.EdgeSoft).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -396,7 +397,7 @@ internal fun RatingDialog(title: String, poster: String?, current: Int?, onClose
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (current != null) {
                     Box(
-                        Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated).clickable { onSave(null) },
+                        Modifier.weight(1f).height(44.dp).glass(RoundedCornerShape(12.dp), HarborColors.Elevated).clickable { onSave(null) },
                         contentAlignment = Alignment.Center,
                     ) { Text("Remove", color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
                 }
@@ -417,8 +418,7 @@ internal fun AddToListDialog(repository: Repository, meta: Meta, onClose: () -> 
     var name by remember { mutableStateOf("") }
     Dialog(onDismissRequest = onClose) {
         Column(
-            Modifier.widthIn(max = 420.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(HarborColors.Surface)
-                .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(24.dp)).padding(20.dp),
+            Modifier.widthIn(max = 420.dp).fillMaxWidth().glassWindow(RoundedCornerShape(24.dp), HarborColors.Surface, HarborColors.EdgeSoft).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text("Add to list", color = HarborColors.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)

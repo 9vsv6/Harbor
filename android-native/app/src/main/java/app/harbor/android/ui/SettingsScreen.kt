@@ -1,5 +1,7 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
 import app.harbor.android.ui.theme.glassRail
 import app.harbor.android.ui.theme.harborPage
 import androidx.compose.foundation.layout.widthIn
@@ -518,7 +520,7 @@ private fun TabletRail(repository: Repository, current: Section, open: Set<Group
             val isOpen = g in open
             Column(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                    .background(if (isOpen) HarborColors.Elevated.copy(alpha = 0.55f) else Color.Transparent),
+                    .background(if (isOpen) HarborColors.ElevatedSolid.copy(alpha = 0.55f) else Color.Transparent),
             ) {
                 BandHeader(g, on = false, caret = isOpen) { onToggle(g) }
                 if (isOpen) Column(Modifier.padding(start = 6.dp, end = 6.dp, bottom = 6.dp)) {
@@ -696,7 +698,7 @@ private fun SettingsRail(repository: Repository, onOpenAddons: () -> Unit, selec
             // Harbor's sub-page list: icon and label, the open one highlighted.
             if (on && selectedSection != null && !folded) {
                 Column(
-                    Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(14.dp)).background(HarborColors.Elevated.copy(alpha = 0.5f)).padding(6.dp),
+                    Modifier.fillMaxWidth().padding(vertical = 4.dp).glass(RoundedCornerShape(14.dp), if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.5f)).padding(6.dp),
                 ) {
                     entry.shown.forEach { child ->
                         val open = child == selectedSection
@@ -1087,7 +1089,7 @@ private fun StremioCard(repository: Repository, onOpenAddons: () -> Unit = {}) {
                     addons.filter { it.manifest.logo != null }.take(6).forEachIndexed { i, a ->
                         coil.compose.AsyncImage(
                             a.manifest.logo, a.manifest.name,
-                            modifier = Modifier.padding(start = (i * 22).dp).size(34.dp).clip(RoundedCornerShape(8.dp)).background(HarborColors.Elevated)
+                            modifier = Modifier.padding(start = (i * 22).dp).size(34.dp).glass(RoundedCornerShape(8.dp), HarborColors.Elevated)
                                 .border(1.5.dp, HarborColors.Surface, RoundedCornerShape(8.dp)),
                         )
                     }
@@ -1402,7 +1404,7 @@ private fun PlayerSection(repository: Repository, settings: AppSettings, set: ((
         ToggleRow("Load over several connections", "Loads a video over several connections at once, for sources that limit the speed of each one. Some services allow only a few.", loading.parallelConnections) { on ->
             if (on) confirmParallel = true else set { it.copy(loadingGroup = it.loadingGroup.copy(parallelConnections = false)) }
         }
-        if (confirmParallel) androidx.compose.material3.AlertDialog(
+        if (confirmParallel) app.harbor.android.ui.theme.AlertDialog(
             onDismissRequest = { confirmParallel = false },
             containerColor = HarborColors.Canvas,
             title = { Text("Turn on parallel connections?") },
@@ -1562,7 +1564,7 @@ private fun DisplayLanguageGrid(current: String, onPick: (String) -> Unit) {
                             }
                             Text(
                                 lang.greeting, color = HarborColors.Ink, fontSize = 13.sp,
-                                modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(HarborColors.Elevated).padding(horizontal = 9.dp, vertical = 4.dp),
+                                modifier = Modifier.glass(RoundedCornerShape(6.dp), HarborColors.Elevated).padding(horizontal = 9.dp, vertical = 4.dp),
                             )
                             if (on) Icon(Icons.Rounded.Check, null, tint = HarborColors.Accent, modifier = Modifier.size(18.dp))
                         }
@@ -2115,7 +2117,7 @@ private class Provider(
 
 @Composable
 private fun ProviderLogo(logo: String?) {
-    Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(40.dp).glass(RoundedCornerShape(12.dp), HarborColors.Elevated), contentAlignment = Alignment.Center) {
         if (logo == null) Icon(painterResource(R.drawable.set_poster_service), null, tint = HarborColors.InkMuted, modifier = Modifier.size(22.dp))
         else coil.compose.AsyncImage("file:///android_asset/metadata-logos/$logo", null, contentScale = androidx.compose.ui.layout.ContentScale.Fit, modifier = Modifier.size(28.dp).clip(RoundedCornerShape(6.dp)))
     }
@@ -2416,7 +2418,7 @@ private fun EssentialsPage(repository: Repository, settings: AppSettings, set: (
             )
         }
         Box(
-            Modifier.padding(start = 6.dp).height(44.dp).clip(RoundedCornerShape(10.dp)).background(HarborColors.Raised)
+            Modifier.padding(start = 6.dp).height(44.dp).glass(RoundedCornerShape(10.dp), HarborColors.Raised)
                 .clickable { open(Section.Stremio) }.padding(horizontal = 18.dp),
             contentAlignment = Alignment.Center,
         ) { Text("Open", color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
@@ -2562,7 +2564,7 @@ internal fun SetupSettingsPage(repository: Repository, page: String, onBack: () 
     Column(Modifier.fillMaxSize().harborPage().statusBarsPadding().navigationBarsPadding()) {
         if (app.harbor.android.perf.Perf.isTv) HGhostButton(onClick = onBack, modifier = Modifier.padding(16.dp).focusRequester(backFocus)) { Text("Back to setup") }
         else Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Box(Modifier.size(44.dp).clip(CircleShape).background(HarborColors.Elevated).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(44.dp).glass(CircleShape, HarborColors.Elevated).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
                 Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.ArrowBack, app.harbor.android.i18n.I18n.tr("Back to setup"), tint = HarborColors.Ink, modifier = Modifier.size(20.dp))
             }
             Text(if (page == "account") "Your accounts" else "Addons and streaming services", color = HarborColors.Ink, fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
@@ -2681,7 +2683,7 @@ private fun MangaSettingsPage(settings: AppSettings, set: ((AppSettings) -> AppS
     // Fast 2x model row
     val fastDl = modelDownloads["fast"]
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp)).padding(14.dp),
+        Modifier.fillMaxWidth().glass(RoundedCornerShape(12.dp), HarborColors.Surface, HarborColors.EdgeSoft).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -2753,7 +2755,7 @@ private fun MangaSettingsPage(settings: AppSettings, set: ((AppSettings) -> AppS
         val installed = h in upscaleStatus.bestHeights
         val dl = modelDownloads["best:$h"]
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(10.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth().glass(RoundedCornerShape(10.dp), HarborColors.Surface, HarborColors.EdgeSoft).padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {

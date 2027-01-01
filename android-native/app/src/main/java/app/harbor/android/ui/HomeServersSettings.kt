@@ -2,6 +2,8 @@
 
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,7 +24,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.WifiFind
-import androidx.compose.material3.AlertDialog
+import app.harbor.android.ui.theme.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import app.harbor.android.i18n.Icon
 import androidx.compose.material3.Switch
@@ -159,9 +161,7 @@ internal fun HomeServersSettingsSection(repository: Repository) {
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(HarborColors.Elevated.copy(alpha = 0.55f))
-                    .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(14.dp))
+                    .glass(RoundedCornerShape(14.dp), if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.55f), HarborColors.EdgeSoft)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -171,7 +171,7 @@ internal fun HomeServersSettingsSection(repository: Repository) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             NameText(conn.name, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Row(
-                                Modifier.clip(CircleShape).background(HarborColors.Canvas.copy(alpha = 0.6f)).padding(horizontal = 8.dp, vertical = 2.dp),
+                                Modifier.glass(CircleShape, if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.6f)).padding(horizontal = 8.dp, vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                             ) {
@@ -232,8 +232,7 @@ internal fun HomeServersSettingsSection(repository: Repository) {
                     Row(
                         Modifier
                             .height(36.dp)
-                            .clip(CircleShape)
-                            .background(HarborColors.Raised)
+                            .glass(CircleShape, HarborColors.Raised)
                             .clickable(enabled = !isSyncing) { syncServer(conn) }
                             .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -270,9 +269,7 @@ internal fun HomeServersSettingsSection(repository: Repository) {
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(HarborColors.Surface)
-                            .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp))
+                            .glass(RoundedCornerShape(12.dp), HarborColors.Surface, HarborColors.EdgeSoft)
                             .clickable { prefillServer = server; addOpen = true }
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -306,9 +303,7 @@ internal fun HomeServersSettingsSection(repository: Repository) {
             Row(
                 Modifier
                     .height(40.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(HarborColors.Elevated)
-                    .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(10.dp))
+                    .glass(RoundedCornerShape(10.dp), HarborColors.Elevated, HarborColors.EdgeSoft)
                     .clickable(enabled = !scanning) {
                         scanning = true
                         scope.launch {

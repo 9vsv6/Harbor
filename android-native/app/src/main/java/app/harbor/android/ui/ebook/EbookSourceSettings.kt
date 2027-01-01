@@ -1,5 +1,7 @@
 package app.harbor.android.ui.ebook
 
+import app.harbor.android.ui.theme.glass
+import app.harbor.android.ui.theme.glassWindow
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -37,7 +39,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
+import app.harbor.android.ui.theme.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import app.harbor.android.i18n.Icon
 import app.harbor.android.i18n.Text
@@ -160,7 +162,7 @@ private fun SourceInput(
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     Box(
-        modifier.height(40.dp).clip(RoundedCornerShape(8.dp)).background(HarborColors.Elevated)
+        modifier.height(40.dp).glass(RoundedCornerShape(8.dp), HarborColors.Elevated)
             .border(BorderStroke(1.dp, if (focused) HarborColors.InkMuted else Color.Transparent), RoundedCornerShape(8.dp))
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.CenterStart,
@@ -187,8 +189,7 @@ private fun SourceSelect(label: String, value: String, options: List<Triple<Stri
         Text(label, color = HarborColors.InkMuted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
         Box {
             Row(
-                Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(8.dp)).background(HarborColors.Elevated)
-                    .border(1.dp, if (open) HarborColors.InkMuted else Color.Transparent, RoundedCornerShape(8.dp))
+                Modifier.fillMaxWidth().height(40.dp).glass(RoundedCornerShape(8.dp), HarborColors.Elevated, if (open) HarborColors.InkMuted else Color.Transparent)
                     .clickable { open = !open }.padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -228,8 +229,7 @@ private fun ErrorLine(text: String) {
 internal fun LocalFolderHelp(onClose: () -> Unit, onChoose: () -> Unit) {
     Dialog(onDismissRequest = onClose) {
         Column(
-            Modifier.widthIn(max = 448.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(HarborColors.Surface)
-                .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(16.dp)).padding(24.dp),
+            Modifier.widthIn(max = 448.dp).fillMaxWidth().glassWindow(RoundedCornerShape(16.dp), HarborColors.Surface, HarborColors.EdgeSoft).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             Row(verticalAlignment = Alignment.Top) {
@@ -244,7 +244,7 @@ internal fun LocalFolderHelp(onClose: () -> Unit, onChoose: () -> Unit) {
                 color = HarborColors.InkMuted, fontSize = 14.sp, lineHeight = 22.sp,
             )
             Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(HarborColors.Canvas).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp)).padding(16.dp),
+                Modifier.fillMaxWidth().glass(RoundedCornerShape(12.dp), HarborColors.Canvas, HarborColors.EdgeSoft).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 TreeLine(0, Icons.Rounded.FolderOpen, "My eBooks", HarborColors.InkMuted, HarborColors.InkMuted, bold = false)
@@ -418,7 +418,7 @@ private fun Translation(repository: Repository) {
 /** .ebook-source-legal: what extensions may be used for. */
 @Composable
 internal fun EbookLegalNote() = Row(
-    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(HarborColors.Surface).padding(16.dp),
+    Modifier.fillMaxWidth().glass(RoundedCornerShape(12.dp), HarborColors.Surface).padding(16.dp),
     horizontalArrangement = Arrangement.spacedBy(12.dp),
 ) {
     Icon(Icons.Rounded.Balance, null, tint = HarborColors.InkMuted, modifier = Modifier.padding(top = 2.dp).size(18.dp))

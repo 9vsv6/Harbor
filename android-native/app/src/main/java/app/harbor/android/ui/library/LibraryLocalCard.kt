@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,7 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
 import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material3.DropdownMenu
+import app.harbor.android.ui.theme.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import app.harbor.android.i18n.Icon
 import androidx.compose.runtime.*
@@ -39,8 +40,7 @@ internal fun LibraryLocalCard(
     val candidates = app.harbor.android.ui.rememberTitlePoster(head.meta).let { if (it.pending) emptyList() else listOfNotNull(it.url, head.meta.poster).distinct() }
     var imageIndex by remember(candidates) { mutableIntStateOf(0) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp))
-            .background(HarborColors.Elevated).then(if (selected) Modifier.border(2.dp, HarborColors.Accent, RoundedCornerShape(12.dp)) else Modifier)
+        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).glass(RoundedCornerShape(12.dp), HarborColors.Elevated).then(if (selected) Modifier.border(2.dp, HarborColors.Accent, RoundedCornerShape(12.dp)) else Modifier)
             .clickable(onClick = onActivate)) {
             AsyncImage(candidates.getOrNull(imageIndex), head.meta.name, contentScale = ContentScale.Crop,
                 onError = { if (imageIndex < candidates.size) imageIndex++ }, modifier = Modifier.fillMaxSize())

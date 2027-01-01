@@ -1,5 +1,17 @@
 package app.harbor.android.ui.live
 
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.LiveTv
+import app.harbor.android.ui.theme.glassWindow
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
 import app.harbor.android.ui.theme.harborPage
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -45,15 +57,12 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.VerticalAlignTop
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
+import app.harbor.android.ui.theme.AlertDialog
+import app.harbor.android.ui.theme.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import app.harbor.android.i18n.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -193,7 +202,7 @@ private fun Intro(onRadio: () -> Unit, onSetup: () -> Unit) {
 @Composable
 private fun PlaylistFormPage(onBack: () -> Unit) {
     Row(
-        Modifier.clip(RoundedCornerShape(8.dp)).background(HarborColors.Elevated.copy(alpha = 0.6f)).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(8.dp))
+        Modifier.glass(RoundedCornerShape(8.dp), if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.6f), HarborColors.EdgeSoft)
             .clickable(onClick = onBack).padding(start = 14.dp, end = 20.dp, top = 11.dp, bottom = 11.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -229,12 +238,15 @@ private fun PlaylistFields(source: PlaylistSource?, submit: String, onCancel: ()
         LiveKind.entries.forEach { k ->
             val on = k.kind == kind
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated.copy(alpha = if (on) 1f else 0.3f))
-                    .border(1.dp, if (on) HarborColors.Ink.copy(alpha = 0.4f) else HarborColors.EdgeSoft, RoundedCornerShape(10.dp))
+                Modifier.fillMaxWidth().glass(RoundedCornerShape(10.dp), if (HarborGlass.on) (if (on) HarborColors.Raised else HarborColors.Elevated) else HarborColors.ElevatedSolid.copy(alpha = if (on) 1f else 0.3f))
+                    .border(1.dp, if (on) HarborColors.Ink.copy(alpha = 0.4f) else if (HarborGlass.on) Color.Transparent else HarborColors.EdgeSoft, RoundedCornerShape(10.dp))
                     .clickable { kind = k.kind }.padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Box(Modifier.size(36.dp).clip(RoundedCornerShape(8.dp)).background(if (on) HarborColors.Ink else HarborColors.Canvas.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(36.dp).then(
+                    if (on) Modifier.clip(RoundedCornerShape(8.dp)).background(HarborColors.Ink)
+                    else Modifier.glass(RoundedCornerShape(8.dp), if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.6f)),
+                ), contentAlignment = Alignment.Center) {
                     Icon(k.icon, null, tint = if (on) HarborColors.Canvas else HarborColors.InkMuted, modifier = Modifier.size(18.dp))
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -295,18 +307,76 @@ internal fun Field(label: String, hint: String?, value: String, example: String,
     }
 }
 
-/** source-picker.tsx's menu, as a sheet from the bottom: your playlists, adding one and changing one. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** source-picker.tsx's menu, dropping from the playlist's own button. Adding one and changing one open in the middle of the screen. */
 @Composable
-internal fun SourcesSheet(onClose: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = HarborColors.Surface) {
-        Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 20.dp)) {
-            Playlists(onPicked = onClose, onAdded = onClose, onEmptied = onClose)
+internal fun SourcesMenu(open: Boolean, channels: Int?, onClose: () -> Unit) {
+    val store = LiveTv.store
+    val sources by store.sources.collectAsState()
+    val activeId by store.activeId.collectAsState()
+    var adding by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<PlaylistSource?>(null) }
+    var deleting by remember { mutableStateOf<PlaylistSource?>(null) }
+    // Nothing to choose from yet: straight to adding one.
+    LaunchedEffect(open, sources.isEmpty()) { if (open && sources.isEmpty()) { adding = true; onClose() } }
+    val width = minOf(360.dp, LocalConfiguration.current.screenWidthDp.dp - 32.dp)
+    DropdownMenu(
+        open && sources.isNotEmpty(), onClose, Modifier.width(width).padding(horizontal = 8.dp), offset = DpOffset(0.dp, 8.dp),
+        shape = RoundedCornerShape(20.dp), containerColor = HarborColors.Elevated, border = BorderStroke(1.dp, HarborColors.EdgeSoft),
+    ) {
+        Text("Your playlists", color = HarborColors.InkMuted, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp, top = 4.dp, bottom = 8.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            sources.forEachIndexed { i, s ->
+                val active = s.id == activeId
+                MenuSourceRow(s, active, i, sources.size, channels.takeIf { active }, { if (s.kind != PlaylistKind.Epg) { store.setActive(s.id); onClose() } }, { onClose(); editing = s }, { onClose(); deleting = s })
+            }
         }
+        Box(Modifier.padding(horizontal = 10.dp, vertical = 8.dp).fillMaxWidth().height(1.dp).background(HarborColors.EdgeSoft))
+        Row(
+            Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(14.dp)).clickable { onClose(); adding = true }.padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(HarborColors.Accent.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Add, null, tint = HarborColors.Accent, modifier = Modifier.size(20.dp))
+            }
+            Text("Add another playlist", color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        }
+    }
+    if (adding || editing != null) {
+        val done = { adding = false; editing = null }
+        Dialog(done, DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
+            val shape = RoundedCornerShape(22.dp)
+            Column(
+                Modifier.padding(16.dp).imePadding().widthIn(max = 520.dp).fillMaxWidth().glassWindow(shape, HarborColors.Surface, HarborColors.EdgeSoft)
+                    .verticalScroll(rememberScrollState()).padding(20.dp),
+            ) {
+                SheetTitle(if (editing != null) "Edit playlist" else if (sources.isEmpty()) "Add a playlist" else "Add another playlist")
+                PlaylistFields(editing, if (editing != null) "Save" else "Add", done) { saveSource(it, editing); done() }
+            }
+        }
+    }
+    deleting?.let { RemoveQuestion(it, { deleting = null }) { removeSource(it) } }
+}
+
+@Composable
+private fun MenuSourceRow(source: PlaylistSource, active: Boolean, index: Int, total: Int, channels: Int?, onPick: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (active) HarborColors.Raised else Color.Transparent).clickable(onClick = onPick).padding(start = 10.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(if (active) LiveRed.copy(alpha = 0.18f) else HarborColors.Ink.copy(alpha = 0.07f)), contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Rounded.LiveTv, null, tint = if (active) LiveRed else HarborColors.InkMuted, modifier = Modifier.size(18.dp)) }
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            NameText(source.name, color = HarborColors.Ink, fontSize = 14.5.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val kind = I18n.tr(LiveKind.entries.first { it.kind == source.kind }.label)
+            NameText(if (channels != null) kind + " · " + trf("{n} channels", "n" to count(channels)) else kind, color = HarborColors.InkSubtle, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (active) Icon(Icons.Rounded.Check, I18n.tr("Selected"), tint = HarborColors.Accent, modifier = Modifier.size(20.dp))
+        SourceMore(source, active, index, total, moves = true, onEdit, onDelete)
     }
 }
 
-/** Your playlists in Settings: the same list as Live TV's own sheet, on a page. */
+/** Your playlists in Settings: the same playlists as in Live TV's own menu, on a page. */
 @Composable
 internal fun LivePlaylists(side: Dp, onOpen: () -> Unit) {
     Column(
@@ -357,13 +427,18 @@ private fun ColumnScope.Playlists(onPicked: () -> Unit, onAdded: () -> Unit, onE
         Text("Add another playlist", color = HarborColors.InkMuted, fontSize = 14.sp, fontWeight = FontWeight.Medium)
     }
     deleting?.let { s ->
-        AlertDialog(
-            onDismissRequest = { deleting = null }, containerColor = HarborColors.Elevated,
-            title = { Text(trf("Remove playlist \"{name}\"?", "name" to s.name), color = HarborColors.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
-            confirmButton = { TextButton(onClick = { deleting = null; removeSource(s); if (sources.size <= 1) onEmptied() }) { Text("Remove", color = LiveRed) } },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel", color = HarborColors.InkMuted) } },
-        )
+        RemoveQuestion(s, { deleting = null }) { removeSource(s); if (sources.size <= 1) onEmptied() }
     }
+}
+
+@Composable
+private fun RemoveQuestion(source: PlaylistSource, onClose: () -> Unit, onRemove: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onClose, containerColor = HarborColors.Elevated,
+        title = { Text(trf("Remove playlist \"{name}\"?", "name" to source.name), color = HarborColors.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
+        confirmButton = { TextButton(onClick = { onClose(); onRemove() }) { Text("Remove", color = LiveRed) } },
+        dismissButton = { TextButton(onClick = onClose) { Text("Cancel", color = HarborColors.InkMuted) } },
+    )
 }
 
 @Composable
@@ -373,15 +448,6 @@ internal fun ColumnScope.SheetTitle(title: String) {
 
 @Composable
 private fun SourceRow(source: PlaylistSource, active: Boolean, index: Int, total: Int, onPick: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var menu by remember { mutableStateOf(false) }
-    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/x-mpegurl")) { uri ->
-        if (uri != null) scope.launch(Dispatchers.IO) {
-            runCatching { context.contentResolver.openOutputStream(uri, "wt")?.bufferedWriter()?.use { writeM3u(it, LiveTv.lineup.value.channels) } }
-                .onFailure { withContext(Dispatchers.Main) { app.harbor.android.i18n.I18n.toast(context, I18n.tr("Couldn't save the playlist"), android.widget.Toast.LENGTH_SHORT).show() } }
-        }
-    }
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (active) HarborColors.Raised else Color.Transparent).clickable(onClick = onPick).padding(start = 14.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -399,24 +465,41 @@ private fun SourceRow(source: PlaylistSource, active: Boolean, index: Int, total
                 Icon(Icons.Rounded.KeyboardArrowDown, I18n.tr("Move down"), tint = if (index < total - 1) HarborColors.InkMuted else HarborColors.EdgeSoft)
             }
         }
-        Box {
-            IconButton(onClick = { menu = true }, modifier = Modifier.size(40.dp)) { Icon(Icons.Rounded.MoreHoriz, trf("More for {name}", "name" to source.name), tint = HarborColors.InkMuted) }
-            DropdownMenu(menu, { menu = false }, containerColor = HarborColors.Elevated) {
-                if (index > 0) MenuRow(Icons.Rounded.VerticalAlignTop, "Move to top") { menu = false; LiveTv.store.move(source.id, -index) }
-                MenuRow(Icons.Rounded.Edit, "Edit") { menu = false; onEdit() }
-                MenuRow(Icons.Rounded.ContentCopy, "Copy URL") {
-                    menu = false
-                    // The address can hold the sign-in: Android is told not to show it in its clipboard preview.
-                    val clip = ClipData.newPlainText("playlist", source.url)
-                    clip.description.extras = android.os.PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
-                    (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip)
-                }
-                if (active) MenuRow(Icons.Rounded.Download, "Export as .m3u") {
-                    menu = false
-                    runCatching { save.launch(source.name.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().ifEmpty { "playlist" } + ".m3u") }
-                }
-                MenuRow(Icons.Rounded.Delete, "Delete", LiveRed) { menu = false; onDelete() }
+        SourceMore(source, active, index, total, moves = false, onEdit, onDelete)
+    }
+}
+
+/** What a playlist's three dots open. It [moves] up and down from here where its row has no arrows. */
+@Composable
+private fun SourceMore(source: PlaylistSource, active: Boolean, index: Int, total: Int, moves: Boolean, onEdit: () -> Unit, onDelete: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var menu by remember { mutableStateOf(false) }
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/x-mpegurl")) { uri ->
+        if (uri != null) scope.launch(Dispatchers.IO) {
+            runCatching { context.contentResolver.openOutputStream(uri, "wt")?.bufferedWriter()?.use { writeM3u(it, LiveTv.lineup.value.channels) } }
+                .onFailure { withContext(Dispatchers.Main) { app.harbor.android.i18n.I18n.toast(context, I18n.tr("Couldn't save the playlist"), android.widget.Toast.LENGTH_SHORT).show() } }
+        }
+    }
+    Box {
+        IconButton(onClick = { menu = true }, modifier = Modifier.size(40.dp)) { Icon(Icons.Rounded.MoreHoriz, trf("More for {name}", "name" to source.name), tint = HarborColors.InkMuted) }
+        DropdownMenu(menu, { menu = false }, containerColor = HarborColors.Elevated) {
+            if (moves && index > 0) MenuRow(Icons.Rounded.KeyboardArrowUp, "Move up") { LiveTv.store.move(source.id, -1) }
+            if (moves && index < total - 1) MenuRow(Icons.Rounded.KeyboardArrowDown, "Move down") { LiveTv.store.move(source.id, 1) }
+            if (index > 0) MenuRow(Icons.Rounded.VerticalAlignTop, "Move to top") { menu = false; LiveTv.store.move(source.id, -index) }
+            MenuRow(Icons.Rounded.Edit, "Edit") { menu = false; onEdit() }
+            MenuRow(Icons.Rounded.ContentCopy, "Copy URL") {
+                menu = false
+                // The address can hold the sign-in: Android is told not to show it in its clipboard preview.
+                val clip = ClipData.newPlainText("playlist", source.url)
+                clip.description.extras = android.os.PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+                (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip)
             }
+            if (active) MenuRow(Icons.Rounded.Download, "Export as .m3u") {
+                menu = false
+                runCatching { save.launch(source.name.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().ifEmpty { "playlist" } + ".m3u") }
+            }
+            MenuRow(Icons.Rounded.Delete, "Delete", LiveRed) { menu = false; onDelete() }
         }
     }
 }

@@ -2,6 +2,7 @@
 
 package app.harbor.android.ui.discovery
 
+import app.harbor.android.ui.theme.glass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,7 +31,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Tune
 import app.harbor.android.i18n.Icon
-import androidx.compose.material3.ModalBottomSheet
+import app.harbor.android.ui.theme.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
@@ -84,8 +85,7 @@ private fun matchLabel(score: Int) = I18n.tr("Match") + " $score%+"
 internal fun DiscoverySearch(options: DiscoveryOptions, onChange: (DiscoveryOptions) -> Unit, onFilters: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
-            Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(14.dp)).background(HarborColors.Surface)
-                .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(14.dp)).padding(start = 14.dp, end = 6.dp),
+            Modifier.weight(1f).height(48.dp).glass(RoundedCornerShape(14.dp), HarborColors.Surface, HarborColors.EdgeSoft).padding(start = 14.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Icon(Icons.Rounded.Search, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(19.dp))
@@ -104,8 +104,7 @@ internal fun DiscoverySearch(options: DiscoveryOptions, onChange: (DiscoveryOpti
         val count = options.filterCount
         Box {
             Box(
-                Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(HarborColors.Surface)
-                    .border(1.dp, if (count > 0) HarborColors.Accent.copy(alpha = 0.5f) else HarborColors.EdgeSoft, RoundedCornerShape(14.dp)).clickable(onClick = onFilters),
+                Modifier.size(48.dp).glass(RoundedCornerShape(14.dp), HarborColors.Surface, if (count > 0) HarborColors.Accent.copy(alpha = 0.5f) else HarborColors.EdgeSoft).clickable(onClick = onFilters),
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Rounded.Tune, "Customize filters", tint = if (count > 0) HarborColors.Accent else HarborColors.InkMuted, modifier = Modifier.size(21.dp)) }
             if (count > 0) Box(
@@ -195,7 +194,7 @@ internal fun DiscoveryFilterSheet(options: DiscoveryOptions, onChange: (Discover
                     Note("Match filters use titles you both rated. A minimum of 0 total ratings includes all accounts.")
                 }
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(HarborColors.Elevated)
+                    Modifier.fillMaxWidth().glass(RoundedCornerShape(14.dp), HarborColors.Elevated)
                         .toggleable(options.canvas, role = Role.Switch) { onChange(options.copy(canvas = it)) }.padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

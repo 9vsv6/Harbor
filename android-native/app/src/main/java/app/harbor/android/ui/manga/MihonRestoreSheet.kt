@@ -1,5 +1,6 @@
 package app.harbor.android.ui.manga
 
+import app.harbor.android.ui.theme.glass
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -70,11 +71,11 @@ internal fun MihonRestoreRow(
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) picked = uri }
     val shape = RoundedCornerShape(14.dp)
     Row(
-        modifier.fillMaxWidth().clip(shape).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, shape)
+        modifier.fillMaxWidth().glass(shape, HarborColors.Surface, HarborColors.EdgeSoft)
             .clickable { picker.launch(arrayOf("*/*")) }.padding(14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(40.dp).glass(RoundedCornerShape(12.dp), HarborColors.Elevated), contentAlignment = Alignment.Center) {
             Icon(Icons.Rounded.SettingsBackupRestore, null, tint = HarborColors.Accent, modifier = Modifier.size(21.dp))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -139,7 +140,7 @@ private fun MihonRestoreSheet(uri: Uri, onClose: () -> Unit) {
                 } else {
                     val shape = RoundedCornerShape(14.dp)
                     Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Column(Modifier.fillMaxWidth().clip(shape).background(HarborColors.Elevated).padding(horizontal = 14.dp, vertical = 6.dp)) {
+                        Column(Modifier.fillMaxWidth().glass(shape, HarborColors.Elevated).padding(horizontal = 14.dp, vertical = 6.dp)) {
                             RestoreCount("Manga in your library", data.favorites.size)
                             RestoreCount("Categories", data.lists.size)
                             RestoreCount("Chapters read", data.readChapters.values.sumOf { it.size })

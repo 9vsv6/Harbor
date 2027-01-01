@@ -290,7 +290,7 @@ internal fun TvSkipButton(icon: ImageVector, label: String, progress: () -> Floa
         val shape = RoundedCornerShape(u(8f))
         val ink = if (focused) HarborColors.OnAccent else HarborColors.Ink
         Row(
-            Modifier.height(u(34f)).clip(shape).background(if (focused) HarborColors.Accent else lerp(HarborColors.Surface, HarborColors.Elevated, 0.7f)).border(u(1.2f), HarborColors.Accent, shape)
+            Modifier.height(u(34f)).clip(shape).background(if (focused) HarborColors.Accent else lerp(HarborColors.SurfaceSolid, HarborColors.ElevatedSolid, 0.7f)).border(u(1.2f), HarborColors.Accent, shape)
                 .focusProperties { canFocus = focusable }
                 .clickable(interactionSource = source, indication = null, onClick = onClick)
                 .drawBehind {

@@ -1,5 +1,9 @@
 package app.harbor.android.ui.ebook
 
+import app.harbor.android.ui.theme.AlertDialog
+import app.harbor.android.ui.theme.DropdownMenu
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
 import app.harbor.android.ui.theme.harborPage
 import android.content.Intent
 import android.net.Uri
@@ -298,9 +302,7 @@ private fun EbookProfileScreen(
 private fun EbookBackPill(label: String, onClick: () -> Unit) {
     Row(
         Modifier
-            .clip(RoundedCornerShape(50))
-            .background(HarborColors.Canvas.copy(alpha = 0.5f))
-            .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(50))
+            .glass(RoundedCornerShape(50), if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.5f), HarborColors.EdgeSoft)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -557,7 +559,7 @@ private fun EbookCatalog(
                             Box(
                                 Modifier
                                     .clip(RoundedCornerShape(50))
-                                    .background(if (selected) HarborColors.Ink else HarborColors.Elevated.copy(alpha = 0.42f))
+                                    .background(if (selected) HarborColors.Ink else HarborColors.ElevatedSolid.copy(alpha = 0.42f))
                                     .border(1.dp, if (selected) HarborColors.Ink else HarborColors.EdgeSoft, RoundedCornerShape(50))
                                     .clickable { activeSubject = if (activeSubject == subj) "" else subj }
                                     .padding(horizontal = 14.dp, vertical = 7.dp),
@@ -625,9 +627,10 @@ private fun EbookCatalog(
                                 val selected = shelfTab == tabName
                                 Box(
                                     Modifier
-                                        .clip(RoundedCornerShape(50))
-                                        .background(if (selected) HarborColors.Accent else HarborColors.Elevated.copy(alpha = 0.42f))
-                                        .border(1.dp, if (selected) HarborColors.Accent else HarborColors.EdgeSoft, RoundedCornerShape(50))
+                                        .then(
+                                            if (selected) Modifier.clip(RoundedCornerShape(50)).background(HarborColors.Accent).border(1.dp, HarborColors.Accent, RoundedCornerShape(50))
+                                            else Modifier.glass(RoundedCornerShape(50), if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.42f), HarborColors.EdgeSoft),
+                                        )
                                         .clickable { shelfTab = tabName }
                                         .padding(horizontal = 14.dp, vertical = 7.dp),
                                 ) {
@@ -644,9 +647,7 @@ private fun EbookCatalog(
                                 .fillMaxWidth()
                                 .padding(horizontal = 24.dp)
                                 .height(260.dp)
-                                .clip(RoundedCornerShape(22.dp))
-                                .background(HarborColors.Elevated.copy(alpha = 0.22f))
-                                .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(22.dp)),
+                                .glass(RoundedCornerShape(22.dp), if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.22f), HarborColors.EdgeSoft),
                             contentAlignment = Alignment.Center,
                         ) {
                             Column(
@@ -657,9 +658,7 @@ private fun EbookCatalog(
                                 Box(
                                     Modifier
                                         .size(56.dp)
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .background(HarborColors.Elevated)
-                                        .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(16.dp)),
+                                        .glass(RoundedCornerShape(16.dp), HarborColors.Elevated, HarborColors.EdgeSoft),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(Icons.Rounded.LocalLibrary, null, tint = HarborColors.Accent, modifier = Modifier.size(26.dp))
@@ -823,9 +822,7 @@ private fun EbookCatalog(
                         Modifier
                             .fillMaxWidth()
                             .height(44.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(HarborColors.Elevated.copy(alpha = 0.45f))
-                            .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(14.dp))
+                            .glass(RoundedCornerShape(14.dp), if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.45f), HarborColors.EdgeSoft)
                             .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -886,9 +883,7 @@ private fun EbookCatalog(
                         Column(
                             Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(HarborColors.Surface)
-                                .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(18.dp))
+                                .glass(RoundedCornerShape(18.dp), HarborColors.Surface, HarborColors.EdgeSoft)
                                 .padding(20.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -963,9 +958,7 @@ private fun EbookToolButton(icon: androidx.compose.ui.graphics.vector.ImageVecto
     Box(
         Modifier
             .size(38.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(HarborColors.Elevated.copy(alpha = 0.42f))
-            .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(10.dp))
+            .glass(RoundedCornerShape(10.dp), if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.42f), HarborColors.EdgeSoft)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -979,9 +972,7 @@ private fun EbookCollectionsCta(covers: List<String>, modifier: Modifier, onClic
     Row(
         modifier
             .heightIn(min = 80.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(HarborColors.Elevated.copy(alpha = 0.42f))
-            .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(16.dp))
+            .glass(RoundedCornerShape(16.dp), if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.42f), HarborColors.EdgeSoft)
             .clickable(onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -993,9 +984,7 @@ private fun EbookCollectionsCta(covers: List<String>, modifier: Modifier, onClic
                     .width(26.dp).height(38.dp)
                     .offset(x = (-10).dp)
                     .graphicsLayer { rotationZ = -18f }
-                    .clip(RoundedCornerShape(5.dp))
-                    .background(HarborColors.Elevated)
-                    .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(5.dp)),
+                    .glass(RoundedCornerShape(5.dp), HarborColors.Elevated, HarborColors.EdgeSoft),
             ) {
                 covers.getOrNull(1)?.let { AsyncImage(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
             }
@@ -1004,9 +993,7 @@ private fun EbookCollectionsCta(covers: List<String>, modifier: Modifier, onClic
                     .width(26.dp).height(38.dp)
                     .offset(x = 10.dp)
                     .graphicsLayer { rotationZ = 18f }
-                    .clip(RoundedCornerShape(5.dp))
-                    .background(HarborColors.Raised)
-                    .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(5.dp)),
+                    .glass(RoundedCornerShape(5.dp), HarborColors.Raised, HarborColors.EdgeSoft),
             ) {
                 covers.getOrNull(2)?.let { AsyncImage(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
             }
@@ -1034,9 +1021,7 @@ private fun EbookShelfCta(covers: List<String>, savedCount: Int, modifier: Modif
     Row(
         modifier
             .heightIn(min = 80.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(HarborColors.Elevated.copy(alpha = 0.42f))
-            .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(16.dp))
+            .glass(RoundedCornerShape(16.dp), if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.42f), HarborColors.EdgeSoft)
             .clickable(onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1053,9 +1038,7 @@ private fun EbookShelfCta(covers: List<String>, savedCount: Int, modifier: Modif
                         Modifier
                             .width(if (i % 2 == 1) 11.dp else 13.dp)
                             .height(if (i % 2 == 1) 32.dp else 36.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(HarborColors.Raised)
-                            .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(3.dp)),
+                            .glass(RoundedCornerShape(3.dp), HarborColors.Raised, HarborColors.EdgeSoft),
                     ) {
                         covers.getOrNull(i)?.let { AsyncImage(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
                     }
@@ -1152,7 +1135,7 @@ internal fun Choice(label: String, value: String, options: List<String>, picture
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(label, color = HarborColors.InkMuted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             val shape = RoundedCornerShape(14.dp)
-            Column(Modifier.fillMaxWidth().clip(shape).background(HarborColors.Elevated.copy(alpha = 0.45f)).border(1.dp, HarborColors.EdgeSoft, shape)) {
+            Column(Modifier.fillMaxWidth().glass(shape, if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.45f), HarborColors.EdgeSoft)) {
                 options.forEach { option ->
                     val selected = option == value
                     Row(
@@ -1176,9 +1159,7 @@ internal fun Choice(label: String, value: String, options: List<String>, picture
         Row(
             Modifier
                 .height(36.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(HarborColors.Elevated.copy(alpha = 0.42f))
-                .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(10.dp))
+                .glass(RoundedCornerShape(10.dp), if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.42f), HarborColors.EdgeSoft)
                 .clickable { expanded = true }
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,

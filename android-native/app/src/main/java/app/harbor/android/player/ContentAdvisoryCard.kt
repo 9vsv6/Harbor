@@ -1,5 +1,6 @@
 package app.harbor.android.player
 
+import app.harbor.android.ui.theme.glassWindow
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -100,8 +101,7 @@ fun ContentAdvisoryCard(
     val rated = categories.filter { SEVERITY_RANK[it.severity] != null && it.severity != "None" }
         .sortedByDescending { SEVERITY_RANK[it.severity] ?: 0 }
     Column(
-        modifier.width(238.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xB3000000))
-            .border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(12.dp))
+        modifier.width(238.dp).glassWindow(RoundedCornerShape(12.dp), Color(0xB3000000), Color(0x1AFFFFFF))
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
         Row(Modifier.fillMaxWidth().heightIn(min = 20.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -237,8 +237,7 @@ internal fun ContentAdvisoryPrompt(state: PlayerState, actions: PlayerActions) {
             exit = fadeOut() + slideOutVertically { -it / 10 },
         ) {
             Column(
-                Modifier.width(280.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xCC000000))
-                    .border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(12.dp))
+                Modifier.width(280.dp).glassWindow(RoundedCornerShape(12.dp), Color(0xCC000000), Color(0x1AFFFFFF))
                     .pointerInput(Unit) {
                         detectTapGestures(onPress = {
                             holding = true

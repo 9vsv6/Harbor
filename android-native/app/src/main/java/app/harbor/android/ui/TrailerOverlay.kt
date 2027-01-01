@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glass
 import android.app.PictureInPictureParams
 import android.content.Context
 import android.content.Intent
@@ -421,8 +422,7 @@ private fun TrailerOverlay(
                 modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 28.dp).graphicsLayer { alpha = hintOpacity })
             if (castOpen) {
                 Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null) { castOpen = false })
-                Column(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(start = 18.dp, end = 28.dp, top = 94.dp, bottom = 18.dp).widthIn(max = 360.dp).clip(RoundedCornerShape(14.dp))
-                    .background(HarborColors.Elevated).border(1.dp, HarborColors.Tint.copy(alpha = 0.078f), RoundedCornerShape(14.dp)).clickable(remember { MutableInteractionSource() }, null) {}) {
+                Column(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(start = 18.dp, end = 28.dp, top = 94.dp, bottom = 18.dp).widthIn(max = 360.dp).glass(RoundedCornerShape(14.dp), HarborColors.Elevated, HarborColors.Tint.copy(alpha = 0.078f)).clickable(remember { MutableInteractionSource() }, null) {}) {
                     CastPanel { castOpen = false }
                 }
             }

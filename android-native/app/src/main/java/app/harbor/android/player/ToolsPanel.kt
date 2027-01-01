@@ -1,5 +1,6 @@
 package app.harbor.android.player
 
+import app.harbor.android.ui.theme.glassWindow
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -72,7 +73,7 @@ internal fun ToolsPanel(state: PlayerState, prefs: PlayerPrefs, actions: PlayerA
     }
     Column(
         // The right side in Arabic too: the controls it covers don't mirror.
-        modifier.clip(if (lying) AbsoluteRoundedCornerShape(topLeft = 24.dp, bottomLeft = 24.dp) else RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(PlayerMenuColors.Elevated)
+        modifier.glassWindow(if (lying) AbsoluteRoundedCornerShape(topLeft = 24.dp, bottomLeft = 24.dp) else RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp), PlayerMenuColors.Elevated)
             .clickable(interactionSource = null, indication = null) {}
             .windowInsetsPadding(WindowInsets.displayCutout.only(if (lying) WindowInsetsSides.Right + WindowInsetsSides.Vertical else WindowInsetsSides.Bottom))
             .padding(horizontal = 16.dp).padding(top = if (lying) 16.dp else 20.dp),

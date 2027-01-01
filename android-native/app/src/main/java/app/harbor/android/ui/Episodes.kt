@@ -1,5 +1,7 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glass
+import app.harbor.android.ui.theme.glassWindow
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -49,7 +51,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.ViewCarousel
-import androidx.compose.material3.DropdownMenu
+import app.harbor.android.ui.theme.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import app.harbor.android.i18n.Icon
 import app.harbor.android.i18n.NameText
@@ -342,7 +344,7 @@ private fun ToolButton(icon: ImageVector, description: String, active: Boolean =
 /** episode-layout-toggle.tsx: list, horizontal strip, grid. */
 @Composable
 private fun LayoutToggle(layout: String, onPick: (String) -> Unit) {
-    Row(Modifier.clip(CircleShape).background(HarborColors.Elevated).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+    Row(Modifier.glass(CircleShape, HarborColors.Elevated).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         listOf("list" to Icons.AutoMirrored.Rounded.ViewList, "strip" to Icons.Rounded.ViewCarousel, "grid" to Icons.Rounded.GridView).forEach { (key, icon) ->
             val on = layout == key
             Box(
@@ -379,7 +381,7 @@ private fun SeasonMenu(seasons: List<Int>, selected: Int?, videos: List<Video>, 
     fun pill(s: Int?) = items.firstOrNull { it.number == s }?.pill
     Box {
         Row(
-            Modifier.height(40.dp).clip(CircleShape).background(HarborColors.Elevated).clickable { open = true }.padding(start = 16.dp, end = 10.dp),
+            Modifier.height(40.dp).glass(CircleShape, HarborColors.Elevated).clickable { open = true }.padding(start = 16.dp, end = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -414,7 +416,7 @@ private fun SeasonMenu(seasons: List<Int>, selected: Int?, videos: List<Video>, 
 @Composable
 private fun Pill(icon: ImageVector, label: String, open: Boolean, onClick: () -> Unit) {
     Row(
-        Modifier.height(40.dp).clip(CircleShape).background(HarborColors.Elevated).clickable(onClick = onClick).padding(start = 14.dp, end = 10.dp),
+        Modifier.height(40.dp).glass(CircleShape, HarborColors.Elevated).clickable(onClick = onClick).padding(start = 14.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -441,7 +443,7 @@ internal fun episodeRatingParts(rating: String): Pair<Boolean, String> = rating.
 @Composable
 private fun Still(v: Video, spoiler: Boolean, watched: Boolean, rating: String?, modifier: Modifier) {
     val display = HarborDisplay.settings
-    Box(modifier.aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp)).background(HarborColors.Elevated)) {
+    Box(modifier.aspectRatio(16f / 9f).glass(RoundedCornerShape(14.dp), HarborColors.Elevated)) {
         // Anime (Kitsu): when the addon's still is missing or fails (metahub often has none for a new
         // season), AniZip's TVDB screencap for the episode, as on PC.
         val kitsu = remember(v.id) { app.harbor.android.data.AnimeEpisodeArt.kitsuEpisode(v.id) }
@@ -571,8 +573,7 @@ private fun EpisodePreview(
     val playable = !upcoming || display.allowFutureEpisodes
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
         Column(
-            Modifier.widthIn(max = 420.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(HarborColors.Elevated)
-                .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(16.dp)),
+            Modifier.widthIn(max = 420.dp).fillMaxWidth().glassWindow(RoundedCornerShape(16.dp), HarborColors.Elevated, HarborColors.EdgeSoft),
         ) {
             Box(Modifier.fillMaxWidth().clickable(enabled = playable, onClick = onPlay)) {
                 Still(v, spoiler = false, watched = watched, rating = rating, modifier = Modifier.fillMaxWidth())

@@ -756,7 +756,7 @@ private fun List<AddonCatalogs.Row>.answered(before: List<CatalogRow>?, prefix: 
 internal fun CustomizeButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(6.dp)
     Row(
-        modifier.glass(shape, HarborColors.Canvas.copy(alpha = 0.8f), HarborColors.EdgeSoft.copy(alpha = 0.4f))
+        modifier.glass(shape, HarborColors.Canvas.copy(alpha = 0.8f), HarborColors.edgeSoft(0.4f))
             .clickable(onClick = onClick).heightIn(min = 36.dp).padding(horizontal = 11.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {

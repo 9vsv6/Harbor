@@ -1,5 +1,6 @@
 package app.harbor.android.ui.profile
 
+import app.harbor.android.ui.theme.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context

@@ -43,6 +43,8 @@ import app.harbor.android.data.AppSettings
 import app.harbor.android.data.PageBlock
 import app.harbor.android.data.PageLayout
 import app.harbor.android.data.PageRows
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
 import app.harbor.android.i18n.I18n
 import app.harbor.android.i18n.Icon
 import app.harbor.android.i18n.Text
@@ -127,8 +129,7 @@ internal fun PageBlocksEditor(
             )
         } else {
             Column(
-                Modifier.fillMaxWidth().clip(shape).background(HarborColors.Canvas.copy(alpha = 0.35f))
-                    .border(1.dp, HarborColors.EdgeSoft, shape).padding(vertical = 6.dp),
+                Modifier.fillMaxWidth().glass(shape, if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.35f), HarborColors.EdgeSoft).padding(vertical = 6.dp),
             ) {
                 now.hero?.let { hero ->
                     key(PageRows.HERO) {

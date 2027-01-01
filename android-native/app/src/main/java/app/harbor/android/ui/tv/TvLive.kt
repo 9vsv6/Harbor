@@ -255,7 +255,7 @@ private fun initials(name: String): String {
 
 @Composable
 private fun Plate(name: String, size: Float) {
-    Box(Modifier.size(u(size)).clip(RoundedCornerShape(u(4f))).background(androidx.compose.ui.graphics.lerp(HarborColors.Raised, HarborColors.InkSubtle, 0.16f)), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(u(size)).clip(RoundedCornerShape(u(4f))).background(androidx.compose.ui.graphics.lerp(HarborColors.RaisedSolid, HarborColors.InkSubtle, 0.16f)), contentAlignment = Alignment.Center) {
         Text(initials(name), color = HarborColors.Ink, fontSize = s(size * 0.4f), fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
@@ -344,7 +344,7 @@ private fun SheetRow(title: String, sub: String, on: Boolean, modifier: Modifier
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(u(7f))).background(if (focused) HarborColors.Ink else if (on) androidx.compose.ui.graphics.lerp(HarborColors.Elevated, HarborColors.Raised, 0.4f) else Color.Transparent)
+        modifier.fillMaxWidth().clip(RoundedCornerShape(u(7f))).background(if (focused) HarborColors.Ink else if (on) androidx.compose.ui.graphics.lerp(HarborColors.ElevatedSolid, HarborColors.RaisedSolid, 0.4f) else Color.Transparent)
             .clickable(source, null, onClick = onClick).padding(u(6f)),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u(9f)),
     ) {
@@ -423,7 +423,7 @@ private fun TvLiveSetup(top: Dp, onRadio: (() -> Unit)?, onDone: () -> Unit) {
                 val focused by source.collectIsFocusedAsState()
                 val shape = RoundedCornerShape(u(8f))
                 Column(
-                    Modifier.weight(1f).height(u(82f)).then(if (last < 0 && i == 0) Modifier.focusRequester(back) else Modifier).clip(shape).background(if (on) androidx.compose.ui.graphics.lerp(HarborColors.Raised, HarborColors.InkSubtle, 0.16f) else Panel)
+                    Modifier.weight(1f).height(u(82f)).then(if (last < 0 && i == 0) Modifier.focusRequester(back) else Modifier).clip(shape).background(if (on) androidx.compose.ui.graphics.lerp(HarborColors.RaisedSolid, HarborColors.InkSubtle, 0.16f) else Panel)
                         .border(if (focused) u(1.5f) else 1.dp, if (focused) FocusStroke else if (on) Color.Transparent else Edge2, shape)
                         .clickable(source, null) { form = form.copy(kind = kind.kind) }.padding(u(11f)),
                     verticalArrangement = Arrangement.spacedBy(u(4f)),

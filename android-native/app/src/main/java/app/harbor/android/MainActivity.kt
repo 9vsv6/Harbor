@@ -634,7 +634,7 @@ private fun HarborRoot(repository: Repository) {
     // A paired device's remote covers everything, the bars too.
     val remote by remember { app.harbor.android.data.devices.RemoteSession.state.map { it?.visible == true }.distinctUntilChanged() }.collectAsState(false)
     val glass = remember { app.harbor.android.ui.theme.GlassSource() }
-    androidx.compose.runtime.CompositionLocalProvider(app.harbor.android.ui.theme.LocalGlassSource provides glass) {
+    androidx.compose.runtime.CompositionLocalProvider(app.harbor.android.ui.theme.LocalGlassSource provides glass, app.harbor.android.ui.theme.LocalWindowGlass provides glass) {
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = Color.Transparent,
@@ -1269,8 +1269,7 @@ private fun TabBar(route: String?, view: BrowseView, inTopBar: Boolean = false, 
                 if (!inTopBar) grow(true)
                 else {
                     Row(
-                        Modifier.fillMaxWidth().height(barHeight).clip(RoundedCornerShape(50)).background(HarborColors.Elevated)
-                            .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(50)).padding(horizontal = 7.dp),
+                        Modifier.fillMaxWidth().height(barHeight).glass(RoundedCornerShape(50), HarborColors.Elevated, HarborColors.EdgeSoft).padding(horizontal = 7.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, content = chips,
                     )
                     // The page lies over the top bar, so the grown one is a window of its own, right over this one.
@@ -1457,7 +1456,7 @@ private fun RailAccountMenu(
     val primary = if (shared.provider == "nuvio") slot == 1 else active?.id == shared.primaryProfileId
     val canSignOut = primary || (if (shared.provider == "nuvio") shared.nuvioPrivileges else shared.privileges).canSignOutRoot
     androidx.compose.material3.MaterialTheme(shapes = androidx.compose.material3.MaterialTheme.shapes.copy(extraSmall = RoundedCornerShape(12.dp))) {
-        androidx.compose.material3.DropdownMenu(
+        app.harbor.android.ui.theme.DropdownMenu(
             expanded = open, onDismissRequest = onDismiss,
             offset = androidx.compose.ui.unit.DpOffset(62.dp, 0.dp),
             containerColor = HarborColors.Elevated,
@@ -1497,7 +1496,7 @@ private fun RailAccountMenu(
         }
     }
     if (confirmNuvioSignOut && canSignOut) app.harbor.android.ui.NuvioSignOutDialog(repository) { confirmNuvioSignOut = false }
-    if (confirmSignOut && canSignOut) androidx.compose.material3.AlertDialog(
+    if (confirmSignOut && canSignOut) app.harbor.android.ui.theme.AlertDialog(
         onDismissRequest = { confirmSignOut = false },
         title = { app.harbor.android.i18n.Text("Sign out of Harbor?") },
         text = { app.harbor.android.i18n.Text("Your profile, friends and messages stay on your account. Sign in again any time.") },

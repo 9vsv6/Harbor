@@ -1,5 +1,6 @@
 package app.harbor.android.ui.devices
 
+import app.harbor.android.ui.theme.harborPage
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -52,6 +53,8 @@ import app.harbor.android.ui.HarborColors
 import app.harbor.android.ui.HarborDisplay
 import app.harbor.android.ui.HarborFonts
 import app.harbor.android.ui.ServiceMark
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
 import kotlinx.serialization.json.put
 
 /** Full-screen Services grid overlay (views/mobile/mobile-services.tsx): 3 columns on phones, 5 on tablets. */
@@ -68,7 +71,7 @@ internal fun RemoteServicesOverlay(
         val columns = if (LocalConfiguration.current.screenWidthDp >= 600) 5 else 3
         Column(
             Modifier.fillMaxSize()
-                .background(HarborColors.Canvas)
+                .harborPage()
                 .clickable(remember { MutableInteractionSource() }, null) {}
                 .statusBarsPadding()
                 .navigationBarsPadding(),
@@ -126,9 +129,7 @@ private fun RemoteServiceTile(
         Modifier.fillMaxWidth()
             .aspectRatio(16f / 10f)
             .heightIn(min = 44.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(HarborColors.Elevated.copy(alpha = 0.7f))
-            .border(1.dp, HarborColors.EdgeSoft.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+            .glass(RoundedCornerShape(16.dp), if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.7f), HarborColors.edgeSoft(0.6f))
             .semantics {
                 contentDescription = label
                 role = Role.Button

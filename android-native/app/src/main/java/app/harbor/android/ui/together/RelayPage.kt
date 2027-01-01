@@ -1,5 +1,7 @@
 package app.harbor.android.ui.together
 
+import app.harbor.android.ui.theme.glass
+
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -443,7 +445,7 @@ private fun Exception.badToken() = this is CloudflareError && refused
 private fun Command(text: String) {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         SelectionContainer {
-            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(HarborColors.Canvas).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp)).horizontalScroll(rememberScrollState()).padding(14.dp)) {
+            Box(Modifier.fillMaxWidth().glass(RoundedCornerShape(12.dp), HarborColors.Canvas, HarborColors.EdgeSoft).horizontalScroll(rememberScrollState()).padding(14.dp)) {
                 NameText(text, color = HarborColors.Ink, fontFamily = FontFamily.Monospace, fontSize = 13.5.sp, lineHeight = 20.sp, softWrap = false)
             }
         }

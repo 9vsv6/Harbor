@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glass
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,11 +40,11 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
+import app.harbor.android.ui.theme.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import app.harbor.android.i18n.Icon
-import androidx.compose.material3.ModalBottomSheet
+import app.harbor.android.ui.theme.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -450,7 +451,7 @@ private fun SourceTags(item: RankedStream, settings: AppSettings, hasDebrid: Boo
         badges.filter { it != BadgeKind.NoLabel }.forEach { kind ->
             // Art you picked for a badge still shows.
             if (settings.badgeArt[kind.id] != null) FormatBadge(kind, 24.dp, middle)
-            else Box(middle.clip(RoundedCornerShape(7.dp)).background(HarborColors.Elevated).padding(horizontal = 9.dp, vertical = 4.dp)) {
+            else Box(middle.glass(RoundedCornerShape(7.dp), HarborColors.Elevated).padding(horizontal = 9.dp, vertical = 4.dp)) {
                 Text(shortLabel(kind), color = HarborColors.InkMuted, fontSize = 12.5.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold)
             }
         }
@@ -468,7 +469,7 @@ private fun SourceTags(item: RankedStream, settings: AppSettings, hasDebrid: Boo
 
 @Composable
 private fun QualitySwitch(byTier: Map<String, RankedStream>, current: String?, modifier: Modifier, onTier: (String) -> Unit) {
-    Row(modifier.clip(RoundedCornerShape(16.dp)).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(16.dp)).padding(4.dp)) {
+    Row(modifier.glass(RoundedCornerShape(16.dp), HarborColors.Surface, HarborColors.EdgeSoft).padding(4.dp)) {
         byTier.forEach { (tier, item) ->
             val on = tier == current
             Column(
@@ -493,7 +494,7 @@ internal fun CondensedListHead(count: Int, sort: String?, onSort: (String?) -> U
         Spacer(Modifier.weight(1f))
         Box {
             Row(
-                Modifier.clip(RoundedCornerShape(50)).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(50)).clickable { open = true }
+                Modifier.glass(RoundedCornerShape(50), HarborColors.Surface, HarborColors.EdgeSoft).clickable { open = true }
                     .padding(start = 14.dp, end = 10.dp, top = 9.dp, bottom = 9.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -595,7 +596,7 @@ internal fun SourceDetailsSheet(
         Text("Source details", color = HarborColors.Ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
         SourceTags(item, settings, hasDebrid)
         val title = releaseTitle(stream, item.addon.manifest.name)
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(HarborColors.Elevated).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(14.dp), HarborColors.Elevated).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(isolateLatin(title), color = HarborColors.Ink, fontSize = 14.5.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
             listOfNotNull(stream.name, stream.title, stream.description).joinToString("\n").trim().takeIf { it.isNotEmpty() && it != title }?.let {
                 Text(isolateLatin(it), color = HarborColors.InkMuted, fontSize = 13.sp, lineHeight = 19.sp)

@@ -1,5 +1,7 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glass
+import app.harbor.android.ui.theme.glassWindow
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -240,8 +242,7 @@ internal fun TrackerModal(title: String, onClose: () -> Unit, importStyle: Boole
                     scaleY = scaleX
                     translationY = (1f - entrance.value) * (if (importStyle) 6.dp else 10.dp).toPx()
                 }
-                .clip(shape).background(if (importStyle) HarborColors.Elevated else HarborColors.Surface)
-                .then(if (importStyle) Modifier.border(1.dp, HarborColors.EdgeSoft, shape) else Modifier)
+                .glassWindow(shape, if (importStyle) HarborColors.Elevated else HarborColors.Surface, if (importStyle) HarborColors.EdgeSoft else Color.Transparent)
                 .verticalScroll(rememberScrollState()).padding(if (importStyle) 20.dp else 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -446,7 +447,7 @@ private fun SimklPage(repository: Repository, settings: AppSettings, set: ((AppS
         TrackerToggle("Show Up Next on Simkl rail", "Display upcoming episodes from your watching and plan-to-watch lists.", settings.simklUpNextRail) { v -> set { it.copy(simklUpNextRail = v) } }
         TrackerToggle("Show Simkl Trending Today rail", "Display today's trending movies, TV shows, and anime from Simkl.", settings.simklTrendingRail) { v -> set { it.copy(simklTrendingRail = v) } }
         if (!settings.simklHomeRails) Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated).padding(horizontal = 16.dp, vertical = 12.dp),
+            Modifier.fillMaxWidth().glass(RoundedCornerShape(10.dp), HarborColors.Elevated).padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Icon(painterResource(R.drawable.set_info), null, Modifier.padding(top = 2.dp).size(18.dp), tint = HarborColors.InkSubtle)
@@ -676,7 +677,7 @@ private fun TrackerConnectCard(tracker: Tracker, onConnect: () -> Unit) {
     }
     val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 420
     Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 20.dp), horizontalArrangement = Arrangement.spacedBy(if (compact) 16.dp else 24.dp)) {
-        Box(Modifier.size(72.dp).clip(RoundedCornerShape(18.dp)).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(72.dp).glass(RoundedCornerShape(18.dp), HarborColors.Elevated), contentAlignment = Alignment.Center) {
             Image(painterResource(tracker.logo), null, Modifier.size(40.dp))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -729,11 +730,11 @@ private fun TrackerIdentity(tracker: Tracker, handle: String?, avatar: String?, 
         ) {
             Row(Modifier.widthIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 48).dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 Box(Modifier.size(56.dp)) {
-                    Box(Modifier.matchParentSize().clip(CircleShape).background(HarborColors.Canvas), contentAlignment = Alignment.Center) {
+                    Box(Modifier.matchParentSize().glass(CircleShape, HarborColors.Canvas), contentAlignment = Alignment.Center) {
                         Image(painterResource(tracker.logo), null, Modifier.size(28.dp).clip(RoundedCornerShape(7.dp)))
                         if (showAvatar) AsyncImage(avatar, null, Modifier.matchParentSize().alpha(opacity), contentScale = ContentScale.Crop, onSuccess = { ready = true }, onError = { broken = true })
                     }
-                    if (showAvatar) Box(Modifier.align(Alignment.BottomEnd).offset(2.dp, 2.dp).size(24.dp).clip(CircleShape).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
+                    if (showAvatar) Box(Modifier.align(Alignment.BottomEnd).offset(2.dp, 2.dp).size(24.dp).glass(CircleShape, HarborColors.Elevated), contentAlignment = Alignment.Center) {
                         Image(painterResource(tracker.logo), null, Modifier.size(16.dp))
                     }
                 }
@@ -858,7 +859,7 @@ private fun DeviceConnect(
                         Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(14.dp))
                     }
                     HarborHeading("Step 2 · Enter this code")
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(HarborColors.Canvas).clickable {
+                    Row(Modifier.fillMaxWidth().glass(RoundedCornerShape(6.dp), HarborColors.Canvas).clickable {
                         val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                         clipboard.setPrimaryClip(android.content.ClipData.newPlainText("${tracker.label} code", pending.userCode))
                         copied = true

@@ -1,5 +1,7 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -232,7 +234,7 @@ private fun DebridCard(repository: Repository, service: DebridService, saved: St
             Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(info.note, color = HarborColors.InkMuted, fontSize = 13.5.sp, lineHeight = 19.sp)
                 Row(
-                    Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(14.dp)).background(HarborColors.Elevated).padding(start = 16.dp, end = 4.dp),
+                    Modifier.fillMaxWidth().height(52.dp).glass(RoundedCornerShape(14.dp), HarborColors.Elevated).padding(start = 16.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Icon(painterResource(R.drawable.set_key), null, tint = HarborColors.InkSubtle, modifier = Modifier.size(17.dp))
@@ -369,7 +371,7 @@ internal fun StreamPriority(repository: Repository, streamSort: String) {
     val streaming = addons.filter { "stream" in it.manifest.resourceNames }
     Column(
         if (LocalSettingsCards.current) Modifier.then(rememberFlowSlot(FlowKind.Start)).fillMaxWidth()
-        else Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Surface).padding(14.dp),
+        else Modifier.fillMaxWidth().padding(top = 14.dp).glass(RoundedCornerShape(12.dp), HarborColors.Surface).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -384,7 +386,7 @@ internal fun StreamPriority(repository: Repository, streamSort: String) {
                 else -> "NOT USED: SORTED BY FILE SIZE"
             },
             color = HarborColors.InkMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
-            modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(HarborColors.Elevated).padding(horizontal = 8.dp, vertical = 4.dp),
+            modifier = Modifier.glass(RoundedCornerShape(6.dp), HarborColors.Elevated).padding(horizontal = 8.dp, vertical = 4.dp),
         )
         Text(
             when (streamSort) {
@@ -394,18 +396,18 @@ internal fun StreamPriority(repository: Repository, streamSort: String) {
             }, color = HarborColors.InkSubtle, fontSize = 13.sp, lineHeight = 18.sp)
         if (streaming.size < 2) Text(
             "Priority applies once you have two or more stream addons.", color = HarborColors.InkSubtle, fontSize = 14.sp, lineHeight = 20.sp,
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(HarborColors.Canvas)
+            modifier = Modifier.fillMaxWidth().glass(RoundedCornerShape(8.dp), HarborColors.Canvas)
                 .drawBehind {
                     drawRoundRect(HarborColors.Elevated, cornerRadius = CornerRadius(8.dp.toPx()),
                         style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))))
                 }.padding(horizontal = 16.dp, vertical = 14.dp),
         ) else streaming.forEachIndexed { i, addon ->
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(HarborColors.Canvas.copy(alpha = 0.5f)).padding(horizontal = 12.dp, vertical = 10.dp),
+                Modifier.fillMaxWidth().glass(RoundedCornerShape(10.dp), if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.5f)).padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text("${i + 1}", color = HarborColors.InkSubtle, fontSize = 18.sp, modifier = Modifier.width(18.dp))
-                Box(Modifier.size(30.dp).clip(RoundedCornerShape(7.dp)).background(HarborColors.Elevated)) {
+                Box(Modifier.size(30.dp).glass(RoundedCornerShape(7.dp), HarborColors.Elevated)) {
                     addon.manifest.logo?.let { AsyncImage(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
                 }
                 Column(Modifier.weight(1f)) {

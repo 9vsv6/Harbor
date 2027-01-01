@@ -1,5 +1,6 @@
 package app.harbor.android.player
 
+import app.harbor.android.ui.theme.glassWindow
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -79,8 +80,8 @@ class LiveSync(val baseDelayMs: Long, val baseScale: Double, val fromVideo: Bool
     val dirty get() = points.isNotEmpty()
 }
 
-private val Sheet get() = if (app.harbor.android.perf.Perf.isTv) lerp(HarborColors.Surface, HarborColors.Elevated, 0.36f).copy(alpha = 0.949f) else PlayerMenuColors.Surface.copy(alpha = 0.92f)
-private val Raised get() = PlayerMenuColors.back(lerp(HarborColors.Elevated, HarborColors.Raised, 0.54f))
+private val Sheet get() = if (app.harbor.android.perf.Perf.isTv) lerp(HarborColors.SurfaceSolid, HarborColors.ElevatedSolid, 0.36f).copy(alpha = 0.949f) else PlayerMenuColors.Surface.copy(alpha = 0.92f)
+private val Raised get() = if (app.harbor.android.ui.theme.HarborGlass.on) HarborColors.Raised else PlayerMenuColors.back(lerp(HarborColors.ElevatedSolid, HarborColors.RaisedSolid, 0.54f))
 private val Edge get() = HarborColors.Tint.copy(alpha = 0.102f)
 private val Muted get() = HarborColors.Tint.copy(alpha = 0.6f)
 private val Subtle get() = HarborColors.Tint.copy(alpha = 0.451f)
@@ -106,7 +107,7 @@ internal fun LiveSyncPanel(state: PlayerState, actions: PlayerActions) {
         ) {
             val session = last ?: return@AnimatedVisibility
             Column(
-                Modifier.width(width).fillMaxHeight().background(Sheet).border(1.dp, Edge)
+                Modifier.width(width).fillMaxHeight().glassWindow(androidx.compose.ui.graphics.RectangleShape, Sheet, Edge)
                     // Swallows taps, never the remote's focus.
                     .focusProperties { canFocus = false }
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}

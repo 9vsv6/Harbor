@@ -1,5 +1,6 @@
 package app.harbor.android.ui.wrapped
 
+import app.harbor.android.ui.theme.harborPage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -94,7 +95,7 @@ fun WrappedScreen(
     Box(
         Modifier
             .fillMaxSize()
-            .background(HarborColors.Canvas)
+            .harborPage()
             .statusBarsPadding(),
         contentAlignment = Alignment.TopCenter,
     ) {

@@ -268,7 +268,7 @@ internal fun TvWash(tint: Color?) {
         Modifier.fillMaxSize().drawWithCache {
             val page = Brush.verticalGradient(0f to HarborColors.Canvas, 0.52f to Void, 1f to Void, endY = size.height)
             val corner = Brush.radialGradient(
-                0f to HarborColors.Elevated.copy(alpha = 0.58f), 1f to Color.Transparent,
+                0f to HarborColors.ElevatedSolid.copy(alpha = 0.58f), 1f to Color.Transparent,
                 center = Offset(size.width * 0.06f, -size.height * 0.12f), radius = size.width * 0.62f,
             )
             val glow = Brush.radialGradient(

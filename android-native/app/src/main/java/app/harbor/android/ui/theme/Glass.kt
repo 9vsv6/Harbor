@@ -10,6 +10,7 @@ import androidx.annotation.RequiresApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -18,11 +19,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
@@ -39,7 +42,6 @@ import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DrawModifierNode
@@ -66,10 +68,21 @@ import kotlin.math.roundToInt
  */
 object HarborGlass {
     val on: Boolean get() = HarborLook.theme.glass && !Perf.isTv
+
+    /** What the theme's panels are made of while it is on (HarborColors.Surface, Elevated and Raised): light, not paint. */
+    val Surface = Color.White.copy(alpha = 0.065f)
+    val Elevated = Color.White.copy(alpha = 0.095f)
+    val Raised = Color.White.copy(alpha = 0.15f)
+    internal fun isPane(color: Color) = color.alpha == 1f || color == Surface || color == Elevated || color == Raised
 }
 
-/** The page that lies under the floating parts, as it was last drawn. */
+/** The page that lies under the floating parts, as it was last drawn; or a video's picture, copied small. */
 class GlassSource {
+    /** A video's picture and where it stands in [view]'s window: its surface can't be drawn from here. */
+    internal var frame by mutableStateOf<ImageBitmap?>(null)
+    internal var frameAt = Rect.Zero
+    /** How many panes look at this now; a video is copied only while there are any. */
+    internal var watchers by mutableIntStateOf(0)
     /** State, so glass that was drawn before its page is drawn again with it. */
     internal var layer by mutableStateOf<GraphicsLayer?>(null)
     internal var at = Offset.Zero
@@ -78,6 +91,12 @@ class GlassSource {
 
 /** Given to what floats over the pages; null inside them, where there is nothing under a panel but the page's colour. */
 val LocalGlassSource = staticCompositionLocalOf<GlassSource?> { null }
+
+/** What lies under a menu, a sheet or a dialog, which are windows of their own: the whole page, or a player's video. */
+val LocalWindowGlass = staticCompositionLocalOf<GlassSource?> { null }
+
+/** What a pane of glass looks at. */
+internal enum class Under { Page, Pages, Window }
 
 /** Keeps this page's picture in [source] while the glass theme is on. */
 fun Modifier.glassSource(source: GlassSource): Modifier =
@@ -90,8 +109,8 @@ fun Modifier.glassSource(source: GlassSource): Modifier =
  */
 fun Modifier.glass(shape: Shape, solid: Color, edge: Color = Color.Transparent, floats: Boolean = false): Modifier = when {
     HarborGlass.on -> {
-        val pane = (this then GlassElement(shape, floats)).clip(shape)
-        if (floats || solid.alpha == 1f) pane else pane.background(solid.copy(alpha = solid.alpha * 0.8f))
+        val pane = (this then GlassElement(shape, if (floats) Under.Pages else Under.Page)).clip(shape)
+        if (floats || HarborGlass.isPane(solid)) pane else pane.background(solid.copy(alpha = solid.alpha * 0.8f))
     }
     edge == Color.Transparent -> clip(shape).background(solid)
     else -> clip(shape).background(solid).border(1.dp, edge, shape)
@@ -105,13 +124,15 @@ internal fun Modifier.glassRail(solid: Color): Modifier = if (!HarborGlass.on) b
     drawLine(Color.White.copy(alpha = 0.14f), Offset(x, 0f), Offset(x, size.height), line)
 }
 
-/** A player's menu: the picture under it is a surface of its own that can't be bent, so the glass only lets some of it through. */
-internal fun Modifier.glassOverVideo(shape: Shape, solid: Color, edge: Color): Modifier =
-    if (!HarborGlass.on) clip(shape).background(solid).border(1.dp, edge, shape)
-    else clip(shape).background(solid.copy(alpha = 0.95f)).drawWithContent {
-        drawContent()
-        drawGlassEdge(shape.createOutline(size, layoutDirection, this))
-    }
+/** A menu, sheet or dialog, in its own window or over a video: it bends and blurs what lies under it. */
+fun Modifier.glassWindow(shape: Shape, solid: Color, edge: Color = Color.Transparent): Modifier = when {
+    HarborGlass.on -> (this then GlassElement(shape, Under.Window)).clip(shape)
+    edge == Color.Transparent -> clip(shape).background(solid)
+    else -> clip(shape).background(solid).border(1.dp, edge, shape)
+}
+
+/** A button or row of them over a video: bare under every other theme, a pane under this one. */
+fun Modifier.glassButton(shape: Shape): Modifier = if (HarborGlass.on) glassWindow(shape, Color.Transparent) else clip(shape)
 
 /** Behind the glass search bar: the page's own colours over what scrolls up there, thinning out downwards. */
 internal fun Modifier.glassPageTop(): Modifier = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
@@ -122,7 +143,11 @@ internal fun Modifier.glassPageTop(): Modifier = graphicsLayer { compositingStra
 
 /** A page's panel as clear glass: a light veil, brighter at the top, and a lit edge. For panels drawn by hand. */
 internal fun DrawScope.drawGlassVeil(outline: Outline) {
+    // A dot or a slider's track: an edge would be all there is of it.
+    if (outline.bounds.minDimension < 14.dp.toPx()) return drawOutline(outline, HarborGlass.Raised)
     drawOutline(outline, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.115f), Color.White.copy(alpha = 0.06f)), outline.bounds.top, outline.bounds.bottom))
+    // A row in the middle of a list, square where it meets the next: an edge round each would rule the list in white.
+    if (outline is Outline.Rectangle || (outline is Outline.Rounded && outline.roundRect.run { topLeftCornerRadius.x < 1f || bottomLeftCornerRadius.x < 1f })) return
     drawGlassEdge(outline)
 }
 
@@ -168,30 +193,53 @@ private class GlassSourceNode(var source: GlassSource) : Modifier.Node(), DrawMo
     }
 }
 
-private data class GlassElement(val shape: Shape, val floats: Boolean) : ModifierNodeElement<GlassNode>() {
-    override fun create() = GlassNode(shape, floats)
-    override fun update(node: GlassNode) { node.shape = shape; node.floats = floats; node.invalidateDraw() }
+private data class GlassElement(val shape: Shape, val under: Under) : ModifierNodeElement<GlassNode>() {
+    override fun create() = GlassNode(shape, under)
+    override fun update(node: GlassNode) { node.shape = shape; node.invalidateDraw() }
+    // One that looks elsewhere is made anew: what it follows is set up as it is attached.
+    override fun equals(other: Any?) = other is GlassElement && other.shape == shape && other.under == under
+    override fun hashCode() = shape.hashCode() * 31 + under.hashCode()
     override fun InspectorInfo.inspectableProperties() { name = "glass" }
 }
 
-private class GlassNode(var shape: Shape, var floats: Boolean) :
+private class GlassNode(var shape: Shape, val under: Under) :
     Modifier.Node(), DrawModifierNode, LayoutAwareModifierNode, CompositionLocalConsumerModifierNode, ViewTreeObserver.OnPreDrawListener {
     private var place: LayoutCoordinates? = null
     private var drawnAt = Offset.Unspecified
     private var lens: GraphicsLayer? = null
     private var shader: Any? = null
     private var made: List<Any>? = null
+    private var source: GlassSource? = null
+    private var within = false
     private var observer: ViewTreeObserver? = null
+    private var pages: ViewTreeObserver? = null
+    private val pageDrawn = ViewTreeObserver.OnPreDrawListener { invalidateDraw(); true }
 
     override fun onPlaced(coordinates: LayoutCoordinates) { place = coordinates }
 
     override fun onAttach() {
-        if (floats) observer = currentValueOf(LocalView).viewTreeObserver.also { it.addOnPreDrawListener(this) }
+        val from = when (under) {
+            Under.Page -> null
+            Under.Pages -> currentValueOf(LocalGlassSource)
+            // A page that keeps a picture of its own (a reader) is nearer than the whole one it is part of.
+            Under.Window -> currentValueOf(LocalGlassSource) ?: currentValueOf(LocalWindowGlass)
+        } ?: return
+        source = from
+        within = under == Under.Window && currentValueOf(LocalGlassSource) == null && from.view === currentValueOf(LocalView)
+        from.watchers++
+        val view = currentValueOf(LocalView)
+        observer = view.viewTreeObserver.also { it.addOnPreDrawListener(this) }
+        // In another window, a page that changes isn't drawn again here by itself.
+        if (from.view !== view) pages = from.view?.viewTreeObserver?.also { it.addOnPreDrawListener(pageDrawn) }
     }
 
     override fun onDetach() {
         observer?.takeIf { it.isAlive }?.removeOnPreDrawListener(this)
         observer = null
+        pages?.takeIf { it.isAlive }?.removeOnPreDrawListener(pageDrawn)
+        pages = null
+        source?.let { it.watchers-- }
+        source = null
         lens?.let { requireGraphicsContext().releaseGraphicsLayer(it) }
         lens = null
         made = null
@@ -204,20 +252,29 @@ private class GlassNode(var shape: Shape, var floats: Boolean) :
         return true
     }
 
+    /** This window's corner as seen from the page's. */
+    private fun apart(page: View): Offset {
+        val view = currentValueOf(LocalView)
+        if (view === page) return Offset.Zero
+        val a = IntArray(2).also(view::getLocationOnScreen)
+        val b = IntArray(2).also(page::getLocationOnScreen)
+        return Offset((a[0] - b[0]).toFloat(), (a[1] - b[1]).toFloat())
+    }
+
     override fun ContentDrawScope.draw() {
         val outline = shape.createOutline(size, layoutDirection, this)
-        val source = if (floats) currentValueOf(LocalGlassSource) else null
-        val page = source?.layer?.takeIf { source.view === currentValueOf(LocalView) }
+        val from = source
+        val page = from?.view?.takeIf { from.layer != null || from.frame != null }
         val here = place?.takeIf { it.isAttached }
         when {
-            source == null -> drawGlassVeil(outline)
+            under == Under.Page || (under == Under.Pages && from == null) -> drawGlassVeil(outline)
             Build.VERSION.SDK_INT >= 31 && page != null && here != null && size.minDimension >= 1f -> {
                 drawnAt = here.positionInRoot()
-                drawLive(page, drawnAt - source.at, here, outline)
+                drawLive(from, page, drawnAt + apart(page), outline)
             }
             // No blur on this Android: mostly solid, or the page under it would run into the writing.
             else -> {
-                drawOutline(outline, HarborColors.Elevated.copy(alpha = 0.93f))
+                drawOutline(outline, HarborColors.ElevatedSolid.copy(alpha = 0.93f))
                 drawGlassEdge(outline)
             }
         }
@@ -225,7 +282,7 @@ private class GlassNode(var shape: Shape, var floats: Boolean) :
     }
 
     @RequiresApi(31)
-    private fun ContentDrawScope.drawLive(page: GraphicsLayer, offset: Offset, here: LayoutCoordinates, outline: Outline) {
+    private fun ContentDrawScope.drawLive(from: GlassSource, page: View, at: Offset, outline: Outline) {
         val layer = lens ?: requireGraphicsContext().createGraphicsLayer().also { lens = it }
         // A bar needs little; a tall panel has writing all over whatever lies under it, so it is softer and darker.
         val tall = ((size.minDimension.toDp().value - 72f) / 110f).coerceIn(0f, 1f)
@@ -240,12 +297,23 @@ private class GlassNode(var shape: Shape, var floats: Boolean) :
             val soft = if (blur >= 0.5f) RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP) else null
             layer.renderEffect = (if (bends) bend(outline, pad.toFloat(), tint, soft) else soft)?.asComposeRenderEffect()
         }
-        val window = here.findRootCoordinates().size
         layer.clip = true
         layer.topLeft = IntOffset(-pad, -pad)
         layer.record(IntSize(size.width.roundToInt() + pad * 2, size.height.roundToInt() + pad * 2)) {
-            translate(pad - drawnAt.x, pad - drawnAt.y) { drawPageColour(Size(window.width.toFloat(), window.height.toFloat())) }
-            translate(pad - offset.x, pad - offset.y) { drawLayer(page) }
+            translate(pad - at.x, pad - at.y) {
+                val frame = from.frame
+                if (frame != null) {
+                    drawRect(Color.Black, topLeft = Offset(at.x - pad, at.y - pad), size = Size(size.width, size.height))
+                    drawImage(
+                        frame, dstOffset = IntOffset(from.frameAt.left.roundToInt(), from.frameAt.top.roundToInt()),
+                        dstSize = IntSize(from.frameAt.width.roundToInt(), from.frameAt.height.roundToInt()),
+                    )
+                } else {
+                    drawPageColour(Size(page.width.toFloat(), page.height.toFloat()))
+                    // Inside the page itself it has only the page's colours: the page can't be drawn in itself.
+                    from.layer?.takeUnless { within }?.let { translate(from.at.x, from.at.y) { drawLayer(it) } }
+                }
+            }
         }
         if (bends) drawLayer(layer) else {
             clipPath(Path().apply { addOutline(outline) }) {
@@ -299,7 +367,7 @@ half3 coloured(half3 c) {
     half grey = dot(c, half3(0.2126, 0.7152, 0.0722));
     c = clamp(mix(half3(grey), c, 1.3), 0.0, 1.0);
     // White writing has to stay readable over a bright poster.
-    return mix(c, tint.rgb, min(tint.a + 0.32 * grey * grey, 1.0));
+    return mix(c, tint.rgb, min(tint.a + 0.48 * grey * grey, 1.0));
 }
 
 half4 main(float2 at) {

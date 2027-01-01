@@ -1,5 +1,6 @@
 package app.harbor.android.ui.theme
 
+import app.harbor.android.ui.theme.glass
 import android.content.Context
 import android.net.Uri
 import android.widget.Toast
@@ -90,10 +91,10 @@ internal fun YourThemesTab(settings: AppSettings, set: SetSettings, onLibrary: (
 private fun ActionCard(icon: ImageVector, title: String, body: String, action: String, onClick: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
     Row(
-        Modifier.fillMaxWidth().clip(shape).background(HarborColors.Elevated).clickable(onClick = onClick).padding(18.dp),
+        Modifier.fillMaxWidth().glass(shape, HarborColors.Elevated).clickable(onClick = onClick).padding(18.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Box(Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Raised), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(46.dp).glass(RoundedCornerShape(12.dp), HarborColors.Raised), contentAlignment = Alignment.Center) {
             Icon(icon, null, tint = HarborColors.Accent, modifier = Modifier.size(24.dp))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -148,7 +149,7 @@ private fun ThemeCard(theme: HarborTheme, on: Boolean, modifier: Modifier, set: 
     val scope = rememberCoroutineScope()
     val shape = RoundedCornerShape(12.dp)
     val swatch = theme.swatch.map { Color(CssColor.parse(it) ?: 0) }
-    Column(modifier.clip(shape).background(HarborColors.Surface).border(if (on) 1.5.dp else 1.dp, if (on) HarborColors.Accent else HarborColors.EdgeSoft, shape)) {
+    Column(modifier.glass(shape, HarborColors.Surface).border(if (on) 1.5.dp else 1.dp, if (on) HarborColors.Accent else HarborColors.EdgeSoft, shape)) {
         Box(Modifier.fillMaxWidth().height(130.dp).background(Brush.linearGradient(swatch.take(2)))) {
             theme.preview?.let { AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
             Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(6.dp)) { swatch.forEach { Box(Modifier.weight(1f).fillMaxSize().background(it)) } }
@@ -180,7 +181,7 @@ private fun ThemeCard(theme: HarborTheme, on: Boolean, modifier: Modifier, set: 
 
 @Composable
 private fun SmallAction(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Box(Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)).background(HarborColors.Elevated).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(44.dp).glass(RoundedCornerShape(8.dp), HarborColors.Elevated).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Icon(icon, label, tint = HarborColors.InkMuted, modifier = Modifier.size(20.dp))
     }
 }
@@ -249,7 +250,7 @@ internal fun SaveAsThemeDialog(colors: CustomColors, settings: AppSettings, set:
     val context = LocalContext.current
     Dialog(onDismissRequest = { onClose(false) }) {
         Column(
-            Modifier.widthIn(max = 420.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(16.dp)).padding(20.dp),
+            Modifier.widthIn(max = 420.dp).fillMaxWidth().glassWindow(RoundedCornerShape(16.dp), HarborColors.Surface, HarborColors.EdgeSoft).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Text("Save as a new theme", color = HarborColors.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)

@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glassWindow
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -143,8 +144,7 @@ internal fun DropShowDialog(repository: Repository, meta: Meta, onClose: () -> U
     }
     Dialog(onDismissRequest = { if (!busy) onClose() }) {
         Column(
-            Modifier.widthIn(max = 520.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(HarborColors.Surface)
-                .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(24.dp)).verticalScroll(rememberScrollState()).padding(24.dp),
+            Modifier.widthIn(max = 520.dp).fillMaxWidth().glassWindow(RoundedCornerShape(24.dp), HarborColors.Surface, HarborColors.EdgeSoft).verticalScroll(rememberScrollState()).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {

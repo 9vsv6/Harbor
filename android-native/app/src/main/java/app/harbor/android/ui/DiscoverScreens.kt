@@ -2,6 +2,7 @@
 
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.HarborGlass
 import app.harbor.android.ui.theme.glass
 import app.harbor.android.ui.theme.harborPage
 import androidx.compose.foundation.background
@@ -236,7 +237,7 @@ private fun ShelfRail(shelf: Shelf, metas: List<Meta>?, onOpen: (Meta) -> Unit) 
         if (metas == null) LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), userScrollEnabled = false) {
             items(6) {
                 Box(Modifier.padding(bottom = 38.dp).width(124.dp * HarborDisplay.settings.posterScale).aspectRatio(2f / 3f)
-                    .clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated.copy(alpha = 0.45f)))
+                    .glass(RoundedCornerShape(12.dp), if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.45f)))
             }
         }
         else LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

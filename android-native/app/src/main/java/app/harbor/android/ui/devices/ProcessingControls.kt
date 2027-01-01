@@ -1,5 +1,6 @@
 package app.harbor.android.ui.devices
 
+import app.harbor.android.ui.theme.glass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -95,7 +96,7 @@ fun ProcessingControls(modifier: Modifier = Modifier) {
                 }
                 if (PictureDials.any { it.second(options.picture) != 0 }) Text(
                     "Reset", color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clip(CircleShape).background(HarborColors.Raised).clickable { set { PictureDials.fold(it) { p, dial -> dial.third(p, 0) } } }.padding(horizontal = 18.dp, vertical = 11.dp),
+                    modifier = Modifier.glass(CircleShape, HarborColors.Raised).clickable { set { PictureDials.fold(it) { p, dial -> dial.third(p, 0) } } }.padding(horizontal = 18.dp, vertical = 11.dp),
                 )
             }
             "shaders" -> {

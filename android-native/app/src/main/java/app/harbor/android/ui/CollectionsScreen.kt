@@ -209,12 +209,12 @@ private fun GridTitle(title: String, count: Int?) {
 @Composable
 private fun CollectionSearch(query: String, onChange: (String) -> Unit) {
     Row(
-        Modifier.widthIn(max = 520.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(HarborColors.Elevated).padding(start = 14.dp),
+        Modifier.widthIn(max = 520.dp).fillMaxWidth().glass(RoundedCornerShape(14.dp), HarborColors.Elevated).padding(start = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Rounded.Search, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(20.dp))
         HTextField(
-            query, onChange, Modifier.weight(1f), singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            query, onChange, Modifier.weight(1f), singleLine = true, bare = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             label = { Text("Search every collection on TMDB...", maxLines = 1, overflow = TextOverflow.Ellipsis) },
         )
         if (query.isNotEmpty()) IconButton(onClick = { onChange("") }) { Icon(Icons.Rounded.Close, "Clear search", tint = HarborColors.InkMuted, modifier = Modifier.size(19.dp)) }

@@ -1,6 +1,7 @@
 // A comic's Comic Vine button, and the sheet with its series and issues.
 package app.harbor.android.ui.manga
 
+import app.harbor.android.ui.theme.glass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -121,7 +122,7 @@ internal fun ComicVineSheet(
 /** "Batman", then "2016 · DC Comics · 151 issues". */
 @Composable
 private fun VolumeText(volume: ComicVolume, modifier: Modifier) = Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-    AsyncImage(volume.cover, null, Modifier.width(46.dp).height(68.dp).clip(RoundedCornerShape(8.dp)).background(HarborColors.Elevated), contentScale = ContentScale.Crop)
+    AsyncImage(volume.cover, null, Modifier.width(46.dp).height(68.dp).glass(RoundedCornerShape(8.dp), HarborColors.Elevated), contentScale = ContentScale.Crop)
     Column(Modifier.weight(1f).padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         NameText(volume.name, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         val issues = I18n.tr(if (volume.issues == 1) "1 issue" else "${volume.issues} issues")
@@ -195,7 +196,7 @@ private fun VolumePage(link: ComicVineLink, volume: ComicVolume, finished: Set<S
 @Composable
 private fun IssueCard(issue: ComicIssue, read: Boolean, here: Boolean, onClick: () -> Unit) {
     Column(Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(0.66f).clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(0.66f).glass(RoundedCornerShape(10.dp), HarborColors.Elevated)) {
             AsyncImage(issue.cover, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop, alpha = if (here || read) 1f else 0.5f)
             if (read) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(24.dp).clip(CircleShape).background(HarborColors.Accent), contentAlignment = Alignment.Center) {
                 Icon(Icons.Rounded.Check, I18n.tr("Read"), tint = HarborColors.Canvas, modifier = Modifier.size(16.dp))

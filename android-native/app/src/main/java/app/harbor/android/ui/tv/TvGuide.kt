@@ -308,11 +308,11 @@ private fun Lane(
     LaunchedEffect(viewPx) { if (low || !Perf.motion) slide.snapTo(viewPx) else slide.animateTo(viewPx, tween(160)) }
     Row(Modifier.height(rowH)) {
         Row(
-            Modifier.width(colW).fillMaxHeight().background(if (playing) lerp(HarborColors.Elevated, HarborColors.Raised, 0.385f) else Panel.copy(alpha = 0.72f)).padding(start = TvInsets.Gutter - 8.dp, end = u(2f)),
+            Modifier.width(colW).fillMaxHeight().background(if (playing) lerp(HarborColors.ElevatedSolid, HarborColors.RaisedSolid, 0.385f) else Panel.copy(alpha = 0.72f)).padding(start = TvInsets.Gutter - 8.dp, end = u(2f)),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u(4f)),
         ) {
             Text("${index + 1}", color = HarborColors.InkSubtle, fontSize = s(7.5f), fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.width(u(16f)))
-            Box(Modifier.size(u(29f), u(19f)).clip(RoundedCornerShape(u(3f))).background(lerp(HarborColors.Surface, HarborColors.Elevated, 0.73f)), contentAlignment = Alignment.Center) { ChannelLogo(ch.logo, Modifier.fillMaxSize().padding(u(2f)), u(9f)) }
+            Box(Modifier.size(u(29f), u(19f)).clip(RoundedCornerShape(u(3f))).background(lerp(HarborColors.SurfaceSolid, HarborColors.ElevatedSolid, 0.73f)), contentAlignment = Alignment.Center) { ChannelLogo(ch.logo, Modifier.fillMaxSize().padding(u(2f)), u(9f)) }
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u(3f))) {
                     Text(label.name, color = if (playing) HarborColors.Accent else HarborColors.Ink, fontSize = s(9f), lineHeight = s(11f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
@@ -351,8 +351,8 @@ private fun Cell(c: GuideCell, view: Long, span: Long, now: Long, msPerDp: Float
         held -> HarborColors.Ink.copy(alpha = 0.16f)
         p == null -> Color.Transparent
         live -> LiveRed.copy(alpha = 0.14f)
-        past -> lerp(HarborColors.Surface, HarborColors.Elevated, 0.73f).copy(alpha = 0.45f)
-        else -> lerp(HarborColors.Surface, HarborColors.Elevated, 0.73f)
+        past -> lerp(HarborColors.SurfaceSolid, HarborColors.ElevatedSolid, 0.73f).copy(alpha = 0.45f)
+        else -> lerp(HarborColors.SurfaceSolid, HarborColors.ElevatedSolid, 0.73f)
     }
     Box(
         Modifier.offset(x = left).padding(vertical = u(4.5f)).wrapContentWidth(Alignment.Start, unbounded = true).width(width).fillMaxHeight().alpha(if (past && !held) 0.55f else 1f).clip(shape).background(paint)
@@ -390,7 +390,7 @@ private fun Portal(channel: IptvChannel, program: EpgProgram?, guide: LiveGuide,
     var broken by remember(ch.id) { mutableStateOf(setOf<String>()) }
     val picture = listOfNotNull(art?.background, p?.iconUrl).firstOrNull { it !in broken }
     val shape = RoundedCornerShape(u(8f))
-    Box(modifier.width(u(222f)).aspectRatio(16f / 9f).clip(shape).background(lerp(HarborColors.Canvas, HarborColors.Surface, 0.625f)).border(1.dp, Edge2, shape)) {
+    Box(modifier.width(u(222f)).aspectRatio(16f / 9f).clip(shape).background(lerp(HarborColors.Canvas, HarborColors.SurfaceSolid, 0.625f)).border(1.dp, Edge2, shape)) {
         if (picture != null) AsyncImage(picture, null, contentScale = ContentScale.Crop, onError = { broken = broken + picture }, modifier = Modifier.fillMaxSize())
         else Box(Modifier.fillMaxSize().padding(bottom = u(44f)), contentAlignment = Alignment.Center) { ChannelLogo(ch.logo, Modifier.size(u(90f), u(44f)), u(26f)) }
         if (!low) LivePreview(ch, afterMs = 700)

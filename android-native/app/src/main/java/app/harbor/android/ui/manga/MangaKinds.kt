@@ -1,7 +1,7 @@
 package app.harbor.android.ui.manga
 
 import app.harbor.android.ui.HButton
-import androidx.compose.material3.AlertDialog
+import app.harbor.android.ui.theme.AlertDialog
 import app.harbor.android.i18n.Text
 import app.harbor.android.ui.HGhostButton
 import app.harbor.android.i18n.NameText

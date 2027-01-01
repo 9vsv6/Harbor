@@ -127,10 +127,10 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 // PC christmas-entry.css tokens
-private val MidwinterNight get() = lerp(HarborColors.Surface, Color(0xFF1D4466), 0.26f)
-private val MidwinterHill get() = lerp(HarborColors.Surface, HarborColors.Ink, 0.16f)
-private val MidwinterField get() = lerp(HarborColors.Surface, HarborColors.Ink, 0.26f)
-private val MidwinterSnow get() = lerp(HarborColors.Surface, HarborColors.Ink, 0.30f)
+private val MidwinterNight get() = lerp(HarborColors.SurfaceSolid, Color(0xFF1D4466), 0.26f)
+private val MidwinterHill get() = lerp(HarborColors.SurfaceSolid, HarborColors.Ink, 0.16f)
+private val MidwinterField get() = lerp(HarborColors.SurfaceSolid, HarborColors.Ink, 0.26f)
+private val MidwinterSnow get() = lerp(HarborColors.SurfaceSolid, HarborColors.Ink, 0.30f)
 private val MidwinterPine = Color(0xFF2F7D5B)
 private val MidwinterPineDark = Color(0xFF256349)
 private val MidwinterTreeGold = Color(0xFFF0C04E)
@@ -144,7 +144,7 @@ internal val XfFrostAccent get() = lerp(HarborColors.Ink, XfIce, 0.70f)
 internal val XfFrostOverline get() = lerp(HarborColors.Ink, XfIce, 0.40f)
 internal val XfTodayRing = Color(0xFFDBE9F7)
 internal val XfTodayBadgeInk = Color(0xFF0F1A26)
-internal val XfSurface get() = lerp(HarborColors.Surface, Color(0xFF203449), 0.28f)
+internal val XfSurface get() = lerp(HarborColors.SurfaceSolid, Color(0xFF203449), 0.28f)
 internal val XfGold get() = lerp(HarborColors.Ink, Color(0xFFD6B47C), 0.65f)
 internal val XfDoorInk = Color(0xFFF5EAD8)
 internal val XfDoorInnerBorder = Color(0x55B7A887)
@@ -1157,7 +1157,7 @@ private fun FrostPickCard(
                 .background(
                     Brush.linearGradient(
                         0f to XfIce.copy(alpha = 0.16f),
-                        1f to HarborColors.Surface.copy(alpha = 0.52f),
+                        1f to HarborColors.SurfaceSolid.copy(alpha = 0.52f),
                     ),
                 ),
         )

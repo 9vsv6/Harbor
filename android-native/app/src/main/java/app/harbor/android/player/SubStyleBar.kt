@@ -1,5 +1,6 @@
 package app.harbor.android.player
 
+import app.harbor.android.ui.theme.glassWindow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,7 +33,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.DropdownMenu
+import app.harbor.android.ui.theme.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import app.harbor.android.i18n.Icon
 import androidx.compose.material3.Switch
@@ -65,11 +66,11 @@ import app.harbor.android.ui.HarborColors
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
-private val BarBg get() = PlayerMenuColors.back(lerp(HarborColors.Surface, HarborColors.Elevated, 0.2f))
+private val BarBg get() = if (app.harbor.android.ui.theme.HarborGlass.on) HarborColors.Raised else PlayerMenuColors.back(lerp(HarborColors.SurfaceSolid, HarborColors.ElevatedSolid, 0.2f))
 
 /** The styled-subtitle mode before "Override embedded styles" was switched on, to go back to. */
 @Volatile private var assLookBefore = "no"
-private val GroupBg get() = PlayerMenuColors.raised(lerp(HarborColors.Elevated, HarborColors.Raised, 0.4f))
+private val GroupBg get() = if (app.harbor.android.ui.theme.HarborGlass.on) HarborColors.Elevated else PlayerMenuColors.raised(lerp(HarborColors.ElevatedSolid, HarborColors.RaisedSolid, 0.4f))
 private val Edge get() = HarborColors.Tint.copy(alpha = 0.141f)
 private val Ink get() = PlayerMenuColors.Ink
 private val InkMuted get() = PlayerMenuColors.InkMuted
@@ -115,7 +116,7 @@ internal fun SubStyleBar(state: PlayerState, prefs: PlayerPrefs, actions: Player
     Box(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 54.dp, start = 4.dp, end = 4.dp), contentAlignment = Alignment.TopCenter) {
         // Close keeps its own place at the end: it dropped to a row of its own on a phone.
         Row(
-            Modifier.widthIn(max = 1100.dp).clip(RoundedCornerShape(10.dp)).background(BarBg).border(1.dp, Edge, RoundedCornerShape(10.dp))
+            Modifier.widthIn(max = 1100.dp).glassWindow(RoundedCornerShape(10.dp), BarBg, Edge)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { touched++ }
                 .padding(6.dp),
         ) {
@@ -305,7 +306,7 @@ private fun Looks(
             setNaming(false)
         }
         Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Box(Modifier.width(150.dp).height(32.dp).clip(RoundedCornerShape(8.dp)).background(BarBg).border(1.dp, Edge, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp), contentAlignment = Alignment.CenterStart) {
+            Box(Modifier.width(150.dp).height(32.dp).glassWindow(RoundedCornerShape(8.dp), BarBg, Edge).padding(horizontal = 10.dp), contentAlignment = Alignment.CenterStart) {
                 if (draft.isEmpty()) Text(if (s.subLooks.isEmpty()) "Name your look" else "New look name", color = InkSubtle, fontSize = 13.sp)
                 BasicTextField(
                     draft, { draft = it }, singleLine = true, textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = Ink, fontSize = 13.sp), cursorBrush = SolidColor(Ink),

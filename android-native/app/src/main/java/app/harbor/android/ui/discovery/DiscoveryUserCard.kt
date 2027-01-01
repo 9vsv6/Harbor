@@ -2,6 +2,8 @@
 
 package app.harbor.android.ui.discovery
 
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -239,7 +241,7 @@ private fun PersonCard(
                 action()
             }
             when {
-                loading -> Box(Modifier.fillMaxWidth(0.7f).height(11.dp).clip(CircleShape).background(HarborColors.Raised))
+                loading -> Box(Modifier.fillMaxWidth(0.7f).height(11.dp).glass(CircleShape, HarborColors.Raised))
                 bio != null -> Text(AnnotatedString(bio), color = bioColor, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 failed -> Text("Preview unavailable. Click to open profile.", color = HarborColors.InkSubtle, fontSize = 12.sp)
             }
@@ -278,8 +280,7 @@ fun MutualMatchLabel(match: MutualMatch, modifier: Modifier = Modifier) {
     }
     Box(
         modifier
-            .clip(CircleShape)
-            .background(HarborColors.Canvas.copy(alpha = 0.4f))
+            .glass(CircleShape, if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.4f))
             .border(1.dp, tone.copy(alpha = 0.4f), CircleShape)
             .padding(horizontal = 8.dp, vertical = 3.dp),
     ) {
@@ -299,8 +300,7 @@ private fun DiscoveryAvatar(url: String?, name: String, size: Dp, presence: Stri
         Box(
             Modifier
                 .size(size)
-                .clip(CircleShape)
-                .background(HarborColors.Raised),
+                .glass(CircleShape, HarborColors.Raised),
             contentAlignment = Alignment.Center,
         ) {
             AsyncImage(
@@ -317,8 +317,7 @@ private fun DiscoveryAvatar(url: String?, name: String, size: Dp, presence: Stri
                 Modifier
                     .align(Alignment.BottomEnd)
                     .size(size / 3.6f)
-                    .clip(CircleShape)
-                    .background(HarborColors.Elevated)
+                    .glass(CircleShape, HarborColors.Elevated)
                     .padding(2.dp)
                     .clip(CircleShape)
                     .background(discoveryPresenceColor(presence)),

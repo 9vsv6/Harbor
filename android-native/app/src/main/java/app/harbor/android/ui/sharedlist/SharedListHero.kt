@@ -2,6 +2,7 @@
 
 package app.harbor.android.ui.sharedlist
 
+import app.harbor.android.ui.theme.glass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -79,8 +80,7 @@ fun SharedListHero(
             Box(
                 Modifier
                     .size(88.dp)
-                    .clip(CircleShape)
-                    .background(HarborColors.Raised),
+                    .glass(CircleShape, HarborColors.Raised),
                 contentAlignment = Alignment.Center,
             ) {
                 AsyncImage(
@@ -169,9 +169,7 @@ fun SharedListHero(
                 Row(
                     Modifier
                         .height(32.dp)
-                        .clip(CircleShape)
-                        .background(HarborColors.Surface)
-                        .border(1.dp, HarborColors.EdgeSoft, CircleShape)
+                        .glass(CircleShape, HarborColors.Surface, HarborColors.EdgeSoft)
                         .clickable(onClick = openMaker)
                         .padding(start = 14.dp, end = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,

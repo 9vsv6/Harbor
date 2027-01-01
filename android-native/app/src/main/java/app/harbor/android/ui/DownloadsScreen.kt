@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -106,7 +107,7 @@ fun DownloadsScreen(onBack: (() -> Unit)?, onBrowse: () -> Unit = {}, onPlay: (S
         }
     }
     if (confirmDelete && !app.harbor.android.perf.Perf.isTv) DeleteDownloadsSheet(states.filter { it.item.downloadId in selected }, { confirmDelete = false }, ::deleteSelected)
-    else if (confirmDelete) androidx.compose.material3.AlertDialog(
+    else if (confirmDelete) app.harbor.android.ui.theme.AlertDialog(
         onDismissRequest = { confirmDelete = false },
         title = { Text("Delete / cancel ${selected.size} downloads?") },
         text = { Text("Saved files will be deleted and active downloads will be cancelled.") },
@@ -243,7 +244,7 @@ private fun DownloadRow(state: DownloadState, selecting: Boolean, selected: Bool
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         if (selecting) androidx.compose.material3.Checkbox(checked = selected, onCheckedChange = { onSelect() })
-        Box(Modifier.width(56.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)).background(HarborColors.Elevated)) {
+        Box(Modifier.width(56.dp).aspectRatio(2f / 3f).glass(RoundedCornerShape(8.dp), HarborColors.Elevated)) {
             state.item.poster?.let { AsyncImage(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {

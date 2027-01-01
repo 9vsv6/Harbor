@@ -1,5 +1,7 @@
 package app.harbor.android.ui.together
 
+import app.harbor.android.ui.theme.glass
+import app.harbor.android.ui.theme.glassWindow
 import app.harbor.android.ui.onPage
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -63,7 +65,7 @@ import app.harbor.android.ui.HarborColors
 import app.harbor.android.ui.tvFieldRing
 
 /** What Watch Together's panels and the relay's pages are built from (PC together-modal.tsx, together-deploy-modal.tsx). */
-internal val PanelEdge get() = androidx.compose.ui.graphics.lerp(HarborColors.Raised, HarborColors.InkSubtle, 0.03f)
+internal val PanelEdge get() = androidx.compose.ui.graphics.lerp(HarborColors.RaisedSolid, HarborColors.InkSubtle, 0.03f)
 private val PanelShape = RoundedCornerShape(20.dp)
 internal val BoxShape = RoundedCornerShape(12.dp)
 private val DangerInk get() = Color(0xFFF87171).onPage
@@ -78,7 +80,7 @@ internal fun Panel(
     Dialog(onDismissRequest = onClose, properties = DialogProperties(dismissOnBackPress = !locked, dismissOnClickOutside = outside && !locked, usePlatformDefaultWidth = false)) {
         Column(
             Modifier.padding(horizontal = 16.dp).widthIn(max = width).fillMaxWidth().imePadding().heightIn(max = tall)
-                .clip(PanelShape).background(HarborColors.Surface).border(1.dp, PanelEdge, PanelShape),
+                .glassWindow(PanelShape, HarborColors.Surface, PanelEdge),
         ) {
             // The title and the way out stay while the rest scrolls.
             Row(Modifier.padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -106,7 +108,7 @@ internal fun Caption(text: String, modifier: Modifier = Modifier) {
 /** A darker box in the panel. */
 @Composable
 internal fun Card(modifier: Modifier = Modifier, gap: Dp = 12.dp, content: @Composable ColumnScope.() -> Unit) =
-    Column(modifier.fillMaxWidth().clip(BoxShape).background(HarborColors.Canvas).border(1.dp, HarborColors.EdgeSoft, BoxShape).padding(14.dp), verticalArrangement = Arrangement.spacedBy(gap), content = content)
+    Column(modifier.fillMaxWidth().glass(BoxShape, HarborColors.Canvas, HarborColors.EdgeSoft).padding(14.dp), verticalArrangement = Arrangement.spacedBy(gap), content = content)
 
 @Composable
 internal fun Problem(text: String) = NameText(
@@ -138,7 +140,7 @@ internal fun TextOf(text: AnnotatedString, size: Float, color: Color) = androidx
 /** A numbered step of a guide. */
 @Composable
 internal fun GuideStep(n: Int, content: @Composable ColumnScope.() -> Unit) = Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-    Box(Modifier.size(26.dp).clip(CircleShape).background(HarborColors.Raised), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(26.dp).glass(CircleShape, HarborColors.Raised), contentAlignment = Alignment.Center) {
         NameText("$n", color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     }
     Column(Modifier.weight(1f).padding(top = 2.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)

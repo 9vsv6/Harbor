@@ -1,5 +1,6 @@
 package app.harbor.android.ui.devices
 
+import app.harbor.android.ui.theme.glass
 import app.harbor.android.ui.onPage
 import app.harbor.android.ui.theme.harborPage
 import androidx.activity.compose.BackHandler
@@ -217,9 +218,7 @@ private fun TopBar(name: String, saving: Boolean, onClose: () -> Unit) {
             Box(
                 Modifier
                     .size(44.dp)
-                    .clip(CircleShape)
-                    .background(HarborColors.Surface)
-                    .border(1.dp, HarborColors.EdgeSoft, CircleShape)
+                    .glass(CircleShape, HarborColors.Surface, HarborColors.EdgeSoft)
                     .clickable(onClick = onClose),
                 contentAlignment = Alignment.Center,
             ) {
@@ -293,9 +292,7 @@ private fun LoadingCard() {
         Modifier
             .widthIn(max = 860.dp)
             .fillMaxWidth()
-            .clip(CardShape)
-            .background(HarborColors.Surface)
-            .border(1.dp, HarborColors.EdgeSoft, CardShape)
+            .glass(CardShape, HarborColors.Surface, HarborColors.EdgeSoft)
             .padding(horizontal = 20.dp, vertical = 22.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -318,9 +315,7 @@ private fun ErrorCard(name: String, onRetry: () -> Unit) {
         Modifier
             .widthIn(max = 860.dp)
             .fillMaxWidth()
-            .clip(CardShape)
-            .background(HarborColors.Surface)
-            .border(1.dp, HarborColors.EdgeSoft, CardShape)
+            .glass(CardShape, HarborColors.Surface, HarborColors.EdgeSoft)
             .padding(horizontal = 20.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -346,9 +341,7 @@ private fun GroupCard(
         Modifier
             .widthIn(max = 860.dp)
             .fillMaxWidth()
-            .clip(CardShape)
-            .background(HarborColors.Surface)
-            .border(1.dp, HarborColors.EdgeSoft, CardShape),
+            .glass(CardShape, HarborColors.Surface, HarborColors.EdgeSoft),
     ) {
         Row(
             Modifier

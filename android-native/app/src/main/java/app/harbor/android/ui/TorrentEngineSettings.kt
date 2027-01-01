@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -132,8 +133,7 @@ internal fun TorrentEnginePage(
                 ) {
                     Row(
                         Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(HarborColors.Elevated)
+                            .glass(RoundedCornerShape(50), HarborColors.Elevated)
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(7.dp),
@@ -156,8 +156,7 @@ internal fun TorrentEnginePage(
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(HarborColors.Elevated)
+                            .glass(RoundedCornerShape(10.dp), HarborColors.Elevated)
                             .padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {

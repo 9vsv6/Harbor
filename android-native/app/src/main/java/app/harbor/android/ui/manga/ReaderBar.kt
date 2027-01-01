@@ -1,5 +1,6 @@
 package app.harbor.android.ui.manga
 
+import app.harbor.android.ui.theme.glassWindow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -210,9 +211,7 @@ private fun PageSlider(state: ReaderBarState, vertical: Boolean, modifier: Modif
 private fun Modifier.floating(): Modifier {
     val shape = RoundedCornerShape(50)
     return shadow(10.dp, shape)
-        .clip(shape)
-        .background(HarborColors.Rail.copy(alpha = 0.97f))
-        .border(1.dp, HarborColors.EdgeSoft, shape)
+        .glassWindow(shape, HarborColors.Rail.copy(alpha = 0.97f), HarborColors.EdgeSoft)
         // A tap on it isn't one on the page behind.
         .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false) } }
 }

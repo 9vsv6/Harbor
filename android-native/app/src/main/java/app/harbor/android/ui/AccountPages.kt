@@ -1,5 +1,7 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
 import kotlinx.coroutines.CoroutineScope
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -30,7 +32,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.DeviceHub
-import androidx.compose.material3.AlertDialog
+import app.harbor.android.ui.theme.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import app.harbor.android.i18n.Icon
 import app.harbor.android.i18n.NameText
@@ -109,7 +111,7 @@ fun AccountGate(repository: Repository, tab: AccountTab, content: @Composable ()
     }
     if (allowed) return content()
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(HarborColors.Elevated).padding(22.dp),
+        Modifier.fillMaxWidth().glass(RoundedCornerShape(14.dp), HarborColors.Elevated).padding(22.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -351,7 +353,7 @@ private fun PhoneIdentityPage(repository: Repository) {
 @Composable
 private fun IdentityLine(icon: androidx.compose.ui.graphics.painter.Painter, service: String, who: String?, tint: Boolean = false) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(36.dp).glass(RoundedCornerShape(10.dp), HarborColors.Elevated), contentAlignment = Alignment.Center) {
             if (tint) Icon(icon, null, tint = HarborColors.Ink, modifier = Modifier.size(22.dp))
             else Image(icon, null, Modifier.size(24.dp).clip(RoundedCornerShape(6.dp)))
         }
@@ -761,7 +763,7 @@ internal fun RecoveryReveal(code: String, onDone: () -> Unit) {
                 Text("It's the only way back in if you forget your password. Harbor shows it once.", color = HarborColors.InkMuted)
                 Text(
                     code, color = HarborColors.Ink, fontSize = 18.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(HarborColors.Canvas).padding(14.dp),
+                    modifier = Modifier.fillMaxWidth().glass(RoundedCornerShape(10.dp), HarborColors.Canvas).padding(14.dp),
                 )
             }
         },
@@ -783,7 +785,7 @@ private fun HarborIdentityCard(repository: Repository, author: app.harbor.androi
     var signingOut by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-            Box(Modifier.size(72.dp).clip(RoundedCornerShape(18.dp)).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(18.dp)).background(HarborColors.Canvas), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(72.dp).glass(RoundedCornerShape(18.dp), HarborColors.Canvas, HarborColors.EdgeSoft), contentAlignment = Alignment.Center) {
                 if (author.avatar != null) AsyncImage(author.avatar, null, Modifier.size(72.dp), contentScale = ContentScale.Crop)
                 else Icon(painterResource(R.drawable.harbor_mark), null, tint = HarborColors.Ink, modifier = Modifier.size(50.dp))
             }
@@ -899,7 +901,7 @@ fun AccountProviderPage(repository: Repository, onOpenStremio: () -> Unit) {
                 append("Selecting a provider shifts your profiles, watch history, and addons into that provider's ecosystem. Both accounts remain authenticated so you can switch between them at any time without losing data.")
             },
             color = HarborColors.InkMuted, fontSize = 14.sp, lineHeight = 20.sp,
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated.copy(alpha = 0.5f)).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp)).padding(16.dp),
+            modifier = Modifier.fillMaxWidth().glass(RoundedCornerShape(12.dp), if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.5f), HarborColors.EdgeSoft).padding(16.dp),
         )
     }
     if (stremioAuth) StremioSignInSheet(repository, onDismiss = { stremioAuth = false })
@@ -929,9 +931,8 @@ private fun ProviderCard(
     val tv = app.harbor.android.perf.Perf.isTv
     val shape = RoundedCornerShape(if (tv) 18.dp else 16.dp)
     Column(
-        modifier.fillMaxWidth().clip(shape)
-            .background(if (active) HarborColors.Elevated else HarborColors.Elevated.copy(alpha = 0.35f))
-            .border(1.dp, if (active) HarborColors.Accent else HarborColors.EdgeSoft, shape)
+        modifier.fillMaxWidth().glass(shape, if (active || HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.35f))
+            .border(1.dp, if (active) HarborColors.Accent else if (HarborGlass.on) Color.Transparent else HarborColors.EdgeSoft, shape)
             // On TV the card would take the focus from its own buttons: there, only the buttons are reached.
             .then(if (tv) Modifier else Modifier.clickable(onClick = onSelect)).padding(if (tv) 18.dp else 20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -947,7 +948,7 @@ private fun ProviderCard(
                     )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(if (connected) Color(0xFF34D399) else lerp(HarborColors.Raised, HarborColors.InkSubtle, 0.71f)))
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(if (connected) Color(0xFF34D399) else lerp(HarborColors.RaisedSolid, HarborColors.InkSubtle, 0.71f)))
                     Text(status ?: "Not connected", color = HarborColors.InkSubtle, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -1407,7 +1408,7 @@ private fun AddonModeCard(
 
 @Composable
 private fun AccountAddonLogo(addon: AccountAddonPreview) {
-    Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(44.dp).glass(RoundedCornerShape(10.dp), HarborColors.Elevated), contentAlignment = Alignment.Center) {
         val fallback = painterResource(R.drawable.set_puzzle)
         AsyncImage(addon.logo, addon.name, modifier = Modifier.size(32.dp), contentScale = ContentScale.Fit, fallback = fallback, error = fallback)
     }
@@ -1481,7 +1482,7 @@ fun NuvioProfilesSection(repository: Repository) {
                         Box(Modifier.size(76.dp).clip(CircleShape).border(3.dp, if (on) NuvioCyan else Color.Transparent, CircleShape).padding(4.dp)) {
                             NuvioAvatar(p.avatarUrl, p.name, Nuvio.colorOf(p, p.profileIndex), 68)
                         }
-                        if (p.pinEnabled) Box(Modifier.align(Alignment.BottomEnd).size(22.dp).clip(CircleShape).background(HarborColors.Raised), contentAlignment = Alignment.Center) {
+                        if (p.pinEnabled) Box(Modifier.align(Alignment.BottomEnd).size(22.dp).glass(CircleShape, HarborColors.Raised), contentAlignment = Alignment.Center) {
                             Icon(Icons.Rounded.Lock, "PIN", tint = HarborColors.Ink, modifier = Modifier.size(13.dp))
                         }
                     }

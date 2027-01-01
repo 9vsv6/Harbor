@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -283,10 +284,10 @@ private fun AdultPill(on: Boolean, turn: (Boolean) -> Unit) =
 
 @Composable
 internal fun WayRow(icon: ImageVector, title: String, about: @Composable () -> Unit, onOpen: () -> Unit) = Row(
-    Modifier.fillMaxWidth().clip(Card).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, Card).clickable(onClick = onOpen).padding(horizontal = 14.dp, vertical = 12.dp),
+    Modifier.fillMaxWidth().glass(Card, HarborColors.Surface, HarborColors.EdgeSoft).clickable(onClick = onOpen).padding(horizontal = 14.dp, vertical = 12.dp),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
 ) {
-    Icon(icon, null, tint = HarborColors.Accent, modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated).padding(11.dp))
+    Icon(icon, null, tint = HarborColors.Accent, modifier = Modifier.size(44.dp).glass(RoundedCornerShape(12.dp), HarborColors.Elevated).padding(11.dp))
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(title, color = HarborColors.Ink, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         about()
@@ -301,7 +302,7 @@ private fun InstalledSource(entry: SourceEntry, onClick: () -> Unit, toggle: (@C
     val shape = RoundedCornerShape(18.dp)
     val dim = if (e.enabled) 1f else 0.5f
     Column(
-        Modifier.fillMaxWidth().clip(shape).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, shape).clickable(onClick = onClick).padding(14.dp),
+        Modifier.fillMaxWidth().glass(shape, HarborColors.Surface, HarborColors.EdgeSoft).clickable(onClick = onClick).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -327,7 +328,7 @@ private fun InstalledSource(entry: SourceEntry, onClick: () -> Unit, toggle: (@C
 /** The Addons page's Configure button, for an extension's sheet. */
 @Composable
 private fun SettingsPill(onClick: () -> Unit) = Row(
-    Modifier.height(34.dp).clip(RoundedCornerShape(50)).background(HarborColors.Elevated).clickable(onClick = onClick).padding(horizontal = 13.dp),
+    Modifier.height(34.dp).glass(RoundedCornerShape(50), HarborColors.Elevated).clickable(onClick = onClick).padding(horizontal = 13.dp),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
 ) {
     Icon(Icons.Rounded.Tune, null, tint = HarborColors.Ink, modifier = Modifier.size(15.dp))
@@ -339,7 +340,7 @@ private fun SettingsPill(onClick: () -> Unit) = Row(
 private fun SourceIcon(e: GItem) {
     val context = LocalContext.current
     val own = remember(e.pkg) { e.pkg?.let { runCatching { context.packageManager.getApplicationIcon(it) }.getOrNull() } }
-    if (e.glyph != null) Icon(e.glyph, null, tint = HarborColors.Accent, modifier = Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated).padding(12.dp))
+    if (e.glyph != null) Icon(e.glyph, null, tint = HarborColors.Accent, modifier = Modifier.size(46.dp).glass(RoundedCornerShape(12.dp), HarborColors.Elevated).padding(12.dp))
     else ExtensionIcon(own ?: e.iconUrl, 46.dp)
 }
 
@@ -351,7 +352,7 @@ private fun versionOf(e: GItem): String? = e.version.removePrefix("v").takeIf { 
 private fun SourceCard(entry: SourceEntry, facts: List<String>, end: @Composable () -> Unit) {
     val e = entry.item
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 76.dp).clip(Card).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, Card)
+        Modifier.fillMaxWidth().heightIn(min = 76.dp).glass(Card, HarborColors.Surface, HarborColors.EdgeSoft)
             .padding(start = 14.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {

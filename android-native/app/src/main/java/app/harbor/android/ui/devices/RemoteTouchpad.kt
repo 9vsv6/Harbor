@@ -1,5 +1,6 @@
 package app.harbor.android.ui.devices
 
+import app.harbor.android.ui.theme.glass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -224,7 +225,7 @@ private fun TopChromeRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         ) {
             Box(
-                Modifier.size(28.dp).clip(CircleShape).background(HarborColors.Elevated),
+                Modifier.size(28.dp).glass(CircleShape, HarborColors.Elevated),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -294,7 +295,7 @@ private fun TouchpadSurface(
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Box(
             modifier
-                .then(if (!browsing) Modifier.shadow(12.dp, surfaceShape) else Modifier)
+                .then(if (!browsing) Modifier.shadow(if (app.harbor.android.ui.theme.HarborGlass.on) 0.dp else 12.dp, surfaceShape) else Modifier)
                 .clip(surfaceShape)
                 .background(
                     when {

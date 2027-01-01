@@ -35,6 +35,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.harbor.android.data.*
 import app.harbor.android.i18n.Text
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
+import app.harbor.android.ui.theme.glassWindow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
@@ -64,12 +67,11 @@ internal fun KidToggle(value: KidConfig?, onChange: (KidConfig?) -> Unit) {
     val on = value != null
     val border by animateColorAsState(if (on) OceanBorder.copy(alpha = 0.6f) else HarborColors.EdgeSoft, tween(300), label = "kid border")
     Box(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+        Modifier.fillMaxWidth()
             .then(
-                if (on) Modifier.background(Brush.verticalGradient(listOf(OceanTop, OceanMid, OceanDeep)))
-                else Modifier.background(HarborColors.Canvas.copy(alpha = 0.4f))
+                if (on) Modifier.clip(RoundedCornerShape(16.dp)).background(Brush.verticalGradient(listOf(OceanTop, OceanMid, OceanDeep))).border(1.dp, border, RoundedCornerShape(16.dp))
+                else Modifier.glass(RoundedCornerShape(16.dp), if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.4f), border),
             )
-            .border(1.dp, border, RoundedCornerShape(16.dp))
             .clickable { onChange(if (on) null else KidConfig()) }
             .padding(16.dp),
     ) {
@@ -238,9 +240,12 @@ internal fun ParentalPinDialog(
     Dialog(onDismissRequest = { if (!busy) onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
             Modifier.safeDrawingPadding().padding(20.dp).widthIn(max = 380.dp).fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp))
-                .background(Brush.verticalGradient(listOf(OceanTop, OceanMid, OceanDeep)))
-                .border(1.dp, OceanBorder.copy(alpha = 0.6f), RoundedCornerShape(24.dp))
+                .then(
+                    if (HarborGlass.on) Modifier.glassWindow(RoundedCornerShape(24.dp), Color.Transparent)
+                    else Modifier.clip(RoundedCornerShape(24.dp))
+                        .background(Brush.verticalGradient(listOf(OceanTop, OceanMid, OceanDeep)))
+                        .border(1.dp, OceanBorder.copy(alpha = 0.6f), RoundedCornerShape(24.dp)),
+                )
                 .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(20.dp),

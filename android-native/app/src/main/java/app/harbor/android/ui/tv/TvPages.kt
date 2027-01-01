@@ -106,7 +106,7 @@ internal fun TvPill(label: String, on: Boolean, count: Int? = null, icon: ImageV
     val ink = if (focused) HarborColors.Canvas else if (on) HarborColors.Ink else HarborColors.InkMuted
     Row(
         Modifier.height(u(22f)).then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
-            .clip(RoundedCornerShape(50)).background(if (focused) HarborColors.Ink else if (on) lerp(HarborColors.Raised, HarborColors.InkSubtle, 0.16f) else Color.Transparent)
+            .clip(RoundedCornerShape(50)).background(if (focused) HarborColors.Ink else if (on) lerp(HarborColors.RaisedSolid, HarborColors.InkSubtle, 0.16f) else Color.Transparent)
             .then(if (!focused && !on) Modifier.border(1.dp, HarborColors.Ink.copy(alpha = 0.12f), RoundedCornerShape(50)) else Modifier)
             .clickable(interactionSource = source, indication = null, onClick = onClick)
             .padding(horizontal = u(10f)),
@@ -442,7 +442,7 @@ internal fun SearchField(query: String, typing: Boolean, focus: FocusRequester, 
             maxLines = 1, modifier = Modifier.weight(1f),
         )
         Row(
-            Modifier.clip(RoundedCornerShape(u(4f))).background(if (typing) lerp(HarborColors.Raised, HarborColors.InkSubtle, 0.16f) else Color.Transparent).padding(horizontal = u(6f), vertical = u(2f)),
+            Modifier.clip(RoundedCornerShape(u(4f))).background(if (typing) lerp(HarborColors.RaisedSolid, HarborColors.InkSubtle, 0.16f) else Color.Transparent).padding(horizontal = u(6f), vertical = u(2f)),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u(3f)),
         ) {
             Icon(Icons.Rounded.Keyboard, null, tint = HarborColors.InkMuted, modifier = Modifier.size(u(9f)))
@@ -541,7 +541,7 @@ internal fun TvKeyboard(modifier: Modifier, onKey: (String) -> Unit, onBackspace
     // Latin keys keep their places in Arabic and Hebrew too.
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) { Column(
         // Across the screen, keys big enough to read from the sofa.
-        modifier.fillMaxWidth().clip(RoundedCornerShape(u(12f))).background(lerp(HarborColors.Canvas, HarborColors.Surface, 0.25f).copy(alpha = 0.949f)).padding(u(12f)),
+        modifier.fillMaxWidth().clip(RoundedCornerShape(u(12f))).background(lerp(HarborColors.Canvas, HarborColors.SurfaceSolid, 0.25f).copy(alpha = 0.949f)).padding(u(12f)),
         verticalArrangement = Arrangement.spacedBy(u(6f)),
     ) {
         rows.forEachIndexed { r, keys ->
@@ -585,7 +585,7 @@ private fun Key(text: String, modifier: Modifier, focus: FocusRequester? = null,
                 when {
                     focused -> HarborColors.Ink
                     accent -> HarborColors.Accent
-                    else -> lerp(HarborColors.Elevated, HarborColors.Raised, 0.077f)
+                    else -> lerp(HarborColors.ElevatedSolid, HarborColors.RaisedSolid, 0.077f)
                 },
             )
             .clickable(interactionSource = source, indication = null, onClick = onClick),

@@ -1,5 +1,8 @@
 package app.harbor.android.ui.profile
 
+import app.harbor.android.ui.theme.AlertDialog
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -152,7 +155,7 @@ internal fun ProfileComments(actor: ProfileAccount, handle: String, myHandle: St
         Spacer(Modifier.height(16.dp))
         if (loading && comments.isEmpty()) repeat(3) {
             Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.size(36.dp).clip(androidx.compose.foundation.shape.CircleShape).background(HarborColors.Elevated))
+                Box(Modifier.size(36.dp).glass(androidx.compose.foundation.shape.CircleShape, HarborColors.Elevated))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.width(112.dp).height(12.dp).background(HarborColors.Elevated))
                     Box(Modifier.fillMaxWidth(0.8f).height(12.dp).background(HarborColors.Elevated))
@@ -264,8 +267,7 @@ private fun ProfileCommentCompose(actor: ProfileAccount, handle: String, sources
         ProfileDashedBox { Text("Sign in to leave a comment", color = HarborColors.InkSubtle, fontSize = 13.sp) }
         return
     }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(HarborColors.Elevated)
-        .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(6.dp)).padding(8.dp)) {
+    Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(6.dp), HarborColors.Elevated, HarborColors.EdgeSoft).padding(8.dp)) {
         mentionOptions.forEach { person ->
             Row(Modifier.fillMaxWidth().clickable {
                 val start = caret - mentionQuery.length - 1
@@ -423,10 +425,10 @@ private fun ProfileQuotedRating(actor: ProfileAccount, quote: ProfileQuote, onOp
         }.onSuccess { rating = it }.onFailure { failed = true }
         loading = false
     }
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated.copy(alpha = 0.6f)).padding(10.dp),
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp).glass(RoundedCornerShape(12.dp), if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.6f)).padding(10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         AsyncImage(HarborProfile.image(rating?.posterUrl), null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-            modifier = Modifier.size(48.dp, 72.dp).clip(RoundedCornerShape(6.dp)).background(HarborColors.Raised)
+            modifier = Modifier.size(48.dp, 72.dp).glass(RoundedCornerShape(6.dp), HarborColors.Raised)
                 .clickable(enabled = onOpenMeta != null) { onOpenMeta?.invoke(Meta(quote.key, quote.type, rating?.title.orEmpty(), rating?.posterUrl)) })
         Column(Modifier.weight(1f)) {
             Text("@${quote.handle} rated", color = HarborColors.InkSubtle, fontSize = 11.5.sp, modifier = Modifier.clickable { onOpen(quote.handle) })

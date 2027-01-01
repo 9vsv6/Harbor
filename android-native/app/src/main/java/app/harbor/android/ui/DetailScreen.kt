@@ -8,7 +8,7 @@ import app.harbor.android.ui.theme.harborPage
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.DropdownMenu
+import app.harbor.android.ui.theme.DropdownMenu
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -975,7 +975,7 @@ private fun DetailBody(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
-                                    Box(Modifier.size(34.dp).clip(CircleShape).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
+                                    Box(Modifier.size(34.dp).glass(CircleShape, HarborColors.Elevated), contentAlignment = Alignment.Center) {
                                         provider.logo?.let { AsyncImage(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
                                             ?: Text(provider.name.take(1), color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                                     }
@@ -1575,7 +1575,7 @@ private fun MediaGallery(details: TmdbDetails, side: Dp, wide: Boolean) {
                     MediaTab.Posters -> (if (wide) 170.dp else 130.dp) to 2f / 3f
                     MediaTab.Logos -> (if (wide) 260.dp else 200.dp) to 16f / 9f
                 }
-                Box(Modifier.width(w).aspectRatio(ratio).clip(RoundedCornerShape(18.dp)).background(HarborColors.Surface), contentAlignment = Alignment.Center) {
+                Box(Modifier.width(w).aspectRatio(ratio).glass(RoundedCornerShape(18.dp), HarborColors.Surface), contentAlignment = Alignment.Center) {
                     AsyncImage(
                         url,
                         null,

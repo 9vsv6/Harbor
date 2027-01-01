@@ -1,5 +1,6 @@
 package app.harbor.android.ui.manga
 
+import app.harbor.android.ui.theme.glass
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -43,7 +44,7 @@ import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
+import app.harbor.android.ui.theme.ModalBottomSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -235,7 +236,7 @@ internal fun StoreSheet(store: StoreInfo, items: String, more: List<Pair<String,
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Icon(Icons.Rounded.Storefront, null, tint = HarborColors.Accent, modifier = Modifier.size(64.dp).clip(CardShape).background(HarborColors.Elevated).padding(17.dp))
+                Icon(Icons.Rounded.Storefront, null, tint = HarborColors.Accent, modifier = Modifier.size(64.dp).glass(CardShape, HarborColors.Elevated).padding(17.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     NameText(store.name, color = HarborColors.Ink, fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     if (store.nsfw) Row { NsfwTag() }
@@ -244,7 +245,7 @@ internal fun StoreSheet(store: StoreInfo, items: String, more: List<Pair<String,
             store.note?.let { Text(it, color = HarborColors.InkMuted, fontSize = 13.sp, lineHeight = 18.sp) }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 for ((count, label) in listOf(store.total to if (items == "plugins") "Plugins" else "Extensions", store.installed to "Installed")) Column(
-                    Modifier.weight(1f).clip(CardShape).background(HarborColors.Elevated).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp),
+                    Modifier.weight(1f).glass(CardShape, HarborColors.Elevated).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     NameText("%,d".format(count), color = if (label == "Installed" && count > 0) HarborColors.Accent else HarborColors.Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     Text(label, color = HarborColors.InkSubtle, fontSize = 12.5.sp)
@@ -283,8 +284,8 @@ internal fun ExtensionIcon(model: Any?, size: androidx.compose.ui.unit.Dp) {
     val shape = RoundedCornerShape(size * 0.24f)
     if (model == null || failed) Icon(
         painterResource(app.harbor.android.R.drawable.set_puzzle), null, tint = HarborColors.InkMuted,
-        modifier = Modifier.size(size).clip(shape).background(HarborColors.Elevated).padding(size * 0.26f),
-    ) else AsyncImage(model, null, onError = { failed = true }, modifier = Modifier.size(size).clip(shape).background(HarborColors.Elevated))
+        modifier = Modifier.size(size).glass(shape, HarborColors.Elevated).padding(size * 0.26f),
+    ) else AsyncImage(model, null, onError = { failed = true }, modifier = Modifier.size(size).glass(shape, HarborColors.Elevated))
 }
 
 @Composable
@@ -301,7 +302,7 @@ private fun switchColors() = androidx.compose.material3.SwitchDefaults.colors(
 
 @Composable
 private fun SheetCard(content: @Composable () -> Unit) =
-    Column(Modifier.fillMaxWidth().clip(CardShape).background(HarborColors.Elevated)) { content() }
+    Column(Modifier.fillMaxWidth().glass(CardShape, HarborColors.Elevated)) { content() }
 
 @Composable
 private fun Line() = Box(Modifier.fillMaxWidth().padding(start = 16.dp).height(1.dp).background(HarborColors.EdgeSoft))
@@ -441,7 +442,7 @@ internal fun OptionRow(label: String, on: Boolean, round: Boolean, onPick: () ->
 private fun TextSetting(row: ExtensionSetting, onSave: (String) -> Unit) {
     var text by remember(row.text) { mutableStateOf(row.text) }
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.weight(1f).height(44.dp).glass(RoundedCornerShape(12.dp), HarborColors.Surface, HarborColors.EdgeSoft).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
             if (text.isEmpty()) NameText(row.hint.ifBlank { row.title }, color = HarborColors.InkSubtle, fontSize = 14.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             BasicTextField(
                 text, { text = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),

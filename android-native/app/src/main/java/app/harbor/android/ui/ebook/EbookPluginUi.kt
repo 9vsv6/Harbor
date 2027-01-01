@@ -1,5 +1,6 @@
 package app.harbor.android.ui.ebook
 
+import app.harbor.android.ui.theme.harborPage
 import android.annotation.SuppressLint
 import android.webkit.CookieManager
 import android.webkit.WebView
@@ -64,7 +65,7 @@ internal fun EbookChallengeDialog(request: EbookChallengeManager.ChallengeReques
         Column(
             Modifier
                 .fillMaxSize()
-                .background(HarborColors.Canvas)
+                .harborPage()
                 .statusBarsPadding()
                 .navigationBarsPadding(),
         ) {

@@ -1,5 +1,6 @@
 package app.harbor.android.player
 
+import app.harbor.android.ui.theme.glassWindow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,7 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.HourglassEmpty
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.DropdownMenu
+import app.harbor.android.ui.theme.DropdownMenu
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -145,7 +146,7 @@ internal fun EpisodesDrawer(state: PlayerState, actions: PlayerActions, modifier
     var open by remember(browsing?.id, season) { mutableStateOf<String?>(null) }
 
     Column(
-        modifier.widthIn(max = 400.dp).fillMaxSize().clip(RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp)).background(PlayerMenuColors.Canvas)
+        modifier.widthIn(max = 400.dp).fillMaxSize().glassWindow(RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp), PlayerMenuColors.Canvas)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
             .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Right + WindowInsetsSides.Vertical)),
     ) {

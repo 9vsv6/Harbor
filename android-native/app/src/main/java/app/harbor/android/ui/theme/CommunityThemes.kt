@@ -1,5 +1,6 @@
 package app.harbor.android.ui.theme
 
+import app.harbor.android.ui.theme.glass
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -379,8 +380,7 @@ private fun StoreTopBar(
     val tabs: @Composable () -> Unit = {
         Row(
             Modifier
-                .clip(RoundedCornerShape(10.dp))
-                .background(HarborColors.Elevated)
+                .glass(RoundedCornerShape(10.dp), HarborColors.Elevated)
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -458,8 +458,7 @@ private fun StoreSearchField(
         modifier
             .alpha(if (enabled) 1f else 0.45f)
             .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(HarborColors.Elevated)
+            .glass(RoundedCornerShape(10.dp), HarborColors.Elevated)
             .tvFieldRing(RoundedCornerShape(10.dp))
             .padding(start = 14.dp, end = if (query.isEmpty()) 14.dp else 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -627,9 +626,7 @@ private fun FeaturedHero(
     BoxWithConstraints(
         Modifier
             .fillMaxWidth()
-            .clip(CardShape)
-            .background(HarborColors.Surface)
-            .border(1.dp, HarborColors.EdgeSoft, CardShape),
+            .glass(CardShape, HarborColors.Surface, HarborColors.EdgeSoft),
     ) {
         val wide = maxWidth >= 680.dp
         val infoContent: @Composable (Modifier) -> Unit = { mod ->
@@ -767,9 +764,7 @@ private fun MoodChip(label: String, lead: StoreTheme?, onClick: () -> Unit) {
     Row(
         Modifier
             .heightIn(min = 44.dp)
-            .clip(CircleShape)
-            .background(HarborColors.Surface)
-            .border(1.dp, HarborColors.EdgeSoft, CircleShape)
+            .glass(CircleShape, HarborColors.Surface, HarborColors.EdgeSoft)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(start = 7.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -887,9 +882,7 @@ private fun AuthorCard(rank: Int, author: AuthorStat, onClick: () -> Unit, modif
     Row(
         modifier
             .heightIn(min = 68.dp)
-            .clip(CardShape)
-            .background(HarborColors.Surface)
-            .border(1.dp, HarborColors.EdgeSoft, CardShape)
+            .glass(CardShape, HarborColors.Surface, HarborColors.EdgeSoft)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1068,9 +1061,7 @@ private fun StoreBrowseView(
             FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(CardShape)
-                    .background(HarborColors.Surface)
-                    .border(1.dp, HarborColors.EdgeSoft, CardShape)
+                    .glass(CardShape, HarborColors.Surface, HarborColors.EdgeSoft)
                     .padding(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1118,9 +1109,7 @@ private fun StoreBrowseView(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .clip(CardShape)
-                    .background(HarborColors.Surface)
-                    .border(1.dp, HarborColors.Edge, CardShape)
+                    .glass(CardShape, HarborColors.Surface, HarborColors.Edge)
                     .padding(horizontal = 24.dp, vertical = 44.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1185,9 +1174,7 @@ private fun ThemeCard(
 
     Column(
         modifier
-            .clip(CardShape)
-            .background(HarborColors.Elevated)
-            .border(1.dp, HarborColors.EdgeSoft, CardShape)
+            .glass(CardShape, HarborColors.Elevated, HarborColors.EdgeSoft)
             .clickable(role = Role.Button, onClick = onOpen),
     ) {
         Box(
@@ -1397,9 +1384,7 @@ private fun ThemeDetailView(
                 Box(
                     mod
                         .aspectRatio(16f / 10f)
-                        .clip(CardShape)
-                        .background(HarborColors.Elevated)
-                        .border(1.dp, HarborColors.EdgeSoft, CardShape)
+                        .glass(CardShape, HarborColors.Elevated, HarborColors.EdgeSoft)
                         .then(
                             if (!coverUrl.isNullOrBlank()) {
                                 Modifier.clickable(role = Role.Button) { lightbox = listOf(coverUrl) to 0 }
@@ -1540,9 +1525,7 @@ private fun ThemeDetailView(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clip(CardShape)
-                    .background(HarborColors.Surface)
-                    .border(1.dp, HarborColors.EdgeSoft, CardShape)
+                    .glass(CardShape, HarborColors.Surface, HarborColors.EdgeSoft)
                     .padding(14.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -1574,9 +1557,7 @@ private fun ThemeDetailView(
                             modifier = Modifier
                                 .width(260.dp)
                                 .aspectRatio(16f / 10f)
-                                .clip(CardShape)
-                                .background(HarborColors.Elevated)
-                                .border(1.dp, HarborColors.EdgeSoft, CardShape)
+                                .glass(CardShape, HarborColors.Elevated, HarborColors.EdgeSoft)
                                 .clickable(role = Role.Button) { lightbox = detail.screenshots to index },
                         )
                     }
@@ -1941,17 +1922,13 @@ private fun AuthorAvatar(avatar: String?, name: String, size: Dp) {
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .size(size)
-                .clip(CircleShape)
-                .background(HarborColors.Raised)
-                .border(1.dp, HarborColors.EdgeSoft, CircleShape),
+                .glass(CircleShape, HarborColors.Raised, HarborColors.EdgeSoft),
         )
     } else {
         Box(
             Modifier
                 .size(size)
-                .clip(CircleShape)
-                .background(HarborColors.Raised)
-                .border(1.dp, HarborColors.EdgeSoft, CircleShape),
+                .glass(CircleShape, HarborColors.Raised, HarborColors.EdgeSoft),
             contentAlignment = Alignment.Center,
         ) {
             NameText(
@@ -1975,26 +1952,26 @@ private fun StoreSkeleton() {
         label = "alpha",
     )
     Column(Modifier.fillMaxWidth().alpha(pulse), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-        Box(Modifier.fillMaxWidth().height(260.dp).clip(CardShape).background(HarborColors.Elevated))
+        Box(Modifier.fillMaxWidth().height(260.dp).glass(CardShape, HarborColors.Elevated))
 
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(5) {
-                Box(Modifier.width(128.dp).height(44.dp).clip(CircleShape).background(HarborColors.Elevated))
+                Box(Modifier.width(128.dp).height(44.dp).glass(CircleShape, HarborColors.Elevated))
             }
         }
 
         repeat(2) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Box(Modifier.width(160.dp).height(16.dp).clip(RoundedCornerShape(6.dp)).background(HarborColors.Elevated))
-                    Box(Modifier.width(220.dp).height(14.dp).clip(RoundedCornerShape(6.dp)).background(HarborColors.Elevated))
+                    Box(Modifier.width(160.dp).height(16.dp).glass(RoundedCornerShape(6.dp), HarborColors.Elevated))
+                    Box(Modifier.width(220.dp).height(14.dp).glass(RoundedCornerShape(6.dp), HarborColors.Elevated))
                 }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     items(4) {
                         Column(Modifier.width(252.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Box(Modifier.fillMaxWidth().aspectRatio(16f / 10f).clip(CardShape).background(HarborColors.Elevated))
-                            Box(Modifier.width(150.dp).height(14.dp).clip(RoundedCornerShape(4.dp)).background(HarborColors.Elevated))
-                            Box(Modifier.width(100.dp).height(12.dp).clip(RoundedCornerShape(4.dp)).background(HarborColors.Elevated))
+                            Box(Modifier.fillMaxWidth().aspectRatio(16f / 10f).glass(CardShape, HarborColors.Elevated))
+                            Box(Modifier.width(150.dp).height(14.dp).glass(RoundedCornerShape(4.dp), HarborColors.Elevated))
+                            Box(Modifier.width(100.dp).height(12.dp).glass(RoundedCornerShape(4.dp), HarborColors.Elevated))
                         }
                     }
                 }
@@ -2008,9 +1985,7 @@ private fun StoreErrorState(message: String, onRetry: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(CardShape)
-            .background(HarborColors.Surface)
-            .border(1.dp, HarborColors.EdgeSoft, CardShape)
+            .glass(CardShape, HarborColors.Surface, HarborColors.EdgeSoft)
             .padding(horizontal = 24.dp, vertical = 40.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -2034,9 +2009,7 @@ private fun StoreEmptyState() {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(CardShape)
-            .background(HarborColors.Surface)
-            .border(1.dp, HarborColors.Edge, CardShape)
+            .glass(CardShape, HarborColors.Surface, HarborColors.Edge)
             .padding(horizontal = 24.dp, vertical = 44.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),

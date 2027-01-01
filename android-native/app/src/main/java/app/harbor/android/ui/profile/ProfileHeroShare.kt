@@ -1,5 +1,8 @@
 package app.harbor.android.ui.profile
 
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
+import app.harbor.android.ui.theme.glassWindow
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.core.CubicBezierEasing
@@ -63,8 +66,9 @@ internal fun HeroShareDialog(p: HarborProfile.Summary, onClose: () -> Unit) {
         Surface(Modifier.padding(16.dp).widthIn(max = 440.dp).fillMaxWidth().graphicsLayer {
             alpha = entrance; scaleX = 0.96f + entrance * 0.04f; scaleY = scaleX
             translationY = (1f - entrance) * 6.dp.toPx()
-        }, color = HarborColors.Surface,
-            shape = RoundedCornerShape(12.dp), border = androidx.compose.foundation.BorderStroke(1.dp, HarborColors.EdgeSoft)) {
+        }.then(if (HarborGlass.on) Modifier.glassWindow(RoundedCornerShape(12.dp), HarborColors.Surface, HarborColors.EdgeSoft) else Modifier),
+            color = if (HarborGlass.on) androidx.compose.ui.graphics.Color.Transparent else HarborColors.Surface,
+            shape = RoundedCornerShape(12.dp), border = if (HarborGlass.on) null else androidx.compose.foundation.BorderStroke(1.dp, HarborColors.EdgeSoft)) {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -151,8 +155,7 @@ private fun HeroCopyRow(label: String, value: String, primary: Boolean = false) 
         Text(label, color = HarborColors.InkSubtle, fontSize = 12.sp, fontWeight = FontWeight.Medium)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             SelectionContainer(Modifier.weight(1f).heightIn(min = if (primary) 44.dp else 36.dp)
-                .clip(RoundedCornerShape(6.dp)).background(HarborColors.Elevated)
-                .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(6.dp)).padding(12.dp)) {
+                .glass(RoundedCornerShape(6.dp), HarborColors.Elevated, HarborColors.EdgeSoft).padding(12.dp)) {
                 Text(value, color = HarborColors.Ink, fontSize = if (primary) 14.sp else 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Row(Modifier.heightIn(min = if (primary) 44.dp else 36.dp).clip(RoundedCornerShape(6.dp))

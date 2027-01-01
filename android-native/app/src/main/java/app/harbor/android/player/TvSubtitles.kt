@@ -104,8 +104,8 @@ private enum class Lane(val label: String, val icon: ImageVector) {
 
 private enum class Source { All, Embedded, External }
 
-private val ChipOn get() = lerp(HarborColors.Raised, HarborColors.Ink, 0.04f)
-private val Panel2 get() = lerp(HarborColors.Surface, HarborColors.Elevated, 0.7f)
+private val ChipOn get() = lerp(HarborColors.RaisedSolid, HarborColors.Ink, 0.04f)
+private val Panel2 get() = lerp(HarborColors.SurfaceSolid, HarborColors.ElevatedSolid, 0.7f)
 private val Glass get() = HarborColors.Ink.copy(alpha = 0.08f)
 private val Edge get() = HarborColors.Ink.copy(alpha = 0.09f)
 private val EdgeChip get() = HarborColors.Ink.copy(alpha = 0.18f)

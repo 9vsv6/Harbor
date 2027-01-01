@@ -1,5 +1,6 @@
 package app.harbor.android.player
 
+import app.harbor.android.ui.theme.glassWindow
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -75,8 +76,7 @@ internal fun StreamCheckPill(state: PlayerState, modifier: Modifier = Modifier) 
     AnimatedVisibility(visible, modifier.padding(top = top), enter = fadeIn() + slideInVertically { -it / 3 }, exit = fadeOut()) {
         val shape = RoundedCornerShape(16.dp)
         Row(
-            Modifier.widthIn(max = 520.dp).clip(shape).background(Color.Black.copy(alpha = 0.85f))
-                .border(1.dp, Color.White.copy(alpha = 0.12f), shape)
+            Modifier.widthIn(max = 520.dp).glassWindow(shape, Color.Black.copy(alpha = 0.85f), Color.White.copy(alpha = 0.12f))
                 .padding(start = 14.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),

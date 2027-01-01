@@ -2,6 +2,9 @@
 
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
+import app.harbor.android.ui.theme.glassWindow
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -25,7 +28,7 @@ import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
+import app.harbor.android.ui.theme.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import app.harbor.android.i18n.Icon
 import androidx.compose.runtime.*
@@ -157,12 +160,12 @@ internal fun LibraryListsTab(repository: Repository, onOpen: (Meta) -> Unit) {
                 Box(Modifier.libraryReorder(list.id, shelves.lists.map { it.id }, reorder, repository::moveList)
                     .animateItem(placementSpec = androidx.compose.animation.core.tween(190, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.9f, 0.2f, 1f))).clip(RoundedCornerShape(12.dp)).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp)).background(HarborColors.Surface)) {
                     Column(Modifier.clickable { selected = list.id }) {
-                        Box(Modifier.fillMaxWidth().height(136.dp).background(HarborColors.Canvas), contentAlignment = Alignment.Center) {
+                        Box(Modifier.fillMaxWidth().height(136.dp).background(if (HarborGlass.on) Color.Black.copy(alpha = 0.16f) else HarborColors.Canvas), contentAlignment = Alignment.Center) {
                             val covers = list.items.take(3)
                             if (covers.isEmpty()) Icon(Icons.Rounded.Layers, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(22.dp))
                             covers.forEachIndexed { i, meta ->
                                 val offset = i - (covers.size - 1) / 2f
-                                app.harbor.android.ui.TitlePoster(meta, null, Modifier.offset(x = (offset * 30).dp).graphicsLayer { rotationZ = offset * 7 }.width(70.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)).background(HarborColors.Elevated))
+                                app.harbor.android.ui.TitlePoster(meta, null, Modifier.offset(x = (offset * 30).dp).graphicsLayer { rotationZ = offset * 7 }.width(70.dp).aspectRatio(2f / 3f).glass(RoundedCornerShape(8.dp), HarborColors.Elevated))
                             }
                             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(64.dp).background(Brush.verticalGradient(listOf(Color.Transparent, HarborColors.Surface))))
                         }
@@ -254,7 +257,7 @@ private fun LibraryListDetail(
     }
     if (renaming) LibraryListEditor(list, { renaming = false }) { name, description -> repository.renameList(list.id, name, description); renaming = false }
     if (deleting) Dialog(onDismissRequest = { deleting = false }) {
-        Column(Modifier.clip(RoundedCornerShape(16.dp)).background(HarborColors.Elevated).padding(28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.glassWindow(RoundedCornerShape(16.dp), HarborColors.Elevated).padding(28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text("Delete this list?", color = HarborColors.Ink, fontSize = 22.sp, fontFamily = HarborFonts.display(HarborDisplay.fontPair))
             Text("\"${list.name}\" and everything in it will be removed. This cannot be undone.", color = HarborColors.InkMuted, fontSize = 13.sp)
             Text("Shared copies on your profile are preserved.", color = HarborColors.InkMuted, fontSize = 12.sp)
@@ -320,7 +323,7 @@ private fun LibraryListDetail(
                                     val member = list.items.any { it.id == meta.id }
                                     Row(Modifier.fillMaxWidth().clickable(enabled = !member && list.items.size < MaxListItems) { repository.toggleInList(list.id, meta) }.padding(horizontal = 12.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        app.harbor.android.ui.TitlePoster(meta, null, Modifier.width(36.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp)).background(HarborColors.Elevated))
+                                        app.harbor.android.ui.TitlePoster(meta, null, Modifier.width(36.dp).aspectRatio(2f / 3f).glass(RoundedCornerShape(6.dp), HarborColors.Elevated))
                                         Column(Modifier.weight(1f)) {
                                             NameText(meta.name, color = HarborColors.Ink, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             Text(app.harbor.android.i18n.I18n.sense(if (meta.type == "movie") "Movie" else "Series", "one") + (meta.year?.let { " · $it" } ?: ""), color = HarborColors.InkSubtle, fontSize = 11.5.sp)
@@ -356,7 +359,7 @@ private fun LibraryListEditor(list: UserList? = null, onClose: () -> Unit, onSav
     var description by remember { mutableStateOf(list?.description.orEmpty()) }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         FillDialogWindow()
-        Column(Modifier.padding(16.dp).widthIn(max = 380.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(16.dp)).background(HarborColors.Elevated).verticalScroll(rememberScrollState()).padding(28.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        Column(Modifier.padding(16.dp).widthIn(max = 380.dp).fillMaxWidth().glassWindow(RoundedCornerShape(16.dp), HarborColors.Elevated, HarborColors.EdgeSoft).verticalScroll(rememberScrollState()).padding(28.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Text(if (list == null) "New list" else "Rename list", color = HarborColors.Ink, fontSize = 22.sp, fontWeight = FontWeight.Medium, fontFamily = HarborFonts.display(HarborDisplay.fontPair))
             if (list == null) Text("Group the movies and shows you want to keep close.", color = HarborColors.InkMuted, fontSize = 13.sp)
             ListEditorField("List name", name, { name = it.take(60) }, "Weekend watchlist")
@@ -373,7 +376,7 @@ private fun LibraryListEditor(list: UserList? = null, onClose: () -> Unit, onSav
 private fun ListEditorField(label: String, value: String, onChange: (String) -> Unit, placeholder: String, multiline: Boolean = false) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(label.uppercase(), color = HarborColors.InkSubtle, fontSize = 11.sp, letterSpacing = 1.32.sp)
-        Box(Modifier.fillMaxWidth().height(if (multiline) 88.dp else 44.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Canvas).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp)).padding(14.dp), contentAlignment = if (multiline) Alignment.TopStart else Alignment.CenterStart) {
+        Box(Modifier.fillMaxWidth().height(if (multiline) 88.dp else 44.dp).glass(RoundedCornerShape(12.dp), HarborColors.Canvas, HarborColors.EdgeSoft).padding(14.dp), contentAlignment = if (multiline) Alignment.TopStart else Alignment.CenterStart) {
             if (value.isEmpty()) Text(placeholder, color = HarborColors.InkSubtle, fontSize = 14.sp)
             LibraryTextInput(value, onChange, singleLine = !multiline)
         }

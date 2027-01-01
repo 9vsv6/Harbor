@@ -1,5 +1,6 @@
 package app.harbor.android.ui.reviews
 
+import app.harbor.android.ui.theme.glass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -46,7 +47,7 @@ internal fun SocialReviewCard(
     val scope = rememberCoroutineScope()
     KeepRow(thread || expanded || revealed || busy)
     val shape = RoundedCornerShape(18.dp)
-    Column(Modifier.fillMaxWidth().clip(shape).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, shape)) {
+    Column(Modifier.fillMaxWidth().glass(shape, HarborColors.Surface, HarborColors.EdgeSoft)) {
         Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 ReviewAvatar(review.author, 42.dp, onOpenProfile)
@@ -56,12 +57,12 @@ internal fun SocialReviewCard(
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         if (review.author.verified) Icon(Icons.Rounded.Verified, "Verified", tint = HarborColors.Accent, modifier = Modifier.size(14.dp))
                         if (isFriend) Text("Friend", color = HarborColors.InkMuted, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1,
-                            modifier = Modifier.clip(RoundedCornerShape(50)).background(HarborColors.Elevated).padding(horizontal = 7.dp, vertical = 2.dp))
+                            modifier = Modifier.glass(RoundedCornerShape(50), HarborColors.Elevated).padding(horizontal = 7.dp, vertical = 2.dp))
                     }
                     Text(AnnotatedString(listOf("@${review.author.handle}", reviewTime(review.at)).filter { it.isNotEmpty() }.joinToString(" · ")), color = HarborColors.InkSubtle, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     review.match?.let { Text("${scoreText(it)}% match", color = HarborColors.Accent, fontSize = 12.sp) }
                 }
-                Row(Modifier.clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated).padding(horizontal = 9.dp, vertical = 6.dp),
+                Row(Modifier.glass(RoundedCornerShape(10.dp), HarborColors.Elevated).padding(horizontal = 9.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Icon(Icons.Rounded.Star, null, tint = HarborColors.Accent, modifier = Modifier.size(15.dp))
                     Text(scoreText(review.score), color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)

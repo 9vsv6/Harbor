@@ -1,5 +1,6 @@
 package app.harbor.android.ui.ebook
 
+import app.harbor.android.ui.theme.glassWindow
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -45,7 +46,7 @@ internal fun EbookWheel(book: Ebook, state: EbookState, onClose: () -> Unit, onR
     val icons = listOf(Icons.Rounded.PlayArrow, Icons.Rounded.Info, Icons.Rounded.Download, Icons.AutoMirrored.Rounded.LibraryBooks, Icons.Rounded.Bookmark, Icons.Rounded.Check)
     Dialog(onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.size(side).graphicsLayer { scaleX = scale.value; scaleY = scale.value; alpha = ((scale.value - .95f) / .05f).coerceIn(0f, 1f) }, contentAlignment = Alignment.Center) {
-            Box(Modifier.fillMaxSize().padding(34.dp).clip(CircleShape).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, CircleShape))
+            Box(Modifier.fillMaxSize().padding(34.dp).glassWindow(CircleShape, HarborColors.Elevated, HarborColors.EdgeSoft))
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Cover(book, Modifier.width(64.dp).clickable(onClick = onDetails))
                 IconButton(onClose) { Icon(Icons.Rounded.Close, "Close eBook actions", tint = HarborColors.InkMuted) }
@@ -53,7 +54,7 @@ internal fun EbookWheel(book: Ebook, state: EbookState, onClose: () -> Unit, onR
             labels.forEachIndexed { index, label ->
                 val angle = Math.toRadians(-90.0 + index * 60)
                 val active = when (index) { 3 -> book.id in state.library; 4 -> book.id in state.readLater; 5 -> state.positions[book.id]?.finished == true; else -> false }
-                Column(Modifier.offset(x = (cos(angle) * side.value * .39).dp, y = (sin(angle) * side.value * .39).dp).width(84.dp).clip(CircleShape).background(HarborColors.Surface).clickable {
+                Column(Modifier.offset(x = (cos(angle) * side.value * .39).dp, y = (sin(angle) * side.value * .39).dp).width(84.dp).glassWindow(CircleShape, HarborColors.Surface).clickable {
                     when (index) { 0 -> onRead(); 1 -> onDetails(); 2 -> onAction("download"); 3 -> onAction("library"); 4 -> onAction("later"); else -> onAction("read") }
                 }.padding(vertical = 12.dp, horizontal = 5.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Icon(icons[index], null, tint = if (active) HarborColors.Accent else HarborColors.Ink, modifier = Modifier.size(22.dp))

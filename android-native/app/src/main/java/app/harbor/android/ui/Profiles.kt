@@ -1,5 +1,8 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
+import app.harbor.android.ui.theme.glassWindow
 import app.harbor.android.ui.theme.harborPage
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -42,7 +45,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material3.AlertDialog
+import app.harbor.android.ui.theme.AlertDialog
 import app.harbor.android.i18n.Icon
 import androidx.compose.material3.OutlinedTextField
 import app.harbor.android.i18n.NameText
@@ -461,7 +464,7 @@ private fun PhoneWhosWatching(repository: Repository) {
                 if (canAdd && selecting == null) Column(Modifier.width(104.dp).clickable {
                     if (active?.passwordHash != null) unlockingForAdd = true else adding = true
                 }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.size(102.dp).clip(CircleShape).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, CircleShape), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(102.dp).glass(CircleShape, HarborColors.Elevated, HarborColors.EdgeSoft), contentAlignment = Alignment.Center) {
                         Icon(Icons.Rounded.Add, "Add profile", tint = HarborColors.InkMuted, modifier = Modifier.size(28.dp))
                     }
                     Text("Add profile", color = HarborColors.InkMuted, fontSize = 14.sp)
@@ -559,7 +562,7 @@ private fun PhoneNuvioWhosWatching(repository: Repository) {
                     }
                 }
                 if (canAdd) Column(Modifier.width(104.dp).clickable { adding = true }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.size(102.dp).clip(CircleShape).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, CircleShape), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(102.dp).glass(CircleShape, HarborColors.Elevated, HarborColors.EdgeSoft), contentAlignment = Alignment.Center) {
                         Icon(Icons.Rounded.Add, "Add profile", tint = HarborColors.InkMuted, modifier = Modifier.size(28.dp))
                     }
                     Text("Add profile", color = HarborColors.InkMuted, fontSize = 14.sp)
@@ -611,7 +614,7 @@ private fun PhoneProfilesCard(repository: Repository, canAdd: Boolean) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 profiles.forEach { profile ->
                     val current = profile.id == active?.id
-                    Box(Modifier.width(cellWidth).heightIn(min = 193.dp).clip(RoundedCornerShape(10.dp)).background(HarborColors.Canvas).border(1.dp, if (current) HarborColors.Accent else HarborColors.EdgeSoft, RoundedCornerShape(10.dp))) {
+                    Box(Modifier.width(cellWidth).heightIn(min = 193.dp).glass(RoundedCornerShape(10.dp), HarborColors.Canvas).border(1.dp, if (current) HarborColors.Accent else if (HarborGlass.on) Color.Transparent else HarborColors.EdgeSoft, RoundedCornerShape(10.dp))) {
                         Column(Modifier.fillMaxWidth().clickable {
                             if (current) editing = profile
                             else if (activeIsKid && profile.kid == null) parentalLeaving = profile
@@ -644,7 +647,7 @@ private fun PhoneProfilesCard(repository: Repository, canAdd: Boolean) {
                     }
                 }
                 if (canAdd) Column(Modifier.width(cellWidth).heightIn(min = 193.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(10.dp)).clickable { adding = true }.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(Modifier.size(78.dp).clip(CircleShape).background(HarborColors.Elevated), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Add, "Add profile", tint = HarborColors.InkSubtle, modifier = Modifier.size(26.dp)) }
+                    Box(Modifier.size(78.dp).glass(CircleShape, HarborColors.Elevated), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Add, "Add profile", tint = HarborColors.InkSubtle, modifier = Modifier.size(26.dp)) }
                     Text("Add", color = HarborColors.InkSubtle, fontSize = 16.5.sp, fontWeight = FontWeight.Medium)
                     Box(Modifier.height(22.dp))
                 }
@@ -698,7 +701,7 @@ internal fun LocalProfileEditor(repository: Repository, profile: Profile?, onDis
         }
     }
     Dialog(onDismissRequest = { if (!busy) onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.safeDrawingPadding().imePadding().padding(16.dp).widthIn(max = 680.dp).fillMaxWidth().heightIn(max = 800.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Canvas).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp)).verticalScroll(formScroll).padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        Column(Modifier.safeDrawingPadding().imePadding().padding(16.dp).widthIn(max = 680.dp).fillMaxWidth().heightIn(max = 800.dp).glassWindow(RoundedCornerShape(12.dp), HarborColors.Canvas, HarborColors.EdgeSoft).verticalScroll(formScroll).padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Text(if (profile == null) "New profile" else app.harbor.android.i18n.I18n.with("Edit {name}", profile.name), color = HarborColors.Ink, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.CenterHorizontally))
             if (!allowed) {
                 Text("Only the primary profile can edit other profiles.", color = HarborColors.InkMuted, fontSize = 14.sp)

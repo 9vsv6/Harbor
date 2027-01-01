@@ -1,5 +1,6 @@
 package app.harbor.android.ui.profile.settings
 
+import app.harbor.android.ui.theme.glass
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -304,7 +305,7 @@ private fun MoveButtons(index: Int, total: Int, enabled: Boolean, onMove: (Int) 
 @Composable
 private fun FavoriteCover(entry: JsonObject, kind: String, modifier: Modifier) {
     var fallback by remember(entry) { mutableStateOf(false) }
-    Box(modifier.clip(if (kind == "music") CircleShape else RoundedCornerShape(6.dp)).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
+    Box(modifier.glass(if (kind == "music") CircleShape else RoundedCornerShape(6.dp), HarborColors.Elevated), contentAlignment = Alignment.Center) {
         Text(entry.text("name").take(1), color = HarborColors.InkSubtle, fontSize = 20.sp)
         AsyncImage(HarborProfile.image(entry.text(if (fallback) "imageFallback" else "image")), null, Modifier.fillMaxSize(),
             contentScale = ContentScale.Crop, onError = { if (!fallback) fallback = true })

@@ -1,5 +1,7 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -164,8 +166,7 @@ internal fun BarOrder(settings: AppSettings, modifier: Modifier = Modifier, unde
     val shape = RoundedCornerShape(16.dp)
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (!side) Row(
-            Modifier.align(Alignment.CenterHorizontally).widthIn(max = 400.dp).fillMaxWidth().height(54.dp).clip(RoundedCornerShape(50))
-                .background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(50)).padding(horizontal = 7.dp),
+            Modifier.align(Alignment.CenterHorizontally).widthIn(max = 400.dp).fillMaxWidth().height(54.dp).glass(RoundedCornerShape(50), HarborColors.Elevated, HarborColors.EdgeSoft).padding(horizontal = 7.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             bar.forEachIndexed { i, s ->
@@ -179,7 +180,7 @@ internal fun BarOrder(settings: AppSettings, modifier: Modifier = Modifier, unde
             }
             if (more.isNotEmpty()) Icon(Icons.Rounded.MoreHoriz, null, tint = HarborColors.InkSubtle, modifier = Modifier.padding(horizontal = 11.dp).size(24.dp))
         }
-        Column(Modifier.fillMaxWidth().clip(shape).background(HarborColors.Canvas.copy(alpha = 0.35f)).border(1.dp, HarborColors.EdgeSoft, shape).padding(vertical = 6.dp)) {
+        Column(Modifier.fillMaxWidth().glass(shape, if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.35f), HarborColors.EdgeSoft).padding(vertical = 6.dp)) {
             // One list for the headings and the sections, so a section keeps its drag while it passes a heading.
             now.rows.forEach { row ->
                 key(row) {

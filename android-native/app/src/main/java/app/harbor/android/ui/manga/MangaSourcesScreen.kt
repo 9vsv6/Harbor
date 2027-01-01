@@ -3,6 +3,7 @@
 // custom-source.tsx, and local-tutorial.tsx.
 package app.harbor.android.ui.manga
 
+import app.harbor.android.ui.theme.glass
 import app.harbor.android.ui.theme.harborPage
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import android.content.Intent
@@ -133,7 +134,7 @@ internal fun ExtensionSearchBar(query: String, onQuery: (String) -> Unit, hint: 
     androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     Row(
         Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 10.dp)
-            .clip(RoundedCornerShape(28.dp)).background(lerp(HarborColors.Surface, HarborColors.Elevated, 0.78f).copy(alpha = 0.949f)).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(28.dp))
+            .glass(RoundedCornerShape(28.dp), lerp(HarborColors.SurfaceSolid, HarborColors.ElevatedSolid, 0.78f).copy(alpha = 0.949f), HarborColors.EdgeSoft, floats = true)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -152,7 +153,7 @@ internal fun ExtensionSearchBar(query: String, onQuery: (String) -> Unit, hint: 
             )
         }
         Icon(Icons.Rounded.Close, "Close", tint = HarborColors.InkMuted,
-            modifier = Modifier.size(32.dp).clip(CircleShape).background(HarborColors.Elevated).ringClickable(CircleShape, onClose).padding(7.dp))
+            modifier = Modifier.size(32.dp).glass(CircleShape, HarborColors.Elevated).ringClickable(CircleShape, onClose).padding(7.dp))
     }
 }
 
@@ -220,7 +221,7 @@ private fun ExtensionRow(
     val act = button?.takeIf { !busy }
     val press: (() -> Unit)? = if (!tv) onClick else if (menu != null) ({ menuOpen = true }) else if (act != null) onButton else null
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(HarborColors.Surface)
+        Modifier.fillMaxWidth().glass(RoundedCornerShape(12.dp), HarborColors.Surface)
             .then(if (press != null) Modifier.ringClickable(RoundedCornerShape(12.dp), press) else Modifier)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -238,7 +239,7 @@ private fun ExtensionRow(
         if (menu != null) Box {
             Icon(Icons.Rounded.Settings, "Extension settings", tint = HarborColors.InkMuted,
                 modifier = Modifier.size(36.dp).clip(CircleShape).then(if (tv) Modifier else Modifier.clickable { if (onDetails != null) onDetails() else menuOpen = true }).padding(8.dp))
-            androidx.compose.material3.DropdownMenu(menuOpen, { menuOpen = false }, containerColor = HarborColors.Elevated) {
+            app.harbor.android.ui.theme.DropdownMenu(menuOpen, { menuOpen = false }, containerColor = HarborColors.Elevated) {
                 (if (tv && act != null) listOf(act to onButton) + menu else menu).forEach { (label, action) ->
                     androidx.compose.material3.DropdownMenuItem(
                         text = { Text(label, color = if (label == "Uninstall") Color(0xFFEF4444) else HarborColors.Ink) },
@@ -273,7 +274,7 @@ internal fun RefreshIcon(loading: Boolean, onRefresh: () -> Unit) {
 /** Above the list when a store couldn't be read: what it had last time is still listed. */
 @Composable
 internal fun StoreTrouble(names: String) = Row(
-    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(HarborColors.Surface).padding(horizontal = 14.dp, vertical = 11.dp),
+    Modifier.fillMaxWidth().glass(RoundedCornerShape(12.dp), HarborColors.Surface).padding(horizontal = 14.dp, vertical = 11.dp),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
 ) {
     Icon(Icons.Rounded.CloudOff, null, tint = HarborColors.InkMuted, modifier = Modifier.size(20.dp))
@@ -356,7 +357,7 @@ internal fun ExtensionStoresScreen(
             ) {
                 if (stores.isEmpty()) item {
                     Column(Modifier.fillMaxWidth().padding(vertical = 56.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Box(Modifier.size(56.dp).clip(CircleShape).background(HarborColors.Surface), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(56.dp).glass(CircleShape, HarborColors.Surface), contentAlignment = Alignment.Center) {
                             Icon(Icons.Rounded.Storefront, null, tint = HarborColors.InkMuted, modifier = Modifier.size(26.dp))
                         }
                         Text("No stores yet", color = HarborColors.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
@@ -382,7 +383,7 @@ internal fun ExtensionStoresScreen(
     if (adding && tv) {
         var link by remember { mutableStateOf("") }
         var busy by remember { mutableStateOf(false) }
-        androidx.compose.material3.AlertDialog(
+        app.harbor.android.ui.theme.AlertDialog(
             onDismissRequest = { if (!busy) adding = false },
             containerColor = HarborColors.Elevated,
             title = { Text("Add store", color = HarborColors.Ink) },
@@ -408,7 +409,7 @@ internal fun ExtensionStoresScreen(
         )
     }
     removing?.let { store ->
-        androidx.compose.material3.AlertDialog(
+        app.harbor.android.ui.theme.AlertDialog(
             onDismissRequest = { removing = null },
             containerColor = HarborColors.Elevated,
             title = { Text("Remove ${store.name}?", color = HarborColors.Ink) },
@@ -429,13 +430,13 @@ private fun StoreRow(store: StoreInfo, items: String, more: List<Pair<String, ()
     val tv = app.harbor.android.perf.Perf.isTv
     var open by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(16.dp))
+        Modifier.fillMaxWidth().glass(RoundedCornerShape(16.dp), HarborColors.Surface, HarborColors.EdgeSoft)
             .then(if (tv) Modifier else Modifier.clickable { open = true })
             .padding(start = 14.dp, end = 6.dp, top = 14.dp, bottom = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(44.dp).glass(RoundedCornerShape(12.dp), HarborColors.Elevated), contentAlignment = Alignment.Center) {
             Icon(Icons.Rounded.Storefront, null, tint = HarborColors.InkMuted, modifier = Modifier.size(22.dp))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -453,7 +454,7 @@ private fun StoreRow(store: StoreInfo, items: String, more: List<Pair<String, ()
         if (!tv) StoreAction(Icons.Rounded.MoreVert, "More") { open = true }
         else if (more.isNotEmpty()) Box {
             StoreAction(Icons.Rounded.MoreVert, "More") { open = true }
-            androidx.compose.material3.DropdownMenu(open, { open = false }, containerColor = HarborColors.Elevated) {
+            app.harbor.android.ui.theme.DropdownMenu(open, { open = false }, containerColor = HarborColors.Elevated) {
                 more.forEach { (label, action) ->
                     androidx.compose.material3.DropdownMenuItem(text = { Text(label, color = HarborColors.Ink) }, onClick = { open = false; action() })
                 }
@@ -669,7 +670,7 @@ internal fun SiteSheet(onClose: () -> Unit) {
     val context = LocalContext.current
     var json by remember { mutableStateOf("") }
     var wrong by remember { mutableStateOf(false) }
-    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = HarborColors.Surface) {
+    app.harbor.android.ui.theme.ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = HarborColors.Surface) {
         Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("Your own site", color = HarborColors.Ink, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
             Text("For a site with no extension: describe where its lists, chapters and pages are.", color = HarborColors.InkMuted, fontSize = 13.5.sp, lineHeight = 19.sp)

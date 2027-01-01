@@ -1,5 +1,6 @@
 package app.harbor.android.ui.manga
 
+import app.harbor.android.ui.theme.glass
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,7 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material3.AlertDialog
+import app.harbor.android.ui.theme.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -93,7 +94,7 @@ internal fun SiteLinkCard(site: String, settings: SettingsSource?, onChanged: ()
     val now = choice?.let { c -> c.options.firstOrNull { it.first == c.text }?.second } ?: typed?.text?.ifBlank { null } ?: moved ?: site
     var open by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(HarborColors.Elevated)) {
+    Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(16.dp), HarborColors.Elevated)) {
         Row(
             Modifier.fillMaxWidth().clickable(enabled = asked) { open = !open }.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),

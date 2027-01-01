@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -150,7 +151,7 @@ internal fun MoreShadersPage(settings: AppSettings, set: ((AppSettings) -> AppSe
                             listOf(entry.category, MoreShaders.TIER_LABEL[entry.tier].orEmpty()).forEach {
                                 Text(
                                     it.uppercase(), color = HarborColors.InkSubtle, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.72.sp,
-                                    modifier = Modifier.align(Alignment.CenterVertically).clip(RoundedCornerShape(6.dp)).background(HarborColors.Elevated).padding(horizontal = 8.dp, vertical = 2.dp),
+                                    modifier = Modifier.align(Alignment.CenterVertically).glass(RoundedCornerShape(6.dp), HarborColors.Elevated).padding(horizontal = 8.dp, vertical = 2.dp),
                                 )
                             }
                         }

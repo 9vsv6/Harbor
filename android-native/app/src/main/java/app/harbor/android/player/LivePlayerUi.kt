@@ -1,5 +1,7 @@
 package app.harbor.android.player
 
+import app.harbor.android.ui.theme.glassWindow
+import app.harbor.android.ui.theme.glass
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -88,7 +90,7 @@ import app.harbor.android.ui.live.ModeToggle
 import app.harbor.android.ui.live.OpenActiveSource
 import app.harbor.android.ui.live.SearchBox
 import app.harbor.android.ui.live.SourceButton
-import app.harbor.android.ui.live.SourcesSheet
+import app.harbor.android.ui.live.SourcesMenu
 import app.harbor.android.ui.live.clockTime
 import app.harbor.android.ui.live.count
 import app.harbor.android.ui.live.rememberLiveNow
@@ -169,7 +171,7 @@ private fun Controls(state: LivePlayerState, actions: LivePlayerActions) {
             if (!state.tv) Tool(Icons.Rounded.PictureInPictureAlt, "Picture in picture", onClick = actions::pip)
         }
         if (!state.tv && !state.buffering) Box(
-            Modifier.align(Alignment.Center).size(70.dp).clip(CircleShape).background(Color(0x66000000)).clickable(onClick = actions::togglePlay), contentAlignment = Alignment.Center,
+            Modifier.align(Alignment.Center).size(70.dp).glassWindow(CircleShape, Color(0x66000000)).clickable(onClick = actions::togglePlay), contentAlignment = Alignment.Center,
         ) { Icon(if (state.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, I18n.tr(if (state.playing) "Pause" else "Play"), tint = Color.White, modifier = Modifier.size(42.dp)) }
         Column(
             Modifier.align(Alignment.BottomStart).fillMaxWidth().windowInsetsPadding(WindowInsets.displayCutout).padding(start = edge, end = edge, bottom = if (state.tv) TvInsets.SafeY else 14.dp),
@@ -233,7 +235,7 @@ private fun Labelled(icon: ImageVector?, label: String, modifier: Modifier, onCl
 private fun TrackMenu(menu: LiveMenu, state: LivePlayerState, actions: LivePlayerActions, modifier: Modifier) {
     val first = remember { FocusRequester() }
     val tracks = if (menu == LiveMenu.Audio) state.audio else state.text
-    LazyColumn(modifier.width(280.dp).heightIn(max = 220.dp).clip(RoundedCornerShape(14.dp)).background(PlayerMenuColors.Surface.copy(alpha = 0.949f)).padding(6.dp)) {
+    LazyColumn(modifier.width(280.dp).heightIn(max = 220.dp).glassWindow(RoundedCornerShape(14.dp), PlayerMenuColors.Surface.copy(alpha = 0.949f)).padding(6.dp)) {
         if (menu == LiveMenu.Subtitles) item { TrackRow("Off", tracks.none { it.selected }, Modifier.focusRequester(first)) { actions.selectText(null) } }
         items(tracks.size) { i ->
             val t = tracks[i]
@@ -298,16 +300,19 @@ private fun Browser(state: LivePlayerState, actions: LivePlayerActions) {
     var mode by remember { mutableStateOf(LiveMode.Guide) }
     var picking by remember { mutableStateOf(false) }
     val shown by rememberShown(lineup, group, query, mode == LiveMode.Guide)
-    Column(Modifier.fillMaxSize().background(HarborColors.Canvas.copy(alpha = 0.961f)).pointerInput(Unit) { detectTapGestures {} }.windowInsetsPadding(WindowInsets.displayCutout)) {
+    Column(Modifier.fillMaxSize().glassWindow(androidx.compose.ui.graphics.RectangleShape, HarborColors.Canvas.copy(alpha = 0.961f)).pointerInput(Unit) { detectTapGestures {} }.windowInsetsPadding(WindowInsets.displayCutout)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
-                Modifier.height(44.dp).clip(CircleShape).background(HarborColors.Raised).clickable { state.browsing = false; actions.wake() }.padding(horizontal = 14.dp),
+                Modifier.height(44.dp).glass(CircleShape, HarborColors.Raised).clickable { state.browsing = false; actions.wake() }.padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Icon(Icons.Rounded.Close, null, tint = HarborColors.Ink, modifier = Modifier.size(17.dp))
                 Text("Close", color = HarborColors.Ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
             }
-            SourceButton(sources.firstOrNull { it.id == activeId }?.name.orEmpty(), null, Modifier.widthIn(max = 190.dp)) { picking = true }
+            Box(Modifier.widthIn(max = 190.dp)) {
+                SourceButton(sources.firstOrNull { it.id == activeId }?.name.orEmpty(), null, Modifier) { picking = true }
+                SourcesMenu(picking, lineup.channels.size.takeIf { it > 0 }) { picking = false }
+            }
             SearchBox(query, trf("Search {n} channels", "n" to count(lineup.channels.size)), Modifier.weight(1f)) { query = it }
             ModeToggle(mode, labels = false, modes = listOf(LiveMode.Grid, LiveMode.Guide)) { mode = it }
         }
@@ -325,5 +330,4 @@ private fun Browser(state: LivePlayerState, actions: LivePlayerActions) {
             }
         }
     }
-    if (picking) SourcesSheet { picking = false }
 }

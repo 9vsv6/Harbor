@@ -2,6 +2,8 @@
 
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
@@ -55,7 +57,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
+import app.harbor.android.ui.theme.DropdownMenu
 import app.harbor.android.i18n.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -210,7 +212,7 @@ private fun TrackerGrid(content: LazyGridScope.() -> Unit) {
 
 @Composable
 private fun TrackerPill(label: String, active: Boolean, outlined: Boolean = false, onClick: () -> Unit) {
-    val fill by animateColorAsState(if (active) HarborColors.Ink else if (outlined) HarborColors.Canvas.copy(alpha = 0.5f) else Color.Transparent, tween(150), label = "filter fill")
+    val fill by animateColorAsState(if (active) HarborColors.Ink else if (outlined) (if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.5f)) else Color.Transparent, tween(150), label = "filter fill")
     val ink by animateColorAsState(if (active) HarborColors.Canvas else HarborColors.InkMuted, tween(150), label = "filter ink")
     Text(label, color = ink, fontSize = if (outlined) 13.sp else 12.5.sp, fontWeight = FontWeight.SemiBold,
         modifier = Modifier.clip(CircleShape).background(fill)
@@ -220,8 +222,8 @@ private fun TrackerPill(label: String, active: Boolean, outlined: Boolean = fals
 
 @Composable
 private fun TrackerSearch(query: String, onChange: (String) -> Unit) {
-    Box(Modifier.fillMaxWidth().widthIn(max = 448.dp).height(36.dp).clip(CircleShape)
-        .background(HarborColors.Elevated.copy(alpha = 0.4f)).border(1.dp, HarborColors.EdgeSoft.copy(alpha = HarborColors.EdgeSoft.alpha * 0.6f), CircleShape)
+    Box(Modifier.fillMaxWidth().widthIn(max = 448.dp).height(36.dp)
+        .glass(CircleShape, if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.4f), HarborColors.EdgeSoft.copy(alpha = HarborColors.EdgeSoft.alpha * 0.6f))
         .padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
         if (query.isEmpty()) Text("Search title…", color = HarborColors.InkSubtle, fontSize = 13.sp)
         BasicTextField(query, onChange, singleLine = true, modifier = Modifier.fillMaxWidth(),
@@ -235,8 +237,8 @@ private fun TrackerFilters(
     query: String, onQuery: (String) -> Unit, sort: TrackerSort? = null, onSort: (TrackerSort) -> Unit = {}, hideTypes: Boolean = false,
 ) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (!hideTypes) Row(Modifier.clip(CircleShape).background(HarborColors.Elevated.copy(alpha = 0.4f))
-            .border(1.dp, HarborColors.EdgeSoft, CircleShape).padding(2.dp)) {
+        if (!hideTypes) Row(Modifier.glass(CircleShape, if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.4f), HarborColors.EdgeSoft)
+            .padding(2.dp)) {
             TrackerType.entries.forEach { value ->
                 val count = metas.count { matchesType(it, value) }
                 TrackerPill("${I18n.tr(value.label)} $count", type == value) { onType(value) }
@@ -246,8 +248,8 @@ private fun TrackerFilters(
         Box(Modifier.widthIn(max = 448.dp).width(if (LocalConfiguration.current.screenWidthDp < 600) 300.dp else 260.dp)) {
             TrackerSearch(query, onQuery)
         }
-        if (sort != null) Row(Modifier.clip(CircleShape).background(HarborColors.Elevated.copy(alpha = 0.4f))
-            .border(1.dp, HarborColors.EdgeSoft, CircleShape).padding(2.dp)) {
+        if (sort != null) Row(Modifier.glass(CircleShape, if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.4f), HarborColors.EdgeSoft)
+            .padding(2.dp)) {
             TrackerSort.entries.forEach { value -> TrackerPill(value.label, sort == value) { onSort(value) } }
         }
     }
@@ -344,8 +346,7 @@ private fun TrackerPoster(
     val hovered by interaction.collectIsHoveredAsState()
     val scale by animateFloatAsState(if (hovered) 1.02f else 1f, tween(200), label = "poster hover")
     var confirm by remember(meta.id) { mutableStateOf(false) }
-    Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).scale(scale).shadow(2.dp, RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp))
-        .background(HarborColors.Elevated).hoverable(interaction).clickable { onOpen(display) }) {
+    Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).scale(scale).shadow(if (app.harbor.android.ui.theme.HarborGlass.on) 0.dp else 2.dp, RoundedCornerShape(12.dp)).glass(RoundedCornerShape(12.dp), HarborColors.Elevated).hoverable(interaction).clickable { onOpen(display) }) {
         if (poster != null) AsyncImage(poster, meta.name, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
             onError = { if (poster == service.url && poster != display.poster) serviceFailed = true else { failed = true; imageFailed = true } })
         if (poster == null && !service.pending || imageFailed) NameText(meta.name, color = HarborColors.InkMuted, fontSize = 12.sp,
@@ -367,8 +368,10 @@ private fun TrackerPoster(
 
 @Composable
 private fun TrackerIcon(icon: ImageVector, description: String, modifier: Modifier = Modifier, size: Int = 32, glyph: Int = 15, enabled: Boolean = true, onClick: (() -> Unit)? = null) {
-    Box(modifier.size(size.dp).clip(CircleShape).background(HarborColors.Canvas.copy(alpha = 0.85f)).border(1.dp, HarborColors.EdgeSoft, CircleShape)
-        .then(if (onClick != null) Modifier.clickable(enabled = enabled, onClick = onClick) else Modifier).alpha(if (enabled) 1f else 0.4f), contentAlignment = Alignment.Center) {
+    Box(modifier.size(size.dp).then(
+        if (onClick != null) Modifier.glass(CircleShape, if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.85f), HarborColors.EdgeSoft).clickable(enabled = enabled, onClick = onClick)
+        else Modifier.clip(CircleShape).background(HarborColors.Canvas.copy(alpha = 0.85f)).border(1.dp, HarborColors.EdgeSoft, CircleShape),
+    ).alpha(if (enabled) 1f else 0.4f), contentAlignment = Alignment.Center) {
         Icon(icon, I18n.tr(description), tint = HarborColors.InkMuted, modifier = Modifier.size(glyph.dp))
     }
 }
@@ -555,9 +558,7 @@ private fun TrackerAnimeTab(anilist: Boolean, repository: Repository, onOpen: (M
                 if (showMangaSwitch) {
                     Row(
                         Modifier
-                            .clip(CircleShape)
-                            .background(HarborColors.Elevated.copy(alpha = 0.4f))
-                            .border(1.dp, HarborColors.EdgeSoft, CircleShape)
+                            .glass(CircleShape, if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.4f), HarborColors.EdgeSoft)
                             .padding(2.dp),
                     ) {
                         TrackerPill("Anime", mediaKind == "anime") { mediaKind = "anime" }
@@ -679,9 +680,7 @@ private fun TrackerMangaTab(
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(
                     Modifier
-                        .clip(CircleShape)
-                        .background(HarborColors.Elevated.copy(alpha = 0.4f))
-                        .border(1.dp, HarborColors.EdgeSoft, CircleShape)
+                        .glass(CircleShape, if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.4f), HarborColors.EdgeSoft)
                         .padding(2.dp),
                 ) {
                     TrackerPill("Anime", false) { onSwitchToAnime() }
@@ -693,9 +692,10 @@ private fun TrackerMangaTab(
                             val selected = i == idx
                             Row(
                                 Modifier
-                                    .clip(CircleShape)
-                                    .background(if (selected) HarborColors.Accent else HarborColors.Elevated.copy(alpha = 0.42f))
-                                    .then(if (!selected) Modifier.border(1.dp, HarborColors.EdgeSoft, CircleShape) else Modifier)
+                                    .then(
+                                        if (selected) Modifier.clip(CircleShape).background(HarborColors.Accent)
+                                        else Modifier.glass(CircleShape, if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.42f), HarborColors.EdgeSoft),
+                                    )
                                     .clickable { activeStatusIdx = i }
                                     .padding(horizontal = 13.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -722,9 +722,7 @@ private fun TrackerMangaTab(
                     Modifier
                         .fillMaxWidth()
                         .aspectRatio(2f / 3f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(HarborColors.Elevated)
-                        .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp)),
+                        .glass(RoundedCornerShape(12.dp), HarborColors.Elevated, HarborColors.EdgeSoft),
                 ) {
                     if (!item.cover.isNullOrBlank()) {
                         AsyncImage(item.cover, item.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -756,9 +754,7 @@ private fun TrackerMangaTab(
                     Modifier
                         .fillMaxWidth()
                         .height(44.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(HarborColors.Elevated.copy(alpha = 0.5f))
-                        .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(8.dp)),
+                        .glass(RoundedCornerShape(8.dp), if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.5f), HarborColors.EdgeSoft),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val less = !isBusy && item.progress > 0
@@ -800,8 +796,7 @@ private fun TrackerAnimeCard(
         NameText(entry.meta.name, color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.clickable { onOpen(entry.meta) })
         TrackerMenu(statuses, entry.status, busy, onStatus, if (anilist) entry.isPrivate else null, onPrivate)
-        Row(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(8.dp)).background(HarborColors.Elevated.copy(alpha = 0.5f))
-            .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(8.dp)), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().height(44.dp).glass(RoundedCornerShape(8.dp), if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.5f), HarborColors.EdgeSoft), verticalAlignment = Alignment.CenterVertically) {
             val less = !busy && entry.progress > 0
             val more = !busy && (entry.episodes == null || entry.progress < entry.episodes)
             Icon(Icons.Rounded.Remove, I18n.tr("Decrease progress"), tint = HarborColors.InkMuted,
@@ -822,8 +817,8 @@ private fun TrackerMenu(
     var open by remember { mutableStateOf(false) }
     val angle by animateFloatAsState(if (open) 180f else 0f, tween(150), label = "status chevron")
     Box {
-        Row(Modifier.fillMaxWidth().height(36.dp).clip(RoundedCornerShape(8.dp)).background(HarborColors.Elevated.copy(alpha = 0.5f))
-            .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(8.dp)).alpha(if (disabled) 0.6f else 1f)
+        Row(Modifier.fillMaxWidth().height(36.dp).glass(RoundedCornerShape(8.dp), if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.5f), HarborColors.EdgeSoft)
+            .alpha(if (disabled) 0.6f else 1f)
             .clickable(enabled = !disabled) { open = !open }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(options.firstOrNull { it.first == value }?.second ?: value, color = HarborColors.Ink, fontSize = 12.5.sp, fontWeight = FontWeight.Medium,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
@@ -832,7 +827,7 @@ private fun TrackerMenu(
         DropdownMenu(open, { open = false }, modifier = Modifier.widthIn(min = 168.dp).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp)),
             shape = RoundedCornerShape(12.dp), containerColor = HarborColors.Raised) {
             options.forEach { (id, label) ->
-                Row(Modifier.fillMaxWidth().background(if (id == value) HarborColors.Elevated.copy(alpha = 0.6f) else Color.Transparent)
+                Row(Modifier.fillMaxWidth().background(if (id == value) (if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.6f)) else Color.Transparent)
                     .clickable(enabled = !disabled) { onPick(id); open = false }.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(label, color = if (id == value) HarborColors.Ink else HarborColors.InkMuted, fontSize = 12.5.sp, modifier = Modifier.weight(1f))
                     if (id == value) Icon(Icons.Rounded.Check, null, tint = HarborColors.Ink, modifier = Modifier.size(13.dp))
@@ -853,8 +848,8 @@ private fun TrackerMenu(
 
 @Composable
 private fun TrackerEmpty(title: String, description: String) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).trackerDashedPanel()
-        .background(HarborColors.Canvas.copy(alpha = 0.3f)).padding(horizontal = 32.dp, vertical = 64.dp),
+    Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(16.dp), if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.3f)).trackerDashedPanel()
+        .padding(horizontal = 32.dp, vertical = 64.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(title, color = HarborColors.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         Text(description, color = HarborColors.InkMuted, fontSize = 13.sp, lineHeight = 21.sp, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 448.dp))
@@ -1001,7 +996,7 @@ internal fun TrackerTorboxTab(repository: Repository, onConnect: () -> Unit, onP
 
     if (key.isEmpty()) {
         Column(
-            Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(HarborColors.Elevated.copy(alpha = 0.4f)).padding(32.dp),
+            Modifier.padding(16.dp).fillMaxWidth().glass(RoundedCornerShape(16.dp), if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.4f)).padding(32.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text("Add your TorBox API key in Streaming Sources to browse and play your cloud files here.", color = HarborColors.InkMuted, fontSize = 15.sp, lineHeight = 22.sp)
@@ -1044,7 +1039,7 @@ internal fun TrackerTorboxTab(repository: Repository, onConnect: () -> Unit, onP
                     if (selected != null) {
                         Icon(
                             Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Back", tint = HarborColors.Ink,
-                            modifier = Modifier.clip(CircleShape).background(HarborColors.Elevated).clickable { selectedId = null; query = "" }
+                            modifier = Modifier.glass(CircleShape, HarborColors.Elevated).clickable { selectedId = null; query = "" }
                                 .padding(horizontal = 10.dp, vertical = 8.dp).size(22.dp),
                         )
                     }
@@ -1057,12 +1052,12 @@ internal fun TrackerTorboxTab(repository: Repository, onConnect: () -> Unit, onP
                     val angle by spin.animateFloat(0f, 360f, infiniteRepeatable(tween(1000, easing = LinearEasing), RepeatMode.Restart), label = "angle")
                     Icon(
                         Icons.Rounded.Refresh, "Refresh TorBox cloud", tint = HarborColors.Ink,
-                        modifier = Modifier.alpha(if (loading) 0.6f else 1f).clip(CircleShape).background(HarborColors.Elevated)
+                        modifier = Modifier.alpha(if (loading) 0.6f else 1f).glass(CircleShape, HarborColors.Elevated)
                             .clickable(enabled = !loading) { revision++ }.padding(10.dp).size(18.dp).rotate(if (loading) angle else 0f),
                     )
                 }
                 Box(
-                    Modifier.fillMaxWidth().height(46.dp).clip(CircleShape).background(HarborColors.Elevated.copy(alpha = 0.6f)).padding(horizontal = 20.dp),
+                    Modifier.fillMaxWidth().height(46.dp).glass(CircleShape, if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.6f)).padding(horizontal = 20.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     if (query.isEmpty()) Text(if (selected != null) "Search files" else "Search cloud downloads", color = HarborColors.InkSubtle, fontSize = 15.sp)
@@ -1121,7 +1116,7 @@ private fun TrackerCloudEmptyLine(text: String) {
 @Composable
 private fun TrackerCloudRow(name: String, detail: String, playing: Boolean, playable: Boolean, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated.copy(alpha = 0.4f))
+        Modifier.fillMaxWidth().glass(RoundedCornerShape(12.dp), if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.4f))
             .clickable(enabled = !playing, onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),

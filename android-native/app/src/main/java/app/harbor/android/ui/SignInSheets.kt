@@ -1,5 +1,7 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.Image
@@ -111,7 +113,7 @@ internal fun NuvioSignInSheet(
             } else {
                 val shape = RoundedCornerShape(16.dp)
                 Column(
-                    Modifier.fillMaxWidth().clip(shape).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, shape).padding(16.dp),
+                    Modifier.fillMaxWidth().glass(shape, HarborColors.Elevated, HarborColors.EdgeSoft).padding(16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text("Enter this code at nuvio.tv/link", color = HarborColors.InkMuted, fontSize = 13.5.sp)
@@ -138,7 +140,7 @@ internal fun NuvioSignInSheet(
                 val ready = !busy && email.isNotBlank() && password.isNotEmpty()
                 val shape = RoundedCornerShape(14.dp)
                 Row(
-                    Modifier.fillMaxWidth().height(48.dp).clip(shape).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, shape)
+                    Modifier.fillMaxWidth().height(48.dp).glass(shape, HarborColors.Elevated, HarborColors.EdgeSoft)
                         .clickable(enabled = ready, role = Role.Button, onClick = onSignIn),
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -155,10 +157,10 @@ internal fun NuvioSignInSheet(
 private fun SignInHeader(logo: Int, name: String, body: String) {
     val shape = RoundedCornerShape(16.dp)
     Row(
-        Modifier.fillMaxWidth().clip(shape).background(HarborColors.Canvas.copy(alpha = 0.6f)).border(1.dp, HarborColors.EdgeSoft, shape).padding(14.dp),
+        Modifier.fillMaxWidth().glass(shape, if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.6f), HarborColors.EdgeSoft).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Box(Modifier.size(46.dp).clip(RoundedCornerShape(13.dp)).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(46.dp).glass(RoundedCornerShape(13.dp), HarborColors.Elevated), contentAlignment = Alignment.Center) {
             Image(painterResource(logo), null, Modifier.size(30.dp).clip(RoundedCornerShape(7.dp)))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -190,7 +192,7 @@ private fun SignInField(
     val shape = RoundedCornerShape(14.dp)
     val typing = rememberTvTyping()
     Row(
-        Modifier.fillMaxWidth().height(52.dp).clip(shape).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, shape).tvFieldRing(shape)
+        Modifier.fillMaxWidth().height(52.dp).glass(shape, HarborColors.Elevated, HarborColors.EdgeSoft).tvFieldRing(shape)
             .padding(start = 16.dp, end = if (trailing != null) 4.dp else 16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

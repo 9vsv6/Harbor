@@ -1,5 +1,7 @@
 package app.harbor.android.player
 
+import app.harbor.android.ui.theme.glassWindow
+import app.harbor.android.ui.theme.glass
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.animation.AnimatedVisibility
@@ -232,7 +234,7 @@ private val Scrim = Color(0xB3000000)
 
 /** How far subtitles move up, as a fraction of the height, while the controls show. */
 const val CONTROLS_LIFT = 0.16f
-private val PanelColor get() = PlayerMenuColors.back(HarborColors.Surface.copy(alpha = 0.949f))
+private val PanelColor get() = PlayerMenuColors.back(HarborColors.SurfaceSolid.copy(alpha = 0.949f))
 
 @Composable
 fun PlayerUi(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions, canCast: Boolean = false) {
@@ -382,9 +384,7 @@ fun PlayerUi(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions, can
                 Modifier
                     .align(Alignment.TopStart)
                     .padding(start = 20.dp, top = 74.dp)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.78f))
-                    .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                    .glassWindow(CircleShape, Color.Black.copy(alpha = 0.78f), Color.White.copy(alpha = 0.14f))
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -674,7 +674,7 @@ private fun Hint(state: PlayerState) {
     }
     Box(Modifier.fillMaxSize().padding(top = top, start = 24.dp, end = 24.dp), contentAlignment = Alignment.TopCenter) {
         Row(
-            Modifier.widthIn(max = 720.dp).background(Color(0xCC000000), RoundedCornerShape(24.dp)).padding(horizontal = 18.dp, vertical = 10.dp),
+            Modifier.widthIn(max = 720.dp).glassWindow(RoundedCornerShape(24.dp), Color(0xCC000000)).padding(horizontal = 18.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -763,7 +763,7 @@ private fun SkipButton(skip: app.harbor.android.data.SkipSegment?, state: Player
         }
         val shape = RoundedCornerShape(50)
         Row(
-            Modifier.height(46.dp).clip(shape).background(Color(0xD9121316)).border(1.dp, if (ad) Color(0x80FB7185) else Color(0x2EFFFFFF), shape)
+            Modifier.height(46.dp).glassWindow(shape, Color(0xD9121316), if (ad) Color(0x80FB7185) else Color(0x2EFFFFFF))
                 .clickable { actions.skipSegment() }
                 .drawBehind {
                     val line = 3.dp.toPx()
@@ -811,7 +811,7 @@ private fun adClock(ms: Long): String {
 private fun AdReportButton(state: PlayerState, actions: PlayerActions) {
     var open by remember { mutableStateOf(false) }
     Box(
-        Modifier.size(44.dp).clip(CircleShape).background(Color(0xCC000000)).border(1.dp, Color(0x33FFFFFF), CircleShape).clickable { open = true },
+        Modifier.size(44.dp).glassWindow(CircleShape, Color(0xCC000000), Color(0x33FFFFFF)).clickable { open = true },
         contentAlignment = Alignment.Center,
     ) { Icon(Icons.Rounded.Flag, "Report an injected ad", tint = Color.White, modifier = Modifier.size(20.dp)) }
     if (!open) return
@@ -819,7 +819,7 @@ private fun AdReportButton(state: PlayerState, actions: PlayerActions) {
     var about by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     var sending by remember { mutableStateOf(false) }
-    androidx.compose.material3.AlertDialog(
+    app.harbor.android.ui.theme.AlertDialog(
         onDismissRequest = { open = false },
         containerColor = PlayerMenuColors.back(HarborColors.Surface),
         title = { Text(if (about) "What is this?" else "Report an injected ad", color = HarborColors.Tint, fontWeight = FontWeight.SemiBold) },
@@ -879,13 +879,12 @@ private fun AdReportButton(state: PlayerState, actions: PlayerActions) {
 @Composable
 private fun UpNext(next: Video, state: PlayerState, actions: PlayerActions) {
     Row(
-        Modifier.widthIn(max = 380.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xE6000000))
-            .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(16.dp))
+        Modifier.widthIn(max = 380.dp).glassWindow(RoundedCornerShape(16.dp), Color(0xE6000000), Color(0x33FFFFFF))
             .clickable(enabled = !state.nextLoading) { actions.playNext() }.padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.width(112.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated)) {
+        Box(Modifier.width(112.dp).aspectRatio(16f / 9f).glass(RoundedCornerShape(10.dp), HarborColors.Elevated)) {
             next.thumbnail?.let { AsyncImage(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
         }
         Column(Modifier.weight(1f, fill = false)) {
@@ -909,7 +908,7 @@ private fun ResumePill(state: PlayerState, actions: PlayerActions, modifier: Mod
     val bottom by androidx.compose.animation.core.animateDpAsState(
         if (state.tv) (if (state.controlsVisible) (if (state.tvScrubTopDp > 0f) state.tvScrubTopDp.dp + 80.dp else 280.dp) else 36.dp) else state.pillsAboveControlsDp.dp, label = "resumeBottom")
     Row(
-        modifier.padding(start = 32.dp, bottom = bottom).background(Color(0xE6000000), RoundedCornerShape(50))
+        modifier.padding(start = 32.dp, bottom = bottom).glassWindow(RoundedCornerShape(50), Color(0xE6000000))
             .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -925,7 +924,7 @@ private fun ResumePill(state: PlayerState, actions: PlayerActions, modifier: Mod
 @Composable
 private fun ErrorCard(message: String, state: PlayerState, actions: PlayerActions, modifier: Modifier) {
     Column(
-        modifier.widthIn(max = 420.dp).background(PlayerMenuColors.back(HarborColors.Surface).copy(alpha = 0.94f), RoundedCornerShape(20.dp)).padding(22.dp),
+        modifier.widthIn(max = 420.dp).glassWindow(RoundedCornerShape(20.dp), PlayerMenuColors.back(HarborColors.Surface).copy(alpha = 0.94f)).padding(22.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -1022,7 +1021,7 @@ internal fun EpisodesPanel(state: PlayerState, actions: PlayerActions) {
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.width(110.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)).background(HarborColors.Elevated)) {
+                Box(Modifier.width(110.dp).aspectRatio(16f / 9f).glass(RoundedCornerShape(8.dp), HarborColors.Elevated)) {
                     video.thumbnail?.let { AsyncImage(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
                 }
                 Column(Modifier.weight(1f)) {
@@ -1131,7 +1130,7 @@ private fun RoundIcon(
     onClick: () -> Unit,
 ) {
     Box(
-        modifier.size(56.dp).clip(CircleShape).background(fill).clickable(onClick = onClick),
+        modifier.size(56.dp).glassWindow(CircleShape, fill).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(30.dp)) }
 }

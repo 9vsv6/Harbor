@@ -1,5 +1,6 @@
 package app.harbor.android.player
 
+import app.harbor.android.ui.theme.glassWindow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -83,7 +84,7 @@ internal fun SourcesMenu(state: PlayerState, actions: PlayerActions, modifier: M
         listOfNotNull(playing) + sources.orEmpty().filter { it !== playing && chosen.all { (facet, value) -> valuesOf[it]?.get(facet) == value } }
     }
     Column(
-        modifier.clip(Shape).background(PlayerMenuColors.Elevated).border(1.dp, PlayerMenuColors.Edge, Shape)
+        modifier.glassWindow(Shape, PlayerMenuColors.Elevated, PlayerMenuColors.Edge)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

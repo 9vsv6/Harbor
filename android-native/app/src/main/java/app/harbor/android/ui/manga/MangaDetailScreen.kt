@@ -4,6 +4,7 @@
 
 package app.harbor.android.ui.manga
 
+import app.harbor.android.ui.theme.glass
 import app.harbor.android.ui.theme.PageFade
 import app.harbor.android.ui.theme.harborPage
 import androidx.compose.foundation.layout.widthIn
@@ -63,7 +64,7 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Tv
-import androidx.compose.material3.AlertDialog
+import app.harbor.android.ui.theme.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import app.harbor.android.i18n.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -386,14 +387,13 @@ fun MangaDetailScreen(
                                 muInfo?.rankYear?.let { rank ->
                                     Text(
                                         "#$rank", color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.align(Alignment.CenterVertically).clip(CircleShape).background(HarborColors.Elevated)
-                                            .border(1.dp, HarborColors.EdgeSoft, CircleShape).clickable { topManga = true }.padding(horizontal = 11.dp, vertical = 6.dp),
+                                        modifier = Modifier.align(Alignment.CenterVertically).glass(CircleShape, HarborColors.Elevated, HarborColors.EdgeSoft).clickable { topManga = true }.padding(horizontal = 11.dp, vertical = 6.dp),
                                     )
                                 }
                             }
                             // The switch itself is in the ⋯ menu; while it is on, it shows here too.
                             if (prefs.privateReading) Row(
-                                Modifier.clip(CircleShape).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, CircleShape)
+                                Modifier.glass(CircleShape, HarborColors.Elevated, HarborColors.EdgeSoft)
                                     .clickable { MangaState.setPrivateReading(false) }.padding(horizontal = 10.dp, vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
                             ) {
@@ -478,7 +478,7 @@ fun MangaDetailScreen(
                     val shortRow: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
                         if (places.isNotEmpty()) TrackersButton(places, Modifier.weight(1f))
                         else Row(
-                            Modifier.weight(1f).height(MANGA_ACTION).clip(CircleShape).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, CircleShape)
+                            Modifier.weight(1f).height(MANGA_ACTION).glass(CircleShape, HarborColors.Elevated, HarborColors.EdgeSoft)
                                 .clickable(enabled = detail != null) { showListDialog = true }.padding(horizontal = 14.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally),
                         ) {
@@ -594,9 +594,7 @@ fun MangaDetailScreen(
                         Box(
                             Modifier
                                 .size(36.dp)
-                                .clip(CircleShape)
-                                .background(HarborColors.Surface)
-                                .border(1.dp, HarborColors.EdgeSoft, CircleShape)
+                                .glass(CircleShape, HarborColors.Surface, HarborColors.EdgeSoft)
                                 .clickable { ascending = !ascending },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -605,9 +603,7 @@ fun MangaDetailScreen(
                         Box(
                             Modifier
                                 .size(36.dp)
-                                .clip(CircleShape)
-                                .background(HarborColors.Surface)
-                                .border(1.dp, HarborColors.EdgeSoft, CircleShape)
+                                .glass(CircleShape, HarborColors.Surface, HarborColors.EdgeSoft)
                                 .clickable { refreshTick++ },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -751,7 +747,7 @@ fun MangaDetailScreen(
                         }
                     }
                 }
-                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(HarborColors.EdgeSoft.copy(alpha = 0.45f)))
+                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(HarborColors.edgeSoft(0.45f)))
             }
         }
     }
@@ -819,11 +815,11 @@ private fun AddToListSheet(manga: MangaSummary, lists: List<app.harbor.android.d
                 val on = list.items.any { it.id == manga.id }
                 val shape = RoundedCornerShape(14.dp)
                 Row(
-                    Modifier.fillMaxWidth().clip(shape).background(HarborColors.Elevated).border(1.dp, if (on) HarborColors.Accent else Color.Transparent, shape)
+                    Modifier.fillMaxWidth().glass(shape, HarborColors.Elevated, if (on) HarborColors.Accent else Color.Transparent)
                         .clickable { MangaState.toggleInList(list.id, manga) }.padding(10.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Box(Modifier.size(34.dp, 50.dp).clip(RoundedCornerShape(6.dp)).background(HarborColors.Raised)) {
+                    Box(Modifier.size(34.dp, 50.dp).glass(RoundedCornerShape(6.dp), HarborColors.Raised)) {
                         list.items.firstOrNull()?.let { MangaCoverImage(it.cover, it.title, Modifier.fillMaxSize()) }
                     }
                     Column(Modifier.weight(1f)) {
@@ -859,7 +855,7 @@ private fun ChapterMenu(
     onReadThrough: (MangaSummary) -> Boolean,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    androidx.compose.material3.DropdownMenu(expanded, onDismiss, containerColor = HarborColors.Elevated) {
+    app.harbor.android.ui.theme.DropdownMenu(expanded, onDismiss, containerColor = HarborColors.Elevated) {
         androidx.compose.material3.DropdownMenuItem(
             text = { Text(if (isRead) "Mark as unread" else "Mark as read", color = HarborColors.Ink) },
             leadingIcon = { Icon(Icons.Rounded.CheckCircle, null, tint = HarborColors.InkMuted) },

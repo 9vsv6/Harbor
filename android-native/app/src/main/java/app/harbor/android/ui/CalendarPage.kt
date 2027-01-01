@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glass
 import app.harbor.android.ui.theme.harborPage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,7 +40,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import app.harbor.android.i18n.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
+import app.harbor.android.ui.theme.ModalBottomSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -190,10 +191,10 @@ private fun LazyListScope.releases(day: LocalDate, out: List<CalendarItem>, colu
 private fun ReleaseCard(item: CalendarItem, tag: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val shape = RoundedCornerShape(16.dp)
     Row(
-        modifier.clip(shape).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, shape).clickable(onClick = onClick).padding(10.dp),
+        modifier.glass(shape, HarborColors.Surface, HarborColors.EdgeSoft).clickable(onClick = onClick).padding(10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Box(Modifier.width(56.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
+        Box(Modifier.width(56.dp).aspectRatio(2f / 3f).glass(RoundedCornerShape(10.dp), HarborColors.Elevated), contentAlignment = Alignment.Center) {
             Text(item.meta.name.take(1).uppercase(), color = HarborColors.InkSubtle, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             TitlePoster(item.meta, null, Modifier.fillMaxSize())
         }
@@ -220,7 +221,7 @@ private fun MonthCard(
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val turn by rememberUpdatedState { forward: Boolean -> onMonth(month.plusMonths(if (forward) 1 else -1)) }
     Column(
-        Modifier.fillMaxWidth().clip(shape).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, shape)
+        Modifier.fillMaxWidth().glass(shape, HarborColors.Surface, HarborColors.EdgeSoft)
             .pointerInput(rtl) {
                 var moved = 0f
                 detectHorizontalDragGestures(
@@ -239,7 +240,7 @@ private fun MonthCard(
             )
             if (YearMonth.from(today) != month || day != today) Text(
                 "Today", color = HarborColors.Ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clip(RoundedCornerShape(50)).background(HarborColors.Raised).clickable { onMonth(YearMonth.from(today)); onDay(today) }.padding(horizontal = 14.dp, vertical = 8.dp),
+                modifier = Modifier.glass(RoundedCornerShape(50), HarborColors.Raised).clickable { onMonth(YearMonth.from(today)); onDay(today) }.padding(horizontal = 14.dp, vertical = 8.dp),
             )
             RoundIcon(Icons.Rounded.Tune, "Calendar options", onOptions)
         }
@@ -267,7 +268,7 @@ private fun DayTile(date: LocalDate, chosen: Boolean, today: Boolean, out: List<
     val shape = RoundedCornerShape(10.dp)
     val poster = out.firstNotNullOfOrNull { it.meta.poster }
     Box(
-        modifier.clip(shape).background(if (out.isNotEmpty()) HarborColors.Raised else HarborColors.Elevated.copy(alpha = if (loading) 0.25f else 0.5f))
+        modifier.clip(shape).background(if (out.isNotEmpty()) HarborColors.Raised else HarborColors.ElevatedSolid.copy(alpha = if (loading) 0.25f else 0.5f))
             .then(if (chosen) Modifier.border(2.dp, HarborColors.Accent, shape) else Modifier)
             .clickable(onClick = onClick).semantics { contentDescription = "${date.dayOfMonth}" + if (out.isEmpty()) "" else ", ${out.size}" },
     ) {
@@ -300,7 +301,7 @@ private fun CalendarOptions(monday: Boolean, onMonday: (Boolean) -> Unit, large:
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = HarborColors.Surface) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 22.dp).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("Calendar options", color = HarborColors.Ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-            Column(Modifier.clip(RoundedCornerShape(14.dp)).background(HarborColors.Elevated)) {
+            Column(Modifier.glass(RoundedCornerShape(14.dp), HarborColors.Elevated)) {
                 OptionRow("Start week on Monday", monday, onMonday)
                 Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(1.dp).background(HarborColors.EdgeSoft))
                 OptionRow("Large posters", large, onLarge)

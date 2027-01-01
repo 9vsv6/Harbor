@@ -261,7 +261,7 @@ private fun StationTile(s: RadioStation, on: RadioNow?, modifier: Modifier, kept
     val focused by source.collectIsFocusedAsState()
     val shape = RoundedCornerShape(u(8f))
     Column(
-        modifier.fillMaxWidth().height(u(96f)).clip(shape).background(if (on != null) androidx.compose.ui.graphics.lerp(HarborColors.Elevated, HarborColors.Raised, 0.4f) else Panel).border(if (focused) u(1.5f) else 1.dp, if (focused) FocusStroke else Edge2, shape)
+        modifier.fillMaxWidth().height(u(96f)).clip(shape).background(if (on != null) androidx.compose.ui.graphics.lerp(HarborColors.ElevatedSolid, HarborColors.RaisedSolid, 0.4f) else Panel).border(if (focused) u(1.5f) else 1.dp, if (focused) FocusStroke else Edge2, shape)
             .onPreviewKeyEvent { e ->
                 val key = e.nativeKeyEvent
                 if (key.keyCode != KeyEvent.KEYCODE_DPAD_CENTER && key.keyCode != KeyEvent.KEYCODE_ENTER) return@onPreviewKeyEvent false
@@ -355,7 +355,7 @@ private fun ChoiceTile(label: String, count: Int?, on: Boolean, modifier: Modifi
     val focused by source.collectIsFocusedAsState()
     val shape = RoundedCornerShape(u(7f))
     Row(
-        modifier.fillMaxWidth().height(u(30f)).clip(shape).background(if (on) androidx.compose.ui.graphics.lerp(HarborColors.Raised, HarborColors.InkSubtle, 0.16f) else Panel).border(if (focused) u(1.5f) else 1.dp, if (focused) FocusStroke else Edge2, shape)
+        modifier.fillMaxWidth().height(u(30f)).clip(shape).background(if (on) androidx.compose.ui.graphics.lerp(HarborColors.RaisedSolid, HarborColors.InkSubtle, 0.16f) else Panel).border(if (focused) u(1.5f) else 1.dp, if (focused) FocusStroke else Edge2, shape)
             .clickable(source, null, onClick = onClick).padding(horizontal = u(9f)),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u(5f)),
     ) {

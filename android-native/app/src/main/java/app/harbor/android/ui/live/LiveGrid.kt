@@ -1,5 +1,7 @@
 package app.harbor.android.ui.live
 
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -40,10 +42,10 @@ import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material3.DropdownMenu
+import app.harbor.android.ui.theme.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import app.harbor.android.i18n.Icon
-import androidx.compose.material3.ModalBottomSheet
+import app.harbor.android.ui.theme.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -112,9 +114,9 @@ internal fun ChannelGrid(
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(row.networks, key = { it.name }) { n ->
                         Column(
-                            Modifier.size(150.dp, 126.dp).clip(RoundedCornerShape(14.dp)).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(14.dp)).clickable { onPlay(n.channel) },
+                            Modifier.size(150.dp, 126.dp).glass(RoundedCornerShape(14.dp), HarborColors.Elevated, HarborColors.EdgeSoft).clickable { onPlay(n.channel) },
                         ) {
-                            Box(Modifier.fillMaxWidth().height(84.dp).background(HarborColors.Surface.copy(alpha = 0.7f)).padding(12.dp), contentAlignment = Alignment.Center) { ChannelLogo(n.logo, Modifier.fillMaxSize(), 26.dp) }
+                            Box(Modifier.fillMaxWidth().height(84.dp).background(if (HarborGlass.on) Color.Black.copy(alpha = 0.16f) else HarborColors.SurfaceSolid.copy(alpha = 0.7f)).padding(12.dp), contentAlignment = Alignment.Center) { ChannelLogo(n.logo, Modifier.fillMaxSize(), 26.dp) }
                             Box(Modifier.weight(1f).padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
                                 NameText(n.name, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
@@ -143,10 +145,9 @@ private fun ChannelCard(
     var menu by remember { mutableStateOf(false) }
     Box {
         Column(
-            Modifier.fillMaxWidth().height(176.dp).clip(RoundedCornerShape(14.dp)).background(HarborColors.Elevated)
-                .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(14.dp)).combinedClickable(onLongClick = { menu = true }, onClick = onPlay),
+            Modifier.fillMaxWidth().height(176.dp).glass(RoundedCornerShape(14.dp), HarborColors.Elevated, HarborColors.EdgeSoft).combinedClickable(onLongClick = { menu = true }, onClick = onPlay),
         ) {
-            Box(Modifier.fillMaxWidth().height(90.dp).background(if (poster != null) HarborColors.Canvas else HarborColors.Surface.copy(alpha = 0.7f)), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().height(90.dp).background(if (poster != null) HarborColors.Canvas else if (HarborGlass.on) Color.Black.copy(alpha = 0.16f) else HarborColors.SurfaceSolid.copy(alpha = 0.7f)), contentAlignment = Alignment.Center) {
                 if (poster != null) {
                     AsyncImage(poster, null, contentScale = ContentScale.Crop, onError = { broken = true }, modifier = Modifier.fillMaxSize())
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, HarborColors.Canvas.copy(alpha = 0.85f)))))
@@ -194,7 +195,7 @@ internal fun ChannelMenu(
 @Composable
 internal fun CategorySidebar(lineup: LiveLineup, active: String?, onSelect: (String?) -> Unit) {
     Row(Modifier.fillMaxHeight()) {
-        CategoryList(lineup, active, Modifier.width(240.dp).fillMaxHeight().background(HarborColors.Surface.copy(alpha = 0.45f)), onSelect)
+        CategoryList(lineup, active, Modifier.width(240.dp).fillMaxHeight().background(if (HarborGlass.on) Color.Black.copy(alpha = 0.16f) else HarborColors.SurfaceSolid.copy(alpha = 0.45f)), onSelect)
         Box(Modifier.width(1.dp).fillMaxHeight().background(HarborColors.EdgeSoft))
     }
 }
@@ -253,14 +254,14 @@ private fun CategoryRow(
         Modifier.fillMaxWidth().background(if (on) HarborColors.Elevated else Color.Transparent).clickable(onClick = onClick).padding(start = 12.dp, end = if (group != null) 2.dp else 12.dp, top = 7.dp, bottom = 7.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Box(Modifier.size(36.dp).clip(RoundedCornerShape(7.dp)).background(if (on) HarborColors.Canvas else HarborColors.Elevated.copy(alpha = 0.7f)), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(36.dp).glass(RoundedCornerShape(7.dp), if (HarborGlass.on) HarborColors.Surface else if (on) HarborColors.Canvas else HarborColors.ElevatedSolid.copy(alpha = 0.7f)), contentAlignment = Alignment.Center) {
             if (icon != null) Icon(icon, null, tint = iconTint, modifier = Modifier.size(17.dp)) else ChannelLogo(logo, Modifier.fillMaxSize().padding(3.dp), 16.dp)
         }
         if (pinned) Icon(Icons.Rounded.PushPin, null, tint = HarborColors.Accent, modifier = Modifier.size(12.dp))
         Text(label, color = if (on) HarborColors.Ink else HarborColors.InkMuted, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Text(
             count(n), color = if (on) HarborColors.InkMuted else HarborColors.InkSubtle, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.clip(CircleShape).background(HarborColors.Canvas.copy(alpha = if (on) 1f else 0.55f)).padding(horizontal = 8.dp, vertical = 2.dp),
+            modifier = Modifier.glass(CircleShape, if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = if (on) 1f else 0.55f)).padding(horizontal = 8.dp, vertical = 2.dp),
         )
         if (group != null) Box {
             Box(Modifier.size(32.dp).clip(CircleShape).clickable { menu = true }, contentAlignment = Alignment.Center) {
@@ -293,7 +294,7 @@ internal fun CategoryChips(lineup: LiveLineup, active: String?, onSelect: (Strin
             item(key = "all") { Chip("All channels", active == null, null) { onSelect(null) } }
             items(lineup.groups, key = { "g:$it" }) { g -> Chip(g, active == g, null) { onSelect(g) } }
         }
-        Box(Modifier.padding(end = 16.dp).size(36.dp).clip(CircleShape).background(HarborColors.Elevated).clickable { all = true }, contentAlignment = Alignment.Center) {
+        Box(Modifier.padding(end = 16.dp).size(36.dp).glass(CircleShape, HarborColors.Elevated).clickable { all = true }, contentAlignment = Alignment.Center) {
             Icon(Icons.Rounded.Tune, I18n.tr("Channel categories"), tint = HarborColors.InkMuted, modifier = Modifier.size(17.dp))
         }
     }

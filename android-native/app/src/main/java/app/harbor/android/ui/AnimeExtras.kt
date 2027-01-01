@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -68,8 +69,7 @@ fun AnimeAiringBanner(airingAt: Long, episode: Int, side: Dp) {
     if (remaining <= 0) return
     val whenText = SimpleDateFormat("EEEE, MMM d, h:mm a", app.harbor.android.i18n.I18n.locale).format(Date(airMs))
     Row(
-        Modifier.padding(horizontal = side).fillMaxWidth().widthIn(max = 820.dp).clip(RoundedCornerShape(18.dp))
-            .background(HarborColors.Elevated).padding(horizontal = 20.dp, vertical = 16.dp),
+        Modifier.padding(horizontal = side).fillMaxWidth().widthIn(max = 820.dp).glass(RoundedCornerShape(18.dp), HarborColors.Elevated).padding(horizontal = 20.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -184,7 +184,7 @@ fun AnimeRelatedRail(nodes: List<AnimeRelated>, kitsu: Map<Int, Int>, side: Dp, 
                     Modifier.width(132.dp).then(if (target != null) Modifier.clickable { onOpen(node, target) } else Modifier),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated)) {
+                    Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).glass(RoundedCornerShape(12.dp), HarborColors.Elevated)) {
                         node.poster?.let { AsyncImage(it, node.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().fillMaxHeight()) }
                         Tag(node.relation, Modifier.align(Alignment.TopStart).padding(6.dp))
                         if (node.upcoming) Tag("Upcoming", Modifier.align(Alignment.TopEnd).padding(6.dp))

@@ -1,6 +1,7 @@
 // A manga's AniList and MyAnimeList buttons, and the sheet to pick its entry by hand (PC reader-match-picker.tsx).
 package app.harbor.android.ui.manga
 
+import app.harbor.android.ui.theme.glass
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -44,7 +45,7 @@ import androidx.compose.material.icons.rounded.SyncDisabled
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import app.harbor.android.i18n.Icon
-import androidx.compose.material3.ModalBottomSheet
+import app.harbor.android.ui.theme.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -172,7 +173,7 @@ internal fun TrackersButton(places: List<TrackerPlace>, modifier: Modifier = Mod
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             places.forEach { place ->
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(HarborColors.Elevated).clickable { choosing = false; place.open() }.padding(horizontal = 14.dp, vertical = 12.dp),
+                    Modifier.fillMaxWidth().glass(RoundedCornerShape(14.dp), HarborColors.Elevated).clickable { choosing = false; place.open() }.padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     TrackerLogo(place.logo, place.name, 30.dp)
@@ -273,7 +274,7 @@ internal fun <T : Any> TrackerSearch(
     val others = remember(names) { names.map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }.take(12) }
     Column(modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().height(46.dp).clip(CircleShape).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, CircleShape).padding(horizontal = 16.dp),
+            Modifier.fillMaxWidth().height(46.dp).glass(CircleShape, HarborColors.Elevated, HarborColors.EdgeSoft).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Icon(Icons.Rounded.Search, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(18.dp))
@@ -339,7 +340,7 @@ internal fun <T : Any> TrackerSearch(
 @Composable
 private fun HitText(hit: MangaTrackerHit, width: Dp, lines: Int, modifier: Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        AsyncImage(hit.item.cover, null, Modifier.width(width).height(width * 1.42f).clip(RoundedCornerShape(8.dp)).background(HarborColors.Elevated), contentScale = ContentScale.Crop)
+        AsyncImage(hit.item.cover, null, Modifier.width(width).height(width * 1.42f).glass(RoundedCornerShape(8.dp), HarborColors.Elevated), contentScale = ContentScale.Crop)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             NameText(hit.item.title, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = lines + 1, overflow = TextOverflow.Ellipsis)
             hit.names.firstOrNull { it != hit.item.title }?.let { Text(it, color = HarborColors.InkMuted, fontSize = 13.sp, maxLines = lines, overflow = TextOverflow.Ellipsis) }
@@ -378,7 +379,7 @@ private fun TrackerEntry(link: TrackerLink, hit: MangaTrackerHit, onChange: () -
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Chapters read", color = HarborColors.Ink, fontSize = 14.5.sp, modifier = Modifier.weight(1f))
             StepButton(Icons.Rounded.Remove, "Less") { step(-1) }
-            Row(Modifier.height(42.dp).clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.height(42.dp).glass(RoundedCornerShape(10.dp), HarborColors.Elevated).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 BasicTextField(
                     chapter, { new -> if (new.length <= 5 && new.all { it in '0'..'9' }) chapter = if ((new.toIntOrNull() ?: 0) > last) "$last" else new },
                     singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -412,5 +413,5 @@ private fun TrackerEntry(link: TrackerLink, hit: MangaTrackerHit, onChange: () -
 
 @Composable
 private fun StepButton(icon: ImageVector, label: String, onClick: () -> Unit) = Box(
-    Modifier.size(42.dp).clip(CircleShape).background(HarborColors.Elevated).clickable(onClick = onClick), contentAlignment = Alignment.Center,
+    Modifier.size(42.dp).glass(CircleShape, HarborColors.Elevated).clickable(onClick = onClick), contentAlignment = Alignment.Center,
 ) { Icon(icon, I18n.tr(label), tint = HarborColors.Ink, modifier = Modifier.size(20.dp)) }

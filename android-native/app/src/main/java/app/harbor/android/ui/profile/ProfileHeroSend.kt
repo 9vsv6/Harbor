@@ -18,6 +18,8 @@ import androidx.compose.ui.unit.sp
 import app.harbor.android.data.*
 import app.harbor.android.i18n.Text
 import app.harbor.android.ui.HarborColors
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
 import kotlinx.coroutines.launch
 
 /** PC components/share-to-dm.tsx, reached through the hero's user context menu. */
@@ -56,7 +58,7 @@ internal fun HeroSendToFriend(p: HarborProfile.Summary, actor: ProfileAccount, o
     }
     ProfileModal("Send to a friend", onClose, maxWidth = 360.dp) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(HarborColors.Canvas.copy(alpha = 0.6f)).padding(8.dp),
+            Row(Modifier.fillMaxWidth().glass(RoundedCornerShape(8.dp), if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.6f)).padding(8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(28.dp, 40.dp).background(HarborColors.Elevated, RoundedCornerShape(4.dp)), contentAlignment = Alignment.Center) {
                     Text("@", color = HarborColors.InkSubtle, fontSize = 11.sp, fontWeight = FontWeight.Bold)

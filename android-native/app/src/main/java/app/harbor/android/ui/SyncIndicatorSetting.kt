@@ -1,5 +1,7 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glass
+
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -120,7 +122,7 @@ internal fun SyncPositionChoices(selectedPosition: String, onSelect: (String) ->
             launch { height.animateTo(target.height, tween(duration, easing = ease)) }
         }
     }
-    androidx.compose.foundation.layout.Box(Modifier.clip(RoundedCornerShape(10.dp)).background(HarborColors.Canvas).padding(4.dp)) {
+    androidx.compose.foundation.layout.Box(Modifier.glass(RoundedCornerShape(10.dp), HarborColors.Canvas).padding(4.dp)) {
         // shared.tsx Segmented: 44dp buttons, 2dp gaps, 4dp canvas inset; wraps on phones.
         FlowRow(
             Modifier.drawBehind {

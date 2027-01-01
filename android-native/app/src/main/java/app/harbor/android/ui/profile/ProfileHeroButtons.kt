@@ -1,5 +1,9 @@
 package app.harbor.android.ui.profile
 
+import app.harbor.android.ui.theme.DropdownMenu
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
+import app.harbor.android.ui.theme.glassWindow
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import android.content.ClipData
@@ -112,7 +116,7 @@ internal fun heroPresenceColor(p: HarborProfile.Summary): Color = when {
 internal fun HeroAvatar(p: HarborProfile.Summary) {
     var failed by remember(p.avatarUrl) { mutableStateOf(false) }
     Box(Modifier.size(124.dp)) {
-        Box(Modifier.fillMaxSize().clip(CircleShape).background(HarborColors.Elevated)
+        Box(Modifier.fillMaxSize().glass(CircleShape, HarborColors.Elevated)
             .border(2.dp, HarborColors.EdgeSoft, CircleShape), contentAlignment = Alignment.Center) {
             if (!failed && !p.avatarUrl.isNullOrBlank()) AsyncImage(HarborProfile.image(p.avatarUrl), p.alias,
                 onError = { failed = true }, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -136,8 +140,7 @@ internal fun HeroBadgeImage(name: String, url: String?) {
         if (expanded || opacity > 0f) Popup(popupPositionProvider = heroAbovePopup(6.dp, centered = true),
             onDismissRequest = { expanded = false }, properties = PopupProperties(focusable = expanded)) {
             Text(name, color = HarborColors.Ink, fontSize = 11.sp, fontWeight = FontWeight.Medium,
-                modifier = Modifier.alpha(opacity).shadow(8.dp, RoundedCornerShape(6.dp)).clip(RoundedCornerShape(6.dp)).background(HarborColors.Elevated)
-                    .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 4.dp))
+                modifier = Modifier.alpha(opacity).shadow(8.dp, RoundedCornerShape(6.dp)).glassWindow(RoundedCornerShape(6.dp), HarborColors.Elevated, HarborColors.EdgeSoft).padding(horizontal = 8.dp, vertical = 4.dp))
         }
     }
 }
@@ -153,11 +156,11 @@ internal fun HeroAction(label: String, icon: ImageVector, enabled: Boolean = tru
     val focused by interaction.collectIsFocusedAsState()
     val active = enabled && (hovered || pressed || focused)
     val background by animateColorAsState(when {
-        restricted -> HarborColors.Surface.copy(alpha = 0.5f)
+        restricted -> HarborColors.SurfaceSolid.copy(alpha = 0.5f)
         dangerHover && active -> ProfileDanger.copy(alpha = 0.12f)
         primary -> HarborColors.Ink.copy(alpha = if (active) 0.9f else 1f)
         active -> if (compact) HarborColors.Elevated else HarborColors.Raised
-        compact -> HarborColors.Elevated.copy(alpha = 0.7f)
+        compact -> HarborColors.ElevatedSolid.copy(alpha = 0.7f)
         else -> HarborColors.Surface
     }, tween(150), label = "hero button background")
     val foreground by animateColorAsState(when {
@@ -232,8 +235,7 @@ private fun HeroMessageAction(restriction: String?, busy: Boolean, error: String
         val note = error ?: restriction
         if (note != null && (error != null || hovered || focused || showReason)) Popup(popupPositionProvider = heroAbovePopup(), onDismissRequest = { showReason = false }) {
             Text(note, color = if (error != null) ProfileDanger else HarborColors.InkMuted, fontSize = 11.5.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium,
-                modifier = Modifier.widthIn(max = 240.dp).clip(RoundedCornerShape(8.dp)).background(HarborColors.Elevated)
-                    .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 8.dp))
+                modifier = Modifier.widthIn(max = 240.dp).glassWindow(RoundedCornerShape(8.dp), HarborColors.Elevated, HarborColors.EdgeSoft).padding(horizontal = 12.dp, vertical = 8.dp))
         }
     }
 }
@@ -261,8 +263,7 @@ private fun HeroEditHint(onEdit: () -> Unit) {
             Box(Modifier.width(320.dp).graphicsLayer {
                 translationY = -(1f - progress) * 12.dp.toPx(); alpha = progress
             }) {
-                Row(Modifier.clip(RoundedCornerShape(16.dp)).background(HarborColors.Elevated.copy(alpha = 0.95f))
-                    .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 14.dp),
+                Row(Modifier.glassWindow(RoundedCornerShape(16.dp), HarborColors.ElevatedSolid.copy(alpha = 0.95f), HarborColors.EdgeSoft).padding(horizontal = 16.dp, vertical = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Make it yours", color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -273,8 +274,8 @@ private fun HeroEditHint(onEdit: () -> Unit) {
                         Icon(Icons.Outlined.Close, "Dismiss", tint = HarborColors.InkSubtle, modifier = Modifier.size(13.dp))
                     }
                 }
-                Box(Modifier.align(Alignment.BottomEnd).offset(x = (-40).dp, y = 6.dp).size(12.dp).rotate(45f)
-                    .background(HarborColors.Elevated.copy(alpha = 0.95f)))
+                if (!HarborGlass.on) Box(Modifier.align(Alignment.BottomEnd).offset(x = (-40).dp, y = 6.dp).size(12.dp).rotate(45f)
+                    .background(HarborColors.ElevatedSolid.copy(alpha = 0.95f)))
             }
         }
     }

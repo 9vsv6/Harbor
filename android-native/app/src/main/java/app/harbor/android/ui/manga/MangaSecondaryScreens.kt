@@ -2,6 +2,7 @@
 // manga-universes.tsx, manga-downloads.tsx, and manga-individual-pages.tsx.
 package app.harbor.android.ui.manga
 
+import app.harbor.android.ui.theme.glass
 import app.harbor.android.ui.theme.harborPage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -84,9 +85,7 @@ private fun SubScreenHeader(title: String, onBack: () -> Unit) {
         Box(
             Modifier
                 .size(38.dp)
-                .clip(CircleShape)
-                .background(HarborColors.Surface)
-                .border(1.dp, HarborColors.EdgeSoft, CircleShape)
+                .glass(CircleShape, HarborColors.Surface, HarborColors.EdgeSoft)
                 .clickable(onClick = onBack),
             contentAlignment = Alignment.Center,
         ) {
@@ -160,9 +159,7 @@ fun MangaLibraryScreen(
                             Column(
                                 Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(HarborColors.Surface)
-                                    .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(14.dp))
+                                    .glass(RoundedCornerShape(14.dp), HarborColors.Surface, HarborColors.EdgeSoft)
                                     .padding(14.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
@@ -202,9 +199,7 @@ fun MangaLibraryScreen(
                             Row(
                                 Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(HarborColors.Surface)
-                                    .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp))
+                                    .glass(RoundedCornerShape(12.dp), HarborColors.Surface, HarborColors.EdgeSoft)
                                     .clickable { onOpenManga(bm.mangaId) }
                                     .padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -238,9 +233,7 @@ fun MangaLibraryScreen(
                             Row(
                                 Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(HarborColors.Surface)
-                                    .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp))
+                                    .glass(RoundedCornerShape(12.dp), HarborColors.Surface, HarborColors.EdgeSoft)
                                     .clickable { onOpenManga(entry.id) }
                                     .padding(10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -349,9 +342,7 @@ fun MangaLibraryScreen(
                                 }
                                 Column(
                                     Modifier
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(HarborColors.Surface)
-                                        .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp)),
+                                        .glass(RoundedCornerShape(12.dp), HarborColors.Surface, HarborColors.EdgeSoft),
                                 ) {
                                     Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f)) {
                                         AsyncImage(
@@ -426,7 +417,7 @@ fun MangaCollectionsScreen(
                             Text(col.subtitle, color = HarborColors.InkSubtle, fontSize = 13.sp)
                         }
                         Text("${col.titles.size}", color = HarborColors.InkMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.clip(CircleShape).background(HarborColors.Surface).padding(horizontal = 10.dp, vertical = 5.dp))
+                            modifier = Modifier.glass(CircleShape, HarborColors.Surface).padding(horizontal = 10.dp, vertical = 5.dp))
                     }
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(col.titles, key = { it }) { title ->
@@ -464,9 +455,7 @@ fun MangaUniversesScreen(
                     Modifier
                         .fillMaxWidth()
                         .height(112.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(HarborColors.Surface)
-                        .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(14.dp))
+                        .glass(RoundedCornerShape(14.dp), HarborColors.Surface, HarborColors.EdgeSoft)
                         .clickable { onOpenManga(makePortableMangaId(u.query)) },
                 ) {
                     AsyncImage(
@@ -549,8 +538,7 @@ fun MangaDownloadsScreen(
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(HarborColors.Elevated)
+                            .glass(RoundedCornerShape(12.dp), HarborColors.Elevated)
                             .padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -566,9 +554,7 @@ fun MangaDownloadsScreen(
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(HarborColors.Surface)
-                            .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp))
+                            .glass(RoundedCornerShape(12.dp), HarborColors.Surface, HarborColors.EdgeSoft)
                             .clickable { onOpenDownloaded(dl) }
                             .padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically,

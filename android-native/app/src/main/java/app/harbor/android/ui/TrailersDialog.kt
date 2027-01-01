@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glassWindow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -60,7 +61,7 @@ fun TrailersDialog(repository: Repository, meta: Meta, season: Int?, onClose: ()
     if (tv) { TvTrailer(meta, videos.map { it.youtubeId }, loading, onClose); return }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         app.harbor.android.ui.FillDialogWindow()
-        Column(Modifier.fillMaxWidth(0.92f).widthIn(max = 850.dp).fillMaxHeight(0.92f).background(HarborColors.Canvas).padding(12.dp)) {
+        Column(Modifier.fillMaxWidth(0.92f).widthIn(max = 850.dp).fillMaxHeight(0.92f).then(if (app.harbor.android.ui.theme.HarborGlass.on) Modifier.glassWindow(androidx.compose.foundation.shape.RoundedCornerShape(20.dp), HarborColors.Canvas) else Modifier.background(HarborColors.Canvas)).padding(12.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 NameText(app.harbor.android.i18n.I18n.tr("Trailers") + " · ${meta.name}", color = HarborColors.Ink, modifier = Modifier.weight(1f))
                 TextButton(onClick = onClose) { Text("Close") }

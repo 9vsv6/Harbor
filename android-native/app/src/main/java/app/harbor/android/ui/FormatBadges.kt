@@ -1,5 +1,7 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.height
@@ -221,7 +223,7 @@ internal fun streamDubSub(stream: Stream, anime: Boolean): DubSub? {
 @Composable
 internal fun DubSubPill(kind: DubSub, height: Dp, modifier: Modifier = Modifier) {
     val (bg, fg, ring) = when (kind) {
-        DubSub.Sub -> Triple(HarborColors.Canvas.copy(alpha = 0.7f), HarborColors.InkSubtle, HarborColors.EdgeSoft)
+        DubSub.Sub -> Triple(if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.7f), HarborColors.InkSubtle, HarborColors.EdgeSoft)
         DubSub.Dub -> Triple(HarborColors.Accent.copy(alpha = 0.15f), HarborColors.Accent, HarborColors.Accent.copy(alpha = 0.35f))
         DubSub.Dual -> Triple(Color(0x2610B981), Color(0xFF6EE7B7).onPage, Color(0x4D34D399))
     }
@@ -237,8 +239,7 @@ internal fun DubSubPill(kind: DubSub, height: Dp, modifier: Modifier = Modifier)
 @Composable
 internal fun BatchBadge(height: Dp, modifier: Modifier = Modifier) {
     androidx.compose.foundation.layout.Box(
-        modifier.height(height * 0.72f).clip(RoundedCornerShape(4.dp)).background(HarborColors.Canvas.copy(alpha = 0.7f))
-            .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(4.dp)).padding(horizontal = 5.dp),
+        modifier.height(height * 0.72f).glass(RoundedCornerShape(4.dp), if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.7f), HarborColors.EdgeSoft).padding(horizontal = 5.dp),
         contentAlignment = androidx.compose.ui.Alignment.Center,
     ) {
         Text("Batch", color = HarborColors.InkMuted, fontSize = (height.value * 0.38f).coerceIn(8f, 10f).sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
@@ -258,7 +259,7 @@ internal fun badgeKind(id: String) = BadgeKind.entries.firstOrNull { it.id == id
 internal fun LibraryVerificationBadge(stream: Stream, height: Dp) {
     if (HarborDisplay.settings.showQualityBadge && Ranking.libraryUnverified(stream)) Text(
         "Unverified", color = HarborColors.InkMuted, fontSize = (height.value * 0.46f).sp, fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.clip(RoundedCornerShape(5.dp)).background(HarborColors.Raised).padding(horizontal = 7.dp, vertical = 2.dp),
+        modifier = Modifier.glass(RoundedCornerShape(5.dp), HarborColors.Raised).padding(horizontal = 7.dp, vertical = 2.dp),
     )
 }
 

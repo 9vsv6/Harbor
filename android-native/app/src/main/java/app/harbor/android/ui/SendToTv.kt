@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glassWindow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -74,8 +75,7 @@ fun SendToTvDialog(repository: Repository, link: TvLink?, onClose: () -> Unit) {
     }
     Dialog(onDismissRequest = { if (!busy) onClose() }) {
         Column(
-            Modifier.widthIn(max = 440.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(HarborColors.Surface)
-                .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(24.dp)).padding(24.dp),
+            Modifier.widthIn(max = 440.dp).fillMaxWidth().glassWindow(RoundedCornerShape(24.dp), HarborColors.Surface, HarborColors.EdgeSoft).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Text("Send to a TV", color = HarborColors.Ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)

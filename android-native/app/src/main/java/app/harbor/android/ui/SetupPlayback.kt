@@ -32,6 +32,8 @@ import androidx.compose.ui.unit.sp
 import app.harbor.android.data.Repository
 import app.harbor.android.i18n.Text
 import app.harbor.android.perf.Perf
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
 
 /** Setup's two choices about sources, shared by phones, tablets and TV: what Play does, and how the sources look. */
 @Composable
@@ -79,17 +81,17 @@ private fun PictureChoice(title: String, body: String, on: Boolean, modifier: Mo
     val focused by source.collectIsFocusedAsState()
     val shape = RoundedCornerShape(14.dp)
     Column(
-        modifier.clip(shape).background(if (on) HarborColors.Raised else HarborColors.Canvas.copy(alpha = 0.6f))
+        modifier.glass(shape, if (on) HarborColors.Raised else if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.6f))
             .border(
                 if (focused) 3.dp else if (on) 2.dp else 1.dp,
-                when { focused -> HarborColors.Ink; on -> HarborColors.Accent; else -> HarborColors.EdgeSoft }, shape,
+                when { focused -> HarborColors.Ink; on -> HarborColors.Accent; HarborGlass.on -> Color.Transparent; else -> HarborColors.EdgeSoft }, shape,
             )
             .semantics { selected = on }
             .clickable(interactionSource = source, indication = LocalIndication.current, role = Role.RadioButton, onClick = onClick)
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Box(Modifier.fillMaxWidth().height(if (Perf.isTv) 54.dp else 84.dp).clip(RoundedCornerShape(9.dp)).background(HarborColors.Canvas), contentAlignment = Alignment.Center, content = picture)
+        Box(Modifier.fillMaxWidth().height(if (Perf.isTv) 54.dp else 84.dp).glass(RoundedCornerShape(9.dp), HarborColors.Canvas), contentAlignment = Alignment.Center, content = picture)
         Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title, color = HarborColors.Ink, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             if (on) Icon(Icons.Rounded.Check, null, tint = HarborColors.Accent, modifier = Modifier.size(17.dp))
@@ -128,7 +130,7 @@ private fun BoxScope.PlayPicture() {
 private fun BoxScope.PickPicture() {
     Box(Modifier.fillMaxSize().background(Art))
     Column(
-        Modifier.fillMaxWidth(0.72f).clip(RoundedCornerShape(7.dp)).background(HarborColors.Canvas).padding(6.dp),
+        Modifier.fillMaxWidth(0.72f).glass(RoundedCornerShape(7.dp), HarborColors.Canvas).padding(6.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         repeat(3) { i ->

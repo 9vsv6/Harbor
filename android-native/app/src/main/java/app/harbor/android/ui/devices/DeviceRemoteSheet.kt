@@ -1,5 +1,6 @@
 package app.harbor.android.ui.devices
 
+import app.harbor.android.ui.theme.glass
 import app.harbor.android.ui.theme.harborPage
 import android.app.Activity
 import android.content.ActivityNotFoundException
@@ -334,9 +335,7 @@ private fun MinimisedRemotePill(name: String, status: String?) {
         contentAlignment = Alignment.BottomEnd,
     ) {
         Row(
-            Modifier.clip(CircleShape)
-                .background(HarborColors.Elevated)
-                .border(1.dp, HarborColors.EdgeSoft, CircleShape)
+            Modifier.glass(CircleShape, HarborColors.Elevated, HarborColors.EdgeSoft)
                 .clickable { RemoteSession.setVisible(true) }
                 .padding(start = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -382,7 +381,7 @@ private fun RemoteHeader(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Box(
-            Modifier.size(44.dp).clip(CircleShape).background(HarborColors.Surface).clickable(onClick = onMinimise),
+            Modifier.size(44.dp).glass(CircleShape, HarborColors.Surface).clickable(onClick = onMinimise),
             contentAlignment = Alignment.Center,
         ) {
             Icon(Icons.AutoMirrored.Rounded.ArrowBack, I18n.tr("Back"), tint = HarborColors.Ink, modifier = Modifier.size(20.dp))
@@ -405,8 +404,7 @@ private fun RemoteHeader(
 private fun HeaderPill(label: String, onClick: () -> Unit) {
     Box(
         Modifier.heightIn(min = 44.dp)
-            .clip(CircleShape)
-            .background(HarborColors.Raised)
+            .glass(CircleShape, HarborColors.Raised)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,

@@ -1,5 +1,8 @@
 package app.harbor.android.ui.profile
 
+import app.harbor.android.ui.theme.AlertDialog
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
 import app.harbor.android.ui.theme.harborPage
 import androidx.compose.foundation.layout.displayCutoutPadding
 
@@ -102,7 +105,7 @@ internal fun ProfilePublishedService(service: String, data: JsonObject, owner: B
     val link = profileLink(data.profileText("profileUrl")) ?: if (username.isNotBlank())
         "https://${if (service == "Simkl") "simkl.com" else "letterboxd.com"}/${HarborSocial.enc(username)}/" else null
     ProfileServiceShell(service, hideTitle) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 86.dp).background(HarborColors.Canvas.copy(alpha = 0.4f))
+        Row(Modifier.fillMaxWidth().heightIn(min = 86.dp).background(if (HarborGlass.on) androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.16f) else HarborColors.Canvas.copy(alpha = 0.4f))
             .clickable(enabled = link != null) { runCatching { uri.openUri(link!!) }.onFailure { error = "Could not open link" } }.padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             if (service == "Simkl") ProfileAvatar(data.profileText("avatar"), name, 54.dp)
@@ -128,8 +131,7 @@ internal fun ProfilePublishedService(service: String, data: JsonObject, owner: B
                 val fields = if (service == "Simkl") listOf("moviesCompleted" to "Movies", "showsCompleted" to "Shows", "totalCompleted" to "Watched")
                     else listOf("listCount" to "Lists", "filmCount" to "Films")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { fields.forEach { (key, label) ->
-                    Column(Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).background(HarborColors.Elevated)
-                        .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(Modifier.weight(1f).glass(RoundedCornerShape(6.dp), HarborColors.Elevated, HarborColors.EdgeSoft).padding(horizontal = 8.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(heroCompactNumber(stats.profileText(key).toIntOrNull() ?: 0), color = HarborColors.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                         Text(label.uppercase(), color = HarborColors.InkSubtle, fontSize = 10.5.sp, letterSpacing = 1.sp)
                     }
@@ -138,7 +140,7 @@ internal fun ProfilePublishedService(service: String, data: JsonObject, owner: B
             if (service == "Letterboxd") {
                 val lists = data.profileObjects("lists").take(4)
                 if (lists.isEmpty()) ProfileEmptyText("No Letterboxd lists shared yet")
-                lists.forEach { list -> Row(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(6.dp)).background(HarborColors.Canvas).padding(horizontal = 12.dp, vertical = 8.dp)) {
+                lists.forEach { list -> Row(Modifier.fillMaxWidth().padding(top = 8.dp).glass(RoundedCornerShape(6.dp), HarborColors.Canvas).padding(horizontal = 12.dp, vertical = 8.dp)) {
                     Text(list.profileText("name"), color = HarborColors.InkMuted, fontSize = 12.5.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     list.profileText("filmCount").takeIf { it.isNotBlank() && it != "0" }?.let { Text("$it films", color = HarborColors.InkSubtle, fontSize = 11.5.sp) }
                 } }
@@ -161,12 +163,11 @@ internal fun WatchingCard(w: HarborProfile.Watching, raw: JsonObject? = null, on
     val type = raw?.profileText("metaType").orEmpty()
     val id = raw?.profileText("metaId").orEmpty()
     val label = when { w.kind == "party" -> "Watch party"; w.paused -> "Paused"; type == "manga" -> "Read now"; else -> "Watch now" }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(HarborColors.Surface)
-        .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(8.dp)).clickable(enabled = id.isNotBlank() && onOpenMeta != null) {
+    Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(8.dp), HarborColors.Surface, HarborColors.EdgeSoft).clickable(enabled = id.isNotBlank() && onOpenMeta != null) {
             onOpenMeta?.invoke(Meta(id, type.ifBlank { "movie" }, w.title.orEmpty(), w.posterUrl))
         }.padding(16.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Box(Modifier.size(46.dp, 68.dp).clip(RoundedCornerShape(8.dp)).background(HarborColors.Raised), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(46.dp, 68.dp).glass(RoundedCornerShape(8.dp), HarborColors.Raised), contentAlignment = Alignment.Center) {
                 Icon(if (w.kind == "party") Icons.Rounded.PeopleOutline else Icons.Rounded.PlayArrow, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(16.dp))
                 AsyncImage(HarborProfile.image(w.posterUrl), null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
@@ -181,7 +182,7 @@ internal fun WatchingCard(w: HarborProfile.Watching, raw: JsonObject? = null, on
                 if (w.durationSec > 0) {
                     val elapsed = if (!w.paused && w.positionAt > 0) (now - w.positionAt).coerceAtLeast(0) / 1000.0 else 0.0
                     val position = (w.positionSec + elapsed).coerceIn(0.0, w.durationSec)
-                    Box(Modifier.fillMaxWidth().padding(top = 4.dp).height(4.dp).clip(RoundedCornerShape(50)).background(HarborColors.Raised)) {
+                    Box(Modifier.fillMaxWidth().padding(top = 4.dp).height(4.dp).glass(RoundedCornerShape(50), HarborColors.Raised)) {
                         Box(Modifier.fillMaxHeight().fillMaxWidth((position / w.durationSec).toFloat()).background(HarborColors.Accent))
                     }
                     Text("${clock(position)} / ${clock(w.durationSec)}", color = HarborColors.InkMuted, fontSize = 11.5.sp)
@@ -201,7 +202,7 @@ internal fun RatingPoster(r: HarborProfile.Rating, onOpenMeta: ((Meta) -> Unit)?
     Column(Modifier.width(104.dp).clickable(enabled = onOpenMeta != null) { onOpenMeta?.invoke(Meta(r.itemKey, r.mediaType, r.title, r.posterUrl)) }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box {
             AsyncImage(HarborProfile.image(r.posterUrl), r.title, contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp)).background(HarborColors.Elevated))
+                modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f).glass(RoundedCornerShape(6.dp), HarborColors.Elevated))
             Row(Modifier.align(Alignment.TopEnd).padding(6.dp).clip(RoundedCornerShape(6.dp)).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.75f))
                 .padding(horizontal = 6.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Star, null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(10.dp))
@@ -439,7 +440,7 @@ private fun FavoriteCover(item: JsonObject, kind: String, large: Boolean) {
     if (kind == "music") ProfileAvatar(item.favoriteText("image"), item.favoriteText("name"), if (large) 88.dp else 40.dp)
     else AsyncImage(item.favoriteText("image").ifBlank { null }, item.favoriteText("name"), contentScale = ContentScale.Crop,
         modifier = Modifier.size(if (large) 108.dp else 36.dp, if (large) 162.dp else 54.dp)
-            .clip(RoundedCornerShape(6.dp)).background(HarborColors.Raised))
+            .glass(RoundedCornerShape(6.dp), HarborColors.Raised))
 }
 
 /** PC favorites-picker.tsx: draft selection, ordering, cap, cancellation and verified save. */
@@ -475,7 +476,7 @@ private fun ProfileFavoritesPicker(actor: ProfileAccount, handle: String, kind: 
                 if (selected.isEmpty()) ProfileModalEmpty(icon, when (kind) { "game" -> "Search for a game"; "book" -> "Search for a book"; else -> "Search for an artist" },
                     if (kind == "music") "Type a name to find their photo." else "Type a title to find its cover art.")
                 selected.forEachIndexed { index, item ->
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(HarborColors.Elevated).padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                    Row(Modifier.fillMaxWidth().glass(RoundedCornerShape(14.dp), HarborColors.Elevated).padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         ProfileOrderBadge(index + 1)
                         FavoriteCover(item, kind, large = false)
@@ -505,7 +506,7 @@ private fun ProfileFavoritesPicker(actor: ProfileAccount, handle: String, kind: 
                                     }, verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                         Box(Modifier.fillMaxWidth().aspectRatio(if (kind == "music") 1f else 2f / 3f)) {
                                             AsyncImage(item.favoriteText("image"), null, contentScale = ContentScale.Crop,
-                                                modifier = Modifier.fillMaxSize().clip(shape).background(HarborColors.Elevated).then(if (index >= 0) Modifier.border(2.dp, HarborColors.Accent, shape) else Modifier))
+                                                modifier = Modifier.fillMaxSize().glass(shape, HarborColors.Elevated).then(if (index >= 0) Modifier.border(2.dp, HarborColors.Accent, shape) else Modifier))
                                             ProfileOrderBadge(index + 1, Modifier.align(Alignment.TopEnd).padding(6.dp))
                                         }
                                         Text(item.favoriteText("name"), color = HarborColors.Ink, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -632,7 +633,7 @@ private fun ProfilePublishedServiceTv(service: String, data: JsonObject, owner: 
             val fields = if (service == "Simkl") listOf("moviesCompleted" to "Movies", "showsCompleted" to "Shows", "totalCompleted" to "Watched")
                 else listOf("listCount" to "Lists", "filmCount" to "Films")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { fields.forEach { (key, label) ->
-                Column(Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).background(HarborColors.Elevated).padding(horizontal = 8.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.weight(1f).glass(RoundedCornerShape(6.dp), HarborColors.Elevated).padding(horizontal = 8.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(stats.profileText(key).ifBlank { "0" }, color = HarborColors.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                     Text(label.uppercase(), color = HarborColors.InkSubtle, fontSize = 10.5.sp, letterSpacing = 1.sp)
                 }

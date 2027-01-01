@@ -1,5 +1,6 @@
 package app.harbor.android.ui.discovery
 
+import app.harbor.android.ui.theme.glass
 import app.harbor.android.ui.theme.harborPage
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -228,8 +229,7 @@ fun UserDiscoveryContent(
                                 )
                                 Box(
                                     Modifier
-                                        .clip(CircleShape)
-                                        .background(HarborColors.Elevated)
+                                        .glass(CircleShape, HarborColors.Elevated)
                                         .clickable { if (d.users.isNotEmpty()) d.loadMore() else d.reload() }
                                         .padding(horizontal = 16.dp, vertical = 8.dp),
                                 ) {
@@ -350,9 +350,7 @@ fun UserDiscoveryContent(
                                     Modifier
                                         .heightIn(min = 44.dp)
                                         .alpha(if (d.loadingMore) 0.6f else 1f)
-                                        .clip(CircleShape)
-                                        .background(HarborColors.Elevated)
-                                        .border(1.dp, HarborColors.EdgeSoft, CircleShape)
+                                        .glass(CircleShape, HarborColors.Elevated, HarborColors.EdgeSoft)
                                         .clickable(enabled = !d.loadingMore) { d.loadMore() }
                                         .padding(horizontal = 24.dp),
                                     verticalAlignment = Alignment.CenterVertically,

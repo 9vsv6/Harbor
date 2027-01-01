@@ -54,14 +54,23 @@ object HarborDisplay {
 object HarborColors {
     private val now get() = app.harbor.android.ui.theme.HarborLook.palette
     val Canvas: Color get() = now.canvas
-    val Surface: Color get() = now.surface
-    val Elevated: Color get() = now.elevated
-    val Raised: Color get() = now.raised
+    /** A theme's panels. Under Liquid Glass they are clear; [SurfaceSolid] and the others are its paint, for what has to cover or be mixed. */
+    val Surface: Color get() = if (glass) app.harbor.android.ui.theme.HarborGlass.Surface else now.surface
+    val Elevated: Color get() = if (glass) app.harbor.android.ui.theme.HarborGlass.Elevated else now.elevated
+    val Raised: Color get() = if (glass) app.harbor.android.ui.theme.HarborGlass.Raised else now.raised
+    val SurfaceSolid: Color get() = now.surface
+    val ElevatedSolid: Color get() = now.elevated
+    val RaisedSolid: Color get() = now.raised
+    private val glass get() = app.harbor.android.ui.theme.HarborGlass.on
     val Ink: Color get() = now.ink
     val InkMuted: Color get() = now.inkMuted
     val InkSubtle: Color get() = now.inkSubtle
     val Edge: Color get() = now.edge
     val EdgeSoft: Color get() = now.edgeSoft
+
+    /** An edge at [alpha], for lines. The glass theme's edges are white and thin already: they fade from there. */
+    fun edge(alpha: Float): Color = Edge.copy(alpha = if (app.harbor.android.ui.theme.HarborGlass.on) Edge.alpha * alpha else alpha)
+    fun edgeSoft(alpha: Float): Color = EdgeSoft.copy(alpha = if (app.harbor.android.ui.theme.HarborGlass.on) EdgeSoft.alpha * alpha else alpha)
     val Accent: Color get() = now.accent
     /** Writing and icons on [Accent]. */
     val OnAccent: Color get() = now.onAccent

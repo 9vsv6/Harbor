@@ -1,5 +1,7 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.KeyboardType
@@ -192,7 +194,7 @@ private fun PosterColumn(posters: List<String>, gap: Dp, corner: Dp, seconds: In
             verticalArrangement = Arrangement.spacedBy(gap),
         ) {
             (posters + posters).forEach { url ->
-                AsyncImage(url, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(corner)).background(HarborColors.Elevated))
+                AsyncImage(url, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f).glass(RoundedCornerShape(corner), HarborColors.Elevated))
             }
         }
     }
@@ -241,7 +243,7 @@ internal fun SetupHarborDialog(repository: Repository, onClose: () -> Unit) {
     ) {
         val shape = RoundedCornerShape(24.dp)
         Column(
-            Modifier.widthIn(max = 520.dp).fillMaxWidth().clip(shape).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, shape)
+            Modifier.widthIn(max = 520.dp).fillMaxWidth().glass(shape, HarborColors.Surface, HarborColors.EdgeSoft)
                 .clickable(remember { MutableInteractionSource() }, null) {}.verticalScroll(rememberScrollState()),
         ) {
             Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 14.dp, top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -271,7 +273,7 @@ private fun HarborDialogForm(form: HarborAuthState) {
             Text(form.sub, color = HarborColors.InkMuted, fontSize = 15.sp, lineHeight = 22.sp)
         }
         if (form.mode != "recover") Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(HarborColors.Canvas).padding(4.dp),
+            Modifier.fillMaxWidth().glass(RoundedCornerShape(8.dp), HarborColors.Canvas).padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             listOf("signin" to "Sign in", "register" to "Create account").forEach { (id, label) ->
@@ -323,7 +325,7 @@ private fun DialogField(label: String, value: String, onChange: (String) -> Unit
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(label, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium)
         Row(
-            Modifier.fillMaxWidth().height(48.dp).clip(shape).background(HarborColors.Canvas).border(1.dp, if (focused) HarborColors.Accent else HarborColors.EdgeSoft, shape),
+            Modifier.fillMaxWidth().height(48.dp).glass(shape, HarborColors.Canvas).border(1.dp, if (focused) HarborColors.Accent else if (HarborGlass.on) Color.Transparent else HarborColors.EdgeSoft, shape),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             BasicTextField(

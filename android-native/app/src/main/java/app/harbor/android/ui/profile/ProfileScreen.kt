@@ -1,5 +1,6 @@
 package app.harbor.android.ui.profile
 
+import app.harbor.android.ui.theme.glass
 import app.harbor.android.ui.theme.harborPage
 import androidx.compose.foundation.layout.displayCutoutPadding
 
@@ -209,7 +210,7 @@ fun ProfileScreen(repository: Repository, handle: String, onBack: () -> Unit, on
                 }
                 }
                 if (arranging && p.isOwner) Row(Modifier.align(Alignment.BottomCenter).padding(24.dp)
-                    .clip(RoundedCornerShape(50)).background(HarborColors.Elevated).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                    .glass(RoundedCornerShape(50), HarborColors.Elevated).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Move or hide your cards", color = HarborColors.InkMuted, fontSize = 13.sp)
                     ProfileAction(if (layoutBusy) "Saving" else "Save", !layoutBusy) { arranging = false; editor = "Look" }
@@ -237,7 +238,7 @@ fun ProfileScreen(repository: Repository, handle: String, onBack: () -> Unit, on
     if (statusEditing && p?.isOwner == true) ProfileStatusEditor(p.slogan, actor, onClose = { statusEditing = false }, onSaved = {
         summary = it; statusEditing = false
     })
-    if (removeFriend && p != null) androidx.compose.material3.AlertDialog(onDismissRequest = { removeFriend = false },
+    if (removeFriend && p != null) app.harbor.android.ui.theme.AlertDialog(onDismissRequest = { removeFriend = false },
         title = { Text("Remove friend?") }, text = { Text("Remove ${p.alias} from your friends?") },
         confirmButton = { androidx.compose.material3.TextButton(onClick = {
             removeFriend = false; friendBusy = true

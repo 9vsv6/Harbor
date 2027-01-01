@@ -1,5 +1,7 @@
 package app.harbor.android.ui.devices
 
+import app.harbor.android.ui.theme.glass
+import app.harbor.android.ui.theme.glassWindow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -68,8 +70,7 @@ private fun HostCode(pending: HostPairing.Pending, onCancel: () -> Unit) {
     val cancel = remember { FocusRequester() }
     Dialog(onDismissRequest = onCancel) {
         Column(
-            Modifier.widthIn(max = 400.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(HarborColors.Elevated)
-                .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(18.dp)).verticalScroll(rememberScrollState()).padding(20.dp),
+            Modifier.widthIn(max = 400.dp).fillMaxWidth().glassWindow(RoundedCornerShape(18.dp), HarborColors.Elevated, HarborColors.EdgeSoft).verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             NameText(I18n.tr("Pair {name} with this Harbor?").replace("{name}", name), color = HarborColors.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
@@ -77,7 +78,7 @@ private fun HostCode(pending: HostPairing.Pending, onCancel: () -> Unit) {
             NameText(
                 pending.code.take(4) + "-" + pending.code.drop(4), color = HarborColors.Ink, fontSize = 28.sp, fontWeight = FontWeight.SemiBold,
                 fontFamily = FontFamily.Monospace, letterSpacing = 4.sp, textAlign = TextAlign.Center, maxLines = 1,
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(HarborColors.Canvas).padding(vertical = 14.dp),
+                modifier = Modifier.fillMaxWidth().glass(RoundedCornerShape(12.dp), HarborColors.Canvas).padding(vertical = 14.dp),
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 NameText(I18n.tr("Code expires in {left}").replace("{left}", "%d:%02d".format(java.util.Locale.ROOT, left / 60, left % 60)), color = HarborColors.InkSubtle, fontSize = 12.sp)

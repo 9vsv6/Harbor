@@ -48,6 +48,7 @@ import androidx.compose.ui.window.Dialog
 import app.harbor.android.data.Meta
 import app.harbor.android.data.PlayQueue
 import app.harbor.android.ui.theme.glass
+import app.harbor.android.ui.theme.glassWindow
 import coil.compose.AsyncImage
 
 /**
@@ -101,8 +102,7 @@ internal fun QueueDialog(
     val started = resumeId != null && items.any { it.id == resumeId }
     Dialog(onDismissRequest = onClose) {
         Column(
-            Modifier.widthIn(max = 520.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(HarborColors.Surface)
-                .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(22.dp)).padding(vertical = 18.dp),
+            Modifier.widthIn(max = 520.dp).fillMaxWidth().glassWindow(RoundedCornerShape(22.dp), HarborColors.Surface, HarborColors.EdgeSoft).padding(vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -156,8 +156,7 @@ internal fun QueueDialog(
     }
     if (confirmClear || confirmHistory) Dialog(onDismissRequest = { confirmClear = false; confirmHistory = false }) {
         Column(
-            Modifier.widthIn(max = 380.dp).clip(RoundedCornerShape(20.dp)).background(HarborColors.Surface)
-                .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(20.dp)).padding(22.dp),
+            Modifier.widthIn(max = 380.dp).glassWindow(RoundedCornerShape(20.dp), HarborColors.Surface, HarborColors.EdgeSoft).padding(22.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Text(if (confirmHistory) "Clear queue history?" else "Clear your queue?", color = HarborColors.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
@@ -184,7 +183,7 @@ private fun QueueRow(item: PlayQueue.Item, index: Int, count: Int, current: Bool
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text("${index + 1}", color = HarborColors.InkSubtle, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(16.dp))
-        Box(Modifier.width(40.dp).height(60.dp).clip(RoundedCornerShape(6.dp)).background(HarborColors.Elevated).clickable(onClick = onOpen)) {
+        Box(Modifier.width(40.dp).height(60.dp).glass(RoundedCornerShape(6.dp), HarborColors.Elevated).clickable(onClick = onOpen)) {
             TitlePoster(item.meta, item.meta.name, Modifier.size(40.dp, 60.dp))
         }
         Column(Modifier.weight(1f)) {

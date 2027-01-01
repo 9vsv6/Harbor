@@ -1,5 +1,7 @@
 package app.harbor.android.ui.profile
 
+import app.harbor.android.ui.theme.AlertDialog
+import app.harbor.android.ui.theme.glass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -127,8 +129,7 @@ internal fun ProfileHero(p: HarborProfile.Summary, tablet: Boolean, onEdit: () -
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { stats.chunked(perRow).forEach { line ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (tablet) 12.dp else 8.dp)) {
                 line.forEach { (key, label, value) ->
-                    Column(Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).background(HarborColors.Surface)
-                        .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(6.dp)).padding(horizontal = 2.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(Modifier.weight(1f).glass(RoundedCornerShape(6.dp), HarborColors.Surface, HarborColors.EdgeSoft).padding(horizontal = 2.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         if (key == "watchTime") ProfileWatchTime(value)
                         else Text(value, color = HarborColors.Ink, fontSize = 17.sp, lineHeight = 25.5.sp, fontWeight = FontWeight.SemiBold)
                         Text(label.uppercase(), color = HarborColors.InkSubtle, fontSize = 11.sp, lineHeight = 16.5.sp, letterSpacing = 1.1.sp, maxLines = 1)

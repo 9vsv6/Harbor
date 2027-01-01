@@ -1,5 +1,8 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.AlertDialog
+import app.harbor.android.ui.theme.DropdownMenu
+import app.harbor.android.ui.theme.glass
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -56,7 +59,7 @@ internal fun heroSummary(outcomes: List<HeroActionOutcome>): String {
 }
 
 /** PC's border-edge: the soft edge colour at 55%. */
-internal val HeroMenuEdge get() = androidx.compose.ui.graphics.lerp(HarborColors.Raised, HarborColors.InkSubtle, 0.34f).copy(alpha = 0.549f)
+internal val HeroMenuEdge get() = androidx.compose.ui.graphics.lerp(HarborColors.RaisedSolid, HarborColors.InkSubtle, 0.34f).copy(alpha = 0.549f)
 
 /**
  * PC's hero "⋯" menu (hero-action-overflow.tsx): 224 wide, elevated, 12dp corners, a 1dp edge,
@@ -116,7 +119,7 @@ private fun LibraryMenuItem(icon: androidx.compose.ui.graphics.vector.ImageVecto
     val ink = when { danger && pressed -> HeroActionDanger; active || pressed -> HarborColors.Ink; else -> HarborColors.InkMuted }
     Row(
         Modifier.fillMaxWidth()
-            .background(if (pressed) (if (danger) HeroActionDanger.copy(alpha = 0.15f) else HarborColors.Elevated.copy(alpha = 0.6f)) else androidx.compose.ui.graphics.Color.Transparent)
+            .background(if (pressed) (if (danger) HeroActionDanger.copy(alpha = 0.15f) else HarborColors.ElevatedSolid.copy(alpha = 0.6f)) else androidx.compose.ui.graphics.Color.Transparent)
             .clickable(source, null, enabled = enabled, onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -376,7 +379,7 @@ private fun HeroTrackerControl(
         if (provider == "AniList" && asMenu) {
             if (error != null) HeroMenuItem("Retry AniList", logo = R.drawable.logo_anilist) { attempt++ }
         } else if (provider == "AniList") Row(
-            Modifier.height(48.dp).clip(CircleShape).background(HarborColors.Elevated).clickable(enabled = error != null) { attempt++ }.padding(horizontal = 20.dp),
+            Modifier.height(48.dp).glass(CircleShape, HarborColors.Elevated).clickable(enabled = error != null) { attempt++ }.padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Image(painterResource(R.drawable.logo_anilist), null, Modifier.size(18.dp))

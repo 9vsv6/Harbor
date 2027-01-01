@@ -2,6 +2,7 @@
 // Phones and tablets ONLY (never shown on Android TV / Perf.isTv).
 package app.harbor.android.ui.manga
 
+import app.harbor.android.ui.theme.glass
 import androidx.lifecycle.repeatOnLifecycle
 import app.harbor.android.ui.theme.harborPage
 import androidx.compose.runtime.mutableIntStateOf
@@ -338,6 +339,8 @@ fun MangaRootScreen(
     Box(Modifier.fillMaxSize().harborPage()) {
         pages.SaveableStateProvider(pageKey(trail.lastIndex)) { when (val m = mode) {
             is MangaScreenMode.Reader -> {
+                // Its bars are glass over the pages, which it keeps a picture of.
+                androidx.compose.runtime.CompositionLocalProvider(app.harbor.android.ui.theme.LocalGlassSource provides remember { app.harbor.android.ui.theme.GlassSource() }) {
                 MangaReaderScreen(
                     manga = m.manga,
                     chapters = m.chapters,
@@ -347,6 +350,7 @@ fun MangaRootScreen(
                     completionContext = m.completionContext,
                     onClose = ::back,
                 )
+                }
             }
             is MangaScreenMode.Detail -> {
                 MangaDetailScreen(
@@ -659,9 +663,7 @@ fun MangaRootScreen(
         ) {
             Box(
                 Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(HarborColors.Elevated)
-                    .border(1.dp, HarborColors.Accent.copy(alpha = 0.5f), RoundedCornerShape(50))
+                    .glass(RoundedCornerShape(50), HarborColors.Elevated, HarborColors.Accent.copy(alpha = 0.5f))
                     .padding(horizontal = 16.dp, vertical = 10.dp),
             ) {
                 Text(syncToast.orEmpty(), color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)
@@ -673,7 +675,7 @@ fun MangaRootScreen(
 /** In place of an empty list: which sources failed, why, and what can be done about it. */
 @Composable
 private fun SourceTrouble(failed: List<Pair<app.harbor.android.data.manga.MangaProvider, String>>, modifier: Modifier, onRetry: () -> Unit, onExtensions: () -> Unit) = Column(
-    modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(18.dp)).padding(18.dp),
+    modifier.fillMaxWidth().glass(RoundedCornerShape(18.dp), HarborColors.Surface, HarborColors.EdgeSoft).padding(18.dp),
     verticalArrangement = Arrangement.spacedBy(14.dp),
 ) {
     failed.forEach { (source, why) ->

@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glass
 import app.harbor.android.ui.theme.harborPage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -97,7 +98,7 @@ fun CanonSection(entries: List<CanonEntry>, side: Dp) {
         Text("On the lists", color = HarborColors.Ink, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
         entries.forEach { entry ->
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(HarborColors.Surface).clickable { open(entry.list.id) }.padding(18.dp),
+                Modifier.fillMaxWidth().glass(RoundedCornerShape(18.dp), HarborColors.Surface).clickable { open(entry.list.id) }.padding(18.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
@@ -134,8 +135,8 @@ private fun ListMark(list: CuratedList, size: Dp) {
         Modifier.size(size).clip(RoundedCornerShape(14.dp)).background(
             Brush.linearGradient(
                 listOf(
-                    androidx.compose.ui.graphics.lerp(HarborColors.Elevated, HarborColors.Raised, 0.4f),
-                    androidx.compose.ui.graphics.lerp(HarborColors.Surface, HarborColors.Elevated, 0.2f),
+                    androidx.compose.ui.graphics.lerp(HarborColors.ElevatedSolid, HarborColors.RaisedSolid, 0.4f),
+                    androidx.compose.ui.graphics.lerp(HarborColors.SurfaceSolid, HarborColors.ElevatedSolid, 0.2f),
                 ),
             ),
         ),
@@ -213,8 +214,7 @@ private fun curatedLogo(id: String): String? = curatedLogos[id]?.let { "file:///
 private fun CuratedListTile(list: CuratedList, onClick: () -> Unit) {
     val shape = RoundedCornerShape(16.dp)
     Box(
-        Modifier.width(240.dp).aspectRatio(5f / 4f).clip(shape).background(HarborColors.Elevated)
-            .border(1.dp, HarborColors.EdgeSoft, shape).clickable(onClick = onClick),
+        Modifier.width(240.dp).aspectRatio(5f / 4f).glass(shape, HarborColors.Elevated, HarborColors.EdgeSoft).clickable(onClick = onClick),
     ) { CuratedListFace(list) }
 }
 

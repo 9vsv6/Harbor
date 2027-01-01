@@ -1,5 +1,8 @@
 package app.harbor.android.ui.reviews
 
+import app.harbor.android.ui.theme.DropdownMenu
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -159,7 +162,7 @@ private fun TitleBar(target: HarborReviews.Target, friends: HarborReviews.Snapsh
                 average(friends)?.let { Average(Icons.Rounded.Groups, it, "Friends") }
             }
         }
-        Box(Modifier.size(38.dp).clip(CircleShape).background(HarborColors.Surface.copy(alpha = 0.85f)).border(1.dp, HarborColors.EdgeSoft, CircleShape).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(38.dp).glass(CircleShape, if (HarborGlass.on) HarborColors.Surface else HarborColors.SurfaceSolid.copy(alpha = 0.85f), HarborColors.EdgeSoft).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
             Icon(Icons.Rounded.Close, "Close reviews", tint = HarborColors.InkMuted, modifier = Modifier.size(18.dp))
         }
     }
@@ -281,7 +284,7 @@ private fun YourRating(
         }
     }
     val shape = RoundedCornerShape(18.dp)
-    Column(Modifier.fillMaxWidth().clip(shape).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, shape).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxWidth().glass(shape, HarborColors.Surface, HarborColors.EdgeSoft).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (!signedIn) {
             Text("Ratings need a Harbor account", color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Text("Your Harbor account is separate from your Stremio sign in. Create one free or sign in from Settings.", color = HarborColors.InkMuted, fontSize = 13.sp, lineHeight = 19.sp)
@@ -319,7 +322,7 @@ private fun YourRating(
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (existing != null) Box(
-                            Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(HarborColors.Elevated).clickable(enabled = !busy, onClick = ::remove),
+                            Modifier.size(46.dp).glass(RoundedCornerShape(14.dp), HarborColors.Elevated).clickable(enabled = !busy, onClick = ::remove),
                             contentAlignment = Alignment.Center,
                         ) { Icon(painterResource(R.drawable.ui_unrate), "Remove rating", tint = HarborColors.InkMuted, modifier = Modifier.size(17.dp)) }
                         val enabled = !busy && dirty

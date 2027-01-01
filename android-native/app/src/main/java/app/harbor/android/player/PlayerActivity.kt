@@ -465,12 +465,14 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             setContent {
                 val prefs by repository.playerPrefs.collectAsState()
                 HarborTheme {
+                    VideoGlass({ engine.view }) {
                     PlayerUi(state, prefs, this@PlayerActivity, canCast = castContext != null)
                     if (state.tv) TrackerSyncBadge(repository.syncEvents, state.settings)
                     else {
                         TrackerSyncNotifications(repository.trackerSyncEvents, state.settings)
                         RoomOverlay(room, state) { joinInvite(this@PlayerActivity, it, ::playInvited) }
                         app.harbor.android.ui.KidsCurfewOverlay(repository, playing = state.playing, onPause = { engine.pause() }, onResume = { engine.play() }, onExit = { finish() })
+                    }
                     }
                 }
             }

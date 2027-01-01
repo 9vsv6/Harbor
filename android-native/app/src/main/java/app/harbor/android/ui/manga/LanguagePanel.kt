@@ -1,5 +1,8 @@
 package app.harbor.android.ui.manga
 
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
+import app.harbor.android.ui.theme.glassWindow
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -96,7 +99,7 @@ internal fun LanguagePanel(languages: List<Pair<String, String>>, chosen: Set<St
                 scaleX = 0.96f + 0.04f * grown.value
                 scaleY = scaleX
                 transformOrigin = TransformOrigin(0.5f, 0f)
-            }.shadow(18.dp, PanelShape).width(width).height(tall).clip(PanelShape).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, PanelShape).padding(12.dp),
+            }.shadow(18.dp, PanelShape).width(width).height(tall).glassWindow(PanelShape, HarborColors.Surface, HarborColors.EdgeSoft).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (searches) SheetSearch(text) { text = it }
@@ -107,10 +110,10 @@ internal fun LanguagePanel(languages: List<Pair<String, String>>, chosen: Set<St
                 items(shown, key = { it.first }, span = { GridItemSpan(if (it == languages.first()) maxLineSpan else 1) }) { (code, name) ->
                     val on = code in chosen
                     Row(
-                        Modifier.fillMaxWidth().height(CELL).clip(CellShape)
-                            .background(if (on) HarborColors.Accent.copy(alpha = 0.14f) else HarborColors.Elevated.copy(alpha = 0.6f))
-                            .border(1.dp, if (on) HarborColors.Accent.copy(alpha = 0.7f) else HarborColors.EdgeSoft, CellShape)
-                            .clickable { onPick(code) }.padding(horizontal = 12.dp),
+                        Modifier.fillMaxWidth().height(CELL).then(
+                            if (on) Modifier.clip(CellShape).background(HarborColors.Accent.copy(alpha = 0.14f)).border(1.dp, HarborColors.Accent.copy(alpha = 0.7f), CellShape)
+                            else Modifier.glass(CellShape, if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.6f), HarborColors.EdgeSoft),
+                        ).clickable { onPick(code) }.padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         mark(code)

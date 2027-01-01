@@ -1,5 +1,8 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
+import app.harbor.android.ui.theme.glassWindow
 import app.harbor.android.ui.theme.harborPage
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -20,7 +23,7 @@ import androidx.compose.material.icons.rounded.Backspace
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Tv
-import androidx.compose.material3.AlertDialog
+import app.harbor.android.ui.theme.AlertDialog
 import app.harbor.android.i18n.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.TextButton
@@ -133,8 +136,7 @@ internal fun AccountPinPrompt(title: String, onDismiss: () -> Unit, onVerify: su
     Dialog(onDismissRequest = { if (!busy) onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
             Modifier.safeDrawingPadding().padding(20.dp).widthIn(max = 380.dp).fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp)).background(HarborColors.Canvas)
-                .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(16.dp)).padding(24.dp),
+                .glassWindow(RoundedCornerShape(16.dp), HarborColors.Canvas, HarborColors.EdgeSoft).padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
@@ -182,9 +184,8 @@ internal fun AccountPinPrompt(title: String, onDismiss: () -> Unit, onVerify: su
 @Composable
 private fun PinKeyButton(enabled: Boolean, onClick: () -> Unit, content: @Composable BoxScope.() -> Unit) {
     Box(
-        Modifier.size(54.dp).clip(CircleShape)
-            .background(HarborColors.Elevated.copy(alpha = if (enabled) 0.7f else 0.35f))
-            .border(1.dp, HarborColors.EdgeSoft, CircleShape)
+        Modifier.size(54.dp)
+            .glass(CircleShape, if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = if (enabled) 0.7f else 0.35f), HarborColors.EdgeSoft)
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
         content = content,
@@ -266,9 +267,9 @@ internal fun CloudProfilesCard(repository: Repository, picker: Boolean = false) 
                     state.profiles.forEach { p ->
                         val current = p.profileIndex == slot
                         Box(
-                            Modifier.width(cellWidth).heightIn(min = 193.dp).clip(RoundedCornerShape(10.dp))
-                                .background(HarborColors.Canvas)
-                                .border(1.dp, if (current) HarborColors.Accent else HarborColors.EdgeSoft, RoundedCornerShape(10.dp)),
+                            Modifier.width(cellWidth).heightIn(min = 193.dp)
+                                .glass(RoundedCornerShape(10.dp), HarborColors.Canvas)
+                                .border(1.dp, if (current) HarborColors.Accent else if (HarborGlass.on) Color.Transparent else HarborColors.EdgeSoft, RoundedCornerShape(10.dp)),
                         ) {
                             Column(
                                 Modifier.fillMaxWidth().clickable { choose(p) }.padding(16.dp),
@@ -313,13 +314,13 @@ internal fun CloudProfilesCard(repository: Repository, picker: Boolean = false) 
                         }
                     }
                     if (canAdd) Column(
-                        Modifier.width(cellWidth).heightIn(min = 193.dp).clip(RoundedCornerShape(10.dp))
-                            .background(HarborColors.Canvas).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(10.dp))
+                        Modifier.width(cellWidth).heightIn(min = 193.dp)
+                            .glass(RoundedCornerShape(10.dp), HarborColors.Canvas, HarborColors.EdgeSoft)
                             .clickable { adding = true }.padding(16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
                     ) {
-                        Box(Modifier.size(78.dp).clip(CircleShape).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(78.dp).glass(CircleShape, HarborColors.Elevated), contentAlignment = Alignment.Center) {
                             Icon(Icons.Rounded.Add, "Add profile", tint = HarborColors.InkSubtle, modifier = Modifier.size(26.dp))
                         }
                         Text("Add", color = HarborColors.InkSubtle, fontSize = 16.5.sp, fontWeight = FontWeight.Medium)
@@ -390,7 +391,7 @@ internal fun NuvioProfileEditor(repository: Repository, profile: NuvioProfile?, 
     } }
     Dialog(onDismissRequest = { if (!busy && !transferBusy) onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.safeDrawingPadding().imePadding().padding(16.dp).widthIn(max = 680.dp).fillMaxWidth().heightIn(max = 800.dp)
-            .clip(RoundedCornerShape(12.dp)).background(HarborColors.Canvas).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            .glassWindow(RoundedCornerShape(12.dp), HarborColors.Canvas).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Text(if (profile == null) "New profile" else app.harbor.android.i18n.I18n.with("Edit {name}", profile.name), color = HarborColors.Ink, fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
             AccountAvatarRing(Profile("nuvio-$slot", name, color, avatar), 76.dp)
             HTextField(name, { if (!busy) name = it.take(32) }, Modifier.fillMaxWidth(), label = { Text("Display name") }, singleLine = true)
@@ -437,9 +438,9 @@ internal fun NuvioProfileEditor(repository: Repository, profile: NuvioProfile?, 
             if (profile != null && slot == 1 && repository.accounts.isPrimary() && transferTargets.isNotEmpty()) {
                 SettingsLabel("Primary profile")
                 Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                        .background(HarborColors.Elevated.copy(alpha = 0.35f))
-                        .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp)).padding(14.dp),
+                    Modifier.fillMaxWidth()
+                        .glass(RoundedCornerShape(12.dp), if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.35f), HarborColors.EdgeSoft)
+                        .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Text("This is the primary profile", color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)

@@ -1,5 +1,6 @@
 package app.harbor.android.ui.profile
 
+import app.harbor.android.ui.theme.glass
 import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.background
@@ -273,7 +274,7 @@ private fun ProfileFeaturedLists(p: HarborProfile.Summary, actor: ProfileAccount
                             onOpenMeta?.invoke(Meta(item.profileText("id"), item.profileText("type").ifBlank { "movie" }, item.profileText("name"), item.profileText("poster")))
                         }) {
                             AsyncImage(HarborProfile.image(item.profileText("poster")), item.profileText("name"), contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp)).background(HarborColors.Elevated))
+                                modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f).glass(RoundedCornerShape(6.dp), HarborColors.Elevated))
                             Text(item.profileText("name"), color = HarborColors.InkMuted, fontSize = 12.sp, maxLines = 1,
                                 overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                         } }
@@ -339,12 +340,12 @@ private fun ProfileChooseLists(actor: ProfileAccount, local: List<UserList>, ser
                 val name = normalized(list.profileText("name"))
                 val index = selected.indexOf(name)
                 val shape = RoundedCornerShape(14.dp)
-                Row(Modifier.fillMaxWidth().clip(shape).background(HarborColors.Elevated).border(1.dp, if (index >= 0) HarborColors.Accent else Color.Transparent, shape)
+                Row(Modifier.fillMaxWidth().glass(shape, HarborColors.Elevated, if (index >= 0) HarborColors.Accent else Color.Transparent)
                     .clickable(enabled = !busy && (index >= 0 || selected.size < 6)) { selected = if (index >= 0) selected - name else selected + name }.padding(10.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     ProfileOrderBadge(index + 1)
                     AsyncImage(HarborProfile.image(list.profileObjects("items").firstOrNull()?.profileText("poster")), null, contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(34.dp, 50.dp).clip(RoundedCornerShape(6.dp)).background(HarborColors.Raised))
+                        modifier = Modifier.size(34.dp, 50.dp).glass(RoundedCornerShape(6.dp), HarborColors.Raised))
                     Column(Modifier.weight(1f)) {
                         Text(name, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(list.profileObjects("items").size.let { if (it == 1) "1 title" else "$it titles" }, color = HarborColors.InkSubtle, fontSize = 12.5.sp)
@@ -411,7 +412,7 @@ private fun ProfileShowcase(p: HarborProfile.Summary, actor: ProfileAccount, onP
             }, horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 AsyncImage(HarborProfile.image(item.posterUrl), item.title, contentScale = ContentScale.Crop,
                     modifier = Modifier.width(if (item.kind == "theme") 144.dp else 96.dp)
-                        .height(if (item.kind == "theme") 90.dp else 144.dp).clip(RoundedCornerShape(6.dp)).background(HarborColors.Elevated))
+                        .height(if (item.kind == "theme") 90.dp else 144.dp).glass(RoundedCornerShape(6.dp), HarborColors.Elevated))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(when (item.kind) { "theme" -> "THEME"; "favorite" -> "ALL-TIME FAVORITE"; "top-genre" -> "MOST WATCHED GENRE"; else -> "PINNED" }, color = HarborColors.Accent, fontSize = 11.sp)
                     NameText(item.title, color = HarborColors.Ink, fontSize = 19.sp)
@@ -427,7 +428,7 @@ private fun ProfileShowcase(p: HarborProfile.Summary, actor: ProfileAccount, onP
             themes.orEmpty().forEach { theme ->
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(enabled = !busy) { feature(theme.id) }.padding(6.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    AsyncImage(HarborProfile.image(theme.cover), null, contentScale = ContentScale.Crop, modifier = Modifier.size(64.dp, 40.dp).clip(RoundedCornerShape(4.dp)).background(HarborColors.Raised))
+                    AsyncImage(HarborProfile.image(theme.cover), null, contentScale = ContentScale.Crop, modifier = Modifier.size(64.dp, 40.dp).glass(RoundedCornerShape(4.dp), HarborColors.Raised))
                     Column(Modifier.weight(1f)) {
                         Text(theme.name, color = HarborColors.Ink, fontSize = 13.5.sp)
                         Text("${theme.downloads} downloads", color = HarborColors.InkSubtle, fontSize = 11.5.sp)

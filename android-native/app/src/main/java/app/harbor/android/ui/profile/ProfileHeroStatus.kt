@@ -1,5 +1,7 @@
 package app.harbor.android.ui.profile
 
+import app.harbor.android.ui.theme.glass
+import app.harbor.android.ui.theme.glassWindow
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -87,9 +89,7 @@ internal fun HeroStatusBubble(p: HarborProfile.Summary, actor: ProfileAccount, o
             .background(HarborColors.Elevated, CircleShape).border(1.dp, HarborColors.EdgeSoft, CircleShape))
         Box(Modifier.align(Alignment.BottomStart).offset(x = 2.dp, y = 10.dp).size(6.dp)
             .background(HarborColors.Elevated, CircleShape).border(1.dp, HarborColors.EdgeSoft, CircleShape))
-        Column(Modifier.then(if (editing) Modifier.width(width) else Modifier)
-            .clip(RoundedCornerShape(16.dp)).background(HarborColors.Elevated)
-            .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(16.dp))
+        Column(Modifier.then(if (editing) Modifier.width(width).glassWindow(RoundedCornerShape(16.dp), HarborColors.Elevated, HarborColors.EdgeSoft) else Modifier.glass(RoundedCornerShape(16.dp), HarborColors.Elevated, HarborColors.EdgeSoft))
             .then(if (p.isOwner && !editing) Modifier.clickable { editing = true; error = false } else Modifier)
             .padding(horizontal = 12.dp, vertical = 6.dp)) {
             if (editing) {

@@ -1,5 +1,8 @@
 package app.harbor.android.ui.profile
 
+import app.harbor.android.ui.theme.ModalBottomSheet
+import app.harbor.android.ui.theme.glass
+import app.harbor.android.ui.theme.glassWindow
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -65,8 +68,7 @@ internal fun ProfileCard(title: String, action: (@Composable () -> Unit)? = null
     }
     val shape = RoundedCornerShape(if (title == "Friends") 14.dp else 8.dp)
     // Mirrors section-header.tsx; content controls its own spacing below the 16px header gap.
-    Column(Modifier.fillMaxWidth().clip(shape).background(HarborColors.Surface)
-        .border(1.dp, HarborColors.EdgeSoft, shape).padding(if (title in listOf("Friends", "Groups", "Socials")) 16.dp else 20.dp)) {
+    Column(Modifier.fillMaxWidth().glass(shape, HarborColors.Surface, HarborColors.EdgeSoft).padding(if (title in listOf("Friends", "Groups", "Socials")) 16.dp else 20.dp)) {
         if (!hideTitle) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.weight(1f)) {
@@ -101,8 +103,7 @@ internal fun ProfileState(icon: ImageVector, title: String, body: String, action
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
     Column(Modifier.widthIn(max = 448.dp).fillMaxWidth().heightIn(min = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.6f).padding(horizontal = 24.dp, vertical = 40.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Box(Modifier.size(64.dp).clip(CircleShape).background(HarborColors.Surface)
-            .border(1.dp, HarborColors.EdgeSoft, CircleShape), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(64.dp).glass(CircleShape, HarborColors.Surface, HarborColors.EdgeSoft), contentAlignment = Alignment.Center) {
             Icon(icon, null, tint = HarborColors.InkMuted, modifier = Modifier.size(28.dp))
         }
         Spacer(Modifier.height(16.dp))
@@ -159,7 +160,7 @@ internal fun ProfileDashedBox(modifier: Modifier = Modifier, content: @Composabl
 @Composable
 internal fun ProfileAvatar(url: String?, name: String, size: Dp = 40.dp, presence: String? = null) {
     Box {
-        Box(Modifier.size(size).clip(CircleShape).background(HarborColors.Raised), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(size).glass(CircleShape, HarborColors.Raised), contentAlignment = Alignment.Center) {
             // No picture (or one that won't load): Stremio's default avatar, as PC's CatAvatar.
             val cat = androidx.compose.ui.res.painterResource(app.harbor.android.R.drawable.stremio_default_avatar)
             AsyncImage(HarborProfile.image(url), name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(), error = cat, fallback = cat)
@@ -202,8 +203,8 @@ internal fun ProfileModal(title: String, onClose: () -> Unit, maxWidth: Dp = 460
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(title, color = HarborColors.Ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             if (note != null) Text(note, color = HarborColors.InkMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clip(CircleShape).background(HarborColors.Elevated).padding(horizontal = 10.dp, vertical = 5.dp))
-            Box(Modifier.size(36.dp).clip(CircleShape).background(HarborColors.Elevated).clickable(enabled = !busy, onClick = onClose), contentAlignment = Alignment.Center) {
+                modifier = Modifier.glass(CircleShape, HarborColors.Elevated).padding(horizontal = 10.dp, vertical = 5.dp))
+            Box(Modifier.size(36.dp).glass(CircleShape, HarborColors.Elevated).clickable(enabled = !busy, onClick = onClose), contentAlignment = Alignment.Center) {
                 Icon(Icons.Rounded.Close, "Close", tint = HarborColors.InkMuted, modifier = Modifier.size(18.dp))
             }
         }
@@ -230,7 +231,7 @@ internal fun ProfileModal(title: String, onClose: () -> Unit, maxWidth: Dp = 460
         // The window fills the screen, so a tap beside the card is caught here.
         Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { close.value() } }.safeDrawingPadding().padding(16.dp), contentAlignment = Alignment.Center) {
             Column(Modifier.widthIn(max = maxWidth).fillMaxWidth().heightIn(max = height * 0.82f)
-                .clip(shape).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, shape).pointerInput(Unit) { detectTapGestures { } }.padding(24.dp),
+                .glassWindow(shape, HarborColors.Surface, HarborColors.EdgeSoft).pointerInput(Unit) { detectTapGestures { } }.padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 androidx.compose.runtime.CompositionLocalProvider(LocalContentColor provides HarborColors.Ink) { body(); content() }
             }
@@ -253,7 +254,7 @@ internal fun ProfileModalButton(label: String, enabled: Boolean = true, busy: Bo
 @Composable
 internal fun ProfileModalEmpty(icon: ImageVector, title: String, body: String) {
     Column(Modifier.fillMaxWidth().padding(vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Box(Modifier.size(56.dp).clip(CircleShape).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(56.dp).glass(CircleShape, HarborColors.Elevated), contentAlignment = Alignment.Center) {
             Icon(icon, null, tint = HarborColors.InkMuted, modifier = Modifier.size(25.dp))
         }
         Text(title, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp))

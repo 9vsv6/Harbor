@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.harbor.android.ui.theme.glass
+import app.harbor.android.ui.theme.glassWindow
 import app.harbor.android.i18n.Icon
 import app.harbor.android.i18n.Text
 import app.harbor.android.perf.Perf
@@ -98,7 +99,7 @@ internal fun GrowingBar(
             val placed = measurable.measure(Constraints.fixed(constraints.maxWidth, bar + extra))
             // In its window of its own ([up] false) it takes the room it grows into.
             layout(placed.width, if (up) bar else bar + extra) { placed.place(0, if (up) -extra else 0) }
-        }.glass(shape, HarborColors.Elevated, HarborColors.EdgeSoft, floats = true)
+        }.then(if (up) Modifier.glass(shape, HarborColors.Elevated, HarborColors.EdgeSoft, floats = true) else Modifier.glassWindow(shape, HarborColors.Elevated, HarborColors.EdgeSoft))
             // A tap between the sections isn't one on the page under them.
             .then(if (motion.out) Modifier.clickable(remember { MutableInteractionSource() }, null) {} else Modifier),
     ) {

@@ -1,5 +1,8 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
+import app.harbor.android.ui.theme.glassWindow
 import app.harbor.android.ui.theme.harborPage
 import androidx.compose.foundation.layout.fillMaxHeight
 import android.content.Context
@@ -49,7 +52,7 @@ import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material.icons.outlined.VideoLibrary
 import app.harbor.android.i18n.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.AlertDialog
+import app.harbor.android.ui.theme.AlertDialog
 import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
 import app.harbor.android.i18n.NameText
@@ -504,7 +507,7 @@ private fun emptyBody(source: CalendarSource, dub: Boolean, filter: CalendarFilt
 
 // ---------------- Header controls ----------------
 
-private val PillBorder get() = lerp(HarborColors.Raised, HarborColors.InkSubtle, 0.33f).copy(alpha = 0.251f)
+private val PillBorder get() = lerp(HarborColors.RaisedSolid, HarborColors.InkSubtle, 0.33f).copy(alpha = 0.251f)
 
 @Composable
 private fun MonthControls(month: YearMonth, onPrev: () -> Unit, onToday: () -> Unit, onNext: () -> Unit, fill: Boolean, modifier: Modifier = Modifier) {
@@ -539,7 +542,7 @@ private fun RoundButton(icon: ImageVector, label: String, onClick: () -> Unit) {
 @Composable
 private fun Segmented(options: List<Pair<String, ImageVector?>>, selected: Int, modifier: Modifier = Modifier, onPick: (Int) -> Unit) {
     Row(
-        modifier.clip(RoundedCornerShape(50)).border(1.dp, PillBorder, RoundedCornerShape(50)).background(HarborColors.Elevated.copy(alpha = 0.3f)).padding(4.dp),
+        modifier.glass(RoundedCornerShape(50), if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.3f), PillBorder).padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         options.forEachIndexed { i, (label, icon) ->
@@ -648,12 +651,14 @@ private fun DayCell(
     }
     val fill = when {
         !inMonth -> HarborColors.Canvas.copy(alpha = 0.3f)
-        isToday -> HarborColors.Elevated.copy(alpha = 0.4f)
-        else -> HarborColors.Elevated.copy(alpha = 0.15f)
+        isToday -> HarborColors.ElevatedSolid.copy(alpha = 0.4f)
+        else -> HarborColors.ElevatedSolid.copy(alpha = 0.15f)
     }
     // Harbor's tooltip and "+n more" both lead to the day's list; on touch the whole day does.
     Column(
-        modifier.heightIn(min = if (wide) 136.dp else if (large) 96.dp else 74.dp).alpha(if (inMonth) 1f else 0.5f).clip(shape).border(1.dp, border, shape).background(fill)
+        modifier.heightIn(min = if (wide) 136.dp else if (large) 96.dp else 74.dp).alpha(if (inMonth) 1f else 0.5f)
+            .glass(shape, if (HarborGlass.on) (if (isToday) HarborColors.Raised else HarborColors.Surface) else fill)
+            .border(1.dp, if (isToday || !HarborGlass.on) border else Color.Transparent, shape)
             .then(if (events.isNotEmpty()) Modifier.clickable { onOpenDay(date) } else Modifier)
             .padding(if (wide) 8.dp else 4.dp),
         verticalArrangement = Arrangement.spacedBy(if (wide) 6.dp else 4.dp),
@@ -681,7 +686,7 @@ private fun DayCell(
             val shown = if (large) 1 else 2
             Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 events.take(shown).forEach { item ->
-                    Box(Modifier.weight(1f).aspectRatio(2f / 3f).clip(RoundedCornerShape(3.dp)).background(HarborColors.Elevated.copy(alpha = 0.5f))) {
+                    Box(Modifier.weight(1f).aspectRatio(2f / 3f).glass(RoundedCornerShape(3.dp), if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.5f))) {
                         TitlePoster(item.meta, item.meta.name, Modifier.fillMaxSize())
                     }
                 }
@@ -733,11 +738,11 @@ internal fun countdown(atMs: Long?): String? {
 @Composable
 private fun CalendarChip(item: CalendarItem, large: Boolean, hideTypeTag: Boolean, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(HarborColors.Canvas.copy(alpha = 0.5f)).clickable(onClick = onClick).padding(start = 4.dp, top = 4.dp, bottom = 4.dp, end = 8.dp),
+        Modifier.fillMaxWidth().glass(RoundedCornerShape(6.dp), if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.5f)).clickable(onClick = onClick).padding(start = 4.dp, top = 4.dp, bottom = 4.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(Modifier.width(if (large) 28.dp else 20.dp).height(if (large) 40.dp else 28.dp).clip(RoundedCornerShape(3.dp)).background(HarborColors.Elevated.copy(alpha = 0.5f))) {
+        Box(Modifier.width(if (large) 28.dp else 20.dp).height(if (large) 40.dp else 28.dp).glass(RoundedCornerShape(3.dp), if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.5f))) {
             TitlePoster(item.meta, null, Modifier.fillMaxSize())
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -766,8 +771,8 @@ private fun DayModal(date: LocalDate, items: List<CalendarItem>, large: Boolean,
         ) {
             val maxH = maxHeight * 0.8f
             Column(
-                Modifier.widthIn(max = 560.dp).fillMaxWidth(0.92f).heightIn(max = maxH).clip(RoundedCornerShape(18.dp))
-                    .border(1.dp, PillBorder.copy(alpha = 0.4f), RoundedCornerShape(18.dp)).background(HarborColors.Elevated)
+                Modifier.widthIn(max = 560.dp).fillMaxWidth(0.92f).heightIn(max = maxH)
+                    .glassWindow(RoundedCornerShape(18.dp), HarborColors.Elevated, PillBorder.copy(alpha = 0.4f))
                     .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {},
             ) {
                 Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 12.dp, top = 18.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -790,11 +795,11 @@ private fun DayModal(date: LocalDate, items: List<CalendarItem>, large: Boolean,
 @Composable
 private fun DayRow(item: CalendarItem, large: Boolean, hideTypeTag: Boolean, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).border(1.dp, PillBorder, RoundedCornerShape(12.dp)).background(HarborColors.Canvas.copy(alpha = 0.4f))
+        Modifier.fillMaxWidth().glass(RoundedCornerShape(12.dp), if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.4f), PillBorder)
             .clickable(onClick = onClick).padding(12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.width(if (large) 78.dp else 52.dp).height(if (large) 117.dp else 78.dp).clip(RoundedCornerShape(6.dp)).background(HarborColors.Canvas.copy(alpha = 0.5f))) {
+        Box(Modifier.width(if (large) 78.dp else 52.dp).height(if (large) 117.dp else 78.dp).glass(RoundedCornerShape(6.dp), if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.5f))) {
             TitlePoster(item.meta, null, Modifier.fillMaxSize())
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -824,7 +829,7 @@ private fun DayRow(item: CalendarItem, large: Boolean, hideTypeTag: Boolean, onC
 internal fun EmptyShell(heading: String, body: String, action: String? = null, onAction: () -> Unit = {}) {
     val dash = HarborColors.InkSubtle.copy(alpha = 0.35f)
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(HarborColors.Canvas.copy(alpha = 0.3f))
+        Modifier.fillMaxWidth().glass(RoundedCornerShape(18.dp), if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.3f))
             .dashedBorder(dash, 18.dp).padding(horizontal = 28.dp, vertical = 56.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -883,7 +888,7 @@ private fun CalendarSkeleton(monday: Boolean, wide: Boolean) {
                 week.forEach { n ->
                     val shape = RoundedCornerShape(if (wide) 12.dp else 8.dp)
                     Column(
-                        Modifier.weight(1f).height(if (wide) 112.dp else 74.dp).clip(shape).border(1.dp, PillBorder, shape).background(HarborColors.Elevated.copy(alpha = 0.15f)).padding(if (wide) 8.dp else 4.dp),
+                        Modifier.weight(1f).height(if (wide) 112.dp else 74.dp).glass(shape, if (HarborGlass.on) HarborColors.Surface else HarborColors.ElevatedSolid.copy(alpha = 0.15f), PillBorder).padding(if (wide) 8.dp else 4.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Box(Modifier.width(20.dp).height(12.dp).alpha(pulse).clip(RoundedCornerShape(3.dp)).background(HarborColors.Ink.copy(alpha = 0.1f)))

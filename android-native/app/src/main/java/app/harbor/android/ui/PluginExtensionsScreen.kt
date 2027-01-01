@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glass
 import app.harbor.android.ui.theme.harborPage
 import android.content.Context
 import android.widget.Toast
@@ -171,7 +172,7 @@ internal fun PluginExtensionsScreen(onBack: () -> Unit, onOpenPlugins: () -> Uni
 @Composable
 internal fun Notice(text: String, action: String?, onAction: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(HarborColors.Surface).padding(horizontal = 14.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().glass(RoundedCornerShape(12.dp), HarborColors.Surface).padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(text, color = HarborColors.InkMuted, fontSize = 13.sp, modifier = Modifier.weight(1f))

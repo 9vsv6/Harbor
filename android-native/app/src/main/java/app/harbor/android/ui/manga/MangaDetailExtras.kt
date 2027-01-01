@@ -1,5 +1,6 @@
 package app.harbor.android.ui.manga
 
+import app.harbor.android.ui.theme.glass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -152,7 +153,7 @@ internal fun MangaAdaptationCard(
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SectionTitle("Anime Adaptation")
         Column(
-            Modifier.fillMaxWidth().clip(Card).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, Card).padding(12.dp),
+            Modifier.fillMaxWidth().glass(Card, HarborColors.Surface, HarborColors.EdgeSoft).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -215,7 +216,7 @@ private fun Chips(items: List<String>, cap: Int) {
 @Composable
 private fun Chip(text: String) = Text(
     text, color = HarborColors.InkMuted, fontSize = 12.sp,
-    modifier = Modifier.clip(CircleShape).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, CircleShape).padding(horizontal = 10.dp, vertical = 5.dp),
+    modifier = Modifier.glass(CircleShape, HarborColors.Elevated, HarborColors.EdgeSoft).padding(horizontal = 10.dp, vertical = 5.dp),
 )
 
 @Composable
@@ -240,7 +241,7 @@ internal fun MangaAboutCard(info: MangaUpdatesInfo, title: String?, altTitle: St
     if (info.rating == null && facts.isEmpty() && info.genres.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SectionTitle("About this series")
-        Column(Modifier.fillMaxWidth().clip(Card).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, Card)) {
+        Column(Modifier.fillMaxWidth().glass(Card, HarborColors.Surface, HarborColors.EdgeSoft)) {
             Row(Modifier.fillMaxWidth().clickable { open = !open }.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -289,7 +290,7 @@ internal fun MangaAboutCard(info: MangaUpdatesInfo, title: String?, altTitle: St
                 SeriesBlock("Related series", info.related, onOpenManga)
                 SeriesBlock("Readers also recommend", info.recommendations, onOpenManga)
                 if (info.url.startsWith("https://")) Row(
-                    Modifier.clip(CircleShape).background(HarborColors.Elevated).clickable { runCatching { uri.openUri(info.url) } }.padding(horizontal = 14.dp, vertical = 9.dp),
+                    Modifier.glass(CircleShape, HarborColors.Elevated).clickable { runCatching { uri.openUri(info.url) } }.padding(horizontal = 14.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     NameText("MangaUpdates", color = HarborColors.InkMuted, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)

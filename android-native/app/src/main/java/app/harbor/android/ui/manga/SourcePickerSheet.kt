@@ -1,5 +1,6 @@
 package app.harbor.android.ui.manga
 
+import app.harbor.android.ui.theme.glass
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,7 +35,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
+import app.harbor.android.ui.theme.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -167,7 +168,7 @@ internal fun SheetSearch(text: String, onText: (String) -> Unit) = BasicTextFiel
     textStyle = TextStyle(fontFamily = appFont(), color = HarborColors.Ink, fontSize = 14.5.sp), cursorBrush = SolidColor(HarborColors.Accent),
 ) { field ->
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(CircleShape).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, CircleShape).padding(start = 16.dp, end = 8.dp),
+        Modifier.fillMaxWidth().heightIn(min = 46.dp).glass(CircleShape, HarborColors.Elevated, HarborColors.EdgeSoft).padding(start = 16.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Icon(Icons.Rounded.Search, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(19.dp))
@@ -182,7 +183,7 @@ internal fun SheetSearch(text: String, onText: (String) -> Unit) = BasicTextFiel
 @Composable
 private fun PickerCard(on: Boolean, onClick: () -> Unit, content: @Composable ColumnScope.() -> Unit) = Column(
     Modifier.fillMaxWidth().clip(RowShape)
-        .background(if (on) HarborColors.Accent.copy(alpha = 0.1f) else HarborColors.Elevated.copy(alpha = 0.55f))
+        .background(if (on) HarborColors.Accent.copy(alpha = 0.1f) else HarborColors.ElevatedSolid.copy(alpha = 0.55f))
         .border(1.dp, if (on) HarborColors.Accent.copy(alpha = 0.55f) else HarborColors.EdgeSoft, RowShape)
         .clickable(onClick = onClick),
     content = content,
@@ -200,7 +201,7 @@ private fun PickerLine(icon: @Composable () -> Unit, words: @Composable ColumnSc
 
 @Composable
 private fun SheetIcon(icon: ImageVector, tint: Color) =
-    Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(HarborColors.Raised), contentAlignment = Alignment.Center) { Icon(icon, null, tint = tint, modifier = Modifier.size(21.dp)) }
+    Box(Modifier.size(40.dp).glass(RoundedCornerShape(10.dp), HarborColors.Raised), contentAlignment = Alignment.Center) { Icon(icon, null, tint = tint, modifier = Modifier.size(21.dp)) }
 
 @Composable
 private fun Chosen() = Icon(Icons.Rounded.Check, null, tint = HarborColors.Accent, modifier = Modifier.size(20.dp))

@@ -105,7 +105,7 @@ private fun LogoRow(title: String, body: String, name: String, path: String?, lo
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             RowText(title, body)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.size(if (wide) 140.dp else 56.dp, 56.dp).clip(RoundedCornerShape(10.dp)).background(HarborColors.Canvas).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(10.dp)).padding(8.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(if (wide) 140.dp else 56.dp, 56.dp).glass(RoundedCornerShape(10.dp), HarborColors.Canvas, HarborColors.EdgeSoft).padding(8.dp), contentAlignment = Alignment.Center) {
                     when {
                         path != null -> AsyncImage(File(path), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
                         wide -> NameText("Harbor", color = HarborColors.Ink, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, fontFamily = app.harbor.android.ui.HarborFonts.display(HarborDisplay.fontPair))

@@ -56,7 +56,7 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material3.DropdownMenu
+import app.harbor.android.ui.theme.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import app.harbor.android.i18n.Icon
 import app.harbor.android.i18n.I18n
@@ -144,8 +144,7 @@ fun ViewSwitcher(current: BrowseView, onSelect: (BrowseView) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         Row(
-            Modifier.height(44.dp).clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated.copy(alpha = 0.9f))
-                .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(10.dp))
+            Modifier.height(44.dp).glass(RoundedCornerShape(10.dp), HarborColors.ElevatedSolid.copy(alpha = 0.9f), HarborColors.EdgeSoft, floats = true)
                 .clickable { open = true }.padding(start = 10.dp, end = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -260,8 +259,7 @@ fun HeroCarousel(
                 .height((screenHeight * 0.5f).coerceIn(380.dp, 560.dp))
                 .clip(WideHeroShape).harborPage()
             else Modifier.padding(horizontal = 16.dp).fillMaxWidth().aspectRatio(16f / 13f)
-                .clip(HeroShape).background(HarborColors.Surface)
-                .border(1.dp, HarborColors.EdgeSoft, HeroShape)),
+                .glass(HeroShape, HarborColors.Surface, HarborColors.EdgeSoft)),
         ) {
             // Two full-size slides are drawn while they fade; without motion the slide switches at once.
             val slide: @Composable (Int) -> Unit = { i ->
@@ -834,8 +832,7 @@ fun RankRail(title: String, list: List<Meta>, onOpen: (Meta) -> Unit) {
                         modifier = Modifier.offset(x = (-6).dp, y = (-18).dp),
                     )
                     Box(
-                        Modifier.align(Alignment.TopEnd).width(93.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp))
-                            .background(HarborColors.Elevated),
+                        Modifier.align(Alignment.TopEnd).width(93.dp).aspectRatio(2f / 3f).glass(RoundedCornerShape(12.dp), HarborColors.Elevated),
                     ) {
                         TitlePoster(meta, meta.name, Modifier.fillMaxSize())
                     }
@@ -897,8 +894,7 @@ private fun CwCard(item: CwItem, onOpen: () -> Unit, onDismiss: () -> Unit, onPl
     }
     Column(Modifier.width(260.dp)) {
         Box(
-            Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(CwShape).background(HarborColors.Surface)
-                .border(1.dp, HarborColors.EdgeSoft, CwShape)
+            Modifier.fillMaxWidth().aspectRatio(16f / 9f).glass(CwShape, HarborColors.Surface, HarborColors.EdgeSoft)
                 .then(if (plugin) Modifier.combinedClickable(onLongClick = onPluginPage, onClick = onOpen) else Modifier.titleClickable(item.meta, onOpen)),
         ) {
             val context = androidx.compose.ui.platform.LocalContext.current
@@ -1028,7 +1024,7 @@ private fun BadgePill(text: String, glyph: String?, award: Boolean = false) {
     // "GOLDEN GLOBE" fits a phone's poster only when it's set closer.
     val long = text.length > 9
     Row(
-        Modifier.background(HarborColors.Canvas.copy(alpha = 0.95f), BadgeShape).border(1.dp, HarborColors.EdgeSoft.copy(alpha = 0.6f), BadgeShape)
+        Modifier.background(HarborColors.Canvas.copy(alpha = 0.95f), BadgeShape).border(1.dp, HarborColors.edgeSoft(0.6f), BadgeShape)
             .padding(horizontal = 6.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),

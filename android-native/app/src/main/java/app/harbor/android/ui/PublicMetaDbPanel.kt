@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glass
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,7 +21,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material3.AlertDialog
+import app.harbor.android.ui.theme.AlertDialog
 import app.harbor.android.i18n.Icon
 import app.harbor.android.i18n.Text
 import androidx.compose.material3.TextButton
@@ -79,7 +80,7 @@ fun PublicMetaDbPage(repository: Repository, settings: AppSettings, set: ((AppSe
         var error by remember { mutableStateOf<String?>(null) }
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                Box(Modifier.size(72.dp).clip(RoundedCornerShape(18.dp)).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(72.dp).glass(RoundedCornerShape(18.dp), HarborColors.Elevated), contentAlignment = Alignment.Center) {
                     Image(painterResource(R.drawable.logo_publicmetadb), null, Modifier.size(40.dp))
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -92,11 +93,11 @@ fun PublicMetaDbPage(repository: Repository, settings: AppSettings, set: ((AppSe
             }
             Column(Modifier.widthIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Username (optional)", color = HarborColors.InkMuted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                IconField(R.drawable.set_user) { HTextField(username, { username = it }, Modifier.weight(1f), label = { Text("e.g. username") }, singleLine = true) }
+                IconField(R.drawable.set_user) { HTextField(username, { username = it }, Modifier.weight(1f), label = { Text("e.g. username") }, singleLine = true, bare = true) }
                 Text("API Key", color = HarborColors.InkMuted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                 IconField(R.drawable.set_key) {
                     HTextField(
-                        key, { key = it; error = null }, Modifier.weight(1f), label = { Text("pm-...") }, singleLine = true,
+                        key, { key = it; error = null }, Modifier.weight(1f), label = { Text("pm-...") }, singleLine = true, bare = true,
                         visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     )
@@ -131,7 +132,7 @@ fun PublicMetaDbPage(repository: Repository, settings: AppSettings, set: ((AppSe
         var status by remember { mutableStateOf<String?>(null) }
         SettingsSection("Connected", "Harbor will scrobble your playback progress and sync watch history with PublicMetaDB.") {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Box(Modifier.size(56.dp).clip(CircleShape).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(56.dp).glass(CircleShape, HarborColors.Elevated), contentAlignment = Alignment.Center) {
                     Image(painterResource(R.drawable.logo_publicmetadb), null, Modifier.size(30.dp))
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -165,7 +166,7 @@ fun PublicMetaDbPage(repository: Repository, settings: AppSettings, set: ((AppSe
             )
             if (editing) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    HTextField(usernameVal, { usernameVal = it }, Modifier.weight(1f), label = { Text("Username") }, singleLine = true)
+                    HTextField(usernameVal, { usernameVal = it }, Modifier.weight(1f), label = { Text("Username") }, singleLine = true, bare = true)
                     HButton(onClick = { repository.accounts.pmdbUsername(usernameVal); editing = false }) { Text("Save") }
                     HGhostButton(onClick = { editing = false }) { Text("Cancel") }
                 }
@@ -199,7 +200,7 @@ fun PublicMetaDbPage(repository: Repository, settings: AppSettings, set: ((AppSe
 @Composable
 private fun IconField(icon: Int, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(10.dp)).padding(start = 12.dp),
+        Modifier.fillMaxWidth().glass(RoundedCornerShape(10.dp), HarborColors.Elevated, HarborColors.EdgeSoft).padding(start = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {

@@ -1,5 +1,6 @@
 package app.harbor.android.ui.devices
 
+import app.harbor.android.ui.theme.glass
 import app.harbor.android.ui.theme.harborPage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -188,7 +189,7 @@ fun DevicesPage(onBack: (() -> Unit)?, top: Dp = 64.dp) {
             Device(network, card, options, confirming == card.id, onSettings = {}) { confirming = if (it) card.id else null }
         }
         if (options.serverUrl.isNotEmpty()) item("stremio", span = { GridItemSpan(if (serverOpen) maxLineSpan else 1) }) {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(22.dp))) {
+            Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(22.dp), HarborColors.Surface, HarborColors.EdgeSoft)) {
                 CardPicture(Icons.Outlined.Dns, HarborColors.Accent)
                 Column(Modifier.padding(start = 18.dp, end = 18.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     NameText(app.harbor.android.data.devices.StreamServer.host(options.serverUrl), color = HarborColors.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -235,7 +236,7 @@ private fun SetupPage(network: DeviceNetwork, options: DeviceOptions, onClose: (
 
 @Composable
 private fun PageCard(content: @Composable ColumnScope.() -> Unit) = Column(
-    Modifier.fillMaxWidth().clip(CardShape).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, CardShape).padding(horizontal = 16.dp, vertical = 14.dp),
+    Modifier.fillMaxWidth().glass(CardShape, HarborColors.Surface, HarborColors.EdgeSoft).padding(horizontal = 16.dp, vertical = 14.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp), content = content,
 )
 
@@ -253,7 +254,7 @@ internal fun Pill(label: String, icon: ImageVector? = null, back: Color = Harbor
 private fun Device(network: DeviceNetwork, card: DeviceCard, options: DeviceOptions, confirming: Boolean, onSettings: () -> Unit, onConfirm: (Boolean) -> Unit) {
     val here = card.id.isEmpty()
     val synced = card.syncedAt
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(22.dp))) {
+    Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(22.dp), HarborColors.Surface, HarborColors.EdgeSoft)) {
         CardPicture(if (card.external) Icons.Outlined.Dns else deviceIcon(card.platform), if (here || card.connected) HarborColors.Accent else HarborColors.InkMuted)
         Column(Modifier.padding(start = 18.dp, end = 18.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             NameText(card.name, color = HarborColors.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -288,7 +289,7 @@ private fun Device(network: DeviceNetwork, card: DeviceCard, options: DeviceOpti
 /** A card's large icon, with the accent glowing behind it. */
 @Composable
 private fun CardPicture(icon: ImageVector, tint: Color) = Box(
-    Modifier.fillMaxWidth().height(150.dp).background(Brush.verticalGradient(listOf(HarborColors.Raised.copy(alpha = 0.6f), Color.Transparent)))
+    Modifier.fillMaxWidth().height(150.dp).background(Brush.verticalGradient(listOf(HarborColors.RaisedSolid.copy(alpha = 0.6f), Color.Transparent)))
         .background(Brush.radialGradient(listOf(HarborColors.Accent.copy(alpha = 0.14f), Color.Transparent))),
     contentAlignment = Alignment.Center,
 ) { Icon(icon, null, tint = tint, modifier = Modifier.size(80.dp)) }
@@ -327,7 +328,7 @@ private fun PairDevice(network: DeviceNetwork, external: Boolean = false, onPair
     }
     state.nearby.forEach { device ->
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated).clickable(enabled = !state.busy) { flow.begin(device) }.heightIn(min = 52.dp).padding(horizontal = 14.dp),
+            Modifier.fillMaxWidth().glass(RoundedCornerShape(12.dp), HarborColors.Elevated).clickable(enabled = !state.busy) { flow.begin(device) }.heightIn(min = 52.dp).padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Icon(deviceIcon(device.platform), null, tint = HarborColors.InkMuted, modifier = Modifier.size(22.dp))

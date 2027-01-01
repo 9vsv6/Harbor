@@ -1,6 +1,7 @@
 // A comic's Metron button, and the sheet to pick its series, see what's read there and rate it.
 package app.harbor.android.ui.manga
 
+import app.harbor.android.ui.theme.glass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -137,7 +138,7 @@ internal fun MetronSheet(link: MetronLink, title: String, names: List<String>, f
 @Composable
 private fun SeriesText(series: MetronSeries, modifier: Modifier) = Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
     val covers by Metron.covers.collectAsState()
-    AsyncImage(covers[series.id], null, Modifier.width(46.dp).height(65.dp).clip(RoundedCornerShape(8.dp)).background(HarborColors.Elevated), contentScale = ContentScale.Crop)
+    AsyncImage(covers[series.id], null, Modifier.width(46.dp).height(65.dp).glass(RoundedCornerShape(8.dp), HarborColors.Elevated), contentScale = ContentScale.Crop)
     SeriesWords(series, Modifier.weight(1f))
 }
 
@@ -184,7 +185,7 @@ private fun MetronSeriesPage(link: MetronLink, series: MetronSeries, title: Stri
                 val total = maxOf(now.issues.size, now.read.size)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("${now.read.size} of $total issues read", color = HarborColors.Ink, fontSize = 14.5.sp)
-                    Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(HarborColors.Elevated)) {
+                    Box(Modifier.fillMaxWidth().height(6.dp).glass(CircleShape, HarborColors.Elevated)) {
                         if (total > 0) Box(Modifier.fillMaxWidth(now.read.size.toFloat() / total).fillMaxHeight().clip(CircleShape).background(HarborColors.Accent))
                     }
                 }
@@ -227,7 +228,7 @@ private fun MetronSeriesPage(link: MetronLink, series: MetronSeries, title: Stri
                     }
                     missing.isEmpty() -> Unit
                     !confirming -> FormButton(if (missing.size == 1) "Mark 1 earlier issue read" else "Mark ${missing.size} earlier issues read", false, true) { confirming = true }
-                    else -> Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    else -> Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(12.dp), HarborColors.Elevated).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("You read these in Harbor. Marking them read also adds them to your Metron collection.", color = HarborColors.Ink, fontSize = 14.sp, lineHeight = 20.sp)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
                             FormButton("Cancel", false, true) { confirming = false }

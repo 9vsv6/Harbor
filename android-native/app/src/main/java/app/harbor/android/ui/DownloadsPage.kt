@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glass
 import app.harbor.android.ui.theme.harborPage
 import android.os.StatFs
 import androidx.compose.foundation.background
@@ -169,7 +170,7 @@ internal fun DownloadsPage(
                     onPlay = { onPlay(state) }, onDelete = { onDelete(state) }, onRetry = { onRetry(listOf(state.item)) }, onPause = { onPause(state) },
                 )
             }
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(18.dp))) {
+            Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(18.dp), HarborColors.Surface, HarborColors.EdgeSoft)) {
                 if (group.items.size > 1) {
                     Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         DownloadPoster(group.poster, group.title)
@@ -195,7 +196,7 @@ private fun StorageCard(saved: Long) {
     val context = LocalContext.current
     val free by produceState<Long?>(null, saved) { value = withContext(Dispatchers.IO) { runCatching { StatFs(context.filesDir.path).availableBytes }.getOrNull() } }
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(18.dp)).padding(16.dp),
+        Modifier.fillMaxWidth().glass(RoundedCornerShape(18.dp), HarborColors.Surface, HarborColors.EdgeSoft).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(11.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -203,7 +204,7 @@ private fun StorageCard(saved: Long) {
             free?.let { Text("${bytes(it)} free", color = HarborColors.InkMuted, fontSize = 14.sp) }
         }
         val share = free?.let { saved.toFloat() / (saved + it).coerceAtLeast(1) } ?: 0f
-        Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(HarborColors.Raised)) {
+        Box(Modifier.fillMaxWidth().height(6.dp).glass(CircleShape, HarborColors.Raised)) {
             if (saved > 0) Box(Modifier.fillMaxWidth(share.coerceIn(0.015f, 1f)).height(6.dp).clip(CircleShape).background(HarborColors.Accent))
         }
     }
@@ -216,7 +217,7 @@ private fun SelectionBar(
     onSelecting: (Boolean) -> Unit, onSelect: (Set<Long>) -> Unit, onRetry: (List<SavedDownload>) -> Unit, onDelete: () -> Unit,
 ) {
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(HarborColors.Surface).border(1.dp, HarborColors.Accent.copy(alpha = 0.4f), RoundedCornerShape(18.dp)).padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 14.dp),
+        Modifier.fillMaxWidth().glass(RoundedCornerShape(18.dp), HarborColors.Surface, HarborColors.Accent.copy(alpha = 0.4f)).padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -247,7 +248,7 @@ internal fun DeleteDownloadsSheet(chosen: List<DownloadState>, onDismiss: () -> 
     // Nothing finished or failed among them: they are only being stopped.
     val stopping = chosen.isNotEmpty() && running == chosen.size
     val many = chosen.size != 1
-    androidx.compose.material3.ModalBottomSheet(
+    app.harbor.android.ui.theme.ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = HarborColors.Surface,
@@ -276,7 +277,7 @@ internal fun DeleteDownloadsSheet(chosen: List<DownloadState>, onDismiss: () -> 
                     )
                 }
             }
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(HarborColors.Elevated).padding(horizontal = 14.dp, vertical = 6.dp)) {
+            Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(14.dp), HarborColors.Elevated).padding(horizontal = 14.dp, vertical = 6.dp)) {
                 chosen.take(4).forEach { state ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         NameText(state.item.title, color = HarborColors.Ink, fontSize = 14.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
@@ -298,7 +299,7 @@ internal fun DeleteDownloadsSheet(chosen: List<DownloadState>, onDismiss: () -> 
 
 @Composable
 private fun DownloadPoster(poster: String?, title: String) {
-    Box(Modifier.width(58.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
+    Box(Modifier.width(58.dp).aspectRatio(2f / 3f).glass(RoundedCornerShape(10.dp), HarborColors.Elevated), contentAlignment = Alignment.Center) {
         Text(title.take(1).uppercase(), color = HarborColors.InkSubtle, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         poster?.let { AsyncImage(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
     }

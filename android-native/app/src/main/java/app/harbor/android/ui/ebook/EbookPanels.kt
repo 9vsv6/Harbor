@@ -2,6 +2,8 @@
 
 package app.harbor.android.ui.ebook
 
+import app.harbor.android.ui.theme.AlertDialog
+import app.harbor.android.ui.theme.glass
 import kotlin.math.roundToInt
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -319,7 +321,7 @@ internal fun EbookDetail(
                             },
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)).background(HarborColors.Elevated)) {
+                        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).glass(RoundedCornerShape(8.dp), HarborColors.Elevated)) {
                             // Under the poster, so one that's missing still says what it is.
                             NameText(item.title, Modifier.align(Alignment.Center).padding(8.dp), fontSize = 11.sp, color = HarborColors.InkMuted, maxLines = 3, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             if (!item.poster.isNullOrBlank()) AsyncImage(item.poster, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -457,11 +459,11 @@ private fun SourcesPill(label: String, enabled: Boolean, onClick: () -> Unit) {
 @Composable
 private fun SourceRow(icon: androidx.compose.ui.graphics.vector.ImageVector, name: String, detail: String, button: String, enabled: Boolean, onButton: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().glass(RoundedCornerShape(16.dp), HarborColors.Surface, HarborColors.EdgeSoft).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Icon(icon, null, tint = HarborColors.Accent, modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated).padding(11.dp))
+        Icon(icon, null, tint = HarborColors.Accent, modifier = Modifier.size(44.dp).glass(RoundedCornerShape(12.dp), HarborColors.Elevated).padding(11.dp))
         Column(Modifier.weight(1f)) {
             Text(name, color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(detail, color = HarborColors.InkMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -652,7 +654,7 @@ internal enum class EbookSettingsTab(val label: String, val icon: androidx.compo
 @Composable
 private fun EbookSettingsSheet(tab: EbookSettingsTab, onTab: (EbookSettingsTab) -> Unit, onClose: () -> Unit, content: @Composable () -> Unit) {
     val maxHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.6f).roundToInt().coerceAtLeast(320).dp
-    androidx.compose.material3.ModalBottomSheet(
+    app.harbor.android.ui.theme.ModalBottomSheet(
         onDismissRequest = onClose,
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = HarborColors.Raised,
@@ -673,7 +675,7 @@ private fun EbookSettingsSheet(tab: EbookSettingsTab, onTab: (EbookSettingsTab) 
                     val shape = RoundedCornerShape(14.dp)
                     Row(
                         Modifier.clip(shape)
-                            .background(if (active) HarborColors.Accent.copy(alpha = 0.15f) else HarborColors.Elevated.copy(alpha = 0.55f))
+                            .background(if (active) HarborColors.Accent.copy(alpha = 0.15f) else HarborColors.ElevatedSolid.copy(alpha = 0.55f))
                             .border(1.dp, if (active) HarborColors.Accent.copy(alpha = 0.55f) else HarborColors.EdgeSoft, shape)
                             .clickable { onTab(item) }
                             .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -687,7 +689,7 @@ private fun EbookSettingsSheet(tab: EbookSettingsTab, onTab: (EbookSettingsTab) 
                 }
             }
             Spacer(Modifier.height(6.dp))
-            Box(Modifier.fillMaxWidth().height(1.dp).background(HarborColors.EdgeSoft.copy(alpha = 0.6f)))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(HarborColors.edgeSoft(0.6f)))
             Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 14.dp)) {
                 content()
             }
@@ -708,7 +710,7 @@ private fun BookActions(book: Ebook, state: EbookState, busy: Boolean, onRead: (
             }
             val here = book.localFile != null
             // Once it's on this device, a check stands in the Download button's place.
-            Box(Modifier.size(50.dp).clip(shape).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, shape)
+            Box(Modifier.size(50.dp).glass(shape, HarborColors.Surface, HarborColors.EdgeSoft)
                 .then(if (here) Modifier.semantics { contentDescription = app.harbor.android.i18n.I18n.tr("Downloaded") } else Modifier.clickable(enabled = !busy, onClick = onDownload)), contentAlignment = Alignment.Center) {
                 Icon(if (here) Icons.Rounded.DownloadDone else Icons.Rounded.Download, if (here) null else "Download", tint = if (here) HarborColors.Accent else HarborColors.Ink, modifier = Modifier.size(22.dp))
             }
@@ -726,7 +728,7 @@ private fun BookActions(book: Ebook, state: EbookState, busy: Boolean, onRead: (
 @Composable
 private fun RowScope.BookMark(label: String, filled: androidx.compose.ui.graphics.vector.ImageVector, outline: androidx.compose.ui.graphics.vector.ImageVector, on: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
-    Column(Modifier.weight(1f).fillMaxHeight().clip(shape).background(HarborColors.Surface).border(1.dp, if (on) HarborColors.Accent.copy(alpha = 0.6f) else HarborColors.EdgeSoft, shape)
+    Column(Modifier.weight(1f).fillMaxHeight().glass(shape, HarborColors.Surface, if (on) HarborColors.Accent.copy(alpha = 0.6f) else HarborColors.EdgeSoft)
         .toggleable(on, role = androidx.compose.ui.semantics.Role.Checkbox) { onClick() }.padding(horizontal = 4.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Icon(if (on) filled else outline, null, tint = if (on) HarborColors.Accent else HarborColors.InkMuted, modifier = Modifier.size(22.dp))
@@ -747,7 +749,7 @@ private fun BookSubjects(subjects: List<String>) {
 
 @Composable
 private fun BookPill(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, accent: Boolean = false, onClick: (() -> Unit)? = null) {
-    Row(Modifier.clip(CircleShape).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, CircleShape)
+    Row(Modifier.glass(CircleShape, HarborColors.Surface, HarborColors.EdgeSoft)
         .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(horizontal = 13.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
         if (icon != null) Icon(icon, null, tint = HarborColors.InkMuted, modifier = Modifier.size(16.dp))

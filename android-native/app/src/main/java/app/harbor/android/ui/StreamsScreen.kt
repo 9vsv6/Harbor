@@ -55,7 +55,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
+import app.harbor.android.ui.theme.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import app.harbor.android.i18n.Icon
 import app.harbor.android.i18n.Text
@@ -668,7 +668,7 @@ private fun HeaderPill(icon: androidx.compose.ui.graphics.vector.ImageVector, la
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(
-            Modifier.size(46.dp).glass(CircleShape, HarborColors.Elevated.copy(alpha = 0.7f), HarborColors.EdgeSoft),
+            Modifier.size(46.dp).glass(CircleShape, HarborColors.ElevatedSolid.copy(alpha = 0.7f), HarborColors.EdgeSoft),
             contentAlignment = Alignment.Center,
         ) {
             if (spin) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = HarborColors.InkMuted)
@@ -690,7 +690,7 @@ private fun AddonPicker(all: List<RankedStream>, selected: String?, onPick: (Str
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Box(Modifier.size(38.dp).clip(CircleShape).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(38.dp).glass(CircleShape, HarborColors.Elevated), contentAlignment = Alignment.Center) {
                 Icon(Icons.Rounded.GridView, null, tint = HarborColors.InkMuted, modifier = Modifier.size(18.dp))
             }
             Text(name, color = HarborColors.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
@@ -712,7 +712,7 @@ private fun AddonPicker(all: List<RankedStream>, selected: String?, onPick: (Str
 private fun AddonMenuItem(logo: String?, name: String, count: Int, selected: Boolean, onClick: () -> Unit) {
     DropdownMenuItem(
         leadingIcon = {
-            Box(Modifier.size(32.dp).clip(CircleShape).background(HarborColors.Surface), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(32.dp).glass(CircleShape, HarborColors.Surface), contentAlignment = Alignment.Center) {
                 if (logo != null) AsyncImage(logo, null, contentScale = ContentScale.Fit, modifier = Modifier.size(24.dp).clip(CircleShape))
                 else Icon(Icons.Rounded.GridView, null, tint = HarborColors.InkMuted, modifier = Modifier.size(16.dp))
             }
@@ -736,7 +736,7 @@ private fun FacetChip(row: FacetRow, onPick: (String?) -> Unit) {
         Row(
             Modifier.then(
                 if (active) Modifier.clip(RoundedCornerShape(50)).background(HarborColors.Ink)
-                else Modifier.glass(RoundedCornerShape(50), HarborColors.Elevated.copy(alpha = 0.5f), HarborColors.EdgeSoft),
+                else Modifier.glass(RoundedCornerShape(50), HarborColors.ElevatedSolid.copy(alpha = 0.5f), HarborColors.EdgeSoft),
             ).clickable { open = true }.padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -831,7 +831,7 @@ private fun SourceCard(repository: Repository, item: RankedStream, wide: Boolean
     }
     Column(
         Modifier.fillMaxWidth().alpha(if (playable) 1f else 0.5f)
-            .glass(RoundedCornerShape(20.dp), HarborColors.Surface.copy(alpha = 0.85f))
+            .glass(RoundedCornerShape(20.dp), HarborColors.SurfaceSolid.copy(alpha = 0.85f))
             .then(if (last) Modifier.border(1.dp, HarborColors.Accent.copy(alpha = 0.6f), RoundedCornerShape(20.dp)) else Modifier)
             .clickable(enabled = playable, onClick = onPlay).padding(horizontal = if (wide) 16.dp else 12.dp, vertical = if (wide) 14.dp else 10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),

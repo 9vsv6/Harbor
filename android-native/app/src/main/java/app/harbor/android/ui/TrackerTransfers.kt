@@ -1,5 +1,8 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
+import app.harbor.android.ui.theme.glassWindow
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -298,8 +301,7 @@ internal fun RatingsImportDialog(repository: Repository, userId: String?, close:
                     // views/ratings/import/source-list.tsx: logo and coverage share one hit target.
                     Row(
                         Modifier.fillMaxWidth().alpha(if (blocked == null) 1f else 0.45f)
-                            .clip(RoundedCornerShape(8.dp)).background(HarborColors.Canvas.copy(alpha = 0.4f))
-                            .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(8.dp))
+                            .glass(RoundedCornerShape(8.dp), if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.4f), HarborColors.EdgeSoft)
                             .clickable(enabled = blocked == null) { source = option; if (option.fromSession) read(option) }
                             .heightIn(min = 60.dp).padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -314,7 +316,7 @@ internal fun RatingsImportDialog(repository: Repository, userId: String?, close:
                             RatingImportSource.MdbList -> R.drawable.logo_mdblist_card
                             else -> null
                         }
-                        Box(Modifier.size(36.dp).clip(androidx.compose.foundation.shape.CircleShape).background(HarborColors.Surface), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(36.dp).glass(androidx.compose.foundation.shape.CircleShape, HarborColors.Surface), contentAlignment = Alignment.Center) {
                             if (logo != null) Image(painterResource(logo), null, Modifier.size(22.dp))
                             else Text("IMDb", color = androidx.compose.ui.graphics.Color.Black, fontSize = 9.sp, fontWeight = FontWeight.Black,
                                 modifier = Modifier.clip(RoundedCornerShape(2.dp)).background(androidx.compose.ui.graphics.Color(0xFFF5C518)).padding(horizontal = 3.dp, vertical = 2.dp))
@@ -477,7 +479,7 @@ private fun WatchlistTransferControls(repository: Repository, signIn: String?) {
             }
         }
         if (signIn != null || loading != null || plan != null || result != null) {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(10.dp), HarborColors.Elevated).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 signIn?.let { TransferText(it) }
                 if (loading != null) TransferText("Reading watchlists…")
                 val preview = plan
@@ -524,7 +526,7 @@ private fun TransferPreviewGroup(label: String, count: Int, titleAt: (Int) -> St
     if (expanded) {
         Dialog(onDismissRequest = { expanded = false }) {
             Column(
-                Modifier.fillMaxWidth().background(HarborColors.Canvas, RoundedCornerShape(16.dp)).padding(20.dp),
+                Modifier.fillMaxWidth().glassWindow(RoundedCornerShape(16.dp), HarborColors.Canvas).padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(label, color = HarborColors.Ink, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)

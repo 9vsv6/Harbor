@@ -1,5 +1,7 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.DropdownMenu
+import app.harbor.android.ui.theme.glassWindow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -63,8 +65,8 @@ fun EpisodeReviewsDialog(repository: Repository, meta: Meta, video: Video, onClo
     }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         app.harbor.android.ui.FillDialogWindow()
-        Column(Modifier.fillMaxWidth(0.94f).widthIn(max = 900.dp).fillMaxHeight(0.9f).clip(RoundedCornerShape(16.dp))
-            .background(HarborColors.Canvas).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxWidth(0.94f).widthIn(max = 900.dp).fillMaxHeight(0.9f)
+            .glassWindow(RoundedCornerShape(16.dp), HarborColors.Canvas).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Column(Modifier.weight(1f)) {
                     Text("Episode reviews", color = HarborColors.Ink, fontSize = 20.sp)

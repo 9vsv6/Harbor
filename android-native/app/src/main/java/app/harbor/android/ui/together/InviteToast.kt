@@ -1,5 +1,6 @@
 package app.harbor.android.ui.together
 
+import app.harbor.android.ui.theme.glass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -60,12 +61,11 @@ internal fun InviteToast(modifier: Modifier = Modifier, onJoin: (IncomingInvite)
         if (resumed.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) && Together.incoming.value === incoming) onJoin(incoming)
     }
     Column(
-        modifier.padding(12.dp).widthIn(max = 420.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(HarborColors.Surface)
-            .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(18.dp)),
+        modifier.padding(12.dp).widthIn(max = 420.dp).fillMaxWidth().glass(RoundedCornerShape(18.dp), HarborColors.Surface, HarborColors.EdgeSoft),
     ) {
         Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             incoming.invite.posterUrl?.let {
-                AsyncImage(it, null, contentScale = ContentScale.Crop, modifier = Modifier.size(54.dp, 80.dp).clip(RoundedCornerShape(8.dp)).background(HarborColors.Elevated))
+                AsyncImage(it, null, contentScale = ContentScale.Crop, modifier = Modifier.size(54.dp, 80.dp).glass(RoundedCornerShape(8.dp), HarborColors.Elevated))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 NameText(say("{name} started watching", "name" to incoming.name), color = HarborColors.InkMuted, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -1,5 +1,6 @@
 package app.harbor.android.ui.ebook
 
+import app.harbor.android.ui.theme.AlertDialog
 import android.webkit.WebView
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -423,7 +424,7 @@ internal fun EbookReader(repository: Repository, client: EbookClient, book: Eboo
             }
             selection?.takeIf { it.text.isNotBlank() }?.let { selected ->
                 val targetPage = if (book.format == "pdf" && (showOriginal || translated == null)) (if (pdfSelectionPage >= 0) pdfSelectionPage else chapter) else -1
-                Row(Modifier.fillMaxWidth().background(HarborColors.Elevated), horizontalArrangement = Arrangement.Center) {
+                Row(Modifier.fillMaxWidth().background(HarborColors.ElevatedSolid), horizontalArrangement = Arrangement.Center) {
                     TextButton(onClick = {
                         editing = EbookPassage(
                             UUID.randomUUID().toString(),

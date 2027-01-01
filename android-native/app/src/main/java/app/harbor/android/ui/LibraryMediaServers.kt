@@ -2,6 +2,9 @@
 
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
+import app.harbor.android.ui.theme.glassWindow
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
@@ -54,7 +57,7 @@ import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.WifiFind
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
+import app.harbor.android.ui.theme.DropdownMenu
 import app.harbor.android.i18n.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
@@ -604,8 +607,7 @@ internal fun MediaServersTabContent(
                         Row(
                             Modifier
                                 .height(36.dp)
-                                .clip(CircleShape)
-                                .background(HarborColors.Raised)
+                                .glass(CircleShape, HarborColors.Raised)
                                 .padding(horizontal = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -622,8 +624,7 @@ internal fun MediaServersTabContent(
                         Box(
                             Modifier
                                 .size(36.dp)
-                                .clip(CircleShape)
-                                .background(HarborColors.Raised)
+                                .glass(CircleShape, HarborColors.Raised)
                                 .clickable { syncAll() },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -633,8 +634,7 @@ internal fun MediaServersTabContent(
                     Row(
                         Modifier
                             .height(36.dp)
-                            .clip(CircleShape)
-                            .background(HarborColors.Raised)
+                            .glass(CircleShape, HarborColors.Raised)
                             .clickable { manageOpen = true }
                             .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -701,9 +701,7 @@ internal fun MediaServersTabContent(
                             Modifier
                                 .fillMaxWidth()
                                 .aspectRatio(2f / 3f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(HarborColors.Raised)
-                                .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp)),
+                                .glass(RoundedCornerShape(12.dp), HarborColors.Raised, HarborColors.EdgeSoft),
                             contentAlignment = Alignment.Center,
                         ) {
                             if (poster != null) {
@@ -797,8 +795,7 @@ private fun MediaServerEmptyConnectCard(onConnect: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(HarborColors.Canvas.copy(alpha = 0.3f))
+            .glass(RoundedCornerShape(16.dp), if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.3f))
             .drawBehind {
                 drawRoundRect(
                     edge,
@@ -853,8 +850,7 @@ private fun ServerTitleCard(
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
-                .clip(RoundedCornerShape(12.dp))
-                .background(HarborColors.Elevated)
+                .glass(RoundedCornerShape(12.dp), HarborColors.Elevated)
                 .clickable(onClick = onActivate),
         ) {
             if (meta.poster != null) {
@@ -956,8 +952,7 @@ internal fun ServerFilterDropdown(value: String, options: List<Pair<String, Stri
         Row(
             Modifier
                 .height(36.dp)
-                .clip(CircleShape)
-                .background(HarborColors.Raised)
+                .glass(CircleShape, HarborColors.Raised)
                 .clickable { open = !open }
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1032,9 +1027,7 @@ private fun ServerIdentifyDialog(
             Modifier
                 .fillMaxWidth()
                 .heightIn(max = 580.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .background(HarborColors.Elevated)
-                .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(24.dp))
+                .glassWindow(RoundedCornerShape(24.dp), HarborColors.Elevated, HarborColors.EdgeSoft)
                 .padding(22.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -1044,7 +1037,7 @@ private fun ServerIdentifyDialog(
                     Text(title.fallbackTitle, color = HarborColors.InkSubtle, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Box(
-                    Modifier.size(32.dp).clip(CircleShape).background(HarborColors.Canvas.copy(alpha = 0.45f)).clickable(onClick = onDismiss),
+                    Modifier.size(32.dp).glass(CircleShape, if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.45f)).clickable(onClick = onDismiss),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(Icons.Rounded.Close, I18n.tr("Cancel"), tint = HarborColors.InkSubtle, modifier = Modifier.size(16.dp))
@@ -1060,9 +1053,10 @@ private fun ServerIdentifyDialog(
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier
-                            .clip(CircleShape)
-                            .background(if (active) HarborColors.Ink else HarborColors.Canvas.copy(alpha = 0.5f))
-                            .border(1.dp, if (active) Color.Transparent else HarborColors.EdgeSoft, CircleShape)
+                            .then(
+                                if (active) Modifier.clip(CircleShape).background(HarborColors.Ink)
+                                else Modifier.glass(CircleShape, if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.5f), HarborColors.EdgeSoft),
+                            )
                             .clickable { kind = id }
                             .padding(horizontal = 14.dp, vertical = 6.dp),
                     )
@@ -1073,9 +1067,7 @@ private fun ServerIdentifyDialog(
                 Modifier
                     .fillMaxWidth()
                     .height(44.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(HarborColors.Canvas.copy(alpha = 0.5f))
-                    .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(14.dp))
+                    .glass(RoundedCornerShape(14.dp), if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.5f), HarborColors.EdgeSoft)
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1140,9 +1132,7 @@ private fun ServerIdentifyDialog(
                                 Modifier
                                     .width(46.dp)
                                     .height(69.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(HarborColors.Canvas)
-                                    .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(8.dp)),
+                                    .glass(RoundedCornerShape(8.dp), HarborColors.Canvas, HarborColors.EdgeSoft),
                             ) {
                                 candidate.poster?.let { p ->
                                     AsyncImage(p, candidate.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -1183,9 +1173,7 @@ private fun ServerEpisodePickerDialog(
             Modifier
                 .fillMaxWidth()
                 .heightIn(max = 560.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(HarborColors.Elevated)
-                .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(18.dp))
+                .glassWindow(RoundedCornerShape(18.dp), HarborColors.Elevated, HarborColors.EdgeSoft)
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -1219,8 +1207,7 @@ private fun ServerEpisodePickerDialog(
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(HarborColors.Surface)
+                            .glass(RoundedCornerShape(12.dp), HarborColors.Surface)
                             .clickable { onPlay(ep) }
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1237,8 +1224,7 @@ private fun ServerEpisodePickerDialog(
                         Box(
                             Modifier
                                 .size(30.dp)
-                                .clip(CircleShape)
-                                .background(HarborColors.Raised)
+                                .glass(CircleShape, HarborColors.Raised)
                                 .clickable { onDownload(ep) },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -1267,9 +1253,7 @@ private fun ServerVersionPickerDialog(
             Modifier
                 .fillMaxWidth()
                 .heightIn(max = 520.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(HarborColors.Elevated)
-                .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(18.dp))
+                .glassWindow(RoundedCornerShape(18.dp), HarborColors.Elevated, HarborColors.EdgeSoft)
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -1286,8 +1270,7 @@ private fun ServerVersionPickerDialog(
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(HarborColors.Surface)
+                            .glass(RoundedCornerShape(12.dp), HarborColors.Surface)
                             .clickable { onPlay(item, version) }
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1309,8 +1292,7 @@ private fun ServerVersionPickerDialog(
                             Box(
                                 Modifier
                                     .size(30.dp)
-                                    .clip(CircleShape)
-                                    .background(HarborColors.Raised)
+                                    .glass(CircleShape, HarborColors.Raised)
                                     .clickable { onDownload(item, version) },
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -1354,9 +1336,7 @@ internal fun ManageMediaServersDialog(
             Modifier
                 .fillMaxWidth()
                 .heightIn(max = 620.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(HarborColors.Elevated)
-                .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(18.dp))
+                .glassWindow(RoundedCornerShape(18.dp), HarborColors.Elevated, HarborColors.EdgeSoft)
                 .padding(20.dp)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -1377,9 +1357,7 @@ internal fun ManageMediaServersDialog(
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(HarborColors.Surface)
-                            .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp))
+                            .glass(RoundedCornerShape(12.dp), HarborColors.Surface, HarborColors.EdgeSoft)
                             .padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
@@ -1415,8 +1393,7 @@ internal fun ManageMediaServersDialog(
                             Row(
                                 Modifier
                                     .height(36.dp)
-                                    .clip(CircleShape)
-                                    .background(HarborColors.Raised)
+                                    .glass(CircleShape, HarborColors.Raised)
                                     .clickable { onSyncConnection(conn) }
                                     .padding(horizontal = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1459,9 +1436,7 @@ internal fun ManageMediaServersDialog(
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(HarborColors.Surface)
-                        .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(10.dp))
+                        .glass(RoundedCornerShape(10.dp), HarborColors.Surface, HarborColors.EdgeSoft)
                         .clickable(enabled = !busy && !scanningLan) {
                             scanningLan = true
                             error = ""
@@ -1500,9 +1475,7 @@ internal fun ManageMediaServersDialog(
                             Row(
                                 Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(HarborColors.Surface)
-                                    .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(10.dp))
+                                    .glass(RoundedCornerShape(10.dp), HarborColors.Surface, HarborColors.EdgeSoft)
                                     .clickable {
                                         provider = srv.provider
                                         url = srv.origin
@@ -1592,9 +1565,7 @@ internal fun ManageMediaServersDialog(
                                 Row(
                                     Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(HarborColors.Surface)
-                                        .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(10.dp))
+                                        .glass(RoundedCornerShape(10.dp), HarborColors.Surface, HarborColors.EdgeSoft)
                                         .clickable {
                                             val conn = MediaServerConnection(
                                                 id = UUID.randomUUID().toString(),
@@ -1646,8 +1617,7 @@ internal fun ManageMediaServersDialog(
                         Box(
                             Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(HarborColors.Raised)
+                                .glass(RoundedCornerShape(10.dp), HarborColors.Raised)
                                 .clickable(enabled = !busy) { adding = false; error = "" }
                                 .padding(vertical = 11.dp),
                             contentAlignment = Alignment.Center,
@@ -1720,9 +1690,7 @@ private fun ServerInputField(placeholder: String, value: String, secret: Boolean
         Modifier
             .fillMaxWidth()
             .height(42.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(HarborColors.Surface)
-            .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(10.dp))
+            .glass(RoundedCornerShape(10.dp), HarborColors.Surface, HarborColors.EdgeSoft)
             .tvFieldRing(RoundedCornerShape(10.dp))
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.CenterStart,

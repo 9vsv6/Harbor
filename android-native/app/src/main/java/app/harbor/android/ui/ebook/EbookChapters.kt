@@ -1,5 +1,7 @@
 package app.harbor.android.ui.ebook
 
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,7 +34,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.ExperimentalMaterial3Api
 import app.harbor.android.i18n.Icon
-import androidx.compose.material3.ModalBottomSheet
+import app.harbor.android.ui.theme.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -81,14 +83,14 @@ internal fun ChaptersPending(wait: ChaptersWait, modifier: Modifier = Modifier, 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Chapters", color = HarborColors.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(HarborColors.Surface).padding(20.dp),
+            Modifier.fillMaxWidth().glass(RoundedCornerShape(16.dp), HarborColors.Surface).padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (wait == ChaptersWait.Loading) androidx.compose.material3.CircularProgressIndicator(Modifier.size(24.dp), color = HarborColors.Accent, strokeWidth = 2.5.dp)
             else {
                 if (wait == ChaptersWait.Failed) Text("Could not load chapters", color = HarborColors.InkMuted, fontSize = 14.sp)
                 Box(
-                    Modifier.clip(RoundedCornerShape(14.dp)).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(14.dp)).clickable(onClick = onAsk).padding(horizontal = 18.dp, vertical = 11.dp),
+                    Modifier.glass(RoundedCornerShape(14.dp), HarborColors.Elevated, HarborColors.EdgeSoft).clickable(onClick = onAsk).padding(horizontal = 18.dp, vertical = 11.dp),
                 ) { Text(if (wait == ChaptersWait.Failed) "Try again" else "Show chapters", color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
             }
         }
@@ -103,13 +105,15 @@ internal fun ChapterHeader(listing: ChapterListing, count: Int, modifier: Modifi
             Text("Chapters", color = HarborColors.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             Text("$count", color = HarborColors.InkSubtle, fontSize = 14.sp, modifier = Modifier.weight(1f))
             Box(
-                Modifier.size(36.dp).clip(CircleShape).background(if (listing.lastFirst) HarborColors.Accent.copy(alpha = 0.15f) else HarborColors.Elevated.copy(alpha = 0.6f))
-                    .border(1.dp, HarborColors.EdgeSoft, CircleShape).clickable { listing.lastFirst = !listing.lastFirst },
+                Modifier.size(36.dp).then(
+                    if (listing.lastFirst) Modifier.clip(CircleShape).background(HarborColors.Accent.copy(alpha = 0.15f)).border(1.dp, HarborColors.EdgeSoft, CircleShape)
+                    else Modifier.glass(CircleShape, if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.6f), HarborColors.EdgeSoft),
+                ).clickable { listing.lastFirst = !listing.lastFirst },
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Rounded.SwapVert, "Sort", tint = if (listing.lastFirst) HarborColors.Accent else HarborColors.Ink, modifier = Modifier.size(18.dp)) }
         }
         if (count > 20) Row(
-            Modifier.fillMaxWidth().height(42.dp).clip(CircleShape).background(HarborColors.Elevated.copy(alpha = 0.5f)).border(1.dp, HarborColors.EdgeSoft, CircleShape).padding(horizontal = 14.dp),
+            Modifier.fillMaxWidth().height(42.dp).glass(CircleShape, if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.5f), HarborColors.EdgeSoft).padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(Icons.Rounded.Search, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(17.dp))
@@ -135,7 +139,7 @@ internal fun LazyListScope.chapterRows(shown: List<IndexedValue<EbookChapter>>, 
         val bottom = if (at == shown.lastIndex) 16.dp else 0.dp
         val ink = if (here) HarborColors.Accent else if (read) HarborColors.InkSubtle else HarborColors.Ink
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(top, top, bottom, bottom)).background(HarborColors.Surface)
+            Modifier.fillMaxWidth().glass(RoundedCornerShape(top, top, bottom, bottom), HarborColors.Surface)
                 .background(if (here) HarborColors.Accent.copy(alpha = 0.10f) else Color.Transparent).clickable { onOpen(index) },
         ) {
             Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -153,7 +157,7 @@ internal fun LazyListScope.chapterRows(shown: List<IndexedValue<EbookChapter>>, 
                     Text("${(progress * 100).roundToInt().coerceIn(0, 100)}%", color = HarborColors.Canvas, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 } else if (read) Icon(Icons.Rounded.Check, "Read", tint = HarborColors.InkSubtle, modifier = Modifier.size(18.dp))
             }
-            if (at != shown.lastIndex) Box(Modifier.fillMaxWidth().padding(start = 54.dp).height(1.dp).background(HarborColors.EdgeSoft.copy(alpha = 0.5f)))
+            if (at != shown.lastIndex) Box(Modifier.fillMaxWidth().padding(start = 54.dp).height(1.dp).background(HarborColors.edgeSoft(0.5f)))
         }
     }
 }

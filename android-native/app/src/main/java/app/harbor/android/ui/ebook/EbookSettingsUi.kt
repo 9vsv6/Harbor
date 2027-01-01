@@ -1,5 +1,8 @@
 package app.harbor.android.ui.ebook
 
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
+import app.harbor.android.ui.theme.glassWindow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -55,9 +58,9 @@ internal fun EbookSettingsPanel(tab: EbookSettingsTab, onTab: (EbookSettingsTab)
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val shape = RoundedCornerShape(24.dp)
         val height = minOf(600, (LocalConfiguration.current.screenHeightDp * 0.85f).roundToInt()).coerceAtLeast(300).dp
-        Row(Modifier.fillMaxWidth(0.92f).widthIn(max = 760.dp).height(height).clip(shape).background(HarborColors.Raised.copy(alpha = 0.97f)).border(1.dp, HarborColors.EdgeSoft, shape)) {
+        Row(Modifier.fillMaxWidth(0.92f).widthIn(max = 760.dp).height(height).glassWindow(shape, HarborColors.RaisedSolid.copy(alpha = 0.97f), HarborColors.EdgeSoft)) {
             Column(
-                Modifier.width(196.dp).fillMaxHeight().background(HarborColors.Surface.copy(alpha = 0.7f)).verticalScroll(rememberScrollState()).padding(12.dp),
+                Modifier.width(196.dp).fillMaxHeight().background(if (HarborGlass.on) Color.Black.copy(alpha = 0.16f) else HarborColors.SurfaceSolid.copy(alpha = 0.7f)).verticalScroll(rememberScrollState()).padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text("Reading settings", color = HarborColors.InkMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
@@ -74,19 +77,19 @@ internal fun EbookSettingsPanel(tab: EbookSettingsTab, onTab: (EbookSettingsTab)
                     }
                 }
             }
-            Box(Modifier.width(1.dp).fillMaxHeight().background(HarborColors.EdgeSoft.copy(alpha = 0.7f)))
+            Box(Modifier.width(1.dp).fillMaxHeight().background(HarborColors.edgeSoft(0.7f)))
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 14.dp, top = 14.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(tab.label, color = HarborColors.Ink, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                     Row(
-                        Modifier.clip(CircleShape).background(HarborColors.Elevated).clickable(onClick = onClose).padding(horizontal = 12.dp, vertical = 6.dp),
+                        Modifier.glass(CircleShape, HarborColors.Elevated).clickable(onClick = onClose).padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text("Done", color = HarborColors.Accent, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                         Icon(Icons.Rounded.Close, null, tint = HarborColors.InkMuted, modifier = Modifier.size(15.dp))
                     }
                 }
-                Box(Modifier.fillMaxWidth().height(1.dp).background(HarborColors.EdgeSoft.copy(alpha = 0.55f)))
+                Box(Modifier.fillMaxWidth().height(1.dp).background(HarborColors.edgeSoft(0.55f)))
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp)) { content() }
             }
         }
@@ -126,8 +129,8 @@ internal fun ChoiceButtons(label: String, value: String, options: List<String>, 
                     Text(choiceLabel(option), color = if (on) HarborColors.Accent else if (pictures) HarborColors.Ink else HarborColors.InkMuted, fontSize = 12.5.sp,
                         fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                val box = Modifier.clip(shape).background(if (on) HarborColors.Accent.copy(alpha = 0.14f) else HarborColors.Elevated.copy(alpha = 0.5f))
-                    .border(1.dp, if (on) HarborColors.Accent.copy(alpha = 0.6f) else HarborColors.EdgeSoft, shape).clickable { onSelect(option) }
+                val box = (if (on) Modifier.clip(shape).background(HarborColors.Accent.copy(alpha = 0.14f)).border(1.dp, HarborColors.Accent.copy(alpha = 0.6f), shape)
+                    else Modifier.glass(shape, if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.5f), HarborColors.EdgeSoft)).clickable { onSelect(option) }
                 if (pictures) Column(box.width(104.dp).padding(horizontal = 6.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Box(Modifier.height(34.dp), contentAlignment = Alignment.Center) { ChoicePicture(option) }
                     name()
@@ -174,7 +177,7 @@ internal fun ReaderSlider(
 
 @Composable
 private fun StepButton(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
-    Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated).clickable(enabled = enabled, onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(36.dp).glass(RoundedCornerShape(10.dp), HarborColors.Elevated).clickable(enabled = enabled, onClick = onClick), contentAlignment = Alignment.Center) {
         Icon(icon, label, tint = if (enabled) HarborColors.InkMuted else HarborColors.InkSubtle.copy(alpha = 0.4f), modifier = Modifier.size(18.dp))
     }
 }
@@ -194,7 +197,7 @@ internal fun ReaderToggle(label: String, checked: Boolean, onChange: (Boolean) -
 @Composable
 internal fun SettingsPart(title: String) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(HarborColors.EdgeSoft.copy(alpha = 0.6f)))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(HarborColors.edgeSoft(0.6f)))
         Text(title, color = HarborColors.InkMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
     }
 }
@@ -204,7 +207,7 @@ internal fun SettingsButton(label: String, icon: ImageVector, hint: String? = nu
     val shape = RoundedCornerShape(12.dp)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
-            Modifier.clip(shape).background(HarborColors.Elevated.copy(alpha = 0.6f)).border(1.dp, HarborColors.EdgeSoft, shape).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 9.dp),
+            Modifier.glass(shape, if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.6f), HarborColors.EdgeSoft).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
             Icon(icon, null, tint = HarborColors.InkMuted, modifier = Modifier.size(17.dp))

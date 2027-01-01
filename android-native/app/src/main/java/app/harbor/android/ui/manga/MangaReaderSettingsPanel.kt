@@ -1,6 +1,8 @@
 // Mirrors PC src/views/manga/manga-reader/reader-settings.tsx and reader-settings-frame.tsx.
 package app.harbor.android.ui.manga
 
+import app.harbor.android.ui.theme.glassWindow
+import app.harbor.android.ui.theme.glass
 import app.harbor.android.data.manga.ReaderBarPlace
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.StrokeCap
@@ -186,16 +188,14 @@ fun MangaReaderSettingsDialog(
                     .fillMaxWidth(0.92f)
                     .widthIn(max = 760.dp)
                     .height(panelHeight)
-                    .clip(panelShape)
-                    .background(HarborColors.Raised.copy(alpha = 0.96f))
-                    .border(1.dp, HarborColors.EdgeSoft, panelShape),
+                    .glassWindow(panelShape, HarborColors.RaisedSolid.copy(alpha = 0.96f), HarborColors.EdgeSoft),
             ) {
                 // Left category rail
                 Column(
                     modifier = Modifier
                         .width(196.dp)
                         .fillMaxHeight()
-                        .background(HarborColors.Surface.copy(alpha = 0.7f))
+                        .background(if (app.harbor.android.ui.theme.HarborGlass.on) Color.Black.copy(alpha = 0.16f) else HarborColors.SurfaceSolid.copy(alpha = 0.7f))
                         .verticalScroll(rememberScrollState())
                         .padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -237,7 +237,7 @@ fun MangaReaderSettingsDialog(
                     modifier = Modifier
                         .width(1.dp)
                         .fillMaxHeight()
-                        .background(HarborColors.EdgeSoft.copy(alpha = 0.7f)),
+                        .background(HarborColors.edgeSoft(0.7f)),
                 )
 
                 // Right content pane
@@ -265,7 +265,7 @@ fun MangaReaderSettingsDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(1.dp)
-                            .background(HarborColors.EdgeSoft.copy(alpha = 0.55f)),
+                            .background(HarborColors.edgeSoft(0.55f)),
                     )
                     Column(
                         modifier = Modifier
@@ -302,7 +302,7 @@ private fun PhoneReaderSheet(
     onDismiss: () -> Unit,
 ) {
     val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.55f).roundToInt().coerceAtLeast(320).dp
-    androidx.compose.material3.ModalBottomSheet(
+    app.harbor.android.ui.theme.ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = HarborColors.Raised,
@@ -315,7 +315,7 @@ private fun PhoneReaderSheet(
         Column(Modifier.fillMaxWidth().heightIn(max = maxHeight).navigationBarsPadding()) {
             CategoryTabs(category, onPick)
             Spacer(Modifier.height(6.dp))
-            Box(Modifier.fillMaxWidth().height(1.dp).background(HarborColors.EdgeSoft.copy(alpha = 0.6f)))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(HarborColors.edgeSoft(0.6f)))
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -352,7 +352,7 @@ private fun CategoryTabs(category: ReaderSettingsCategory, onPick: (ReaderSettin
                     .clip(pillShape)
                     .background(
                         if (active) HarborColors.Accent.copy(alpha = 0.15f)
-                        else HarborColors.Elevated.copy(alpha = 0.55f),
+                        else HarborColors.ElevatedSolid.copy(alpha = 0.55f),
                     )
                     .border(
                         width = 1.dp,
@@ -382,8 +382,7 @@ private fun CategoryTabs(category: ReaderSettingsCategory, onPick: (ReaderSettin
 private fun DoneButton(onClick: () -> Unit) {
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(HarborColors.Elevated)
+            .glass(RoundedCornerShape(50), HarborColors.Elevated)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -598,7 +597,7 @@ private fun CategoryContent(
                             .clip(cardShape)
                             .background(
                                 if (selected) HarborColors.Accent.copy(alpha = 0.12f)
-                                else HarborColors.Elevated.copy(alpha = 0.45f),
+                                else HarborColors.ElevatedSolid.copy(alpha = 0.45f),
                             )
                             .border(
                                 width = if (selected) 1.5.dp else 1.dp,
@@ -748,7 +747,7 @@ private fun CategoryContent(
                             .clip(presetShape)
                             .background(
                                 if (selected) HarborColors.Accent.copy(alpha = 0.15f)
-                                else HarborColors.Elevated.copy(alpha = 0.5f),
+                                else HarborColors.ElevatedSolid.copy(alpha = 0.5f),
                             )
                             .border(
                                 width = 1.dp,
@@ -777,7 +776,7 @@ private fun CategoryContent(
 private fun CardRow(content: @Composable () -> Unit) {
     if (LocalOptionList.current) {
         val shape = RoundedCornerShape(14.dp)
-        Column(Modifier.fillMaxWidth().clip(shape).background(HarborColors.Elevated.copy(alpha = 0.45f)).border(1.dp, HarborColors.EdgeSoft, shape)) { content() }
+        Column(Modifier.fillMaxWidth().clip(shape).background(HarborColors.ElevatedSolid.copy(alpha = 0.45f)).border(1.dp, HarborColors.EdgeSoft, shape)) { content() }
         return
     }
     Row(
@@ -839,7 +838,7 @@ private fun IconCard(
             .clip(shape)
             .background(
                 if (selected) HarborColors.Accent.copy(alpha = 0.12f)
-                else HarborColors.Elevated.copy(alpha = 0.45f),
+                else HarborColors.ElevatedSolid.copy(alpha = 0.45f),
             )
             .border(
                 width = if (selected) 1.5.dp else 1.dp,
@@ -1007,8 +1006,7 @@ private fun ZoomStepButton(
     Box(
         modifier = Modifier
             .size(36.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(HarborColors.Elevated)
+            .glass(RoundedCornerShape(10.dp), HarborColors.Elevated)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -1034,7 +1032,7 @@ private fun ActionPill(
             .clip(shape)
             .background(
                 if (active) HarborColors.Accent.copy(alpha = 0.15f)
-                else HarborColors.Elevated.copy(alpha = 0.6f),
+                else HarborColors.ElevatedSolid.copy(alpha = 0.6f),
             )
             .border(
                 width = 1.dp,
@@ -1067,7 +1065,7 @@ private fun SectionDivider() {
         modifier = Modifier
             .fillMaxWidth()
             .height(1.dp)
-            .background(HarborColors.EdgeSoft.copy(alpha = 0.6f)),
+            .background(HarborColors.edgeSoft(0.6f)),
     )
 }
 
@@ -1095,7 +1093,7 @@ private fun NightReadingSettings(saved: NightReading, showTitle: Boolean) {
         }
     }
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated.copy(alpha = 0.6f)).padding(4.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(HarborColors.ElevatedSolid.copy(alpha = 0.6f)).padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         listOf("off" to "Off", "on" to "On", "scheduled" to "Scheduled").forEach { (mode, label) ->
@@ -1119,7 +1117,7 @@ private fun NightReadingSettings(saved: NightReading, showTitle: Boolean) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(label, color = HarborColors.InkMuted, fontSize = 12.sp)
                     Box(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(8.dp))
+                        Modifier.fillMaxWidth().glass(RoundedCornerShape(8.dp), HarborColors.Elevated, HarborColors.EdgeSoft)
                             .clickable {
                                 val h = value.substringBefore(':').toIntOrNull()?.coerceIn(0, 23) ?: 0
                                 val m = value.substringAfter(':', "").toIntOrNull()?.coerceIn(0, 59) ?: 0

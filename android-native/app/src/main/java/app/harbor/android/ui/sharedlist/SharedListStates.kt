@@ -1,5 +1,6 @@
 package app.harbor.android.ui.sharedlist
 
+import app.harbor.android.ui.theme.glass
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -69,32 +70,28 @@ fun SharedListLoading(modifier: Modifier = Modifier) {
                 Modifier
                     .size(88.dp)
                     .alpha(alpha)
-                    .clip(CircleShape)
-                    .background(HarborColors.Elevated),
+                    .glass(CircleShape, HarborColors.Elevated),
             )
             Box(
                 Modifier
                     .width(160.dp)
                     .height(14.dp)
                     .alpha(alpha)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(HarborColors.Elevated),
+                    .glass(RoundedCornerShape(4.dp), HarborColors.Elevated),
             )
             Box(
                 Modifier
                     .width(256.dp)
                     .height(36.dp)
                     .alpha(alpha)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(HarborColors.Elevated),
+                    .glass(RoundedCornerShape(8.dp), HarborColors.Elevated),
             )
             Box(
                 Modifier
                     .width(96.dp)
                     .height(12.dp)
                     .alpha(alpha)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(HarborColors.Elevated),
+                    .glass(RoundedCornerShape(4.dp), HarborColors.Elevated),
             )
         }
 
@@ -120,8 +117,7 @@ fun SharedListLoading(modifier: Modifier = Modifier) {
                                     .weight(1f)
                                     .aspectRatio(2f / 3f)
                                     .alpha(alpha)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(HarborColors.Elevated),
+                                    .glass(RoundedCornerShape(12.dp), HarborColors.Elevated),
                             )
                         }
                         repeat(columns - row.size) {
@@ -155,9 +151,7 @@ fun SharedListMissing(
         Box(
             Modifier
                 .size(64.dp)
-                .clip(CircleShape)
-                .background(HarborColors.Surface)
-                .border(1.dp, HarborColors.EdgeSoft, CircleShape),
+                .glass(CircleShape, HarborColors.Surface, HarborColors.EdgeSoft),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -198,9 +192,7 @@ fun SharedListMissing(
             Box(
                 Modifier
                     .heightIn(min = 44.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(HarborColors.Surface)
-                    .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(6.dp))
+                    .glass(RoundedCornerShape(6.dp), HarborColors.Surface, HarborColors.EdgeSoft)
                     .clickable(onClick = onBack)
                     .padding(horizontal = 16.dp),
                 contentAlignment = Alignment.Center,

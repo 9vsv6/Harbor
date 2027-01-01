@@ -1,5 +1,6 @@
 package app.harbor.android.ui.profile
 
+import app.harbor.android.ui.theme.glass
 import app.harbor.android.ui.theme.harborPage
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -71,7 +72,7 @@ internal fun ProfileActivityTile(item: HarborProfile.Activity, onRatings: () -> 
             Text(profileRatingScore(item.rating ?: 0.0), color = HarborColors.Ink, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
             Text("ratings imported", color = HarborColors.InkSubtle, fontSize = 11.5.sp)
         } else AsyncImage(HarborProfile.image(item.posterUrl), item.title, contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp)).background(HarborColors.Elevated))
+            modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f).glass(RoundedCornerShape(6.dp), HarborColors.Elevated))
         Spacer(Modifier.height(8.dp))
         ProfileActivityLabel(item)
         Text(if (item.kind == "imported") "from ${item.title}" else item.title, color = HarborColors.Ink, fontSize = 13.sp,
@@ -115,7 +116,7 @@ internal fun ProfileActivityScreen(actor: ProfileAccount, handle: String, onBack
                 }.padding(10.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     AsyncImage(HarborProfile.image(item.posterUrl), null, contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(48.dp, 72.dp).clip(RoundedCornerShape(8.dp)).background(HarborColors.Elevated))
+                        modifier = Modifier.size(48.dp, 72.dp).glass(RoundedCornerShape(8.dp), HarborColors.Elevated))
                     Column(Modifier.weight(1f)) {
                         ProfileActivityLabel(item)
                         Text(item.title, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -1,5 +1,7 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
 import app.harbor.android.ui.theme.harborPage
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -168,7 +170,7 @@ internal fun PhoneFirstLaunchSetup(repository: Repository, step: Int) {
         Column(
             Modifier.widthIn(max = if (short) 760.dp else 580.dp).fillMaxWidth()
                 .then(if (compact || short) Modifier.fillMaxHeight() else Modifier.heightIn(min = 440.dp))
-                .clip(shape).background(HarborColors.Elevated.copy(alpha = 0.95f)).border(1.dp, HarborColors.EdgeSoft, shape),
+                .glass(shape, if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.95f), HarborColors.EdgeSoft),
         ) {
             // Sideways, the first two pages have only the close button up there: it sits over the page instead.
             if (narrow && (!short || current >= TMDB)) Header(current, choices, busy, short, onSkip = ::goNext, onClose = { go(SetupProgress.COMPLETE) })
@@ -237,7 +239,7 @@ private fun Footer(step: Int, visible: List<Int>, compact: Boolean, short: Boole
     Box(Modifier.fillMaxWidth().height(1.dp).background(HarborColors.EdgeSoft))
     if (compact) {
         Column(
-            Modifier.fillMaxWidth().background(HarborColors.Canvas.copy(alpha = 0.4f)).padding(horizontal = 18.dp, vertical = 14.dp),
+            Modifier.fillMaxWidth().background(if (HarborGlass.on) Color.Black.copy(alpha = 0.16f) else HarborColors.Canvas.copy(alpha = 0.4f)).padding(horizontal = 18.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Dots(step, visible, onJump) }
@@ -249,7 +251,7 @@ private fun Footer(step: Int, visible: List<Int>, compact: Boolean, short: Boole
         }
     } else {
         Row(
-            Modifier.fillMaxWidth().background(HarborColors.Canvas.copy(alpha = 0.4f)).padding(horizontal = if (short) 18.dp else 32.dp, vertical = if (short) 7.dp else 20.dp),
+            Modifier.fillMaxWidth().background(if (HarborGlass.on) Color.Black.copy(alpha = 0.16f) else HarborColors.Canvas.copy(alpha = 0.4f)).padding(horizontal = if (short) 18.dp else 32.dp, vertical = if (short) 7.dp else 20.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (short) {
@@ -301,7 +303,7 @@ private fun Header(step: Int, choices: SetupChoices, busy: Boolean, short: Boole
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
         )
         if (step in TMDB..SUBTITLES) Box(
-            Modifier.height(36.dp).clip(RoundedCornerShape(50)).background(HarborColors.Canvas.copy(alpha = 0.5f))
+            Modifier.height(36.dp).glass(RoundedCornerShape(50), if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.5f))
                 .clickable(enabled = !busy, role = Role.Button, onClick = onSkip).padding(horizontal = 14.dp),
             contentAlignment = Alignment.Center,
         ) { Text("Skip for now", color = HarborColors.InkMuted, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
@@ -416,9 +418,9 @@ private fun LanguageStep(repository: Repository, columns: Int) {
                     val on = lang.code == settings.appLanguage
                     val shape = RoundedCornerShape(16.dp)
                     Row(
-                        Modifier.weight(1f).fillMaxHeight().clip(shape)
-                            .background(if (on) HarborColors.Elevated else HarborColors.Canvas.copy(alpha = 0.4f))
-                            .border(1.dp, if (on) HarborColors.Ink else HarborColors.EdgeSoft, shape)
+                        Modifier.weight(1f).fillMaxHeight()
+                            .glass(shape, if (on) HarborColors.Elevated else if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.4f))
+                            .border(1.dp, if (on) HarborColors.Ink else if (HarborGlass.on) Color.Transparent else HarborColors.EdgeSoft, shape)
                             .semantics { selected = on }
                             .clickable(role = Role.RadioButton) {
                                 picked = true
@@ -467,7 +469,7 @@ private fun WelcomeStep(repository: Repository, compact: Boolean, short: Boolean
     fun Card(title: String, body: String, modifier: Modifier) {
         val shape = RoundedCornerShape(12.dp)
         Column(
-            modifier.clip(shape).background(HarborColors.Canvas.copy(alpha = 0.6f)).border(1.dp, HarborColors.EdgeSoft, shape).padding(16.dp),
+            modifier.glass(shape, if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.6f), HarborColors.EdgeSoft).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(I18n.tr(title).uppercase(), color = HarborColors.Ink, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.8.sp)
@@ -483,8 +485,7 @@ private fun WelcomeStep(repository: Repository, compact: Boolean, short: Boolean
     val signedIn = name != null
     val tileShape = RoundedCornerShape(12.dp)
     Row(
-        Modifier.fillMaxWidth().clip(tileShape).background(HarborColors.Canvas.copy(alpha = 0.6f))
-            .border(1.dp, HarborColors.EdgeSoft, tileShape)
+        Modifier.fillMaxWidth().glass(tileShape, if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.6f), HarborColors.EdgeSoft)
             .then(if (!signedIn) Modifier.clickable(role = Role.Button, onClick = onHarborSignIn) else Modifier)
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -555,8 +556,8 @@ private fun TmdbStep(repository: Repository) {
     Row(Modifier.padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         val fieldShape = RoundedCornerShape(12.dp)
         Row(
-            Modifier.weight(1f).height(48.dp).clip(fieldShape).background(HarborColors.Canvas)
-                .border(1.dp, if (status == "ok") HarborColors.Accent.copy(alpha = 0.6f) else lerp(HarborColors.Raised, HarborColors.InkSubtle, 0.34f).copy(alpha = 0.4f), fieldShape).padding(horizontal = 14.dp),
+            Modifier.weight(1f).height(48.dp).glass(fieldShape, HarborColors.Canvas)
+                .border(1.dp, if (status == "ok") HarborColors.Accent.copy(alpha = 0.6f) else if (HarborGlass.on) Color.Transparent else lerp(HarborColors.RaisedSolid, HarborColors.InkSubtle, 0.34f).copy(alpha = 0.4f), fieldShape).padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(Icons.Outlined.Key, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(15.dp))
@@ -628,7 +629,7 @@ private fun LibraryStep(repository: Repository, onMore: () -> Unit) {
         StepBody("Library and addons will sync in once you're past setup.")
         val shape = RoundedCornerShape(16.dp)
         Row(
-            Modifier.padding(top = 22.dp).fillMaxWidth().clip(shape).background(HarborColors.Canvas).border(1.dp, HarborColors.EdgeSoft, shape)
+            Modifier.padding(top = 22.dp).fillMaxWidth().glass(shape, HarborColors.Canvas, HarborColors.EdgeSoft)
                 .padding(horizontal = 18.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -667,8 +668,8 @@ private fun LibraryStep(repository: Repository, onMore: () -> Unit) {
 private fun SignInTile(onClick: () -> Unit, logo: @Composable RowScope.() -> Unit) {
     val shape = RoundedCornerShape(16.dp)
     Row(
-        Modifier.fillMaxWidth().height(56.dp).clip(shape).background(HarborColors.Canvas.copy(alpha = 0.6f))
-            .border(1.dp, lerp(HarborColors.Raised, HarborColors.InkSubtle, 0.34f).copy(alpha = 0.4f), shape).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 22.dp),
+        Modifier.fillMaxWidth().height(56.dp).glass(shape, if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.6f), lerp(HarborColors.RaisedSolid, HarborColors.InkSubtle, 0.34f).copy(alpha = 0.4f))
+            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 22.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
@@ -692,9 +693,9 @@ private fun StreamingStep(repository: Repository, compact: Boolean, onSources: (
                     val on = StreamingServices.isOn(settings, svc)
                     val shape = RoundedCornerShape(12.dp)
                     Box(
-                        Modifier.weight(1f).height(64.dp).clip(shape)
-                            .background(if (on) HarborColors.Raised else HarborColors.Canvas)
-                            .border(1.dp, if (on) HarborColors.InkSubtle.copy(alpha = 0.5f) else HarborColors.EdgeSoft, shape)
+                        Modifier.weight(1f).height(64.dp)
+                            .glass(shape, if (on) HarborColors.Raised else HarborColors.Canvas)
+                            .border(1.dp, if (on) HarborColors.InkSubtle.copy(alpha = 0.5f) else if (HarborGlass.on) Color.Transparent else HarborColors.EdgeSoft, shape)
                             .semantics { selected = on; contentDescription = svc.name }
                             .clickable {
                                 repository.updateSettings { s -> s.copy(streaming = s.streaming + (svc.key to !StreamingServices.isOn(s, svc))) }

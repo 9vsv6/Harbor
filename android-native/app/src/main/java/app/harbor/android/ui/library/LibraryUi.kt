@@ -2,6 +2,9 @@
 
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
+
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -122,7 +125,7 @@ internal fun LibrarySectionLabel(label: String, count: Int) {
 @Composable
 internal fun <T> LibrarySegments(options: List<Pair<T, String>>, selected: T, onPick: (T) -> Unit) {
     FlowRow(
-        Modifier.glass(CircleShape, HarborColors.Elevated.copy(alpha = 0.4f), HarborColors.EdgeSoft.copy(alpha = 0.6f)).padding(2.dp),
+        Modifier.glass(CircleShape, HarborColors.ElevatedSolid.copy(alpha = 0.4f), HarborColors.edgeSoft(0.6f)).padding(2.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         options.forEach { (value, label) ->
@@ -136,7 +139,7 @@ internal fun <T> LibrarySegments(options: List<Pair<T, String>>, selected: T, on
 
 @Composable
 internal fun LibrarySearch(query: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, placeholder: String = "Search title…", large: Boolean = false) {
-    Row(modifier.fillMaxWidth().height(if (large) 48.dp else 36.dp).glass(CircleShape, HarborColors.Elevated.copy(alpha = 0.4f), HarborColors.EdgeSoft.copy(alpha = 0.6f)).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
+    Row(modifier.fillMaxWidth().height(if (large) 48.dp else 36.dp).glass(CircleShape, HarborColors.ElevatedSolid.copy(alpha = 0.4f), HarborColors.edgeSoft(0.6f)).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         if (large) Icon(Icons.Rounded.Search, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(17.dp))
         Box(Modifier.weight(1f)) {
@@ -158,7 +161,7 @@ internal fun LibraryRefreshButton(spinning: Boolean, onClick: () -> Unit) {
             androidx.compose.animation.core.tween(1000, easing = androidx.compose.animation.core.LinearEasing)))
     }
     Icon(Icons.Rounded.Refresh, "Refresh", tint = HarborColors.InkMuted.copy(alpha = if (spinning) 0.6f else 1f),
-        modifier = Modifier.size(32.dp).glass(CircleShape, HarborColors.Elevated.copy(alpha = 0.4f), HarborColors.EdgeSoft.copy(alpha = 0.6f)).clickable(enabled = !spinning, onClick = onClick)
+        modifier = Modifier.size(32.dp).glass(CircleShape, HarborColors.ElevatedSolid.copy(alpha = 0.4f), HarborColors.edgeSoft(0.6f)).clickable(enabled = !spinning, onClick = onClick)
             .padding(8.dp).then(Modifier.graphicsLayer { rotationZ = angle.value }))
 }
 
@@ -192,7 +195,7 @@ internal fun LibraryEmpty(title: String, body: String, icon: ImageVector, listSt
         drawRoundRect(edge, cornerRadius = androidx.compose.ui.geometry.CornerRadius(16.dp.toPx()),
             style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 5.dp.toPx()))))
     }.padding(horizontal = 32.dp, vertical = if (listStyle) 80.dp else 64.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (listStyle) 16.dp else 12.dp)) {
-        if (listStyle) Box(Modifier.size(56.dp).glass(CircleShape, HarborColors.Elevated.copy(alpha = 0.6f), HarborColors.EdgeSoft.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
+        if (listStyle) Box(Modifier.size(56.dp).glass(CircleShape, HarborColors.ElevatedSolid.copy(alpha = 0.6f), HarborColors.edgeSoft(0.6f)), contentAlignment = Alignment.Center) {
             Icon(icon, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(24.dp))
         } else Icon(icon, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(28.dp))
         Text(title, color = HarborColors.Ink, fontSize = if (listStyle) 20.sp else 16.sp, fontWeight = if (listStyle) FontWeight.Medium else FontWeight.SemiBold,
@@ -224,7 +227,7 @@ internal fun LibrarySkeleton(modifier: Modifier) {
         sweep.animateTo(1f, androidx.compose.animation.core.infiniteRepeatable(
             androidx.compose.animation.core.tween(1500, easing = androidx.compose.animation.core.CubicBezierEasing(0.42f, 0f, 0.58f, 1f))))
     }
-    Box(modifier.clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated.copy(alpha = 0.3f)).drawWithContent {
+    Box(modifier.glass(RoundedCornerShape(12.dp), if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.3f)).drawWithContent {
         drawContent()
         val x = sweep.value * size.width
         drawRect(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color.Transparent, HarborColors.Tint.copy(alpha = 0.07f), Color.Transparent),

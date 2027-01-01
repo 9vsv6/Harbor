@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.HarborGlass
 import app.harbor.android.ui.theme.glass
 import app.harbor.android.ui.theme.harborPage
 import kotlinx.coroutines.flow.first
@@ -30,7 +31,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import app.harbor.android.i18n.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
+import app.harbor.android.ui.theme.ModalBottomSheet
 import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
@@ -47,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -280,7 +282,7 @@ fun PluginsScreen(repository: app.harbor.android.data.Repository, onResume: (app
 
 @Composable
 internal fun PluginIcon(url: String?, name: String, size: androidx.compose.ui.unit.Dp) {
-    Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.26f)).background(HarborColors.Raised), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).glass(RoundedCornerShape(size * 0.26f), HarborColors.Raised), contentAlignment = Alignment.Center) {
         Text(name.take(1).uppercase(), color = HarborColors.InkSubtle, fontSize = (size.value * 0.45f).sp, fontWeight = FontWeight.Bold)
         if (url != null) AsyncImage(url, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
     }
@@ -335,9 +337,9 @@ internal fun ShelfSkeleton(side: androidx.compose.ui.unit.Dp, title: String?) {
         title?.let { Text(it, color = HarborColors.Ink, fontSize = 19.sp, fontWeight = FontWeight.SemiBold) }
         repeat(if (title == null) 3 else 1) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (title == null) Box(Modifier.width(130.dp).height(16.dp).clip(RoundedCornerShape(50)).background(HarborColors.Elevated.copy(alpha = alpha)))
+                if (title == null) Box(Modifier.width(130.dp).height(16.dp).graphicsLayer { this.alpha = if (HarborGlass.on) alpha * 2f else 1f }.glass(RoundedCornerShape(50), if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = alpha)))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    repeat(7) { Box(Modifier.width(124.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated.copy(alpha = alpha))) }
+                    repeat(7) { Box(Modifier.width(124.dp).aspectRatio(2f / 3f).graphicsLayer { this.alpha = if (HarborGlass.on) alpha * 2f else 1f }.glass(RoundedCornerShape(12.dp), if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = alpha))) }
                 }
             }
         }
@@ -390,7 +392,7 @@ private fun PluginHero(rows: List<PluginBrowse.Row>, modifier: Modifier, wide: B
     if (slides.isEmpty()) {
         // Nothing came back: no hero, rather than an empty frame that never fills.
         if (settled) return
-        Box(modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(20.dp)).background(HarborColors.Elevated.copy(alpha = 0.25f)).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) {
+        Box(modifier.fillMaxWidth().height(height).glass(RoundedCornerShape(20.dp), if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.25f), HarborColors.EdgeSoft), contentAlignment = Alignment.Center) {
             CircularProgressIndicator(Modifier.size(28.dp), color = HarborColors.Accent, strokeWidth = 2.dp)
         }
         return
@@ -402,7 +404,7 @@ private fun PluginHero(rows: List<PluginBrowse.Row>, modifier: Modifier, wide: B
             if (!pager.isScrollInProgress) pager.animateScrollToPage((pager.currentPage + 1) % slides.size)
         }
     }
-    Box(modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(20.dp)).background(HarborColors.Elevated)) {
+    Box(modifier.fillMaxWidth().height(height).glass(RoundedCornerShape(20.dp), HarborColors.Elevated)) {
         androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
             val t = slides[page]
             Box(Modifier.fillMaxSize().clickable { onOpen(t.item) }) {
@@ -521,7 +523,7 @@ internal fun PluginArrangeSheet(
 @Composable
 private fun ArrangeRow(title: String, kicker: String?, index: Int, count: Int, up: () -> Unit, down: () -> Unit, shown: Pair<Boolean, () -> Unit>?) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(HarborColors.Surface).padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+        Modifier.fillMaxWidth().glass(RoundedCornerShape(10.dp), HarborColors.Surface).padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -539,7 +541,7 @@ private fun ArrangeRow(title: String, kicker: String?, index: Int, count: Int, u
 @Composable
 private fun PluginPoster(item: PluginBrowse.Item, modifier: Modifier, inRow: Boolean = false, onClick: () -> Unit) {
     Column(modifier.clickable(onClick = onClick), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(HarborDisplay.settings.posterRadius.dp)).background(HarborColors.Elevated)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).glass(RoundedCornerShape(HarborDisplay.settings.posterRadius.dp), HarborColors.Elevated)) {
             PluginImage(item.poster, item.posterHeaders, Modifier.fillMaxSize())
             // What the provider says of the file, as PC's listing badges (each behind its setting).
             val prefs = app.harbor.android.data.plugins.Plugins.prefs
@@ -641,7 +643,7 @@ fun PluginTitleScreen(key: String, onBack: () -> Unit, onLinks: (label: String, 
                     Modifier.fillMaxWidth().clickable { play(listOfNotNull(title?.name, label ?: e.name).joinToString(" · "), e.data) }.padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Box(Modifier.width(120.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
+                    Box(Modifier.width(120.dp).aspectRatio(16f / 9f).glass(RoundedCornerShape(8.dp), HarborColors.Elevated), contentAlignment = Alignment.Center) {
                         if (e.poster != null) PluginImage(e.poster, item?.posterHeaders.orEmpty(), Modifier.fillMaxSize())
                         else Icon(Icons.Rounded.PlayArrow, null, tint = HarborColors.InkSubtle)
                     }

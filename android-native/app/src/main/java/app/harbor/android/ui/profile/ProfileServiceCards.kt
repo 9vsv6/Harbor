@@ -1,5 +1,7 @@
 package app.harbor.android.ui.profile
 
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -38,8 +40,7 @@ internal fun ProfileServiceMark(service: String, size: androidx.compose.ui.unit.
 /** PC service-card Shell: 16px header gutters, full-width 86px identity, 8px corners. */
 @Composable
 internal fun ProfileServiceShell(service: String, hideTitle: Boolean, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(HarborColors.Surface)
-        .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(8.dp))) {
+    Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(8.dp), HarborColors.Surface, HarborColors.EdgeSoft)) {
         if (!hideTitle) Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ProfileServiceMark(service, 20.dp)
@@ -119,7 +120,7 @@ internal fun LetterboxdCard(username: String, hideTitle: Boolean, onSettings: ((
     val uri = androidx.compose.ui.platform.LocalUriHandler.current
     ProfileServiceShell("Letterboxd", hideTitle) {
         if (username.isNotEmpty()) Row(
-            Modifier.fillMaxWidth().heightIn(min = 86.dp).background(HarborColors.Canvas.copy(alpha = 0.4f))
+            Modifier.fillMaxWidth().heightIn(min = 86.dp).background(if (HarborGlass.on) androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.16f) else HarborColors.Canvas.copy(alpha = 0.4f))
                 .clickable { runCatching { uri.openUri("https://letterboxd.com/${HarborSocial.enc(username)}/") } }.padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically,
         ) {

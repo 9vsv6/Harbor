@@ -1,5 +1,7 @@
 package app.harbor.android.ui.reviews
 
+import app.harbor.android.ui.theme.glass
+import app.harbor.android.ui.theme.glassWindow
 import app.harbor.android.ui.theme.harborPage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -47,7 +49,7 @@ internal fun ReviewWindow(onClose: () -> Unit, content: @Composable ColumnScope.
         Box(if (tablet) Modifier.fillMaxSize().safeDrawingPadding() else Modifier.fillMaxSize().harborPage(), contentAlignment = Alignment.Center) {
             val shape = RoundedCornerShape(24.dp)
             Column(
-                if (tablet) Modifier.widthIn(max = 620.dp).fillMaxWidth().fillMaxHeight(0.9f).clip(shape).background(HarborColors.Canvas).border(1.dp, HarborColors.EdgeSoft, shape)
+                if (tablet) Modifier.widthIn(max = 620.dp).fillMaxWidth().fillMaxHeight(0.9f).glassWindow(shape, HarborColors.Canvas, HarborColors.EdgeSoft)
                 else Modifier.fillMaxSize(),
                 content = content,
             )
@@ -70,7 +72,7 @@ internal fun KeepRow(active: Boolean = true) {
 
 @Composable
 internal fun ReviewAvatar(author: HarborSocial.Author, size: Dp = 38.dp, onOpenProfile: (String) -> Unit) {
-    Box(Modifier.size(size).clip(CircleShape).background(HarborColors.Raised)
+    Box(Modifier.size(size).glass(CircleShape, HarborColors.Raised)
         .clickable(onClickLabel = "Open ${author.name} profile") { onOpenProfile(author.handle) }, contentAlignment = Alignment.Center) {
         // No picture: Stremio's default avatar, as PC's CatAvatar.
         val cat = androidx.compose.ui.res.painterResource(app.harbor.android.R.drawable.stremio_default_avatar)

@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -263,7 +264,7 @@ internal fun CardRow(
 /** An icon on its rounded tile; a service's logo keeps its own colours. */
 @Composable
 internal fun SettingsIconTile(icon: Painter, logo: Boolean = false, size: Dp = 40.dp) {
-    Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).glass(RoundedCornerShape(size * 0.3f), HarborColors.Elevated), contentAlignment = Alignment.Center) {
         if (logo) androidx.compose.foundation.Image(icon, null, Modifier.size(size * 0.6f).clip(RoundedCornerShape(6.dp)))
         else Icon(icon, null, tint = HarborColors.Ink, modifier = Modifier.size(size * 0.5f))
     }

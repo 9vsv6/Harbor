@@ -1,5 +1,7 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glass
+import app.harbor.android.ui.theme.glassWindow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -119,8 +121,7 @@ internal fun PosterPickerDialog(repository: Repository, meta: Meta, onClose: () 
         ) {
             Column(
                 Modifier.widthIn(max = 620.dp).fillMaxWidth().heightIn(max = screenH * 0.85f)
-                    .clip(RoundedCornerShape(24.dp)).background(HarborColors.Surface)
-                    .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(24.dp))
+                    .glassWindow(RoundedCornerShape(24.dp), HarborColors.Surface, HarborColors.EdgeSoft)
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
             ) {
                 Row(
@@ -133,7 +134,7 @@ internal fun PosterPickerDialog(repository: Repository, meta: Meta, onClose: () 
                         NameText(meta.name, color = HarborColors.InkMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Box(
-                        Modifier.size(36.dp).clip(CircleShape).background(HarborColors.Elevated)
+                        Modifier.size(36.dp).glass(CircleShape, HarborColors.Elevated)
                             .clickable(onClick = onClose),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -219,7 +220,7 @@ private fun PosterGridTile(
         }
     }
     Box(
-        Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(shape).background(HarborColors.Elevated)
+        Modifier.fillMaxWidth().aspectRatio(2f / 3f).glass(shape, HarborColors.Elevated)
             .then(
                 if (selected) Modifier.border(2.dp, HarborColors.Accent, shape)
                 else Modifier.border(1.dp, HarborColors.EdgeSoft, shape),

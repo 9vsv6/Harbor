@@ -1,5 +1,6 @@
 package app.harbor.android.ui.theme
 
+import app.harbor.android.ui.theme.glass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -100,7 +101,7 @@ internal fun InterfaceTab(settings: AppSettings, set: SetSettings) = SettingsFlo
     SizeRow("Row titles", "Headings above every row on Home.", settings.rowTitleScale) { v -> set { s -> s.withTheme { it.copy(rowTitleScale = v) } } }
     SizeRow("Card title size", "Movie and TV show titles beneath poster cards.", settings.cardTitleScale) { v -> set { it.copy(cardTitleScale = v) } }
     // Harbor's preview card: a long title at the chosen size.
-    Box(Modifier.widthIn(max = 180.dp).clip(RoundedCornerShape(8.dp)).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(8.dp)).background(HarborColors.Canvas).padding(12.dp)) {
+    Box(Modifier.widthIn(max = 180.dp).glass(RoundedCornerShape(8.dp), HarborColors.Canvas, HarborColors.EdgeSoft).padding(12.dp)) {
         Text(
             "The Lord of the Rings: The Fellowship of the Ring",
             color = HarborColors.Ink, fontSize = 13.sp * settings.cardTitleScale, lineHeight = 17.sp * settings.cardTitleScale,
@@ -136,8 +137,7 @@ internal fun FontPairGrid(selected: String, custom: List<String>, fixed: String?
                     row.forEach { (id, name, faceId) ->
                         val on = id == selected
                         Column(
-                            Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated)
-                                .border(1.dp, if (on) HarborColors.Ink else HarborColors.EdgeSoft, RoundedCornerShape(10.dp))
+                            Modifier.weight(1f).glass(RoundedCornerShape(10.dp), HarborColors.Elevated, if (on) HarborColors.Ink else HarborColors.EdgeSoft)
                                 .clickable { onPick(id) }.padding(18.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {

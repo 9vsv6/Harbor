@@ -1,7 +1,7 @@
 package app.harbor.android.ui.manga
 
 import android.widget.Toast
-import androidx.compose.material3.AlertDialog
+import app.harbor.android.ui.theme.AlertDialog
 import app.harbor.android.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable

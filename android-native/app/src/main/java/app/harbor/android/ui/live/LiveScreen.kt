@@ -1,5 +1,7 @@
 package app.harbor.android.ui.live
 
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
 import app.harbor.android.ui.theme.harborPage
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.LinearEasing
@@ -174,7 +176,11 @@ private fun Content(wide: Boolean, mode: LiveMode, setMode: (LiveMode) -> Unit, 
 
     val source = sources.firstOrNull { it.id == activeId }
     val sourceButton = @Composable { modifier: Modifier ->
-        if (mode == LiveMode.Radio) AddStationButton(modifier) else SourceButton(source?.name ?: I18n.tr("No playlist"), lineup.channels.size.takeIf { it > 0 }, modifier) { picking = true }
+        if (mode == LiveMode.Radio) AddStationButton(modifier) else Box(modifier) {
+            val channels = lineup.channels.size.takeIf { it > 0 }
+            SourceButton(source?.name ?: I18n.tr("No playlist"), channels, Modifier) { picking = true }
+            SourcesMenu(picking, channels) { picking = false }
+        }
     }
     val search = @Composable { modifier: Modifier ->
         if (mode == LiveMode.Radio) SearchBox(station, I18n.tr("Search stations"), modifier) { station = it }
@@ -248,13 +254,12 @@ private fun Content(wide: Boolean, mode: LiveMode, setMode: (LiveMode) -> Unit, 
             }
         }
     }
-    if (picking) SourcesSheet { picking = false }
 }
 
 @Composable
 internal fun SourceButton(name: String, channels: Int?, modifier: Modifier, onClick: () -> Unit) {
     Row(
-        modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp))
+        modifier.height(44.dp).glass(RoundedCornerShape(12.dp), HarborColors.Elevated, HarborColors.EdgeSoft)
             .clickable(onClick = onClick).padding(start = 14.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -263,7 +268,7 @@ internal fun SourceButton(name: String, channels: Int?, modifier: Modifier, onCl
         channels?.let {
             Text(
                 count(it), color = HarborColors.InkMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                modifier = Modifier.clip(CircleShape).background(HarborColors.Canvas.copy(alpha = 0.7f)).padding(horizontal = 8.dp, vertical = 2.dp),
+                modifier = Modifier.glass(CircleShape, if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.7f)).padding(horizontal = 8.dp, vertical = 2.dp),
             )
         }
         Icon(Icons.Rounded.KeyboardArrowDown, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(18.dp))
@@ -273,12 +278,12 @@ internal fun SourceButton(name: String, channels: Int?, modifier: Modifier, onCl
 @Composable
 internal fun SearchBox(query: String, hint: String, modifier: Modifier, onChange: (String) -> Unit) {
     Row(
-        modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp)).padding(start = 14.dp),
+        modifier.height(44.dp).glass(RoundedCornerShape(12.dp), HarborColors.Elevated, HarborColors.EdgeSoft).padding(start = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Rounded.Search, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(17.dp))
         HTextField(
-            query, onChange, Modifier.weight(1f), singleLine = true,
+            query, onChange, Modifier.weight(1f), singleLine = true, bare = true,
             label = { Text(hint, color = HarborColors.InkSubtle, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         )
         if (query.isNotEmpty()) Box(Modifier.size(40.dp).clip(CircleShape).clickable { onChange("") }, contentAlignment = Alignment.Center) {
@@ -298,7 +303,7 @@ private fun RefreshButton(loading: Boolean, onClick: () -> Unit) {
 @Composable
 internal fun ModeToggle(mode: LiveMode, labels: Boolean, modes: List<LiveMode> = LiveMode.entries, fill: Boolean = false, onPick: (LiveMode) -> Unit) {
     Row(
-        (if (fill) Modifier.fillMaxWidth() else Modifier).height(44.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp)).padding(4.dp),
+        (if (fill) Modifier.fillMaxWidth() else Modifier).height(44.dp).glass(RoundedCornerShape(12.dp), HarborColors.Elevated, HarborColors.EdgeSoft).padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         modes.forEach { m ->
@@ -334,8 +339,7 @@ internal fun EmptyNote(title: String, body: String, action: String, onAction: ()
 private fun ErrorBlock(message: String, onRetry: () -> Unit) {
     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 24.dp), contentAlignment = Alignment.TopCenter) {
         Column(
-            Modifier.widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(HarborColors.Elevated)
-                .border(1.dp, LiveRed.copy(alpha = 0.3f), RoundedCornerShape(16.dp)).padding(24.dp),
+            Modifier.widthIn(max = 560.dp).fillMaxWidth().glass(RoundedCornerShape(16.dp), HarborColors.Elevated, LiveRed.copy(alpha = 0.3f)).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -358,7 +362,7 @@ private fun ErrorBlock(message: String, onRetry: () -> Unit) {
 @Composable
 internal fun LiveSkeleton(mode: LiveMode) {
     val pulse = rememberInfiniteTransition(label = "skeleton").animateFloat(0.3f, 0.65f, infiniteRepeatable(tween(850), RepeatMode.Reverse), label = "pulse")
-    @Composable fun block(modifier: Modifier) = Box(modifier.graphicsLayer { alpha = pulse.value }.clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated))
+    @Composable fun block(modifier: Modifier) = Box(modifier.graphicsLayer { alpha = pulse.value }.glass(RoundedCornerShape(12.dp), HarborColors.Elevated))
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         when (mode) {
             LiveMode.Home -> {

@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glass
 import app.harbor.android.ui.theme.harborPage
 import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -123,7 +124,7 @@ fun SocialScreen(
             Text("Community", color = HarborColors.Ink, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.4).sp, maxLines = 1, modifier = Modifier.weight(1f))
             harbor?.user?.let { me ->
                 Row(
-                    Modifier.clip(CircleShape).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, CircleShape).clickable { profileOf = me.handle ?: me.username }.padding(start = 4.dp, end = 13.dp, top = 4.dp, bottom = 4.dp),
+                    Modifier.glass(CircleShape, HarborColors.Surface, HarborColors.EdgeSoft).clickable { profileOf = me.handle ?: me.username }.padding(start = 4.dp, end = 13.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Avatar(app.harbor.android.data.HarborProfile.image(me.avatar), me.username, 28.dp)
@@ -213,7 +214,7 @@ private fun presenceLabel(p: String?) = when (p) { "online" -> "Online"; "away" 
 @Composable
 private fun Avatar(url: String?, name: String, size: Dp, presence: String? = null) {
     Box {
-        Box(Modifier.size(size).clip(CircleShape).background(HarborColors.Raised), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(size).glass(CircleShape, HarborColors.Raised), contentAlignment = Alignment.Center) {
             // No picture: Stremio's default avatar, as PC's CatAvatar.
             val cat = androidx.compose.ui.res.painterResource(app.harbor.android.R.drawable.stremio_default_avatar)
             AsyncImage(url, name, contentScale = ContentScale.Crop, modifier = Modifier.size(size).clip(CircleShape), error = cat, fallback = cat)
@@ -337,7 +338,7 @@ private fun InboxTab(repository: Repository, harbor: HarborSession, onOpen: (Str
     val list = inbox?.conversations?.filter { q.isEmpty() || (it.other?.name ?: "").lowercase().contains(q) || (it.other?.handle ?: "").lowercase().contains(q) }
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
         Row(
-            Modifier.fillMaxWidth().height(36.dp).clip(CircleShape).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, CircleShape).padding(horizontal = 12.dp),
+            Modifier.fillMaxWidth().height(36.dp).glass(CircleShape, HarborColors.Elevated, HarborColors.EdgeSoft).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(Icons.Rounded.Search, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(15.dp))
@@ -350,10 +351,10 @@ private fun InboxTab(repository: Repository, harbor: HarborSession, onOpen: (Str
             when {
                 list == null -> items(5) {
                     Row(Modifier.padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Box(Modifier.size(40.dp).clip(CircleShape).background(HarborColors.Elevated))
+                        Box(Modifier.size(40.dp).glass(CircleShape, HarborColors.Elevated))
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Box(Modifier.width(110.dp).height(12.dp).clip(RoundedCornerShape(4.dp)).background(HarborColors.Elevated))
-                            Box(Modifier.width(200.dp).height(10.dp).clip(RoundedCornerShape(4.dp)).background(HarborColors.Elevated))
+                            Box(Modifier.width(110.dp).height(12.dp).glass(RoundedCornerShape(4.dp), HarborColors.Elevated))
+                            Box(Modifier.width(200.dp).height(10.dp).glass(RoundedCornerShape(4.dp), HarborColors.Elevated))
                         }
                     }
                 }
@@ -494,7 +495,7 @@ private fun ChatView(repository: Repository, conversationId: String, name: Strin
                         }
                         Text(dmClock(m.at) + if (m.edited && !m.deleted) " · edited" else "", color = HarborColors.InkSubtle, fontSize = 10.sp, modifier = Modifier.padding(top = 2.dp))
                         if (reacting == m.id) Row(
-                            Modifier.padding(top = 4.dp).clip(CircleShape).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, CircleShape).padding(horizontal = 6.dp),
+                            Modifier.padding(top = 4.dp).glass(CircleShape, HarborColors.Elevated, HarborColors.EdgeSoft).padding(horizontal = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             QUICK_REACTIONS.forEach { e -> Text(e, fontSize = 20.sp, modifier = Modifier.clip(CircleShape).clickable { reacting = null; react(m, e) }.padding(6.dp)) }
@@ -507,8 +508,7 @@ private fun ChatView(repository: Repository, conversationId: String, name: Strin
         // PC's composer: a pill text box and the round accent send button.
         Row(Modifier.fillMaxWidth().padding(bottom = LocalRadioRoom.current).padding(12.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(
-                Modifier.weight(1f).heightIn(min = 40.dp, max = 140.dp).clip(RoundedCornerShape(20.dp)).background(HarborColors.Elevated)
-                    .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(20.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
+                Modifier.weight(1f).heightIn(min = 40.dp, max = 140.dp).glass(RoundedCornerShape(20.dp), HarborColors.Elevated, HarborColors.EdgeSoft).padding(horizontal = 14.dp, vertical = 10.dp),
             ) {
                 if (draft.isEmpty()) Text(app.harbor.android.i18n.I18n.with("Message {name}", name), color = HarborColors.InkSubtle, fontSize = 13.5.sp)
                 BasicTextField(draft, { draft = it.take(2000) }, textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 13.5.sp), cursorBrush = SolidColor(HarborColors.Accent), modifier = Modifier.fillMaxWidth())
@@ -553,7 +553,7 @@ private fun InvitesTab(repository: Repository, harbor: HarborSession) {
             pending.isEmpty() -> item { EmptyCard("No pending invitations.", "Recently declined or expired invitations are not shown again.") }
             else -> items(pending, key = { it.id }) { inv ->
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(16.dp)).padding(12.dp),
+                    Modifier.fillMaxWidth().glass(RoundedCornerShape(16.dp), HarborColors.Elevated, HarborColors.EdgeSoft).padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     inv.poster?.let { AsyncImage(it, null, contentScale = ContentScale.Crop, modifier = Modifier.size(46.dp, 68.dp).clip(RoundedCornerShape(8.dp))) }

@@ -1,5 +1,7 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -36,7 +38,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Upload
-import androidx.compose.material3.AlertDialog
+import app.harbor.android.ui.theme.AlertDialog
 import app.harbor.android.i18n.Icon
 import app.harbor.android.i18n.Text
 import androidx.compose.material3.TextButton
@@ -93,11 +95,10 @@ private fun StreamRowPreview(settings: AppSettings, caption: String, sample: Str
     val stream = sample?.let { Stream(url = SAMPLE.url, name = "Source", title = it, behaviorHints = StreamHints(filename = it)) } ?: SAMPLE
     Column(Modifier.fillMaxWidth().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(HarborColors.Elevated.copy(alpha = 0.4f))
-                .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(16.dp)).padding(16.dp),
+            Modifier.fillMaxWidth().glass(RoundedCornerShape(16.dp), if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.4f), HarborColors.EdgeSoft).padding(16.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Box(Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Raised), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(52.dp).glass(RoundedCornerShape(12.dp), HarborColors.Raised), contentAlignment = Alignment.Center) {
                 Text("S", color = HarborColors.InkMuted, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -150,12 +151,11 @@ internal fun StreamBadgesPage(settings: AppSettings, set: ((AppSettings) -> AppS
                             val off = kind.id in settings.hiddenBadges
                             val custom = kind.id in settings.badgeArt
                             Column(
-                                Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated)
-                                    .border(1.dp, if (editing == kind) HarborColors.Accent else HarborColors.EdgeSoft, RoundedCornerShape(10.dp))
+                                Modifier.weight(1f).glass(RoundedCornerShape(10.dp), HarborColors.Elevated, if (editing == kind) HarborColors.Accent else HarborColors.EdgeSoft)
                                     .clickable { editing = kind }.padding(10.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Box(Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(6.dp)).background(HarborColors.Canvas), contentAlignment = Alignment.Center) {
+                                Box(Modifier.fillMaxWidth().height(56.dp).glass(RoundedCornerShape(6.dp), HarborColors.Canvas), contentAlignment = Alignment.Center) {
                                     if (off) Icon(Icons.Outlined.VisibilityOff, "Hidden", tint = HarborColors.InkSubtle, modifier = Modifier.size(20.dp))
                                     else FormatBadge(kind, 26.dp)
                                     if (off || custom) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(10.dp).clip(CircleShape).background(HarborColors.Accent))
@@ -213,7 +213,7 @@ private fun KindEditor(kind: BadgeKind, settings: AppSettings, set: ((AppSetting
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Box(Modifier.fillMaxWidth().heightIn(min = 112.dp).clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxWidth().heightIn(min = 112.dp).glass(RoundedCornerShape(10.dp), HarborColors.Elevated), contentAlignment = Alignment.Center) {
                     FormatBadge(kind, 48.dp)
                 }
                 SettingsLabel("Image address")
@@ -263,11 +263,11 @@ internal fun BadgeRulesPage(settings: AppSettings, set: ((AppSettings) -> AppSet
     if (rules.isNotEmpty()) Text("${rules.count { it.enabled }} of ${rules.size} on".uppercase(), color = HarborColors.InkSubtle, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.72.sp)
     RowText("Search rules", "Narrow the list below by rule name or by the pattern text.", Modifier.padding(top = 10.dp))
     Row(
-        Modifier.widthIn(max = 520.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated).padding(start = 14.dp),
+        Modifier.widthIn(max = 520.dp).fillMaxWidth().glass(RoundedCornerShape(10.dp), HarborColors.Elevated).padding(start = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Rounded.Search, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(18.dp))
-        HTextField(query, { query = it }, Modifier.weight(1f), label = { Text("Name or pattern") }, singleLine = true)
+        HTextField(query, { query = it }, Modifier.weight(1f), label = { Text("Name or pattern") }, singleLine = true, bare = true)
     }
     if (rules.isNotEmpty()) {
         RowRule()
@@ -354,7 +354,7 @@ private fun Callout(text: String) {
 private fun QualTag(text: String, modifier: Modifier = Modifier) {
     Text(
         text.uppercase(), color = HarborColors.InkSubtle, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.72.sp,
-        modifier = modifier.clip(RoundedCornerShape(6.dp)).background(HarborColors.Elevated).padding(horizontal = 8.dp, vertical = 2.dp),
+        modifier = modifier.glass(RoundedCornerShape(6.dp), HarborColors.Elevated).padding(horizontal = 8.dp, vertical = 2.dp),
     )
 }
 
@@ -507,7 +507,7 @@ private fun PackCard(pack: BadgePack, busy: Boolean, installed: Boolean, modifie
                 Text(pack.name, color = HarborColors.Ink, fontSize = 16.5.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f, fill = false))
                 Text(
                     (if (pack.url == null) "Art remap" else "Ruleset").uppercase(), color = HarborColors.InkSubtle, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.72.sp,
-                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(HarborColors.Raised).padding(horizontal = 8.dp, vertical = 2.dp),
+                    modifier = Modifier.glass(RoundedCornerShape(6.dp), HarborColors.Raised).padding(horizontal = 8.dp, vertical = 2.dp),
                 )
             }
             Text(app.harbor.android.i18n.I18n.with("by {name}", pack.author.toString()) + " · ${pack.count}", color = HarborColors.InkMuted, fontSize = 15.sp)
@@ -517,12 +517,12 @@ private fun PackCard(pack: BadgePack, busy: Boolean, installed: Boolean, modifie
         val loaded = remember(pack.id) { androidx.compose.runtime.mutableStateListOf<String>() }
         val previews = pack.previews.filter { it !in failed }
         if (previews.isNotEmpty()) Row(
-            Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(10.dp)).background(HarborColors.Canvas).padding(horizontal = 12.dp),
+            Modifier.fillMaxWidth().height(44.dp).glass(RoundedCornerShape(10.dp), HarborColors.Canvas).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             previews.forEach { url ->
                 androidx.compose.runtime.key(url) {
-                    val waiting = if (url in loaded) Modifier else Modifier.width(56.dp).clip(RoundedCornerShape(6.dp)).background(HarborColors.Elevated)
+                    val waiting = if (url in loaded) Modifier else Modifier.width(56.dp).glass(RoundedCornerShape(6.dp), HarborColors.Elevated)
                     AsyncImage(
                         url, null, contentScale = ContentScale.Fit, modifier = Modifier.height(28.dp).widthIn(max = 80.dp).then(waiting),
                         onSuccess = { if (url !in loaded) loaded += url }, onError = { if (url !in failed) failed += url },

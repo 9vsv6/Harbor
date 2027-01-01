@@ -66,7 +66,7 @@ import androidx.compose.ui.unit.sp
  */
 
 private val Hairline get() = HarborColors.Tint.copy(alpha = 0.05f)
-private val Edge get() = lerp(HarborColors.Raised, HarborColors.InkSubtle, 0.34f).copy(alpha = 0.251f)
+private val Edge get() = lerp(HarborColors.RaisedSolid, HarborColors.InkSubtle, 0.34f).copy(alpha = 0.251f)
 
 /** "‹ Back", the page title, and the search field, as Harbor's phone settings header. */
 @Composable
@@ -455,10 +455,12 @@ fun HTextField(
     minLines: Int = 1,
     visualTransformation: VisualTransformation = VisualTransformation.None,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    /** It sits in a field of the caller's own: under the glass theme a second pane showed inside it. */
+    bare: Boolean = false,
 ) {
     val typing = rememberTvTyping()
     Box(
-        modifier.heightIn(min = 46.dp).clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated).tvFieldRing(RoundedCornerShape(10.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
+        modifier.heightIn(min = 46.dp).then(if (bare && app.harbor.android.ui.theme.HarborGlass.on) Modifier else Modifier.glass(RoundedCornerShape(10.dp), HarborColors.Elevated)).tvFieldRing(RoundedCornerShape(10.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
         contentAlignment = if (minLines > 1) Alignment.TopStart else Alignment.CenterStart,
     ) {
         if (value.isEmpty() && label != null) {

@@ -1,5 +1,8 @@
 package app.harbor.android.ui.sharedlist
 
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
+import app.harbor.android.ui.theme.glassWindow
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -185,9 +188,7 @@ fun SharedListShareButton(
     Box(
         modifier
             .size(32.dp)
-            .clip(CircleShape)
-            .background(HarborColors.Elevated)
-            .border(1.dp, HarborColors.EdgeSoft, CircleShape)
+            .glass(CircleShape, HarborColors.Elevated, HarborColors.EdgeSoft)
             .clickable { sharing = true },
         contentAlignment = Alignment.Center,
     ) {
@@ -352,10 +353,11 @@ fun ListShareDialog(
                     scaleX = 0.96f + entrance * 0.04f
                     scaleY = scaleX
                     translationY = (1f - entrance) * 6.dp.toPx()
-                },
-            color = HarborColors.Surface,
+                }
+                .then(if (HarborGlass.on) Modifier.glassWindow(RoundedCornerShape(12.dp), HarborColors.Surface, HarborColors.EdgeSoft) else Modifier),
+            color = if (HarborGlass.on) androidx.compose.ui.graphics.Color.Transparent else HarborColors.Surface,
             shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(1.dp, HarborColors.EdgeSoft),
+            border = if (HarborGlass.on) null else BorderStroke(1.dp, HarborColors.EdgeSoft),
         ) {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Row(
@@ -496,9 +498,7 @@ fun ListShareDialog(
                             Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 42.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(HarborColors.Elevated)
-                                .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(6.dp))
+                                .glass(RoundedCornerShape(6.dp), HarborColors.Elevated, HarborColors.EdgeSoft)
                                 .clickable { systemShare("$shareText\n$url") }
                                 .padding(horizontal = 14.dp, vertical = 10.dp),
                             horizontalArrangement = Arrangement.Center,
@@ -548,9 +548,7 @@ private fun ListCopyRow(
                 Modifier
                     .weight(1f)
                     .heightIn(min = if (primary) 44.dp else 36.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(HarborColors.Elevated)
-                    .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(6.dp))
+                    .glass(RoundedCornerShape(6.dp), HarborColors.Elevated, HarborColors.EdgeSoft)
                     .padding(12.dp),
             ) {
                 Text(

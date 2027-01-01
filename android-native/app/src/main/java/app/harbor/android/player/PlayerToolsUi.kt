@@ -1,5 +1,6 @@
 package app.harbor.android.player
 
+import app.harbor.android.ui.theme.glassWindow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.runtime.mutableStateOf
@@ -275,7 +276,7 @@ private fun loopText(loop: AbLoop) = I18n.tr("Looping {a} – {b}").replace("{a}
 @Composable
 private fun Pill(content: @Composable () -> Unit) {
     Row(
-        Modifier.clip(CircleShape).background(Color(0xD9000000)).border(1.dp, Color(0x66505154), CircleShape).padding(horizontal = 14.dp, vertical = 6.dp),
+        Modifier.glassWindow(CircleShape, Color(0xD9000000), Color(0x66505154)).padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp),
     ) { content() }
 }

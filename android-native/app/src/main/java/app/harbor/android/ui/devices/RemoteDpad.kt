@@ -1,5 +1,7 @@
 package app.harbor.android.ui.devices
 
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -166,7 +168,7 @@ internal fun RemoteDpad(
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     UtilityRow(connected, onOpenSpeedSleep, onOpenKeyboard, onVoice, onOpenServices, onMore)
-                    Box(Modifier.widthIn(max = 352.dp).fillMaxWidth().height(1.dp).background(HarborColors.EdgeSoft.copy(alpha = 0.6f)))
+                    Box(Modifier.widthIn(max = 352.dp).fillMaxWidth().height(1.dp).background(HarborColors.edgeSoft(0.6f)))
                     ControlPager(now, connected, quickServices, onConfirmLeave)
                 }
             }
@@ -183,7 +185,7 @@ internal fun RemoteDpad(
                 TargetRow(now, connected, onOpenPlayOn)
                 SegmentedPad(padSize, connected)
                 UtilityRow(connected, onOpenSpeedSleep, onOpenKeyboard, onVoice, onOpenServices, onMore)
-                Box(Modifier.widthIn(max = 352.dp).fillMaxWidth().height(1.dp).background(HarborColors.EdgeSoft.copy(alpha = 0.6f)))
+                Box(Modifier.widthIn(max = 352.dp).fillMaxWidth().height(1.dp).background(HarborColors.edgeSoft(0.6f)))
                 ControlPager(now, connected, quickServices, onConfirmLeave)
             }
         }
@@ -412,9 +414,8 @@ private fun SegmentedPad(size: Dp, enabled: Boolean) {
                         scaleX = okScale
                         scaleY = okScale
                     }
-                    .shadow(14.dp, CircleShape)
-                    .clip(CircleShape)
-                    .background(HarborColors.Raised)
+                    .shadow(if (app.harbor.android.ui.theme.HarborGlass.on) 0.dp else 14.dp, CircleShape)
+                    .glass(CircleShape, HarborColors.Raised)
                     .border(
                         1.dp,
                         Brush.verticalGradient(listOf(HarborColors.Tint.copy(alpha = 0.14f), Color.Transparent)),
@@ -534,7 +535,7 @@ private fun VoiceUtilButton(enabled: Boolean, onClick: () -> Unit) {
     val ink = HarborColors.OnAccent
     Box(
         Modifier.size(56.dp)
-            .shadow(10.dp, CircleShape)
+            .shadow(if (app.harbor.android.ui.theme.HarborGlass.on) 0.dp else 10.dp, CircleShape)
             .clip(CircleShape)
             .background(HarborColors.Accent)
             .semantics {
@@ -726,9 +727,7 @@ private fun CircleControl(
         Modifier.size(dim).shadow(10.dp, CircleShape).clip(CircleShape).background(HarborColors.Accent)
     } else {
         Modifier.size(dim)
-            .clip(CircleShape)
-            .background(HarborColors.Elevated.copy(alpha = 0.6f))
-            .border(1.dp, HarborColors.EdgeSoft.copy(alpha = 0.5f), CircleShape)
+            .glass(CircleShape, if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.6f), HarborColors.edgeSoft(0.5f))
     }
     Box(
         mod.clickable(enabled = enabled) {
@@ -748,9 +747,7 @@ private fun VolumeDownControl(enabled: Boolean, onClick: () -> Unit) {
     val ink = HarborColors.Ink
     Box(
         Modifier.size(54.dp)
-            .clip(CircleShape)
-            .background(HarborColors.Elevated.copy(alpha = 0.6f))
-            .border(1.dp, HarborColors.EdgeSoft.copy(alpha = 0.5f), CircleShape)
+            .glass(CircleShape, if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.6f), HarborColors.edgeSoft(0.5f))
             .semantics {
                 contentDescription = desc
                 role = Role.Button
@@ -805,9 +802,7 @@ private fun QuickProviderCard(
     Box(
         modifier.aspectRatio(16f / 10f)
             .heightIn(min = 44.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(HarborColors.Elevated.copy(alpha = 0.6f))
-            .border(1.dp, HarborColors.EdgeSoft.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+            .glass(RoundedCornerShape(12.dp), if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.6f), HarborColors.edgeSoft(0.5f))
             .semantics {
                 contentDescription = service.name
                 role = Role.Button

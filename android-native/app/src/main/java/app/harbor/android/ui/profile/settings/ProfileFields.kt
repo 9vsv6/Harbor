@@ -1,5 +1,8 @@
 package app.harbor.android.ui.profile.settings
 
+import app.harbor.android.ui.theme.DropdownMenu
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
 import android.net.Uri
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -160,7 +163,7 @@ internal fun ProfileAboutEditor(value: String, enabled: Boolean, onChange: (Stri
                     Text(if (preview) "Edit" else "Preview", color = HarborColors.InkSubtle, fontSize = 12.sp)
                 }
             }
-            if (preview) Box(Modifier.fillMaxWidth().heightIn(min = 120.dp).background(HarborColors.Canvas.copy(alpha = .4f), RoundedCornerShape(8.dp)).padding(12.dp)) {
+            if (preview) Box(Modifier.fillMaxWidth().heightIn(min = 120.dp).glass(RoundedCornerShape(8.dp), if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = .4f)).padding(12.dp)) {
                 if (value.isBlank()) Text("Nothing to preview yet.", color = HarborColors.InkSubtle, fontSize = 13.sp)
                 else SettingsHtmlPreview(remember(value) { aboutPreviewDocument(value) }, Modifier.fillMaxWidth().height(240.dp))
             } else ProfileTextField(value, { onChange(it.take(4000)) }, Modifier.fillMaxWidth(), minLines = 8, enabled = enabled, compact = true,

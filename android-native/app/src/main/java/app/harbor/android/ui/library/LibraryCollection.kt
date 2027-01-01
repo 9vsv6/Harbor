@@ -105,7 +105,7 @@ private fun LibraryCollectionPoster(repository: Repository, meta: Meta, onOpen: 
         if (app.harbor.android.data.SavedTitles.has(app.harbor.android.ui.HarborDisplay.myListIds, meta)) {
             Icon(Icons.Rounded.Close, "Remove from library", tint = HarborColors.Ink,
                 modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(28.dp).clip(CircleShape).background(HarborColors.Canvas.copy(alpha = 0.85f)).clickable { confirm = true }.padding(7.dp))
-            androidx.compose.material3.DropdownMenu(confirm, { confirm = false }, containerColor = HarborColors.Elevated) {
+            app.harbor.android.ui.theme.DropdownMenu(confirm, { confirm = false }, containerColor = HarborColors.Elevated) {
                 androidx.compose.material3.DropdownMenuItem(text = { Text("Confirm remove") }, onClick = { if (repository.isSaved(meta)) repository.toggleSaved(meta); confirm = false })
             }
         }

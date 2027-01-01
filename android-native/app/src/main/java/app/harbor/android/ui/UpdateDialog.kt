@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import app.harbor.android.data.AppUpdate
+import app.harbor.android.ui.theme.glassWindow
 
 /**
  * Checks GitHub for a newer Harbor once per launch and, when there is one, offers it: its notes,
@@ -52,8 +53,7 @@ fun UpdateDialog(release: AppUpdate.Release, downloading: AppUpdate.Status.Downl
     val focus = remember { FocusRequester() }
     Dialog(onDismissRequest = { if (downloading == null) onLater() }) {
         Column(
-            Modifier.widthIn(max = 520.dp).fillMaxWidth().background(HarborColors.Surface, RoundedCornerShape(22.dp))
-                .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(22.dp)).padding(24.dp),
+            Modifier.widthIn(max = 520.dp).fillMaxWidth().glassWindow(RoundedCornerShape(22.dp), HarborColors.Surface, HarborColors.EdgeSoft).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Text("UPDATE AVAILABLE", color = HarborColors.Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)

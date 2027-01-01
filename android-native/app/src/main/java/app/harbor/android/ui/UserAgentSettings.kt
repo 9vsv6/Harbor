@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glass
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -64,7 +65,7 @@ internal fun UserAgentSettings() {
             Text("Used by", color = HarborColors.InkSubtle, fontSize = 12.5.sp, modifier = Modifier.align(Alignment.CenterVertically))
             for (kind in listOf("Manga", "eBooks", "Plugins")) Text(
                 kind, color = HarborColors.Ink, fontSize = 12.5.sp, fontWeight = FontWeight.Medium,
-                modifier = Modifier.clip(CircleShape).background(HarborColors.Elevated).padding(horizontal = 12.dp, vertical = 5.dp),
+                modifier = Modifier.glass(CircleShape, HarborColors.Elevated).padding(horizontal = 12.dp, vertical = 5.dp),
             )
         }
         ExtensionNet.AGENTS.forEach { (label, agent) ->
@@ -105,7 +106,7 @@ private fun AgentCard(icon: ImageVector, label: String, agent: String, on: Boole
     ) {
         Icon(
             icon, null, tint = if (on) HarborColors.Accent else HarborColors.InkMuted,
-            modifier = Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Raised).padding(10.dp),
+            modifier = Modifier.size(42.dp).glass(RoundedCornerShape(12.dp), HarborColors.Raised).padding(10.dp),
         )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {

@@ -2,6 +2,8 @@
 
 package app.harbor.android.ui.wrapped
 
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -74,20 +76,25 @@ private fun WrappedCard(tint: Boolean = false, content: @Composable ColumnScope.
             Brush.linearGradient(
                 listOf(
                     HarborColors.Accent.copy(alpha = 0.15f),
-                    HarborColors.Elevated.copy(alpha = 0.50f),
-                    HarborColors.Elevated.copy(alpha = 0.30f),
+                    HarborColors.ElevatedSolid.copy(alpha = 0.50f),
+                    HarborColors.ElevatedSolid.copy(alpha = 0.30f),
                 ),
             ),
         )
     } else {
-        Modifier.background(HarborColors.Elevated.copy(alpha = 0.45f))
+        Modifier.background(HarborColors.ElevatedSolid.copy(alpha = 0.45f))
     }
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(shape)
-            .then(bgModifier)
-            .border(1.dp, HarborColors.EdgeSoft.copy(alpha = 0.6f), shape)
+            .then(
+                if (HarborGlass.on) {
+                    Modifier.glass(shape, HarborColors.Elevated)
+                        .then(if (tint) Modifier.background(Brush.linearGradient(listOf(HarborColors.Accent.copy(alpha = 0.15f), Color.Transparent))) else Modifier)
+                } else {
+                    Modifier.clip(shape).then(bgModifier).border(1.dp, HarborColors.edgeSoft(0.6f), shape)
+                },
+            )
             .padding(24.dp),
         content = content,
     )
@@ -186,9 +193,7 @@ fun HighlightsCard(stats: WrappedStats) {
                     Box(
                         Modifier
                             .size(36.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(HarborColors.Canvas.copy(alpha = 0.6f))
-                            .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp)),
+                            .glass(RoundedCornerShape(12.dp), if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.6f), HarborColors.EdgeSoft),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(row.icon, null, tint = HarborColors.Accent, modifier = Modifier.size(17.dp))
@@ -227,8 +232,7 @@ fun SplitCard(stats: WrappedStats) {
                         Modifier
                             .weight(1f)
                             .height(10.dp)
-                            .clip(CircleShape)
-                            .background(HarborColors.Canvas.copy(alpha = 0.7f)),
+                            .glass(CircleShape, if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.7f)),
                     ) {
                         val frac = (count / total).coerceIn(0f, 1f)
                         if (frac > 0f) {
@@ -278,8 +282,7 @@ fun TopTitlesCard(stats: WrappedStats, onOpen: (TopTitle) -> Unit) {
                         Modifier
                             .width(36.dp)
                             .aspectRatio(2f / 3f)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(HarborColors.Elevated),
+                            .glass(RoundedCornerShape(6.dp), HarborColors.Elevated),
                         contentAlignment = Alignment.Center,
                     ) {
                         val poster = stats.posters[title.id]
@@ -334,9 +337,7 @@ fun ActorsCard(stats: WrappedStats) {
                             Box(
                                 Modifier
                                     .size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(HarborColors.Canvas.copy(alpha = 0.7f))
-                                    .border(1.dp, HarborColors.EdgeSoft, CircleShape),
+                                    .glass(CircleShape, if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.7f), HarborColors.EdgeSoft),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 if (actor.photo != null) {
@@ -385,8 +386,7 @@ fun GenresCard(stats: WrappedStats) {
                         Modifier
                             .weight(1f)
                             .height(8.dp)
-                            .clip(CircleShape)
-                            .background(HarborColors.Canvas.copy(alpha = 0.7f)),
+                            .glass(CircleShape, if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.7f)),
                     ) {
                         Box(
                             Modifier
@@ -458,8 +458,7 @@ fun WrappedEmpty() {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(HarborColors.Canvas.copy(alpha = 0.3f))
+            .glass(RoundedCornerShape(24.dp), if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.3f))
             .drawBehind {
                 drawRoundRect(
                     edge,

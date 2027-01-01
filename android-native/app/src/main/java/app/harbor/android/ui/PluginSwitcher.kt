@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,7 +33,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
+import app.harbor.android.ui.theme.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -109,7 +110,7 @@ internal fun PluginSwitcher(
             }
             near.forEach { p ->
                 Box(
-                    Modifier.size(Tall).clip(Tile).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, Tile)
+                    Modifier.size(Tall).glass(Tile, HarborColors.Surface, HarborColors.EdgeSoft)
                         .semantics { contentDescription = p.name }.clickable { onPick(p.id) },
                     contentAlignment = Alignment.Center,
                 ) { Picture(p, 38.dp, p.id in loading) }
@@ -166,7 +167,7 @@ private fun LazyGridScope.header(key: String, text: String) = item(key = "h:$key
 
 @Composable
 private fun Choice(p: InstalledPlugin, on: Boolean, onClick: () -> Unit) = Row(
-    Modifier.fillMaxWidth().height(62.dp).clip(Tile).background(if (on) HarborColors.Accent.copy(alpha = 0.1f) else HarborColors.Elevated.copy(alpha = 0.55f))
+    Modifier.fillMaxWidth().height(62.dp).clip(Tile).background(if (on) HarborColors.Accent.copy(alpha = 0.1f) else HarborColors.ElevatedSolid.copy(alpha = 0.55f))
         .border(1.dp, if (on) HarborColors.Accent.copy(alpha = 0.7f) else HarborColors.EdgeSoft, Tile)
         .semantics { selected = on }.clickable(onClick = onClick).padding(horizontal = 10.dp),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp),

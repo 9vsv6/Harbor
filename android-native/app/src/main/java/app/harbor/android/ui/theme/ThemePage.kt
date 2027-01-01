@@ -1,5 +1,6 @@
 package app.harbor.android.ui.theme
 
+import app.harbor.android.ui.theme.glass
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -288,12 +289,12 @@ private fun CustomTile(settings: AppSettings, modifier: Modifier, onUse: () -> U
     }
     val edge = HarborColors.Edge
     Column(
-        modifier.heightIn(min = 148.dp).clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated)
+        modifier.heightIn(min = 148.dp).glass(RoundedCornerShape(10.dp), HarborColors.Elevated)
             .drawBehind { drawRoundRect(edge, cornerRadius = CornerRadius(10.dp.toPx()), style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx())))) }
             .clickable(onClick = onEdit).padding(14.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
     ) {
-        Box(Modifier.size(44.dp).clip(CircleShape).background(HarborColors.Raised), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(44.dp).glass(CircleShape, HarborColors.Raised), contentAlignment = Alignment.Center) {
             Icon(Icons.Rounded.Add, null, tint = HarborColors.Ink, modifier = Modifier.size(22.dp))
         }
         Text("Custom", color = HarborColors.Ink, fontSize = 16.5.sp, fontWeight = FontWeight.SemiBold)
@@ -310,7 +311,7 @@ private fun BackgroundPicker(settings: AppSettings, set: SetSettings) = Settings
         image?.let { java.io.File(it).delete() }
         set { s -> s.withTheme { it.copy(themeBackground = path) } }
     }
-    Box(Modifier.widthIn(max = 640.dp).fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated)) {
+    Box(Modifier.widthIn(max = 640.dp).fillMaxWidth().aspectRatio(16f / 9f).glass(RoundedCornerShape(10.dp), HarborColors.Elevated)) {
         if (image != null) {
             AsyncImage(java.io.File(image), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (HarborLook.palette.light) 0f else 0.45f)))
@@ -414,7 +415,7 @@ private fun EditorButtons(canDelete: Boolean, changed: Boolean, onBack: () -> Un
 @Composable
 private fun ColorChip(hex: String) {
     Row(
-        Modifier.clip(RoundedCornerShape(8.dp)).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 9.dp),
+        Modifier.glass(RoundedCornerShape(8.dp), HarborColors.Elevated, HarborColors.EdgeSoft).padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp),
     ) {
         Box(Modifier.size(20.dp).clip(CircleShape).background(css(hex)).border(1.dp, HarborColors.Edge, CircleShape))
@@ -434,7 +435,7 @@ internal fun ColorDialog(title: String, hex: String, onChange: (String) -> Unit,
     fun send() { CssColor.toHex(android.graphics.Color.HSVToColor(floatArrayOf(hue, full, bright))).let { typed = it; onChange(it) } }
     Dialog(onDismissRequest = onDone) {
         Column(
-            Modifier.widthIn(max = 360.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(16.dp)).padding(18.dp),
+            Modifier.widthIn(max = 360.dp).fillMaxWidth().glassWindow(RoundedCornerShape(16.dp), HarborColors.Surface, HarborColors.EdgeSoft).padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Text(title, color = HarborColors.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)

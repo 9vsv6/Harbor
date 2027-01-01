@@ -2,6 +2,9 @@
 // and src/components/reader-background/*.
 package app.harbor.android.ui.manga
 
+import app.harbor.android.ui.theme.glassSource
+import app.harbor.android.ui.theme.glassWindow
+import app.harbor.android.ui.theme.glass
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -86,13 +89,13 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.DropdownMenu
+import app.harbor.android.ui.theme.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.ui.graphics.luminance
 import app.harbor.android.data.manga.PageProgress
-import androidx.compose.material3.AlertDialog
+import app.harbor.android.ui.theme.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import app.harbor.android.i18n.Icon
 import androidx.compose.material3.Switch
@@ -671,7 +674,7 @@ fun MangaReaderScreen(
         }
 
         // Main reading surface, inside the pinch/double-tap zoom (ReaderZoom.kt)
-        Box(Modifier.fillMaxSize().readerZoomGestures(zoom, panVertical = prefs.readerMode != ReaderMode.LONG && prefs.readerMode != ReaderMode.LONG_H)) {
+        Box(Modifier.fillMaxSize().then(app.harbor.android.ui.theme.LocalGlassSource.current?.let { Modifier.glassSource(it) } ?: Modifier).then(if (prefs.customBgPath == null) Modifier.background(bgColor) else Modifier).readerZoomGestures(zoom, panVertical = prefs.readerMode != ReaderMode.LONG && prefs.readerMode != ReaderMode.LONG_H)) {
         Box(Modifier.fillMaxSize().readerZoomLayer(zoom), contentAlignment = Alignment.Center) {
         when {
             loading -> {
@@ -894,9 +897,7 @@ fun MangaReaderScreen(
             }
             Row(
                 Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(HarborColors.Canvas.copy(alpha = 0.9f))
-                    .border(1.dp, HarborColors.EdgeSoft.copy(alpha = 0.7f), RoundedCornerShape(50))
+                    .glassWindow(RoundedCornerShape(50), HarborColors.Canvas.copy(alpha = 0.9f), HarborColors.edgeSoft(0.7f))
                     .padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -936,8 +937,7 @@ fun MangaReaderScreen(
                 } else {
                     Row(
                         Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(HarborColors.Elevated)
+                            .glassWindow(RoundedCornerShape(50), HarborColors.Elevated)
                             .clickable(onClick = onClose)
                             .padding(horizontal = 14.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -958,7 +958,7 @@ fun MangaReaderScreen(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .background(HarborColors.Rail.copy(alpha = 0.851f))
+                    .glassWindow(androidx.compose.ui.graphics.RectangleShape, HarborColors.Rail.copy(alpha = 0.851f))
                     .statusBarsPadding()
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1106,8 +1106,7 @@ fun MangaReaderScreen(
                             Row(
                                 Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(HarborColors.Surface)
+                                    .glass(RoundedCornerShape(10.dp), HarborColors.Surface)
                                     .clickable {
                                         val idx = chapters.indexOfFirst { it.id == bm.chapterId }
                                         if (idx >= 0) {
@@ -1241,9 +1240,7 @@ private fun ChapterEndFooter(
         } else {
             Row(
                 Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(HarborColors.Elevated)
-                    .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(50))
+                    .glassWindow(RoundedCornerShape(50), HarborColors.Elevated, HarborColors.EdgeSoft)
                     .clickable(onClick = onExit)
                     .padding(horizontal = 20.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,

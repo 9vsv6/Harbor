@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -62,7 +63,7 @@ fun AddonIcon(id: String, name: String, logo: String?, size: Dp, modifier: Modif
         first to AddonLogos.bundled(id, name)?.takeIf { it != first }
     }
     Box(
-        modifier.size(size).let { if (tile) it.clip(RoundedCornerShape(corner)).background(HarborColors.Elevated) else it.clip(RoundedCornerShape(corner)) },
+        modifier.size(size).let { if (tile) it.glass(RoundedCornerShape(corner), HarborColors.Elevated) else it.clip(RoundedCornerShape(corner)) },
         contentAlignment = Alignment.Center,
     ) {
         if (primary != null) {

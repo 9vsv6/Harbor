@@ -596,7 +596,7 @@ private fun PageBlockRow(
 
     val bg = when {
         isMoving -> HarborColors.Accent
-        isChoices -> androidx.compose.ui.graphics.lerp(HarborColors.Surface, HarborColors.Elevated, 0.82f)
+        isChoices -> androidx.compose.ui.graphics.lerp(HarborColors.SurfaceSolid, HarborColors.ElevatedSolid, 0.82f)
         focused -> HarborColors.Ink
         else -> Panel
     }

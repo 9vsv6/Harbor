@@ -1,5 +1,8 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
+import app.harbor.android.ui.theme.glassWindow
 import android.content.Context
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -28,7 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material3.DropdownMenu
+import app.harbor.android.ui.theme.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import app.harbor.android.i18n.Icon
 import androidx.compose.runtime.Composable
@@ -208,9 +211,7 @@ fun EpisodeHeatmapSection(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = side)
-            .clip(shape)
-            .background(HarborColors.Elevated.copy(alpha = 0.35f))
-            .border(1.dp, HarborColors.EdgeSoft, shape),
+            .glass(shape, if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.35f), HarborColors.EdgeSoft),
     ) {
         Row(
             Modifier
@@ -285,9 +286,10 @@ fun EpisodeHeatmapSection(
                     if (onScrollToEpisode != null) {
                         Row(
                             Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(if (scrollToEpisode) HarborColors.Ink.copy(alpha = 0.12f) else HarborColors.Canvas.copy(alpha = 0.6f))
-                                .border(1.dp, if (scrollToEpisode) HarborColors.InkMuted.copy(alpha = 0.5f) else HarborColors.EdgeSoft, RoundedCornerShape(6.dp))
+                                .then(
+                                    if (scrollToEpisode) Modifier.clip(RoundedCornerShape(6.dp)).background(HarborColors.Ink.copy(alpha = 0.12f)).border(1.dp, HarborColors.InkMuted.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                                    else Modifier.glass(RoundedCornerShape(6.dp), if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.6f), HarborColors.EdgeSoft),
+                                )
                                 .clickable { scrollToEpisode = !scrollToEpisode }
                                 .padding(horizontal = 8.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -312,8 +314,7 @@ fun EpisodeHeatmapSection(
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(HarborColors.Canvas.copy(alpha = 0.4f))
+                            .glass(RoundedCornerShape(8.dp), if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.4f))
                             .padding(horizontal = 12.dp, vertical = 12.dp),
                     ) {
                         Text("Episode ratings are not available yet.", color = HarborColors.InkMuted, fontSize = 12.sp)
@@ -482,8 +483,10 @@ private data class DisplayedSeason(
 private fun HeatmapPill(label: String, active: Boolean, onClick: () -> Unit) {
     Box(
         Modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(if (active) HarborColors.Ink else HarborColors.Canvas.copy(alpha = 0.6f))
+            .then(
+                if (active) Modifier.clip(RoundedCornerShape(6.dp)).background(HarborColors.Ink)
+                else Modifier.glass(RoundedCornerShape(6.dp), if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.6f)),
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 9.dp, vertical = 5.dp),
     ) {
@@ -508,9 +511,7 @@ private fun <T> HeatmapDropdownChip(
     Box {
         Row(
             Modifier
-                .clip(RoundedCornerShape(6.dp))
-                .background(HarborColors.Canvas.copy(alpha = 0.6f))
-                .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(6.dp))
+                .glass(RoundedCornerShape(6.dp), if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.6f), HarborColors.EdgeSoft)
                 .clickable { open = true }
                 .padding(horizontal = 8.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -585,15 +586,13 @@ private fun HeatmapCellDialog(
         Column(
             Modifier
                 .widthIn(min = 260.dp, max = 340.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(HarborColors.Elevated)
-                .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(14.dp)),
+                .glassWindow(RoundedCornerShape(14.dp), HarborColors.Elevated, HarborColors.EdgeSoft),
         ) {
             Box(
                 Modifier
                     .fillMaxWidth()
                     .aspectRatio(16f / 9f)
-                    .background(HarborColors.Canvas.copy(alpha = 0.7f)),
+                    .background(if (HarborGlass.on) Color.Black.copy(alpha = 0.16f) else HarborColors.Canvas.copy(alpha = 0.7f)),
                 contentAlignment = Alignment.Center,
             ) {
                 if (image != null) {
@@ -652,8 +651,7 @@ private fun HeatmapCellDialog(
                         Box(
                             Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(HarborColors.Raised)
+                                .glass(RoundedCornerShape(8.dp), HarborColors.Raised)
                                 .clickable(onClick = onShowReviews)
                                 .padding(vertical = 9.dp),
                             contentAlignment = Alignment.Center,

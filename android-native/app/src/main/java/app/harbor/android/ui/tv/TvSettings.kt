@@ -870,7 +870,7 @@ private fun Cell(text: String, on: Boolean, focus: FocusRequester?, modifier: Mo
             .clip(shape).background(
                 when {
                     focused -> HarborColors.Ink
-                    on -> androidx.compose.ui.graphics.lerp(HarborColors.Raised, HarborColors.InkSubtle, 0.16f)
+                    on -> androidx.compose.ui.graphics.lerp(HarborColors.RaisedSolid, HarborColors.InkSubtle, 0.16f)
                     else -> Panel
                 },
             )
@@ -1288,7 +1288,7 @@ private fun Button(label: String, primary: Boolean = false, icon: Boolean = fals
     val shape = RoundedCornerShape(u(8f))
     Row(
         Modifier.height(u(38f)).then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
-            .clip(shape).background(if (focused) HarborColors.Ink else if (primary) androidx.compose.ui.graphics.lerp(HarborColors.Raised, HarborColors.InkSubtle, 0.16f) else Panel)
+            .clip(shape).background(if (focused) HarborColors.Ink else if (primary) androidx.compose.ui.graphics.lerp(HarborColors.RaisedSolid, HarborColors.InkSubtle, 0.16f) else Panel)
             .then(if (!focused) Modifier.border(1.dp, HarborColors.Ink.copy(alpha = 0.18f), shape) else Modifier)
             .clickable(interactionSource = source, indication = null, onClick = onClick)
             .padding(horizontal = u(20f)),

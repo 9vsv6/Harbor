@@ -76,7 +76,7 @@ internal fun CustomizationEditor(actor: ProfileAccount, snapshot: JsonObject, on
         finishedListener = { if (it == 0f) previewMounted = false })
     Box(Modifier.fillMaxSize().harborPage().systemBarsPadding().displayCutoutPadding().imePadding()) {
         if (previewMounted) CustomizationPreview(snapshot, form)
-        Column(Modifier.fillMaxSize().graphicsLayer { translationY = size.height * slide }.background(HarborColors.Canvas)) {
+        Column(Modifier.fillMaxSize().graphicsLayer { translationY = size.height * slide }.harborPage()) {
             FlowRow(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 IconButton(enabled = !busy, onClick = onClose) { SettingsIcon("Back", "Back", 20.dp, HarborColors.InkMuted) }
                 Text("Customize profile", color = HarborColors.Ink, fontSize = 20.sp, modifier = Modifier.padding(vertical = 10.dp))

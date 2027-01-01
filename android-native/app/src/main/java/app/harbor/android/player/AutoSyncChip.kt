@@ -1,5 +1,6 @@
 package app.harbor.android.player
 
+import app.harbor.android.ui.theme.glassWindow
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -106,7 +107,7 @@ internal fun AutoSyncChip(state: PlayerState, actions: PlayerActions) {
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
-                Modifier.shadow(12.dp, CircleShape).clip(CircleShape).background(PlayerMenuColors.Elevated).border(1.dp, PlayerMenuColors.Edge, CircleShape)
+                Modifier.shadow(12.dp, CircleShape).glassWindow(CircleShape, PlayerMenuColors.Elevated, PlayerMenuColors.Edge)
                     .clickable(onClickLabel = if (panel) null else I18n.tr("Cancel sync")) { if (panel) open = !open else actions.cancelAutoSync() }
                     .heightIn(min = 36.dp).padding(start = 12.dp, end = if (panel) 10.dp else 14.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -130,8 +131,7 @@ internal fun AutoSyncChip(state: PlayerState, actions: PlayerActions) {
                 if (panel) Icon(painterResource(R.drawable.player_chevron), null, tint = PlayerMenuColors.InkSubtle, modifier = Modifier.size(14.dp).rotate(if (open) 180f else 0f))
             }
             if (panel && open) Box(
-                Modifier.widthIn(max = 360.dp).fillMaxWidth().heightIn(max = room).shadow(16.dp, Corner).clip(Corner).background(PlayerMenuColors.Elevated)
-                    .border(1.dp, PlayerMenuColors.Edge, Corner).clickable(interactionSource = null, indication = null) {},
+                Modifier.widthIn(max = 360.dp).fillMaxWidth().heightIn(max = room).shadow(16.dp, Corner).glassWindow(Corner, PlayerMenuColors.Elevated, PlayerMenuColors.Edge).clickable(interactionSource = null, indication = null) {},
             ) {
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 40.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (offer != null) Found(offer, thumb, state, actions) { thumb = it } else if (error != null) Problem(error, state, actions)

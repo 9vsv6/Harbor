@@ -1,5 +1,7 @@
 package app.harbor.android.ui.live
 
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -36,7 +38,7 @@ import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import app.harbor.android.i18n.Icon
-import androidx.compose.material3.ModalBottomSheet
+import app.harbor.android.ui.theme.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -183,7 +185,7 @@ private fun GuideStatus(guide: LiveGuide) {
         else -> return
     }
     Row(
-        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(10.dp)).padding(horizontal = 14.dp, vertical = 9.dp),
+        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).glass(RoundedCornerShape(10.dp), HarborColors.Elevated, HarborColors.EdgeSoft).padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (guide.loading) CircularProgressIndicator(Modifier.size(13.dp), color = HarborColors.InkMuted, strokeWidth = 1.5.dp)
@@ -236,7 +238,7 @@ private fun GuideRow(
                 ) {
                     if (size.wide) {
                         Text(channelNumber(ch) ?: "%03d".format(index + 1), color = HarborColors.InkSubtle, fontSize = 10.5.sp, maxLines = 1, modifier = Modifier.width(30.dp))
-                        Box(Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)).background(HarborColors.Canvas.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) { ChannelLogo(ch.logo, Modifier.fillMaxSize().padding(5.dp), 18.dp) }
+                        Box(Modifier.size(44.dp).glass(RoundedCornerShape(8.dp), if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) { ChannelLogo(ch.logo, Modifier.fillMaxSize().padding(5.dp), 18.dp) }
                         Column(Modifier.weight(1f).padding(horizontal = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) { ChannelNames(ch, playing, 13.5f) }
                     } else Column(Modifier.weight(1f).padding(end = 2.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (!ch.logo.isNullOrBlank()) ChannelLogo(ch.logo, Modifier.size(52.dp, 24.dp), 18.dp)
@@ -254,7 +256,7 @@ private fun GuideRow(
                 if (programs.isEmpty()) Row(Modifier.fillMaxHeight().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(if (guide.loading) "Loading…" else "No program info", color = HarborColors.InkSubtle, fontSize = 12.5.sp)
                     if (guide.epg != null && !guide.loading) Row(
-                        Modifier.clip(CircleShape).background(HarborColors.Elevated).clickable(onClick = onMatch).padding(horizontal = 11.dp, vertical = 6.dp),
+                        Modifier.glass(CircleShape, HarborColors.Elevated).clickable(onClick = onMatch).padding(horizontal = 11.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
                         Icon(Icons.Rounded.Link, null, tint = HarborColors.InkMuted, modifier = Modifier.size(13.dp))
@@ -265,7 +267,7 @@ private fun GuideRow(
                 shown.forEach { p -> Block(p, size, now, replay, maxOf(p.startMs, start), minOf(p.endMs, end), xOf, scroll) { if (p.endMs <= now && replay) onReplay(p) else onPlay() } }
             }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(HarborColors.EdgeSoft.copy(alpha = 0.18f)))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(HarborColors.edgeSoft(0.18f)))
     }
 }
 

@@ -1,5 +1,8 @@
 package app.harbor.android.ui.profile
 
+import app.harbor.android.ui.theme.AlertDialog
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -71,7 +74,7 @@ internal fun ProfileGroupsPanel(p: HarborProfile.Summary, actor: ProfileAccount,
     if (p.isOwner || (!loading && error == null && groups.isNotEmpty())) ProfileCard("Groups", action = {
         if (p.isOwner) ProfileIconAction("Create", Icons.Rounded.Add, compact = true) { create = true }
     }) {
-        if (invites.isNotEmpty()) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(HarborColors.Elevated.copy(alpha = 0.6f)).padding(10.dp)) {
+        if (invites.isNotEmpty()) Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(6.dp), if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.6f)).padding(10.dp)) {
             Text("INVITES", color = HarborColors.Accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.3.sp)
             invites.forEach { (group, inviter) ->
                 Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable { openGroup(group) }.padding(6.dp),
@@ -101,7 +104,7 @@ internal fun ProfileGroupsPanel(p: HarborProfile.Summary, actor: ProfileAccount,
                     groups.forEach { group -> ProfileGroupRow(group) { openGroup(group) } }
                     if (p.isOwner) Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(6.dp)).clickable { discover = true }
                         .padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(40.dp).glass(androidx.compose.foundation.shape.CircleShape, HarborColors.Elevated), contentAlignment = Alignment.Center) {
                             Icon(Icons.Rounded.PersonSearch, null, tint = HarborColors.InkMuted, modifier = Modifier.size(20.dp))
                         }
                         Column(Modifier.weight(1f)) {
@@ -159,7 +162,7 @@ private fun ProfileGroupPreview(actor: ProfileAccount, group: HarborProfile.Grou
                 Text("${data.profileText("memberCount")} members", color = HarborColors.InkSubtle, fontSize = 13.sp)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { (data["tags"] as? JsonArray).orEmpty().forEach {
                     Text((it as? JsonPrimitive)?.contentOrNull.orEmpty(), color = HarborColors.InkMuted, fontSize = 12.sp,
-                        modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated).padding(horizontal = 10.dp, vertical = 4.dp))
+                        modifier = Modifier.glass(RoundedCornerShape(12.dp), HarborColors.Elevated).padding(horizontal = 10.dp, vertical = 4.dp))
                 } }
                 val owner = (data["isOwner"] as? JsonPrimitive)?.booleanOrNull == true
                 val member = (data["isMember"] as? JsonPrimitive)?.booleanOrNull == true
@@ -285,7 +288,7 @@ private fun ProfileCreateGroup(actor: ProfileAccount, onClose: () -> Unit, onCre
                 if (photo == null) ProfileAvatar(null, name, 72.dp)
                 else coil.compose.AsyncImage(photo, name, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                     modifier = Modifier.size(72.dp).clip(CircleShape))
-                Row(Modifier.clip(CircleShape).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, CircleShape)
+                Row(Modifier.glass(CircleShape, HarborColors.Elevated, HarborColors.EdgeSoft)
                     .clickable(enabled = !busy && !preparing) { picker.launch("image/*") }.padding(horizontal = 16.dp, vertical = 11.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Rounded.PhotoCamera, null, tint = HarborColors.InkMuted, modifier = Modifier.size(18.dp))
@@ -302,7 +305,7 @@ private fun ProfileCreateGroup(actor: ProfileAccount, onClose: () -> Unit, onCre
                     listOf("invite", "public").forEach { option ->
                         val on = visibility == option
                         val shape = RoundedCornerShape(14.dp)
-                        Column(Modifier.weight(1f).fillMaxHeight().clip(shape).background(HarborColors.Elevated)
+                        Column(Modifier.weight(1f).fillMaxHeight().glass(shape, HarborColors.Elevated)
                             .border(if (on) 1.5.dp else 1.dp, if (on) HarborColors.Accent else HarborColors.EdgeSoft, shape)
                             .clickable(enabled = !busy) { visibility = option }.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -394,7 +397,7 @@ private fun ProfileDiscoverGroups(actor: ProfileAccount, onClose: () -> Unit, on
         // One height throughout, so the sheet doesn't jump as results come in.
         LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth().height(520.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(groups, key = { it.id }) { group ->
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(HarborColors.Elevated).clickable { onOpen(group) }.padding(horizontal = 12.dp, vertical = 10.dp),
+                Row(Modifier.fillMaxWidth().glass(RoundedCornerShape(14.dp), HarborColors.Elevated).clickable { onOpen(group) }.padding(horizontal = 12.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     ProfileAvatar(group.avatarUrl, group.name, 46.dp)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {

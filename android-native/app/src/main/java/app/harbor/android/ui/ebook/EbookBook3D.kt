@@ -1,5 +1,6 @@
 package app.harbor.android.ui.ebook
 
+import app.harbor.android.ui.theme.glass
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -334,8 +335,7 @@ internal fun DetailBook3DCover(
             Modifier
                 .fillMaxSize()
                 .shadow(14.dp, coverShape)
-                .clip(coverShape)
-                .background(HarborColors.Elevated),
+                .glass(coverShape, HarborColors.Elevated),
         ) {
             // A cover its site no longer has shows the title, as a book without one does.
             var coverFailed by remember(book.cover) { mutableStateOf(false) }
@@ -453,6 +453,8 @@ internal fun EbookHeroShowcase(
                 size = Size(w, h),
             )
         }
+        // With a backdrop the canvas isn't the page: the hero ended in a hard line.
+        app.harbor.android.ui.theme.PageFade(Modifier.matchParentSize())
 
         val current = books.getOrNull(index)
         val nytMatch: EbookNytBook? = current?.let { EbookMetadata.nytBestsellerFor(nytSnapshot, it)?.first }

@@ -2,6 +2,7 @@
 
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glass
 import app.harbor.android.ui.theme.harborPage
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -53,7 +54,7 @@ import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material3.DropdownMenu
+import app.harbor.android.ui.theme.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import app.harbor.android.i18n.Icon
 import app.harbor.android.i18n.I18n
@@ -482,7 +483,7 @@ private fun GroupLabel(label: String, count: Int) {
 @Composable
 private fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onPick: (T) -> Unit) {
     // Wraps onto more lines when the options don't fit, rather than scrolling sideways.
-    androidx.compose.foundation.layout.FlowRow(Modifier.clip(RoundedCornerShape(22.dp)).background(HarborColors.Surface).padding(3.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    androidx.compose.foundation.layout.FlowRow(Modifier.glass(RoundedCornerShape(22.dp), HarborColors.Surface).padding(3.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         options.forEach { (value, label) ->
             val on = value == selected
             Text(
@@ -495,7 +496,7 @@ private fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onPick: (
 
 @Composable
 private fun SearchBox(query: String, onChange: (String) -> Unit) {
-    Box(Modifier.fillMaxWidth().height(42.dp).clip(CircleShape).background(HarborColors.Surface).padding(horizontal = 18.dp), contentAlignment = Alignment.CenterStart) {
+    Box(Modifier.fillMaxWidth().height(42.dp).glass(CircleShape, HarborColors.Surface).padding(horizontal = 18.dp), contentAlignment = Alignment.CenterStart) {
         if (query.isEmpty()) Text("Search title…", color = HarborColors.InkSubtle, fontSize = 14.sp)
         BasicTextField(query, onChange, singleLine = true, textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 14.sp), cursorBrush = SolidColor(HarborColors.Accent), modifier = Modifier.fillMaxWidth())
     }
@@ -746,7 +747,7 @@ private fun EntriesTab(
                     }
                     StatusMenu(statuses, e.status, e.isPrivate.takeIf { setPrivate != null }, { update(e, isPrivate = it) }) { update(e, status = it) }
                     Row(
-                        Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(10.dp)).background(HarborColors.Surface),
+                        Modifier.fillMaxWidth().height(40.dp).glass(RoundedCornerShape(10.dp), HarborColors.Surface),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(Icons.Rounded.Remove, "One less", tint = if (e.progress > 0) HarborColors.Ink else HarborColors.InkSubtle,
@@ -774,7 +775,7 @@ private fun StatusMenu(
     var open by remember { mutableStateOf(false) }
     Box {
         Row(
-            Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(10.dp)).background(HarborColors.Surface).clickable { open = true }.padding(horizontal = 14.dp),
+            Modifier.fillMaxWidth().height(40.dp).glass(RoundedCornerShape(10.dp), HarborColors.Surface).clickable { open = true }.padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(statuses.firstOrNull { it.first == status }?.second ?: status, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium,

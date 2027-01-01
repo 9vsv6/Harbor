@@ -1,5 +1,7 @@
 package app.harbor.android.ui.devices
 
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -69,7 +71,10 @@ import kotlinx.serialization.json.put
 
 @Composable
 private fun Round(icon: ImageVector, label: String, size: Int = 52, enabled: Boolean = true, on: Boolean = false, onClick: () -> Unit) = Box(
-    Modifier.size(size.dp).clip(CircleShape).background(if (on) HarborColors.Accent else HarborColors.Raised.copy(alpha = if (enabled) 1f else 0.4f)).clickable(enabled = enabled, onClick = onClick),
+    Modifier.size(size.dp).then(
+        if (on) Modifier.clip(CircleShape).background(HarborColors.Accent)
+        else Modifier.glass(CircleShape, if (HarborGlass.on) HarborColors.Raised else HarborColors.RaisedSolid.copy(alpha = if (enabled) 1f else 0.4f)),
+    ).clickable(enabled = enabled, onClick = onClick),
     contentAlignment = Alignment.Center,
 ) { Icon(icon, label, tint = if (on) HarborColors.Canvas else HarborColors.Ink.copy(alpha = if (enabled) 1f else 0.35f), modifier = Modifier.size((size * 0.46f).dp)) }
 
@@ -89,7 +94,7 @@ internal fun RemoteReadingPanel(reading: RemoteReading, modifier: Modifier = Mod
         when (sheet) {
             null -> {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    AsyncImage(reading.cover, null, Modifier.width(48.dp).heightIn(min = 68.dp, max = 68.dp).clip(RoundedCornerShape(8.dp)).background(HarborColors.Raised), contentScale = ContentScale.Crop)
+                    AsyncImage(reading.cover, null, Modifier.width(48.dp).heightIn(min = 68.dp, max = 68.dp).glass(RoundedCornerShape(8.dp), HarborColors.Raised), contentScale = ContentScale.Crop)
                     Column(Modifier.weight(1f)) {
                         NameText(reading.title, color = HarborColors.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         NameText(reading.chapterLabel, color = HarborColors.InkMuted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -100,7 +105,7 @@ internal fun RemoteReadingPanel(reading: RemoteReading, modifier: Modifier = Mod
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     Row(Modifier.fillMaxWidth().weight(1f).heightIn(min = 160.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         for (right in listOf(false, true)) Box(
-                            Modifier.weight(1f).fillMaxSize().clip(RoundedCornerShape(24.dp)).background(HarborColors.Raised.copy(alpha = 0.6f)).clickable { turn(right != reading.rtl) },
+                            Modifier.weight(1f).fillMaxSize().glass(RoundedCornerShape(24.dp), if (HarborGlass.on) HarborColors.Raised else HarborColors.RaisedSolid.copy(alpha = 0.6f)).clickable { turn(right != reading.rtl) },
                             contentAlignment = Alignment.Center,
                         ) { Icon(if (right) Icons.Rounded.ChevronRight else Icons.Rounded.ChevronLeft, if (right != reading.rtl) "Next page" else "Previous page", tint = HarborColors.Ink, modifier = Modifier.size(56.dp)) }
                     }
@@ -189,10 +194,10 @@ private fun Sheet(title: String, onClose: () -> Unit, content: @Composable () ->
 @Composable
 internal fun RemoteMusicBar(music: RemoteMusic, modifier: Modifier = Modifier) = CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
     Row(
-        modifier.fillMaxWidth().widthIn(max = 560.dp).clip(RoundedCornerShape(18.dp)).background(HarborColors.Raised.copy(alpha = 0.7f)).padding(8.dp),
+        modifier.fillMaxWidth().widthIn(max = 560.dp).glass(RoundedCornerShape(18.dp), if (HarborGlass.on) HarborColors.Raised else HarborColors.RaisedSolid.copy(alpha = 0.7f)).padding(8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        AsyncImage(music.artwork, null, Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated), contentScale = ContentScale.Crop)
+        AsyncImage(music.artwork, null, Modifier.size(44.dp).glass(RoundedCornerShape(10.dp), HarborColors.Elevated), contentScale = ContentScale.Crop)
         Column(Modifier.weight(1f)) {
             NameText(music.title, color = HarborColors.Ink, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (music.artist.isNotEmpty()) NameText(music.artist, color = HarborColors.InkMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

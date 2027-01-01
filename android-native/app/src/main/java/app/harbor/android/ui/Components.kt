@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -44,8 +45,7 @@ fun PosterCard(meta: Meta, width: Dp?, onClick: () -> Unit) {
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
-                .clip(PosterShape)
-                .background(HarborColors.Elevated),
+                .glass(PosterShape, HarborColors.Elevated),
         ) {
             val poster = rememberTitlePoster(meta)
             if (poster.pending || poster.url != null) TitlePoster(meta, meta.name, Modifier.fillMaxSize())

@@ -1,5 +1,7 @@
 package app.harbor.android.ui.manga.cloudflare
 
+import app.harbor.android.ui.theme.glass
+import app.harbor.android.ui.theme.glassWindow
 import app.harbor.android.ui.theme.harborPage
 import android.annotation.SuppressLint
 import android.webkit.CookieManager
@@ -100,7 +102,7 @@ internal fun CloudflareButton(
     val shape = RoundedCornerShape(10.dp)
     Row(
         Modifier.height(40.dp).widthIn(min = 48.dp).clip(shape)
-            .background(if (lit) CloudflareOrange.copy(alpha = 0.18f) else HarborColors.Elevated.copy(alpha = 0.42f))
+            .background(if (lit) CloudflareOrange.copy(alpha = 0.18f) else HarborColors.ElevatedSolid.copy(alpha = 0.42f))
             .border(1.dp, if (lit) CloudflareOrange else HarborColors.EdgeSoft, shape)
             .clickable { if (chosen != null) scope.launch { openMangaSourceInWebView(site(chosen), onPassed) } else picking = true }
             .padding(horizontal = 12.dp),
@@ -200,15 +202,15 @@ private fun CloudflareBanner(host: String, onIgnore: () -> Unit, onOpen: () -> U
                 // A tablet's search box sits at the top right: the banner goes just under it.
                 Modifier.statusBarsPadding().padding(top = if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600) 56.dp else 0.dp)
                     .padding(horizontal = 12.dp, vertical = 8.dp).widthIn(max = 520.dp).fillMaxWidth()
-                    .shadow(12.dp, RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp))
-                    .background(lerp(HarborColors.Surface, HarborColors.Elevated, 0.78f).copy(alpha = 0.949f)).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(18.dp))
+                    .shadow(12.dp, RoundedCornerShape(18.dp))
+                    .glassWindow(RoundedCornerShape(18.dp), lerp(HarborColors.SurfaceSolid, HarborColors.ElevatedSolid, 0.78f).copy(alpha = 0.949f), HarborColors.EdgeSoft)
                     .padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val context = androidx.compose.ui.platform.LocalContext.current
                 val icon = remember(host) { sourceIconFor(context, host) }
                 var iconFailed by remember(host) { mutableStateOf(false) }
-                Box(Modifier.size(36.dp).clip(RoundedCornerShape(9.dp)).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(36.dp).glass(RoundedCornerShape(9.dp), HarborColors.Elevated), contentAlignment = Alignment.Center) {
                     if (icon != null && !iconFailed) coil.compose.AsyncImage(
                         model = icon, contentDescription = null, onError = { iconFailed = true },
                         modifier = Modifier.fillMaxSize(),

@@ -1,5 +1,6 @@
 package app.harbor.android.ui.profile
 
+import app.harbor.android.ui.theme.glass
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -101,9 +102,9 @@ internal fun ProfileAudioCard(url: String, youtube: String) {
     LaunchedEffect(player, end) {
         if (end != null) while (true) { if (player.currentPosition >= end * 1000) player.pause(); delay(200) }
     }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(HarborColors.Surface)) {
+    Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(8.dp), HarborColors.Surface)) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(48.dp).clip(RoundedCornerShape(6.dp)).background(HarborColors.Elevated).clickable(enabled = !loading) {
+            Box(Modifier.size(48.dp).glass(RoundedCornerShape(6.dp), HarborColors.Elevated).clickable(enabled = !loading) {
                 when {
                     failed -> { app.harbor.android.data.Trailers.invalidate(youtube, 144); started = true; retry++ }
                     !started -> started = true
@@ -155,7 +156,7 @@ internal fun ProfileCanvas(raw: JsonObject, hiddenFromVisitors: Boolean, hideTit
     val css = raw.profileText("customCss")
     val document = remember(html, css) { app.harbor.android.ui.profile.settings.canvasDocument(html, css) }
     val height = ((raw["canvasHeight"] as? JsonPrimitive)?.intOrNull ?: 520).coerceIn(200, 1400)
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(HarborColors.Surface).padding(8.dp)) {
+    Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(16.dp), HarborColors.Surface).padding(8.dp)) {
         if (!hideTitle || hiddenFromVisitors) Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(if (hideTitle) "" else "Custom", color = HarborColors.InkMuted, fontSize = 13.sp)
             if (hiddenFromVisitors) Text("Hidden from visitors", color = HarborColors.InkSubtle, fontSize = 12.sp)
@@ -229,11 +230,11 @@ internal fun ProfileAboutContent(description: String, onOpenProfile: (String) ->
                 "media" -> {
                     val parts = value.split('|')
                     if (parts.size < 3) copy(value) else Row(Modifier.padding(vertical = 8.dp).widthIn(max = 340.dp).fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated).clickable(enabled = onOpenMeta != null) {
+                        .glass(RoundedCornerShape(12.dp), HarborColors.Elevated).clickable(enabled = onOpenMeta != null) {
                             onOpenMeta?.invoke(app.harbor.android.data.Meta(parts[0], parts[1].ifBlank { "movie" }, parts[2], parts.getOrNull(3)))
                         }.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         AsyncImage(parts.getOrNull(3)?.let(::profileLink), null, contentScale = ContentScale.Crop,
-                            modifier = Modifier.size(44.dp, 66.dp).clip(RoundedCornerShape(8.dp)).background(HarborColors.Raised))
+                            modifier = Modifier.size(44.dp, 66.dp).glass(RoundedCornerShape(8.dp), HarborColors.Raised))
                         Column(Modifier.weight(1f).align(Alignment.CenterVertically)) {
                             Text(parts[1].uppercase(), color = HarborColors.InkSubtle, fontSize = 11.sp)
                             Text(parts[2], color = HarborColors.Ink, fontSize = 14.sp)

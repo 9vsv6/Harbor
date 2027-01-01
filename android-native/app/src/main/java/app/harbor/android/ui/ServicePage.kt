@@ -1,5 +1,8 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glassPageTop
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -137,8 +140,7 @@ fun StreamingRail(services: List<StreamingServices.Service>, wide: Boolean, onOp
             items(services, key = { it.key }) { service ->
                 Box(
                     Modifier.width(if (wide) 172.dp else 136.dp).height(if (wide) 80.dp else 68.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(HarborColors.Elevated.copy(alpha = 0.4f))
+                        .glass(RoundedCornerShape(12.dp), if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.4f))
                         .clickable { onOpen(service) },
                     contentAlignment = Alignment.Center,
                 ) { ServiceMark(service, if (wide) 26.dp else 22.dp, Modifier.padding(horizontal = 14.dp)) }
@@ -305,7 +307,7 @@ fun ServicePage(serviceKey: String, onBack: (() -> Unit)?, onOpen: (Meta) -> Uni
             }
         }
         // Rows scroll under the status bar: a strip of the page's colour keeps the clock readable.
-        Box(Modifier.fillMaxWidth().windowInsetsTopHeight(androidx.compose.foundation.layout.WindowInsets.statusBars).background(HarborColors.Canvas.copy(alpha = 0.92f)))
+        Box(Modifier.fillMaxWidth().windowInsetsTopHeight(androidx.compose.foundation.layout.WindowInsets.statusBars).then(if (app.harbor.android.ui.theme.HarborGlass.on) Modifier.glassPageTop() else Modifier.background(HarborColors.Canvas.copy(alpha = 0.92f))))
         CategoryFab(category, filterOpen, { filterOpen = it }, Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 16.dp + barInset)) { categoryId = it; filterOpen = false }
     }
 }
@@ -367,8 +369,8 @@ private fun CategoryPills(active: String, side: Dp, onPick: (String) -> Unit) {
             items(Categories, key = { it.id }) { c ->
                 val on = c.id == active
                 Box(
-                    Modifier.clip(CircleShape)
-                        .then(if (on) Modifier.background(HarborColors.Ink) else Modifier.background(HarborColors.Canvas.copy(alpha = 0.4f)).border(1.dp, HarborColors.EdgeSoft, CircleShape))
+                    Modifier
+                        .then(if (on) Modifier.clip(CircleShape).background(HarborColors.Ink) else Modifier.glass(CircleShape, if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.4f), HarborColors.EdgeSoft))
                         .clickable { onPick(c.id) }
                         .padding(horizontal = 16.dp, vertical = 7.dp),
                 ) {
@@ -394,8 +396,7 @@ private fun CategoryFab(active: Category, open: Boolean, setOpen: (Boolean) -> U
             val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.6f).dp
             Column(
                 Modifier.width(176.dp).heightIn(max = maxHeight).shadow(24.dp, RoundedCornerShape(16.dp))
-                    .clip(RoundedCornerShape(16.dp)).background(HarborColors.Canvas)
-                    .border(1.dp, HarborColors.EdgeSoft.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+                    .glass(RoundedCornerShape(16.dp), HarborColors.Canvas, HarborColors.edgeSoft(0.6f), floats = true)
                     .verticalScroll(rememberScrollState()).padding(vertical = 6.dp),
             ) {
                 Categories.forEach { c ->
@@ -409,8 +410,7 @@ private fun CategoryFab(active: Category, open: Boolean, setOpen: (Boolean) -> U
             }
         }
         Row(
-            Modifier.height(32.dp).clip(RoundedCornerShape(6.dp)).background(HarborColors.Canvas.copy(alpha = 0.9f))
-                .border(1.dp, HarborColors.EdgeSoft.copy(alpha = 0.4f), RoundedCornerShape(6.dp))
+            Modifier.height(32.dp).glass(RoundedCornerShape(6.dp), HarborColors.Canvas.copy(alpha = 0.9f), HarborColors.edgeSoft(0.4f), floats = true)
                 .clickable { setOpen(!open) }.padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -498,7 +498,7 @@ private fun TopRankCard(meta: Meta, rank: Int, width: Dp, onClick: () -> Unit) {
         }
         Box(
             Modifier.align(Alignment.TopEnd).fillMaxWidth(0.6f).aspectRatio(2f / 3f)
-                .shadow(6.dp, RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated),
+                .shadow(if (app.harbor.android.ui.theme.HarborGlass.on) 0.dp else 6.dp, RoundedCornerShape(12.dp)).glass(RoundedCornerShape(12.dp), HarborColors.Elevated),
         ) {
             TitlePoster(meta, meta.name, Modifier.fillMaxSize())
         }
@@ -520,14 +520,14 @@ private fun GridRow(count: Int, columns: Int, side: Dp, gap: Dp, cell: @Composab
 private fun SkeletonCard() {
     val pulse by rememberInfiniteTransition(label = "skeleton").animateFloat(0.3f, 0.6f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "pulse")
     Box(
-        Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp))
-            .background(HarborColors.Elevated.copy(alpha = pulse)).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp)),
+        Modifier.fillMaxWidth().aspectRatio(2f / 3f).graphicsLayer { alpha = if (HarborGlass.on) pulse * 1.6f else 1f }
+            .glass(RoundedCornerShape(12.dp), if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = pulse), HarborColors.EdgeSoft),
     )
 }
 
 @Composable
 private fun EmptyState(hasKey: Boolean, side: Dp) {
-    val edge = HarborColors.EdgeSoft.copy(alpha = 0.9f)
+    val edge = HarborColors.edgeSoft(0.9f)
     Box(
         Modifier.padding(horizontal = side).fillMaxWidth().drawBehind {
             drawRoundRect(edge, style = Stroke(width = 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx()))), cornerRadius = CornerRadius(16.dp.toPx()))

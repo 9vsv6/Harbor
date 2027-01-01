@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glass
 import android.content.ClipboardManager
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -28,7 +29,7 @@ import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
+import app.harbor.android.ui.theme.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -152,8 +153,7 @@ internal fun AddSourceSheet(
             Text(if (tab == HubTab.Video) "Add by URL" else "Add a link", color = HarborColors.Ink, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
             Text(tab.add.orEmpty(), color = HarborColors.InkMuted, fontSize = 13.5.sp, lineHeight = 19.sp)
             Row(
-                Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated)
-                    .border(1.dp, if (error != null) Red else HarborColors.EdgeSoft, RoundedCornerShape(12.dp)).padding(start = 14.dp, end = 6.dp),
+                Modifier.fillMaxWidth().height(50.dp).glass(RoundedCornerShape(12.dp), HarborColors.Elevated, if (error != null) Red else HarborColors.EdgeSoft).padding(start = 14.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Icon(Icons.Rounded.Link, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(18.dp))
@@ -168,7 +168,7 @@ internal fun AddSourceSheet(
                 }
                 if (link.isEmpty()) Text(
                     "Paste", color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(HarborColors.Surface).clickable {
+                    modifier = Modifier.glass(RoundedCornerShape(8.dp), HarborColors.Surface).clickable {
                         context.getSystemService(ClipboardManager::class.java)?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()?.trim()?.let { link = it }
                     }.padding(horizontal = 12.dp, vertical = 8.dp),
                 ) else Icon(Icons.Rounded.Close, "Clear", tint = HarborColors.InkMuted, modifier = Modifier.clip(RoundedCornerShape(50)).clickable(enabled = !busy) { link = "" }.padding(8.dp).size(18.dp))

@@ -1,5 +1,7 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -61,8 +63,7 @@ internal fun PickerLayoutSetting(value: String, onChange: (String) -> Unit) {
             listOf("condensed" to "Condensed", "stremio" to "Stremio").forEach { (id, label) ->
                 val on = id == value
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(HarborColors.Surface)
-                        .border(1.dp, if (on) HarborColors.Accent.copy(alpha = 0.7f) else HarborColors.EdgeSoft, RoundedCornerShape(12.dp))
+                    Modifier.fillMaxWidth().glass(RoundedCornerShape(12.dp), HarborColors.Surface, if (on) HarborColors.Accent.copy(alpha = 0.7f) else HarborColors.EdgeSoft)
                         .clickable { onChange(id) }.padding(horizontal = 16.dp, vertical = 15.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
@@ -95,8 +96,7 @@ private fun PickerLayoutPreview(layout: String, modifier: Modifier) {
             Text("Sample Title", color = HarborColors.InkSubtle, fontSize = 12.sp)
         }
         Box(
-            Modifier.fillMaxWidth().height(184.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Canvas.copy(alpha = 0.4f))
-                .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp)).padding(10.dp),
+            Modifier.fillMaxWidth().height(184.dp).glass(RoundedCornerShape(12.dp), if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.4f), HarborColors.EdgeSoft).padding(10.dp),
             contentAlignment = Alignment.Center,
         ) {
             if (layout == "condensed") Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -112,7 +112,7 @@ private fun PickerLayoutPreview(layout: String, modifier: Modifier) {
                     Icon(Icons.Rounded.PlayArrow, null, tint = HarborColors.Canvas, modifier = Modifier.size(11.dp))
                     Text(app.harbor.android.i18n.I18n.tr("Play") + " 1080p", color = HarborColors.Canvas, fontSize = 8.5.sp, fontWeight = FontWeight.SemiBold)
                 }
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(HarborColors.Surface).padding(2.dp)) {
+                Row(Modifier.fillMaxWidth().glass(RoundedCornerShape(8.dp), HarborColors.Surface).padding(2.dp)) {
                     listOf("1080p", "720p").forEachIndexed { i, label ->
                         Box(Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).background(if (i == 0) HarborColors.Ink else Color.Transparent).padding(vertical = 3.dp), contentAlignment = Alignment.Center) {
                             Text(label, color = if (i == 0) HarborColors.Canvas else HarborColors.InkMuted, fontSize = 8.sp, fontWeight = FontWeight.SemiBold)
@@ -128,10 +128,10 @@ private fun PickerLayoutPreview(layout: String, modifier: Modifier) {
             } else Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(Triple("1080p", "Sample.Title.1080p.WEB-DL.AVC.mp4", BadgeKind.P1080), Triple("720p", "Sample.Title.720p.WEB-DL.AVC.mp4", BadgeKind.P720)).forEach { (q, file, kind) ->
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated.copy(alpha = 0.4f)).padding(10.dp),
+                        Modifier.fillMaxWidth().glass(RoundedCornerShape(12.dp), if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.4f)).padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Box(Modifier.size(30.dp).clip(RoundedCornerShape(7.dp)).background(HarborColors.Raised), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(30.dp).glass(RoundedCornerShape(7.dp), HarborColors.Raised), contentAlignment = Alignment.Center) {
                             Text("S", color = HarborColors.InkMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {

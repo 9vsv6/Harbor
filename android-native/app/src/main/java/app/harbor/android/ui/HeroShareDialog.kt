@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glassWindow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -70,8 +71,7 @@ internal fun HeroShareDialog(repository: Repository, meta: Meta, onClose: () -> 
         }
     }
     Dialog(onDismissRequest = onClose) {
-        Column(Modifier.widthIn(max = 420.dp).fillMaxWidth().heightIn(max = 560.dp).clip(RoundedCornerShape(24.dp))
-            .background(HarborColors.Surface).padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.widthIn(max = 420.dp).fillMaxWidth().heightIn(max = 560.dp).glassWindow(RoundedCornerShape(24.dp), HarborColors.Surface).padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Send to a friend", color = HarborColors.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             NameText(meta.name, color = HarborColors.InkMuted, fontSize = 14.sp)
             sentTo?.let { Text(heroText("Sent to {name}", "name" to it), color = HarborColors.Accent, fontSize = 13.sp) }

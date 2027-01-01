@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shuffle
 import app.harbor.android.ui.theme.HarborGlass
 import app.harbor.android.ui.theme.glass
+import app.harbor.android.ui.theme.glassWindow
 import app.harbor.android.i18n.Icon
 import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
@@ -99,7 +100,7 @@ object SearchBridge {
 fun TopSearchBar(modifier: Modifier = Modifier, onOpen: () -> Unit) {
     Row(
         modifier.statusBarsPadding().padding(top = 10.dp).widthIn(max = 450.dp).fillMaxWidth().height(48.dp)
-            .glass(CircleShape, HarborColors.Surface.copy(alpha = 0.902f), HarborColors.EdgeSoft, floats = true)
+            .glass(CircleShape, HarborColors.SurfaceSolid.copy(alpha = 0.902f), HarborColors.EdgeSoft, floats = true)
             .clickable(onClick = onOpen).padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -107,7 +108,7 @@ fun TopSearchBar(modifier: Modifier = Modifier, onOpen: () -> Unit) {
         val ink = if (HarborGlass.on) HarborColors.Ink else HarborColors.InkSubtle
         Icon(Icons.Rounded.Search, null, tint = ink, modifier = Modifier.size(20.dp))
         Text("Search movies, shows, people...", color = ink, fontSize = 15.sp, modifier = Modifier.weight(1f), maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-        Box(Modifier.size(24.dp).clip(CircleShape).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(24.dp).glass(CircleShape, HarborColors.Elevated), contentAlignment = Alignment.Center) {
             Text("/", color = HarborColors.InkSubtle, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         }
     }
@@ -130,7 +131,7 @@ fun TopBarActions(modifier: Modifier = Modifier) {
         }
         Box {
             Row(
-                Modifier.height(48.dp).widthIn(min = 48.dp).glass(CircleShape, HarborColors.Elevated.copy(alpha = 0.85f), floats = true)
+                Modifier.height(48.dp).widthIn(min = 48.dp).glass(CircleShape, HarborColors.ElevatedSolid.copy(alpha = 0.85f), floats = true)
                     .clickable { app.harbor.android.data.together.Together.sheet.value = true }.padding(horizontal = if (room.inRoom) 16.dp else 0.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally),
             ) {
@@ -186,8 +187,9 @@ fun SearchOverlay(jumps: List<JumpTo>, onSearch: (String) -> Unit, onGenre: (Str
         }
         Box(Modifier.fillMaxSize().clickable(onClick = onClose).systemBarsPadding().displayCutoutPadding().imePadding().padding(horizontal = if (narrow) 10.dp else 48.dp, vertical = if (narrow) 10.dp else 40.dp), contentAlignment = Alignment.TopCenter) {
             Column(
-                Modifier.widthIn(max = 1100.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(lerp(HarborColors.Surface, HarborColors.Elevated, 0.78f).copy(alpha = 0.949f))
-                    .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(28.dp)).clickable(enabled = false) {},
+                Modifier.widthIn(max = 1100.dp).fillMaxWidth()
+                    .glassWindow(RoundedCornerShape(28.dp), lerp(HarborColors.SurfaceSolid, HarborColors.ElevatedSolid, 0.78f).copy(alpha = 0.949f), HarborColors.EdgeSoft)
+                    .clickable(enabled = false) {},
             ) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = side, vertical = if (narrow) 16.dp else 22.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (narrow) 12.dp else 16.dp)) {
                     Icon(Icons.Rounded.Search, null, tint = HarborColors.InkMuted, modifier = Modifier.size(if (narrow) 22.dp else 28.dp))
@@ -206,10 +208,10 @@ fun SearchOverlay(jumps: List<JumpTo>, onSearch: (String) -> Unit, onGenre: (Str
                     }
                     // A phone has no Esc key: a close button instead.
                     if (narrow) Icon(Icons.Rounded.Close, "Close", tint = HarborColors.InkMuted,
-                        modifier = Modifier.size(32.dp).clip(CircleShape).background(HarborColors.Elevated).clickable(onClick = onClose).padding(7.dp))
+                        modifier = Modifier.size(32.dp).glass(CircleShape, HarborColors.Elevated).clickable(onClick = onClose).padding(7.dp))
                     else Text(
                         "ESC", color = HarborColors.InkMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp,
-                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(HarborColors.Elevated).clickable(onClick = onClose).padding(horizontal = 10.dp, vertical = 5.dp),
+                        modifier = Modifier.glass(RoundedCornerShape(8.dp), HarborColors.Elevated).clickable(onClick = onClose).padding(horizontal = 10.dp, vertical = 5.dp),
                     )
                 }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(HarborColors.EdgeSoft))
@@ -248,7 +250,7 @@ fun SearchOverlay(jumps: List<JumpTo>, onSearch: (String) -> Unit, onGenre: (Str
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 shownHistory.forEach { h ->
                                     Row(
-                                        Modifier.clip(CircleShape).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, CircleShape)
+                                        Modifier.glass(CircleShape, HarborColors.Elevated, HarborColors.EdgeSoft)
                                             .clickable { search(h) }.padding(start = 18.dp, end = 10.dp, top = 9.dp, bottom = 9.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -302,7 +304,7 @@ private fun Eyebrow(text: String, modifier: Modifier = Modifier) {
 @Composable
 private fun Pill(label: String, bold: Boolean = false, icon: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
     Row(
-        Modifier.clip(CircleShape).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, CircleShape).clickable(onClick = onClick)
+        Modifier.glass(CircleShape, HarborColors.Elevated, HarborColors.EdgeSoft).clickable(onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -346,7 +348,7 @@ private suspend fun liveMatches(q: String): List<Meta> = kotlinx.coroutines.coro
 @Composable
 private fun LiveCard(meta: Meta, width: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
     Column(Modifier.width(width).clip(RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp)).clickable(onClick = onClick), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).glass(RoundedCornerShape(10.dp), HarborColors.Elevated), contentAlignment = Alignment.Center) {
             val poster = HarborDisplay.chosenPoster(meta) ?: meta.poster ?: meta.id.takeIf { it.startsWith("tt") }?.let { "https://images.metahub.space/poster/small/$it/img" }
             var failed by remember(poster) { mutableStateOf(poster == null) }
             if (failed) NameText(meta.name, color = HarborColors.InkMuted, fontSize = 12.sp, modifier = Modifier.padding(8.dp), maxLines = 4)

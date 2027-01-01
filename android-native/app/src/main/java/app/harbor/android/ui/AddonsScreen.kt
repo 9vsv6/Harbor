@@ -2,6 +2,7 @@
 
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glass
 import app.harbor.android.ui.theme.harborPage
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.horizontalScroll
@@ -340,8 +341,7 @@ private fun DiscoverPane(
                 androidx.compose.foundation.layout.FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AddonCatalog.categories.forEach { (slug, label) ->
                         Box(
-                            Modifier.clip(RoundedCornerShape(12.dp)).background(HarborColors.Surface)
-                                .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp))
+                            Modifier.glass(RoundedCornerShape(12.dp), HarborColors.Surface, HarborColors.EdgeSoft)
                                 .clickable { onCategory(slug) }.padding(horizontal = 16.dp, vertical = 12.dp),
                         ) { Text(label, color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium) }
                     }
@@ -358,8 +358,7 @@ private fun DiscoverPane(
 private fun HeroAddon(addon: CatalogAddon, installed: Boolean, onOpen: () -> Unit, onInstall: () -> Unit) {
     Box(
         Modifier.padding(horizontal = 16.dp).fillMaxWidth()
-            .height(minOf(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp * 0.5625f, 250.dp)).clip(RoundedCornerShape(22.dp))
-            .background(HarborColors.Surface).clickable(onClick = onOpen),
+            .height(minOf(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp * 0.5625f, 250.dp)).glass(RoundedCornerShape(22.dp), HarborColors.Surface).clickable(onClick = onOpen),
     ) {
         addon.background?.let { AsyncImage(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x22000000), 1f to Color(0xEE000000))))
@@ -391,7 +390,7 @@ private fun AddonRail(
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(addons, key = { it.manifestUrl }) { addon ->
                 Column(
-                    Modifier.width(200.dp).clip(RoundedCornerShape(16.dp)).background(HarborColors.Surface)
+                    Modifier.width(200.dp).glass(RoundedCornerShape(16.dp), HarborColors.Surface)
                         .clickable { onOpen(addon) }.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -491,7 +490,7 @@ private fun BrowsePane(
 @Composable
 private fun ListCard(addon: CatalogAddon, installed: Boolean, onOpen: () -> Unit, onInstall: () -> Unit) {
     Row(
-        Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(HarborColors.Surface)
+        Modifier.padding(horizontal = 16.dp).fillMaxWidth().glass(RoundedCornerShape(16.dp), HarborColors.Surface)
             .clickable(onClick = onOpen).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -563,8 +562,7 @@ private fun InstalledPane(
                 return@gridItemsIndexed
             }
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(HarborColors.Surface)
-                    .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(16.dp))
+                Modifier.fillMaxWidth().glass(RoundedCornerShape(16.dp), HarborColors.Surface, HarborColors.EdgeSoft)
                     .clickable { onOpen(addon) }.padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -607,7 +605,7 @@ private fun InstalledPane(
                     )
                     if (addon.manifest.configurable) {
                         Row(
-                            Modifier.clip(RoundedCornerShape(50)).background(HarborColors.Elevated)
+                            Modifier.glass(RoundedCornerShape(50), HarborColors.Elevated)
                                 .clickable { uri.openAddonUrl(AddonCatalog.configureUrl(addon.transportUrl)) }.padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -617,7 +615,7 @@ private fun InstalledPane(
                         }
                     }
                     Box(
-                        Modifier.clip(RoundedCornerShape(50)).background(HarborColors.Canvas)
+                        Modifier.glass(RoundedCornerShape(50), HarborColors.Canvas)
                             .clickable { onOpen(addon) }.padding(horizontal = 12.dp, vertical = 8.dp),
                     ) { Text("Installed", color = HarborColors.Ink, fontSize = 12.5.sp, fontWeight = FontWeight.Bold) }
                 }
@@ -641,8 +639,7 @@ private fun InstalledCard(
     val uri = LocalUriHandler.current
     val m = addon.manifest
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(HarborColors.Surface)
-            .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(18.dp)).clickable(onClick = onOpen).padding(14.dp),
+        Modifier.fillMaxWidth().glass(RoundedCornerShape(18.dp), HarborColors.Surface, HarborColors.EdgeSoft).clickable(onClick = onOpen).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -665,7 +662,7 @@ private fun InstalledCard(
                 m.resourceNames.distinct().forEach { InstallTag(resourceLabel(it), HarborColors.InkMuted) }
             }
             if (m.configurable) Row(
-                Modifier.height(34.dp).clip(RoundedCornerShape(50)).background(HarborColors.Elevated)
+                Modifier.height(34.dp).glass(RoundedCornerShape(50), HarborColors.Elevated)
                     .clickable { uri.openAddonUrl(AddonCatalog.configureUrl(addon.transportUrl)) }.padding(horizontal = 13.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -679,7 +676,7 @@ private fun InstalledCard(
 @Composable
 private fun MoveButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
     Box(
-        Modifier.size(42.dp).clip(CircleShape).background(HarborColors.Elevated).clickable(enabled = enabled, onClick = onClick),
+        Modifier.size(42.dp).glass(CircleShape, HarborColors.Elevated).clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, label, tint = HarborColors.Ink.copy(alpha = if (enabled) 1f else 0.25f), modifier = Modifier.size(22.dp)) }
 }
@@ -743,7 +740,7 @@ private fun AddonPage(
                 }
                 manifest.description?.takeIf { it.isNotBlank() }?.let { PageSection("About") { AddonAbout(it) } }
                 PageSection("Details") {
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(16.dp))) {
+                    Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(16.dp), HarborColors.Surface, HarborColors.EdgeSoft)) {
                         val rows = buildList {
                             add("Provides" to manifest.resourceNames.distinct().map { resourceLabel(it) })
                             add("For" to manifest.types.distinct().map { it.replaceFirstChar(Char::titlecase) })
@@ -795,7 +792,7 @@ private fun AddonAbout(text: String) {
     var more by remember(text) { mutableStateOf(false) }
     var overflows by remember(text) { mutableStateOf(false) }
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(16.dp))
+        Modifier.fillMaxWidth().glass(RoundedCornerShape(16.dp), HarborColors.Surface, HarborColors.EdgeSoft)
             .clickable(enabled = overflows || more) { more = !more }.padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -905,7 +902,7 @@ private fun InstalledDetail(addon: Addon, protected: Boolean, on: Boolean, onTog
     if (!app.harbor.android.perf.Perf.isTv) AddonPage(addon.manifest, addon.transportUrl, null, onBack) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(16.dp))
+                Modifier.fillMaxWidth().glass(RoundedCornerShape(16.dp), HarborColors.Surface, HarborColors.EdgeSoft)
                     .padding(start = 16.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -949,7 +946,7 @@ private const val REMOVE_NOTE = "You can undo right after. When signed in, it's 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun RemoveAddonSheet(addon: Addon, onDismiss: () -> Unit, onRemove: () -> Unit) {
-    androidx.compose.material3.ModalBottomSheet(
+    app.harbor.android.ui.theme.ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = HarborColors.Surface,
@@ -968,7 +965,7 @@ private fun RemoveAddonSheet(addon: Addon, onDismiss: () -> Unit, onRemove: () -
             }
             Text(
                 REMOVE_NOTE, color = HarborColors.InkMuted, fontSize = 14.sp, lineHeight = 20.sp,
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(HarborColors.Elevated).padding(horizontal = 16.dp, vertical = 14.dp),
+                modifier = Modifier.fillMaxWidth().glass(RoundedCornerShape(14.dp), HarborColors.Elevated).padding(horizontal = 16.dp, vertical = 14.dp),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 HGhostButton(onClick = onDismiss, Modifier.weight(1f)) { Text("Cancel") }
@@ -1023,7 +1020,7 @@ private fun InstallBottomSheet(
     onInstall: (String) -> Unit,
 ) {
     val uri = LocalUriHandler.current
-    androidx.compose.material3.ModalBottomSheet(
+    app.harbor.android.ui.theme.ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = HarborColors.Surface,
@@ -1035,7 +1032,7 @@ private fun InstallBottomSheet(
             val m = manifest
             val installed = m != null && alreadyInstalled(m.id, url)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                if (m != null) AddonLogo(m, 56) else Box(Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
+                if (m != null) AddonLogo(m, 56) else Box(Modifier.size(56.dp).glass(RoundedCornerShape(14.dp), HarborColors.Elevated), contentAlignment = Alignment.Center) {
                     Icon(Icons.Rounded.Extension, null, tint = HarborColors.InkMuted, modifier = Modifier.size(26.dp))
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -1061,7 +1058,7 @@ private fun InstallBottomSheet(
                     m.description?.takeIf { it.isNotBlank() }?.let { text ->
                         var more by remember { mutableStateOf(false) }
                         Column(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(HarborColors.Elevated)
+                            Modifier.fillMaxWidth().glass(RoundedCornerShape(14.dp), HarborColors.Elevated)
                                 .clickable { more = !more }.padding(horizontal = 16.dp, vertical = 14.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
@@ -1107,7 +1104,7 @@ private fun InstallNote(icon: androidx.compose.ui.graphics.vector.ImageVector, t
 
 @Composable
 internal fun AddonLogo(manifest: Manifest, size: Int) {
-    Box(Modifier.size(size.dp).clip(RoundedCornerShape((size / 4).dp)).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size.dp).glass(RoundedCornerShape((size / 4).dp), HarborColors.Elevated), contentAlignment = Alignment.Center) {
         // Its first letter when there's no logo, or the logo doesn't load.
         var failed by remember(manifest.logo) { mutableStateOf(false) }
         if (!manifest.logo.isNullOrBlank() && !failed) {

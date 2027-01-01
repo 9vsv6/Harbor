@@ -1,6 +1,7 @@
 // Mirrors PC src/views/manga/manga-upscale-queue.tsx and src/views/manga/download-upscale-actions.tsx.
 package app.harbor.android.ui.manga
 
+import app.harbor.android.ui.theme.glass
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,7 +22,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material3.DropdownMenu
+import app.harbor.android.ui.theme.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import app.harbor.android.i18n.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -56,9 +57,7 @@ fun MangaUpscaleQueuePanel(modifier: Modifier = Modifier) {
     Column(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(HarborColors.Surface)
-            .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(16.dp)),
+            .glass(RoundedCornerShape(16.dp), HarborColors.Surface, HarborColors.EdgeSoft),
     ) {
         // Header
         Row(
@@ -86,8 +85,7 @@ fun MangaUpscaleQueuePanel(modifier: Modifier = Modifier) {
             if (unfinished.isNotEmpty()) {
                 Row(
                     Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(HarborColors.Elevated)
+                        .glass(RoundedCornerShape(50), HarborColors.Elevated)
                         .clickable { MangaUpscaleQueue.pauseAll(!state.paused) }
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -139,7 +137,7 @@ fun MangaUpscaleQueuePanel(modifier: Modifier = Modifier) {
                 else -> "Pending"
             }
 
-            Box(Modifier.fillMaxWidth().height(1.dp).background(HarborColors.EdgeSoft.copy(alpha = 0.45f)))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(HarborColors.edgeSoft(0.45f)))
             Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Column(Modifier.weight(1f)) {

@@ -1,5 +1,6 @@
 package app.harbor.android.ui.live
 
+import app.harbor.android.ui.theme.glass
 import android.content.Context
 import android.net.ConnectivityManager
 import androidx.annotation.OptIn
@@ -191,7 +192,7 @@ internal fun StarButton(on: Boolean, size: Dp = 32.dp, icon: Dp = 18.dp, plate: 
 @Composable
 internal fun HeaderButton(icon: ImageVector, label: String, modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(12.dp), tint: Color = HarborColors.InkMuted, spin: (() -> Float)? = null, onClick: () -> Unit) {
     Box(
-        modifier.size(44.dp).clip(shape).background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, shape).clickable(onClick = onClick),
+        modifier.size(44.dp).glass(shape, HarborColors.Elevated, HarborColors.EdgeSoft).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, I18n.tr(label), tint = tint, modifier = Modifier.size(19.dp).graphicsLayer { rotationZ = spin?.invoke() ?: 0f }) }
 }

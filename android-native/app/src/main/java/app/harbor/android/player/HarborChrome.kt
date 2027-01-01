@@ -1,5 +1,6 @@
 package app.harbor.android.player
 
+import app.harbor.android.ui.theme.glassButton
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.FocusRequester
@@ -139,7 +140,7 @@ import app.harbor.android.data.Subtitle
 import app.harbor.android.ui.Facet
 import app.harbor.android.ui.FacetRow
 import app.harbor.android.ui.HarborColors
-import app.harbor.android.ui.theme.glassOverVideo
+import app.harbor.android.ui.theme.glassWindow
 import app.harbor.android.ui.facetRows
 import app.harbor.android.ui.facetValues
 import coil.compose.AsyncImage
@@ -207,7 +208,7 @@ internal fun HarborControls(
         val tools = @Composable {
             val top = ToolLayout.at(ToolPlace.Top, state.settings)
             val slot = Modifier.size(width = 44.dp, height = 48.dp)
-            Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+            Row((if (top.isEmpty()) Modifier else Modifier.glassButton(CircleShape)).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                 ClockLine(state)
                 ToolButtons(top, state, prefs, actions, canCast, slot, onTouch)
             }
@@ -226,7 +227,7 @@ internal fun HarborControls(
         // Harbor's X-Ray button, faint under the title until touched.
         if (state.settings.xrayEnabled) {
             Row(
-                Modifier.align(Alignment.TopStart).padding(start = 18.dp, top = if (oneColumn && ToolLayout.topRow(state.settings)) 122.dp else 72.dp).clip(RoundedCornerShape(50))
+                Modifier.align(Alignment.TopStart).padding(start = 18.dp, top = if (oneColumn && ToolLayout.topRow(state.settings)) 122.dp else 72.dp).glassButton(RoundedCornerShape(50))
                     .clickable { onTouch(); state.panel = Panel.XRay }.padding(horizontal = 8.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -266,7 +267,7 @@ internal fun HarborControls(
                     // Upright, the tools share the line in even columns; more than fit scroll, but the panel's button stays.
                     val even = if (narrow) maxOf(maxWidth / (shownTools(bottom, state, canCast) + 1), 38.dp) else null
                     val slot = if (even != null) Modifier.widthIn(min = even).height(48.dp) else Modifier.height(48.dp).widthIn(min = 48.dp)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (narrow) 0.dp else 2.dp)) {
+                    Row(Modifier.glassButton(CircleShape), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (narrow) 0.dp else 2.dp)) {
                         Row(Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (narrow) 0.dp else 2.dp)) {
                             ToolButtons(bottom, state, prefs, actions, canCast, slot, onTouch)
                         }
@@ -283,7 +284,7 @@ internal fun HarborControls(
 @Composable
 private fun TitleBlock(state: PlayerState, actions: PlayerActions, modifier: Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = actions::back), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(44.dp).glassButton(CircleShape).clickable(onClick = actions::back), contentAlignment = Alignment.Center) {
             Icon(painterResource(R.drawable.player_back), "Back", tint = Color.White, modifier = Modifier.size(24.dp))
         }
         Column(Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -357,7 +358,7 @@ private fun UpNextTab(state: PlayerState, actions: PlayerActions, onTouch: () ->
     if (!state.isSeries && queued.isEmpty() || state.panel != null || state.scrubbing) return
     val shape = RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp)
     Column(
-        modifier.height(128.dp).clip(shape).background(Color(0xD9000000)).border(1.dp, Color(0x1FFFFFFF), shape)
+        modifier.height(128.dp).glassWindow(shape, Color(0xD9000000), Color(0x1FFFFFFF))
             .clickable { onTouch(); if (state.isSeries) state.panel = Panel.Episodes else state.queueOpen = true }.padding(start = 10.dp, end = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
     ) {
@@ -405,7 +406,7 @@ internal fun toggle(state: PlayerState, panel: Panel) {
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 private fun TransportButton(icon: Painter, description: String, iconSize: androidx.compose.ui.unit.Dp, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, enabled: Boolean = true, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     Box(
-        modifier.size(size).clip(CircleShape).combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick),
+        modifier.size(size).glassButton(CircleShape).combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, description, tint = Color.White.copy(alpha = if (enabled) 1f else 0.25f), modifier = Modifier.size(iconSize)) }
 }
@@ -546,7 +547,7 @@ private fun HarborSeekBar(state: PlayerState, actions: PlayerActions, onTouch: (
                             color = Color.White,
                             fontSize = 11.sp,
                             fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                            modifier = Modifier.padding(top = 4.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xD9000000)).padding(horizontal = 6.dp, vertical = 2.dp),
+                            modifier = Modifier.padding(top = 4.dp).glassWindow(RoundedCornerShape(6.dp), Color(0xD9000000)).padding(horizontal = 6.dp, vertical = 2.dp),
                         )
                     }
                 } else {
@@ -560,8 +561,7 @@ private fun HarborSeekBar(state: PlayerState, actions: PlayerActions, onTouch: (
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                            modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Color(0xE6000000))
-                                .border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier.glassWindow(RoundedCornerShape(6.dp), Color(0xE6000000), Color(0x1AFFFFFF)).padding(horizontal = 8.dp, vertical = 4.dp),
                         )
                     }
                 }
@@ -583,7 +583,7 @@ private fun PhonePreviewFrame(preview: SeekPreview, timeMs: Long, width: android
     }
     val shape = RoundedCornerShape(8.dp)
     Box(
-        Modifier.width(width).aspectRatio(16f / 9f).clip(shape).background(Color(0xD9000000)).border(1.dp, Color(0x1AFFFFFF), shape),
+        Modifier.width(width).aspectRatio(16f / 9f).glassWindow(shape, Color(0xD9000000), Color(0x1AFFFFFF)),
         contentAlignment = Alignment.Center,
     ) {
         image?.let { androidx.compose.foundation.Image(it, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
@@ -659,7 +659,7 @@ internal fun HarborPopovers(state: PlayerState, prefs: PlayerPrefs, actions: Pla
                     topMenu(current, state.settings) -> maxH - (if (short) 16.dp else if (maxW <= 540.dp) 220.dp else 78.dp)
                     // Not taller than the release's own menu (460) unless the screen has room to spare.
                     else -> minOf(maxH - above - (if (short) 10.dp else 24.dp), if (upright) 500.dp else 560.dp)
-                }).glassOverVideo(RoundedCornerShape(12.dp), Pop, if (state.tv) HarborColors.Tint.copy(alpha = 0.078f) else PlayerMenuColors.Edge)
+                }).glassWindow(RoundedCornerShape(12.dp), Pop, if (state.tv) HarborColors.Tint.copy(alpha = 0.078f) else PlayerMenuColors.Edge)
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
             ) {
                 when (current) {
@@ -1601,7 +1601,7 @@ private fun SourcesSwitcher(state: PlayerState, actions: PlayerActions, modifier
     }
     Column(
         modifier
-            .clip(RoundedCornerShape(20.dp)).background(PlayerMenuColors.back(HarborColors.Surface)).border(1.dp, HarborColors.Tint.copy(alpha = 0.078f), RoundedCornerShape(20.dp))
+            .glassWindow(RoundedCornerShape(20.dp), PlayerMenuColors.back(HarborColors.Surface), HarborColors.Tint.copy(alpha = 0.078f))
             .then(if (state.tv) Modifier.focusProperties { canFocus = false } else Modifier)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
     ) {

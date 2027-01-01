@@ -31,6 +31,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import app.harbor.android.data.CrashReport
+import app.harbor.android.ui.theme.glass
+import app.harbor.android.ui.theme.glassWindow
 
 /** After a crash, the next launch shows what went wrong, to copy or share with whoever can fix it. */
 @Composable
@@ -48,8 +50,7 @@ fun CrashPrompt() {
     }
     Dialog(onDismissRequest = ::close) {
         Column(
-            Modifier.widthIn(max = 560.dp).fillMaxWidth().background(HarborColors.Surface, RoundedCornerShape(22.dp))
-                .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(22.dp)).padding(24.dp),
+            Modifier.widthIn(max = 560.dp).fillMaxWidth().glassWindow(RoundedCornerShape(22.dp), HarborColors.Surface, HarborColors.EdgeSoft).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Text("Harbor closed unexpectedly", color = HarborColors.Ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
@@ -59,7 +60,7 @@ fun CrashPrompt() {
                 Text(
                     text, color = HarborColors.InkMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace, lineHeight = 15.sp,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Left,
-                    modifier = Modifier.heightIn(max = 280.dp).fillMaxWidth().background(HarborColors.Canvas, RoundedCornerShape(10.dp))
+                    modifier = Modifier.heightIn(max = 280.dp).fillMaxWidth().glass(RoundedCornerShape(10.dp), HarborColors.Canvas)
                         .verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()).padding(10.dp),
                 )
             }

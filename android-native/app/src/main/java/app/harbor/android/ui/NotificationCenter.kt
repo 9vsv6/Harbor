@@ -1,5 +1,8 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.glass
+import app.harbor.android.ui.theme.glassWindow
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -148,7 +151,7 @@ internal fun NotificationPanel(repository: Repository, tablet: Boolean, onOpenPr
             Column(
                 (if (tablet) Modifier.align(Alignment.TopEnd).padding(end = 24.dp, top = 66.dp, bottom = 16.dp).width(420.dp).heightIn(max = 680.dp)
                 else Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(if (sideways) 0.94f else 0.86f))
-                    .clip(shape).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, shape)
+                    .glassWindow(shape, HarborColors.Surface, HarborColors.EdgeSoft)
                     // Taps on the panel stay on it.
                     .clickable(remember { MutableInteractionSource() }, null) {}
                     .then(if (tablet) Modifier else Modifier.navigationBarsPadding()),
@@ -250,7 +253,7 @@ private fun PanelLabel(text: String) =
 
 @Composable
 private fun RequestRow(request: HarborPeople.Pending, onOpen: () -> Unit, onAnswer: (Boolean) -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(HarborColors.Elevated.copy(alpha = 0.55f)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(14.dp), if (HarborGlass.on) HarborColors.Elevated else HarborColors.ElevatedSolid.copy(alpha = 0.55f)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth().clickable(onClick = onOpen), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             RoundPicture(request.avatar, 40.dp)
             Column(Modifier.weight(1f)) {
@@ -268,16 +271,16 @@ private fun RequestRow(request: HarborPeople.Pending, onOpen: () -> Unit, onAnsw
 @Composable
 private fun RoundPicture(url: String?, size: Dp) {
     val fallback = painterResource(R.drawable.stremio_default_avatar)
-    AsyncImage(HarborProfile.image(url), null, contentScale = ContentScale.Crop, error = fallback, fallback = fallback, modifier = Modifier.size(size).clip(CircleShape).background(HarborColors.Raised))
+    AsyncImage(HarborProfile.image(url), null, contentScale = ContentScale.Crop, error = fallback, fallback = fallback, modifier = Modifier.size(size).glass(CircleShape, HarborColors.Raised))
 }
 
 /** Its poster or theme cover, else who did it, else the bell. */
 @Composable
 private fun BellPicture(item: BellItem, size: Dp) {
     when {
-        item.cover != null -> AsyncImage(HarborProfile.image(item.cover), null, contentScale = ContentScale.Crop, modifier = Modifier.width(size).height(size * if (item.theme) 1f else 1.4f).clip(RoundedCornerShape(8.dp)).background(HarborColors.Raised))
+        item.cover != null -> AsyncImage(HarborProfile.image(item.cover), null, contentScale = ContentScale.Crop, modifier = Modifier.width(size).height(size * if (item.theme) 1f else 1.4f).glass(RoundedCornerShape(8.dp), HarborColors.Raised))
         item.actorAvatar != null -> RoundPicture(item.actorAvatar, size)
-        else -> Box(Modifier.size(size).clip(CircleShape).background(HarborColors.Raised), contentAlignment = Alignment.Center) {
+        else -> Box(Modifier.size(size).glass(CircleShape, HarborColors.Raised), contentAlignment = Alignment.Center) {
             Icon(painterResource(if (item.kind == "badge-received") R.drawable.set_badge_check else R.drawable.set_bell), null, tint = HarborColors.Accent, modifier = Modifier.size(size * 0.45f))
         }
     }
@@ -346,5 +349,5 @@ private fun PanelLabelPlain(text: String) = Text(text, color = HarborColors.InkS
 @Composable
 private fun Quote(text: String) = androidx.compose.material3.Text(
     text, color = HarborColors.Ink, fontSize = 14.5.sp, lineHeight = 21.sp,
-    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated).padding(14.dp),
+    modifier = Modifier.fillMaxWidth().glass(RoundedCornerShape(12.dp), HarborColors.Elevated).padding(14.dp),
 )

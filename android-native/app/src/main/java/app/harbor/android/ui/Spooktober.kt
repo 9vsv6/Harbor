@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.glass
 import app.harbor.android.ui.theme.harborPage
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -72,8 +73,8 @@ private fun nightmare(): FontFamily {
 }
 
 // spooktober-entry.css: the hills mix the surface with the raised tone.
-private val Hill get() = lerp(HarborColors.Surface, HarborColors.Raised, 0.3f)
-private val Field get() = lerp(HarborColors.Surface, HarborColors.Raised, 0.15f)
+private val Hill get() = lerp(HarborColors.SurfaceSolid, HarborColors.RaisedSolid, 0.3f)
+private val Field get() = lerp(HarborColors.SurfaceSolid, HarborColors.RaisedSolid, 0.15f)
 private val InvitationShape = RoundedCornerShape(14.dp)
 
 /** Harbor's grass tuft (the clip-path polygon of .spooktober-invitation-grass). */
@@ -96,7 +97,7 @@ fun SpooktoberInvitation(compact: Boolean, onOpen: () -> Unit, onDismiss: () -> 
         Row(
             Modifier.fillMaxWidth()
                 .then(if (compact) Modifier.shadow(18.dp, InvitationShape, ambientColor = Color.Black, spotColor = Color.Black) else Modifier)
-                .clip(InvitationShape).background(HarborColors.Surface)
+                .glass(InvitationShape, HarborColors.Surface)
                 .clickable(onClick = onOpen)
                 .then(if (compact) Modifier else Modifier.heightIn(min = 118.dp)),
             verticalAlignment = Alignment.CenterVertically,

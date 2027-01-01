@@ -118,7 +118,7 @@ class LivePlayerActivity : ComponentActivity(), EngineListener {
                 setContent {
                     HarborTheme {
                         CompositionLocalProvider(LocalLayoutDirection provides if (I18n.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
-                            LivePlayerUi(state, repository, actions)
+                            VideoGlass({ engine?.view }) { LivePlayerUi(state, repository, actions) }
                         }
                     }
                 }
