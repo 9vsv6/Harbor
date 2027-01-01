@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.toArgb
@@ -60,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import app.harbor.android.perf.Perf
 import app.harbor.android.ui.HarborColors
 import app.harbor.android.ui.HarborDisplay
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /*
@@ -142,25 +144,34 @@ internal fun Modifier.glassPageTop(): Modifier = graphicsLayer { compositingStra
     }.harborPage()
 
 /** A page's panel as clear glass: a light veil, brighter at the top, and a lit edge. For panels drawn by hand. */
-internal fun DrawScope.drawGlassVeil(outline: Outline) {
-    // A dot or a slider's track: an edge would be all there is of it.
-    if (outline.bounds.minDimension < 14.dp.toPx()) return drawOutline(outline, HarborGlass.Raised)
-    drawOutline(outline, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.115f), Color.White.copy(alpha = 0.06f)), outline.bounds.top, outline.bounds.bottom))
+internal fun DrawScope.drawGlassVeil(outline: Outline) = GlassVeil(outline).run { draw() }
+
+/** The veil on one [outline], its light mixed once: a page has dozens of them. */
+private class GlassVeil(val outline: Outline) {
+    private val light = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.115f), Color.White.copy(alpha = 0.06f)), outline.bounds.top, outline.bounds.bottom)
+    private val edge = glassEdge(outline)
     // A row in the middle of a list, square where it meets the next: an edge round each would rule the list in white.
-    if (outline is Outline.Rectangle || (outline is Outline.Rounded && outline.roundRect.run { topLeftCornerRadius.x < 1f || bottomLeftCornerRadius.x < 1f })) return
-    drawGlassEdge(outline)
+    private val row = outline is Outline.Rectangle || (outline is Outline.Rounded && outline.roundRect.run { topLeftCornerRadius.x < 1f || bottomLeftCornerRadius.x < 1f })
+
+    fun DrawScope.draw() {
+        // A dot or a slider's track: an edge would be all there is of it.
+        if (outline.bounds.minDimension < 14.dp.toPx()) return drawOutline(outline, HarborGlass.Raised)
+        drawOutline(outline, light)
+        if (!row) drawOutline(outline, edge, style = Stroke(1.dp.toPx()))
+    }
 }
 
 /** Light from the upper left: bright there, faint across, and caught again at the lower right. */
-internal fun DrawScope.drawGlassEdge(outline: Outline, width: Dp = 1.dp) = drawOutline(
-    outline,
-    Brush.linearGradient(
-        0f to Color.White.copy(alpha = 0.42f), 0.35f to Color.White.copy(alpha = 0.12f),
-        0.7f to Color.White.copy(alpha = 0.08f), 1f to Color.White.copy(alpha = 0.26f),
-        start = outline.bounds.topLeft, end = outline.bounds.bottomRight,
-    ),
-    style = Stroke(width.toPx()),
+internal fun DrawScope.drawGlassEdge(outline: Outline, width: Dp = 1.dp) = drawOutline(outline, glassEdge(outline), style = Stroke(width.toPx()))
+
+private fun glassEdge(outline: Outline) = Brush.linearGradient(
+    0f to Color.White.copy(alpha = 0.42f), 0.35f to Color.White.copy(alpha = 0.12f),
+    0.7f to Color.White.copy(alpha = 0.08f), 1f to Color.White.copy(alpha = 0.26f),
+    start = outline.bounds.topLeft, end = outline.bounds.bottomRight,
 )
+
+/** The blur, in dots, that the small picture under a pane is drawn with. */
+private const val SMALL_BLUR = 4f
 
 private data class GlassSourceElement(val source: GlassSource) : ModifierNodeElement<GlassSourceNode>() {
     override fun create() = GlassSourceNode(source)
@@ -207,8 +218,12 @@ private class GlassNode(var shape: Shape, val under: Under) :
     private var place: LayoutCoordinates? = null
     private var drawnAt = Offset.Unspecified
     private var lens: GraphicsLayer? = null
+    /** The page under the pane, drawn small and blurred there: a sixteenth of the dots, and no one can tell. */
+    private var small: GraphicsLayer? = null
     private var shader: Any? = null
     private var made: List<Any>? = null
+    private var softness = -1f
+    private var veil: GlassVeil? = null
     private var source: GlassSource? = null
     private var within = false
     private var observer: ViewTreeObserver? = null
@@ -242,7 +257,10 @@ private class GlassNode(var shape: Shape, val under: Under) :
         source = null
         lens?.let { requireGraphicsContext().releaseGraphicsLayer(it) }
         lens = null
+        small?.let { requireGraphicsContext().releaseGraphicsLayer(it) }
+        small = null
         made = null
+        veil = null
     }
 
     // Sliding in on a layer of its own, it moves without being drawn again: what it shows has to stay with the page.
@@ -267,7 +285,7 @@ private class GlassNode(var shape: Shape, val under: Under) :
         val page = from?.view?.takeIf { from.layer != null || from.frame != null }
         val here = place?.takeIf { it.isAttached }
         when {
-            under == Under.Page || (under == Under.Pages && from == null) -> drawGlassVeil(outline)
+            under == Under.Page || (under == Under.Pages && from == null) -> (veil?.takeIf { it.outline == outline } ?: GlassVeil(outline).also { veil = it }).run { draw() }
             Build.VERSION.SDK_INT >= 31 && page != null && here != null && size.minDimension >= 1f -> {
                 drawnAt = here.positionInRoot()
                 drawLive(from, page, drawnAt + apart(page), outline)
@@ -283,7 +301,7 @@ private class GlassNode(var shape: Shape, val under: Under) :
 
     @RequiresApi(31)
     private fun ContentDrawScope.drawLive(from: GlassSource, page: View, at: Offset, outline: Outline) {
-        val layer = lens ?: requireGraphicsContext().createGraphicsLayer().also { lens = it }
+        val under = small ?: requireGraphicsContext().createGraphicsLayer().also { small = it }
         // A bar needs little; a tall panel has writing all over whatever lies under it, so it is softer and darker.
         val tall = ((size.minDimension.toDp().value - 72f) / 110f).coerceIn(0f, 1f)
         val blur = (HarborDisplay.settings.glassBlur * (1f + 1.5f * tall)).dp.toPx()
@@ -291,19 +309,25 @@ private class GlassNode(var shape: Shape, val under: Under) :
         // Room round the glass, for the blur to take in what lies just past its edge.
         val pad = (blur * 2).roundToInt() + 2
         val bends = Build.VERSION.SDK_INT >= 33
+        // Small enough to be quick, with enough blur left in it to hide that it is drawn up again.
+        val scale = if (blur <= SMALL_BLUR) 1f else (SMALL_BLUR / blur).coerceAtLeast(0.25f)
+        val width = size.width.roundToInt() + pad * 2
+        val height = size.height.roundToInt() + pad * 2
         val key = listOf(size, outline, blur, tint)
         if (made != key) {
             made = key
-            val soft = if (blur >= 0.5f) RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP) else null
-            layer.renderEffect = (if (bends) bend(outline, pad.toFloat(), tint, soft) else soft)?.asComposeRenderEffect()
+            if (softness != blur * scale) {
+                softness = blur * scale
+                under.renderEffect = if (blur >= 0.5f) RenderEffect.createBlurEffect(softness, softness, Shader.TileMode.CLAMP).asComposeRenderEffect() else null
+            }
+            if (bends) (lens ?: requireGraphicsContext().createGraphicsLayer().also { lens = it }).renderEffect = bend(outline, tint).asComposeRenderEffect()
         }
-        layer.clip = true
-        layer.topLeft = IntOffset(-pad, -pad)
-        layer.record(IntSize(size.width.roundToInt() + pad * 2, size.height.roundToInt() + pad * 2)) {
-            translate(pad - at.x, pad - at.y) {
+        under.clip = true
+        under.record(IntSize(ceil(width * scale).toInt(), ceil(height * scale).toInt())) {
+            withTransform({ scale(scale, scale, Offset.Zero); translate(pad - at.x, pad - at.y) }) {
                 val frame = from.frame
                 if (frame != null) {
-                    drawRect(Color.Black, topLeft = Offset(at.x - pad, at.y - pad), size = Size(size.width, size.height))
+                    drawRect(Color.Black, topLeft = Offset(at.x - pad, at.y - pad), size = Size(width.toFloat(), height.toFloat()))
                     drawImage(
                         frame, dstOffset = IntOffset(from.frameAt.left.roundToInt(), from.frameAt.top.roundToInt()),
                         dstSize = IntSize(from.frameAt.width.roundToInt(), from.frameAt.height.roundToInt()),
@@ -315,9 +339,15 @@ private class GlassNode(var shape: Shape, val under: Under) :
                 }
             }
         }
-        if (bends) drawLayer(layer) else {
+        fun DrawScope.spread() = withTransform({ translate(-pad.toFloat(), -pad.toFloat()); scale(1f / scale, 1f / scale, Offset.Zero) }) { drawLayer(under) }
+        val layer = lens
+        if (bends && layer != null) {
+            layer.clip = true
+            layer.record(IntSize(ceil(size.width).toInt(), ceil(size.height).toInt())) { spread() }
+            drawLayer(layer)
+        } else {
             clipPath(Path().apply { addOutline(outline) }) {
-                drawLayer(layer)
+                spread()
                 drawRect(tint)
             }
             drawGlassEdge(outline)
@@ -325,11 +355,10 @@ private class GlassNode(var shape: Shape, val under: Under) :
     }
 
     @RequiresApi(33)
-    private fun ContentDrawScope.bend(outline: Outline, pad: Float, tint: Color, soft: RenderEffect?): RenderEffect {
+    private fun ContentDrawScope.bend(outline: Outline, tint: Color): RenderEffect {
         val glass = shader as? RuntimeShader ?: RuntimeShader(LENS).also { shader = it }
         val round = (outline as? Outline.Rounded)?.roundRect
         glass.setFloatUniform("size", size.width, size.height)
-        glass.setFloatUniform("pad", pad)
         glass.setFloatUniform(
             "radii", round?.topLeftCornerRadius?.x ?: 0f, round?.topRightCornerRadius?.x ?: 0f,
             round?.bottomRightCornerRadius?.x ?: 0f, round?.bottomLeftCornerRadius?.x ?: 0f,
@@ -338,8 +367,7 @@ private class GlassNode(var shape: Shape, val under: Under) :
         glass.setFloatUniform("bend", minOf(26.dp.toPx(), size.minDimension * 0.5f))
         glass.setFloatUniform("dp", 1.dp.toPx())
         glass.setColorUniform("tint", tint.toArgb())
-        val lens = RenderEffect.createRuntimeShaderEffect(glass, "page")
-        return if (soft == null) lens else RenderEffect.createChainEffect(lens, soft)
+        return RenderEffect.createRuntimeShaderEffect(glass, "page")
     }
 }
 
@@ -350,7 +378,6 @@ private class GlassNode(var shape: Shape, val under: Under) :
 private const val LENS = """
 uniform shader page;
 uniform float2 size;
-uniform float pad;
 uniform float4 radii;
 uniform float rim;
 uniform float bend;
@@ -371,7 +398,7 @@ half3 coloured(half3 c) {
 }
 
 half4 main(float2 at) {
-    float2 p = at - pad - size * 0.5;
+    float2 p = at - size * 0.5;
     float d = away(p);
     float cover = clamp(0.5 - d, 0.0, 1.0);
     if (cover <= 0.0) return half4(0.0);

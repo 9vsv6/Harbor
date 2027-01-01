@@ -178,7 +178,10 @@ private fun StreamsScreenBody(
     val facetsRead = remember { java.util.IdentityHashMap<Stream, Map<Facet, String?>>() }
     // Your own servers' copies: always first, and only played when you pick one.
     var copies by remember { mutableStateOf<List<MediaServerSources.Copy>>(emptyList()) }
-    suspend fun showSources(found: List<RankedStream>) {
+    // A search started over (the addons were synced meanwhile) doesn't cut the list on screen down to its first answers.
+    var least by remember { mutableIntStateOf(0) }
+    suspend fun showSources(found: List<RankedStream>, complete: Boolean = false) {
+        if (!complete && found.size < least) return
         val list = MediaServerSources.rows(copies) + found
         // Prepare facets before publishing, without blocking input on Main.
         val prepared = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
@@ -196,6 +199,7 @@ private fun StreamsScreenBody(
     var error by remember { mutableStateOf<String?>(null) }
     var job by remember { mutableStateOf<Job?>(null) }
     var refreshKey by remember { mutableIntStateOf(0) }
+    var refreshed by remember { mutableIntStateOf(0) }
     var mode by rememberSaveable { mutableStateOf(SourceMode.entries.firstOrNull { it.name == settings.defaultSourceMode } ?: SourceMode.Both) }
     var addonFilter by rememberSaveable { mutableStateOf<String?>(null) }
     // Harbor PC's facets: one value per filter, none = All.
@@ -207,7 +211,7 @@ private fun StreamsScreenBody(
     // Auto-play once per visit: coming back from the player shows the list instead.
     var autoPlayed by rememberSaveable(videoId) { mutableStateOf(browse) }
 
-    // TV: the source whose link is being fetched, for Big Picture's Connecting screen.
+    // The source whose link is being fetched, for the Connecting screen: a direct link has no status of its own, yet it can take seconds to be looked up.
     var connecting by remember { mutableStateOf<RankedStream?>(null) }
 
     fun play(item: RankedStream, auto: Boolean = false) {
@@ -272,7 +276,8 @@ private fun StreamsScreenBody(
                 lifecycle.currentStateFlow.first { it.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) }
             }
         }
-        if (refreshKey > 0) ranked = null
+        if (refreshKey != refreshed) { refreshed = refreshKey; ranked = null }
+        least = ranked.orEmpty().count { !MediaServerSources.isCopy(it.stream) }
         loading = true
         if (plugin != null) {
             val item = app.harbor.android.data.plugins.PluginBrowse.item(plugin.key)
@@ -303,7 +308,7 @@ private fun StreamsScreenBody(
             val links = app.harbor.android.data.plugins.PluginBrowse.links(downloadContext, item, plugin.data) { partial.trySend(it) }
             partial.close(); shower.join()
             wait?.cancel(); waited = true
-            showSources(rank(links))
+            showSources(rank(links), complete = true)
             loading = false
             autoStart(ranked.orEmpty())
             return@LaunchedEffect
@@ -343,7 +348,7 @@ private fun StreamsScreenBody(
         val wait = launch { kotlinx.coroutines.delay(Playback.AUTO_WAIT_MS); waited = true; autoStartEarly(ranked.orEmpty().filterNot { MediaServerSources.isCopy(it.stream) }) }
         val list = Playback.ranked(addons, type, videoId, debrid, settings, prefer = remembered, preferred = release, onFailures = { failures = it }, onPartial = { showSources(it); autoStartEarly(it) }, accounts = accounts)
         wait.cancel()
-        showSources(list)
+        showSources(list, complete = true)
         loading = false
         // Nothing that can play here: the empty list says so, without a "wouldn't open" error on top.
         if ((autoPlay || forceAutoPlay) && !autoPlayed && list.any { it.stream.playable(debrid != null, localTorrent) }) autoStart(list)
@@ -551,7 +556,7 @@ private fun StreamsScreenBody(
                     ) {
                         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = HarborColors.Accent)
                         Text(message, fontSize = 14.sp, color = HarborColors.Ink, modifier = Modifier.weight(1f))
-                        Text("Cancel", color = HarborColors.InkMuted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { job?.cancel(); status = null }.padding(8.dp))
+                        Text("Cancel", color = HarborColors.InkMuted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { job?.cancel(); status = null; connecting = null }.padding(8.dp))
                     }
                 }
             }
@@ -650,7 +655,7 @@ private fun StreamsScreenBody(
         }
         // PC's Connecting screen while a link is fetched, or while auto-play finds the best source.
         val autoPlaying = (autoPlay || forceAutoPlay) && !autoPlayed && loading && error == null
-        if (status != null || autoPlaying) {
+        if (status != null || connecting != null || autoPlaying) {
             HarborConnecting(meta, remember(meta, videoId) { meta?.videos?.firstOrNull { it.id == videoId } }, onCancel = {
                 job?.cancel(); status = null; connecting = null
                 if (autoPlaying) { autoPlayed = true }

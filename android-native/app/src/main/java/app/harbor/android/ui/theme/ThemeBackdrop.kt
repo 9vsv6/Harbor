@@ -33,6 +33,11 @@ import androidx.compose.ui.node.LayoutAwareModifierNode
 import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.ImageBitmapConfig
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import app.harbor.android.data.Net
@@ -43,6 +48,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
@@ -175,6 +181,30 @@ internal fun DrawScope.drawPageColour(window: Size) {
     if (HarborBackdrop.shown) drawBackdrop(Offset.Zero, window, clip = false)
 }
 
+/**
+ * The theme's gradients over the canvas, mixed once into a small picture: every page, rail and pane has them behind it,
+ * and each gradient was worked out again for every dot of each. Sixteen bits a colour, or dark ones would show bands.
+ */
+private object MixedGradients {
+    private class Mix(val of: List<CssGradient>, val canvas: Color, val width: Int, val height: Int, val picture: ImageBitmap)
+    private val kept = ArrayDeque<Mix>()
+
+    fun of(gradients: List<CssGradient>, canvas: Color, window: Size): ImageBitmap {
+        val width = (window.width / 10).toInt().coerceAtLeast(2)
+        val height = (window.height / 10).toInt().coerceAtLeast(2)
+        kept.firstOrNull { it.of === gradients && it.canvas == canvas && it.width == width && it.height == height }?.let { return it.picture }
+        val picture = ImageBitmap(width, height, ImageBitmapConfig.F16)
+        CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(picture), Size(width.toFloat(), height.toFloat())) {
+            drawRect(canvas)
+            gradients.asReversed().forEach { drawGradient(it, size) }
+        }
+        kept.addLast(Mix(gradients, canvas, width, height, picture))
+        // A window and a turned one.
+        while (kept.size > 3) kept.removeFirst()
+        return picture
+    }
+}
+
 private fun DrawScope.drawBackdrop(at: Offset, window: Size, clip: Boolean = true) {
     val picture = HarborBackdrop.image
     clipRect(right = if (clip) size.width else window.width, bottom = if (clip) size.height else window.height) {
@@ -190,7 +220,10 @@ private fun DrawScope.drawBackdrop(at: Offset, window: Size, clip: Boolean = tru
                 // theme-backdrop.tsx darkens every picture before the theme's own dim.
                 if (!HarborLook.palette.light) drawRect(Color.Black.copy(alpha = 0.45f), size = window)
                 drawRect(HarborColors.Canvas.copy(alpha = HarborBackdrop.dim), size = window)
-            } else HarborBackdrop.gradients.asReversed().forEach { drawGradient(it, window) }
+            } else drawImage(
+                MixedGradients.of(HarborBackdrop.gradients, HarborColors.Canvas, window),
+                dstSize = IntSize(ceil(window.width).toInt(), ceil(window.height).toInt()),
+            )
         }
     }
 }

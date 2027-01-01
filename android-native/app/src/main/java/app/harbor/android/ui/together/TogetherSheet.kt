@@ -13,6 +13,14 @@ import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,7 +34,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,7 +42,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -156,17 +162,29 @@ private val Quiet get() = HarborColors.Tint.copy(alpha = 0.06f)
 /** PC's popover: under the top bar's button, at the end of the screen. A tap beside it or Back closes it. */
 @Composable
 private fun Popover(title: String, onClose: () -> Unit, action: @Composable () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    val leaving = remember { mutableStateOf(false) }
+    // Measured in the page's window: the popover's own only hears of the system bars once it is up, and it dropped by their height.
+    val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
+    val shown = remember { MutableTransitionState(!Perf.motion) }.apply { if (!leaving.value) targetState = true }
+    val close = { if (Perf.motion) { leaving.value = true; shown.targetState = false } else onClose() }
+    LaunchedEffect(shown.isIdle, shown.currentState) { if (leaving.value && shown.isIdle && !shown.currentState) onClose() }
+    Dialog(close, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         FillDialogWindow(underSystemBars = true)
         // PC doesn't darken the page behind it.
         val view = LocalView.current
-        SideEffect { (view.parent as? DialogWindowProvider)?.window?.setDimAmount(0f) }
+        SideEffect {
+            (view.parent as? DialogWindowProvider)?.window?.run {
+                setDimAmount(0f)
+                // The panel moves by itself: the system's own dialog animation on top of it made it jump.
+                setWindowAnimations(0)
+            }
+        }
         val low = LocalConfiguration.current.screenHeightDp < 480
-        Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClick = onClose).systemBarsPadding().displayCutoutPadding().imePadding()) {
-            val shown = remember { MutableTransitionState(!Perf.motion) }.apply { targetState = true }
+        Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClick = close).padding(bars).consumeWindowInsets(bars).imePadding()) {
             AnimatedVisibility(
                 shown, Modifier.align(Alignment.TopEnd).padding(start = 16.dp, end = 16.dp, top = if (low) 12.dp else 78.dp, bottom = 12.dp),
                 enter = fadeIn(tween(160)) + slideInVertically(tween(200)) { -it / 24 },
+                exit = fadeOut(tween(120)) + slideOutVertically(tween(140)) { -it / 24 },
             ) {
                 Column(
                     Modifier.widthIn(max = 444.dp).fillMaxWidth().shadow(18.dp, PopoverShape).glassWindow(PopoverShape, HarborColors.Elevated)
