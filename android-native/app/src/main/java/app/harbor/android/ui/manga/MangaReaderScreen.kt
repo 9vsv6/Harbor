@@ -41,6 +41,13 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -74,10 +81,7 @@ import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
@@ -88,13 +92,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.ui.graphics.luminance
 import app.harbor.android.data.manga.PageProgress
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import app.harbor.android.i18n.Icon
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import app.harbor.android.i18n.NameText
@@ -1023,82 +1023,50 @@ fun MangaReaderScreen(
             }
         }
 
-        // Bottom HUD bar
+        // The bar with the pages: down the side where the strip is read downwards, along the bottom elsewhere.
+        val sideBar = prefs.readerMode == ReaderMode.LONG &&
+            androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp >= SIDE_BAR_FROM_DP
+        val prevIdx = prevChapterIndex()
+        val bar = ReaderBarState(
+            page = currentPage,
+            pages = pages.size,
+            onPage = { idx ->
+                currentPage = idx
+                if (stripMode) scope.launch { stripState.scrollToItem(stripIndex(active, idx)) }
+            },
+            onJump = { pageJumpOpen = true },
+            onPrevious = prevIdx?.let { { openChapter(it) } },
+            onNext = nextIdxForCurrent?.let { { openChapter(it) } },
+            autoScrolling = autoScrollOn,
+            onAutoScroll = if (prefs.readerMode == ReaderMode.LONG) ({ autoScrollOn = !autoScrollOn }) else null,
+            onSave = if (prefs.enablePageDownload && pages.getOrNull(currentPage) != null && currentChapter != null) {
+                {
+                    scope.launch {
+                        MangaState.saveIndividualPage(
+                            manga.id, manga.title, chapterLabel(currentChapter), currentPage + 1, pages[currentPage],
+                        ).onSuccess {
+                            app.harbor.android.i18n.I18n.toast(context, "Saved page ${currentPage + 1}", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            } else null,
+        )
         AnimatedVisibility(
-            visible = hudVisible,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            visible = hudVisible && !sideBar,
+            enter = fadeIn() + slideInVertically { it / 2 },
+            exit = fadeOut() + slideOutVertically { it / 2 },
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .background(HarborColors.Rail.copy(alpha = 0.851f))
-                    .navigationBarsPadding()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (pages.size > 1) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            "${currentPage + 1}",
-                            color = HarborColors.Ink,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.clickable { pageJumpOpen = true },
-                        )
-                        Slider(
-                            value = currentPage.toFloat(),
-                            onValueChange = { v ->
-                                val idx = v.toInt().coerceIn(0, pages.lastIndex)
-                                currentPage = idx
-                                if (prefs.readerMode == ReaderMode.LONG) scope.launch { longListState.scrollToItem(stripIndex(active, idx)) }
-                                else if (prefs.readerMode == ReaderMode.LONG_H) scope.launch { horizListState.scrollToItem(stripIndex(active, idx)) }
-                            },
-                            valueRange = 0f..pages.lastIndex.toFloat(),
-                            colors = SliderDefaults.colors(thumbColor = HarborColors.Accent, activeTrackColor = HarborColors.Accent),
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text("${pages.size}", color = HarborColors.InkMuted, fontSize = 12.5.sp)
-                    }
-                }
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        val prevIdx = prevChapterIndex()
-                        val nextIdx = nextChapterIndex()
-                        HudPill("Prev ch", enabled = prevIdx != null, icon = Icons.Rounded.SkipPrevious) {
-                            if (prevIdx != null) openChapter(prevIdx)
-                        }
-                        HudPill("Next ch", enabled = nextIdx != null, icon = Icons.Rounded.SkipNext) {
-                            if (nextIdx != null) openChapter(nextIdx)
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (prefs.readerMode == ReaderMode.LONG) {
-                            HudPill(
-                                if (autoScrollOn) "Stop" else "Auto",
-                                enabled = true,
-                                icon = if (autoScrollOn) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            ) { autoScrollOn = !autoScrollOn }
-                        }
-                        if (prefs.enablePageDownload && pages.getOrNull(currentPage) != null && currentChapter != null) {
-                            HudPill("Save", enabled = true, icon = Icons.Rounded.Download) {
-                                scope.launch {
-                                    MangaState.saveIndividualPage(
-                                        manga.id, manga.title, chapterLabel(currentChapter), currentPage + 1, pages[currentPage],
-                                    ).onSuccess {
-                                        app.harbor.android.i18n.I18n.toast(context, "Saved page ${currentPage + 1}", Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            ReaderBottomBar(bar, Modifier.navigationBarsPadding().displayCutoutPadding().padding(bottom = 14.dp))
+        }
+        AnimatedVisibility(
+            visible = hudVisible && sideBar,
+            enter = fadeIn() + slideInHorizontally { it / 2 },
+            exit = fadeOut() + slideOutHorizontally { it / 2 },
+            // The same side in every language, as the strip itself reads the same.
+            modifier = Modifier.align(androidx.compose.ui.AbsoluteAlignment.CenterRight),
+        ) {
+            ReaderSideBar(bar, Modifier.systemBarsPadding().displayCutoutPadding().padding(top = 72.dp, bottom = 16.dp).absolutePadding(right = 12.dp))
         }
     }
 
@@ -1228,27 +1196,6 @@ private fun ReaderToggle(label: String, checked: Boolean, onChange: (Boolean) ->
             onCheckedChange = onChange,
             colors = SwitchDefaults.colors(checkedTrackColor = HarborColors.Accent, checkedThumbColor = HarborColors.OnAccent),
         )
-    }
-}
-
-@Composable
-private fun HudPill(
-    label: String,
-    enabled: Boolean,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    onClick: () -> Unit,
-) {
-    Row(
-        Modifier
-            .clip(RoundedCornerShape(50))
-            .background(if (enabled) HarborColors.Elevated else HarborColors.Surface.copy(alpha = 0.4f))
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Icon(icon, null, tint = if (enabled) HarborColors.Ink else HarborColors.InkSubtle, modifier = Modifier.size(16.dp))
-        Text(label, color = if (enabled) HarborColors.Ink else HarborColors.InkSubtle, fontSize = 12.sp, fontWeight = FontWeight.Medium)
     }
 }
 
