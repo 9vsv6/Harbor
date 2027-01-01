@@ -50,41 +50,76 @@ internal object SubtitlePicker {
         }
     }
 
-    private val knownGroups = listOf(
+    private val knownGroupNames = arrayOf(
         "EVO", "RARBG", "YTS", "YIFY", "FGT", "PSA", "TBS", "GALAXYRG", "GALAXYTV", "MEGUSTA", "ION10", "EZTV", "NTB", "FLUX",
         "TEPES", "KOGI", "SMURF", "RZEROX", "D3G", "TGX", "SPARKS", "AMIABLE", "GECKOS", "DRONES", "CMRG", "PAHE", "QXR", "TIGOLE",
         "JOY", "FRAMESTOR", "HDMANIACS", "WIKI", "DON", "EBP", "BLURANIUM", "3L", "BMF", "TRUFFLE", "SICFOI", "PMTP", "KINGS",
         "CAKES", "SUCCESSFULCRAB", "ELITE", "TOMMY", "MZABI", "PLAYWEB", "XEBEC", "SEV", "NOSIVID", "TVSMASH", "MINX", "EDITH", "TEAMHD",
-    ).map { it to Regex("(^|[^A-Z0-9])$it([^A-Z0-9]|$)") }
-    private val notGroups = Regex("^(MKV|MP4|AVI|SRT|ASS|SSA|VTT|1080P|720P|2160P|X264|X265|H264|H265|HEVC|AAC|DTS|DDP5|WEB)$")
+    )
+    private val knownGroupRank = HashMap<String, Int>(knownGroupNames.size * 2).apply {
+        for (i in knownGroupNames.indices) put(knownGroupNames[i], i)
+    }
+    private val minKnownGroupLen = knownGroupNames.minOf { it.length }
+    private val maxKnownGroupLen = knownGroupNames.maxOf { it.length }
+    private val notGroups = setOf(
+        "MKV", "MP4", "AVI", "SRT", "ASS", "SSA", "VTT", "1080P", "720P", "2160P",
+        "X264", "X265", "H264", "H265", "HEVC", "AAC", "DTS", "DDP5", "WEB",
+    )
     private val hdrPatterns = listOf(
         "dv" to Regex("""\b(dv|dovi|dolby[. _-]?vision)\b""", RegexOption.IGNORE_CASE),
         "hdr10plus" to Regex("""\b(hdr10\+|hdr10plus)""", RegexOption.IGNORE_CASE),
         "hdr" to Regex("""\bhdr(?!10)\b""", RegexOption.IGNORE_CASE),
         "hlg" to Regex("""\bhlg\b""", RegexOption.IGNORE_CASE),
     )
-    private val trailingGroup = Regex("""[-.]([A-Za-z0-9]{3,20})(?:\.[a-z0-9]{2,4})?\s*$""")
-    private val resolutionPattern = Regex("""\b(2160p|1080p|720p|576p|480p)\b""", RegexOption.IGNORE_CASE)
-    private val fourK = Regex("""\b(4k|uhd)\b""", RegexOption.IGNORE_CASE)
-    private val properPattern = Regex("""\bproper\b""", RegexOption.IGNORE_CASE)
-    private val repackPattern = Regex("""\brepack\b""", RegexOption.IGNORE_CASE)
+    private val anyHdr = Regex(
+        """\b(?:(?:dv|dovi|dolby[. _-]?vision|hdr(?!10)|hlg)\b|hdr10\+|hdr10plus)""",
+        RegexOption.IGNORE_CASE,
+    ).toPattern()
+    private val trailingGroup = Regex("""[-.]([A-Za-z0-9]{3,20})(?:\.[a-z0-9]{2,4})?\s*$""").toPattern()
+    private val resolutionOrFourK = Regex(
+        """\b(?:(2160p|1080p|720p|576p|480p)|(4k|uhd))\b""",
+        RegexOption.IGNORE_CASE,
+    ).toPattern()
+    private val properOrRepack = Regex("""\b(?:(proper)|(repack))\b""", RegexOption.IGNORE_CASE).toPattern()
 
+    // Scans maximal [A-Z0-9]+ tokens in one pass and keeps the lowest index in knownGroupNames.
     private fun group(text: String): String? {
         val upper = text.uppercase()
-        knownGroups.firstOrNull { it.second.containsMatchIn(upper) }?.let { return it.first }
-        val trailing = trailingGroup.find(text)?.groupValues?.get(1)?.uppercase()
-        return trailing?.takeUnless { notGroups.matches(it) }
+        var best = Int.MAX_VALUE
+        var i = 0
+        val n = upper.length
+        while (i < n) {
+            val c = upper[i]
+            if (c in 'A'..'Z' || c in '0'..'9') {
+                val start = i
+                i++
+                while (i < n) {
+                    val ch = upper[i]
+                    if (ch in 'A'..'Z' || ch in '0'..'9') i++ else break
+                }
+                val len = i - start
+                if (len in minKnownGroupLen..maxKnownGroupLen) {
+                    val rank = knownGroupRank[upper.substring(start, i)]
+                    if (rank != null && rank < best) {
+                        best = rank
+                        if (rank == 0) return knownGroupNames[0]
+                    }
+                }
+            } else {
+                i++
+            }
+        }
+        if (best != Int.MAX_VALUE) return knownGroupNames[best]
+        val m = trailingGroup.matcher(text)
+        val trailing = if (m.find()) m.group(1)?.uppercase() else null
+        return trailing?.takeUnless { it in notGroups }
     }
 
-    private val sourcePatterns = listOf(
-        "remux" to Regex("""\bremux\b""", RegexOption.IGNORE_CASE),
-        "bluray" to Regex("""\b(blu-?ray|bd-?rip|br-?rip|bd(?:25|50)|bdmv)\b""", RegexOption.IGNORE_CASE),
-        "webrip" to Regex("""\bweb-?rip\b""", RegexOption.IGNORE_CASE),
-        "webdl" to Regex("""\b(web-?dl|webdl|web|amzn|dsnp|hmax|atvp|nflx|pcok|itunes)\b""", RegexOption.IGNORE_CASE),
-        "hdtv" to Regex("""\b(hdtv|pdtv|dsr)\b""", RegexOption.IGNORE_CASE),
-        "dvd" to Regex("""\b(dvd-?rip|dvd-?r|dvd5|dvd9|dvd-?scr)\b""", RegexOption.IGNORE_CASE),
-        "cam" to Regex("""\b(hd-?cam|hd-?ts|telesync|telecine|screener|camrip)\b""", RegexOption.IGNORE_CASE),
-    )
+    private val sourceNames = arrayOf("remux", "bluray", "webrip", "webdl", "hdtv", "dvd", "cam")
+    private val sourcePattern = Regex(
+        """\b(?:(remux)|(blu-?ray|bd-?rip|br-?rip|bd(?:25|50)|bdmv)|(web-?rip)|(web-?dl|webdl|web|amzn|dsnp|hmax|atvp|nflx|pcok|itunes)|(hdtv|pdtv|dsr)|(dvd-?rip|dvd-?r|dvd5|dvd9|dvd-?scr)|(hd-?cam|hd-?ts|telesync|telecine|screener|camrip))\b""",
+        RegexOption.IGNORE_CASE,
+    ).toPattern()
     private val editionPatterns = listOf(
         "extended" to Regex("""\bextended\b""", RegexOption.IGNORE_CASE),
         "directors" to Regex("""\b(director'?s?[. _-]?cut|dc)\b""", RegexOption.IGNORE_CASE),
@@ -95,6 +130,10 @@ internal object SubtitlePicker {
         "criterion" to Regex("""\bcriterion\b""", RegexOption.IGNORE_CASE),
         "finalcut" to Regex("""\bfinal[. _-]?cut\b""", RegexOption.IGNORE_CASE),
     )
+    private val anyEdition = Regex(
+        """\b(?:extended|director'?s?[. _-]?cut|dc|uncut|unrated|theatrical|imax|criterion|final[. _-]?cut)\b""",
+        RegexOption.IGNORE_CASE,
+    ).toPattern()
     /** How well one kind of release's timing fits another (release-match.ts COMPAT). */
     private val compat = mapOf(
         "remux" to mapOf("bluray" to 0.85, "webdl" to 0.25),
@@ -102,25 +141,69 @@ internal object SubtitlePicker {
         "webdl" to mapOf("webrip" to 0.75, "bluray" to 0.25, "remux" to 0.25),
         "webrip" to mapOf("webdl" to 0.75),
     )
-    private val episodeStandard = Regex("""(?:^|[^a-z0-9])s(\d{1,2})[ ._-]*e(\d{1,3})(?:(?:[ ._-]*-?[ ._-]*e?)(\d{1,3}))?(?:[^a-z0-9]|$)""", RegexOption.IGNORE_CASE)
-    private val episodeAlternate = Regex("""(?:^|[^a-z0-9])(\d{1,2})x(\d{1,3})(?:[ ._-]*-?[ ._-]*(\d{1,3}))?(?:[^a-z0-9]|$)""", RegexOption.IGNORE_CASE)
+    private val episodeStandard = Regex("""(?:^|[^a-z0-9])s(\d{1,2})[ ._-]*e(\d{1,3})(?:(?:[ ._-]*-?[ ._-]*e?)(\d{1,3}))?(?:[^a-z0-9]|$)""", RegexOption.IGNORE_CASE).toPattern()
+    private val episodeAlternate = Regex("""(?:^|[^a-z0-9])(\d{1,2})x(\d{1,3})(?:[ ._-]*-?[ ._-]*(\d{1,3}))?(?:[^a-z0-9]|$)""", RegexOption.IGNORE_CASE).toPattern()
+
+    private fun findSource(text: String): String? {
+        var best = Int.MAX_VALUE
+        val m = sourcePattern.matcher(text)
+        while (m.find()) {
+            for (i in 1..sourceNames.size) {
+                if (m.start(i) >= 0) {
+                    val rank = i - 1
+                    if (rank < best) {
+                        best = rank
+                        if (best == 0) return sourceNames[0]
+                    }
+                    break
+                }
+            }
+        }
+        return if (best < sourceNames.size) sourceNames[best] else null
+    }
+
+    private fun findResolution(text: String): String? {
+        var sawFourK = false
+        val m = resolutionOrFourK.matcher(text)
+        while (m.find()) {
+            if (m.start(1) >= 0) return m.group(1).lowercase()
+            sawFourK = true
+        }
+        return if (sawFourK) "2160p" else null
+    }
 
     fun tags(text: String): Tags {
-        val m = episodeStandard.find(text) ?: episodeAlternate.find(text)
-        val season = m?.groupValues?.get(1)?.toIntOrNull()
-        val episode = m?.groupValues?.get(2)?.toIntOrNull()
-        val end = m?.groupValues?.get(3)?.toIntOrNull()
+        val m = episodeStandard.matcher(text).takeIf { it.find() }
+            ?: episodeAlternate.matcher(text).takeIf { it.find() }
+        val season = m?.group(1)?.toIntOrNull()
+        val episode = m?.group(2)?.toIntOrNull()
+        val end = m?.group(3)?.toIntOrNull()
+        val editions = if (!anyEdition.matcher(text).find()) emptySet<String>()
+        else buildSet {
+            for ((name, rx) in editionPatterns) if (rx.containsMatchIn(text)) add(name)
+        }
+        val hdr = if (!anyHdr.matcher(text).find()) emptySet<String>()
+        else buildSet {
+            for ((name, rx) in hdrPatterns) if (rx.containsMatchIn(text)) add(name)
+        }
+        var proper = false
+        var repack = false
+        val pm = properOrRepack.matcher(text)
+        while (pm.find()) {
+            if (pm.start(1) >= 0) proper = true else repack = true
+            if (proper && repack) break
+        }
         return Tags(
-            source = sourcePatterns.firstOrNull { it.second.containsMatchIn(text) }?.first,
-            editions = editionPatterns.filter { it.second.containsMatchIn(text) }.map { it.first }.toSet(),
+            source = findSource(text),
+            editions = editions,
             season = season,
             episode = episode,
             episodeEnd = if (episode != null) maxOf(episode, end ?: episode) else null,
             group = group(text),
-            resolution = resolutionPattern.find(text)?.groupValues?.get(1)?.lowercase() ?: "2160p".takeIf { fourK.containsMatchIn(text) },
-            hdr = hdrPatterns.filter { it.second.containsMatchIn(text) }.map { it.first }.toSet(),
-            proper = properPattern.containsMatchIn(text),
-            repack = repackPattern.containsMatchIn(text),
+            resolution = findResolution(text),
+            hdr = hdr,
+            proper = proper,
+            repack = repack,
         )
     }
 
@@ -130,7 +213,19 @@ internal object SubtitlePicker {
         else -> compat[want]?.get(got) ?: 0.0
     }
 
-    private fun text(sub: Subtitle) = listOfNotNull(sub.release, sub.label, sub.id, sub.url).joinToString(" ")
+    private fun text(sub: Subtitle): String {
+        val sb = StringBuilder()
+        var first = true
+        fun add(s: String?) {
+            if (s != null) {
+                if (!first) sb.append(' ')
+                first = false
+                sb.append(s)
+            }
+        }
+        add(sub.release); add(sub.label); add(sub.id); add(sub.url)
+        return sb.toString()
+    }
 
     private fun sourceRank(want: String?, got: String?): Int {
         if (want == null || got == null) return 1
@@ -139,8 +234,10 @@ internal object SubtitlePicker {
     }
 
     /** PC's releaseAffinity: a score from the release details both share, and how sure it is. */
-    fun match(sub: Subtitle, video: Tags, season: Int? = null, episode: Int? = null): Match {
-        val t = tags(text(sub))
+    fun match(sub: Subtitle, video: Tags, season: Int? = null, episode: Int? = null): Match =
+        match(sub, tags(text(sub)), video, season, episode)
+
+    private fun match(sub: Subtitle, t: Tags, video: Tags, season: Int? = null, episode: Int? = null): Match {
         var score = 0
         var incompatible = false
         var episodeMatch = false
@@ -163,13 +260,13 @@ internal object SubtitlePicker {
             }
         } else if (video.source != null) score += 2
         if (video.resolution != null && t.resolution != null) score += if (video.resolution == t.resolution) 8 else -4
-        if (video.hdr.isNotEmpty() && (t.hdr intersect video.hdr).isNotEmpty()) score += 10
-        val ve = video.editions - "remastered"
-        val se = t.editions - "remastered"
+        if (video.hdr.isNotEmpty() && t.hdr.any { it in video.hdr }) score += 10
+        val veHas = video.editions.any { it != "remastered" }
+        val seHas = t.editions.any { it != "remastered" }
         when {
-            ve.isNotEmpty() && se.isNotEmpty() -> if ((ve intersect se).isNotEmpty()) { score += 25; editionMatch = true } else { score -= 25; incompatible = true }
-            ve.isNotEmpty() -> score -= 10
-            se.isNotEmpty() -> score -= 15
+            veHas && seHas -> if (t.editions.any { it != "remastered" && it in video.editions }) { score += 25; editionMatch = true } else { score -= 25; incompatible = true }
+            veHas -> score -= 10
+            seHas -> score -= 15
         }
         if (video.proper && t.proper) score += 6 else if (video.proper != t.proper) score -= 3
         if (video.repack && t.repack) score += 4
@@ -188,8 +285,10 @@ internal object SubtitlePicker {
     fun percent(sub: Subtitle, video: String, season: Int?, episode: Int?): Int = match(sub, tags(video), season, episode).percent
 
     /** PC's "incompatible": another episode, a kind of release whose timing doesn't fit, or another cut. */
-    fun incompatible(sub: Subtitle, video: Tags, season: Int?, episode: Int?): Boolean {
-        val t = tags(text(sub))
+    fun incompatible(sub: Subtitle, video: Tags, season: Int?, episode: Int?): Boolean =
+        incompatible(tags(text(sub)), video, season, episode)
+
+    private fun incompatible(t: Tags, video: Tags, season: Int?, episode: Int?): Boolean {
         val wantSeason = season ?: video.season
         val wantEpisode = episode ?: video.episode
         if (wantSeason != null && wantEpisode != null && t.season != null && t.episode != null) {
@@ -197,38 +296,83 @@ internal object SubtitlePicker {
             if (t.season != wantSeason || wantEpisode < t.episode || wantEpisode > end) return true
         }
         if (video.source != null && t.source != null && affinity(video.source, t.source) < 0.75) return true
-        if (video.editions.isNotEmpty() && t.editions.isNotEmpty() && (video.editions intersect t.editions).isEmpty()) return true
+        if (video.editions.isNotEmpty() && t.editions.isNotEmpty() && t.editions.none { it in video.editions }) return true
         return false
     }
 
     private fun langKey(lang: String) = LanguageCodes.code(lang).substringBefore('-').ifEmpty { "und" }
 
-    /** How much you want this language: your first one highest, others 0. */
-    private fun langScore(lang: String, langs: List<String>): Int {
-        val i = langs.map(::langKey).indexOf(langKey(lang))
-        return if (i < 0) 0 else langs.size - i
+    private fun langKey(lang: String, cache: HashMap<String, String>): String =
+        cache.getOrPut(lang) { langKey(lang) }
+
+    /** First occurrence of each language key wins, matching indexOf on langs. */
+    private fun langRanks(langs: List<String>, cache: HashMap<String, String>): Map<String, Int> {
+        if (langs.isEmpty()) return emptyMap()
+        val ranks = HashMap<String, Int>(langs.size * 2)
+        for (i in langs.indices) {
+            ranks.putIfAbsent(langKey(langs[i], cache), langs.size - i)
+        }
+        return ranks
     }
 
     private fun sourceKey(sub: Subtitle) = (sub.from ?: "").lowercase()
 
     private fun isOnDemand(sub: Subtitle) = sourceKey(sub) in onDemand
 
+    private class Ranked(
+        val sub: Subtitle,
+        val langScore: Int,
+        val confidenceRank: Int,
+        val sourceRank: Int,
+        val score: Int,
+        val downloads: Int,
+        val index: Int,
+    )
+
+    private val rankedComparator = Comparator<Ranked> { a, b ->
+        var c = b.langScore.compareTo(a.langScore)
+        if (c != 0) return@Comparator c
+        c = b.confidenceRank.compareTo(a.confidenceRank)
+        if (c != 0) return@Comparator c
+        c = b.sourceRank.compareTo(a.sourceRank)
+        if (c != 0) return@Comparator c
+        c = b.score.compareTo(a.score)
+        if (c != 0) return@Comparator c
+        c = b.downloads.compareTo(a.downloads)
+        if (c != 0) return@Comparator c
+        a.index.compareTo(b.index)
+    }
+
+    private fun sortRanked(entries: Array<Ranked>): List<Subtitle> {
+        if (entries.isEmpty()) return emptyList()
+        java.util.Arrays.sort(entries, rankedComparator)
+        val out = ArrayList<Subtitle>(entries.size)
+        for (entry in entries) out.add(entry.sub)
+        return out
+    }
+
     /**
      * The order everything is considered in: your languages first, then (within a language) the
      * closest match to the playing file, keeping each source's own order otherwise.
      */
-    fun order(all: List<Subtitle>, langs: List<String>, video: String): List<Subtitle> {
+    fun order(all: List<Subtitle>, langs: List<String>, video: String): List<Subtitle> =
+        order(all, langs, tags(video))
+
+    fun order(all: List<Subtitle>, langs: List<String>, video: Tags): List<Subtitle> {
+        if (all.isEmpty()) return emptyList()
+        val langKeys = HashMap<String, String>()
+        val ranks = langRanks(langs, langKeys)
         // PC's compareSubtitleMatch: how sure, then the kind of release, then the score, then downloads.
-        val videoTags = tags(video)
-        val matches = all.associate { it.url to match(it, videoTags) }
-        return all.withIndex().sortedWith(
-            compareByDescending<IndexedValue<Subtitle>> { langScore(it.value.lang, langs) }
-                .thenByDescending { matches.getValue(it.value.url).confidence.rank }
-                .thenByDescending { matches.getValue(it.value.url).sourceRank }
-                .thenByDescending { matches.getValue(it.value.url).score }
-                .thenByDescending { it.value.downloads }
-                .thenBy { it.index },
-        ).map { it.value }
+        val matches = HashMap<String, Match>(all.size * 2)
+        for (sub in all) {
+            matches[sub.url] = match(sub, tags(text(sub)), video)
+        }
+        val entries = Array(all.size) { i ->
+            val sub = all[i]
+            val m = matches.getValue(sub.url)
+            Ranked(sub, ranks[langKey(sub.lang, langKeys)] ?: 0, m.confidence.rank, m.sourceRank, m.score, sub.downloads, i)
+        }
+        return sortRanked(entries)
     }
 
     /** Round-robin across sources: each source's best, then each one's second, until [limit]. */
@@ -252,38 +396,83 @@ internal object SubtitlePicker {
         return out
     }
 
-    /** What can be listed at all: not for another episode, release kind or cut. */
-    fun usable(all: List<Subtitle>, langs: List<String>, video: String, season: Int?, episode: Int?): List<Subtitle> {
-        val videoTags = tags(video)
-        return order(all.distinctBy { it.url }.filterNot { incompatible(it, videoTags, season, episode) }, langs, video)
+    private fun usableInternal(
+        all: List<Subtitle>,
+        langs: List<String>,
+        video: Tags,
+        season: Int?,
+        episode: Int?,
+        langKeys: HashMap<String, String>,
+        excludeUrls: Set<String>? = null,
+    ): List<Subtitle> {
+        if (all.isEmpty()) return emptyList()
+        val ranks = langRanks(langs, langKeys)
+        val seen = HashSet<String>(all.size * 2)
+        val kept = ArrayList<Ranked>(all.size)
+        for (sub in all) {
+            if (excludeUrls != null && sub.url in excludeUrls) continue
+            if (!seen.add(sub.url)) continue
+            val t = tags(text(sub))
+            if (incompatible(t, video, season, episode)) continue
+            val m = match(sub, t, video)
+            kept.add(Ranked(sub, ranks[langKey(sub.lang, langKeys)] ?: 0, m.confidence.rank, m.sourceRank, m.score, sub.downloads, kept.size))
+        }
+        return sortRanked(kept.toTypedArray())
     }
 
+    /** What can be listed at all: not for another episode, release kind or cut. */
+    fun usable(all: List<Subtitle>, langs: List<String>, video: String, season: Int?, episode: Int?): List<Subtitle> =
+        usable(all, langs, tags(video), season, episode)
+
+    fun usable(all: List<Subtitle>, langs: List<String>, video: Tags, season: Int?, episode: Int?): List<Subtitle> =
+        usableInternal(all, langs, video, season, episode, HashMap())
+
     /** The first list: up to [PER_LANGUAGE] per language, spread across sources. */
-    fun pick(all: List<Subtitle>, langs: List<String>, video: String, season: Int?, episode: Int?): List<Subtitle> {
-        val pool = usable(all, langs, video, season, episode)
+    fun pick(all: List<Subtitle>, langs: List<String>, video: String, season: Int?, episode: Int?): List<Subtitle> =
+        pick(all, langs, tags(video), season, episode)
+
+    fun pick(all: List<Subtitle>, langs: List<String>, video: Tags, season: Int?, episode: Int?): List<Subtitle> {
+        val langKeys = HashMap<String, String>()
+        val pool = usableInternal(all, langs, video, season, episode, langKeys)
         val eagerCounts = HashMap<String, Int>()
-        val eager = pool.filter { sub ->
-            if (!isOnDemand(sub)) return@filter true
-            val key = sourceKey(sub) + ":" + langKey(sub.lang)
-            val n = eagerCounts.getOrDefault(key, 0)
-            if (n >= ON_DEMAND_EAGER) false else { eagerCounts[key] = n + 1; true }
-        }
         val byLanguage = LinkedHashMap<String, MutableList<Subtitle>>()
-        eager.forEach { byLanguage.getOrPut(langKey(it.lang)) { mutableListOf() }.add(it) }
-        val picked = byLanguage.values.flatMap { spread(it, PER_LANGUAGE) }.toSet()
+        for (sub in pool) {
+            val lk = langKey(sub.lang, langKeys)
+            if (isOnDemand(sub)) {
+                val key = sourceKey(sub) + ":" + lk
+                val n = eagerCounts.getOrDefault(key, 0)
+                if (n >= ON_DEMAND_EAGER) continue
+                eagerCounts[key] = n + 1
+            }
+            byLanguage.getOrPut(lk) { mutableListOf() }.add(sub)
+        }
+        val picked = HashSet<Subtitle>()
+        for (bucket in byLanguage.values) picked.addAll(spread(bucket, PER_LANGUAGE))
         // Keep the considered order (your languages and best matches first).
         return pool.filter { it in picked }
     }
 
     /** "Find more subtitles": the next [MORE] not listed yet, spread across sources. */
-    fun more(all: List<Subtitle>, shown: List<Subtitle>, langs: List<String>, video: String, season: Int?, episode: Int?): List<Subtitle> {
-        val listed = shown.map { it.url }.toSet()
-        return spread(usable(all, langs, video, season, episode).filter { it.url !in listed }, MORE)
+    fun more(all: List<Subtitle>, shown: List<Subtitle>, langs: List<String>, video: String, season: Int?, episode: Int?): List<Subtitle> =
+        more(all, shown, langs, tags(video), season, episode)
+
+    fun more(all: List<Subtitle>, shown: List<Subtitle>, langs: List<String>, video: Tags, season: Int?, episode: Int?): List<Subtitle> {
+        val listed = shown.mapTo(HashSet(shown.size * 2)) { it.url }
+        return spread(usableInternal(all, langs, video, season, episode, HashMap(), excludeUrls = listed), MORE)
     }
 
     /** How many more "Find more subtitles" could add. */
-    fun remaining(all: List<Subtitle>, shown: List<Subtitle>, langs: List<String>, video: String, season: Int?, episode: Int?): Int {
-        val listed = shown.map { it.url }.toSet()
-        return usable(all, langs, video, season, episode).count { it.url !in listed }
+    fun remaining(all: List<Subtitle>, shown: List<Subtitle>, langs: List<String>, video: String, season: Int?, episode: Int?): Int =
+        remaining(all, shown, langs, tags(video), season, episode)
+
+    fun remaining(all: List<Subtitle>, shown: List<Subtitle>, langs: List<String>, video: Tags, season: Int?, episode: Int?): Int {
+        val listed = shown.mapTo(HashSet(shown.size * 2)) { it.url }
+        val seen = HashSet<String>(all.size * 2)
+        var count = 0
+        for (sub in all) {
+            if (sub.url in listed || !seen.add(sub.url)) continue
+            if (!incompatible(tags(text(sub)), video, season, episode)) count++
+        }
+        return count
     }
 }
