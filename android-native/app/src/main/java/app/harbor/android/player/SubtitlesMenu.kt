@@ -104,7 +104,7 @@ internal fun ColumnScope.SubtitlesMenu(state: PlayerState, prefs: PlayerPrefs, a
         .filter { it.isNotEmpty() }.map(::languageKey).toSet()
     val choice = state.subChoice
     val place = state.videoId.split(':')
-    val every = remember(state.embeddedSubs, state.addonSubs, state.videoRelease, state.matchingSubs) {
+    val every = remember(state.embeddedSubs, state.addonSubs, state.videoRelease) {
         state.embeddedSubs.map { track ->
             val words = "${track.label} ${track.detail.orEmpty()}"
             MenuSub("e" + track.key, track.label, known(track.language), "Embedded", track.detail, true, SdhWords.containsMatchIn(words), ForcedWord.containsMatchIn(words), null, SubChoice.Embedded(track.key))
@@ -113,8 +113,8 @@ internal fun ColumnScope.SubtitlesMenu(state: PlayerState, prefs: PlayerPrefs, a
             MenuSub(
                 "a" + sub.url, title, sub.lang, SubtitleNames.provider(sub) ?: "External", SubtitleNames.format(sub), false,
                 sub.hearingImpaired || SdhWords.containsMatchIn(sub.label.orEmpty()), sub.forced || ForcedWord.containsMatchIn(title),
-                if (sub.url in state.matchingSubs) 100
-                else SubtitlePicker.percent(sub, state.videoRelease, place.getOrNull(1)?.toIntOrNull(), place.getOrNull(2)?.toIntOrNull()).takeIf { it > 0 && state.videoRelease.isNotBlank() },
+                if (state.videoRelease.isBlank()) null
+                else SubtitlePicker.menuPercent(sub, state.videoRelease, place.getOrNull(1)?.toIntOrNull(), place.getOrNull(2)?.toIntOrNull()),
                 SubChoice.Addon(sub),
             )
         }

@@ -1855,12 +1855,12 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
     private fun playingEpisode() = state.videoId.split(':').getOrNull(2)?.toIntOrNull()
 
     /**
-     * Keeps everything found and lists Harbor PC's pick of it (SubtitlePicker): nothing for another
-     * episode, release kind or cut, up to 15 per language shared across sources. The subtitle that's
-     * on and ones you added by hand stay listed.
+     * Keeps everything found and lists Harbor PC's pick of it (SubtitlePicker): up to 15 per language
+     * shared across sources, the closest to the playing file first. The subtitle that's on and ones you
+     * added by hand stay listed.
      */
     private fun showSubs(found: List<app.harbor.android.data.Subtitle>) {
-        val all = ranked(found.distinctBy { it.url })
+        val all = found.distinctBy { it.url }
         val video = videoRelease()
         val picked = SubtitlePicker.pick(all, subLanguages(), video, playingSeason(), playingEpisode())
         val allUrls = all.map { it.url }.toSet()
@@ -1869,6 +1869,9 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         state.allAddonSubs = all
         state.subLanguages = subLanguages()
         state.videoRelease = video
+        val tags = SubtitlePicker.tags(video)
+        state.matchingSubs = picked.filter { SubtitlePicker.match(it, tags, playingSeason(), playingEpisode()).confidence == SubtitlePicker.Confidence.High }
+            .mapTo(HashSet()) { it.url }
         // A CloudStream stream's own subtitles first: they're timed to exactly this video.
         val own = pluginSubtitles(state.videoId).map { it.url }.toSet()
         state.addonSubs = (picked + keep).distinctBy { it.url }.sortedByDescending { it.url in own }
@@ -1934,17 +1937,8 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         currentStream?.behaviorHints?.filename, currentStream?.title, currentStream?.description, currentStream?.name,
     ).joinToString(" ")
 
-    /**
-     * Subtitles made for the playing release first (the same group, or source and service): they're
-     * usually in sync as they are, so the automatic choice picks one of them. The rest keep their order.
-     */
-    private fun ranked(subs: List<app.harbor.android.data.Subtitle>): List<app.harbor.android.data.Subtitle> {
-        val video = videoRelease()
-        if (video.isBlank()) { state.matchingSubs = emptySet(); return subs }
-        val score = ReleaseMatch.prepare(video).let { v -> subs.associate { it.url to ReleaseMatch.score(listOfNotNull(it.label, it.release, it.id).joinToString(" "), v) } }
-        state.matchingSubs = subs.filter { (score[it.url] ?: 0) >= 3 }.map { it.url }.toSet()
-        return subs.sortedByDescending { score[it.url] ?: 0 }
-    }
+    /** Not for another episode, release kind or cut: one that may be listed but is never chosen for you. */
+    private fun fits(sub: app.harbor.android.data.Subtitle) = !SubtitlePicker.incompatible(sub, videoRelease(), playingSeason(), playingEpisode())
 
     private suspend fun nativeSubtitles(videoId: String): List<app.harbor.android.data.Subtitle> {
         val settings = state.settings
@@ -2014,7 +2008,11 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             }
             // The addons haven't answered yet: wait for them before settling on anything.
             val addon = state.addonSubs ?: return
-            addon.firstOrNull { sameLanguage(it.lang, lang) && !(settings.hideSdh && isSdh(it.id, null)) && !otherEpisode(it) }?.let {
+            val own = pluginSubtitles(state.videoId).mapTo(HashSet()) { it.url }
+            addon.firstOrNull {
+                sameLanguage(it.lang, lang) && !(settings.hideSdh && isSdh(it.id, null)) && !otherEpisode(it) &&
+                    !app.harbor.android.data.SubtitleNames.forced(it) && (it.url in own || fits(it))
+            }?.let {
                 autoSubDone = true
                 applySubtitle(SubChoice.Addon(it), remember = false)
                 return
@@ -3004,7 +3002,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         if (EmbeddedSubtitleIndex.ranked(tracks, current.lang, 0).isEmpty()) return null
         val video = videoRelease()
         val others = state.addonSubs.orEmpty().filter {
-            it.url != current.url && app.harbor.android.data.AudioChoices.sameLanguage(it.lang, current.lang) &&
+            it.url != current.url && fits(it) && app.harbor.android.data.AudioChoices.sameLanguage(it.lang, current.lang) &&
                 !app.harbor.android.data.SubtitleNames.forced(it)
         }.distinctBy { it.url }
             .sortedByDescending { ReleaseMatch.score(listOfNotNull(it.label, it.release, it.id).joinToString(" "), video) }
@@ -3035,7 +3033,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         val language = audioLanguage.ifEmpty { "en" }
         val video = videoRelease()
         fun usable(it: app.harbor.android.data.Subtitle) =
-            it.url != targetUrl && app.harbor.android.data.AudioChoices.sameLanguage(it.lang, language) && !app.harbor.android.data.SubtitleNames.forced(it)
+            it.url != targetUrl && fits(it) && app.harbor.android.data.AudioChoices.sameLanguage(it.lang, language) && !app.harbor.android.data.SubtitleNames.forced(it)
         // Your subtitle sources usually fetch only your own languages: if they gave none in the film's
         // language, OpenSubtitles' public Stremio addon (every language, no account) is asked for some.
         val listed = state.addonSubs.orEmpty().filter(::usable)

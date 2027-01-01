@@ -108,7 +108,7 @@ internal fun SubtitleSearchPanel(state: PlayerState, actions: PlayerActions, mod
 
     val filtered = results?.filter { (!hideHi || !it.hearingImpaired) && (!forcedOnly || it.forced) }
     val groups = remember(filtered, bySource, langs, video) {
-        val ordered = SubtitlePicker.order(filtered.orEmpty(), langs, video)
+        val ordered = SubtitlePicker.order(filtered.orEmpty(), langs, video, playingSeason, playingEpisode)
         val byLang = LinkedHashMap<String, MutableList<Subtitle>>()
         ordered.forEach { byLang.getOrPut(languageKey(it.lang)) { mutableListOf() }.add(it) }
         if (bySource) byLang.values.forEach { list -> list.sortBy { SubtitleNames.provider(it).orEmpty().lowercase() } }

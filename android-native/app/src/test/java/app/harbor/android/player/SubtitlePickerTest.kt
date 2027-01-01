@@ -5,15 +5,22 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 class SubtitlePickerTest {
     private val video = "Interstellar.2014.2160p.UHD.BluRay.REMUX.DV.HDR10+.HEVC.TrueHD.7.1.Atmos-FraMeSToR"
     private fun sub(n: Int, from: String, release: String = "Interstellar 2014 BluRay", lang: String = "ar") =
         Subtitle(id = "$from-$n", url = "https://subs.example/$from/$n.srt", lang = lang, release = release, from = from)
 
-    @Test fun dropsOtherReleaseKindsAndCuts() {
+    @Test fun knowsOtherReleaseKindsAndCuts() {
         val tags = SubtitlePicker.tags(video)
-        assertTrue(SubtitlePicker.incompatible(sub(1, "a", "Interstellar 2014 DVDScr XVID AC3"), tags, null, null))
+        assertTrue(SubtitlePicker.incompatible(sub(1, "a", "Interstellar 2014 DVDRip XVID AC3"), tags, null, null))
         assertTrue(SubtitlePicker.incompatible(sub(2, "a", "Interstellar 2014 HDCAM"), tags, null, null))
         assertFalse(SubtitlePicker.incompatible(sub(3, "a", "Interstellar 2014 1080p BluRay x264"), tags, null, null))
         assertFalse(SubtitlePicker.incompatible(sub(4, "a", "Interstellar 2014"), tags, null, null))
@@ -21,7 +28,7 @@ class SubtitlePickerTest {
         assertTrue(SubtitlePicker.incompatible(sub(5, "a", "Film 2010 Theatrical BluRay"), extended, null, null))
     }
 
-    @Test fun dropsOtherEpisodes() {
+    @Test fun knowsOtherEpisodes() {
         val tags = SubtitlePicker.tags("Show.S01E02.1080p.WEB-DL")
         assertTrue(SubtitlePicker.incompatible(sub(1, "a", "Show.S01E03.WEB-DL"), tags, 1, 2))
         assertFalse(SubtitlePicker.incompatible(sub(2, "a", "Show.S01E02.WEBRip"), tags, 1, 2))
@@ -37,7 +44,7 @@ class SubtitlePickerTest {
         val more = SubtitlePicker.more(big + small, picked, listOf("ar"), video, null, null)
         assertEquals(SubtitlePicker.MORE, more.size)
         assertTrue(more.none { it in picked })
-        assertEquals(85 - 15, SubtitlePicker.remaining(big + small, picked, listOf("ar"), video, null, null))
+        assertEquals(85 - 15, SubtitlePicker.remaining(big + small, picked))
     }
 
     @Test fun onDemandSitesGiveOneAtFirst() {
@@ -65,7 +72,7 @@ class SubtitlePickerTest {
         val bare = SubtitlePicker.match(sub(3, "a", "Interstellar"), tags)
         assertEquals(SubtitlePicker.Confidence.Low, bare.confidence)
         assertTrue(bare.percent in 20..49)
-        val dvd = SubtitlePicker.match(sub(4, "a", "Interstellar DVDScr"), tags)
+        val dvd = SubtitlePicker.match(sub(4, "a", "Interstellar DVDRip"), tags)
         assertEquals(SubtitlePicker.Confidence.Incompatible, dvd.confidence)
         assertTrue(dvd.percent in 0..19)
     }
@@ -73,6 +80,42 @@ class SubtitlePickerTest {
     @Test fun closestMatchComesFirst() {
         val list = listOf(sub(1, "a", "Interstellar"), sub(2, "b", "Interstellar 1080p BluRay"), sub(3, "c", "Interstellar REMUX-FraMeSToR"))
         assertEquals(listOf(3, 2, 1), SubtitlePicker.order(list, listOf("ar"), video).map { it.id!!.substringAfter('-').toInt() })
+    }
+
+    @Test fun whatDoesNotFitOnlyFillsThePlacesLeft() {
+        val cams = (1..10).map { sub(it, "a", "Interstellar 2014 HDCAM") }
+        val good = (1..12).map { sub(it, "b") }
+        val picked = SubtitlePicker.pick(cams + good, listOf("ar"), video, null, null)
+        assertEquals(good.map { it.url } + cams.take(3).map { it.url }, picked.map { it.url })
+    }
+
+    /** The expected answers were written by Harbor PC's own code (candidate-ranking.ts and best-match.ts) from the same subtitles. */
+    @Test fun ranksAsHarborPc() {
+        val cases = kotlinx.serialization.json.Json.parseToJsonElement(javaClass.getResource("/pc-subtitle-ranking.json")!!.readText()).jsonArray
+        for (case in cases.map { it.jsonObject }) {
+            val name = case.getValue("video").jsonPrimitive.content
+            val season = case.getValue("season").jsonPrimitive.intOrNull
+            val episode = case.getValue("episode").jsonPrimitive.intOrNull
+            val rows = case.getValue("subs").jsonArray.map { it.jsonObject }
+            val subs = rows.map { row ->
+                Subtitle(
+                    url = row.getValue("url").jsonPrimitive.content, lang = row.getValue("lang").jsonPrimitive.content,
+                    release = row.getValue("release").jsonPrimitive.contentOrNull, from = row.getValue("from").jsonPrimitive.content,
+                    downloads = row.getValue("downloads").jsonPrimitive.int, hearingImpaired = row.getValue("hi").jsonPrimitive.boolean,
+                )
+            }
+            rows.zip(subs).forEach { (row, sub) ->
+                val match = SubtitlePicker.match(sub, SubtitlePicker.tags(name), season, episode)
+                val about = "$name / ${sub.release}"
+                assertEquals(about, row.getValue("confidence").jsonPrimitive.content, match.confidence.name.lowercase())
+                assertEquals(about, row.getValue("score").jsonPrimitive.int, match.score)
+                assertEquals(about, row.getValue("percent").jsonPrimitive.int, match.percent)
+                assertEquals(about, row.getValue("menu").jsonPrimitive.intOrNull, SubtitlePicker.menuPercent(sub, name, season, episode))
+            }
+            val langs = case.getValue("langs").jsonArray.map { it.jsonPrimitive.content }
+            val order = SubtitlePicker.order(subs, langs, name, season, episode).map { subs.indexOf(it) }
+            assertEquals(name, case.getValue("order").jsonArray.map { it.jsonPrimitive.int }, order)
+        }
     }
 
     @Test fun searchLabelRoundTrips() {
