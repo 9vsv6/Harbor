@@ -188,6 +188,30 @@ class Repository(private val context: Context) {
         applied?.let { pendingProfileWrites.remove(name, it) }
     }
 
+    private val checkpoints = ResumeCheckpoints(java.io.File(context.filesDir, "resume-checkpoints"))
+
+    private fun queueResumeWrite(key: Preferences.Key<String>, next: Map<String, Resume>) {
+        checkpoints.cancel(key.name)
+        queueProfileWrite(key.name) {
+            checkpoints.keepOnly(key.name, next.keys)
+            it[key] = Net.json.encodeToString(resumeSerializer, next)
+        }
+    }
+
+    private fun readResume(text: String?): Map<String, Resume> =
+        text?.let { runCatching { Net.json.decodeFromString(resumeSerializer, it) }.getOrNull() } ?: emptyMap()
+
+    /** Moves every checkpoint into the store, for work that copies the store itself. */
+    private suspend fun settleCheckpoints() {
+        val names = checkpoints.stores().ifEmpty { return }
+        context.store.edit { prefs ->
+            for (name in names) {
+                val key = stringPreferencesKey(name)
+                checkpoints.over(name, prefs[key])?.let { prefs[key] = Net.json.encodeToString(resumeSerializer, readResume(prefs[key]) + it) }
+            }
+        }
+    }
+
 
     private val _account = MutableStateFlow<Account?>(null)
     val account: StateFlow<Account?> = _account.asStateFlow()
@@ -531,7 +555,10 @@ class Repository(private val context: Context) {
             ?.let { runCatching { Net.json.decodeFromString(PlayerPrefs.serializer(), it) }.getOrNull() }
             ?.let { it.copy(subLanguage = LanguageCodes.code(it.subLanguage)) }
             ?: PlayerPrefs()
-        _resume.value = prefs[keyResume]?.let { runCatching { Net.json.decodeFromString(resumeSerializer, it) }.getOrNull() } ?: emptyMap()
+        val resumeKey = keyResume
+        val checkpoint = checkpoints.over(resumeKey.name, prefs[resumeKey])
+        _resume.value = readResume(prefs[resumeKey]).let { if (checkpoint == null) it else it + checkpoint }
+        if (checkpoint != null) queueResumeWrite(resumeKey, _resume.value)
         _myList.value = prefs[keyMyList]?.let { runCatching { Net.json.decodeFromString(metaListSerializer, it) }.getOrNull() } ?: emptyList()
         _shelves.value = prefs[keyShelves]?.let { runCatching { Net.json.decodeFromString(Shelves.serializer(), it) }.getOrNull() } ?: Shelves()
         _reminders.value = prefs[keyReminders]?.let { runCatching { Net.json.decodeFromString(reminderList, it) }.getOrNull() } ?: emptyList()
@@ -1541,6 +1568,7 @@ class Repository(private val context: Context) {
         val next = _profiles.value.filterNot { it.id == id }
         _profiles.value = next
         pendingProfileWrites.keys.filter { it.endsWith("@$id") }.forEach { pendingProfileWrites.remove(it) }
+        profileKeyFor(id, "resume").let { checkpoints.cancel(it); checkpoints.keepOnly(it, emptySet()) }
         titlePostersPrefs.edit().remove(profileKeyFor(id, "titlePosters")).apply()
         app.harbor.android.data.plugins.PluginHistory.forget(id)
         val updated = context.store.edit { prefs ->
@@ -1588,6 +1616,7 @@ class Repository(private val context: Context) {
             "progress" -> listOf("resume", "cwDismissed")
             else -> emptyList()
         } }
+        settleCheckpoints()
         // One store transaction: other profiles' credentials are copied only for the selected tracker domain.
         context.store.edit { prefs -> names.forEach { name ->
             val from = stringPreferencesKey(profileKeyFor(source, name))
@@ -2003,7 +2032,8 @@ class Repository(private val context: Context) {
     fun clearResumeHistory() {
         _resume.value = emptyMap()
         val key = keyResume
-        queueProfileWrite(key.name) { it.remove(key) }
+        checkpoints.cancel(key.name)
+        queueProfileWrite(key.name) { checkpoints.keepOnly(key.name, emptySet()); it.remove(key) }
     }
 
     /** Cinemeta and Kitsu, from the network or, offline, as they were last time. */
@@ -2354,8 +2384,7 @@ class Repository(private val context: Context) {
                     }
                     if (next.resume != _resume.value) {
                         _resume.value = next.resume
-                        val key = keyResume
-                        queueProfileWrite(key.name) { it[key] = Net.json.encodeToString(resumeSerializer, next.resume) }
+                        queueResumeWrite(keyResume, next.resume)
                     }
                     if (next.watched != _shelves.value.watched) editShelves { it.copy(watched = next.watched) }
                 }
@@ -2443,7 +2472,7 @@ class Repository(private val context: Context) {
             resume.metaId == id || videoId == id || videoId.startsWith("$id:")
         }
         _resume.value = remaining
-        queueProfileWrite(resumeKey.name) { it[resumeKey] = Net.json.encodeToString(resumeSerializer, remaining) }
+        queueResumeWrite(resumeKey, remaining)
         _library.value = _library.value.map { if (it.id == id) it.copy(state = it.state?.copy(timeOffset = 0, timesWatched = 0, flaggedWatched = 0, watched = "", lastWatched = null, videoId = null, season = null, episode = null)) else it }
     }
 
@@ -2724,8 +2753,7 @@ class Repository(private val context: Context) {
                 queueProfileWrite(dismissedKey.name) { it[dismissedKey] = Net.json.encodeToString(stringSet, dismissed) }
             }
         }
-        val key = keyResume
-        queueProfileWrite(key.name) { it[key] = Net.json.encodeToString(resumeSerializer, next) }
+        queueResumeWrite(keyResume, next)
     }
 
     /**
@@ -2734,26 +2762,28 @@ class Repository(private val context: Context) {
      * [saveResume] runs only when the player stops. It changes nothing on screen and syncs nothing:
      * marking watched, Up next and account sync still wait for [saveResume]. The in-memory map is left
      * alone so Continue watching isn't rebuilt every few seconds; the next [saveResume] writes over it.
+     * It goes to [checkpoints] and not the store, which would be rewritten whole each time.
      */
     fun checkpointResume(videoId: String, positionMs: Long, durationMs: Long, meta: Meta? = null, video: Video? = null) {
         if (videoId.isEmpty() || durationMs <= 0 || positionMs < 10_000 || positionMs >= durationMs * 0.95) return
-        val current = _resume.value
-        val previous = current[videoId]
-        val next = current + (
-            videoId to Resume(
-                positionMs, durationMs, System.currentTimeMillis(),
-                metaId = meta?.id ?: previous?.metaId,
-                type = meta?.type ?: previous?.type,
-                name = meta?.name ?: previous?.name,
-                poster = meta?.poster ?: previous?.poster,
-                background = meta?.background ?: previous?.background,
-                season = video?.season ?: previous?.season,
-                episode = video?.episode ?: previous?.episode,
-                releaseInfo = meta?.releaseInfo ?: previous?.releaseInfo,
-            )
+        val previous = _resume.value[videoId]
+        val next = Resume(
+            positionMs, durationMs, System.currentTimeMillis(),
+            metaId = meta?.id ?: previous?.metaId,
+            type = meta?.type ?: previous?.type,
+            name = meta?.name ?: previous?.name,
+            poster = meta?.poster ?: previous?.poster,
+            background = meta?.background ?: previous?.background,
+            season = video?.season ?: previous?.season,
+            episode = video?.episode ?: previous?.episode,
+            releaseInfo = meta?.releaseInfo ?: previous?.releaseInfo,
         )
         val key = keyResume
-        queueProfileWrite(key.name) { it[key] = Net.json.encodeToString(resumeSerializer, next) }
+        checkpoints.put(key.name, videoId, next)
+        scope.launch {
+            flushProfileWrite(key.name)
+            checkpoints.flush(key.name, context.store.data.first()[key])
+        }
     }
 
     /** "Also clear provider playback progress": what a dismissed card clears on Trakt, Simkl and PublicMetaDB. */
@@ -2838,6 +2868,7 @@ class Repository(private val context: Context) {
      * [forAnother]: for a device used beside this one, so the tracker sign-ins go as [TrackerCopies.forAnother].
      */
     suspend fun exportBackup(forAnother: Boolean = false): String {
+        settleCheckpoints()
         val prefs = context.store.data.first().asMap()
         val entries = buildJsonObject {
             for ((key, value) in prefs) {
@@ -2920,6 +2951,7 @@ class Repository(private val context: Context) {
             }
         }
         pendingProfileWrites.clear()
+        checkpoints.clear()
         context.store.edit { prefs ->
             // This device's own tracker sign-ins outlive the replacement (TrackerCopies.merge).
             val own = prefs.asMap().entries.filter { TrackerCopies.isKey(it.key.name) }.associate { it.key.name to it.value as? String }
