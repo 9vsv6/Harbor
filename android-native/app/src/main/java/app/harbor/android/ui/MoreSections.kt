@@ -84,7 +84,7 @@ internal fun moreColumns(count: Int): Int = if (count <= 5) count.coerceAtLeast(
 @Composable
 internal fun GrowingBar(
     motion: MoreMotion, height: Dp, up: Boolean, big: Boolean, sections: List<PhoneSection>, current: PhoneSection?,
-    onPick: (PhoneSection) -> Unit, chips: @Composable RowScope.() -> Unit,
+    onPick: (PhoneSection) -> Unit, chips: @Composable (Modifier) -> Unit,
 ) {
     val columns = moreColumns(sections.size)
     val rows = sections.chunked(columns)
@@ -136,10 +136,7 @@ internal fun GrowingBar(
                 }
             }
         }
-        Row(
-            Modifier.align(if (up) Alignment.BottomCenter else Alignment.TopCenter).fillMaxWidth().height(height).padding(horizontal = 7.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, content = chips,
-        )
+        chips(Modifier.align(if (up) Alignment.BottomCenter else Alignment.TopCenter).fillMaxWidth().height(height).padding(horizontal = 7.dp))
     }
 }
 

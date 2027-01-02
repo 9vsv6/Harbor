@@ -586,7 +586,8 @@ private fun HarborRoot(repository: Repository) {
         myProfile = null
         if (route != null && !app.harbor.android.data.KidsFilter.isOpenRoute(route)) nav.popBackStack(Tab.Home.route, inclusive = false)
     }
-    val phoneBar = showBar || (!wide && (route == "discover" || route == "manga" || route == "ebooks" || route == "plugins" || route == "live" ||
+    // Settings is a page of its own, with a Back (on a tablet its sidebar too, as the rail is hidden there).
+    val phoneBar = showBar && route != Tab.Profile.route || (!wide && (route == "discover" || route == "manga" || route == "ebooks" || route == "plugins" || route == "live" ||
         // These have the bar while they sit in it; from your picture's menu they are pages of their own.
         app.harbor.android.ui.BarSections.shown(app.harbor.android.ui.HarborDisplay.settings).any { it.id == route }))
     // The radio goes on while you look around: its bar stays at the foot of every page, except over a book or the keyboard.
@@ -624,6 +625,8 @@ private fun HarborRoot(repository: Repository) {
             else -> { browseView = view; nav.selectTab(Tab.Home) }
         }
     }
+    // The capsule in the phone's section bar: one for all its bars, so it goes on sliding from a page to the next.
+    val slide = app.harbor.android.ui.rememberSectionSlide()
     // The app rail stays on every page except full-screen readers (PC setChromeHidden).
     val railWidth = if (!tv && wide && !readerFullscreen) SideRailWidth else 0.dp
     // What the rail's "More" lists, whether it is out, and where the rail's icons stand.
@@ -639,10 +642,8 @@ private fun HarborRoot(repository: Repository) {
         modifier = Modifier.fillMaxSize(),
         containerColor = Color.Transparent,
         bottomBar = {
-            // Hidden while the account menu or a full-screen reader is open, and in a tablet's Settings,
-            // which has its own sidebar and Back (as the rail is there).
-            val tabletSettings = route == Tab.Profile.route && app.harbor.android.ui.tabletLayout()
-            if (phoneBar && !wide && !sideways && !accountOpen && !readerFullscreen && !tabletSettings && !remote) TabBar(route, browseView, onSelect = onSection)
+            // Hidden while the account menu or a full-screen reader is open.
+            if (phoneBar && !wide && !sideways && !accountOpen && !readerFullscreen && !remote) TabBar(slide, route, browseView, onSelect = onSection)
         },
     ) { padding ->
         // The phone's floating bar sits over the page: pages run underneath it and leave this much
@@ -672,7 +673,7 @@ private fun HarborRoot(repository: Repository) {
                 app.harbor.android.ui.LocalBarInset provides padding.calculateBottomPadding() + if (radioBar) app.harbor.android.ui.live.RadioBarRoom else 0.dp,
                 app.harbor.android.ui.LocalRadioRoom provides if (radioBar) padding.calculateBottomPadding() + app.harbor.android.ui.live.RadioBarRoom else 0.dp,
                 app.harbor.android.ui.LocalOpenList provides { id: String -> nav.navigate("list/${enc(id)}") },
-                app.harbor.android.ui.LocalPhoneTabs provides if (sideways && phoneBar && !wide) ({ TabBar(route, browseView, inTopBar = true, onSelect = onSection) }) else null,
+                app.harbor.android.ui.LocalPhoneTabs provides if (sideways && phoneBar && !wide) ({ TabBar(slide, route, browseView, inTopBar = true, onSelect = onSection) }) else null,
                 app.harbor.android.ui.LocalTitleMenu provides if (tv || kids) null else ({ meta -> titleMenu = meta }),
                 app.harbor.android.ui.LocalOpenPage provides { route: String -> nav.navigate(route) { launchSingleTop = true } },
                 // Phones: the top bar's Search and your picture.
@@ -1206,7 +1207,7 @@ private fun HarborRoot(repository: Repository) {
  * its name, then More for the others (Home, Discover, Movies and Shows come first unless you arranged them). Search and your picture live in the top bar.
  */
 @Composable
-private fun TabBar(route: String?, view: BrowseView, inTopBar: Boolean = false, onSelect: (app.harbor.android.ui.PhoneSection) -> Unit) {
+private fun TabBar(slide: app.harbor.android.ui.SectionSlide, route: String?, view: BrowseView, inTopBar: Boolean = false, onSelect: (app.harbor.android.ui.PhoneSection) -> Unit) {
     val settings = app.harbor.android.ui.HarborDisplay.settings
     val phoneOnly = !app.harbor.android.perf.Perf.isTv
     // The first four sections (Harbor's order, or yours from Settings > Customize navigation) sit in the bar and the
@@ -1241,16 +1242,12 @@ private fun TabBar(route: String?, view: BrowseView, inTopBar: Boolean = false, 
     val big = !inTopBar && !sideways && app.harbor.android.ui.tabletLayout()
     val chipHeight = if (inTopBar) 34.dp else if (sideways) 36.dp else if (big) 52.dp else 44.dp
     val barHeight = if (inTopBar) 44.dp else if (sideways) 48.dp else if (big) 68.dp else 58.dp
-    val chips: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
-        sections.forEach { section ->
-            TabChip(section.glyph, section.label, section == current, chipHeight, big = big) { moreOpen = false; onSelect(section) }
-        }
-        if (folded) {
-            // Inside one of them, "More" turns into that section, so the bar still says where you are.
-            val inside = current?.takeIf { it in extras }
-            if (inside != null) TabChip(inside.glyph, inside.label, true, chipHeight, opensMenu = true, big = big) { moreOpen = !moreOpen }
-            else TabChip(null, "More", false, chipHeight, opensMenu = true, big = big, menuOut = moreOpen) { moreOpen = !moreOpen }
-        }
+    // Inside one of them, "More" turns into that section, so the bar still says where you are.
+    val inside = current?.takeIf { it in extras }
+    val places = sections.map { section -> app.harbor.android.ui.SectionChip(section.glyph, section.label) { moreOpen = false; onSelect(section) } } +
+        if (folded) listOf(app.harbor.android.ui.SectionChip(inside?.glyph, inside?.label ?: "More", opensMenu = true) { moreOpen = !moreOpen }) else emptyList()
+    val chips: @Composable (Modifier) -> Unit = { modifier ->
+        app.harbor.android.ui.SectionChips(slide, places, if (inside != null) places.lastIndex else sections.indexOf(current), chipHeight, big, moreOpen && folded, modifier)
     }
     val motion = app.harbor.android.ui.rememberMoreMotion(moreOpen && folded)
     val grow: @Composable (up: Boolean) -> Unit = { up ->
@@ -1268,42 +1265,13 @@ private fun TabBar(route: String?, view: BrowseView, inTopBar: Boolean = false, 
             androidx.compose.foundation.layout.BoxWithConstraints(Modifier.widthIn(max = if (inTopBar) 420.dp else if (big) 490.dp else 440.dp).fillMaxWidth()) {
                 if (!inTopBar) grow(true)
                 else {
-                    Row(
-                        Modifier.fillMaxWidth().height(barHeight).glass(RoundedCornerShape(50), HarborColors.Elevated, HarborColors.EdgeSoft).padding(horizontal = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, content = chips,
-                    )
+                    chips(Modifier.fillMaxWidth().height(barHeight).glass(RoundedCornerShape(50), HarborColors.Elevated, HarborColors.EdgeSoft).padding(horizontal = 7.dp))
                     // The page lies over the top bar, so the grown one is a window of its own, right over this one.
                     if (motion.out) androidx.compose.ui.window.Popup(
                         onDismissRequest = { moreOpen = false }, properties = androidx.compose.ui.window.PopupProperties(focusable = moreOpen),
                     ) { Box(Modifier.width(maxWidth)) { grow(false) } }
                 }
             }
-        }
-    }
-}
-
-/** One place in the phone's section bar: the open one is a white capsule with its name, the rest icons. */
-@Composable
-private fun TabChip(glyph: Int?, label: String, on: Boolean, height: androidx.compose.ui.unit.Dp, opensMenu: Boolean = false, big: Boolean = false, menuOut: Boolean = false, onClick: () -> Unit) {
-    val name = app.harbor.android.i18n.I18n.tr(label)
-    // While the bar is grown, the dots stand up in a soft circle.
-    val turn by androidx.compose.animation.core.animateFloatAsState(if (menuOut) 90f else 0f, tween(260), label = "dots")
-    val held = 0.13f * turn / 90f
-    Row(
-        Modifier.height(height).clip(RoundedCornerShape(50))
-            .background(if (on) HarborColors.Ink else HarborColors.Ink.copy(alpha = held))
-            .clickable(onClickLabel = name, onClick = onClick)
-            .animateContentSize()
-            .padding(horizontal = if (on && glyph != null) (if (big) 19.dp else 16.dp) else (if (big) 14.dp else 12.dp)),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
-    ) {
-        val tint = if (on) HarborColors.Canvas else if (menuOut || HarborGlass.on) HarborColors.Ink else HarborColors.InkSubtle
-        if (glyph != null) Icon(androidx.compose.ui.res.painterResource(glyph), if (on) null else name, tint = tint, modifier = Modifier.size(if (big) 25.dp else 21.dp))
-        else Icon(androidx.compose.material.icons.Icons.Rounded.MoreHoriz, name, tint = tint, modifier = Modifier.size(if (big) 28.dp else 24.dp).graphicsLayer { rotationZ = turn })
-        if (on && glyph != null) {
-            app.harbor.android.i18n.Text(label, color = HarborColors.Canvas, fontSize = if (big) 15.sp else 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            if (opensMenu) Icon(androidx.compose.material.icons.Icons.Rounded.UnfoldMore, null, tint = HarborColors.Canvas.copy(alpha = 0.6f), modifier = Modifier.size(15.dp))
         }
     }
 }

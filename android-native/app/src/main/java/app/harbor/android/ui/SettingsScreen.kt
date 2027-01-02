@@ -451,8 +451,8 @@ fun SettingsScreen(repository: Repository, onOpenAddons: () -> Unit, onExit: () 
             if (ownPage == Section.Devices) app.harbor.android.ui.devices.DevicesPage(back) else SourcesPage(repository, ownPage, null, back)
         } else if (group == null) {
             Column(Modifier.fillMaxSize()) {
-                // The rail is hidden here on tablets, so the way out is this Back.
-                SettingsHeader("Settings", onExit.takeIf { tabletLayout() && !app.harbor.android.perf.Perf.isTv }, query) { query = it }
+                // The section bar and the rail are hidden here, so the way out is this Back.
+                SettingsHeader("Settings", onExit.takeIf { !app.harbor.android.perf.Perf.isTv }, query) { query = it }
                 val resultScroll = rememberScrollState()
                 Column(Modifier.fillMaxSize().verticalScroll(if (query.isNotBlank()) resultScroll else listScroll).padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 40.dp + LocalBarInset.current)) {
                     if (query.isNotBlank()) SearchResults(query) { open(groupOf(it), it) }
