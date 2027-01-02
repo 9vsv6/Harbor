@@ -73,10 +73,16 @@ object LogoTone {
  */
 class ToneLogo(val request: ImageRequest, val filter: ColorFilter?, val onSuccess: (coil.compose.AsyncImagePainter.State.Success) -> Unit)
 
-/** On a TV no larger than its largest place: some logos are several thousand dots wide, and each one you stop on is read and sent to the GPU. */
+/** The largest place a TV page has for a logo, for a screen [width] dots wide: width and height. */
+internal fun tvLogoSize(width: Int): Pair<Int, Int> = (width * 5 / 16).coerceAtLeast(1) to (width / 9).coerceAtLeast(1)
+
+/**
+ * On a TV no larger than its largest place: some logos are several thousand dots wide, and each one you stop on is
+ * read and sent to the GPU. One size for every place, so the same picture serves them all.
+ */
 internal fun toneLogoRequest(context: android.content.Context, url: String): ImageRequest =
     ImageRequest.Builder(context).data(url).allowHardware(false)
-        .apply { if (app.harbor.android.perf.Perf.isTv) size(1000, 500).precision(coil.size.Precision.INEXACT) }.build()
+        .apply { if (app.harbor.android.perf.Perf.isTv) tvLogoSize(context.resources.displayMetrics.run { maxOf(widthPixels, heightPixels) }).let { size(it.first, it.second) }.precision(coil.size.Precision.INEXACT) }.build()
 
 @Composable
 fun rememberToneLogo(url: String): ToneLogo {

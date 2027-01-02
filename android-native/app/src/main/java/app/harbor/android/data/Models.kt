@@ -98,6 +98,24 @@ data class Addon(val transportUrl: String, val manifest: Manifest) {
         baseUrl.substringAfter('?', "").let { if (it.isEmpty()) "" else "?$it" }
 }
 
+/**
+ * A title's links as Harbor uses them: only the ones to an anime's other cours ([AnimeCours]). Cinemeta gives every
+ * title about ten, for its site and its genres, and Home's rows kept some 16,000 of them in memory.
+ */
+internal object UsedLinks : kotlinx.serialization.json.JsonTransformingSerializer<JsonElement>(JsonElement.serializer()) {
+    override fun transformDeserialize(element: JsonElement): JsonElement =
+        kotlinx.serialization.json.JsonArray((element as? kotlinx.serialization.json.JsonArray).orEmpty().filter { (it as? JsonObject)?.string("category").equals("franchise", true) })
+}
+
+/** A title's trailers as Harbor uses them: the first one ([Meta.trailerYouTube]). */
+internal object UsedTrailer : kotlinx.serialization.json.JsonTransformingSerializer<JsonElement>(JsonElement.serializer()) {
+    override fun transformDeserialize(element: JsonElement): JsonElement =
+        kotlinx.serialization.json.JsonArray(listOfNotNull(firstTrailer(element)))
+}
+
+private fun firstTrailer(trailers: JsonElement?): JsonObject? = (trailers as? kotlinx.serialization.json.JsonArray)
+    ?.mapNotNull { it as? JsonObject }?.firstOrNull { it.string("type") == null || it.string("type") == "Trailer" }
+
 @Serializable
 data class Meta(
     val id: String,
@@ -112,13 +130,13 @@ data class Meta(
     val runtime: String? = null,
     val genres: List<String>? = null,
     val videos: List<Video>? = null,
-    val links: JsonElement? = null,
+    @Serializable(with = UsedLinks::class) val links: JsonElement? = null,
     // Cinemeta's extras; loosely typed, since other addons send them in other shapes.
     val cast: JsonElement? = null,
     val director: JsonElement? = null,
     val writer: JsonElement? = null,
     val country: JsonElement? = null,
-    val trailers: JsonElement? = null,
+    @Serializable(with = UsedTrailer::class) val trailers: JsonElement? = null,
     /** Cinemeta's awards line ("Won 16 Primetime Emmys. 172 wins & 269 nominations total"). */
     val awards: String? = null,
     val status: String? = null,
@@ -136,8 +154,7 @@ data class Meta(
 
     /** The first YouTube trailer, as Cinemeta lists them. */
     val trailerYouTube: String?
-        get() = (trailers as? kotlinx.serialization.json.JsonArray)?.mapNotNull { it as? JsonObject }
-            ?.firstOrNull { it.string("type") == null || it.string("type") == "Trailer" }?.string("source")
+        get() = firstTrailer(trailers)?.string("source")
 
     /** The title's logo, falling back to metahub's for IMDb titles, as Harbor's hero does. */
     val logoUrl: String?

@@ -72,9 +72,13 @@ internal class AmbientShade(val page: Size, private val rtl: Boolean, density: D
             val smooth = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
             val canvas = Canvas(out)
             canvas.drawBitmap(input, Rect(cut[0], 0, cut[1], cut[2]), Rect(0, 0, width, height), smooth)
+            // Read for this alone and nearly 4 MB: left to the garbage collector, a few stops along a row can hold tens of MB.
+            input.recycle()
             canvas.scale(width / artWidth.toFloat(), height / page.height)
             canvas.translate(-artLeft.toFloat(), 0f)
             canvas.drawBitmap(picture.asAndroidBitmap(), null, RectF(0f, 0f, page.width, page.height), smooth)
+            // The canvas holds the picture's memory too, recycled or not, until it is collected itself.
+            canvas.setBitmap(null)
             // Handed to the GPU here rather than on the frame that first shows it.
             return out.copy(Bitmap.Config.HARDWARE, false)?.also { out.recycle() } ?: out
         }
