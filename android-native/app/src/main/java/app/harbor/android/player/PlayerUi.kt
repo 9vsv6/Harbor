@@ -20,6 +20,9 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.absolutePadding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -366,38 +369,6 @@ fun PlayerUi(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions, can
         if (!connecting && state.buffering && !state.ended && state.error == null) {
             CircularProgressIndicator(Modifier.align(Alignment.Center).size(56.dp), color = Color.White, strokeWidth = 3.dp)
         }
-        // Mirrors PC's src/components/player/p2p-status-chip.tsx (phones/tablets only; TV layout untouched).
-        if (!state.tv && !covered && state.settings.playerP2pChip && state.p2pStats != null) {
-            val s = state.p2pStats!!
-            val peers = s.activePeers
-            val pct = s.progressPercent
-            val full = pct == 100
-            val searching = !full && peers == 0 && s.downloadSpeed == 0L && s.streamProgress == 0L
-            val label = when {
-                full -> "Fully downloaded"
-                searching -> if (s.peerSearchRunning) "Finding peers" else "Connecting"
-                else -> buildList {
-                    add(if (peers == 1) "1 peer" else "$peers peers")
-                    add(app.harbor.android.data.TorrentEngine.formatSpeed(s.downloadSpeed))
-                    pct?.let { add("$it%") }
-                }.joinToString("  |  ")
-            }
-            Row(
-                Modifier
-                    .align(Alignment.TopStart)
-                    .padding(start = 20.dp, top = 74.dp)
-                    .glassWindow(CircleShape, Color.Black.copy(alpha = 0.78f), Color.White.copy(alpha = 0.14f))
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                if (full) {
-                    Icon(Icons.Rounded.Check, null, tint = Color(0xFF34D399), modifier = Modifier.size(13.dp))
-                }
-                Text(label, color = Color.White.copy(alpha = 0.85f), fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
-            }
-        }
-
         if (covered) Unit else if (state.locked) {
             AnimatedVisibility(state.controlsVisible, enter = fadeIn(), exit = fadeOut()) {
                 Box(Modifier.fillMaxSize()) {
@@ -421,6 +392,13 @@ fun PlayerUi(state: PlayerState, prefs: PlayerPrefs, actions: PlayerActions, can
                 }
             }
         }
+        // PC's src/components/player/p2p-status-chip.tsx (phones/tablets only), but gone with the controls: nothing stays over the film.
+        AnimatedVisibility(
+            !state.tv && !covered && !state.locked && state.controlsVisible && state.settings.playerP2pChip && state.p2pStats != null,
+            // Under the title in every language: like the controls, it does not mirror (in Arabic it covered Watch together).
+            Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft).windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.displayCutout)
+                .absolutePadding(left = 20.dp, top = if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp <= 540) 136.dp else 84.dp), enter = fadeIn(), exit = fadeOut(),
+        ) { state.p2pStats?.let { P2pChip(it) } }
         // It fades from the picture, with the controls already under it, instead of vanishing in one frame.
         AnimatedVisibility(connecting, enter = androidx.compose.animation.EnterTransition.None, exit = fadeOut(androidx.compose.animation.core.tween(300))) {
             val episode = remember(state.meta, state.videoId) { state.meta?.videos?.firstOrNull { it.id == state.videoId } }
@@ -1229,4 +1207,34 @@ private fun forwardIcon(seconds: Int) = when (seconds) {
     10 -> Icons.Rounded.Forward10
     30 -> Icons.Rounded.Forward30
     else -> Icons.Rounded.FastForward
+}
+
+/** "12 peers  |  4.2 MB/s  |  31%" over the picture while a local torrent plays. */
+@Composable
+private fun P2pChip(s: app.harbor.android.data.TorrentEngine.EngineStats) {
+    val peers = s.activePeers
+    val pct = s.progressPercent
+    val full = pct == 100
+    val searching = !full && peers == 0 && s.downloadSpeed == 0L && s.streamProgress == 0L
+    val label = when {
+        full -> "Fully downloaded"
+        searching -> if (s.peerSearchRunning) "Finding peers" else "Connecting"
+        else -> buildList {
+            add(if (peers == 1) "1 peer" else "$peers peers")
+            add(app.harbor.android.data.TorrentEngine.formatSpeed(s.downloadSpeed))
+            pct?.let { add("$it%") }
+        }.joinToString("  |  ")
+    }
+    Row(
+        Modifier
+            .glassWindow(CircleShape, Color.Black.copy(alpha = 0.78f), Color.White.copy(alpha = 0.14f))
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (full) {
+            Icon(Icons.Rounded.Check, null, tint = Color(0xFF34D399), modifier = Modifier.size(13.dp))
+        }
+        Text(label, color = Color.White.copy(alpha = 0.85f), fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+    }
 }
