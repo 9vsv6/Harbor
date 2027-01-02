@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -158,11 +159,12 @@ fun ServiceTiles(tiles: List<ServiceTile>, modifier: Modifier = Modifier) {
 class AccountItem(val label: String, val glyph: Int, val count: Int = 0, val isNew: Boolean = false, val onClick: () -> Unit)
 
 /**
- * The menu that drops from your picture in the top bar: who's watching (with Switch), then Library,
+ * The menu that drops from your picture in the top bar: who's watching, which opens your profile page ([onProfile];
+ * none for a kids profile), with Switch beside it, then Library,
  * Downloads, Calendar and Settings. The page dims behind it; a tap outside or Back closes it.
  */
 @Composable
-fun AccountMenu(profile: Profile?, items: List<AccountItem>, onSwitch: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+fun AccountMenu(profile: Profile?, items: List<AccountItem>, onProfile: (() -> Unit)?, onSwitch: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
     BackHandler(onBack = onDismiss)
     // A phone held sideways: the rows in two columns, so they all show without scrolling.
     val sideways = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp && it.screenHeightDp < 600 }
@@ -182,14 +184,15 @@ fun AccountMenu(profile: Profile?, items: List<AccountItem>, onSwitch: () -> Uni
                 .padding(vertical = 6.dp),
         ) {
             Row(
-                Modifier.fillMaxWidth().clickable { onDismiss(); onSwitch() }.padding(horizontal = 16.dp, vertical = 12.dp),
+                Modifier.fillMaxWidth().height(56.dp).clickable(onClickLabel = app.harbor.android.i18n.I18n.tr(if (onProfile != null) "View my profile" else "Switch")) { onDismiss(); (onProfile ?: onSwitch)() }.padding(start = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 ProfileAvatar(profile, 32.dp)
-                Text(profile?.name ?: "Profile", color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                Spacer(Modifier.weight(1f))
-                Text("Switch", color = HarborColors.InkSubtle, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Text(profile?.name ?: "Profile", color = HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Box(Modifier.fillMaxHeight().clickable { onDismiss(); onSwitch() }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                    Text("Switch", color = HarborColors.InkSubtle, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                }
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(HarborColors.EdgeSoft))
             @Composable fun Item(item: AccountItem, modifier: Modifier) {

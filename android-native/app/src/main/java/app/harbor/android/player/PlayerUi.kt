@@ -114,6 +114,8 @@ import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
 import java.util.Locale
 import kotlin.math.abs
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.solid
 
 interface PlayerActions {
     fun back()
@@ -1093,19 +1095,19 @@ private fun Muted(text: String) {
 @Composable
 private fun Pill(label: String, primary: Boolean, onDark: Boolean = false, onClick: () -> Unit) {
     val bg = if (onDark) {
-        if (primary) Color.White else Color(0xB3121316)
+        if (primary) (if (HarborGlass.on) HarborColors.Solid else Color.White) else Color(0xB3121316)
     } else {
-        if (primary) HarborColors.Tint else HarborColors.Canvas.copy(alpha = 0.702f)
+        if (primary) HarborColors.Solid else HarborColors.Canvas.copy(alpha = 0.702f)
     }
     val edge = if (onDark) Color(0x40FFFFFF) else HarborColors.Tint.copy(alpha = 0.251f)
     val ink = if (onDark) {
-        if (primary) Color.Black else Color.White
+        if (primary) (if (HarborGlass.on) HarborColors.OnSolid else Color.Black) else Color.White
     } else {
-        if (primary) HarborColors.OnTint else HarborColors.Tint
+        if (primary) HarborColors.OnSolid else HarborColors.Tint
     }
     Box(
         // A dark glass with a light edge: readable over bright scenes too (white on 15% white vanished there).
-        Modifier.clip(RoundedCornerShape(50)).background(bg)
+        Modifier.solid(RoundedCornerShape(50), bg)
             .then(if (primary) Modifier else Modifier.border(1.dp, edge, RoundedCornerShape(50)))
             .clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 10.dp),
     ) {

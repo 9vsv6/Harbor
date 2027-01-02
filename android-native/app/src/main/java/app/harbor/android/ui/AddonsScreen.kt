@@ -97,6 +97,8 @@ import app.harbor.android.data.Repository
 import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.solid
 
 private enum class AddonTab(val label: String) { Discover("Discover"), Browse("Browse"), Installed("Installed") }
 
@@ -299,9 +301,9 @@ internal fun SearchField(query: String, hint: String = "Search addons", onChange
 @Composable
 internal fun Segment(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
-        Modifier.clip(RoundedCornerShape(50)).background(if (selected) HarborColors.Ink else HarborColors.Surface)
+        Modifier.solid(RoundedCornerShape(50), if (selected) HarborColors.Solid else HarborColors.Surface)
             .clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 9.dp),
-    ) { Text(label, color = if (selected) HarborColors.Canvas else HarborColors.InkMuted, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold) }
+    ) { Text(label, color = if (selected) HarborColors.OnSolid else HarborColors.InkMuted, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold) }
 }
 
 // ---------------- Discover ----------------
@@ -808,9 +810,9 @@ private fun AddonAbout(text: String) {
 @Composable
 private fun PageButton(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier, main: Boolean = false, tint: Color = HarborColors.Ink, onClick: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
-    val color = if (main) HarborColors.Canvas else tint
+    val color = if (main) HarborColors.OnSolid else tint
     Row(
-        modifier.height(48.dp).clip(shape).background(if (main) HarborColors.Ink else HarborColors.Surface)
+        modifier.height(48.dp).solid(shape, if (main) HarborColors.Solid else HarborColors.Surface)
             .border(1.dp, if (main) Color.Transparent else HarborColors.EdgeSoft, shape).clickable(onClick = onClick).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
@@ -922,9 +924,9 @@ private fun InstalledDetail(addon: Addon, protected: Boolean, on: Boolean, onTog
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (addon.manifest.configurable) {
                 Box(
-                    Modifier.clip(RoundedCornerShape(50)).background(HarborColors.Tint).clickable { uri.openAddonUrl(AddonCatalog.configureUrl(addon.transportUrl)) }
+                    Modifier.solid(RoundedCornerShape(50), HarborColors.Solid).clickable { uri.openAddonUrl(AddonCatalog.configureUrl(addon.transportUrl)) }
                         .padding(horizontal = 20.dp, vertical = 11.dp),
-                ) { Text("Configure", color = HarborColors.OnTint, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+                ) { Text("Configure", color = HarborColors.OnSolid, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
             }
             if (!protected) TextButton(onClick = { confirm = true }) { Text("Remove", color = Color(0xFFE57373).onPage) }
             else Text("Protected Stremio addon", color = HarborColors.InkSubtle, fontSize = 13.sp)
@@ -1126,10 +1128,10 @@ internal fun Stars(stars: Int) {
 
 @Composable
 private fun InstallPill(installed: Boolean, onClick: () -> Unit, large: Boolean = false, overArt: Boolean = false) {
-    val bg = if (installed) HarborColors.Raised else if (overArt) Color.White else HarborColors.Tint
-    val fg = if (installed) HarborColors.Ink else if (overArt) Color.Black else HarborColors.OnTint
+    val bg = if (installed) HarborColors.Raised else if (overArt && !HarborGlass.on) Color.White else HarborColors.Solid
+    val fg = if (installed) HarborColors.Ink else if (overArt && !HarborGlass.on) Color.Black else HarborColors.OnSolid
     Row(
-        Modifier.clip(RoundedCornerShape(50)).background(bg)
+        Modifier.solid(RoundedCornerShape(50), bg)
             .clickable(onClick = onClick).padding(horizontal = if (large) 20.dp else 14.dp, vertical = if (large) 11.dp else 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1142,10 +1144,10 @@ private fun InstallPill(installed: Boolean, onClick: () -> Unit, large: Boolean 
 @Composable
 private fun ChoiceChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
-        Modifier.clip(RoundedCornerShape(50)).background(if (selected) HarborColors.Tint else HarborColors.Surface)
+        Modifier.solid(RoundedCornerShape(50), if (selected) HarborColors.Solid else HarborColors.Surface)
             .border(1.dp, if (selected) HarborColors.Tint else HarborColors.EdgeSoft, RoundedCornerShape(50))
             .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
-    ) { Text(label, color = if (selected) HarborColors.OnTint else HarborColors.InkMuted, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
+    ) { Text(label, color = if (selected) HarborColors.OnSolid else HarborColors.InkMuted, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
 }
 
 internal fun resourceLabel(name: String) = when (name) {

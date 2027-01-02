@@ -113,6 +113,7 @@ import app.harbor.android.data.manga.reconcileTitleProgress
 import app.harbor.android.ui.HarborColors
 import app.harbor.android.ui.LocalBarInset
 import kotlinx.coroutines.launch
+import app.harbor.android.ui.theme.solid
 
 private class KeptDetail(val chapters: List<MangaChapter>, val info: MangaUpdatesInfo?)
 
@@ -466,11 +467,11 @@ fun MangaDetailScreen(
                             else -> "No chapters"
                         }
                         Row(
-                            modifier.height(MANGA_ACTION).clip(CircleShape).background(if (canRead) HarborColors.Ink else HarborColors.Elevated)
+                            modifier.height(MANGA_ACTION).solid(CircleShape, if (canRead) HarborColors.Solid else HarborColors.Elevated)
                                 .clickable(enabled = canRead) { readOn() }.padding(horizontal = 16.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                         ) {
-                            val ink = if (canRead) HarborColors.Canvas else HarborColors.InkSubtle
+                            val ink = if (canRead) HarborColors.OnSolid else HarborColors.InkSubtle
                             Icon(Icons.AutoMirrored.Rounded.MenuBook, null, tint = ink, modifier = Modifier.size(19.dp))
                             Text(readLabel, color = ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
@@ -836,8 +837,8 @@ private fun AddToListSheet(manga: MangaSummary, lists: List<app.harbor.android.d
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             app.harbor.android.ui.profile.ProfileTextField(name, { name = it }, Modifier.weight(1f), placeholder = "New list name", singleLine = true)
             val can = name.isNotBlank()
-            Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(if (can) HarborColors.Ink else HarborColors.Elevated).clickable(enabled = can) { create() }, contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Add, "Create list", tint = if (can) HarborColors.Canvas else HarborColors.InkSubtle, modifier = Modifier.size(22.dp))
+            Box(Modifier.size(48.dp).solid(RoundedCornerShape(14.dp), if (can) HarborColors.Solid else HarborColors.Elevated).clickable(enabled = can) { create() }, contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Add, "Create list", tint = if (can) HarborColors.OnSolid else HarborColors.InkSubtle, modifier = Modifier.size(22.dp))
             }
         }
         app.harbor.android.ui.profile.ProfileModalButton("Done") { create(); onClose() }

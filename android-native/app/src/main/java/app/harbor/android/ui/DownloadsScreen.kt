@@ -60,6 +60,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.delay
+import app.harbor.android.ui.theme.solid
 
 internal enum class DownloadFilter(val label: String) { All("All"), Active("Active"), Saved("Saved"), Issues("Issues") }
 
@@ -271,8 +272,8 @@ private fun DownloadRow(state: DownloadState, selecting: Boolean, selected: Bool
             }
         }
         if (state.finished && !selecting) {
-            Box(Modifier.size(42.dp).clip(CircleShape).background(HarborColors.Ink).clickable(onClick = onPlay), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.PlayArrow, "Play", tint = HarborColors.Canvas, modifier = Modifier.size(24.dp))
+            Box(Modifier.size(42.dp).solid(CircleShape, HarborColors.Solid).clickable(onClick = onPlay), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.PlayArrow, "Play", tint = HarborColors.OnSolid, modifier = Modifier.size(24.dp))
             }
         }
         if (!selecting && !state.finished && !state.failed && state.item.downloadId < 0) IconButton(onClick = onPause) {

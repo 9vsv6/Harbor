@@ -68,6 +68,7 @@ import coil.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import app.harbor.android.ui.theme.solid
 
 /** Phone/tablet port of PC src/views/ebook.tsx. TV never registers or composes this destination. */
 @Composable
@@ -558,13 +559,12 @@ private fun EbookCatalog(
                             val selected = activeSubject == subj
                             Box(
                                 Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(if (selected) HarborColors.Ink else HarborColors.ElevatedSolid.copy(alpha = 0.42f))
+                                    .solid(RoundedCornerShape(50), if (selected) HarborColors.Solid else HarborColors.ElevatedSolid.copy(alpha = 0.42f))
                                     .border(1.dp, if (selected) HarborColors.Ink else HarborColors.EdgeSoft, RoundedCornerShape(50))
                                     .clickable { activeSubject = if (activeSubject == subj) "" else subj }
                                     .padding(horizontal = 14.dp, vertical = 7.dp),
                             ) {
-                                Text(subj, color = if (selected) HarborColors.Canvas else HarborColors.InkMuted, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                                Text(subj, color = if (selected) HarborColors.OnSolid else HarborColors.InkMuted, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }

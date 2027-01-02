@@ -278,12 +278,12 @@ private fun HarborDialogForm(form: HarborAuthState) {
         ) {
             listOf("signin" to "Sign in", "register" to "Create account").forEach { (id, label) ->
                 val on = form.mode == id
-                val fill by animateColorAsState(if (on) HarborColors.Ink else HarborColors.Ink.copy(alpha = 0f), tween(200), label = "mode")
+                val fill by animateColorAsState(if (on) HarborColors.Solid else HarborColors.Ink.copy(alpha = 0f), tween(200), label = "mode")
                 Box(
                     Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(5.dp)).background(fill)
                         .selectable(on, role = Role.Tab, enabled = !form.busy) { form.open(id) },
                     contentAlignment = Alignment.Center,
-                ) { Text(label, color = if (on) HarborColors.Canvas else HarborColors.InkMuted, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+                ) { Text(label, color = if (on) HarborColors.OnSolid else HarborColors.InkMuted, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {

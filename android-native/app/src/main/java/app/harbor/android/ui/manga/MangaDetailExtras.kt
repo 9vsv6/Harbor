@@ -184,11 +184,11 @@ internal fun MangaAdaptationCard(
             if (anime != null || onReadNext != null && nextLabel != null) Row(Modifier.widthIn(max = 420.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 anime?.let { a ->
                     Row(
-                        Modifier.weight(1f).then(button).background(HarborColors.Ink).clickable { onWatch(a) }.padding(horizontal = 10.dp),
+                        Modifier.weight(1f).then(button).background(HarborColors.Solid).clickable { onWatch(a) }.padding(horizontal = 10.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
                     ) {
-                        Icon(Icons.Rounded.PlayArrow, null, tint = HarborColors.Canvas, modifier = Modifier.size(19.dp))
-                        Text("Watch", color = HarborColors.Canvas, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Icon(Icons.Rounded.PlayArrow, null, tint = HarborColors.OnSolid, modifier = Modifier.size(19.dp))
+                        Text("Watch", color = HarborColors.OnSolid, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }
                 }
                 if (onReadNext != null && nextLabel != null) Box(

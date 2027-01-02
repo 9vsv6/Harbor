@@ -125,6 +125,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import app.harbor.android.ui.theme.solid
 
 // PC christmas-entry.css tokens
 private val MidwinterNight get() = lerp(HarborColors.SurfaceSolid, Color(0xFF1D4466), 0.26f)
@@ -1260,15 +1261,14 @@ private fun FrostPickCard(
                 ) {
                     Box(
                         Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(HarborColors.Ink)
+                            .solid(RoundedCornerShape(50), HarborColors.Solid)
                             .clickable(onClick = onOpen)
                             .padding(horizontal = 20.dp, vertical = 11.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             "View details",
-                            color = HarborColors.Canvas,
+                            color = HarborColors.OnSolid,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
@@ -2065,12 +2065,11 @@ private fun FestivalAfterDark(meta: Meta, layout: FestivalLayout, onOpen: (Meta)
             Box(
                 Modifier
                     .padding(top = 4.dp)
-                    .clip(RoundedCornerShape(5.dp))
-                    .background(HarborColors.Ink)
+                    .solid(RoundedCornerShape(5.dp), HarborColors.Solid)
                     .clickable { onOpen(meta) }
                     .padding(horizontal = 16.dp, vertical = 10.dp),
             ) {
-                Text("View details", color = HarborColors.Canvas, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text("View details", color = HarborColors.OnSolid, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }

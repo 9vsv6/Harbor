@@ -102,6 +102,7 @@ import app.harbor.android.ui.LocalBarInset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import app.harbor.android.ui.theme.solid
 
 /** A way to sign in, as playlist-empty.tsx lists them. */
 internal enum class LiveKind(val kind: PlaylistKind, val label: String, val intro: String, val blurb: String, val icon: ImageVector, val defaultName: String) {
@@ -171,11 +172,11 @@ private fun Intro(onRadio: () -> Unit, onSetup: () -> Unit) {
         color = HarborColors.InkMuted, fontSize = 15.sp, lineHeight = 23.sp, modifier = Modifier.padding(top = 10.dp, bottom = 24.dp),
     )
     Row(
-        Modifier.clip(RoundedCornerShape(10.dp)).background(HarborColors.Ink).clickable(onClick = onSetup).padding(horizontal = 18.dp, vertical = 13.dp),
+        Modifier.solid(RoundedCornerShape(10.dp), HarborColors.Solid).clickable(onClick = onSetup).padding(horizontal = 18.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text("Connect a provider", color = HarborColors.Canvas, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-        Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, tint = HarborColors.Canvas, modifier = Modifier.size(18.dp))
+        Text("Connect a provider", color = HarborColors.OnSolid, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, tint = HarborColors.OnSolid, modifier = Modifier.size(18.dp))
     }
     Row(
         Modifier.padding(top = 12.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(10.dp)).clickable(onClick = onRadio).padding(horizontal = 18.dp, vertical = 13.dp),
@@ -244,10 +245,10 @@ private fun PlaylistFields(source: PlaylistSource?, submit: String, onCancel: ()
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Box(Modifier.size(36.dp).then(
-                    if (on) Modifier.clip(RoundedCornerShape(8.dp)).background(HarborColors.Ink)
+                    if (on) Modifier.solid(RoundedCornerShape(8.dp), HarborColors.Solid)
                     else Modifier.glass(RoundedCornerShape(8.dp), if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.6f)),
                 ), contentAlignment = Alignment.Center) {
-                    Icon(k.icon, null, tint = if (on) HarborColors.Canvas else HarborColors.InkMuted, modifier = Modifier.size(18.dp))
+                    Icon(k.icon, null, tint = if (on) HarborColors.OnSolid else HarborColors.InkMuted, modifier = Modifier.size(18.dp))
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(k.label, color = HarborColors.Ink, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
@@ -285,11 +286,11 @@ private fun PlaylistFields(source: PlaylistSource?, submit: String, onCancel: ()
 @Composable
 internal fun FormButton(label: String, main: Boolean, enabled: Boolean, onClick: () -> Unit) {
     Box(
-        Modifier.height(44.dp).clip(RoundedCornerShape(10.dp)).background(if (main) HarborColors.Ink.copy(alpha = if (enabled) 1f else 0.35f) else Color.Transparent)
+        Modifier.height(44.dp).solid(RoundedCornerShape(10.dp), if (main) HarborColors.solid(if (enabled) 1f else 0.35f) else Color.Transparent)
             .border(1.dp, if (main) Color.Transparent else HarborColors.EdgeSoft, RoundedCornerShape(10.dp))
             .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 20.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(label, color = if (main) HarborColors.Canvas else HarborColors.InkMuted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+    ) { Text(label, color = if (main) HarborColors.OnSolid else HarborColors.InkMuted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
 }
 
 @Composable

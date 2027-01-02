@@ -17,6 +17,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -59,6 +60,7 @@ import app.harbor.android.ui.HarborColors
 import app.harbor.android.ui.HarborDisplay
 import kotlin.math.ceil
 import kotlin.math.roundToInt
+import app.harbor.android.ui.theme.solid
 
 /*
  * The Liquid Glass theme (ThreeLiquidGlassSurface.tsx): what floats over a page bends and blurs the page under it,
@@ -112,6 +114,26 @@ fun Modifier.glass(shape: Shape, solid: Color, edge: Color = Color.Transparent, 
     }
     edge == Color.Transparent -> clip(shape).background(solid)
     else -> clip(shape).background(solid).border(1.dp, edge, shape)
+}
+
+/** [HarborColors.Solid] at [strength], for a button that can't be pressed yet. */
+fun HarborColors.solid(strength: Float): Color = Solid.let { it.copy(alpha = it.alpha * strength) }
+
+/** A button in [shape], filled with [color]; a [HarborColors.Solid] one has glass's lit edge under the glass theme. */
+fun Modifier.solid(shape: Shape, color: Color): Modifier {
+    val filled = clip(shape).background(color)
+    if (!HarborGlass.on || color != HarborColors.Solid) return filled
+    return filled.drawWithCache {
+        val outline = shape.createOutline(size, layoutDirection, this)
+        val edge = glassEdge(outline)
+        val line = Stroke(1.5.dp.toPx())
+        // Lit from above, as a thick drop of glass.
+        val shine = Brush.verticalGradient(0f to Color.White.copy(alpha = 0.26f), 0.5f to Color.White.copy(alpha = 0.05f), 1f to Color.White.copy(alpha = 0.1f))
+        onDrawBehind {
+            drawOutline(outline, shine)
+            drawOutline(outline, edge, style = line)
+        }
+    }
 }
 
 /** The tablet's side rail, in [solid]; under the glass theme a pane over the theme's own colours, with a lit edge to the page. */

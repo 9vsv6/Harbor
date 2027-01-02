@@ -61,6 +61,7 @@ import app.harbor.android.i18n.Text
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import app.harbor.android.ui.theme.solid
 
 private val Red get() = Color(0xFFF87171).onPage
 private val EPISODE = Regex("""\s*·?\s*(S\d+\s?·?\s?E\d+.*)$""")
@@ -337,8 +338,8 @@ private fun DownloadItemRow(
             )
         }
         if (!selecting) {
-            if (state.finished) Box(Modifier.size(40.dp).clip(CircleShape).background(HarborColors.Ink).clickable(onClick = onPlay), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.PlayArrow, "Play", tint = HarborColors.Canvas, modifier = Modifier.size(23.dp))
+            if (state.finished) Box(Modifier.size(40.dp).solid(CircleShape, HarborColors.Solid).clickable(onClick = onPlay), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.PlayArrow, "Play", tint = HarborColors.OnSolid, modifier = Modifier.size(23.dp))
             }
             if (state.failed && !item.deletePending) IconButton(onClick = onRetry, enabled = !retrying) { Icon(Icons.Rounded.Refresh, "Retry", tint = HarborColors.Ink) }
             if (!state.finished && !state.failed && item.downloadId < 0) IconButton(onClick = onPause) {

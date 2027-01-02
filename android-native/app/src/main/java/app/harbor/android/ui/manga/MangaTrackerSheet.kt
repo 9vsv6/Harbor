@@ -92,6 +92,7 @@ import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.IOException
+import app.harbor.android.ui.theme.solid
 
 /** One signed-in tracker and the entry this manga has there. */
 internal class TrackerLink(val tracker: MangaTracker, val auth: TrackerAuth) {
@@ -352,9 +353,9 @@ private fun HitText(hit: MangaTrackerHit, width: Dp, lines: Int, modifier: Modif
 
 @Composable
 private fun Choice(label: String, on: Boolean, onClick: () -> Unit) = Box(
-    Modifier.clip(CircleShape).background(if (on) HarborColors.Ink else HarborColors.Elevated).border(1.dp, if (on) HarborColors.Ink else HarborColors.EdgeSoft, CircleShape)
+    Modifier.solid(CircleShape, if (on) HarborColors.Solid else HarborColors.Elevated).border(1.dp, if (on) HarborColors.Solid else HarborColors.EdgeSoft, CircleShape)
         .clickable(onClick = onClick).padding(horizontal = 15.dp, vertical = 9.dp),
-) { Text(label, color = if (on) HarborColors.Canvas else HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
+) { Text(label, color = if (on) HarborColors.OnSolid else HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

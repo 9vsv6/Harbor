@@ -73,6 +73,7 @@ import app.harbor.android.ui.manga.Pill
 import app.harbor.android.ui.manga.StoreInfo
 import app.harbor.android.ui.manga.languageChoices
 import app.harbor.android.ui.manga.rememberNsfw
+import app.harbor.android.ui.theme.solid
 
 /*
  * Extensions on phones and tablets (SourcesHub.kt): the ones you have, and the ones your stores offer, as
@@ -280,7 +281,7 @@ private fun Nothing(text: String) = Text(text, color = HarborColors.InkMuted, fo
 
 @Composable
 private fun AdultPill(on: Boolean, turn: (Boolean) -> Unit) =
-    Pill("NSFW", on, { turn(!on) }, mark = if (!on) null else ({ Icon(Icons.Rounded.Check, null, tint = HarborColors.Canvas, modifier = Modifier.size(16.dp)) }))
+    Pill("NSFW", on, { turn(!on) }, mark = if (!on) null else ({ Icon(Icons.Rounded.Check, null, tint = HarborColors.OnSolid, modifier = Modifier.size(16.dp)) }))
 
 @Composable
 internal fun WayRow(icon: ImageVector, title: String, about: @Composable () -> Unit, onOpen: () -> Unit) = Row(
@@ -383,8 +384,8 @@ private fun CardIcon(icon: ImageVector, label: String, onClick: () -> Unit) =
 
 @Composable
 private fun CardButton(label: String, filled: Boolean, onClick: () -> Unit) = Text(
-    label, color = if (filled) HarborColors.Canvas else HarborColors.Ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-    modifier = Modifier.clip(RoundedCornerShape(50)).background(if (filled) HarborColors.Ink else HarborColors.Raised).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 9.dp),
+    label, color = if (filled) HarborColors.OnSolid else HarborColors.Ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+    modifier = Modifier.solid(RoundedCornerShape(50), if (filled) HarborColors.Solid else HarborColors.Raised).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 9.dp),
 )
 
 @Composable

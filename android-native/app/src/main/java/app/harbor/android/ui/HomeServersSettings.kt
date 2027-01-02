@@ -62,6 +62,7 @@ import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import app.harbor.android.ui.theme.solid
 
 /**
  * Mirrors PC `src/views/settings/streaming-sources-panel/home-servers-tab.tsx`:
@@ -290,15 +291,14 @@ internal fun HomeServersSettingsSection(repository: Repository) {
             Row(
                 Modifier
                     .height(40.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(HarborColors.Ink)
+                    .solid(RoundedCornerShape(10.dp), HarborColors.Solid)
                     .clickable { prefillServer = null; addOpen = true }
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Icon(Icons.Rounded.Add, null, tint = HarborColors.Canvas, modifier = Modifier.size(16.dp))
-                Text("Add home server", color = HarborColors.Canvas, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                Icon(Icons.Rounded.Add, null, tint = HarborColors.OnSolid, modifier = Modifier.size(16.dp))
+                Text("Add home server", color = HarborColors.OnSolid, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
             }
             Row(
                 Modifier

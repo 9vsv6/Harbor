@@ -145,6 +145,7 @@ import app.harbor.android.ui.facetRows
 import app.harbor.android.ui.facetValues
 import coil.compose.AsyncImage
 import java.util.Locale
+import app.harbor.android.ui.theme.solid
 
 /*
  * Harbor's desktop player chrome (src/components/player/transport.tsx and its menus), for
@@ -1522,11 +1523,10 @@ private fun Anime4KMenu(state: PlayerState, prefs: PlayerPrefs, actions: PlayerA
             listOf(false to "Fast", true to "HQ").forEach { (hq, label) ->
                 val on = prefs.anime4kHq == hq
                 Box(
-                    Modifier.weight(1f).fillMaxHeight().padding(3.dp).clip(RoundedCornerShape(6.dp))
-                        .background(if (on) HarborColors.Tint else Color.Transparent)
+                    Modifier.weight(1f).fillMaxHeight().padding(3.dp).solid(RoundedCornerShape(6.dp), if (on) HarborColors.Solid else Color.Transparent)
                         .clickable { actions.setAnime4K(prefs.anime4kMode.ifEmpty { null }, hq) },
                     contentAlignment = Alignment.Center,
-                ) { Text(label, color = if (on) HarborColors.OnTint else Muted, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold) }
+                ) { Text(label, color = if (on) HarborColors.OnSolid else Muted, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold) }
             }
         }
         // Where this device settled on a lighter level for this kind of video, and a way to try again.
@@ -1629,17 +1629,17 @@ private fun SourcesSwitcher(state: PlayerState, actions: PlayerActions, modifier
                 val filterFocused by filterSource.collectIsFocusedAsState()
                 val on = filtersOpen || chosen.isNotEmpty()
                 Box(
-                    Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(if (filterFocused) HarborColors.Tint else if (on) HarborColors.Accent.copy(alpha = 0.2f) else SwitcherButton)
+                    Modifier.size(40.dp).solid(RoundedCornerShape(10.dp), if (filterFocused) HarborColors.Solid else if (on) HarborColors.Accent.copy(alpha = 0.2f) else SwitcherButton)
                         .clickable(interactionSource = filterSource, indication = null) { filtersOpen = !filtersOpen },
                     contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Rounded.Tune, "Filters", tint = if (filterFocused) HarborColors.OnTint else if (on) HarborColors.Accent else Muted, modifier = Modifier.size(18.dp)) }
+                ) { Icon(Icons.Rounded.Tune, "Filters", tint = if (filterFocused) HarborColors.OnSolid else if (on) HarborColors.Accent else Muted, modifier = Modifier.size(18.dp)) }
                 Spacer(Modifier.width(8.dp))
             }
             Box(
-                Modifier.size(40.dp).focusRequester(closeFocus).onFocusChanged { closeHasFocus = it.isFocused }.clip(RoundedCornerShape(10.dp)).background(if (closeFocused) HarborColors.Tint else SwitcherButton)
+                Modifier.size(40.dp).focusRequester(closeFocus).onFocusChanged { closeHasFocus = it.isFocused }.solid(RoundedCornerShape(10.dp), if (closeFocused) HarborColors.Solid else SwitcherButton)
                     .clickable(interactionSource = closeSource, indication = null) { state.panel = null },
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Rounded.Close, "Close", tint = if (closeFocused) HarborColors.OnTint else Muted, modifier = Modifier.size(18.dp)) }
+            ) { Icon(Icons.Rounded.Close, "Close", tint = if (closeFocused) HarborColors.OnSolid else Muted, modifier = Modifier.size(18.dp)) }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(HarborColors.Tint.copy(alpha = 0.078f)))
         if (sources != null) {
@@ -1721,13 +1721,13 @@ internal fun SourceFacets(rows: List<FacetRow>, active: Boolean, onClear: () -> 
         val source = remember { MutableInteractionSource() }
         val focused by source.collectIsFocusedAsState()
         Row(
-            Modifier.clip(RoundedCornerShape(50)).background(if (on) HarborColors.Tint else SwitcherButton)
+            Modifier.solid(RoundedCornerShape(50), if (on) HarborColors.Solid else SwitcherButton)
                 .then(if (focused) Modifier.border(2.dp, HarborColors.Accent, RoundedCornerShape(50)) else Modifier)
                 .clickable(interactionSource = source, indication = null, onClick = onClick).padding(horizontal = 13.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(label, color = if (on) HarborColors.OnTint else HarborColors.Tint, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            count?.let { Text("$it", color = if (on) HarborColors.OnTint.copy(alpha = 0.651f) else Subtle, fontSize = 12.sp) }
+            Text(label, color = if (on) HarborColors.OnSolid else HarborColors.Tint, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            count?.let { Text("$it", color = if (on) HarborColors.OnSolid.copy(alpha = 0.651f) else Subtle, fontSize = 12.sp) }
         }
     }
     Column(Modifier.fillMaxWidth().heightIn(max = 190.dp).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1762,10 +1762,10 @@ private fun ColumnScope.XrayPanel(state: PlayerState) {
                 val on = t == tab
                 Text(
                     t.label,
-                    color = if (on) HarborColors.OnTint else HarborColors.Tint,
+                    color = if (on) HarborColors.OnSolid else HarborColors.Tint,
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) HarborColors.Tint else PopRaised)
+                    modifier = Modifier.solid(RoundedCornerShape(50), if (on) HarborColors.Solid else PopRaised)
                         .clickable { tab = t }.padding(horizontal = 12.dp, vertical = 6.dp),
                 )
             }

@@ -42,6 +42,7 @@ import coil.compose.AsyncImage
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import app.harbor.android.ui.theme.solid
 
 internal val ProfileGreen = Color(0xFF43C98B)
 internal val ProfileDanger = Color(0xFFEF7777)
@@ -242,11 +243,11 @@ internal fun ProfileModal(title: String, onClose: () -> Unit, maxWidth: Dp = 460
 /** The one thing a [ProfileModal] is for, across its foot. */
 @Composable
 internal fun ProfileModalButton(label: String, enabled: Boolean = true, busy: Boolean = false, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(14.dp)).background(HarborColors.Ink.copy(alpha = if (enabled || busy) 1f else 0.35f))
+    Row(Modifier.fillMaxWidth().height(48.dp).solid(RoundedCornerShape(14.dp), HarborColors.solid(if (enabled || busy) 1f else 0.35f))
         .clickable(enabled = enabled && !busy, onClick = onClick),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-        if (busy) CircularProgressIndicator(Modifier.size(16.dp), color = HarborColors.Canvas, strokeWidth = 2.dp)
-        Text(label, color = HarborColors.Canvas, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        if (busy) CircularProgressIndicator(Modifier.size(16.dp), color = HarborColors.OnSolid, strokeWidth = 2.dp)
+        Text(label, color = HarborColors.OnSolid, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 

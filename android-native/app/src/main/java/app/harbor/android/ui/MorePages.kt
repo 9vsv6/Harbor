@@ -180,7 +180,7 @@ internal fun MoreShadersPage(settings: AppSettings, set: ((AppSettings) -> AppSe
                             }
                         },
                         colors = androidx.compose.material3.SwitchDefaults.colors(
-                            checkedTrackColor = HarborColors.Ink, checkedThumbColor = HarborColors.Canvas,
+                            checkedTrackColor = HarborColors.SwitchOn, checkedThumbColor = HarborColors.SwitchKnob,
                             uncheckedTrackColor = HarborColors.Raised, uncheckedThumbColor = HarborColors.InkSubtle, uncheckedBorderColor = Color.Transparent,
                         ),
                     )

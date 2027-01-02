@@ -104,6 +104,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
+import app.harbor.android.ui.theme.solid
 
 /*
  * The sources page, as Harbor's play picker (src/views/play-picker): Back and Refresh,
@@ -741,16 +742,16 @@ private fun FacetChip(row: FacetRow, onPick: (String?) -> Unit) {
     Box {
         Row(
             Modifier.then(
-                if (active) Modifier.clip(RoundedCornerShape(50)).background(HarborColors.Ink)
+                if (active) Modifier.solid(RoundedCornerShape(50), HarborColors.Solid)
                 else Modifier.glass(RoundedCornerShape(50), HarborColors.ElevatedSolid.copy(alpha = 0.5f), HarborColors.EdgeSoft),
             ).clickable { open = true }.padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(row.value ?: row.facet.label, color = if (active) HarborColors.Canvas else HarborColors.InkMuted, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+            Text(row.value ?: row.facet.label, color = if (active) HarborColors.OnSolid else HarborColors.InkMuted, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
             Icon(
                 if (open) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown, null,
-                tint = if (active) HarborColors.Canvas.copy(alpha = 0.7f) else HarborColors.InkSubtle, modifier = Modifier.size(16.dp),
+                tint = if (active) HarborColors.OnSolid.copy(alpha = 0.7f) else HarborColors.InkSubtle, modifier = Modifier.size(16.dp),
             )
         }
         DropdownMenu(open, onDismissRequest = { open = false }, containerColor = HarborColors.Elevated, shape = RoundedCornerShape(14.dp)) {
@@ -1044,10 +1045,10 @@ internal class TvConnectFailure(val message: String, val title: String? = null, 
 private fun TvConnectButton(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, focus: androidx.compose.ui.focus.FocusRequester?, onClick: () -> Unit) {
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
-    val ink = if (focused) HarborColors.Canvas else HarborColors.Ink
+    val ink = if (focused) HarborColors.OnSolid else HarborColors.Ink
     Row(
         Modifier.height(app.harbor.android.ui.tv.u(32f)).then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
-            .clip(RoundedCornerShape(app.harbor.android.ui.tv.u(6f))).background(if (focused) HarborColors.Ink else HarborColors.Ink.copy(alpha = 0.14f))
+            .solid(RoundedCornerShape(app.harbor.android.ui.tv.u(6f)), if (focused) HarborColors.Solid else HarborColors.Ink.copy(alpha = 0.14f))
             .clickable(interactionSource = source, indication = null, onClick = onClick).padding(horizontal = app.harbor.android.ui.tv.u(15f)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(app.harbor.android.ui.tv.u(6f)),

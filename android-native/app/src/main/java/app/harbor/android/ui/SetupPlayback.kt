@@ -34,6 +34,7 @@ import app.harbor.android.i18n.Text
 import app.harbor.android.perf.Perf
 import app.harbor.android.ui.theme.HarborGlass
 import app.harbor.android.ui.theme.glass
+import app.harbor.android.ui.theme.solid
 
 /** Setup's two choices about sources, shared by phones, tablets and TV: what Play does, and how the sources look. */
 @Composable
@@ -109,8 +110,8 @@ private fun Bar(modifier: Modifier, height: Dp, alpha: Float) {
 
 @Composable
 private fun PlayDot(size: Dp) {
-    Box(Modifier.size(size).clip(CircleShape).background(HarborColors.Ink), contentAlignment = Alignment.Center) {
-        Icon(Icons.Rounded.PlayArrow, null, tint = HarborColors.Canvas, modifier = Modifier.size(size * 0.62f))
+    Box(Modifier.size(size).solid(CircleShape, HarborColors.Solid), contentAlignment = Alignment.Center) {
+        Icon(Icons.Rounded.PlayArrow, null, tint = HarborColors.OnSolid, modifier = Modifier.size(size * 0.62f))
     }
 }
 
@@ -148,8 +149,8 @@ private fun BoxScope.CondensedPicture() {
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxWidth().height(34.dp).background(Art))
         Column(Modifier.padding(horizontal = 9.dp, vertical = 7.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Box(Modifier.fillMaxWidth().height(13.dp).clip(RoundedCornerShape(50)).background(HarborColors.Ink), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.PlayArrow, null, tint = HarborColors.Canvas, modifier = Modifier.size(11.dp))
+            Box(Modifier.fillMaxWidth().height(13.dp).solid(RoundedCornerShape(50), HarborColors.Solid), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.PlayArrow, null, tint = HarborColors.OnSolid, modifier = Modifier.size(11.dp))
             }
             Bar(Modifier.fillMaxWidth(0.8f), 4.dp, 0.3f)
             Bar(Modifier.fillMaxWidth(0.65f), 4.dp, 0.3f)

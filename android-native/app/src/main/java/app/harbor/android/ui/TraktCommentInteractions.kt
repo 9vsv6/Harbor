@@ -43,6 +43,7 @@ import app.harbor.android.i18n.Text
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
+import app.harbor.android.ui.theme.solid
 
 internal class TraktCommentInteractions(
     private val repository: Repository,
@@ -150,8 +151,7 @@ internal fun TraktCommentComposer(
                 HTextField(draft, { if (!busy) { draft = it; error = null } }, Modifier.fillMaxWidth().heightIn(max = 130.dp),
                     label = { Text(if (reply) "Write a reply..." else "Write a comment...") }, singleLine = false)
             }
-            androidx.compose.material3.IconButton(enabled = !busy && draft.isNotBlank(), modifier = Modifier.size(36.dp).clip(RoundedCornerShape(12.dp))
-                .background(if (busy || draft.isBlank()) HarborColors.InkMuted.copy(alpha = 0.2f) else HarborColors.Ink), onClick = {
+            androidx.compose.material3.IconButton(enabled = !busy && draft.isNotBlank(), modifier = Modifier.size(36.dp).solid(RoundedCornerShape(12.dp), if (busy || draft.isBlank()) HarborColors.InkMuted.copy(alpha = 0.2f) else HarborColors.Solid), onClick = {
                 if (TraktCommentApi.wordCount(draft) < TraktCommentApi.MIN_WORDS) {
                     error = if (reply) "Replies must be at least 5 words." else "Comments must be at least 5 words."
                 } else {
@@ -173,12 +173,12 @@ internal fun TraktCommentComposer(
                 }
             }) {
                 if (busy) androidx.compose.material3.CircularProgressIndicator(Modifier.size(14.dp), color = HarborColors.InkMuted, strokeWidth = 2.dp)
-                else Icon(Icons.AutoMirrored.Rounded.Send, buttonLabel, tint = if (draft.isBlank()) HarborColors.InkMuted else HarborColors.Canvas, modifier = Modifier.size(14.dp))
+                else Icon(Icons.AutoMirrored.Rounded.Send, buttonLabel, tint = if (draft.isBlank()) HarborColors.InkMuted else HarborColors.OnSolid, modifier = Modifier.size(14.dp))
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(checked = spoiler, onCheckedChange = { spoiler = it }, enabled = !busy,
-                colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = HarborColors.Ink, checkmarkColor = HarborColors.Canvas))
+                colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = HarborColors.Solid, checkmarkColor = HarborColors.OnSolid))
             Text("Contains spoiler", color = HarborColors.InkMuted, fontSize = 12.sp)
         }
         if (!reply) Text("Comments may take a moment to appear on Trakt", color = HarborColors.InkMuted.copy(alpha = 0.4f), fontSize = 11.sp)

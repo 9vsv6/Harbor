@@ -75,6 +75,7 @@ import kotlinx.serialization.json.doubleOrNull
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.round
+import app.harbor.android.ui.theme.solid
 
 private val CardShape = RoundedCornerShape(18.dp)
 private val RowDivider get() = HarborColors.Tint.copy(alpha = 0.06f)
@@ -514,8 +515,7 @@ private fun ChoiceSettingRow(
                 Box(
                     Modifier
                         .heightIn(min = 44.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (active) HarborColors.Ink else HarborColors.Elevated)
+                        .solid(RoundedCornerShape(12.dp), if (active) HarborColors.Solid else HarborColors.Elevated)
                         .then(
                             if (active) Modifier
                             else Modifier.border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp)),
@@ -526,7 +526,7 @@ private fun ChoiceSettingRow(
                 ) {
                     Text(
                         text = label,
-                        color = if (active) HarborColors.Canvas else HarborColors.InkMuted,
+                        color = if (active) HarborColors.OnSolid else HarborColors.InkMuted,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -601,8 +601,7 @@ private fun RangeSettingRow(
                 Box(
                     Modifier
                         .heightIn(min = 44.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (autoSelected) HarborColors.Ink else HarborColors.Elevated)
+                        .solid(RoundedCornerShape(12.dp), if (autoSelected) HarborColors.Solid else HarborColors.Elevated)
                         .then(
                             if (autoSelected) Modifier
                             else Modifier.border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(12.dp)),
@@ -616,7 +615,7 @@ private fun RangeSettingRow(
                 ) {
                     Text(
                         text = "Automatic",
-                        color = if (autoSelected) HarborColors.Canvas else HarborColors.InkMuted,
+                        color = if (autoSelected) HarborColors.OnSolid else HarborColors.InkMuted,
                         fontSize = 13.5.sp,
                         fontWeight = FontWeight.SemiBold,
                     )

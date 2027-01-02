@@ -43,6 +43,7 @@ import app.harbor.android.i18n.I18n
 import app.harbor.android.i18n.Text
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import app.harbor.android.ui.theme.solid
 
 internal val HeroActionDanger = androidx.compose.ui.graphics.Color(0xFFEF4444)
 
@@ -90,14 +91,13 @@ internal fun HeroMenuItem(
     // A TV remote moves focus through the rows (the TV title page's More): the focused one turns white.
     val focused by source.collectIsFocusedAsState()
     val ink = when {
-        focused -> HarborColors.Canvas
+        focused -> HarborColors.OnSolid
         nested -> if (danger && pressed) HeroActionDanger else if (active || pressed) HarborColors.Ink else HarborColors.InkMuted
         danger -> HeroActionDanger; active -> HarborColors.Accent; else -> HarborColors.Ink
     }
-    val iconTint = when { focused -> HarborColors.Canvas; nested -> ink; danger -> HeroActionDanger; active -> HarborColors.Accent; else -> HarborColors.InkMuted }
+    val iconTint = when { focused -> HarborColors.OnSolid; nested -> ink; danger -> HeroActionDanger; active -> HarborColors.Accent; else -> HarborColors.InkMuted }
     Row(
-        Modifier.fillMaxWidth().height(height).clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
-            .background(if (focused) HarborColors.Ink else if (pressed) (if (danger) HeroActionDanger.copy(alpha = 0.10f) else HarborColors.Raised) else androidx.compose.ui.graphics.Color.Transparent)
+        Modifier.fillMaxWidth().height(height).solid(androidx.compose.foundation.shape.RoundedCornerShape(8.dp), if (focused) HarborColors.Solid else if (pressed) (if (danger) HeroActionDanger.copy(alpha = 0.10f) else HarborColors.Raised) else androidx.compose.ui.graphics.Color.Transparent)
             .clickable(source, null, enabled = enabled, onClick = onClick).padding(start = if (nested) 38.dp else 12.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {

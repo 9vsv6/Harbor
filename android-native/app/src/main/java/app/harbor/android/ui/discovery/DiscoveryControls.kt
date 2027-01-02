@@ -57,6 +57,7 @@ import app.harbor.android.ui.PagePill
 import app.harbor.android.ui.bleed
 import app.harbor.android.ui.settingsSwitchColors
 import kotlin.math.roundToInt
+import app.harbor.android.ui.theme.solid
 
 /*
  * PC's src/views/user-discovery/discovery-controls.tsx on a phone or tablet: a search box with the
@@ -138,9 +139,9 @@ internal fun DiscoveryQuickFilters(options: DiscoveryOptions, onChange: (Discove
 
 @Composable
 private fun QuickPill(label: String, on: Boolean, icon: ImageVector? = null, dot: Color? = null, onClick: () -> Unit) {
-    val ink = if (on) HarborColors.Canvas else HarborColors.InkMuted
+    val ink = if (on) HarborColors.OnSolid else HarborColors.InkMuted
     Row(
-        Modifier.clip(CircleShape).background(if (on) HarborColors.Ink else HarborColors.Surface)
+        Modifier.solid(CircleShape, if (on) HarborColors.Solid else HarborColors.Surface)
             .border(1.dp, if (on) Color.Transparent else HarborColors.EdgeSoft, CircleShape).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
@@ -203,9 +204,9 @@ internal fun DiscoveryFilterSheet(options: DiscoveryOptions, onChange: (Discover
                 }
             }
             Box(
-                Modifier.padding(top = 18.dp).fillMaxWidth().height(48.dp).clip(RoundedCornerShape(14.dp)).background(HarborColors.Ink).clickable(onClick = onClose),
+                Modifier.padding(top = 18.dp).fillMaxWidth().height(48.dp).solid(RoundedCornerShape(14.dp), HarborColors.Solid).clickable(onClick = onClose),
                 contentAlignment = Alignment.Center,
-            ) { Text("Done", color = HarborColors.Canvas, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+            ) { Text("Done", color = HarborColors.OnSolid, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
         }
     }
 }

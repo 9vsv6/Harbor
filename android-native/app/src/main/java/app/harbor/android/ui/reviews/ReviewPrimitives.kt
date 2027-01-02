@@ -85,8 +85,8 @@ internal fun ReviewChip(selected: Boolean, onClick: () -> Unit, label: @Composab
     FilterChip(selected, onClick, label, enabled = enabled, leadingIcon = leadingIcon, shape = CircleShape,
         colors = FilterChipDefaults.filterChipColors(
             containerColor = HarborColors.Elevated, labelColor = HarborColors.InkMuted,
-            selectedContainerColor = HarborColors.Ink, selectedLabelColor = HarborColors.Canvas,
-            selectedLeadingIconColor = HarborColors.Canvas,
+            selectedContainerColor = HarborColors.Solid, selectedLabelColor = HarborColors.OnSolid,
+            selectedLeadingIconColor = HarborColors.OnSolid,
         ))
 }
 

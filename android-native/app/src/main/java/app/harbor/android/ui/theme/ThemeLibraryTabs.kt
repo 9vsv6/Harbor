@@ -72,6 +72,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import app.harbor.android.ui.theme.solid
 
 /** Your themes (hero-cards.tsx): build one, import one, or go through the ones you have. */
 @Composable
@@ -164,9 +165,9 @@ private fun ThemeCard(theme: HarborTheme, on: Boolean, modifier: Modifier, set: 
         }
         Row(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(8.dp)).background(if (on) HarborColors.Elevated else HarborColors.Ink).clickable(enabled = !on) { set { it.using(theme.id) } },
+                Modifier.weight(1f).height(44.dp).solid(RoundedCornerShape(8.dp), if (on) HarborColors.Elevated else HarborColors.Solid).clickable(enabled = !on) { set { it.using(theme.id) } },
                 contentAlignment = Alignment.Center,
-            ) { Text(if (on) "Active" else "Apply", color = if (on) HarborColors.Ink else HarborColors.Canvas, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+            ) { Text(if (on) "Active" else "Apply", color = if (on) HarborColors.Ink else HarborColors.OnSolid, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
             SmallAction(Icons.Rounded.SaveAlt, "Save as a file", rememberThemeExport(theme))
             if (theme.isUser) SmallAction(Icons.Rounded.DeleteOutline, "Remove") {
                 scope.launch {

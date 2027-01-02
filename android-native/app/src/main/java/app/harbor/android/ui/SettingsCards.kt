@@ -286,6 +286,6 @@ internal fun settingsSwitchColors() = if (LocalSettingsCards.current) SwitchDefa
     checkedTrackColor = HarborColors.Accent, checkedThumbColor = Color.White, checkedBorderColor = HarborColors.Accent,
     uncheckedTrackColor = HarborColors.Raised, uncheckedThumbColor = HarborColors.InkMuted, uncheckedBorderColor = Color.Transparent,
 ) else SwitchDefaults.colors(
-    checkedTrackColor = HarborColors.Ink, checkedThumbColor = HarborColors.Canvas,
+    checkedTrackColor = HarborColors.SwitchOn, checkedThumbColor = HarborColors.SwitchKnob,
     uncheckedTrackColor = HarborColors.Raised, uncheckedThumbColor = HarborColors.InkSubtle, uncheckedBorderColor = Color.Transparent,
 )

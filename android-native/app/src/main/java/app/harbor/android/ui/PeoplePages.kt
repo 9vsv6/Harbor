@@ -70,6 +70,7 @@ import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import app.harbor.android.perf.Perf
 import coil.compose.AsyncImage
+import app.harbor.android.ui.theme.solid
 
 /** Routes to the people and award pages. */
 object PeopleRoutes {
@@ -263,9 +264,9 @@ private fun AwardChip(label: String, won: Boolean, onClick: () -> Unit) {
 @Composable
 private fun Chip(label: String, on: Boolean, onClick: () -> Unit) {
     Box(
-        Modifier.clip(RoundedCornerShape(50)).background(if (on) HarborColors.Ink else HarborColors.Elevated)
+        Modifier.solid(RoundedCornerShape(50), if (on) HarborColors.Solid else HarborColors.Elevated)
             .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp),
-    ) { Text(label, color = if (on) HarborColors.Canvas else HarborColors.InkMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+    ) { Text(label, color = if (on) HarborColors.OnSolid else HarborColors.InkMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
 }
 
 /** A row of a person's credits: the poster, then the role they played or the job they did. */

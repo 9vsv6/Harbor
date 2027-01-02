@@ -69,6 +69,7 @@ import app.harbor.android.data.Video
 import app.harbor.android.i18n.I18n
 import app.harbor.android.i18n.Text
 import coil.compose.AsyncImage
+import app.harbor.android.ui.theme.solid
 
 private const val PREFS_NAME = "episode-heatmap"
 private const val KEY_OPEN_MODE = "openMode"
@@ -298,12 +299,11 @@ fun EpisodeHeatmapSection(
                             Box(
                                 Modifier
                                     .size(14.dp)
-                                    .clip(RoundedCornerShape(3.dp))
-                                    .background(if (scrollToEpisode) HarborColors.Ink else Color.Transparent)
+                                    .solid(RoundedCornerShape(3.dp), if (scrollToEpisode) HarborColors.Solid else Color.Transparent)
                                     .border(1.dp, HarborColors.InkMuted, RoundedCornerShape(3.dp)),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                if (scrollToEpisode) Icon(Icons.Rounded.Check, null, tint = HarborColors.Canvas, modifier = Modifier.size(11.dp))
+                                if (scrollToEpisode) Icon(Icons.Rounded.Check, null, tint = HarborColors.OnSolid, modifier = Modifier.size(11.dp))
                             }
                             Text("Jump to episode on click", color = HarborColors.InkMuted, fontSize = 11.5.sp)
                         }
@@ -484,7 +484,7 @@ private fun HeatmapPill(label: String, active: Boolean, onClick: () -> Unit) {
     Box(
         Modifier
             .then(
-                if (active) Modifier.clip(RoundedCornerShape(6.dp)).background(HarborColors.Ink)
+                if (active) Modifier.solid(RoundedCornerShape(6.dp), HarborColors.Solid)
                 else Modifier.glass(RoundedCornerShape(6.dp), if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.6f)),
             )
             .clickable(onClick = onClick)
@@ -492,7 +492,7 @@ private fun HeatmapPill(label: String, active: Boolean, onClick: () -> Unit) {
     ) {
         Text(
             label,
-            color = if (active) HarborColors.Canvas else HarborColors.InkMuted,
+            color = if (active) HarborColors.OnSolid else HarborColors.InkMuted,
             fontSize = 11.5.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
@@ -638,13 +638,12 @@ private fun HeatmapCellDialog(
                         Box(
                             Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(HarborColors.Ink)
+                                .solid(RoundedCornerShape(8.dp), HarborColors.Solid)
                                 .clickable(onClick = onJump)
                                 .padding(vertical = 9.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text("Go to episode", color = HarborColors.Canvas, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Go to episode", color = HarborColors.OnSolid, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                     if (canShowReviews) {

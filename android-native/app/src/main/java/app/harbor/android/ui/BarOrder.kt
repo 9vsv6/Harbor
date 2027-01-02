@@ -32,6 +32,7 @@ import app.harbor.android.R
 import app.harbor.android.data.AppSettings
 import app.harbor.android.i18n.I18n
 import app.harbor.android.i18n.Text
+import app.harbor.android.ui.theme.solid
 
 /**
  * Your sections (Settings > Customize navigation, and setup's last page): which ones show, and their one order. Upright, the
@@ -171,11 +172,11 @@ internal fun BarOrder(settings: AppSettings, modifier: Modifier = Modifier, unde
         ) {
             bar.forEachIndexed { i, s ->
                 Row(
-                    Modifier.height(40.dp).clip(RoundedCornerShape(50)).background(if (i == 0) HarborColors.Ink else HarborColors.Elevated).padding(horizontal = if (i == 0) 15.dp else 11.dp),
+                    Modifier.height(40.dp).solid(RoundedCornerShape(50), if (i == 0) HarborColors.Solid else HarborColors.Elevated).padding(horizontal = if (i == 0) 15.dp else 11.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
                 ) {
-                    Icon(painterResource(s.glyph), null, tint = if (i == 0) HarborColors.Canvas else HarborColors.InkSubtle, modifier = Modifier.size(20.dp))
-                    if (i == 0) Text(s.label, color = HarborColors.Canvas, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Icon(painterResource(s.glyph), null, tint = if (i == 0) HarborColors.OnSolid else HarborColors.InkSubtle, modifier = Modifier.size(20.dp))
+                    if (i == 0) Text(s.label, color = HarborColors.OnSolid, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }
             }
             if (more.isNotEmpty()) Icon(Icons.Rounded.MoreHoriz, null, tint = HarborColors.InkSubtle, modifier = Modifier.padding(horizontal = 11.dp).size(24.dp))

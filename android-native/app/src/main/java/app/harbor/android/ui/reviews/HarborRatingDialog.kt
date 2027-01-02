@@ -102,7 +102,7 @@ private fun RatingContent(repository: Repository, target: HarborReviews.Target, 
                             .onSuccess { onSaved(); onClose() }.onFailure { error = HarborReviews.error(it) }
                         busy = false
                     }
-                }, colors = ButtonDefaults.buttonColors(containerColor = HarborColors.Ink, contentColor = HarborColors.Canvas)) {
+                }, colors = ButtonDefaults.buttonColors(containerColor = HarborColors.Solid, contentColor = HarborColors.OnSolid)) {
                     Text(if (busy) "Saving…" else if (existing != null) "Save changes" else "Save rating")
                 }
                 existing?.let { own ->

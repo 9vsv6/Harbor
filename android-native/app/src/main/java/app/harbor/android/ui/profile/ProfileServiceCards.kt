@@ -96,7 +96,7 @@ internal fun ProfileServiceCards(repository: Repository, actor: ProfileAccount, 
                             Text("Link Simkl and everything you watch shows up right here.", color = HarborColors.InkMuted, fontSize = 13.5.sp,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             Button(onClick = { manage = tracker }, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
-                                shape = RoundedCornerShape(6.dp), colors = ButtonDefaults.buttonColors(containerColor = HarborColors.Ink, contentColor = HarborColors.Canvas)) {
+                                shape = RoundedCornerShape(6.dp), colors = ButtonDefaults.buttonColors(containerColor = HarborColors.Solid, contentColor = HarborColors.OnSolid)) {
                                 Icon(Icons.Rounded.Link, null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(8.dp)); Text(app.harbor.android.i18n.I18n.with("Connect {name}", tracker.label), fontSize = 14.sp)
                             }
@@ -135,7 +135,7 @@ internal fun LetterboxdCard(username: String, hideTitle: Boolean, onSettings: ((
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             onSettings?.let { open ->
                 Button(onClick = open, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp), shape = RoundedCornerShape(6.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = HarborColors.Ink, contentColor = HarborColors.Canvas)) { Text("Open settings", fontSize = 14.sp) }
+                    colors = ButtonDefaults.buttonColors(containerColor = HarborColors.Solid, contentColor = HarborColors.OnSolid)) { Text("Open settings", fontSize = 14.sp) }
             }
         }
     }

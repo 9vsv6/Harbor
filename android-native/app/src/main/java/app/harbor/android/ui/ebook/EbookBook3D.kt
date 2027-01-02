@@ -551,7 +551,7 @@ internal fun EbookHeroShowcase(
                     Button(
                         onClick = { if (book != null) onOpen(book) else onSources() },
                         shape = RoundedCornerShape(999.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = HarborColors.Ink, contentColor = HarborColors.Canvas),
+                        colors = ButtonDefaults.buttonColors(containerColor = HarborColors.Solid, contentColor = HarborColors.OnSolid),
                         contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.MenuBook, null, Modifier.size(18.dp))

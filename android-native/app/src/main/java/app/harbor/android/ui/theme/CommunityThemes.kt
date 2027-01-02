@@ -131,6 +131,7 @@ import kotlin.math.abs
 import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.min
+import app.harbor.android.ui.theme.solid
 
 private const val DESKTOP_CODE_NOTE =
     "Made for Harbor on a computer. Its colours, font, background and logo work here; its page layout and animations don't."
@@ -430,12 +431,11 @@ private fun StoreTopBar(
 
 @Composable
 private fun StoreTabButton(label: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit) {
-    val contentColor = if (selected) HarborColors.Canvas else HarborColors.InkMuted
+    val contentColor = if (selected) HarborColors.OnSolid else HarborColors.InkMuted
     Row(
         Modifier
             .heightIn(min = 44.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) HarborColors.Ink else Color.Transparent)
+            .solid(RoundedCornerShape(8.dp), if (selected) HarborColors.Solid else Color.Transparent)
             .clickable(role = Role.Tab, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -983,8 +983,7 @@ private fun StoreBrowseView(
                 Box(
                     Modifier
                         .heightIn(min = 44.dp)
-                        .clip(CircleShape)
-                        .background(if (active) HarborColors.Ink else HarborColors.Surface)
+                        .solid(CircleShape, if (active) HarborColors.Solid else HarborColors.Surface)
                         .then(if (active) Modifier else Modifier.border(1.dp, HarborColors.EdgeSoft, CircleShape))
                         .clickable(role = Role.RadioButton) { onSort(option) }
                         .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -992,7 +991,7 @@ private fun StoreBrowseView(
                 ) {
                     Text(
                         option.label,
-                        color = if (active) HarborColors.Canvas else HarborColors.InkMuted,
+                        color = if (active) HarborColors.OnSolid else HarborColors.InkMuted,
                         fontSize = 14.5.sp,
                         fontWeight = FontWeight.SemiBold,
                     )

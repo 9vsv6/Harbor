@@ -76,6 +76,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import java.time.LocalDate
+import app.harbor.android.ui.theme.solid
 
 /** views/collections.tsx's feed: a search for the word every franchise's TMDB entry carries. */
 private const val FEED_QUERY = "collection"
@@ -226,13 +227,13 @@ private fun CollectionSearch(query: String, onChange: (String) -> Unit) {
 internal fun PagePill(label: String, on: Boolean, count: Int? = null, onClick: () -> Unit) {
     Row(
         Modifier.then(
-            if (on) Modifier.clip(RoundedCornerShape(50)).background(HarborColors.Ink)
+            if (on) Modifier.solid(RoundedCornerShape(50), HarborColors.Solid)
             else Modifier.glass(RoundedCornerShape(50), HarborColors.Surface, HarborColors.EdgeSoft),
         ).clickable(onClick = onClick).padding(horizontal = 15.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        Text(label, color = if (on) HarborColors.Canvas else HarborColors.InkMuted, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
-        if (count != null) Text("$count", color = if (on) HarborColors.Canvas.copy(alpha = 0.6f) else HarborColors.InkSubtle, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = if (on) HarborColors.OnSolid else HarborColors.InkMuted, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+        if (count != null) Text("$count", color = if (on) HarborColors.OnSolid.copy(alpha = 0.6f) else HarborColors.InkSubtle, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 

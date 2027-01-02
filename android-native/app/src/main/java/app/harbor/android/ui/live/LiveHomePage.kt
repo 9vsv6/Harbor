@@ -74,6 +74,7 @@ import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import app.harbor.android.ui.theme.solid
 
 /** What the start page shows, worked out off the main thread and again each minute. */
 @Composable
@@ -333,17 +334,17 @@ private fun CountryBar(countries: List<CountryCount>, selected: List<String>, so
 @Composable
 private fun CountryChip(label: String, country: CountryCount?, on: Boolean, onClick: () -> Unit) {
     Row(
-        Modifier.height(40.dp).clip(CircleShape).background(if (on) HarborColors.Ink else HarborColors.Elevated).border(1.dp, if (on) Color.Transparent else HarborColors.EdgeSoft, CircleShape)
+        Modifier.height(40.dp).solid(CircleShape, if (on) HarborColors.Solid else HarborColors.Elevated).border(1.dp, if (on) Color.Transparent else HarborColors.EdgeSoft, CircleShape)
             .clickable(onClick = onClick).padding(start = 10.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         val flag = country?.let { IptvLogic.flagUrl(it.country.code) }
         when {
             flag != null -> AsyncImage(flag, null, contentScale = ContentScale.Crop, modifier = Modifier.size(26.dp, 18.dp).clip(RoundedCornerShape(3.dp)))
-            country != null -> Text(country.country.short, color = if (on) HarborColors.Canvas else HarborColors.InkSubtle, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
-            else -> Icon(Icons.Outlined.Public, null, tint = if (on) HarborColors.Canvas else HarborColors.InkSubtle, modifier = Modifier.size(16.dp))
+            country != null -> Text(country.country.short, color = if (on) HarborColors.OnSolid else HarborColors.InkSubtle, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+            else -> Icon(Icons.Outlined.Public, null, tint = if (on) HarborColors.OnSolid else HarborColors.InkSubtle, modifier = Modifier.size(16.dp))
         }
-        Text(label, color = if (on) HarborColors.Canvas else HarborColors.InkMuted, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-        country?.let { Text(count(it.count), color = if (on) HarborColors.Canvas.copy(alpha = 0.65f) else HarborColors.InkSubtle, fontSize = 11.5.sp) }
+        Text(label, color = if (on) HarborColors.OnSolid else HarborColors.InkMuted, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        country?.let { Text(count(it.count), color = if (on) HarborColors.OnSolid.copy(alpha = 0.65f) else HarborColors.InkSubtle, fontSize = 11.5.sp) }
     }
 }

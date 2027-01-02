@@ -100,6 +100,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import kotlin.coroutines.cancellation.CancellationException
+import app.harbor.android.ui.theme.solid
 
 // Harbor's My Groups (views/library/my-groups-tab.tsx and groups/*): groups of MDBList and
 // Trakt lists with their own artwork, opened from the library or pinned to Home.
@@ -351,8 +352,8 @@ private fun GroupEditor(repository: Repository, group: LibraryGroup?, onCancel: 
                 GroupButton("Cancel", onClick = onCancel)
                 val ready = name.isNotBlank() && !uploading
                 Text(
-                    if (group != null) "Save changes" else "Create group", color = HarborColors.Canvas, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.alpha(if (ready) 1f else 0.4f).clip(CircleShape).background(HarborColors.Ink)
+                    if (group != null) "Save changes" else "Create group", color = HarborColors.OnSolid, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.alpha(if (ready) 1f else 0.4f).solid(CircleShape, HarborColors.Solid)
                         .clickable(enabled = ready) {
                             if (!LibraryGroups.validImage(image.trim())) error = "Use an HTTPS image URL or upload an image."
                             else onSave(name.trim(), image.trim(), hideTitle, section)

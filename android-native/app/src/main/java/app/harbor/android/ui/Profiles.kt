@@ -74,6 +74,7 @@ import app.harbor.android.data.PROFILE_COLORS
 import app.harbor.android.data.Profile
 import app.harbor.android.data.Repository
 import kotlinx.coroutines.launch
+import app.harbor.android.ui.theme.solid
 
 @Composable
 fun ProfileAvatar(profile: Profile?, size: Dp, modifier: Modifier = Modifier) {
@@ -838,7 +839,7 @@ internal fun AccountColorPicker(selected: Long, onPick: (Long) -> Unit) {
         AccountProfileColors.forEach { color ->
             Box(Modifier.size(44.dp).semantics { contentDescription = "#%06X".format(color and 0xFFFFFF) }.clip(RoundedCornerShape(10.dp)).clickable { onPick(color) }, contentAlignment = Alignment.Center) {
                 Box(Modifier.size(32.dp).clip(CircleShape).background(Color(color)), contentAlignment = Alignment.Center) {
-                    if ((selected and 0xFFFFFF) == (color and 0xFFFFFF)) Box(Modifier.size(18.dp).clip(CircleShape).background(HarborColors.Ink), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Check, "Selected", tint = HarborColors.Canvas, modifier = Modifier.size(13.dp)) }
+                    if ((selected and 0xFFFFFF) == (color and 0xFFFFFF)) Box(Modifier.size(18.dp).solid(CircleShape, HarborColors.Solid), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Check, "Selected", tint = HarborColors.OnSolid, modifier = Modifier.size(13.dp)) }
                 }
             }
         }

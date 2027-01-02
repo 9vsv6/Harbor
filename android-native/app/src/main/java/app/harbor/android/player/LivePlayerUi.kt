@@ -101,6 +101,8 @@ import app.harbor.android.ui.tv.TvInsets
 import app.harbor.android.ui.tv.TvLivePage
 import app.harbor.android.ui.tv.withUnit
 import kotlinx.coroutines.delay
+import app.harbor.android.ui.theme.HarborGlass
+import app.harbor.android.ui.theme.solid
 
 interface LivePlayerActions {
     fun tune(channel: IptvChannel, replay: EpgProgram? = null)
@@ -180,7 +182,7 @@ private fun Controls(state: LivePlayerState, actions: LivePlayerActions) {
             state.menu?.let { TrackMenu(it, state, actions, Modifier.align(Alignment.End)) }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (state.replay == null) LiveBadge() else Text(
-                    "Replay", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Color.White).padding(horizontal = 9.dp, vertical = 3.dp),
+                    "Replay", color = if (HarborGlass.on) HarborColors.OnSolid else Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.solid(RoundedCornerShape(6.dp), if (HarborGlass.on) HarborColors.Solid else Color.White).padding(horizontal = 9.dp, vertical = 3.dp),
                 )
                 if (on != null) Text(
                     listOfNotNull(clockTime(context, on.startMs) + " – " + clockTime(context, on.endMs), if (state.replay == null) timeLeft(on.endMs, now) else null).joinToString(" · "),
@@ -250,11 +252,11 @@ private fun TrackRow(label: String, on: Boolean, modifier: Modifier, onClick: ()
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp)).background(if (focused) HarborColors.Tint else Color.Transparent).clickable(source, null, onClick = onClick).padding(horizontal = 12.dp, vertical = 11.dp),
+        modifier.fillMaxWidth().solid(RoundedCornerShape(9.dp), if (focused) HarborColors.Solid else Color.Transparent).clickable(source, null, onClick = onClick).padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, color = if (focused) HarborColors.OnTint else HarborColors.Tint, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        if (on) Icon(Icons.Rounded.Check, null, tint = if (focused) HarborColors.OnTint else HarborColors.Accent, modifier = Modifier.size(17.dp))
+        Text(label, color = if (focused) HarborColors.OnSolid else HarborColors.Tint, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        if (on) Icon(Icons.Rounded.Check, null, tint = if (focused) HarborColors.OnSolid else HarborColors.Accent, modifier = Modifier.size(17.dp))
     }
 }
 

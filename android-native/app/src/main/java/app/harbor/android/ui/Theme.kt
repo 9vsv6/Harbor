@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import app.harbor.android.data.AppSettings
 import app.harbor.android.data.Meta
@@ -81,6 +82,15 @@ object HarborColors {
     val Tint: Color get() = if (now.light) Color.Black else Color.White
     /** Writing and icons on a [Tint] or [Ink] button. */
     val OnTint: Color get() = if (now.light) Color.White else Color(0xFF121316)
+    /**
+     * A strong button, or the chosen one of a row (Play, Save, the open tab): [Ink], with [OnSolid] on it. Under
+     * Liquid Glass a brighter pane than the others, dark enough for light writing over a bright poster too.
+     */
+    val Solid: Color get() = if (glass) lerp(now.canvas, lerp(now.ink, now.accent, 0.45f), 0.46f).copy(alpha = 0.68f) else now.ink
+    val OnSolid: Color get() = if (glass) now.ink else now.canvas
+    /** A switch that is on, and its knob. */
+    val SwitchOn: Color get() = if (glass) now.accent else now.ink
+    val SwitchKnob: Color get() = if (glass) now.onAccent else now.canvas
 }
 
 /** Pale red, amber or green writing picked for Harbor's dark pages: on a light theme, dark enough to read there. */

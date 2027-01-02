@@ -60,6 +60,7 @@ import app.harbor.android.i18n.Icon
 import app.harbor.android.i18n.Text
 import app.harbor.android.ui.HarborColors
 import kotlinx.coroutines.delay
+import app.harbor.android.ui.theme.solid
 
 /** What the "More" menu can do with the stream itself. */
 enum class StreamAction { CopyLink, OpenInPlayer, OpenInBrowser, CopyMagnet, SaveSubtitle }
@@ -392,8 +393,8 @@ internal fun ColumnScope.LayoutEditor(state: PlayerState, actions: PlayerActions
                 Row(Modifier.clip(RoundedCornerShape(8.dp)).background(Raised).padding(2.dp)) {
                     ToolPlace.entries.forEach { place ->
                         val on = place == here
-                        Text(place.label, color = if (on) HarborColors.OnTint else Faint, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                            modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(if (on) HarborColors.Tint else Color.Transparent)
+                        Text(place.label, color = if (on) HarborColors.OnSolid else Faint, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                            modifier = Modifier.solid(RoundedCornerShape(6.dp), if (on) HarborColors.Solid else Color.Transparent)
                                 .clickable { actions.updateSettings { ToolLayout.moved(tool, place, it) } }.padding(horizontal = 6.dp, vertical = 7.dp))
                     }
                 }

@@ -127,6 +127,7 @@ import app.harbor.android.ui.HarborColors
 import app.harbor.android.ui.rememberTvTyping
 import app.harbor.android.ui.tvFieldRing
 import kotlinx.coroutines.delay
+import app.harbor.android.ui.theme.solid
 
 internal fun copy(context: Context, value: String, said: String) {
     context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Harbor", value))
@@ -206,10 +207,10 @@ private fun Popover(title: String, onClose: () -> Unit, action: @Composable () -
 
 @Composable
 private fun InvitePill(on: Boolean, onClick: () -> Unit) = Box(
-    Modifier.height(36.dp).clip(CircleShape).background(if (on) HarborColors.Ink else Color.Transparent).tvFieldRing(CircleShape).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 13.dp),
+    Modifier.height(36.dp).solid(CircleShape, if (on) HarborColors.Solid else Color.Transparent).tvFieldRing(CircleShape).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 13.dp),
     contentAlignment = Alignment.Center,
 ) {
-    NameText(I18n.tr("Invite").uppercase(I18n.locale), color = if (on) HarborColors.Canvas else HarborColors.InkMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = if (I18n.rtl) 0.sp else 1.9.sp)
+    NameText(I18n.tr("Invite").uppercase(I18n.locale), color = if (on) HarborColors.OnSolid else HarborColors.InkMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = if (I18n.rtl) 0.sp else 1.9.sp)
 }
 
 @Composable
@@ -224,7 +225,7 @@ private fun Part(gap: Dp = 8.dp, content: @Composable ColumnScope.() -> Unit) =
 /** PC's three buttons: the white one across the panel, and the quiet ones. */
 @Composable
 private fun WhiteButton(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, shape: Shape = FieldShape, height: Dp = 44.dp, enabled: Boolean = true, onClick: () -> Unit) =
-    PlainButton(text, modifier, icon, shape, height, enabled, HarborColors.Ink, HarborColors.Canvas, onClick)
+    PlainButton(text, modifier, icon, shape, height, enabled, HarborColors.Solid, HarborColors.OnSolid, onClick)
 
 @Composable
 private fun QuietButton(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true, ink: Color = HarborColors.InkMuted, onClick: () -> Unit) =
@@ -232,7 +233,7 @@ private fun QuietButton(text: String, modifier: Modifier = Modifier, icon: Image
 
 @Composable
 private fun PlainButton(text: String, modifier: Modifier, icon: ImageVector?, shape: Shape, height: Dp, enabled: Boolean, back: Color, ink: Color, onClick: () -> Unit) = Row(
-    modifier.heightIn(min = height).alpha(if (enabled) 1f else 0.4f).clip(shape).background(back).tvFieldRing(shape).clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 18.dp, vertical = 6.dp),
+    modifier.heightIn(min = height).alpha(if (enabled) 1f else 0.4f).solid(shape, back).tvFieldRing(shape).clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 18.dp, vertical = 6.dp),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally),
 ) {
     if (icon != null) Icon(icon, null, tint = ink, modifier = Modifier.size(18.dp))
@@ -446,22 +447,22 @@ private fun NowWatching(state: SyncState, onOpen: (() -> Unit)?) = Row(
         NameText(state.mediaTitle.orEmpty(), color = HarborColors.Ink, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         state.episode?.let { NameText(say("S{season} · E{episode}", "season" to it.season, "episode" to it.episode), color = HarborColors.InkSubtle, fontSize = 12.sp) }
     }
-    if (onOpen != null) Box(Modifier.padding(end = 4.dp).size(40.dp).clip(CircleShape).background(HarborColors.Ink), contentAlignment = Alignment.Center) {
-        Icon(Icons.Rounded.PlayArrow, "Join", tint = HarborColors.Canvas, modifier = Modifier.size(20.dp))
+    if (onOpen != null) Box(Modifier.padding(end = 4.dp).size(40.dp).solid(CircleShape, HarborColors.Solid), contentAlignment = Alignment.Center) {
+        Icon(Icons.Rounded.PlayArrow, "Join", tint = HarborColors.OnSolid, modifier = Modifier.size(20.dp))
     }
 }
 
 @Composable
 private fun SquareButton(icon: Painter, label: String, solid: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) = Box(
-    Modifier.size(44.dp).alpha(if (enabled) 1f else 0.4f).clip(FieldShape).background(if (solid) HarborColors.Ink else Quiet).tvFieldRing(FieldShape).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+    Modifier.size(44.dp).alpha(if (enabled) 1f else 0.4f).solid(FieldShape, if (solid) HarborColors.Solid else Quiet).tvFieldRing(FieldShape).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
     contentAlignment = Alignment.Center,
-) { Icon(icon, label, tint = if (solid) HarborColors.Canvas else HarborColors.InkMuted, modifier = Modifier.size(17.dp)) }
+) { Icon(icon, label, tint = if (solid) HarborColors.OnSolid else HarborColors.InkMuted, modifier = Modifier.size(17.dp)) }
 
 private fun tint(color: String?): Color = color?.let { runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull() } ?: HarborColors.Raised
 
 @Composable
 private fun Initial(name: String, color: Color, size: Int) = Box(Modifier.size(size.dp).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
-    NameText(name.trim().take(1).uppercase(), color = if (color.luminance() > 0.45f) HarborColors.Canvas else Color.White, fontSize = (size * 0.5f).sp, fontWeight = FontWeight.SemiBold)
+    NameText(name.trim().take(1).uppercase(), color = if (color.luminance() > 0.45f) HarborColors.OnSolid else Color.White, fontSize = (size * 0.5f).sp, fontWeight = FontWeight.SemiBold)
 }
 
 @Composable

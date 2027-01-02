@@ -101,6 +101,7 @@ import app.harbor.android.data.TraktCommentApi
 import coil.compose.AsyncImage
 import java.util.Locale
 import kotlin.math.roundToInt
+import app.harbor.android.ui.theme.solid
 
 private val TraktRed = Color(0xFFED1C24)
 private val LetterboxdGreen = Color(0xFF00E054)
@@ -287,8 +288,8 @@ private fun DetailTraktComments(
                 if (hidden) Column(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(HarborColors.Canvas.copy(alpha = 0.05f), HarborColors.Canvas.copy(alpha = 0.78f), HarborColors.Canvas.copy(alpha = 0.95f))))
                     .clickable(onClickLabel = "Reveal comments") { revealed = true }.padding(top = 64.dp), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Reveal comments", color = HarborColors.Canvas, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(HarborColors.Ink).padding(horizontal = 20.dp, vertical = 10.dp))
+                    Text("Reveal comments", color = HarborColors.OnSolid, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.solid(RoundedCornerShape(12.dp), HarborColors.Solid).padding(horizontal = 20.dp, vertical = 10.dp))
                     Text("Comments are hidden", color = HarborColors.InkMuted.copy(alpha = 0.6f), fontSize = 11.sp)
                 }
             }
@@ -298,8 +299,8 @@ private fun DetailTraktComments(
 
 @Composable
 private fun CommentControl(label: String, selected: Boolean = false, onClick: () -> Unit) {
-    Text(label, color = if (selected) HarborColors.Canvas else HarborColors.InkMuted, fontSize = 12.sp, fontWeight = FontWeight.Medium,
-        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (selected) HarborColors.Ink else HarborColors.Tint.copy(alpha = 0.06f))
+    Text(label, color = if (selected) HarborColors.OnSolid else HarborColors.InkMuted, fontSize = 12.sp, fontWeight = FontWeight.Medium,
+        modifier = Modifier.solid(RoundedCornerShape(8.dp), if (selected) HarborColors.Solid else HarborColors.Tint.copy(alpha = 0.06f))
             .then(if (label == "My") Modifier.semantics { this.selected = selected; contentDescription = app.harbor.android.i18n.I18n.tr("My comments") } else Modifier)
             .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp))
 }
@@ -327,7 +328,7 @@ private fun DetailCommentComposer(actions: TraktCommentInteractions, onPost: sus
                 textStyle = TextStyle(fontFamily = app.harbor.android.i18n.appFont(), color = HarborColors.Ink, fontSize = 13.sp, textDirection = TextDirection.Content), cursorBrush = SolidColor(HarborColors.Ink),
                 modifier = Modifier.weight(1f).heightIn(min = 36.dp, max = 128.dp).glass(RoundedCornerShape(12.dp), HarborColors.Elevated, HarborColors.EdgeSoft).padding(horizontal = 14.dp, vertical = 8.dp),
                 decorationBox = { field -> Box { if (text.isEmpty()) Text("Write a comment...", color = HarborColors.InkMuted.copy(alpha = 0.5f), fontSize = 13.sp); field() } })
-            Box(Modifier.size(42.dp, 36.dp).clip(RoundedCornerShape(12.dp)).background(if (busy || text.isBlank()) HarborColors.InkMuted.copy(alpha = 0.2f) else HarborColors.Ink)
+            Box(Modifier.size(42.dp, 36.dp).solid(RoundedCornerShape(12.dp), if (busy || text.isBlank()) HarborColors.InkMuted.copy(alpha = 0.2f) else HarborColors.Solid)
                 .clickable(enabled = !busy && text.isNotBlank(), onClickLabel = "Post comment") {
                     busy = true
                     scope.launch {
@@ -338,12 +339,12 @@ private fun DetailCommentComposer(actions: TraktCommentInteractions, onPost: sus
                     }
                 }, contentAlignment = Alignment.Center) {
                 if (busy) CircularProgressIndicator(Modifier.size(14.dp), color = HarborColors.InkMuted, strokeWidth = 2.dp)
-                else Icon(Icons.AutoMirrored.Rounded.Send, "Post comment", tint = if (text.isBlank()) HarborColors.InkMuted.copy(alpha = 0.5f) else HarborColors.Canvas, modifier = Modifier.size(14.dp))
+                else Icon(Icons.AutoMirrored.Rounded.Send, "Post comment", tint = if (text.isBlank()) HarborColors.InkMuted.copy(alpha = 0.5f) else HarborColors.OnSolid, modifier = Modifier.size(14.dp))
             }
         }
         Row(Modifier.toggleable(value = spoiler, enabled = !busy, role = Role.Checkbox) { spoiler = it }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Box(Modifier.size(14.dp).clip(RoundedCornerShape(3.dp)).background(if (spoiler) HarborColors.Ink else HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(3.dp)), contentAlignment = Alignment.Center) {
-                if (spoiler) Text("✓", color = HarborColors.Canvas, fontSize = 11.sp)
+            Box(Modifier.size(14.dp).solid(RoundedCornerShape(3.dp), if (spoiler) HarborColors.Solid else HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(3.dp)), contentAlignment = Alignment.Center) {
+                if (spoiler) Text("✓", color = HarborColors.OnSolid, fontSize = 11.sp)
             }
             Text("Contains spoiler", color = HarborColors.InkMuted, fontSize = 12.sp)
         }

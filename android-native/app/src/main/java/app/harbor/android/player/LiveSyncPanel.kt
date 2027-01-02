@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.harbor.android.ui.HarborColors
 import java.util.Locale
+import app.harbor.android.ui.theme.solid
 
 /** A line aligned in live sync: its start in the subtitle, and where in the video it was heard. */
 data class SyncPoint(val lineMs: Long, val heardAtMs: Long)
@@ -141,11 +142,11 @@ private fun androidx.compose.foundation.layout.ColumnScope.PanelBody(session: Li
         val closeSource = remember { MutableInteractionSource() }
         val closeFocused by closeSource.collectIsFocusedAsState()
         Box(
-            Modifier.size(40.dp).clip(CircleShape).background(if (closeFocused) HarborColors.Tint else Raised)
+            Modifier.size(40.dp).solid(CircleShape, if (closeFocused) HarborColors.Solid else Raised)
                 .clickable(interactionSource = closeSource, indication = null) { actions.closeLiveSync(keep = false) },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Rounded.Close, "Close", tint = if (closeFocused) HarborColors.OnTint else Muted, modifier = Modifier.size(18.dp))
+            Icon(Icons.Rounded.Close, "Close", tint = if (closeFocused) HarborColors.OnSolid else Muted, modifier = Modifier.size(18.dp))
         }
     }
     // Search a line by its words (not on a TV: a remote has no keyboard to type with).
@@ -323,12 +324,12 @@ private fun PanelButton(label: String, icon: androidx.compose.ui.graphics.vector
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     val ink = when {
-        focused -> HarborColors.OnTint
+        focused -> HarborColors.OnSolid
         accent -> HarborColors.OnAccent
         else -> HarborColors.Tint
     }
     Row(
-        modifier.height(46.dp).clip(RoundedCornerShape(14.dp)).background(if (focused) HarborColors.Tint else if (accent) HarborColors.Accent else Raised)
+        modifier.height(46.dp).solid(RoundedCornerShape(14.dp), if (focused) HarborColors.Solid else if (accent) HarborColors.Accent else Raised)
             .clickable(interactionSource = source, indication = null, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,

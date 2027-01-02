@@ -140,6 +140,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import app.harbor.android.ui.theme.solid
 
 /** Phone/tablet entry point for PC's library tracker tabs. TV owns its independent screens. */
 @Composable
@@ -212,8 +213,8 @@ private fun TrackerGrid(content: LazyGridScope.() -> Unit) {
 
 @Composable
 private fun TrackerPill(label: String, active: Boolean, outlined: Boolean = false, onClick: () -> Unit) {
-    val fill by animateColorAsState(if (active) HarborColors.Ink else if (outlined) (if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.5f)) else Color.Transparent, tween(150), label = "filter fill")
-    val ink by animateColorAsState(if (active) HarborColors.Canvas else HarborColors.InkMuted, tween(150), label = "filter ink")
+    val fill by animateColorAsState(if (active) HarborColors.Solid else if (outlined) (if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.5f)) else Color.Transparent, tween(150), label = "filter fill")
+    val ink by animateColorAsState(if (active) HarborColors.OnSolid else HarborColors.InkMuted, tween(150), label = "filter ink")
     Text(label, color = ink, fontSize = if (outlined) 13.sp else 12.5.sp, fontWeight = FontWeight.SemiBold,
         modifier = Modifier.clip(CircleShape).background(fill)
             .then(if (outlined && !active) Modifier.border(1.dp, HarborColors.EdgeSoft, CircleShape) else Modifier)
@@ -1001,8 +1002,8 @@ internal fun TrackerTorboxTab(repository: Repository, onConnect: () -> Unit, onP
         ) {
             Text("Add your TorBox API key in Streaming Sources to browse and play your cloud files here.", color = HarborColors.InkMuted, fontSize = 15.sp, lineHeight = 22.sp)
             Text(
-                "Connect TorBox", color = HarborColors.Canvas, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clip(CircleShape).background(HarborColors.Ink).clickable(onClick = onConnect).padding(horizontal = 20.dp, vertical = 10.dp),
+                "Connect TorBox", color = HarborColors.OnSolid, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.solid(CircleShape, HarborColors.Solid).clickable(onClick = onConnect).padding(horizontal = 20.dp, vertical = 10.dp),
             )
         }
         return

@@ -81,6 +81,7 @@ import app.harbor.android.i18n.I18n
 import app.harbor.android.i18n.Text
 import coil.compose.AsyncImage
 import androidx.compose.material3.Text as Words
+import app.harbor.android.ui.theme.solid
 
 /** The kinds a search's results are narrowed to. */
 internal enum class SearchKind(val label: String) { All("All"), Movies("Movies"), Shows("Shows"), Anime("Anime"), People("People"), Plugins("Plugins") }
@@ -168,15 +169,15 @@ internal fun SearchKinds(kinds: List<Pair<SearchKind, Int>>, picked: SearchKind,
         items(kinds, key = { it.first.name }) { (kind, count) ->
             val on = kind == picked
             Row(
-                Modifier.heightIn(min = 38.dp).clip(CircleShape).background(if (on) HarborColors.Ink else HarborColors.Surface)
+                Modifier.heightIn(min = 38.dp).solid(CircleShape, if (on) HarborColors.Solid else HarborColors.Surface)
                     .border(1.dp, if (on) Color.Transparent else HarborColors.EdgeSoft, CircleShape)
                     .clickable { onPick(kind) }.padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
             ) {
-                Text(kind.label, color = if (on) HarborColors.Canvas else HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                if (kind == SearchKind.Plugins && waiting) CircularProgressIndicator(Modifier.size(13.dp), color = if (on) HarborColors.Canvas else HarborColors.InkMuted, strokeWidth = 1.8.dp)
-                else Text("$count", color = if (on) HarborColors.Canvas.copy(alpha = 0.6f) else HarborColors.InkSubtle, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Text(kind.label, color = if (on) HarborColors.OnSolid else HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                if (kind == SearchKind.Plugins && waiting) CircularProgressIndicator(Modifier.size(13.dp), color = if (on) HarborColors.OnSolid else HarborColors.InkMuted, strokeWidth = 1.8.dp)
+                else Text("$count", color = if (on) HarborColors.OnSolid.copy(alpha = 0.6f) else HarborColors.InkSubtle, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             }
         }
     }

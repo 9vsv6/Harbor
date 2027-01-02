@@ -135,6 +135,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import app.harbor.android.ui.theme.solid
 
 /**
  * Mirrors PC `src/views/library/media-servers-tab.tsx`:
@@ -752,10 +753,10 @@ internal fun MediaServersTabContent(
                             ) {
                                 Text(
                                     "Sync now",
-                                    color = HarborColors.Canvas,
+                                    color = HarborColors.OnSolid,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.clip(CircleShape).background(HarborColors.Ink).clickable { syncAll() }.padding(horizontal = 20.dp, vertical = 10.dp),
+                                    modifier = Modifier.solid(CircleShape, HarborColors.Solid).clickable { syncAll() }.padding(horizontal = 20.dp, vertical = 10.dp),
                                 )
                             }
                         } else {
@@ -814,12 +815,11 @@ private fun MediaServerEmptyConnectCard(onConnect: () -> Unit) {
         }
         Text(
             "Connect now",
-            color = HarborColors.Canvas,
+            color = HarborColors.OnSolid,
             fontSize = 12.5.sp,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier
-                .clip(RoundedCornerShape(6.dp))
-                .background(HarborColors.Ink)
+                .solid(RoundedCornerShape(6.dp), HarborColors.Solid)
                 .clickable(onClick = onConnect)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
         )
@@ -1049,12 +1049,12 @@ private fun ServerIdentifyDialog(
                     val active = kind == id
                     Text(
                         label,
-                        color = if (active) HarborColors.Canvas else HarborColors.InkMuted,
+                        color = if (active) HarborColors.OnSolid else HarborColors.InkMuted,
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier
                             .then(
-                                if (active) Modifier.clip(CircleShape).background(HarborColors.Ink)
+                                if (active) Modifier.solid(CircleShape, HarborColors.Solid)
                                 else Modifier.glass(CircleShape, if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.5f), HarborColors.EdgeSoft),
                             )
                             .clickable { kind = id }
@@ -1190,12 +1190,11 @@ private fun ServerEpisodePickerDialog(
                         val active = s == season
                         Text(
                             "Season $s",
-                            color = if (active) HarborColors.Canvas else HarborColors.InkMuted,
+                            color = if (active) HarborColors.OnSolid else HarborColors.InkMuted,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier
-                                .clip(CircleShape)
-                                .background(if (active) HarborColors.Ink else HarborColors.Raised)
+                                .solid(CircleShape, if (active) HarborColors.Solid else HarborColors.Raised)
                                 .clickable { season = s }
                                 .padding(horizontal = 12.dp, vertical = 6.dp),
                         )
@@ -1421,15 +1420,14 @@ internal fun ManageMediaServersDialog(
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(HarborColors.Ink)
+                        .solid(RoundedCornerShape(10.dp), HarborColors.Solid)
                         .clickable { adding = true; error = "" }
                         .padding(vertical = 11.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Rounded.Add, null, tint = HarborColors.Canvas, modifier = Modifier.size(16.dp))
-                    Text("Add server", color = HarborColors.Canvas, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp))
+                    Icon(Icons.Rounded.Add, null, tint = HarborColors.OnSolid, modifier = Modifier.size(16.dp))
+                    Text("Add server", color = HarborColors.OnSolid, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp))
                 }
             } else {
                 // LAN auto-discovery bar
@@ -1502,8 +1500,7 @@ internal fun ManageMediaServersDialog(
                         val active = provider == p
                         Row(
                             Modifier
-                                .clip(CircleShape)
-                                .background(if (active) HarborColors.Ink else HarborColors.Surface)
+                                .solid(CircleShape, if (active) HarborColors.Solid else HarborColors.Surface)
                                 .border(1.dp, HarborColors.EdgeSoft, CircleShape)
                                 .clickable(enabled = !busy) { provider = p; error = ""; plexCandidates = emptyList() }
                                 .padding(horizontal = 14.dp, vertical = 7.dp),
@@ -1511,7 +1508,7 @@ internal fun ManageMediaServersDialog(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Box(Modifier.size(7.dp).clip(CircleShape).background(providerAccent(p)))
-                            Text(p.label, color = if (active) HarborColors.Canvas else HarborColors.InkMuted, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                            Text(p.label, color = if (active) HarborColors.OnSolid else HarborColors.InkMuted, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -1628,8 +1625,7 @@ internal fun ManageMediaServersDialog(
                     Box(
                         Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(HarborColors.Ink)
+                            .solid(RoundedCornerShape(10.dp), HarborColors.Solid)
                             .alpha(if (busy) 0.6f else 1f)
                             .clickable(enabled = !busy) {
                                 if (url.isBlank()) {
@@ -1675,7 +1671,7 @@ internal fun ManageMediaServersDialog(
                             .padding(vertical = 11.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(if (busy) "Connecting…" else "Connect", color = HarborColors.Canvas, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(if (busy) "Connecting…" else "Connect", color = HarborColors.OnSolid, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }

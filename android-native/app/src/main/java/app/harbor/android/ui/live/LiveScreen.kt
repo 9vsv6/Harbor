@@ -80,6 +80,7 @@ import app.harbor.android.ui.PhoneTopBar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import app.harbor.android.ui.theme.solid
 
 /** The star's place in the category list (PC's FAVORITES_GROUP_KEY). */
 internal const val FAVORITES = "\u0000favorites"
@@ -309,12 +310,12 @@ internal fun ModeToggle(mode: LiveMode, labels: Boolean, modes: List<LiveMode> =
         modes.forEach { m ->
             val on = m == mode
             Row(
-                (if (fill) Modifier.weight(1f) else Modifier).fillMaxHeight().clip(RoundedCornerShape(8.dp)).background(if (on) HarborColors.Ink else Color.Transparent).clickable { onPick(m) }
+                (if (fill) Modifier.weight(1f) else Modifier).fillMaxHeight().solid(RoundedCornerShape(8.dp), if (on) HarborColors.Solid else Color.Transparent).clickable { onPick(m) }
                     .padding(horizontal = if (labels) 12.dp else 9.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
             ) {
-                Icon(m.icon, I18n.tr(m.label), tint = if (on) HarborColors.Canvas else HarborColors.InkMuted, modifier = Modifier.size(17.dp))
-                if (labels) Text(m.label, color = if (on) HarborColors.Canvas else HarborColors.InkMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Icon(m.icon, I18n.tr(m.label), tint = if (on) HarborColors.OnSolid else HarborColors.InkMuted, modifier = Modifier.size(17.dp))
+                if (labels) Text(m.label, color = if (on) HarborColors.OnSolid else HarborColors.InkMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
         }
     }
@@ -328,8 +329,8 @@ internal fun EmptyNote(title: String, body: String, action: String, onAction: ()
         Text(title, color = HarborColors.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         Text(body, color = HarborColors.InkMuted, fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center)
         Text(
-            action, color = HarborColors.Canvas, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(top = 12.dp).clip(RoundedCornerShape(10.dp)).background(HarborColors.Ink).clickable(onClick = onAction).padding(horizontal = 20.dp, vertical = 11.dp),
+            action, color = HarborColors.OnSolid, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 12.dp).solid(RoundedCornerShape(10.dp), HarborColors.Solid).clickable(onClick = onAction).padding(horizontal = 20.dp, vertical = 11.dp),
         )
     }
 }
@@ -352,8 +353,8 @@ private fun ErrorBlock(message: String, onRetry: () -> Unit) {
                 }
             }
             Text(
-                "Try again", color = HarborColors.Canvas, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(HarborColors.Ink).clickable(onClick = onRetry).padding(horizontal = 16.dp, vertical = 11.dp),
+                "Try again", color = HarborColors.OnSolid, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.solid(RoundedCornerShape(12.dp), HarborColors.Solid).clickable(onClick = onRetry).padding(horizontal = 16.dp, vertical = 11.dp),
             )
         }
     }

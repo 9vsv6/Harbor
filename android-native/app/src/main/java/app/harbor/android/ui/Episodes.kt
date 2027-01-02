@@ -89,6 +89,7 @@ import app.harbor.android.data.Video
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 import java.util.Locale
+import app.harbor.android.ui.theme.solid
 
 /** The episode search, kept by the detail page so the episodes can be the page's own lazy rows. */
 class EpisodeQuery(state: MutableState<String?>, previewState: MutableState<Video?>) {
@@ -336,9 +337,9 @@ private suspend fun downloadSeason(context: android.content.Context, repository:
 @Composable
 private fun ToolButton(icon: ImageVector, description: String, active: Boolean = false, onClick: () -> Unit) {
     Box(
-        Modifier.size(40.dp).clip(CircleShape).background(if (active) HarborColors.Ink else HarborColors.Elevated).clickable(onClick = onClick),
+        Modifier.size(40.dp).solid(CircleShape, if (active) HarborColors.Solid else HarborColors.Elevated).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, description, tint = if (active) HarborColors.Canvas else HarborColors.Ink, modifier = Modifier.size(19.dp)) }
+    ) { Icon(icon, description, tint = if (active) HarborColors.OnSolid else HarborColors.Ink, modifier = Modifier.size(19.dp)) }
 }
 
 /** episode-layout-toggle.tsx: list, horizontal strip, grid. */
@@ -348,9 +349,9 @@ private fun LayoutToggle(layout: String, onPick: (String) -> Unit) {
         listOf("list" to Icons.AutoMirrored.Rounded.ViewList, "strip" to Icons.Rounded.ViewCarousel, "grid" to Icons.Rounded.GridView).forEach { (key, icon) ->
             val on = layout == key
             Box(
-                Modifier.size(34.dp).clip(CircleShape).background(if (on) HarborColors.Ink else Color.Transparent).clickable { onPick(key) },
+                Modifier.size(34.dp).solid(CircleShape, if (on) HarborColors.Solid else Color.Transparent).clickable { onPick(key) },
                 contentAlignment = Alignment.Center,
-            ) { Icon(icon, key, tint = if (on) HarborColors.Canvas else HarborColors.InkMuted, modifier = Modifier.size(18.dp)) }
+            ) { Icon(icon, key, tint = if (on) HarborColors.OnSolid else HarborColors.InkMuted, modifier = Modifier.size(18.dp)) }
         }
     }
 }
@@ -598,12 +599,11 @@ private fun EpisodePreview(
                 }
                 Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
-                        Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(10.dp))
-                            .background(if (!playable) HarborColors.Tint.copy(alpha = 0.059f) else HarborColors.Ink).clickable(enabled = playable, onClick = onPlay),
+                        Modifier.weight(1f).height(40.dp).solid(RoundedCornerShape(10.dp), if (!playable) HarborColors.Tint.copy(alpha = 0.059f) else HarborColors.Solid).clickable(enabled = playable, onClick = onPlay),
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val tint = if (upcoming) HarborColors.InkMuted else HarborColors.Canvas
+                        val tint = if (upcoming) HarborColors.InkMuted else HarborColors.OnSolid
                         Icon(
                             when {
                                 upcoming -> Icons.Rounded.Schedule

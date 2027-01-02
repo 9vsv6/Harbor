@@ -101,6 +101,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import app.harbor.android.ui.theme.solid
 
 /** A shelf of the directory or a search in it: loading while both are null. */
 internal class RadioFound(val stations: List<RadioStation>? = null, val error: String? = null, val more: Boolean = false, val pages: Int = 0) {
@@ -269,9 +270,9 @@ internal fun RadioPage(lineup: LiveLineup, query: String, wide: Boolean) {
 /** Opens a filter, or shows what it's set to. */
 @Composable
 private fun FilterChip(label: String, on: Boolean, flag: String? = null, onClick: () -> Unit) {
-    val ink = if (on) HarborColors.Canvas else HarborColors.InkMuted
+    val ink = if (on) HarborColors.OnSolid else HarborColors.InkMuted
     Row(
-        Modifier.height(36.dp).clip(CircleShape).background(if (on) HarborColors.Ink else HarborColors.Elevated).border(1.dp, if (on) Color.Transparent else HarborColors.EdgeSoft, CircleShape)
+        Modifier.height(36.dp).solid(CircleShape, if (on) HarborColors.Solid else HarborColors.Elevated).border(1.dp, if (on) Color.Transparent else HarborColors.EdgeSoft, CircleShape)
             .clickable(onClick = onClick).padding(start = 14.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {

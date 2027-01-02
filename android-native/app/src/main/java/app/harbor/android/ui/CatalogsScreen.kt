@@ -53,6 +53,7 @@ import app.harbor.android.i18n.Text
 import app.harbor.android.ui.theme.glass
 import app.harbor.android.ui.theme.harborPage
 import kotlinx.coroutines.launch
+import app.harbor.android.ui.theme.solid
 
 /*
  * Harbor's Catalogs page (src/views/catalogs.tsx): every catalog of your addons as a shelf of posters, with a
@@ -227,12 +228,12 @@ fun CatalogsScreen(repository: Repository, nav: BrowseNav, onBack: (() -> Unit)?
 private fun CustomizeToggle(on: Boolean, onClick: () -> Unit) {
     Row(
         Modifier.then(
-            if (on) Modifier.clip(CircleShape).background(HarborColors.Ink)
+            if (on) Modifier.solid(CircleShape, HarborColors.Solid)
             else Modifier.glass(CircleShape, HarborColors.ElevatedSolid.copy(alpha = 0.4f), HarborColors.EdgeSoft),
         ).clickable(onClick = onClick).heightIn(min = 42.dp).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        val ink = if (on) HarborColors.Canvas else HarborColors.InkMuted
+        val ink = if (on) HarborColors.OnSolid else HarborColors.InkMuted
         if (on) Icon(Icons.Rounded.Check, null, tint = ink, modifier = Modifier.size(17.dp))
         else Icon(painterResource(R.drawable.set_pencil_outline), null, tint = ink, modifier = Modifier.size(14.dp))
         Text(if (on) "Done" else "Customize", color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
@@ -243,11 +244,11 @@ private fun CustomizeToggle(on: Boolean, onClick: () -> Unit) {
 private fun TypeChip(label: String, on: Boolean, onClick: () -> Unit) {
     Box(
         Modifier.then(
-            if (on) Modifier.clip(CircleShape).background(HarborColors.Ink)
+            if (on) Modifier.solid(CircleShape, HarborColors.Solid)
             else Modifier.glass(CircleShape, HarborColors.ElevatedSolid.copy(alpha = 0.4f)),
         ).clickable(onClick = onClick).heightIn(min = 40.dp).padding(horizontal = 15.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(label, color = if (on) HarborColors.Canvas else HarborColors.InkMuted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+    ) { Text(label, color = if (on) HarborColors.OnSolid else HarborColors.InkMuted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
 }
 
 private class PillOption(val value: String, val label: String, val sub: String? = null, val logo: String? = null, val hasLogo: Boolean = false)
@@ -311,9 +312,9 @@ private fun CatalogBrowser(all: List<AddonCatalogs.Entry>, modifier: Modifier, o
             PillSelect("Catalog", selected.name, selected, ofType.map { PillOption(it.key, it.name, it.addonName, it.addon.manifest.logo, true) }) { pickedKey = it; pickedGenre = "" }
             if (selected.genres.isNotEmpty()) PillSelect("Genre", genre ?: I18n.tr("All genres"), null, listOf(PillOption("", I18n.tr("All genres"))) + selected.genres.distinct().map { PillOption(it, it) }) { pickedGenre = it }
             Box(
-                Modifier.clip(CircleShape).background(HarborColors.Ink).clickable { onBrowse(selected, genre) }.heightIn(min = 42.dp).padding(horizontal = 22.dp),
+                Modifier.solid(CircleShape, HarborColors.Solid).clickable { onBrowse(selected, genre) }.heightIn(min = 42.dp).padding(horizontal = 22.dp),
                 contentAlignment = Alignment.Center,
-            ) { Text("Browse", color = HarborColors.Canvas, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+            ) { Text("Browse", color = HarborColors.OnSolid, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
         }
     }
 }

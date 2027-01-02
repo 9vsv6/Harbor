@@ -95,6 +95,7 @@ import app.harbor.android.ui.withAdultContent
 import app.harbor.android.ui.LocalBarInset
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
+import app.harbor.android.ui.theme.solid
 
 /**
  * Clickable, with a remote's ring in the control's own [shape]. The app's usual ring is a rectangle: cut
@@ -121,10 +122,10 @@ private fun RoundIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, lab
     val focused = source.collectIsFocusedAsState().value && tv
     Box(
         Modifier.size(size).clip(CircleShape)
-            .then(if (focused) Modifier.background(HarborColors.Ink) else if (plain) Modifier else Modifier.background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, CircleShape))
+            .then(if (focused) Modifier.background(HarborColors.Solid) else if (plain) Modifier else Modifier.background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, CircleShape))
             .clickable(source, if (tv) null else androidx.compose.foundation.LocalIndication.current, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, label, tint = if (focused) HarborColors.Canvas else HarborColors.Ink, modifier = Modifier.size(iconSize)) }
+    ) { Icon(icon, label, tint = if (focused) HarborColors.OnSolid else HarborColors.Ink, modifier = Modifier.size(iconSize)) }
 }
 
 /** The search across the top, as Harbor's own search bar looks: filters the list as you type. */
@@ -344,11 +345,11 @@ internal fun ExtensionStoresScreen(
                 }
                 // A TV keeps the big Add button in the corner, where a remote starts.
                 if (!tv) Row(
-                    Modifier.height(38.dp).clip(RoundedCornerShape(50)).background(HarborColors.Ink).ringClickable(RoundedCornerShape(50), onAddPressed).padding(start = 12.dp, end = 16.dp),
+                    Modifier.height(38.dp).solid(RoundedCornerShape(50), HarborColors.Solid).ringClickable(RoundedCornerShape(50), onAddPressed).padding(start = 12.dp, end = 16.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Icon(Icons.Rounded.Add, null, tint = HarborColors.Canvas, modifier = Modifier.size(18.dp))
-                    Text("Add store", color = HarborColors.Canvas, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                    Icon(Icons.Rounded.Add, null, tint = HarborColors.OnSolid, modifier = Modifier.size(18.dp))
+                    Text("Add store", color = HarborColors.OnSolid, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
             LazyColumn(

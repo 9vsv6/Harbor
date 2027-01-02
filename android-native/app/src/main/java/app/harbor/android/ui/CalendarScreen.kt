@@ -104,6 +104,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.time.format.TextStyle
 import java.util.Locale
+import app.harbor.android.ui.theme.solid
 
 /** Harbor's calendar sources (views/calendar/source-switcher.tsx), the ones Android can fetch. */
 internal enum class CalendarSource(val label: String, val icon: ImageVector) {
@@ -548,13 +549,13 @@ private fun Segmented(options: List<Pair<String, ImageVector?>>, selected: Int, 
         options.forEachIndexed { i, (label, icon) ->
             val on = i == selected
             Row(
-                Modifier.clip(RoundedCornerShape(50)).background(if (on) HarborColors.Ink else Color.Transparent).clickable { onPick(i) }
+                Modifier.solid(RoundedCornerShape(50), if (on) HarborColors.Solid else Color.Transparent).clickable { onPick(i) }
                     .padding(horizontal = if (icon != null) 14.dp else 16.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                icon?.let { Icon(it, null, tint = if (on) HarborColors.Canvas else HarborColors.InkMuted, modifier = Modifier.size(14.dp)) }
-                Text(label, color = if (on) HarborColors.Canvas else HarborColors.InkMuted, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                icon?.let { Icon(it, null, tint = if (on) HarborColors.OnSolid else HarborColors.InkMuted, modifier = Modifier.size(14.dp)) }
+                Text(label, color = if (on) HarborColors.OnSolid else HarborColors.InkMuted, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
         }
     }
@@ -563,14 +564,14 @@ private fun Segmented(options: List<Pair<String, ImageVector?>>, selected: Int, 
 @Composable
 private fun ToggleChip(label: String, on: Boolean, count: Int? = null, icon: ImageVector? = null, onClick: () -> Unit) {
     Row(
-        Modifier.clip(RoundedCornerShape(50)).then(if (on) Modifier.background(HarborColors.Ink) else Modifier.border(1.dp, PillBorder, RoundedCornerShape(50)))
+        Modifier.then(if (on) Modifier.solid(RoundedCornerShape(50), HarborColors.Solid) else Modifier.clip(RoundedCornerShape(50)).border(1.dp, PillBorder, RoundedCornerShape(50)))
             .clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        icon?.let { Icon(it, null, tint = if (on) HarborColors.Canvas else HarborColors.InkMuted, modifier = Modifier.size(12.dp)) }
-        Text(label, color = if (on) HarborColors.Canvas else HarborColors.InkMuted, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
-        count?.let { Text("$it", color = if (on) HarborColors.Canvas.copy(alpha = 0.65f) else HarborColors.InkSubtle, fontSize = 11.sp) }
+        icon?.let { Icon(it, null, tint = if (on) HarborColors.OnSolid else HarborColors.InkMuted, modifier = Modifier.size(12.dp)) }
+        Text(label, color = if (on) HarborColors.OnSolid else HarborColors.InkMuted, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+        count?.let { Text("$it", color = if (on) HarborColors.OnSolid.copy(alpha = 0.65f) else HarborColors.InkSubtle, fontSize = 11.sp) }
     }
 }
 
@@ -840,10 +841,10 @@ internal fun EmptyShell(heading: String, body: String, action: String? = null, o
         action?.let {
             Text(
                 it,
-                color = HarborColors.Canvas,
+                color = HarborColors.OnSolid,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(top = 4.dp).clip(RoundedCornerShape(50)).background(HarborColors.Ink).clickable(onClick = onAction).padding(horizontal = 20.dp, vertical = 9.dp),
+                modifier = Modifier.padding(top = 4.dp).solid(RoundedCornerShape(50), HarborColors.Solid).clickable(onClick = onAction).padding(horizontal = 20.dp, vertical = 9.dp),
             )
         }
     }

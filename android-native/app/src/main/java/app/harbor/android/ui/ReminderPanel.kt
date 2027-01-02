@@ -52,6 +52,7 @@ import app.harbor.android.data.notifications.ReminderTone
 import app.harbor.android.data.notifications.SystemNotifications
 import app.harbor.android.i18n.I18n
 import app.harbor.android.i18n.Text
+import app.harbor.android.ui.theme.solid
 
 /** PC's "Remind me about" panel (reminder-button.tsx): new episodes, new seasons and the tone. */
 @Composable
@@ -117,12 +118,12 @@ internal fun ReminderPanel(repository: Repository, meta: Meta, poster: String?, 
         }
         val ready = episodes || seasons
         Box(
-            Modifier.padding(top = 12.dp).fillMaxWidth().heightIn(min = 44.dp).clip(CircleShape)
-                .background(HarborColors.Ink.copy(alpha = if (ready) 1f else 0.4f)).clickable(enabled = ready, role = Role.Button) { save() }
+            Modifier.padding(top = 12.dp).fillMaxWidth().heightIn(min = 44.dp)
+                .solid(CircleShape, HarborColors.solid(if (ready) 1f else 0.4f)).clickable(enabled = ready, role = Role.Button) { save() }
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(if (existing != null) "Save changes" else "Set reminder", color = HarborColors.Canvas, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            Text(if (existing != null) "Save changes" else "Set reminder", color = HarborColors.OnSolid, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         }
         // Set earlier, or just now, while Android blocks Harbor's notifications: it would stay silent.
         if (!allowed && (refused || (existing != null && !canAsk(context)))) Column(

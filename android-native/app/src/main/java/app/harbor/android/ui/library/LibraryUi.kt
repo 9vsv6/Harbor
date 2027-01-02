@@ -50,6 +50,7 @@ import app.harbor.android.data.Repository
 import app.harbor.android.i18n.I18n
 import app.harbor.android.i18n.Text
 import app.harbor.android.ui.theme.glass
+import app.harbor.android.ui.theme.solid
 
 // views/library/shared.tsx: PC dimensions on tablets, three poster columns on typical phones.
 @Composable
@@ -130,9 +131,9 @@ internal fun <T> LibrarySegments(options: List<Pair<T, String>>, selected: T, on
     ) {
         options.forEach { (value, label) ->
             val active = selected == value
-            val background by androidx.compose.animation.animateColorAsState(if (active) HarborColors.Ink else Color.Transparent, androidx.compose.animation.core.tween(150), label = "library filter")
-            Text(label, color = if (active) HarborColors.Canvas else HarborColors.InkMuted, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clip(CircleShape).background(background).clickable { onPick(value) }.padding(horizontal = 14.dp, vertical = 6.dp))
+            val background by androidx.compose.animation.animateColorAsState(if (active) HarborColors.Solid else Color.Transparent, androidx.compose.animation.core.tween(150), label = "library filter")
+            Text(label, color = if (active) HarborColors.OnSolid else HarborColors.InkMuted, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.solid(CircleShape, background).clickable { onPick(value) }.padding(horizontal = 14.dp, vertical = 6.dp))
         }
     }
 }

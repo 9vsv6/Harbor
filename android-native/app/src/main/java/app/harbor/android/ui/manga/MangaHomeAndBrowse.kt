@@ -115,6 +115,7 @@ import app.harbor.android.ui.HarborColors
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import kotlinx.coroutines.delay
+import app.harbor.android.ui.theme.solid
 
 private val StarAmber = Color(0xFFFBBF24)
 
@@ -425,15 +426,14 @@ fun MangaHeroBanner(
                     Row(
                         Modifier
                             .height(44.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(HarborColors.Ink)
+                            .solid(RoundedCornerShape(50), HarborColors.Solid)
                             .clickable { onOpen(item.id) }
                             .padding(horizontal = 22.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Icon(Icons.AutoMirrored.Rounded.MenuBook, null, tint = HarborColors.Canvas, modifier = Modifier.size(16.dp))
-                        Text("Read Now", color = HarborColors.Canvas, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Icon(Icons.AutoMirrored.Rounded.MenuBook, null, tint = HarborColors.OnSolid, modifier = Modifier.size(16.dp))
+                        Text("Read Now", color = HarborColors.OnSolid, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     }
                     Box(
                         Modifier
@@ -1333,8 +1333,7 @@ fun SegmentedTabs(tabs: List<Pair<String, String?>>, selected: Int, modifier: Mo
             val focused = source.collectIsFocusedAsState().value && tv
             Column(
                 Modifier.weight(1f).fillMaxHeight().defaultMinSize(minHeight = 44.dp)
-                    .then(if (tv && on) Modifier.focusRequester(open) else Modifier).clip(inner)
-                    .background(if (focused) HarborColors.Ink else if (on) HarborColors.Elevated else androidx.compose.ui.graphics.Color.Transparent)
+                    .then(if (tv && on) Modifier.focusRequester(open) else Modifier).solid(inner, if (focused) HarborColors.Solid else if (on) HarborColors.Elevated else androidx.compose.ui.graphics.Color.Transparent)
                     .then(if (on && !focused) Modifier.border(1.dp, HarborColors.EdgeSoft, inner) else Modifier)
                     .then(
                         if (tv) Modifier.selectable(on, source, null, role = androidx.compose.ui.semantics.Role.Tab, onClick = { onSelect(i) })
@@ -1345,13 +1344,13 @@ fun SegmentedTabs(tabs: List<Pair<String, String?>>, selected: Int, modifier: Mo
                 verticalArrangement = Arrangement.Center,
             ) {
                 Text(
-                    label, color = if (focused) HarborColors.Canvas else if (on) HarborColors.Ink else HarborColors.InkMuted, fontSize = 13.5.sp, lineHeight = 16.sp,
+                    label, color = if (focused) HarborColors.OnSolid else if (on) HarborColors.Ink else HarborColors.InkMuted, fontSize = 13.5.sp, lineHeight = 16.sp,
                     fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 2,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
                 sub?.let {
                     Text(
-                        it, color = if (focused) HarborColors.Canvas else HarborColors.InkMuted, fontSize = 11.5.sp, maxLines = 1,
+                        it, color = if (focused) HarborColors.OnSolid else HarborColors.InkMuted, fontSize = 11.5.sp, maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp),
                     )
                 }
@@ -1374,7 +1373,7 @@ fun FilterPill(
         Modifier
             .height(36.dp)
             .then(
-                if (active) Modifier.clip(RoundedCornerShape(50)).background(HarborColors.Ink).border(1.dp, HarborColors.Ink, RoundedCornerShape(50))
+                if (active) Modifier.solid(RoundedCornerShape(50), HarborColors.Solid).border(1.dp, HarborColors.Solid, RoundedCornerShape(50))
                 else Modifier.glass(RoundedCornerShape(50), HarborColors.ElevatedSolid.copy(alpha = 0.42f), HarborColors.edgeSoft(0.65f)),
             )
             .clickable(onClick = onClick)
@@ -1383,11 +1382,11 @@ fun FilterPill(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (icon != null) {
-            Icon(icon, null, tint = if (active) HarborColors.Canvas else HarborColors.InkMuted, modifier = Modifier.size(14.dp))
+            Icon(icon, null, tint = if (active) HarborColors.OnSolid else HarborColors.InkMuted, modifier = Modifier.size(14.dp))
         }
         Text(
             label,
-            color = if (active) HarborColors.Canvas else HarborColors.InkMuted,
+            color = if (active) HarborColors.OnSolid else HarborColors.InkMuted,
             fontSize = 12.5.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,

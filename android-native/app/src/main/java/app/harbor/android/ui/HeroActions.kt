@@ -81,6 +81,7 @@ import app.harbor.android.data.TmdbDetails
 import app.harbor.android.ui.theme.glass
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
+import app.harbor.android.ui.theme.solid
 
 // Harbor's hero buttons (views/detail.tsx): bg-canvas/80 at rest, bg-ink/15 when on,
 // bg-accent/20 with accent ink for favourites and watched.
@@ -180,15 +181,15 @@ fun HeroActions(
         }
         val playButton: @Composable (Modifier) -> Unit = { modifier ->
             Row(
-                modifier.height(if (playDetail != null) 56.dp else 48.dp).clip(CircleShape).background(HarborColors.Ink).clickable(onClick = play).padding(horizontal = 8.dp),
+                modifier.height(if (playDetail != null) 56.dp else 48.dp).solid(CircleShape, HarborColors.Solid).clickable(onClick = play).padding(horizontal = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(painterResource(R.drawable.ui_play_filled), null, tint = HarborColors.Canvas, modifier = Modifier.size(if (playDetail != null) 20.dp else 18.dp))
+                Icon(painterResource(R.drawable.ui_play_filled), null, tint = HarborColors.OnSolid, modifier = Modifier.size(if (playDetail != null) 20.dp else 18.dp))
                 Column {
-                    Text(playLabel, color = HarborColors.Canvas, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Text(playLabel, color = HarborColors.OnSolid, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     // Resuming: how long is left, under the label (the user's pick).
-                    detail?.let { Text(it, color = HarborColors.Canvas.copy(alpha = 0.62f), fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
+                    detail?.let { Text(it, color = HarborColors.OnSolid.copy(alpha = 0.62f), fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
                 }
             }
         }
@@ -249,12 +250,12 @@ fun HeroActions(
         }
     } else HeroActionLayout(onStage = { actionStage = it }, onShareHidden = { shareInMenu = it }, keepOverflow = hasTrakt, play = {
         Row(
-            Modifier.height(48.dp).clip(CircleShape).background(HarborColors.Ink).clickable(onClick = play).padding(horizontal = 28.dp),
+            Modifier.height(48.dp).solid(CircleShape, HarborColors.Solid).clickable(onClick = play).padding(horizontal = 28.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Icon(painterResource(R.drawable.ui_play_filled), null, tint = HarborColors.Canvas, modifier = Modifier.size(18.dp))
-            Text(playLabel, color = HarborColors.Canvas, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Icon(painterResource(R.drawable.ui_play_filled), null, tint = HarborColors.OnSolid, modifier = Modifier.size(18.dp))
+            Text(playLabel, color = HarborColors.OnSolid, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         }
     }, library = {
         LibrarySplitButton(repository, meta, listed) { trackerVersion++ }
@@ -402,10 +403,10 @@ internal fun RatingDialog(title: String, poster: String?, current: Int?, onClose
                     ) { Text("Remove", color = HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
                 }
                 Box(
-                    Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(12.dp)).background(if (selected > 0) HarborColors.Ink else HarborColors.Raised)
+                    Modifier.weight(1f).height(44.dp).solid(RoundedCornerShape(12.dp), if (selected > 0) HarborColors.Solid else HarborColors.Raised)
                         .clickable(enabled = selected > 0) { onSave(selected) },
                     contentAlignment = Alignment.Center,
-                ) { Text("Save", color = if (selected > 0) HarborColors.Canvas else HarborColors.InkSubtle, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+                ) { Text("Save", color = if (selected > 0) HarborColors.OnSolid else HarborColors.InkSubtle, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
             }
         }
     }
@@ -432,10 +433,10 @@ internal fun AddToListDialog(repository: Repository, meta: Meta, onClose: () -> 
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Box(
-                            Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)).background(if (inside) HarborColors.Ink else Color.Transparent)
+                            Modifier.size(22.dp).solid(RoundedCornerShape(6.dp), if (inside) HarborColors.Solid else Color.Transparent)
                                 .border(1.5.dp, if (inside) HarborColors.Ink else HarborColors.InkSubtle, RoundedCornerShape(6.dp)),
                             contentAlignment = Alignment.Center,
-                        ) { if (inside) Icon(Icons.Rounded.Check, null, tint = HarborColors.Canvas, modifier = Modifier.size(16.dp)) }
+                        ) { if (inside) Icon(Icons.Rounded.Check, null, tint = HarborColors.OnSolid, modifier = Modifier.size(16.dp)) }
                         Text(list.name, color = HarborColors.Ink, fontSize = 15.sp, modifier = Modifier.weight(1f))
                         Text("${list.items.size}", color = HarborColors.InkSubtle, fontSize = 13.sp)
                     }

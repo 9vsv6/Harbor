@@ -63,6 +63,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import app.harbor.android.ui.theme.solid
 
 private const val MaxLists = 24
 private const val MaxListItems = 100
@@ -142,10 +143,10 @@ internal fun LibraryListsTab(repository: Repository, onOpen: (Meta) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
         if (shelves.lists.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
             LibraryEmpty("Create your first list", "Group the movies and shows you love. Rewatch shelf, weekend picks, whatever keeps them close.", Icons.Rounded.Layers, listStyle = true) {
-                Row(Modifier.height(44.dp).clip(CircleShape).background(HarborColors.Ink).clickable { creating = true }.padding(horizontal = 24.dp),
+                Row(Modifier.height(44.dp).solid(CircleShape, HarborColors.Solid).clickable { creating = true }.padding(horizontal = 24.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Add, null, tint = HarborColors.Canvas, modifier = Modifier.size(17.dp))
-                    Text("New list", color = HarborColors.Canvas, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Icon(Icons.Rounded.Add, null, tint = HarborColors.OnSolid, modifier = Modifier.size(17.dp))
+                    Text("New list", color = HarborColors.OnSolid, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         } else {

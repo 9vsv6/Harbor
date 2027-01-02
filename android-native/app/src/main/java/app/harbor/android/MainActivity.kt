@@ -365,7 +365,6 @@ private fun HarborRoot(repository: Repository) {
     var accountOpen by rememberSaveable { mutableStateOf(false) }
     var readerFullscreen by remember { mutableStateOf(false) }
     LaunchedEffect(route) { if (route != "manga" && route != "ebooks") readerFullscreen = false }
-    var rootSignOut by rememberSaveable { mutableStateOf(false) }
     var nuvioSignOut by rememberSaveable { mutableStateOf(false) }
     // Your Harbor profile, opened from the phone's account menu (PC's "View my profile").
     var myProfile by rememberSaveable { mutableStateOf<String?>(null) }
@@ -1090,9 +1089,6 @@ private fun HarborRoot(repository: Repository) {
                     profile,
                     // PC's kids menu: switching profiles, and Settings behind the parent PIN.
                     if (kids) listOf(app.harbor.android.ui.AccountItem("Settings", R.drawable.nav_settings) { nav.selectTab(Tab.Profile) }) else listOfNotNull(
-                        // First, as PC's account menu: your Harbor profile, or the Harbor account page to sign in.
-                        if (handle != null) app.harbor.android.ui.AccountItem("View my profile", R.drawable.set_user) { myProfile = handle }
-                        else app.harbor.android.ui.AccountItem("Profile", R.drawable.set_user) { app.harbor.android.ui.SettingsJump.value = "HarborAccount"; nav.selectTab(Tab.Profile) },
                         if (bell.account != null) app.harbor.android.ui.AccountItem("Notifications", R.drawable.set_bell, bell.unread) { app.harbor.android.data.notifications.NotificationCenter.open = true } else null,
                         if (bell.account != null) app.harbor.android.ui.AccountItem("Messages", R.drawable.set_message, bell.messages) {
                             app.harbor.android.ui.SocialJump.pending.value = app.harbor.android.ui.SocialJump.Messages
@@ -1106,8 +1102,9 @@ private fun HarborRoot(repository: Repository) {
                         if (accountShared.provider == "nuvio" && signOutAllowed && repository.accounts.nuvio.collectAsState().value.session != null) app.harbor.android.ui.AccountItem("Sign out of Nuvio", R.drawable.set_account_setup) { nuvioSignOut = true }
                         else if (accountShared.provider == "nuvio" && signOutAllowed) app.harbor.android.ui.AccountItem("Sign in to Nuvio", R.drawable.set_account_setup) { app.harbor.android.ui.SettingsJump.value = "Nuvio"; nav.selectTab(Tab.Profile) }
                         else null,
-                        if (handle != null && signOutAllowed) app.harbor.android.ui.AccountItem("Sign out of Harbor", R.drawable.set_account_setup) { rootSignOut = true } else null,
                     ),
+                    // Your Harbor profile, or the Harbor account page to sign in (and out).
+                    onProfile = if (kids) null else ({ if (handle != null) myProfile = handle else { app.harbor.android.ui.SettingsJump.value = "HarborAccount"; nav.selectTab(Tab.Profile) } }),
                     onSwitch = { repository.showProfilePicker() },
                     onDismiss = { accountOpen = false },
                 )
@@ -1134,7 +1131,6 @@ private fun HarborRoot(repository: Repository) {
             }
             if (tv) app.harbor.android.ui.tv.TvDeviceRemoteHost() else app.harbor.android.ui.devices.DeviceRemoteHost()
             app.harbor.android.ui.devices.DeviceNotices()
-            if (rootSignOut) app.harbor.android.ui.RootSignOutDialog(repository) { rootSignOut = false }
             if (nuvioSignOut) app.harbor.android.ui.NuvioSignOutDialog(repository) { nuvioSignOut = false }
             // PC app-wide tracker toasts; the player owns its host while this activity is paused.
             if (!tv) app.harbor.android.player.TrackerSyncNotifications(repository.trackerSyncEvents, app.harbor.android.ui.HarborDisplay.settings)

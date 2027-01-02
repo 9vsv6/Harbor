@@ -66,6 +66,7 @@ import app.harbor.android.ui.live.FormButton
 import coil.compose.AsyncImage
 import eu.kanade.tachiyomi.source.model.Filter
 import eu.kanade.tachiyomi.source.model.FilterList
+import app.harbor.android.ui.theme.solid
 
 /** One line of the sheet: a filter, or what's inside an open group. */
 private class FilterLine(val key: String, val filter: Filter<*>, val inside: Boolean, val choice: Int = -1)
@@ -220,9 +221,9 @@ internal fun LanguageMark(lang: String, width: Dp = 27.dp) {
 
 @Composable
 internal fun Pill(label: String, on: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, arrow: Boolean = false, mark: (@Composable () -> Unit)? = null) {
-    val ink = if (on) HarborColors.Canvas else HarborColors.InkMuted
+    val ink = if (on) HarborColors.OnSolid else HarborColors.InkMuted
     Row(
-        modifier.height(38.dp).clip(CircleShape).background(if (on) HarborColors.Ink else HarborColors.Elevated).border(1.dp, if (on) Color.Transparent else HarborColors.EdgeSoft, CircleShape)
+        modifier.height(38.dp).solid(CircleShape, if (on) HarborColors.Solid else HarborColors.Elevated).border(1.dp, if (on) Color.Transparent else HarborColors.EdgeSoft, CircleShape)
             .clickable(onClick = onClick).padding(start = 14.dp, end = if (arrow) 8.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -249,6 +250,6 @@ internal fun ExtensionPills(languages: List<Pair<String, String>>, lang: String,
                 DropdownMenu(menu, { menu = false }, containerColor = HarborColors.Elevated) { shows.forEach { (key, label) -> PickRow(label, key == show) { menu = false; onShow(key) } } }
             }
         }
-        if (nsfw != null) Pill("NSFW", nsfw, { onNsfw(!nsfw) }, mark = if (!nsfw) null else ({ Icon(Icons.Rounded.Check, null, tint = HarborColors.Canvas, modifier = Modifier.size(16.dp)) }))
+        if (nsfw != null) Pill("NSFW", nsfw, { onNsfw(!nsfw) }, mark = if (!nsfw) null else ({ Icon(Icons.Rounded.Check, null, tint = HarborColors.OnSolid, modifier = Modifier.size(16.dp)) }))
     }
 }

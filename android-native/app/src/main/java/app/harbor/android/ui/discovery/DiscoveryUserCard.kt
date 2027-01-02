@@ -65,6 +65,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import app.harbor.android.ui.theme.solid
 
 private val DiscoveryDanger = Color(0xFFE5534B)
 private val CountryLookup by lazy { settingsCountries.toMap() }
@@ -168,11 +169,10 @@ private fun FriendButton(relationship: String, busy: Boolean, signedIn: Boolean,
     val ink = when (relationship) {
         "friends" -> Success
         "outgoing" -> HarborColors.InkMuted
-        else -> HarborColors.Canvas
+        else -> HarborColors.OnSolid
     }
     Row(
-        Modifier.height(34.dp).alpha(if (!signedIn && !friends) 0.45f else 1f).clip(CircleShape)
-            .background(if (friends) Success.copy(alpha = 0.16f) else if (relationship == "outgoing") HarborColors.Tint.copy(alpha = 0.141f) else HarborColors.Ink)
+        Modifier.height(34.dp).alpha(if (!signedIn && !friends) 0.45f else 1f).solid(CircleShape, if (friends) Success.copy(alpha = 0.16f) else if (relationship == "outgoing") HarborColors.Tint.copy(alpha = 0.141f) else HarborColors.Solid)
             .clickable(enabled = signedIn && !busy && !friends, onClick = onClick).padding(horizontal = 13.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {

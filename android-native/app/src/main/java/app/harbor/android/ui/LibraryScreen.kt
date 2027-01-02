@@ -110,6 +110,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import app.harbor.android.ui.theme.solid
 
 /** Harbor's library tabs (views/library.tsx); the tracker ones show only when you're signed in. */
 private enum class LibTab(val label: String, private val tabId: String? = null) {
@@ -487,8 +488,8 @@ private fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onPick: (
         options.forEach { (value, label) ->
             val on = value == selected
             Text(
-                label, color = if (on) HarborColors.Canvas else HarborColors.InkMuted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clip(CircleShape).background(if (on) HarborColors.Ink else Color.Transparent).clickable { onPick(value) }.padding(horizontal = 14.dp, vertical = 8.dp),
+                label, color = if (on) HarborColors.OnSolid else HarborColors.InkMuted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.solid(CircleShape, if (on) HarborColors.Solid else Color.Transparent).clickable { onPick(value) }.padding(horizontal = 14.dp, vertical = 8.dp),
             )
         }
     }

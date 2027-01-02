@@ -79,6 +79,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import app.harbor.android.ui.theme.solid
 
 /*
  * Phone and tablet first-launch setup, laid out as Harbor PC's onboarding modal
@@ -225,15 +226,15 @@ private fun Footer(step: Int, visible: List<Int>, compact: Boolean, short: Boole
     }
     val next: @Composable () -> Unit = {
             Row(
-                Modifier.height(44.dp).clip(RoundedCornerShape(50)).background(HarborColors.Ink)
+                Modifier.height(44.dp).solid(RoundedCornerShape(50), HarborColors.Solid)
                     .clickable(enabled = !busy, role = Role.Button, onClick = onNext).padding(horizontal = 22.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     when { busy -> "Saving…"; step == WELCOME -> "Get Started"; step == DONE -> "Enter Harbor"; else -> "Continue" },
-                    color = HarborColors.Canvas, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                    color = HarborColors.OnSolid, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
                 )
-                Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, tint = HarborColors.Canvas, modifier = Modifier.padding(start = 8.dp).size(15.dp))
+                Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, tint = HarborColors.OnSolid, modifier = Modifier.padding(start = 8.dp).size(15.dp))
             }
     }
     Box(Modifier.fillMaxWidth().height(1.dp).background(HarborColors.EdgeSoft))
@@ -582,8 +583,7 @@ private fun TmdbStep(repository: Repository) {
         }
         val enabled = draft.isNotBlank() && status != "checking" && status != "ok"
         Row(
-            Modifier.height(48.dp).widthIn(min = 104.dp).clip(RoundedCornerShape(12.dp))
-                .background(if (status == "ok") HarborColors.Accent.copy(alpha = 0.16f) else HarborColors.Ink)
+            Modifier.height(48.dp).widthIn(min = 104.dp).solid(RoundedCornerShape(12.dp), if (status == "ok") HarborColors.Accent.copy(alpha = 0.16f) else HarborColors.Solid)
                 .alpha(if (enabled || status == "ok") 1f else 0.5f)
                 .clickable(enabled = enabled, role = Role.Button) { verify() }.padding(horizontal = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -591,14 +591,14 @@ private fun TmdbStep(repository: Repository) {
         ) {
             when (status) {
                 "checking" -> {
-                    CircularProgressIndicator(Modifier.size(14.dp), color = HarborColors.Canvas, strokeWidth = 2.dp)
-                    Text("Checking", color = HarborColors.Canvas, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
+                    CircularProgressIndicator(Modifier.size(14.dp), color = HarborColors.OnSolid, strokeWidth = 2.dp)
+                    Text("Checking", color = HarborColors.OnSolid, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
                 }
                 "ok" -> {
                     Icon(Icons.Rounded.Check, null, tint = HarborColors.Accent, modifier = Modifier.size(14.dp))
                     Text("Saved", color = HarborColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp))
                 }
-                else -> Text("Verify", color = HarborColors.Canvas, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                else -> Text("Verify", color = HarborColors.OnSolid, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -708,9 +708,9 @@ private fun StreamingStep(repository: Repository, compact: Boolean, onSources: (
                             colorFilter = ColorFilter.tint(HarborColors.Tint), modifier = Modifier.padding(horizontal = 10.dp).height(22.dp).fillMaxWidth(),
                         )
                         if (on) Box(
-                            Modifier.align(Alignment.TopEnd).padding(6.dp).size(14.dp).clip(CircleShape).background(HarborColors.Ink),
+                            Modifier.align(Alignment.TopEnd).padding(6.dp).size(14.dp).solid(CircleShape, HarborColors.Solid),
                             contentAlignment = Alignment.Center,
-                        ) { Icon(Icons.Rounded.Check, null, tint = HarborColors.Canvas, modifier = Modifier.size(9.dp)) }
+                        ) { Icon(Icons.Rounded.Check, null, tint = HarborColors.OnSolid, modifier = Modifier.size(9.dp)) }
                     }
                 }
                 repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }

@@ -95,6 +95,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import app.harbor.android.ui.theme.solid
 
 private val Speeds = listOf(0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0)
 private val Sleeps = listOf(0 to "Off", 15 to "15m", 30 to "30m", 45 to "45m", 60 to "1h")
@@ -497,13 +498,12 @@ internal fun LeaveConfirmSheet(
                 Box(
                     Modifier.weight(1f)
                         .heightIn(min = 48.dp)
-                        .clip(CircleShape)
-                        .background(HarborColors.Ink)
+                        .solid(CircleShape, HarborColors.Solid)
                         .clickable(onClick = onConfirm)
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("Leave", color = HarborColors.Canvas, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text("Leave", color = HarborColors.OnSolid, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }
             }
         }

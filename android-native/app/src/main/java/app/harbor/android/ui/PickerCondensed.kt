@@ -86,6 +86,7 @@ import app.harbor.android.i18n.Text
 import coil.compose.AsyncImage
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withTimeoutOrNull
+import app.harbor.android.ui.theme.solid
 
 /*
  * The Condensed picker on phones and tablets: the title's art across the top, the best source with
@@ -299,7 +300,7 @@ internal fun CondensedHero(
             if (refreshNextToBack) PickerButton(Icons.Rounded.Refresh, "Refresh", fill = glass, busy = loading, onClick = onRefresh)
             Spacer(Modifier.weight(1f))
             if (filters != null) Box {
-                PickerButton(Icons.Rounded.Tune, "Filters", fill = if (filters > 0) HarborColors.Ink else glass, tint = if (filters > 0) HarborColors.Canvas else HarborColors.Ink, onClick = onFilters)
+                PickerButton(Icons.Rounded.Tune, "Filters", fill = if (filters > 0) HarborColors.Solid else glass, tint = if (filters > 0) HarborColors.OnSolid else HarborColors.Ink, onClick = onFilters)
                 if (filters > 0) Box(Modifier.align(Alignment.TopEnd).size(17.dp).clip(CircleShape).background(HarborColors.Accent), contentAlignment = Alignment.Center) {
                     Text("$filters", color = HarborColors.OnAccent, fontSize = 10.sp, lineHeight = 10.sp, fontWeight = FontWeight.Bold)
                 }
@@ -395,14 +396,14 @@ internal fun CondensedPick(
         val play: @Composable (Modifier) -> Unit = { modifier ->
             Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
-                    Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(50)).background(if (playable) HarborColors.Ink else HarborColors.Elevated)
+                    Modifier.weight(1f).height(56.dp).solid(RoundedCornerShape(50), if (playable) HarborColors.Solid else HarborColors.Elevated)
                         .clickable(enabled = playable, role = Role.Button) { onPlay(item) }.padding(horizontal = 18.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 ) {
-                    if (playable) Icon(Icons.Rounded.PlayArrow, null, tint = HarborColors.Canvas, modifier = Modifier.size(24.dp))
+                    if (playable) Icon(Icons.Rounded.PlayArrow, null, tint = HarborColors.OnSolid, modifier = Modifier.size(24.dp))
                     Text(
                         if (playable) listOfNotNull(I18n.tr("Play"), current).joinToString(" ") else "Can't play here",
-                        color = if (playable) HarborColors.Canvas else HarborColors.InkSubtle, fontSize = 16.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = if (playable) HarborColors.OnSolid else HarborColors.InkSubtle, fontSize = 16.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
                 DownloadButton(item, 48.dp, onDownload)
@@ -473,12 +474,12 @@ private fun QualitySwitch(byTier: Map<String, RankedStream>, current: String?, m
         byTier.forEach { (tier, item) ->
             val on = tier == current
             Column(
-                Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (on) HarborColors.Ink else Color.Transparent)
+                Modifier.weight(1f).solid(RoundedCornerShape(12.dp), if (on) HarborColors.Solid else Color.Transparent)
                     .semantics { selected = on; role = Role.Tab }.clickable { onTier(tier) }.padding(vertical = 8.dp, horizontal = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp),
             ) {
-                Text(tier, color = if (on) HarborColors.Canvas else HarborColors.Ink, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                Text(sizeLabel(item.stream)?.let { "\u2068$it\u2069" } ?: "–", color = if (on) HarborColors.Canvas.copy(alpha = 0.65f) else HarborColors.InkSubtle, fontSize = 12.sp, maxLines = 1)
+                Text(tier, color = if (on) HarborColors.OnSolid else HarborColors.Ink, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(sizeLabel(item.stream)?.let { "\u2068$it\u2069" } ?: "–", color = if (on) HarborColors.OnSolid.copy(alpha = 0.65f) else HarborColors.InkSubtle, fontSize = 12.sp, maxLines = 1)
             }
         }
     }
@@ -630,12 +631,12 @@ internal fun SourceFiltersSheet(groups: List<FilterGroup>, count: Int, active: B
                     group.options.forEach { (id, label, n) ->
                         val on = id == group.value
                         Row(
-                            Modifier.clip(RoundedCornerShape(50)).background(if (on) HarborColors.Ink else HarborColors.Elevated).semantics { selected = on }
+                            Modifier.solid(RoundedCornerShape(50), if (on) HarborColors.Solid else HarborColors.Elevated).semantics { selected = on }
                                 .clickable { group.onPick(if (on) null else id) }.padding(horizontal = 14.dp, vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            Text(label, color = if (on) HarborColors.Canvas else HarborColors.Ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp))
-                            n?.let { Text("$it", color = if (on) HarborColors.Canvas.copy(alpha = 0.65f) else HarborColors.InkSubtle, fontSize = 12.sp) }
+                            Text(label, color = if (on) HarborColors.OnSolid else HarborColors.Ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp))
+                            n?.let { Text("$it", color = if (on) HarborColors.OnSolid.copy(alpha = 0.65f) else HarborColors.InkSubtle, fontSize = 12.sp) }
                         }
                     }
                 }

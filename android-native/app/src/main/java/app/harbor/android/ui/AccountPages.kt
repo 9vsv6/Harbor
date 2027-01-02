@@ -1064,7 +1064,7 @@ fun NuvioAuthDialog(repository: Repository, onDismiss: () -> Unit, onSuccess: ()
                     enabled = l == null && !busy,
                 ) {
                     if (l != null) {
-                        CircularProgressIndicator(Modifier.size(15.dp), color = HarborColors.Canvas, strokeWidth = 2.dp)
+                        CircularProgressIndicator(Modifier.size(15.dp), color = HarborColors.OnSolid, strokeWidth = 2.dp)
                         Text("Waiting in browser... (${l.userCode})")
                     } else {
                         Text("Sign in with Nuvio")
@@ -1269,7 +1269,7 @@ private fun NuvioAddonsCard(repository: Repository, onOpenAddons: () -> Unit) {
     }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         HButton(onClick = { sync() }, enabled = !busy) {
-            if (busy) CircularProgressIndicator(Modifier.size(16.dp), color = HarborColors.Canvas, strokeWidth = 2.dp)
+            if (busy) CircularProgressIndicator(Modifier.size(16.dp), color = HarborColors.OnSolid, strokeWidth = 2.dp)
             Text(if (busy) "Syncing…" else "Sync now")
         }
         HGhostButton(onClick = onOpenAddons) { Text("Manage") }
@@ -1318,7 +1318,7 @@ private fun PhoneNuvioAddonsCard(repository: Repository, onOpenAddons: () -> Uni
                     Text(if (addons?.size == 1) "ADDON SYNCED" else "ADDONS SYNCED", color = HarborColors.InkSubtle, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.72.sp)
                 }
                 HButton(onClick = { scope.launch { sync() } }, enabled = !busy) {
-                    if (busy) CircularProgressIndicator(Modifier.size(16.dp), color = HarborColors.Canvas, strokeWidth = 2.dp)
+                    if (busy) CircularProgressIndicator(Modifier.size(16.dp), color = HarborColors.OnSolid, strokeWidth = 2.dp)
                     Text(if (busy) "Syncing…" else "Sync now")
                 }
                 HGhostButton(onClick = onOpenAddons) { Text("Manage") }

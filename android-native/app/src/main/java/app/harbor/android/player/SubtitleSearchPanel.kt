@@ -42,6 +42,7 @@ import app.harbor.android.data.SubtitleNames
 import app.harbor.android.i18n.I18n
 import app.harbor.android.i18n.Text
 import app.harbor.android.ui.HarborColors
+import app.harbor.android.ui.theme.solid
 
 private val SearchMuted get() = HarborColors.Tint.copy(alpha = 0.6f)
 private val SearchSubtle get() = HarborColors.Tint.copy(alpha = 0.451f)
@@ -228,8 +229,8 @@ internal fun SubtitleSearchPanel(state: PlayerState, actions: PlayerActions, mod
 @Composable
 private fun FilterChip(label: String, on: Boolean, onClick: () -> Unit) {
     Box(
-        Modifier.clip(RoundedCornerShape(50)).background(if (on) HarborColors.Tint else SearchRaised).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 5.dp),
-    ) { Text(label, color = if (on) HarborColors.OnTint else SearchMuted, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+        Modifier.solid(RoundedCornerShape(50), if (on) HarborColors.Solid else SearchRaised).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 5.dp),
+    ) { Text(label, color = if (on) HarborColors.OnSolid else SearchMuted, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
 }
 
 @Composable

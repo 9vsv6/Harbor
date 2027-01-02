@@ -126,14 +126,14 @@ internal fun SyncPositionChoices(selectedPosition: String, onSelect: (String) ->
         // shared.tsx Segmented: 44dp buttons, 2dp gaps, 4dp canvas inset; wraps on phones.
         FlowRow(
             Modifier.drawBehind {
-                drawRoundRect(HarborColors.Ink, Offset(x.value, y.value), Size(width.value, height.value), CornerRadius(6.dp.toPx()))
+                drawRoundRect(HarborColors.Solid, Offset(x.value, y.value), Size(width.value, height.value), CornerRadius(6.dp.toPx()))
             },
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             listOf("top-left" to "Top left", "top-right" to "Top right", "bottom-left" to "Bottom left", "bottom-right" to "Bottom right", "bottom-center" to "Bottom center").forEach { (value, label) ->
                 val selected = selectedPosition == value
-                val color by animateColorAsState(if (selected) HarborColors.Canvas else HarborColors.InkSubtle, tween(200), label = "sync position text")
+                val color by animateColorAsState(if (selected) HarborColors.OnSolid else HarborColors.InkSubtle, tween(200), label = "sync position text")
                 androidx.compose.foundation.layout.Box(
                     Modifier.height(44.dp).clip(RoundedCornerShape(6.dp))
                         .onGloballyPositioned { bounds[value] = it.boundsInParent() }

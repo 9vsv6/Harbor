@@ -99,6 +99,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withPermit
+import app.harbor.android.ui.theme.solid
 
 /*
  * Harbor's streaming services on phones and tablets, as PC's desktop has them:
@@ -370,11 +371,11 @@ private fun CategoryPills(active: String, side: Dp, onPick: (String) -> Unit) {
                 val on = c.id == active
                 Box(
                     Modifier
-                        .then(if (on) Modifier.clip(CircleShape).background(HarborColors.Ink) else Modifier.glass(CircleShape, if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.4f), HarborColors.EdgeSoft))
+                        .then(if (on) Modifier.solid(CircleShape, HarborColors.Solid) else Modifier.glass(CircleShape, if (HarborGlass.on) HarborColors.Surface else HarborColors.Canvas.copy(alpha = 0.4f), HarborColors.EdgeSoft))
                         .clickable { onPick(c.id) }
                         .padding(horizontal = 16.dp, vertical = 7.dp),
                 ) {
-                    Text(I18n.tr(c.label), color = if (on) HarborColors.Canvas else HarborColors.InkMuted, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                    Text(I18n.tr(c.label), color = if (on) HarborColors.OnSolid else HarborColors.InkMuted, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                 }
             }
         }

@@ -70,6 +70,7 @@ import app.harbor.android.ui.HarborDisplay
 import app.harbor.android.ui.HarborFonts
 import coil.compose.AsyncImage
 import java.util.Locale
+import app.harbor.android.ui.theme.solid
 
 internal const val HeroBadgeBase = "https://harborcommunity.site/themes/api/images/badges"
 
@@ -158,7 +159,7 @@ internal fun HeroAction(label: String, icon: ImageVector, enabled: Boolean = tru
     val background by animateColorAsState(when {
         restricted -> HarborColors.SurfaceSolid.copy(alpha = 0.5f)
         dangerHover && active -> ProfileDanger.copy(alpha = 0.12f)
-        primary -> HarborColors.Ink.copy(alpha = if (active) 0.9f else 1f)
+        primary -> HarborColors.solid(if (active) 0.9f else 1f)
         active -> if (compact) HarborColors.Elevated else HarborColors.Raised
         compact -> HarborColors.ElevatedSolid.copy(alpha = 0.7f)
         else -> HarborColors.Surface
@@ -166,13 +167,13 @@ internal fun HeroAction(label: String, icon: ImageVector, enabled: Boolean = tru
     val foreground by animateColorAsState(when {
         restricted -> HarborColors.InkSubtle
         dangerHover && active -> ProfileDanger
-        primary -> HarborColors.Canvas
+        primary -> HarborColors.OnSolid
         muted -> HarborColors.InkMuted
         else -> HarborColors.Ink
     }, tween(150), label = "hero button foreground")
     val shape = RoundedCornerShape(if (compact) 50.dp else 6.dp)
     Row(Modifier.heightIn(min = if (compact) 30.dp else 44.dp).alpha(if (restricted) 0.6f else if (enabled) 1f else 0.7f)
-        .clip(shape).background(background)
+        .solid(shape, background)
         .then(if (!primary) Modifier.border(1.dp, if (dangerHover && active && muted) ProfileDanger.copy(alpha = 0.3f) else if (compact || restricted) HarborColors.EdgeSoft else HeroEdge, shape) else Modifier)
         .hoverable(interaction).clickable(enabled = enabled, interactionSource = interaction, indication = null, onClick = onClick)
         .padding(horizontal = if (compact) 12.dp else 16.dp, vertical = 6.dp),

@@ -41,6 +41,7 @@ import app.harbor.android.data.PhoneSetup
 import app.harbor.android.data.Repository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import app.harbor.android.ui.theme.solid
 
 /** A harbor://send-to-tv link from the TV's QR code: where the TV is and its code. */
 data class TvLink(val host: String)
@@ -147,8 +148,8 @@ fun SendToTvDialog(repository: Repository, link: TvLink?, onClose: () -> Unit) {
 @Composable
 private fun DialogButton(label: String, primary: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
     androidx.compose.foundation.layout.Box(
-        modifier.clip(RoundedCornerShape(12.dp)).background(if (primary) HarborColors.Ink else HarborColors.Elevated)
+        modifier.solid(RoundedCornerShape(12.dp), if (primary) HarborColors.Solid else HarborColors.Elevated)
             .clickable(onClick = onClick).padding(vertical = 12.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(label, color = if (primary) HarborColors.Canvas else HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+    ) { Text(label, color = if (primary) HarborColors.OnSolid else HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
 }

@@ -48,6 +48,7 @@ import app.harbor.android.ui.settingsSwitchColors
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 import java.util.Locale
+import app.harbor.android.ui.theme.solid
 
 /** The rate button's window: your own rating and review on top, then your friends' and everyone's (PC's title-reviews-panel.tsx). */
 @Composable
@@ -187,9 +188,9 @@ private fun Message(text: String, action: String?, onAction: () -> Unit) {
 
 @Composable
 private fun SmallPill(label: String, icon: ImageVector, on: Boolean, onClick: () -> Unit) {
-    val ink = if (on) HarborColors.Canvas else HarborColors.InkMuted
+    val ink = if (on) HarborColors.OnSolid else HarborColors.InkMuted
     Row(
-        Modifier.clip(CircleShape).background(if (on) HarborColors.Ink else HarborColors.Surface)
+        Modifier.solid(CircleShape, if (on) HarborColors.Solid else HarborColors.Surface)
             .border(1.dp, if (on) Color.Transparent else HarborColors.EdgeSoft, CircleShape).clickable(onClick = onClick).padding(horizontal = 13.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
@@ -327,12 +328,12 @@ private fun YourRating(
                         ) { Icon(painterResource(R.drawable.ui_unrate), "Remove rating", tint = HarborColors.InkMuted, modifier = Modifier.size(17.dp)) }
                         val enabled = !busy && dirty
                         Row(
-                            Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(14.dp))
-                                .background(HarborColors.Ink.copy(alpha = if (enabled) 1f else 0.4f)).clickable(enabled = enabled, onClick = ::save),
+                            Modifier.weight(1f).height(46.dp)
+                                .solid(RoundedCornerShape(14.dp), HarborColors.solid(if (enabled) 1f else 0.4f)).clickable(enabled = enabled, onClick = ::save),
                             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            if (busy) CircularProgressIndicator(Modifier.size(15.dp), color = HarborColors.Canvas, strokeWidth = 2.dp)
-                            Text(if (existing != null) "Save changes" else "Save rating", color = HarborColors.Canvas, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+                            if (busy) CircularProgressIndicator(Modifier.size(15.dp), color = HarborColors.OnSolid, strokeWidth = 2.dp)
+                            Text(if (existing != null) "Save changes" else "Save rating", color = HarborColors.OnSolid, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }

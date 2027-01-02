@@ -85,6 +85,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
+import app.harbor.android.ui.theme.solid
 
 // Parts of Harbor PC's eBook source settings (src/views/ebook/ebook-sources-panel.tsx) that the Sources & Extensions page shows.
 
@@ -122,9 +123,9 @@ private fun SourceButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val fg = if (primary) HarborColors.Canvas else if (danger) Danger else HarborColors.Ink
+    val fg = if (primary) HarborColors.OnSolid else if (danger) Danger else HarborColors.Ink
     Row(
-        modifier.height(40.dp).clip(RoundedCornerShape(8.dp)).background(if (primary) HarborColors.Ink else HarborColors.Elevated)
+        modifier.height(40.dp).solid(RoundedCornerShape(8.dp), if (primary) HarborColors.Solid else HarborColors.Elevated)
             .clickable(enabled = enabled && !busy, onClick = onClick).padding(horizontal = 16.dp)
             .let { if (enabled) it else it.then(Modifier) },
         verticalAlignment = Alignment.CenterVertically,
@@ -142,10 +143,10 @@ private fun SourceButton(
 private fun SourceSwitch(checked: Boolean, label: String, onToggle: () -> Unit) {
     val knob by androidx.compose.animation.core.animateDpAsState(if (checked) 21.dp else 3.dp, label = "knob")
     Box(
-        Modifier.size(width = 44.dp, height = 26.dp).clip(CircleShape).background(if (checked) HarborColors.Ink else HarborColors.Raised)
+        Modifier.size(width = 44.dp, height = 26.dp).clip(CircleShape).background(if (checked) HarborColors.SwitchOn else HarborColors.Raised)
             .clickable(onClickLabel = label, onClick = onToggle),
     ) {
-        Box(Modifier.offset(x = knob, y = 3.dp).size(20.dp).clip(CircleShape).background(HarborColors.Canvas))
+        Box(Modifier.offset(x = knob, y = 3.dp).size(20.dp).clip(CircleShape).background(HarborColors.SwitchKnob))
     }
 }
 

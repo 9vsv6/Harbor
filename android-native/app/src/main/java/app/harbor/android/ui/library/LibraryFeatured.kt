@@ -39,6 +39,7 @@ import coil.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import app.harbor.android.ui.theme.solid
 
 // featured-picks.ts: keep random picks for a tab throughout this process, favouring backdrops.
 private val featuredIds = mutableMapOf<String, List<String>>()
@@ -131,9 +132,9 @@ internal fun LibraryFeaturedHero(repository: Repository, metas: List<Meta>, tab:
 /** components/hero.tsx: filled primary Play and canvas secondary membership action. */
 @Composable
 private fun LibraryHeroAction(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, primary: Boolean = false, onClick: () -> Unit) {
-    val ink = if (primary) HarborColors.Canvas else HarborColors.Ink
+    val ink = if (primary) HarborColors.OnSolid else HarborColors.Ink
     val tablet = LocalConfiguration.current.screenWidthDp >= 720
-    Row(Modifier.height(if (tablet) 48.dp else 40.dp).clip(CircleShape).background(if (primary) HarborColors.Ink else HarborColors.Canvas.copy(alpha = 0.8f))
+    Row(Modifier.height(if (tablet) 48.dp else 40.dp).solid(CircleShape, if (primary) HarborColors.Solid else HarborColors.Canvas.copy(alpha = 0.8f))
         .clickable(onClick = onClick).padding(horizontal = if (tablet) 24.dp else 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Icon(icon, null, tint = ink, modifier = Modifier.size(if (tablet) 18.dp else 16.dp))
         Text(label, color = ink, fontSize = if (tablet) 15.sp else 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)

@@ -84,6 +84,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
+import app.harbor.android.ui.theme.solid
 
 private const val MIN = 60_000L
 private const val SLOT = 30 * MIN
@@ -164,8 +165,8 @@ internal fun GuidePage(
                 val away by remember(start, laneWidth) { derivedStateOf { abs(scroll - nowScroll()) > laneWidth * 0.6f } }
                 if (away) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 20.dp + LocalBarInset.current)) {
                     Text(
-                        "Back to now", color = HarborColors.Canvas, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.clip(CircleShape).background(HarborColors.Ink).clickable {
+                        "Back to now", color = HarborColors.OnSolid, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.solid(CircleShape, HarborColors.Solid).clickable {
                             scope.launch { Animatable(scroll).animateTo(nowScroll()) { scroll = value } }
                         }.padding(horizontal = 18.dp, vertical = 10.dp),
                     )

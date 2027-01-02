@@ -58,6 +58,7 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.harbor.android.ui.theme.solid
 
 /*
  * Harbor's settings kit (src/views/settings/kit.tsx, shared.tsx and the .hset-* styles in
@@ -347,10 +348,9 @@ fun <T> OptionScale(options: List<Pair<T, String>>, isSelected: (T) -> Boolean, 
             options.forEach { (value, label) ->
                 val on = isSelected(value)
                 Box(
-                    Modifier.heightIn(min = 40.dp).widthIn(min = 52.dp).clip(RoundedCornerShape(12.dp))
-                        .background(if (on) HarborColors.Ink else HarborColors.Elevated).clickable { onPick(value) }.padding(horizontal = 15.dp, vertical = 8.dp),
+                    Modifier.heightIn(min = 40.dp).widthIn(min = 52.dp).solid(RoundedCornerShape(12.dp), if (on) HarborColors.Solid else HarborColors.Elevated).clickable { onPick(value) }.padding(horizontal = 15.dp, vertical = 8.dp),
                     contentAlignment = Alignment.Center,
-                ) { Text(label, color = if (on) HarborColors.Canvas else HarborColors.InkMuted, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+                ) { Text(label, color = if (on) HarborColors.OnSolid else HarborColors.InkMuted, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
             }
         }
         return
@@ -363,12 +363,11 @@ fun <T> OptionScale(options: List<Pair<T, String>>, isSelected: (T) -> Boolean, 
         options.forEach { (value, label) ->
             val on = isSelected(value)
             Box(
-                Modifier.heightIn(min = 40.dp).widthIn(min = 48.dp).clip(RoundedCornerShape(6.dp))
-                    .background(if (on) HarborColors.Ink else Color.Transparent)
+                Modifier.heightIn(min = 40.dp).widthIn(min = 48.dp).solid(RoundedCornerShape(6.dp), if (on) HarborColors.Solid else Color.Transparent)
                     .clickable { onPick(value) }.padding(horizontal = 12.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(label, color = if (on) HarborColors.Canvas else HarborColors.InkSubtle, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(label, color = if (on) HarborColors.OnSolid else HarborColors.InkSubtle, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -379,7 +378,7 @@ private val ButtonShape = RoundedCornerShape(8.dp)
 /** Harbor's ROW_ACTION_PRIMARY: ink on canvas. */
 @Composable
 fun HButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable RowScope.() -> Unit) {
-    HarborButton(onClick, modifier, enabled, HarborColors.Ink, HarborColors.Canvas, null, content)
+    HarborButton(onClick, modifier, enabled, HarborColors.Solid, HarborColors.OnSolid, null, content)
 }
 
 /** Harbor's ROW_ACTION: elevated, soft edge, muted text. */
@@ -428,7 +427,7 @@ private fun HarborButton(
             } else Modifier)
             .then(
                 if (!focused && background == HarborColors.Elevated) Modifier.glass(ButtonShape, background, border ?: Color.Transparent)
-                else Modifier.clip(ButtonShape).background(if (focused) HarborColors.Ink else background)
+                else Modifier.solid(ButtonShape, if (focused) HarborColors.Ink else background)
                     .then(if (border != null && !focused) Modifier.border(1.dp, border, ButtonShape) else Modifier),
             )
             .clickable(source, if (tv) null else androidx.compose.foundation.LocalIndication.current, enabled = enabled, onClick = onClick)

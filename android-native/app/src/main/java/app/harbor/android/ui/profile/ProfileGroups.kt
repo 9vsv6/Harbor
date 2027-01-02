@@ -42,6 +42,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
+import app.harbor.android.ui.theme.solid
 
 @Composable
 internal fun ProfileGroupsPanel(p: HarborProfile.Summary, actor: ProfileAccount, liveVersion: Int, onOpenProfile: (String) -> Unit = {}, onOpenGroup: ((String) -> Unit)? = null) {
@@ -331,8 +332,8 @@ private fun ProfileCreateGroup(actor: ProfileAccount, onClose: () -> Unit, onCre
                             if (value.contains(',')) addTag(value.substringBefore(',')) else draft = value.take(24)
                         }, placeholder = "Add tags (anime, horror, cozy...)", singleLine = true, enabled = !busy, modifier = Modifier.weight(1f))
                         val can = !busy && draft.isNotBlank()
-                        Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(if (can) HarborColors.Ink else HarborColors.Elevated).clickable(enabled = can) { addTag(draft) }, contentAlignment = Alignment.Center) {
-                            Icon(Icons.Rounded.Add, "Add tag", tint = if (can) HarborColors.Canvas else HarborColors.InkSubtle, modifier = Modifier.size(22.dp))
+                        Box(Modifier.size(48.dp).solid(RoundedCornerShape(14.dp), if (can) HarborColors.Solid else HarborColors.Elevated).clickable(enabled = can) { addTag(draft) }, contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.Add, "Add tag", tint = if (can) HarborColors.OnSolid else HarborColors.InkSubtle, modifier = Modifier.size(22.dp))
                         }
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -367,8 +368,8 @@ private fun ProfileCreateGroup(actor: ProfileAccount, onClose: () -> Unit, onCre
 
 @Composable
 private fun TagPill(tag: String, icon: androidx.compose.ui.graphics.vector.ImageVector, action: String?, on: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    val ink = if (on) HarborColors.Canvas else HarborColors.InkMuted
-    Row(Modifier.clip(CircleShape).background(if (on) HarborColors.Ink else HarborColors.Elevated).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 13.dp, vertical = 8.dp),
+    val ink = if (on) HarborColors.OnSolid else HarborColors.InkMuted
+    Row(Modifier.solid(CircleShape, if (on) HarborColors.Solid else HarborColors.Elevated).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 13.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         if (!on) Icon(icon, action, tint = ink, modifier = Modifier.size(14.dp))
         Text(tag, color = ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)

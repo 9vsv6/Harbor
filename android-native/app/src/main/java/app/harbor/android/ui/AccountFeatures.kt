@@ -50,6 +50,7 @@ import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import app.harbor.android.ui.theme.solid
 
 /** PC: settings/account/startup-defaults.tsx and picker-background.tsx. Touch only. */
 @Composable
@@ -154,8 +155,7 @@ internal fun AccountPinPrompt(title: String, onDismiss: () -> Unit, onVerify: su
                     repeat(4) { i ->
                         val filled = pin.length > i
                         Box(
-                            Modifier.size(if (filled) 15.dp else 14.dp).clip(CircleShape)
-                                .background(if (filled) HarborColors.Ink else Color.Transparent)
+                            Modifier.size(if (filled) 15.dp else 14.dp).solid(CircleShape, if (filled) HarborColors.Solid else Color.Transparent)
                                 .border(1.5.dp, if (filled) HarborColors.Ink else HarborColors.EdgeSoft, CircleShape),
                         )
                     }
@@ -554,23 +554,6 @@ internal fun NuvioSignOutDialog(repository: Repository, onDismiss: () -> Unit) {
         confirmButton = { TextButton(enabled = !busy, onClick = { scope.launch {
             busy = true
             try { repository.accounts.nuvioSignOut(); onDismiss() }
-            catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-            catch (e: Exception) { error = e.message ?: "Could not sign out." }
-            finally { busy = false }
-        } }) { Text(if (busy) "Signing out…" else "Sign out") } },
-        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("Cancel") } })
-}
-
-@Composable
-internal fun RootSignOutDialog(repository: Repository, onDismiss: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    AlertDialog(onDismissRequest = { if (!busy) onDismiss() }, containerColor = HarborColors.Canvas,
-        title = { Text("Sign out of Harbor?") }, text = { Text(error ?: "Your profile, friends and messages stay on your account. Sign in again any time.") },
-        confirmButton = { TextButton(enabled = !busy, onClick = { scope.launch {
-            busy = true
-            try { repository.accounts.harborSignOut(); onDismiss() }
             catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
             catch (e: Exception) { error = e.message ?: "Could not sign out." }
             finally { busy = false }

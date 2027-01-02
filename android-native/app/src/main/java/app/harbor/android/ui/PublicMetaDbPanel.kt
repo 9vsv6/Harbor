@@ -55,6 +55,7 @@ import app.harbor.android.data.PmdbTarget
 import app.harbor.android.data.PublicMetaDb
 import app.harbor.android.data.Repository
 import kotlinx.coroutines.launch
+import app.harbor.android.ui.theme.solid
 
 /*
  * PublicMetaDB, as Harbor's publicmetadb-panel.tsx (Settings → Trackers), the PMDB tab in
@@ -238,8 +239,8 @@ fun PmdbLibraryTab(repository: Repository, grid: @Composable (List<Meta>) -> Uni
                 val on = l.id == listId || (listId == null && l.type == "watchlist")
                 Text(
                     "${l.name} · ${l.itemCount}",
-                    color = if (on) HarborColors.Canvas else HarborColors.InkMuted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) HarborColors.Ink else HarborColors.Elevated)
+                    color = if (on) HarborColors.OnSolid else HarborColors.InkMuted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.solid(RoundedCornerShape(50), if (on) HarborColors.Solid else HarborColors.Elevated)
                         .clickable { repository.accounts.setPmdbList(if (l.type == "watchlist") null else l.id) }.padding(horizontal = 14.dp, vertical = 8.dp),
                 )
             }
@@ -285,7 +286,7 @@ fun AddToPmdbButton(repository: Repository, meta: Meta) {
     if (!ready || target == null) return
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(
-            Modifier.clip(RoundedCornerShape(50)).background(if (inList) HarborColors.Ink else HarborColors.Elevated)
+            Modifier.solid(RoundedCornerShape(50), if (inList) HarborColors.Solid else HarborColors.Elevated)
                 .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(50))
                 .clickable(enabled = !busy) {
                     scope.launch {
@@ -300,8 +301,8 @@ fun AddToPmdbButton(repository: Repository, meta: Meta) {
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Image(painterResource(R.drawable.logo_publicmetadb), null, Modifier.size(18.dp).clip(RoundedCornerShape(4.dp)))
-            Icon(if (inList) Icons.Rounded.Check else Icons.Rounded.Add, null, tint = if (inList) HarborColors.Canvas else HarborColors.Ink, modifier = Modifier.size(16.dp))
-            Text(app.harbor.android.i18n.I18n.with(if (inList) "In {name}" else "Add to {name}", listName), color = if (inList) HarborColors.Canvas else HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Icon(if (inList) Icons.Rounded.Check else Icons.Rounded.Add, null, tint = if (inList) HarborColors.OnSolid else HarborColors.Ink, modifier = Modifier.size(16.dp))
+            Text(app.harbor.android.i18n.I18n.with(if (inList) "In {name}" else "Add to {name}", listName), color = if (inList) HarborColors.OnSolid else HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         }
         error?.let { Text(it, color = Danger, fontSize = 12.5.sp) }
     }

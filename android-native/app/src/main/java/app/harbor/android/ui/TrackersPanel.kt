@@ -188,8 +188,8 @@ private fun TrackerToggle(title: String, body: String?, checked: Boolean, lockRe
                     (lockReason ?: body)?.let { Text(it, color = if (lockReason == null) HarborColors.InkMuted else HarborColors.InkSubtle, fontSize = 15.5.sp, lineHeight = 22.sp) }
                 }
             }
-            Box(Modifier.size(48.dp, 32.dp).clip(CircleShape).background(if (effective) HarborColors.Ink else HarborColors.Raised)) {
-                Box(Modifier.padding(3.dp).offset(x = knob).size(26.dp).clip(CircleShape).background(HarborColors.Canvas))
+            Box(Modifier.size(48.dp, 32.dp).clip(CircleShape).background(if (effective) HarborColors.SwitchOn else HarborColors.Raised)) {
+                Box(Modifier.padding(3.dp).offset(x = knob).size(26.dp).clip(CircleShape).background(HarborColors.SwitchKnob))
             }
         }
     }

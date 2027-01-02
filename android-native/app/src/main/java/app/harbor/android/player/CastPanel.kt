@@ -57,6 +57,7 @@ import app.harbor.android.i18n.Text
 import app.harbor.android.ui.HarborColors
 import com.google.android.gms.cast.framework.CastContext
 import kotlinx.coroutines.delay
+import app.harbor.android.ui.theme.solid
 
 /** A Chromecast, or speaker, on this network. */
 private data class CastDevice(val id: String, val name: String, val detail: String?, val speaker: Boolean, val connecting: Boolean, val connected: Boolean)
@@ -196,8 +197,8 @@ private fun NothingFound(modifier: Modifier, onScan: () -> Unit) {
             )
         }
         Text(
-            "Scan again", color = HarborColors.OnTint, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-            modifier = modifier.clip(RoundedCornerShape(50)).background(HarborColors.Tint).clickable(onClick = onScan).padding(horizontal = 18.dp, vertical = 9.dp),
+            "Scan again", color = HarborColors.OnSolid, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            modifier = modifier.solid(RoundedCornerShape(50), HarborColors.Solid).clickable(onClick = onScan).padding(horizontal = 18.dp, vertical = 9.dp),
         )
     }
 }

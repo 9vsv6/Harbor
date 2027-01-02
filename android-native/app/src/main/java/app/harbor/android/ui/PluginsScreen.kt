@@ -76,6 +76,7 @@ import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.animation.core.animateFloat
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import app.harbor.android.ui.theme.solid
 
 /*
  * Harbor's Plugins page (the puzzle in the sidebar): each installed plugin's own home rows, and
@@ -422,11 +423,11 @@ private fun PluginHero(rows: List<PluginBrowse.Row>, modifier: Modifier, wide: B
                     if (line.isNotBlank()) Text(line, color = Color(0xCCFFFFFF), fontSize = 13.sp, maxLines = 1)
                     t.plot?.takeIf { it.isNotBlank() }?.let { Text(it, color = Color(0xCCFFFFFF), fontSize = 14.sp, lineHeight = 20.sp, maxLines = if (wide) 3 else 2, overflow = TextOverflow.Ellipsis) }
                     Row(
-                        Modifier.padding(top = 4.dp).clip(RoundedCornerShape(50)).background(Color.White).clickable { onOpen(t.item) }.padding(horizontal = 22.dp, vertical = 10.dp),
+                        Modifier.padding(top = 4.dp).solid(RoundedCornerShape(50), if (HarborGlass.on) HarborColors.Solid else Color.White).clickable { onOpen(t.item) }.padding(horizontal = 22.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Icon(Icons.Rounded.PlayArrow, null, tint = Color.Black, modifier = Modifier.size(20.dp))
-                        Text(if (t.movieData != null) "Play" else "Episodes", color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Icon(Icons.Rounded.PlayArrow, null, tint = if (HarborGlass.on) HarborColors.OnSolid else Color.Black, modifier = Modifier.size(20.dp))
+                        Text(if (t.movieData != null) "Play" else "Episodes", color = if (HarborGlass.on) HarborColors.OnSolid else Color.Black, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -606,11 +607,11 @@ fun PluginTitleScreen(key: String, onBack: () -> Unit, onLinks: (label: String, 
                 if (title == null && error == null) CircularProgressIndicator(Modifier.size(24.dp), color = HarborColors.Accent, strokeWidth = 2.dp)
                 title?.movieData?.let { data ->
                     Row(
-                        Modifier.clip(RoundedCornerShape(50)).background(HarborColors.Ink).clickable { play(title?.name.orEmpty(), data) }.padding(horizontal = 26.dp, vertical = 12.dp),
+                        Modifier.solid(RoundedCornerShape(50), HarborColors.Solid).clickable { play(title?.name.orEmpty(), data) }.padding(horizontal = 26.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Icon(Icons.Rounded.PlayArrow, null, tint = HarborColors.Canvas)
-                        Text("Play", color = HarborColors.Canvas, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        Icon(Icons.Rounded.PlayArrow, null, tint = HarborColors.OnSolid)
+                        Text("Play", color = HarborColors.OnSolid, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 title?.plot?.takeIf { it.isNotBlank() }?.let { Text(it, color = HarborColors.InkMuted, fontSize = 15.sp, lineHeight = 22.sp) }
@@ -626,9 +627,9 @@ fun PluginTitleScreen(key: String, onBack: () -> Unit, onLinks: (label: String, 
                         items(seasons) { s ->
                             val on = s == season
                             Text(
-                                "Season $s", color = if (on) HarborColors.Canvas else HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                                "Season $s", color = if (on) HarborColors.OnSolid else HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.then(
-                                    if (on) Modifier.clip(RoundedCornerShape(50)).background(HarborColors.Ink)
+                                    if (on) Modifier.solid(RoundedCornerShape(50), HarborColors.Solid)
                                     else Modifier.glass(RoundedCornerShape(50), HarborColors.Elevated),
                                 ).clickable { season = s }.padding(horizontal = 14.dp, vertical = 8.dp),
                             )

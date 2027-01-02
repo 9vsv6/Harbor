@@ -105,6 +105,7 @@ import coil.request.ImageRequest
 import coil.size.Precision
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.withPermit
+import app.harbor.android.ui.theme.solid
 
 private object CardEnrichment {
     private const val TTL_MS = 30 * 60_000L
@@ -300,13 +301,13 @@ fun HeroCarousel(
                         MetaLine(meta)
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                             Row(
-                                Modifier.height(if (compact) 44.dp else 52.dp).clip(RoundedCornerShape(50)).background(HarborColors.Tint)
+                                Modifier.height(if (compact) 44.dp else 52.dp).solid(RoundedCornerShape(50), HarborColors.Solid)
                                     .clickable { onPlay(meta) }.padding(horizontal = if (compact) 24.dp else 30.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Icon(Icons.Rounded.PlayArrow, null, tint = HarborColors.OnTint, modifier = Modifier.size(24.dp))
-                                Text("Play", color = HarborColors.OnTint, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                                Icon(Icons.Rounded.PlayArrow, null, tint = HarborColors.OnSolid, modifier = Modifier.size(24.dp))
+                                Text("Play", color = HarborColors.OnSolid, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                             }
                             val listed = inMyList(meta)
                             GlassCircle(if (listed) Icons.Rounded.Check else Icons.Rounded.Add, if (listed) "In My List" else "Add to My List", if (listed) HarborColors.Accent else Color.White) {
@@ -343,8 +344,7 @@ fun HeroCarousel(
                         contentAlignment = Alignment.Center,
                     ) {
                         Box(
-                            Modifier.height(6.dp).width(dotWidth).clip(RoundedCornerShape(50))
-                                .background(
+                            Modifier.height(6.dp).width(dotWidth).solid(RoundedCornerShape(50), 
                                     if (wide && !fullBleed) (if (i == index) HarborColors.Ink else HarborColors.InkMuted.copy(alpha = 0.7f))
                                     else if (i == index) HarborColors.Accent else HarborColors.Ink.copy(alpha = 0.2f),
                                 ),
@@ -429,12 +429,12 @@ private fun TabletHeroSlide(
             Spacer(Modifier.height(18.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
-                    Modifier.height(48.dp).clip(RoundedCornerShape(50)).background(HarborColors.Ink).clickable { onPlay(meta) }.padding(horizontal = 28.dp),
+                    Modifier.height(48.dp).solid(RoundedCornerShape(50), HarborColors.Solid).clickable { onPlay(meta) }.padding(horizontal = 28.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Icon(Icons.Rounded.PlayArrow, null, tint = HarborColors.Canvas, modifier = Modifier.size(22.dp))
-                    Text("Play", color = HarborColors.Canvas, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Icon(Icons.Rounded.PlayArrow, null, tint = HarborColors.OnSolid, modifier = Modifier.size(22.dp))
+                    Text("Play", color = HarborColors.OnSolid, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 }
                 val listed = inMyList(meta)
                 Row(
@@ -518,10 +518,10 @@ private fun PosterSlide(meta: Meta, onOpen: (Meta) -> Unit, onTrailer: (Boolean)
             TitleArt(meta, maxHeight = 84, center = true)
             HeroFacts(meta)
             Box(
-                Modifier.padding(top = 2.dp).height(48.dp).widthIn(min = 180.dp).clip(RoundedCornerShape(50)).background(HarborColors.Tint)
+                Modifier.padding(top = 2.dp).height(48.dp).widthIn(min = 180.dp).solid(RoundedCornerShape(50), HarborColors.Solid)
                     .clickable { onOpen(meta) }.padding(horizontal = 32.dp),
                 contentAlignment = Alignment.Center,
-            ) { Text("View details", color = HarborColors.OnTint, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+            ) { Text("View details", color = HarborColors.OnSolid, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
         }
     }
 }

@@ -79,6 +79,7 @@ import app.harbor.android.data.Repository
 import app.harbor.android.data.StreamingServices
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
+import app.harbor.android.ui.theme.solid
 
 /*
  * Harbor's Streaming services page (settings/streaming-sources-panel/debrid-tab.tsx) and the
@@ -164,8 +165,8 @@ private fun DebridKeyField(repository: Repository, service: DebridService, saved
             }
             if (draft.trim() != saved.orEmpty()) {
                 Text(
-                    if (draft.isBlank()) "Remove" else "Save", color = HarborColors.Canvas, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(HarborColors.Ink).clickable { save() }.padding(horizontal = 12.dp, vertical = 7.dp),
+                    if (draft.isBlank()) "Remove" else "Save", color = HarborColors.OnSolid, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.solid(RoundedCornerShape(8.dp), HarborColors.Solid).clickable { save() }.padding(horizontal = 12.dp, vertical = 7.dp),
                 )
             } else if (draft.isNotEmpty()) {
                 Icon(
@@ -258,7 +259,7 @@ private fun DebridCard(repository: Repository, service: DebridService, saved: St
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     val changed = draft.isNotEmpty() && draft != saved.orEmpty()
                     if (!connected || changed) HButton(onClick = { save(draft) }, enabled = changed && !busy) {
-                        if (busy) CircularProgressIndicator(Modifier.size(15.dp), color = HarborColors.Canvas, strokeWidth = 2.dp)
+                        if (busy) CircularProgressIndicator(Modifier.size(15.dp), color = HarborColors.OnSolid, strokeWidth = 2.dp)
                         Text(if (busy) "Checking" else "Connect")
                     }
                     if (connected && !changed) HGhostButton(onClick = { save("") }, enabled = !busy) { Text("Remove") }
@@ -307,7 +308,7 @@ internal fun UsenetBlock(repository: Repository) {
             }
             val ok = url.startsWith("http") || url.startsWith("stremio://")
             Row(
-                Modifier.height(46.dp).clip(RoundedCornerShape(8.dp)).background(if (ok) HarborColors.Ink else HarborColors.Elevated)
+                Modifier.height(46.dp).solid(RoundedCornerShape(8.dp), if (ok) HarborColors.Solid else HarborColors.Elevated)
                     .clickable(enabled = ok) {
                         scope.launch {
                             note = runCatching { repository.installAddon(url) }.fold({ url = ""; "Installed ${it.manifest.name}." }, { "Couldn't install: ${it.message}" })
@@ -315,8 +316,8 @@ internal fun UsenetBlock(repository: Repository) {
                     }.padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Icon(Icons.Rounded.Download, null, tint = if (ok) HarborColors.Canvas else HarborColors.InkSubtle, modifier = Modifier.size(16.dp))
-                Text("Install", color = if (ok) HarborColors.Canvas else HarborColors.InkSubtle, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Icon(Icons.Rounded.Download, null, tint = if (ok) HarborColors.OnSolid else HarborColors.InkSubtle, modifier = Modifier.size(16.dp))
+                Text("Install", color = if (ok) HarborColors.OnSolid else HarborColors.InkSubtle, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
         }
         note?.let { Text(it, color = HarborColors.InkMuted, fontSize = 14.sp) }

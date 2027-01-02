@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import app.harbor.android.data.AppSettings
 import app.harbor.android.data.Stream
 import app.harbor.android.data.StreamHints
+import app.harbor.android.ui.theme.solid
 
 /*
  * Harbor's Picker layout choice and its preview (streaming-sources-panel/picker-tab.tsx and
@@ -106,16 +107,16 @@ private fun PickerLayoutPreview(layout: String, modifier: Modifier) {
                     contentAlignment = Alignment.BottomStart,
                 ) { Text("Sample Title", color = HarborColors.Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(HarborColors.Ink).padding(vertical = 5.dp),
+                    Modifier.fillMaxWidth().solid(RoundedCornerShape(50), HarborColors.Solid).padding(vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
                 ) {
-                    Icon(Icons.Rounded.PlayArrow, null, tint = HarborColors.Canvas, modifier = Modifier.size(11.dp))
-                    Text(app.harbor.android.i18n.I18n.tr("Play") + " 1080p", color = HarborColors.Canvas, fontSize = 8.5.sp, fontWeight = FontWeight.SemiBold)
+                    Icon(Icons.Rounded.PlayArrow, null, tint = HarborColors.OnSolid, modifier = Modifier.size(11.dp))
+                    Text(app.harbor.android.i18n.I18n.tr("Play") + " 1080p", color = HarborColors.OnSolid, fontSize = 8.5.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Row(Modifier.fillMaxWidth().glass(RoundedCornerShape(8.dp), HarborColors.Surface).padding(2.dp)) {
                     listOf("1080p", "720p").forEachIndexed { i, label ->
-                        Box(Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).background(if (i == 0) HarborColors.Ink else Color.Transparent).padding(vertical = 3.dp), contentAlignment = Alignment.Center) {
-                            Text(label, color = if (i == 0) HarborColors.Canvas else HarborColors.InkMuted, fontSize = 8.sp, fontWeight = FontWeight.SemiBold)
+                        Box(Modifier.weight(1f).solid(RoundedCornerShape(6.dp), if (i == 0) HarborColors.Solid else Color.Transparent).padding(vertical = 3.dp), contentAlignment = Alignment.Center) {
+                            Text(label, color = if (i == 0) HarborColors.OnSolid else HarborColors.InkMuted, fontSize = 8.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }

@@ -4,7 +4,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -58,6 +57,7 @@ import app.harbor.android.ui.theme.HarborGlass
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import app.harbor.android.ui.theme.solid
 
 /**
  * How open each place of the phone's section bar is. One capsule is shared among them: on its way to another
@@ -112,7 +112,7 @@ internal fun SectionChips(slide: SectionSlide, chips: List<SectionChip>, open: I
     val round = RoundedCornerShape(50)
     Layout(
         content = {
-            Box(Modifier.graphicsLayer { alpha = chips.indices.sumOf { slide.open(it).toDouble() }.toFloat().coerceIn(0f, 1f) }.background(HarborColors.Ink, round))
+            Box(Modifier.graphicsLayer { alpha = chips.indices.sumOf { slide.open(it).toDouble() }.toFloat().coerceIn(0f, 1f) }.solid(round, HarborColors.Solid))
             chips.forEachIndexed { i, chip ->
                 val last = i == chips.lastIndex
                 val name = I18n.tr(chip.label)
@@ -124,7 +124,7 @@ internal fun SectionChips(slide: SectionSlide, chips: List<SectionChip>, open: I
                 val picture: Painter = chip.glyph?.let { painterResource(it) } ?: dots
                 Box(Modifier.size(glyphSize(chip, big)).drawBehind {
                     val cover = covers[i].floatValue
-                    val tint = lerp(if (last && turn > 0f) HarborColors.Ink else idle, HarborColors.Canvas, cover)
+                    val tint = lerp(if (last && turn > 0f) HarborColors.Ink else idle, HarborColors.OnSolid, cover)
                     rotate(if (chip.glyph == null) turn else 0f) { with(picture) { draw(size, colorFilter = ColorFilter.tint(tint)) } }
                 })
                 // Its name, as last shown: the dots have none, and it has still to close after them.
@@ -145,8 +145,8 @@ internal fun SectionChips(slide: SectionSlide, chips: List<SectionChip>, open: I
                         },
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
                     ) {
-                        Text(shown.label, color = HarborColors.Canvas, fontSize = if (big) 15.sp else 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (shown.opensMenu) Icon(Icons.Rounded.UnfoldMore, null, tint = HarborColors.Canvas.copy(alpha = 0.6f), modifier = Modifier.size(15.dp))
+                        Text(shown.label, color = HarborColors.OnSolid, fontSize = if (big) 15.sp else 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (shown.opensMenu) Icon(Icons.Rounded.UnfoldMore, null, tint = HarborColors.OnSolid.copy(alpha = 0.6f), modifier = Modifier.size(15.dp))
                     }
                 }
             }

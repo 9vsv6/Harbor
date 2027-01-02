@@ -84,6 +84,7 @@ import app.harbor.android.ui.LocalBarInset
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import app.harbor.android.ui.theme.solid
 
 /** channel-grid.tsx, with top-networks-rows.tsx above it when nothing is picked. */
 @Composable
@@ -306,11 +307,11 @@ internal fun CategoryChips(lineup: LiveLineup, active: String?, onSelect: (Strin
 @Composable
 internal fun Chip(label: String, on: Boolean, icon: ImageVector?, onClick: () -> Unit) {
     Row(
-        Modifier.height(36.dp).clip(CircleShape).background(if (on) HarborColors.Ink else HarborColors.Elevated).border(1.dp, if (on) Color.Transparent else HarborColors.EdgeSoft, CircleShape)
+        Modifier.height(36.dp).solid(CircleShape, if (on) HarborColors.Solid else HarborColors.Elevated).border(1.dp, if (on) Color.Transparent else HarborColors.EdgeSoft, CircleShape)
             .clickable(onClick = onClick).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        icon?.let { Icon(it, null, tint = if (on) HarborColors.Canvas else HarborColors.Accent, modifier = Modifier.size(15.dp)) }
-        Text(label, color = if (on) HarborColors.Canvas else HarborColors.InkMuted, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        icon?.let { Icon(it, null, tint = if (on) HarborColors.OnSolid else HarborColors.Accent, modifier = Modifier.size(15.dp)) }
+        Text(label, color = if (on) HarborColors.OnSolid else HarborColors.InkMuted, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }

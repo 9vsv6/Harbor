@@ -43,6 +43,7 @@ import app.harbor.android.i18n.Text
 import app.harbor.android.ui.HarborColors
 import app.harbor.android.ui.HarborDisplay
 import app.harbor.android.ui.HarborFonts
+import app.harbor.android.ui.theme.solid
 
 /**
  * Mirrors Harbor PC: src/views/shared-list/shared-list-states.tsx (SharedListLoading).
@@ -203,13 +204,12 @@ fun SharedListMissing(
                 Box(
                     Modifier
                         .heightIn(min = 44.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(HarborColors.Ink)
+                        .solid(RoundedCornerShape(6.dp), HarborColors.Solid)
                         .clickable(onClick = onRetry)
                         .padding(horizontal = 16.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("Try again", color = HarborColors.Canvas, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Try again", color = HarborColors.OnSolid, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }

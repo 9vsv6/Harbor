@@ -51,6 +51,7 @@ import app.harbor.android.ui.profile.ProfileModal
 import app.harbor.android.ui.profile.ProfileModalButton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import app.harbor.android.ui.theme.solid
 
 /* Signing in to Stremio or Nuvio on phones and tablets: a sheet, or a card on tablets. TV keeps its dialogs. */
 
@@ -102,12 +103,12 @@ internal fun NuvioSignInSheet(
             SignInHeader(R.drawable.logo_nuvio, "Nuvio", "Brings in your library, watchlist, and installed addons.")
             if (link == null) {
                 Row(
-                    Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(14.dp)).background(HarborColors.Ink)
+                    Modifier.fillMaxWidth().height(48.dp).solid(RoundedCornerShape(14.dp), HarborColors.Solid)
                         .clickable(enabled = !busy, role = Role.Button, onClick = onBrowser),
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Sign in with Nuvio", color = HarborColors.Canvas, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, tint = HarborColors.Canvas, modifier = Modifier.size(15.dp))
+                    Text("Sign in with Nuvio", color = HarborColors.OnSolid, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, tint = HarborColors.OnSolid, modifier = Modifier.size(15.dp))
                 }
                 Text("Opens nuvio.tv/link in your browser. Enter code or approve online.", color = HarborColors.InkSubtle, fontSize = 12.5.sp, lineHeight = 17.sp)
             } else {

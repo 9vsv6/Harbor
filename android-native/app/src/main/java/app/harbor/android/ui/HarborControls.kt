@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.harbor.android.data.Languages
 import app.harbor.android.ui.theme.glass
+import app.harbor.android.ui.theme.solid
 
 /*
  * Harbor's settings controls (src/views/settings/kit.tsx, shared.tsx and the language and
@@ -475,10 +476,10 @@ fun <T> PillChoice(options: List<Pair<T, String>>, selected: T, onPick: (T) -> U
             val on = value == selected
             Text(
                 label,
-                color = if (on) HarborColors.Canvas else HarborColors.InkMuted,
+                color = if (on) HarborColors.OnSolid else HarborColors.InkMuted,
                 fontSize = 16.sp,
                 fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (on) HarborColors.Ink else Color.Transparent).clickable { onPick(value) }
+                modifier = Modifier.solid(RoundedCornerShape(8.dp), if (on) HarborColors.Solid else Color.Transparent).clickable { onPick(value) }
                     .padding(horizontal = 20.dp, vertical = 13.dp),
             )
         }
