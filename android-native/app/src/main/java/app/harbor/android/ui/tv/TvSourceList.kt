@@ -94,16 +94,19 @@ import app.harbor.android.ui.LibraryVerificationBadge
 import app.harbor.android.ui.LocalAnimeStreams
 import app.harbor.android.ui.RuleBadges
 import app.harbor.android.ui.SourceLine
+import app.harbor.android.ui.SuggestedSource
 import app.harbor.android.ui.TvConnecting
 import app.harbor.android.ui.debridServiceIn
 import app.harbor.android.ui.facetValues
 import app.harbor.android.ui.isolateLatin
+import app.harbor.android.ui.leading
 import app.harbor.android.ui.playableHere
 import app.harbor.android.ui.releaseTitle
 import app.harbor.android.ui.shownBadges
 import app.harbor.android.ui.sourceLine
 import app.harbor.android.ui.steadyOrder
 import app.harbor.android.ui.streamDubSub
+import app.harbor.android.ui.suggestionFor
 import java.util.Collections
 import java.util.IdentityHashMap
 import kotlinx.coroutines.Dispatchers
@@ -163,14 +166,18 @@ internal fun TvSourceList(
     var moved by remember { mutableStateOf(false) }
     // Read only where they're needed: each press of a held Down changes them, and a slow TV can't draw the page again for it.
     val resting by remember { derivedStateOf { held == null } }
-    LaunchedEffect(shown, resting, sort) {
+    val covered = connecting != null || status != null
+    // Back from the player the connection may be known better, and a source may have failed.
+    val resumed = rememberResumes()
+    LaunchedEffect(shown, resting, sort, resumed, covered, settings.loadingGroup.tvSuggestedSource, hasDebrid) {
         if (shown.isEmpty()) { rows = null; return@LaunchedEffect }
         // Until the ring is moved it stays on the first source, whichever that is as addons answer.
         val before = rows.takeIf { held != null && moved }
         val on = held
         val next = withContext(Dispatchers.Default) {
-            val order = sort?.let { Ranking.sourceOrder(shown, it) } ?: shown
-            SourceRows(before?.let { steadyOrder(it.items, order, on, Playback::rowKey) } ?: order)
+            val suggested = suggestionFor(shown, settings, hasDebrid)
+            val order = (sort?.let { Ranking.sourceOrder(shown, it) } ?: shown).leading(suggested)
+            SourceRows(before?.let { steadyOrder(it.items, order, on, Playback::rowKey) } ?: order, suggested)
         }
         rows = next
         withContext(Dispatchers.Default) { next.items.forEach { ensureActive(); lines.getOrPut(it.stream) { sourceLine(it, hasDebrid) } } }
@@ -246,7 +253,7 @@ internal fun TvSourceList(
                                     val key = list.keys[i]
                                     val here by remember(target, key) { derivedStateOf { target.value == key } }
                                     ListRow(
-                                        lines[item.stream] ?: remember(item) { sourceLine(item, hasDebrid) }, item, settings, key == lastKey, here, playableHere(item.stream, settings, hasDebrid),
+                                        lines[item.stream] ?: remember(item) { sourceLine(item, hasDebrid) }, item, settings, key == lastKey, list.suggested?.takeIf { it.key == key }, here, playableHere(item.stream, settings, hasDebrid),
                                         Modifier.onFocusChanged { if (it.isFocused) { held = key; origin = key } }.then(if (here) Modifier.focusRequester(row) else Modifier),
                                         onDetails = { details = item },
                                     ) { onPlay(item) }
@@ -272,7 +279,6 @@ internal fun TvSourceList(
         }
     }
     // The Connecting screen holds focus while it is up.
-    val covered = connecting != null || status != null
     var wasCovered by remember { mutableStateOf(false) }
     LaunchedEffect(covered) {
         if (wasCovered && !covered) {
@@ -292,7 +298,7 @@ internal fun TvSourceList(
 private const val ALL = "all"
 
 /** The list in its order with each row's key, worked out away from the main thread. */
-internal class SourceRows(val items: List<RankedStream>) {
+internal class SourceRows(val items: List<RankedStream>, val suggested: SuggestedSource? = null) {
     val keys = items.map(Playback::rowKey)
     val at = keys.withIndex().associate { (i, key) -> key to i }
 }
@@ -367,7 +373,7 @@ private fun PanelEntry(label: String, value: String?, on: Boolean, picked: Boole
  * [here] is the row the remote is on, or comes back to from the panel: it keeps a bar at its start.
  */
 @Composable
-private fun ListRow(line: SourceLine, item: RankedStream, settings: AppSettings, last: Boolean, here: Boolean, playable: Boolean, modifier: Modifier, onDetails: () -> Unit, onPlay: () -> Unit) {
+private fun ListRow(line: SourceLine, item: RankedStream, settings: AppSettings, last: Boolean, suggested: SuggestedSource?, here: Boolean, playable: Boolean, modifier: Modifier, onDetails: () -> Unit, onPlay: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     val shape = RoundedCornerShape(u(8f))
@@ -376,7 +382,8 @@ private fun ListRow(line: SourceLine, item: RankedStream, settings: AppSettings,
     val accent = HarborColors.Accent
     // The badges are light, so the row under the ring is lit but never white.
     Row(
-        modifier.fillMaxWidth().height(u(42f)).clip(shape).background(Panel)
+        modifier.fillMaxWidth().height(u(if (suggested == null) 42f else 58f)).clip(shape).background(Panel)
+            .then(if (suggested == null) Modifier else Modifier.background(accent.copy(alpha = if (focused) 0.12f else 0.2f)).then(if (focused) Modifier else Modifier.border(u(1.5f), accent.copy(alpha = 0.8f), shape)))
             .then(if (focused) Modifier.background(HarborColors.Ink.copy(alpha = 0.2f)).border(u(2f), HarborColors.Ink, shape) else Modifier)
             .drawWithContent {
                 drawContent()
@@ -392,6 +399,7 @@ private fun ListRow(line: SourceLine, item: RankedStream, settings: AppSettings,
     ) {
         item.addon.manifest.let { AddonIcon(it.id, it.name, it.logo, u(27f)) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(u(1.5f))) {
+            suggested?.let { SuggestedLine(it, HarborColors.Ink, Modifier.padding(bottom = u(1.5f))) }
             // The release's own name: the badges already say its formats.
             NameText(remember(item.stream) { isolateLatin(releaseTitle(item.stream, line.heading)) }, color = HarborColors.Ink, fontSize = s(10.5f), lineHeight = s(13.5f), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u(3f))) {
@@ -408,6 +416,35 @@ private fun ListRow(line: SourceLine, item: RankedStream, settings: AppSettings,
             Icon(if (playable) Icons.Rounded.PlayArrow else Icons.Rounded.Info, null, tint = if (focused) HarborColors.Canvas else HarborColors.InkSubtle, modifier = Modifier.size(u(14f)))
         }
     }
+}
+
+/** "Suggested" in its own color, and why. */
+@Composable
+internal fun SuggestedLine(suggested: SuggestedSource, ink: Color, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u(6f))) {
+        Text(
+            "Suggested", color = HarborColors.OnAccent, fontSize = s(8f), lineHeight = s(10f), fontWeight = FontWeight.Bold, maxLines = 1,
+            modifier = Modifier.clip(RoundedCornerShape(u(4f))).background(HarborColors.Accent).padding(horizontal = u(6f), vertical = u(1.5f)),
+        )
+        Text(suggested.why.joinToString(" · ") { "\u2068${I18n.tr(it)}\u2069" }, color = ink, fontSize = s(8.5f), lineHeight = s(11f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Counts the times this page came back to the front. */
+@Composable
+internal fun rememberResumes(): Int {
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    var count by remember { mutableIntStateOf(0) }
+    androidx.compose.runtime.DisposableEffect(lifecycle) {
+        var away = false
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) away = true
+            else if (event == androidx.lifecycle.Lifecycle.Event.ON_START && away) { away = false; count++ }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    return count
 }
 
 /** What the addon says of the source under the ring, always in the same place and at the same height. */

@@ -1120,7 +1120,8 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             // (Media3's own meter reads well under the real speed on TV boxes.)
             // Read only at the start and end of each stretch: on old Android every reading is a call into
             // the system process, too much to make four times a second on a TV box.
-            if (engine.loading && state.castingTo == null && !boost.active) {
+            // A torrent comes through Harbor itself, as fast as its peers: that says nothing of the connection.
+            if (engine.loading && state.castingTo == null && !boost.active && !state.currentUrl.startsWith("http://127.0.0.1")) {
                 if (rxFrom == 0L) { rxFrom = android.net.TrafficStats.getUidRxBytes(android.os.Process.myUid()); rxSince = now }
                 else if (now - rxSince >= 5_000) {
                     val bytes = android.net.TrafficStats.getUidRxBytes(android.os.Process.myUid())

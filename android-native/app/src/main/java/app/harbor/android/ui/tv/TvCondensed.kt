@@ -95,10 +95,12 @@ import app.harbor.android.ui.LibraryVerificationBadge
 import app.harbor.android.ui.RuleBadges
 import app.harbor.android.ui.SourceHeroName
 import app.harbor.android.ui.SourceLine
+import app.harbor.android.ui.SuggestedSource
 import app.harbor.android.ui.TvConnecting
 import app.harbor.android.ui.condensedPicks
 import app.harbor.android.ui.flagsIn
 import app.harbor.android.ui.isolateLatin
+import app.harbor.android.ui.leading
 import app.harbor.android.ui.playableHere
 import app.harbor.android.ui.releaseTitle
 import app.harbor.android.ui.rememberContinueWatchingArtwork
@@ -106,6 +108,7 @@ import app.harbor.android.ui.shownBadges
 import app.harbor.android.ui.sizeLabel
 import app.harbor.android.ui.sourceLine
 import app.harbor.android.ui.steadyOrder
+import app.harbor.android.ui.suggestionFor
 import app.harbor.android.ui.tierOf
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
@@ -124,7 +127,7 @@ import kotlinx.coroutines.withContext
  */
 
 /** The list in its order and the source each quality stands for, worked out away from the main thread. */
-private class CondensedList(val items: List<RankedStream>, val picks: CondensedPicks)
+private class CondensedList(val items: List<RankedStream>, val picks: CondensedPicks, val suggested: SuggestedSource?)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -176,14 +179,18 @@ internal fun TvCondensedPage(
     var list by remember { mutableStateOf<CondensedList?>(null) }
     // The row under the ring, while it is in the list. Its place, and its neighbours', then stay as they are.
     var held by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(shown, held == null, sort, last, hasDebrid, settings.torrentsDisabled, settings.directTorrentStream) {
+    val covered = connecting != null || status != null
+    // Back from the player the connection may be known better, and a source may have failed.
+    val resumed = rememberResumes()
+    LaunchedEffect(shown, held == null, sort, last, hasDebrid, settings.torrentsDisabled, settings.directTorrentStream, settings.loadingGroup.tvSuggestedSource, resumed, covered) {
         if (shown.isEmpty()) { list = null; return@LaunchedEffect }
         val rows = list?.items.takeIf { held != null }
         val on = held
         val next = withContext(Dispatchers.Default) {
             condensedPicks(shown, last) { playableHere(it, settings, hasDebrid) }?.let { picks ->
-                val order = sort?.let { Ranking.sourceOrder(shown, it) } ?: shown
-                CondensedList(rows?.let { steadyOrder(it, order, on, Playback::rowKey) } ?: order, picks)
+                val suggested = suggestionFor(shown, settings, hasDebrid)
+                val order = (sort?.let { Ranking.sourceOrder(shown, it) } ?: shown).leading(suggested)
+                CondensedList(rows?.let { steadyOrder(it, order, on, Playback::rowKey) } ?: order, picks.opening(suggested?.item), suggested)
             }
         }
         list = next
@@ -217,6 +224,7 @@ internal fun TvCondensedPage(
                                     val facts = listOfNotNull(meta?.year, meta?.genres.orEmpty().take(3).joinToString(", ") { I18n.tr(it) }.ifEmpty { null }, episode)
                                     if (facts.isNotEmpty()) Text(facts.joinToString("  ·  "), color = HarborColors.InkMuted, fontSize = s(9.5f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     val pick = ready?.picks?.pick(tier)
+                                    ready?.suggested?.takeIf { it.item === pick }?.let { SuggestedLine(it, HarborColors.Ink) }
                                     // Kept at one height, so the buttons don't move as sources arrive.
                                     Box(Modifier.heightIn(min = u(18f)), contentAlignment = Alignment.CenterStart) {
                                         if (pick != null) PickTags(pick, pick === last, lines[pick.stream] ?: remember(pick) { sourceLine(pick, hasDebrid) }, settings)
@@ -282,7 +290,7 @@ internal fun TvCondensedPage(
                         }
                         items(ready.items, key = { Playback.rowKey(it) }) { item ->
                             SourceRow(
-                                lines[item.stream] ?: remember(item) { sourceLine(item, hasDebrid) }, item, settings, item === last, playableHere(item.stream, settings, hasDebrid),
+                                lines[item.stream] ?: remember(item) { sourceLine(item, hasDebrid) }, item, settings, item === last, ready.suggested?.takeIf { it.key == Playback.rowKey(item) }, playableHere(item.stream, settings, hasDebrid),
                                 Modifier.onFocusChanged { if (it.isFocused) held = Playback.rowKey(item) }.then(if (item === started) Modifier.focusRequester(origin) else Modifier), onDetails = { details = item },
                             ) { start(item, true) }
                         }
@@ -296,7 +304,6 @@ internal fun TvCondensedPage(
     // Opens on Play. The list emptying under the ring (a refresh from a row) brings it back there too.
     LaunchedEffect(ready == null) { runCatching { if (ready == null || state.firstVisibleItemIndex == 0) play.requestFocus() } }
     // The Connecting screen holds focus while it is up.
-    val covered = connecting != null || status != null
     var wasCovered by remember { mutableStateOf(false) }
     LaunchedEffect(covered) {
         if (wasCovered && !covered) {
@@ -434,7 +441,7 @@ internal fun TvFilterChoice(open: FilterGroup, onClose: () -> Unit) {
 /** One source on one or two lines. OK plays it; holding OK shows everything its addon says of it. */
 @Composable
 private fun SourceRow(
-    line: SourceLine, item: RankedStream, settings: AppSettings, last: Boolean, playable: Boolean, modifier: Modifier, onDetails: () -> Unit, onPlay: () -> Unit,
+    line: SourceLine, item: RankedStream, settings: AppSettings, last: Boolean, suggested: SuggestedSource?, playable: Boolean, modifier: Modifier, onDetails: () -> Unit, onPlay: () -> Unit,
 ) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
@@ -444,6 +451,7 @@ private fun SourceRow(
     Row(
         Modifier.padding(horizontal = TvInsets.Gutter).fillMaxWidth().then(modifier).heightIn(min = u(42f)).clip(RoundedCornerShape(u(8f)))
             .background(if (focused) HarborColors.Ink else Panel)
+            .then(if (suggested == null || focused) Modifier else Modifier.background(HarborColors.Accent.copy(alpha = 0.2f)).border(u(1.5f), HarborColors.Accent.copy(alpha = 0.8f), RoundedCornerShape(u(8f))))
             .onPreviewKeyEvent { e -> okHeld(e, held, onDetails) }
             .clickable(interactionSource = source, indication = null) { if (playable) onPlay() else onDetails() }
             .padding(horizontal = u(14f), vertical = u(6f)).alpha(if (playable) 1f else 0.5f),
@@ -451,6 +459,7 @@ private fun SourceRow(
     ) {
         Text(line.tier ?: "–", color = ink, fontSize = s(11.5f), fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.width(u(42f)))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(u(1.5f))) {
+            suggested?.let { SuggestedLine(it, ink, Modifier.padding(bottom = u(1.5f))) }
             Text(line.heading, color = ink, fontSize = s(10.5f), lineHeight = s(13.5f), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u(3f))) {
                 if (line.ready) Icon(Icons.Rounded.Bolt, null, tint = if (focused) HarborColors.Canvas else HarborColors.Accent, modifier = Modifier.size(u(10f)))

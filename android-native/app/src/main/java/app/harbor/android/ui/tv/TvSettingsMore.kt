@@ -158,6 +158,7 @@ internal fun nextControls(s: AppSettings, p: PlayerPrefs): List<Control> = build
 internal fun sourceListControls(s: AppSettings): List<Control> = listOf(
     Control.Heading("sourceListHeading", "Source picker"),
     Control.Options("pickerLayout", "Picker layout", s.pickerLayout, options("stremio" to "List", "condensed" to "Condensed"), detail = "Condensed opens on the best source, with the other qualities and every source below it."),
+    switch("suggestedSource", "Suggest the best source for this TV", s.loadingGroup.tvSuggestedSource, "The source that suits this TV's video chip, screen and connection best is first in the list, in its own color."),
     Control.Options("sourceMode", "Prefer these sources", s.defaultSourceMode, options("Both" to "Both", "Direct" to "Direct/debrid", "P2P" to "P2P")),
     Control.Options("addonTimeout", "Addon wait time", s.addonTimeoutSec.toString(), secondsOptions(listOf(10, 20, 30, 60), s.addonTimeoutSec), detail = "How long to wait for a slow addon before showing the rest."),
     switch("showFilename", "Show release name", s.showFilename),
@@ -350,6 +351,7 @@ internal fun commitMore(repository: Repository, id: String, value: String): Bool
         "endCountdown" -> set { it.copy(endScreenCountdownSec = value.toInt()) }
         "endOnZero" -> set { it.copy(endScreenOnZero = value) }
         "pickerLayout" -> set { it.copy(pickerLayout = value) }
+        "suggestedSource" -> set { it.copy(loadingGroup = it.loadingGroup.copy(tvSuggestedSource = on)) }
         "sourceMode" -> set { it.copy(defaultSourceMode = value) }
         "addonTimeout" -> set { it.copy(addonTimeoutSec = value.toInt()) }
         "fullDescription" -> set { it.copy(pickerFullDescription = on) }

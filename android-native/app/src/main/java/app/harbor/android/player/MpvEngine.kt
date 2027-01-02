@@ -54,6 +54,8 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
     @Volatile private var position = 0.0
     @Volatile private var duration = 0.0
     @Volatile private var cacheTime = 0.0
+    /** mpv's cache is full, or the file is all in: nothing is being fetched. */
+    @Volatile private var cacheIdle = true
     @Volatile private var paused = false
     @Volatile private var pausedForCache = false
     @Volatile private var seeking = false
@@ -314,6 +316,7 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
         mpv.observeProperty("decoder-frame-drop-count", MPVLib.MpvFormat.MPV_FORMAT_INT64)
         mpv.observeProperty("pause", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
         mpv.observeProperty("paused-for-cache", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
+        mpv.observeProperty("demuxer-cache-idle", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
         mpv.observeProperty("seeking", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
         mpv.observeProperty("eof-reached", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
         mpv.observeProperty("width", MPVLib.MpvFormat.MPV_FORMAT_INT64)
@@ -464,6 +467,7 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
 
     override fun eventProperty(property: String, value: Boolean) {
         when (property) {
+            "demuxer-cache-idle" -> { cacheIdle = value; return }
             "pause" -> {
                 paused = value
                 main.post { reportBuffering() }
@@ -806,6 +810,7 @@ class MpvEngine private constructor(context: Context, private val mpv: MPVLib, p
     override val positionMs get() = (position * 1000).toLong()
     override val durationMs get() = (duration * 1000).toLong()
     override val bufferedMs get() = (cacheTime * 1000).toLong()
+    override val loading get() = loaded && !cacheIdle
 
     override fun seekTo(positionMs: Long) = later {
         mpv.command(arrayOf("seek", "%.3f".format(Locale.US, positionMs.coerceAtLeast(0) / 1000.0), "absolute"))

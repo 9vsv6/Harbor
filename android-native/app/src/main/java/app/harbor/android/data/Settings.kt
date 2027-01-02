@@ -23,7 +23,7 @@ private val settingsGroups = mapOf(
     "seasonalGroup" to listOf("christmasBanner", "christmasDismissed"),
     "screenGroup" to listOf("screensaver", "screensaverDelayMin", "screensaverStyle", "screensaverPictures", "screensaverPictureSec", "screensaverShuffle"),
     "playerToolsGroup" to listOf("playerToolPlaces", "playerQualityBadge", "playerClock", "playerTimeLeft"),
-    "loadingGroup" to listOf("parallelConnections", "parallelConnectionCount", "streamDiskCache", "streamDiskCacheGb", "seasonSourceLock"),
+    "loadingGroup" to listOf("parallelConnections", "parallelConnectionCount", "streamDiskCache", "streamDiskCacheGb", "seasonSourceLock", "tvSuggestedSource"),
     "policyGroup" to listOf("adultContent", "autoSyncOnV1"),
     "homeGroup" to listOf("cwPreferEpisodeStill", "libraryBookmarkedOnly", "pageLayouts", "tvClassicHome", "homeShowAllAddonRows", "catalogsPinned", "catalogsHidden", "pinnedCatalogs"),
     "notificationGroup" to listOf("notifyEpisodes", "notifyMessages", "notifySocial", "notifyUpdates"),
@@ -657,6 +657,8 @@ data class StreamLoadingSettings(
     val streamDiskCacheGb: Int = 0,
     /** PC's "Stay on one source for a season" (SeasonSources). */
     val seasonSourceLock: Boolean = false,
+    /** Android TV: the source that suits the TV and its connection best is first in the list, marked. */
+    val tvSuggestedSource: Boolean = true,
 )
 
 @Serializable

@@ -17,6 +17,16 @@ object StreamFit {
     @Volatile var networkBps: Long = 0L
         private set
 
+    /** Playback stalled at [networkBps]: the connection's real limit, not only the most a light file asked of it. */
+    @Volatile var networkLimited: Boolean = false
+        private set
+
+    /** The screen shows HDR10, and Dolby Vision, by itself. */
+    @Volatile var screenHdr: Boolean = false
+        private set
+    @Volatile var screenDolbyVision: Boolean = false
+        private set
+
     /**
      * A TV box with little memory or a 32-bit system (a 1.5 GB Realtek TV, say). Its decoder may
      * claim 4K, but a 4K HDR remux froze the whole box until its watchdog rebooted it.
@@ -42,9 +52,14 @@ object StreamFit {
         prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         // A reading under the floor came from a paused or idle stretch, not the connection: forget it.
         networkBps = (prefs?.getLong("networkBps", 0L) ?: 0L).takeIf { it >= FLOOR } ?: 0L
+        networkLimited = networkBps > 0 && prefs?.getBoolean("networkLimited", false) == true
         screenHeight = runCatching {
             val display = app.getSystemService(android.hardware.display.DisplayManager::class.java)
                 .getDisplay(android.view.Display.DEFAULT_DISPLAY)
+            @Suppress("DEPRECATION")
+            val hdr = display.hdrCapabilities?.supportedHdrTypes
+            screenHdr = hdr?.contains(android.view.Display.HdrCapabilities.HDR_TYPE_HDR10) == true
+            screenDolbyVision = hdr?.contains(android.view.Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION) == true
             // The best mode the screen offers, not the one the menus run in (a 4K TV often draws its UI at 1080p).
             display.supportedModes.maxOf { minOf(it.physicalWidth, it.physicalHeight) }
         }.getOrDefault(0)
@@ -99,7 +114,8 @@ object StreamFit {
         // playback actually stalled: then it's the connection's real limit.
         if (!stalled && (bitsPerSecond <= networkBps || bitsPerSecond < FLOOR)) return
         networkBps = bitsPerSecond
-        prefs?.edit()?.putLong("networkBps", bitsPerSecond)?.apply()
+        networkLimited = stalled
+        prefs?.edit()?.putLong("networkBps", bitsPerSecond)?.putBoolean("networkLimited", stalled)?.apply()
     }
 
     /** For tests: a screen and a connection without a device. */

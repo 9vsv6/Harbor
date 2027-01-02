@@ -112,6 +112,9 @@ internal fun tierOf(stream: Stream): String? {
 internal class CondensedPicks(val best: RankedStream, val byTier: Map<String, RankedStream>) {
     /** The chosen quality's source; the best one while that quality isn't there (yet). */
     fun pick(tier: String?): RankedStream = tier?.let { byTier[it] } ?: best
+
+    /** Opening on [item], which also stands for its own quality. */
+    fun opening(item: RankedStream?): CondensedPicks = if (item == null) this else CondensedPicks(item, tierOf(item.stream)?.let { byTier + (it to item) } ?: byTier)
 }
 
 /** [last] is the source you played before: it stays the choice for its quality. */
