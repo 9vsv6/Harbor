@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android Auto parked app mode descriptor.
+     Kept minimal so Android Auto treats Harbor as a parked-only app with no driving bypass. -->
+<automotiveApp>
+    <uses name="template" />
+</automotiveApp>

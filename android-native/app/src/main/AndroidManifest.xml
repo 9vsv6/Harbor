@@ -59,6 +59,10 @@
         <meta-data
             android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME"
             android:value="app.harbor.android.player.CastOptionsProvider" />
+        <!-- Android Auto parked app mode (isolated resource): parked-only, no distractionOptimized. -->
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -69,8 +73,11 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
-                <!-- Android Auto parked app mode: listed on the car screen only while parked.
-                     No distractionOptimized metadata: Android Auto enforces the parked state. -->
+            </intent-filter>
+            <!-- Android Auto parked app mode: dedicated filter so it is listed only while parked.
+                 No distractionOptimized metadata: Android Auto enforces the parked state. -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.CAR_LAUNCHER" />
             </intent-filter>
             <!-- Addon configure pages finish with a stremio:// install link, as for Stremio and Harbor. -->

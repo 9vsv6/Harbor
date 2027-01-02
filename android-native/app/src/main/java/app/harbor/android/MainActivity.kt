@@ -180,6 +180,7 @@ class MainActivity : ComponentActivity() {
                 // Arabic reads right to left, as Harbor PC lays it out.
                 val direction = if (app.harbor.android.i18n.I18n.rtl) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr
                 androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides direction) {
+                    app.harbor.android.auto.AndroidAutoContainer(this@MainActivity) {
                     val chosen by repository.profileChosen.collectAsState()
                     val loaded by repository.ready.collectAsState()
                     val setupStep by repository.setupStep.collectAsState()
@@ -227,6 +228,7 @@ class MainActivity : ComponentActivity() {
                     app.harbor.android.ui.CrashPrompt()
                     // Harbor's mark until the first page has loaded.
                     app.harbor.android.ui.LaunchSplash()
+                    }
                 }
             }
         }
