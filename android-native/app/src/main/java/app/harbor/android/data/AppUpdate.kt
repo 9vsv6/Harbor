@@ -61,7 +61,7 @@ object AppUpdate {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty()
 
     /** The APK name's suffix for the libraries this install runs (Harbor_X_android<suffix>.apk). */
-    private fun abiSuffix(context: Context): String = when (File(context.applicationInfo.nativeLibraryDir).name) {
+    private fun abiSuffix(context: Context): String = if (app.harbor.android.auto.CarScreen.carBuild(context)) "-car" else when (File(context.applicationInfo.nativeLibraryDir).name) {
         "arm" -> "-armv7"
         "x86_64" -> "-x86_64"
         else -> ""

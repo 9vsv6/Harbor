@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only in the car build (-PharborCar, see docs/android-auto-parked-mode.md): Android Auto lists Harbor
+     while the car is parked. The usual builds stay as they are: this category marks the whole app. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:appCategory="${harborCarCategory}">
+        <activity android:name="app.harbor.android.HarborActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.CAR_LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

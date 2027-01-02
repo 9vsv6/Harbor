@@ -28,6 +28,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import app.harbor.android.auto.CarScreen
 import app.harbor.android.HarborApp
 import app.harbor.android.data.AdSkip
 import app.harbor.android.data.AddonClient
@@ -466,7 +467,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
                 val prefs by repository.playerPrefs.collectAsState()
                 HarborTheme {
                     VideoGlass({ engine.view }) {
-                    PlayerUi(state, prefs, this@PlayerActivity, canCast = castContext != null)
+                    app.harbor.android.auto.AndroidAutoContainer(this@PlayerActivity) { PlayerUi(state, prefs, this@PlayerActivity, canCast = castContext != null) }
                     if (state.tv) TrackerSyncBadge(repository.syncEvents, state.settings)
                     else {
                         TrackerSyncNotifications(repository.trackerSyncEvents, state.settings)
@@ -3799,7 +3800,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         (state.sources.orEmpty().map { it.addon } + source.addon).distinct()
 
     override fun enterPip() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || CarScreen.shows(this)) return
         state.panel = null
         runCatching { enterPictureInPictureMode(pipParams()) }
     }
@@ -4036,7 +4037,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             }
         } else Rational(16, 9)
         val builder = PictureInPictureParams.Builder().setAspectRatio(ratio)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) builder.setAutoEnterEnabled(state.playing)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) builder.setAutoEnterEnabled(state.playing && !CarScreen.shows(this))
         return builder.build()
     }
 
@@ -4199,7 +4200,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
             // Harbor played on top of the other app and calls no longer paused it.
             AudioManager.AUDIOFOCUS_LOSS -> { engine.pause(); dropAudioFocus() }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> if (engine.isPlaying || engine.wantsPlay) { resumeOnFocusGain = true; engine.pause() }
-            AudioManager.AUDIOFOCUS_GAIN -> if (resumeOnFocusGain) { resumeOnFocusGain = false; engine.play() }
+            AudioManager.AUDIOFOCUS_GAIN -> if (resumeOnFocusGain) { resumeOnFocusGain = false; if (!CarScreen.covered(this)) engine.play() }
         }
     }
 
@@ -4263,6 +4264,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         override fun isLocked(): Boolean = state.locked
 
         override fun onPlay() {
+            if (CarScreen.covered(this@PlayerActivity)) return
             if (!::engine.isInitialized || waitingForTitle || state.castingTo != null) return
             heldForSync = false
             if (preparingPlayback) {
@@ -4289,7 +4291,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
         }
 
         override fun onTogglePlay() {
-            if (!::engine.isInitialized || state.castingTo != null) return
+            if (!::engine.isInitialized || state.castingTo != null || CarScreen.covered(this@PlayerActivity)) return
             togglePlay()
         }
 
@@ -4323,7 +4325,7 @@ class PlayerActivity : FragmentActivity(), PlayerActions, EngineListener {
 
     /** Your Devices: a paired device's remote. It uses the same doors as the media notification. */
     private val remotePlayer = object : app.harbor.android.data.devices.RemotePlayer {
-        private val usable get() = ::engine.isInitialized && !state.locked && state.castingTo == null
+        private val usable get() = ::engine.isInitialized && !state.locked && state.castingTo == null && !CarScreen.covered(this@PlayerActivity)
         override fun now(): app.harbor.android.data.devices.RemoteNow {
             val episode = episodeOnScreen()
             return app.harbor.android.data.devices.RemoteNow(

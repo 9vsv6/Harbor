@@ -179,6 +179,7 @@ open class MainActivity : ComponentActivity() {
             navigationBarStyle = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
+        app.harbor.android.auto.CarScreen.opened(this, intent)
         // Opened anew (not only rebuilt): the seasonal banner closed with its X comes back, even if Android kept Harbor in memory.
         if (savedInstanceState == null) {
             app.harbor.android.ui.MidwinterHome.closed = false
@@ -258,6 +259,7 @@ open class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        app.harbor.android.auto.CarScreen.opened(this, intent)
         handleLink(intent)
     }
 

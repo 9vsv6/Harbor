@@ -29,6 +29,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
+import app.harbor.android.auto.CarScreen
 import app.harbor.android.HarborApp
 import app.harbor.android.data.AudioChoices
 import app.harbor.android.data.iptv.EpgProgram
@@ -118,7 +119,7 @@ class LivePlayerActivity : ComponentActivity(), EngineListener {
                 setContent {
                     HarborTheme {
                         CompositionLocalProvider(LocalLayoutDirection provides if (I18n.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
-                            VideoGlass({ engine?.view }) { LivePlayerUi(state, repository, actions) }
+                            VideoGlass({ engine?.view }) { app.harbor.android.auto.AndroidAutoContainer(this@LivePlayerActivity) { LivePlayerUi(state, repository, actions) } }
                         }
                     }
                 }
@@ -297,7 +298,7 @@ class LivePlayerActivity : ComponentActivity(), EngineListener {
         }
         override fun selectAudio(key: String) { engine?.selectAudio(key); state.menu = null; readTracks() }
         override fun selectText(key: String?) { engine?.selectText(key); state.menu = null; state.subtitles.cues = emptyList(); readTracks() }
-        override fun pip() { if (packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) runCatching { enterPictureInPictureMode(pipParams()) } }
+        override fun pip() { if (!CarScreen.shows(this@LivePlayerActivity) && packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) runCatching { enterPictureInPictureMode(pipParams()) } }
         override fun wake() = this@LivePlayerActivity.wake()
         override fun close() = finish()
     }
@@ -370,9 +371,9 @@ class LivePlayerActivity : ComponentActivity(), EngineListener {
     private val sessionCallbacks = object : PlaybackMediaSession.Callbacks {
         override fun isCasting() = false
         override fun isLocked() = false
-        override fun onPlay() { engine?.play() }
+        override fun onPlay() { if (!CarScreen.covered(this@LivePlayerActivity)) engine?.play() }
         override fun onPause() { engine?.pause() }
-        override fun onTogglePlay() = togglePlay()
+        override fun onTogglePlay() { if (!CarScreen.covered(this@LivePlayerActivity)) togglePlay() }
         override fun onSeekTo(positionMs: Long) {}
         override fun onSkipBy(deltaMs: Long) {}
         override fun onSkipToNext() = step(1)
@@ -398,7 +399,7 @@ class LivePlayerActivity : ComponentActivity(), EngineListener {
     private fun pipParams(): PictureInPictureParams {
         val size = engine?.videoSize
         val ratio = size?.let { Rational(it.first, it.second) }?.takeIf { it.toFloat() in 0.42f..2.39f } ?: Rational(16, 9)
-        return PictureInPictureParams.Builder().setAspectRatio(ratio).apply { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setAutoEnterEnabled(state.playing && !state.browsing) }.build()
+        return PictureInPictureParams.Builder().setAspectRatio(ratio).apply { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setAutoEnterEnabled(state.playing && !state.browsing && !CarScreen.shows(this@LivePlayerActivity)) }.build()
     }
 
     override fun onUserLeaveHint() {
@@ -453,7 +454,7 @@ class LivePlayerActivity : ComponentActivity(), EngineListener {
                 when (change) {
                     AudioManager.AUDIOFOCUS_LOSS -> { resumeOnFocus = false; engine?.pause() }
                     AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> if (engine?.wantsPlay == true) { resumeOnFocus = true; engine?.pause() }
-                    AudioManager.AUDIOFOCUS_GAIN -> if (resumeOnFocus) { resumeOnFocus = false; engine?.play() }
+                    AudioManager.AUDIOFOCUS_GAIN -> if (resumeOnFocus) { resumeOnFocus = false; if (!CarScreen.covered(this)) engine?.play() }
                 }
             }, android.os.Handler(mainLooper)).build()
         if ((getSystemService(Context.AUDIO_SERVICE) as AudioManager).requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) focusRequest = request

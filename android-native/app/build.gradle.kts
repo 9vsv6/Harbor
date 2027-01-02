@@ -191,11 +191,6 @@ android {
         applicationId = "app.harbor.android"
         minSdk = 26
         targetSdk = 36
-        // Android Auto parked app mode (see docs/android-auto-parked-mode.md).
-        // Default to "game", the parked category Android Auto lists on head units;
-        // override with -PharborParkedAppCategory=video if needed. Both stay parked-only.
-        manifestPlaceholders["harborParkedAppCategory"] =
-            (project.findProperty("harborParkedAppCategory") as String?) ?: "game"
         // Whisper has a private C++ runtime. mpv's newer shared runtime must keep winning
         // its existing dependency merge; substituting the NDK's can prevent mpv loading.
         externalNativeBuild { cmake { arguments += listOf("-DANDROID_STL=c++_static") } }
@@ -250,6 +245,13 @@ android {
                 }
             }
         }
+    }
+
+    // -PharborCar builds the Android Auto version (docs/android-auto-parked-mode.md): listed on the car's
+    // screen as a game, the only parked category Android Auto takes so far; -PharborCar=video once it takes those.
+    if (project.hasProperty("harborCar")) {
+        defaultConfig.manifestPlaceholders["harborCarCategory"] = if (project.property("harborCar") == "video") "video" else "game"
+        listOf("debug", "release").forEach { sourceSets[it].manifest.srcFile("src/car/AndroidManifest.xml") }
     }
 
     // harbor-core's library (buildHarborCore above) ships beside mpv's.
