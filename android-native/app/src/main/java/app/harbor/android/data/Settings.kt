@@ -12,7 +12,7 @@ internal fun savedSettings(value: String): AppSettings {
     val defaults = mapOf("anilistSyncIndicator" to legacyIndicator, "malSyncIndicator" to legacyIndicator, "profileSyncIndicator" to legacyIndicator, "keepSourceNextEpisode" to JsonPrimitive(false), "animePreferImdbStreams" to JsonPrimitive(false), "engine" to JsonPrimitive("mpv"),
         // On by default once and never saved as such; whoever added a Seekr key wants the pictures.
         "seekPreviews" to JsonPrimitive(!(saved["seekrApiKey"] as? JsonPrimitive)?.content.isNullOrBlank()))
-    return Net.json.decodeFromJsonElement(AppSettings.serializer(), JsonObject(defaults + saved + ("subtitleAutoSync" to JsonPrimitive(migrateSubtitleAutoSync(saved))) + ("policyGroup" to migratePolicy(saved))))
+    return Net.json.decodeFromJsonElement(AppSettings.serializer(), JsonObject(defaults + saved + ("subtitleAutoSync" to JsonPrimitive(migrateSubtitleAutoSync(saved))) + ("torrentGroup" to migrateP2pChip(saved)) + ("policyGroup" to migratePolicy(saved))))
 }
 
 private val settingsGroups = mapOf(
@@ -24,7 +24,7 @@ private val settingsGroups = mapOf(
     "screenGroup" to listOf("screensaver", "screensaverDelayMin", "screensaverStyle", "screensaverPictures", "screensaverPictureSec", "screensaverShuffle"),
     "playerToolsGroup" to listOf("playerToolPlaces", "playerQualityBadge", "playerClock", "playerTimeLeft"),
     "loadingGroup" to listOf("parallelConnections", "parallelConnectionCount", "streamDiskCache", "streamDiskCacheGb", "seasonSourceLock", "tvSuggestedSource"),
-    "policyGroup" to listOf("adultContent", "autoSyncOnV1"),
+    "policyGroup" to listOf("adultContent", "autoSyncOnV1", "p2pChipOffV1"),
     "homeGroup" to listOf("cwPreferEpisodeStill", "libraryBookmarkedOnly", "pageLayouts", "tvClassicHome", "homeShowAllAddonRows", "catalogsPinned", "catalogsHidden", "pinnedCatalogs"),
     "notificationGroup" to listOf("notifyEpisodes", "notifyMessages", "notifySocial", "notifyUpdates"),
 )
@@ -59,10 +59,17 @@ internal fun migrateSubtitleAutoSync(saved: JsonObject): Boolean {
     return !turnedOn || (saved["subtitleAutoSync"] as? JsonPrimitive)?.content?.toBooleanStrictOrNull() != false
 }
 
+/** The P2P chip over the player is turned off once for everyone; turning it on after that lasts. */
+private fun migrateP2pChip(saved: JsonObject): JsonObject {
+    val torrent = (saved["torrentGroup"] as? JsonObject).orEmpty()
+    val turnedOff = ((saved["policyGroup"] as? JsonObject)?.get("p2pChipOffV1") as? JsonPrimitive)?.content == "true"
+    return JsonObject(if (turnedOff) torrent else torrent - "playerP2pChip")
+}
+
 /** Settings saved before the adult content switch keep what is installed working (AdultContent.BEFORE). */
 private fun migratePolicy(saved: JsonObject): JsonObject {
     val policy = (saved["policyGroup"] as? JsonObject).orEmpty()
-    return JsonObject(mapOf("adultContent" to JsonPrimitive(AdultContent.BEFORE)) + policy + ("autoSyncOnV1" to JsonPrimitive(true)))
+    return JsonObject(mapOf("adultContent" to JsonPrimitive(AdultContent.BEFORE)) + policy + ("autoSyncOnV1" to JsonPrimitive(true)) + ("p2pChipOffV1" to JsonPrimitive(true)))
 }
 
 /**
@@ -630,8 +637,8 @@ data class TorrentEngineSettings(
     // ---- Local P2P torrent engine (mirrors PC src/lib/settings/defaults.ts + p2p_android.rs) ----
     /** Stream torrents locally without a debrid service when P2P is allowed. */
     val directTorrentStream: Boolean = true,
-    /** Show peers, download speed and progress chip on the player during local P2P playback. */
-    val playerP2pChip: Boolean = true,
+    /** Show peers, download speed and progress chip on the player during local P2P playback. PC has it on. */
+    val playerP2pChip: Boolean = false,
     /** When off (default), pauses/stops transfers as soon as playback ends (keep seeding off). */
     val keepStreamDownloadsInBackground: Boolean = false,
     /** When on, starts the local engine only on the first P2P stream instead of at launch. */
@@ -702,6 +709,7 @@ data class MangaSettings(
 data class PolicySettings(
     @kotlinx.serialization.EncodeDefault val adultContent: String = AdultContent.HIDE,
     @kotlinx.serialization.EncodeDefault val autoSyncOnV1: Boolean = true,
+    @kotlinx.serialization.EncodeDefault val p2pChipOffV1: Boolean = true,
 )
 
 /** What Home shows. */
