@@ -32,6 +32,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -75,6 +76,47 @@ internal fun HeroOverflowMenu(expanded: Boolean, onDismiss: () -> Unit, content:
         tonalElevation = 0.dp, shadowElevation = 18.dp, border = androidx.compose.foundation.BorderStroke(1.dp, HeroMenuEdge),
         content = content,
     )
+}
+
+internal class HeroQuickAction(val label: String, val description: String, val icon: androidx.compose.ui.graphics.painter.Painter, val on: Boolean = false, val onClick: () -> Unit)
+
+/** The title page's ⋯ menu, in the shape of Save's: a line of round buttons over rows with their icon in a tile. */
+@Composable
+internal fun HeroMoreMenu(expanded: Boolean, onDismiss: () -> Unit, quick: List<HeroQuickAction>, rows: List<HeroQuickAction>) {
+    DropdownMenu(
+        expanded, onDismiss, Modifier.width(280.dp),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp), containerColor = HarborColors.Raised,
+        tonalElevation = 0.dp, shadowElevation = 24.dp, border = androidx.compose.foundation.BorderStroke(1.dp, HeroMenuEdge),
+    ) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
+            quick.forEach { action ->
+                Column(
+                    Modifier.weight(1f).clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                        .semantics(mergeDescendants = true) { contentDescription = I18n.tr(action.description); selected = action.on }
+                        .clickable(onClick = action.onClick).padding(vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    val tint = if (action.on) HarborColors.Accent else HarborColors.Ink
+                    Box(Modifier.size(46.dp).clip(CircleShape).background(tint.copy(alpha = if (action.on) 0.2f else 0.1f)), contentAlignment = Alignment.Center) {
+                        Icon(action.icon, null, tint = tint, modifier = Modifier.size(21.dp))
+                    }
+                    Text(action.label, color = if (action.on) HarborColors.Accent else HarborColors.InkMuted, fontSize = 11.5.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                }
+            }
+        }
+        if (rows.isNotEmpty()) HorizontalDivider(Modifier.padding(vertical = 4.dp), color = HarborColors.EdgeSoft)
+        rows.forEach { action ->
+            Row(
+                Modifier.fillMaxWidth().clickable(onClick = action.onClick).padding(horizontal = 14.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(Modifier.size(32.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp)).background(HarborColors.Ink.copy(alpha = 0.1f)), contentAlignment = Alignment.Center) {
+                    Icon(action.icon, null, tint = HarborColors.Ink, modifier = Modifier.size(15.dp))
+                }
+                Text(action.label, color = HarborColors.Ink, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
+        }
+    }
 }
 
 @Composable

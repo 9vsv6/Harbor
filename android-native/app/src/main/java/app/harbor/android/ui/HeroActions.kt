@@ -131,7 +131,6 @@ fun HeroActions(
     androidx.compose.runtime.LaunchedEffect(moreOpen) { if (moreOpen && trailer != null) prepareTrailer() }
     var shareOpen by remember(meta.id) { mutableStateOf(false) }
     var trackerVersion by remember(meta.id) { mutableIntStateOf(0) }
-    var actionStage by remember(meta.id) { mutableIntStateOf(0) }
     var shareInMenu by remember(meta.id) { mutableStateOf(false) }
     val poster = HarborDisplay.posterFor(meta) ?: details?.posters?.firstOrNull()
     val queued = queue.any { it.meta.id == meta.id && it.season == null }
@@ -155,6 +154,24 @@ fun HeroActions(
     }
     // An upright tablet has the phone's row, with room for that button.
     val remindAlone = wide || tabletLayout()
+    // ⋯ (the user's pick): what you switch on and off as round buttons, which stay open, then what leads elsewhere as rows.
+    val moreMenu: @Composable (Boolean) -> Unit = { share ->
+        HeroMoreMenu(
+            moreOpen, { moreOpen = false },
+            quick = buildList {
+                add(HeroQuickAction("Favorite", if (favourite) "Remove from favorites" else "Add to favorites", painterResource(R.drawable.ui_favorite), favourite) { repository.toggleFavorite(meta) })
+                add(HeroQuickAction("List", "Add to list", painterResource(R.drawable.ui_list)) { moreOpen = false; listOpen = true })
+                add(HeroQuickAction("Queue", if (queued) "In your queue" else "Add to queue", rememberVectorPainter(if (queued) Icons.AutoMirrored.Rounded.PlaylistAddCheck else Icons.AutoMirrored.Rounded.PlaylistAdd), queued) { app.harbor.android.data.PlayQueue.toggle(meta) })
+                if (!isSeries) add(HeroQuickAction("Watched", if (watched) "Marked watched" else "Mark watched", painterResource(R.drawable.ui_mark_watched), watched) { repository.toggleWatched(meta) })
+                if (canRemind && !remindAlone) add(HeroQuickAction("Remind me", if (reminded) "Reminder on" else "Remind me", painterResource(R.drawable.ui_remind), reminded) { moreOpen = false; remindOpen = true })
+            },
+            rows = buildList {
+                trailer?.let { add(HeroQuickAction("Watch trailer", "Watch trailer", painterResource(R.drawable.ui_trailer)) { moreOpen = false; it() }) }
+                if (!isSeries) add(HeroQuickAction("Download for offline", "Download for offline", rememberVectorPainter(Icons.Rounded.Download)) { moreOpen = false; download() })
+                if (share) add(HeroQuickAction("Send to a friend", "Send to a friend", rememberVectorPainter(Icons.AutoMirrored.Rounded.Send)) { moreOpen = false; shareOpen = true })
+            },
+        )
+    }
     if (!wide) {
         // PC's phone title page (mobile-detail/actions.tsx): Play across the row and ⋯ beside it, on one
         // level; everything else is in the ⋯ sheet.
@@ -211,6 +228,7 @@ fun HeroActions(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(Icons.Rounded.MoreHoriz, null, tint = HarborColors.Ink, modifier = Modifier.size(20.dp))
+                moreMenu(true)
                 if (favourite) Box(Modifier.align(Alignment.TopEnd).padding(top = 11.dp, end = 11.dp).size(6.dp).clip(CircleShape).background(HarborColors.Accent))
             }
         }
@@ -225,21 +243,10 @@ fun HeroActions(
             HeroMenuItem("See reviews", icon = rememberVectorPainter(Icons.Outlined.ChatBubbleOutline), height = 48.dp) { reviewsOpen = false; socialOpen = true }
         }
         if (harborRateOpen && reviewTarget != null) app.harbor.android.ui.reviews.HarborRatingDialog(repository, reviewTarget, onClose = { harborRateOpen = false }, onSaved = {})
-        if (moreOpen) PhoneActionSheet(meta.name, onDismiss = { moreOpen = false }) {
-            val tall = 48.dp
-            HeroMenuItem(if (favourite) "Favorited" else "Favorite", favourite, icon = painterResource(if (favourite) R.drawable.ui_unfavorite else R.drawable.ui_favorite), height = tall) { repository.toggleFavorite(meta) }
-            HeroMenuItem("Add to list", icon = painterResource(R.drawable.ui_list), height = tall) { moreOpen = false; listOpen = true }
-            HeroMenuItem(if (queued) "In your queue" else "Add to queue", queued, icon = rememberVectorPainter(if (queued) Icons.AutoMirrored.Rounded.PlaylistAddCheck else Icons.AutoMirrored.Rounded.PlaylistAdd), height = tall) { app.harbor.android.data.PlayQueue.toggle(meta) }
-            if (!isSeries) HeroMenuItem(if (watched) "Marked watched" else "Mark watched", watched, icon = painterResource(if (watched) R.drawable.ui_mark_unwatched else R.drawable.ui_mark_watched), height = tall) { repository.toggleWatched(meta) }
-            if (canRemind && !remindAlone) HeroMenuItem(if (reminded) "Reminder on" else "Remind me", reminded, icon = painterResource(R.drawable.ui_remind), height = tall) { moreOpen = false; remindOpen = true }
-            trailer?.let { HeroMenuItem("Watch trailer", icon = painterResource(R.drawable.ui_trailer), height = tall) { moreOpen = false; it() } }
-            if (!isSeries) HeroMenuItem("Download for offline", icon = rememberVectorPainter(Icons.Rounded.Download), height = tall) { moreOpen = false; download() }
-            HeroMenuItem("Send to a friend", icon = rememberVectorPainter(Icons.AutoMirrored.Rounded.Send), height = tall) { moreOpen = false; shareOpen = true }
-        }
         if (remindOpen && !remindAlone) PhoneActionSheet(meta.name, onDismiss = { remindOpen = false }) {
             ReminderPanel(repository, meta, poster) { remindOpen = false }
         }
-    } else HeroActionLayout(onStage = { actionStage = it }, onShareHidden = { shareInMenu = it }, play = {
+    } else HeroActionLayout(onShareHidden = { shareInMenu = it }, play = {
         Row(
             Modifier.height(48.dp).solid(CircleShape, HarborColors.Solid).clickable(onClick = play).padding(horizontal = 28.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -283,16 +290,7 @@ fun HeroActions(
     }, overflow = {
         Box {
             RoundButton(rememberVectorPainter(Icons.Rounded.MoreHoriz), "More actions", false) { moreOpen = !moreOpen }
-            HeroOverflowMenu(moreOpen, { moreOpen = false }) {
-                // PC's rows and icons (hero-action-overflow.tsx), in its order.
-                HeroMenuItem(if (favourite) "Favorited" else "Favorite", favourite, icon = painterResource(if (favourite) R.drawable.ui_unfavorite else R.drawable.ui_favorite)) { repository.toggleFavorite(meta); moreOpen = false }
-                HeroMenuItem("Add to list", icon = painterResource(R.drawable.ui_list)) { moreOpen = false; listOpen = true }
-                HeroMenuItem(if (queued) "In your queue" else "Add to queue", queued, icon = rememberVectorPainter(if (queued) Icons.AutoMirrored.Rounded.PlaylistAddCheck else Icons.AutoMirrored.Rounded.PlaylistAdd)) { app.harbor.android.data.PlayQueue.toggle(meta); moreOpen = false }
-                if (!isSeries) HeroMenuItem(if (watched) "Marked watched" else "Mark watched", watched, icon = painterResource(if (watched) R.drawable.ui_mark_unwatched else R.drawable.ui_mark_watched)) { repository.toggleWatched(meta); moreOpen = false }
-                trailer?.let { HeroMenuItem("Watch trailer", icon = painterResource(R.drawable.ui_trailer)) { moreOpen = false; it() } }
-                if (!isSeries) HeroMenuItem("Download for offline", icon = rememberVectorPainter(Icons.Rounded.Download)) { moreOpen = false; download() }
-                if (shareInMenu) HeroMenuItem("Send to a friend", icon = rememberVectorPainter(Icons.AutoMirrored.Rounded.Send)) { moreOpen = false; shareOpen = true }
-            }
+            moreMenu(shareInMenu)
         }
     }, share = {
         Row(Modifier.height(48.dp).heroButton().clickable { shareOpen = true }.padding(horizontal = 20.dp),
