@@ -43,6 +43,7 @@ class TogetherProtocolTest {
         assertEquals("ws://192.168.1.4:8787", Relay.socketBase("http://192.168.1.4:8787"))
         assertEquals("https://a.example", Relay.httpBase("wss://a.example"))
         assertTrue(Relay.outdated(null)); assertTrue(Relay.outdated(10)); assertFalse(Relay.outdated(11))
+        assertFalse(Relay.needsUpdate(Relay.PUBLIC, null)); assertTrue(Relay.needsUpdate("wss://relay.example", null)); assertFalse(Relay.needsUpdate("wss://relay.example", 11))
     }
 
     @Test fun `room codes`() {
@@ -73,5 +74,9 @@ class TogetherProtocolTest {
         assertTrue(RelayDeploy.validToken("a".repeat(40)))
         assertFalse(RelayDeploy.validToken("a".repeat(30) + "\nX: y"))
         assertFalse(RelayDeploy.validToken("كلمة".repeat(10)))
+        // Another token helps against these, trying again doesn't.
+        assertTrue(CloudflareError(10023, "No access to the specified resource.", 403).refused)
+        assertTrue(CloudflareError(6003, "Invalid request headers", 400).refused)
+        assertFalse(CloudflareError(10065, "already in use", 409).refused)
     }
 }

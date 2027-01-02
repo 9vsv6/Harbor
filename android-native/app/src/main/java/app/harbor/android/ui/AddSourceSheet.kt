@@ -61,7 +61,9 @@ import app.harbor.android.i18n.Text
 import app.harbor.android.i18n.appFont
 import app.harbor.android.ui.live.FormButton
 import app.harbor.android.ui.live.addPlaylist
+import app.harbor.android.ui.manga.Pill
 import app.harbor.android.ui.manga.addMangaStore
+import app.harbor.android.ui.manga.addServerStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -78,18 +80,24 @@ private val SourceKind.words get() = when (this) {
 }
 
 /**
- * One box for every kind of link: it works out what the link is and says which tab it goes to before you add it.
- * A link that fits more than one, or none it knows, asks you to pick.
+ * Adds a link to one page of sources: it works out what the link is and shows it before you add it.
+ * A link that fits more than one kind of the page's, or none it knows, asks you to pick; one for another page says which.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AddSourceSheet(
-    first: String, tabs: List<HubTab>, onClose: () -> Unit,
+    first: String, tab: HubTab, onClose: () -> Unit,
     /** An addon shows its own page, with what it gives, before it's installed. */
     onAddon: (String) -> Unit,
     onAdded: (SourceKind) -> Unit,
     addNovels: suspend (String) -> Result<String>,
+    /** What can be added without a link. */
+    more: List<SourceWay> = emptyList(),
+    /** Your Suwayomi servers (id and name), which can have a Mihon store too. */
+    servers: List<Pair<String, String>> = emptyList(),
 ) {
+    // The server a store goes to; null for this device.
+    var on by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val scope = rememberCoroutineScope()
@@ -105,7 +113,7 @@ internal fun AddSourceSheet(
         looking = true
         if (link != first) delay(TYPING_PAUSE)
         found = try {
-            SourceLinks.look(link).also { picked = it.kinds.singleOrNull() }
+            SourceLinks.look(link).also { picked = choices(it, tab).singleOrNull() }
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (failure: Exception) {
@@ -114,7 +122,7 @@ internal fun AddSourceSheet(
         }
         looking = false
     }
-    val ready = found != null && picked?.let { it.tab in tabs } == true && !busy
+    val ready = found != null && picked?.tab == tab && !busy
     fun add() {
         val address = found?.address ?: return
         val kind = picked ?: return
@@ -125,7 +133,7 @@ internal fun AddSourceSheet(
         scope.launch {
             val answer = when (kind) {
                 SourceKind.Plugins -> addPluginStores(address)
-                SourceKind.Mihon -> TachiyomiRepoManager.addRepo(address).map { it.name }
+                SourceKind.Mihon -> on?.let { addServerStore(it, address) } ?: TachiyomiRepoManager.addRepo(address).map { it.name }
                 SourceKind.HarborManga -> addMangaStore(address, mangayomi = false)
                 SourceKind.MangayomiManga -> addMangaStore(address, mangayomi = true)
                 SourceKind.LiveTv -> Result.success(addPlaylist(address))
@@ -141,8 +149,8 @@ internal fun AddSourceSheet(
             Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text("Add addons or sources", color = HarborColors.Ink, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-            Text("Paste any link: a Stremio addon, a CloudStream repository, or a manga or novel store. Harbor works out where it goes.", color = HarborColors.InkMuted, fontSize = 13.5.sp, lineHeight = 19.sp)
+            Text(if (tab == HubTab.Video) "Add by URL" else "Add a link", color = HarborColors.Ink, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+            Text(tab.add.orEmpty(), color = HarborColors.InkMuted, fontSize = 13.5.sp, lineHeight = 19.sp)
             Row(
                 Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated)
                     .border(1.dp, if (error != null) Red else HarborColors.EdgeSoft, RoundedCornerShape(12.dp)).padding(start = 14.dp, end = 6.dp),
@@ -171,12 +179,17 @@ internal fun AddSourceSheet(
             }
             found?.let { it ->
                 val known = it.kinds.isNotEmpty()
-                val choices = it.kinds.ifEmpty { SourceKind.entries }
+                val choices = choices(it, tab)
                 if (choices.size > 1) Text(if (known) "This link has more than one thing. Pick what to add." else "Harbor couldn't tell what this is. Pick what it should be.", color = HarborColors.InkMuted, fontSize = 13.5.sp, lineHeight = 19.sp)
                 choices.forEach { kind ->
-                    KindRow(kind, it.name ?: hostOf(it.address), on = kind == picked, choice = choices.size > 1, off = kind.tab !in tabs) { picked = kind; error = null; keyboard?.hide() }
+                    KindRow(kind, it.name ?: hostOf(it.address), on = kind == picked, choice = choices.size > 1, off = kind.tab != tab) { picked = kind; error = null; keyboard?.hide() }
                 }
             }
+            if (picked == SourceKind.Mihon && servers.isNotEmpty()) @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class) androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Pill("On this device", on == null, { if (!busy) on = null })
+                servers.forEach { (id, name) -> Pill(name, on == id, { if (!busy) on = id }) }
+            }
+            if (link.isEmpty()) more.forEach { WayRow(it.icon, it.title, { Text(it.about, color = HarborColors.InkMuted, fontSize = 13.sp, lineHeight = 18.sp) }, it.onOpen) }
             error?.let { Text(it, color = Red, fontSize = 13.sp, lineHeight = 18.sp) }
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
                 FormButton("Cancel", false, !busy, onClick = onClose)
@@ -188,6 +201,12 @@ internal fun AddSourceSheet(
 }
 
 private val Red = Color(0xFFEF4444)
+
+/** What to offer for [found] on [tab]: its own kinds; for a link no page knows, all of them; for another page's link, that kind. */
+private fun choices(found: SourceLinks.Found, tab: HubTab): List<SourceKind> {
+    val own = found.kinds.ifEmpty { SourceKind.entries }.filter { it.tab == tab }
+    return own.ifEmpty { found.kinds.take(1) }
+}
 
 /** Only the site: a configured addon's full link can hold a debrid key. */
 private fun hostOf(address: String) = runCatching { app.harbor.android.data.parseAddonUri(address).host?.removePrefix("www.") }.getOrNull() ?: address.substringAfter("://").substringBefore('/')
@@ -206,7 +225,7 @@ private fun KindRow(kind: SourceKind, name: String, on: Boolean, choice: Boolean
             Text(kind.words, color = if (off) HarborColors.InkMuted else HarborColors.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             if (!choice) NameText(name, color = HarborColors.InkMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val tab = I18n.tr(kind.tab.label)
-            Text(if (off) I18n.with("{name} is turned off in Settings.", tab) else I18n.with("Goes to {name}", tab), color = HarborColors.InkSubtle, fontSize = 12.5.sp, lineHeight = 17.sp)
+            if (off) Text(I18n.with("Add this on the {name} page.", tab), color = HarborColors.InkSubtle, fontSize = 12.5.sp, lineHeight = 17.sp)
         }
         if (choice) Icon(if (on) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, null, tint = if (on) HarborColors.Accent else HarborColors.InkSubtle, modifier = Modifier.size(22.dp))
     }

@@ -18,6 +18,18 @@ object CwResurface {
     const val TTL_MS = 6L * 3600_000
     const val NEGATIVE_TTL_MS = 3L * 60_000
 
+    /** The season and episode of a finished series card (90%), the ones the advancer moves on; null for any other card. */
+    fun finishedEpisode(item: CwItem): Pair<Int, Int>? {
+        if (item.upNext || ContinueWatching.kind(item) != "series") return null
+        val season = item.season ?: return null
+        val episode = item.episode ?: return null
+        if (season < 1 || !item.meta.id.startsWith("tt")) return null
+        val done = item.fraction?.toDouble() ?: if (item.durationMs > 0) item.positionMs.toDouble() / item.durationMs else 0.0
+        return if (done < LibraryProgress.FINISHED) null else season to episode
+    }
+
+    fun tooOld(item: CwItem, now: Long): Boolean = item.updatedAt > 0 && now - item.updatedAt > RECENT_MS
+
     /** What the card becomes. */
     sealed class Target {
         /** Play this episode (or count down to it when [waiting]). */
@@ -97,6 +109,13 @@ object CwResurface {
 
     const val BELL_SHOWS = 60
     const val BELL_EPISODES = 60
+
+    /** The shows the bell looks at, last watched first, each with when that was. */
+    fun bellShows(library: List<LibraryItem>): List<Pair<LibraryItem, Long>> = library
+        .filter { it.type == "series" && it.id.startsWith("tt") && !it.removed && !it.temp }
+        .map { it to parseTime(it.state?.lastWatched ?: it.mtime) }
+        .filter { (_, at) -> at > 0 }
+        .sortedByDescending { (_, at) -> at }.take(BELL_SHOWS)
 
     /** The bell's new episodes: out after [lastWatched], within the last 45 days, and not watched. */
     fun since(episodes: List<Video>, lastWatched: Long, now: Long, watched: (Video) -> Boolean): List<Pair<Video, Long>> = episodes.mapNotNull { v ->

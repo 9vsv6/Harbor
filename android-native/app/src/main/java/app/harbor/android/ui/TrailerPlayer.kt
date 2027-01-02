@@ -61,7 +61,7 @@ internal fun BoxScope.UprightHeroTrailer(meta: Meta, enabled: Boolean, ratio: Fl
     }
 }
 
-private val UprightFade = androidx.compose.ui.graphics.Brush.verticalGradient(0.6f to Color.Transparent, 0.97f to HarborColors.Canvas)
+private val UprightFade get() = androidx.compose.ui.graphics.Brush.verticalGradient(0.6f to Color.Transparent, 0.97f to HarborColors.Canvas)
 
 /**
  * Harbor's hero trailer (components/cinema-hero.tsx, views/detail): after a moment on the

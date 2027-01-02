@@ -3,6 +3,8 @@ package app.harbor.android.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,8 +29,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material3.CircularProgressIndicator
@@ -105,6 +108,11 @@ internal class SourceSet(
     val details: ((GItem) -> ExtensionDetails)? = null,
     val removeStore: suspend (String) -> Unit = {},
     val storeMenu: (StoreInfo) -> List<Pair<String, () -> Unit>> = { emptyList() },
+    /** Where the installed ones are. */
+    val kept: String = "Kept on this device",
+    val keptIcon: ImageVector = Icons.Rounded.Smartphone,
+    /** Changes one, where there's something to change but no sheet (a server's address). */
+    val edit: ((GItem) -> (() -> Unit)?)? = null,
 )
 
 /** One card: an extension with the kind it belongs to. */
@@ -119,13 +127,15 @@ private val Red = Color(0xFFEF4444)
 internal fun langLabel(code: String) = if (code == "all") "Multi" else languageName(code)
 
 @Composable
-private fun CardGrid(side: Dp, query: String, content: LazyGridScope.() -> Unit) {
+private fun CardGrid(side: Dp, query: String, least: Dp = 320.dp, top: String = "", content: LazyGridScope.() -> Unit) {
     val grid = rememberLazyGridState()
     // The list holds on to its first card, so what comes back above it when a search is cleared would stay out of sight.
-    var listed by rememberSaveable { mutableStateOf(query) }
-    LaunchedEffect(query) { if (listed != query) { listed = query; grid.scrollToItem(0) } }
+    // So would one that was just added at the top.
+    val now = "$top|$query"
+    var listed by rememberSaveable { mutableStateOf(now) }
+    LaunchedEffect(now) { if (listed != now) { listed = now; grid.scrollToItem(0) } }
     LazyVerticalGrid(
-        GridCells.Adaptive(320.dp), Modifier.fillMaxSize(), grid,
+        GridCells.Adaptive(least), Modifier.fillMaxSize(), grid,
         contentPadding = PaddingValues(start = side, end = side, top = 4.dp, bottom = LocalBarInset.current + 28.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content,
     )
@@ -144,7 +154,7 @@ internal fun InstalledSources(side: Dp, sets: List<SourceSet>, query: String, no
     val listed = all.filter { nsfw.value || !it.set.adultFilter || !it.item.nsfw }
     val shown = listed.filter { query.isBlank() || it.item.name.contains(query.trim(), true) }.sortedWith(compareBy({ it.item.newVersion == null }, { it.item.name.lowercase() }))
     val updates = listed.filter { it.item.newVersion != null }
-    CardGrid(side, query) {
+    CardGrid(side, query, 420.dp, top = sets.firstOrNull()?.let { set -> "${set.id}${set.installed.size}" }.orEmpty()) {
         notices.forEachIndexed { i, notice -> full("notice$i") { notice() } }
         if (updates.size > 1) full("updates") {
             Row(
@@ -156,35 +166,38 @@ internal fun InstalledSources(side: Dp, sets: List<SourceSet>, query: String, no
             }
         }
         if (all.isEmpty()) full("none") { PluginsEmpty("Nothing installed yet", "Pick the ones you want from your stores.", "Browse", onBrowse) }
-        else full("where") {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Rounded.Smartphone, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(15.dp))
-                Text("Kept on this device", color = HarborColors.InkSubtle, fontSize = 12.5.sp, modifier = Modifier.weight(1f))
-                if (adult) AdultPill(nsfw.value, nsfw.turn)
+        if (all.isNotEmpty() && shown.isEmpty() && query.isNotBlank()) full("nothing") { Nothing("No extensions match your search.") }
+        // By where they are kept: your own, this device's, each server's.
+        shown.groupBy { it.set.kept }.toList().sortedBy { (kept, _) -> sets.indexOfFirst { it.kept == kept } }.forEachIndexed { i, (kept, list) ->
+        full("where_$kept") {
+            Row(Modifier.padding(top = if (i == 0) 0.dp else 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(list.first().set.keptIcon, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(15.dp))
+                Text(kept, color = HarborColors.InkSubtle, fontSize = 12.5.sp, modifier = Modifier.weight(1f))
+                if (adult && i == 0) AdultPill(nsfw.value, nsfw.turn)
             }
         }
-        if (all.isNotEmpty() && shown.isEmpty() && query.isNotBlank()) full("nothing") { Nothing("No extensions match your search.") }
-        items(shown, key = { it.id }) { e ->
+        items(list, key = { it.id }) { e ->
             val item = e.item
             val details = e.set.details
-            SourceCard(
-                e, listOfNotNull(item.kind ?: e.set.name, item.lang.takeIf { it.isNotEmpty() }?.let(::langLabel), if (item.enabled) null else "Off"), dim = !item.enabled,
-                onClick = { if (details != null) detailsOf = e.id else e.set.open(item) },
+            InstalledSource(
+                e, onClick = { if (details != null) detailsOf = e.id else e.set.open(item) },
+                toggle = e.set.toggle?.let { toggle -> { CompositionLocalProvider(LocalSettingsCards provides true) { Switch(item.enabled, { toggle(item) }, colors = settingsSwitchColors()) } } },
             ) {
                 when {
                     item.key in e.set.busy -> Working(e.set.progress[item.key])
                     item.newVersion != null -> CardButton("Update", filled = true) { onUpdate(listOf(e.set to item)) }
-                    details != null -> CardIcon(Icons.Rounded.Settings, "Extension settings") { detailsOf = e.id }
+                    details != null -> SettingsPill { detailsOf = e.id }
                     else -> {
                         e.set.reread?.invoke(item)?.let { CardIcon(Icons.Rounded.Refresh, "Rescan folder", it) }
+                        e.set.edit?.invoke(item)?.let { CardIcon(Icons.Rounded.Edit, "Edit", it) }
                         CardIcon(Icons.Rounded.DeleteOutline, "Remove") { e.set.remove(item) }
                     }
                 }
-                e.set.toggle?.let { toggle ->
-                    CompositionLocalProvider(LocalSettingsCards provides true) { Switch(item.enabled, { toggle(item) }, colors = settingsSwitchColors()) }
-                }
             }
         }
+        }
+        // All of them hidden: the button that shows them stays.
+        if (shown.isEmpty() && adult) full("adult") { Row { AdultPill(nsfw.value, nsfw.turn) } }
     }
 }
 
@@ -252,9 +265,9 @@ internal fun BrowseSources(
             }
             items(list, key = { it.id }) { e ->
                 val item = e.item
-                SourceCard(e, listOfNotNull(item.kind ?: e.set.name, item.store, if (item.installable) null else "Turned off by its store"), onClick = null) {
+                SourceCard(e, listOfNotNull(item.kind ?: e.set.name, item.store, if (item.installable) null else "Turned off by its store")) {
                     if (item.key in e.set.busy) Working(e.set.progress[item.key])
-                    else if (item.installable) CardButton(e.set.addLabel, filled = false) { onInstall(e.set, item) }
+                    else if (item.installable) CardButton(e.set.addLabel, filled = true) { onInstall(e.set, item) }
                 }
             }
         }
@@ -269,7 +282,7 @@ private fun AdultPill(on: Boolean, turn: (Boolean) -> Unit) =
     Pill("NSFW", on, { turn(!on) }, mark = if (!on) null else ({ Icon(Icons.Rounded.Check, null, tint = HarborColors.Canvas, modifier = Modifier.size(16.dp)) }))
 
 @Composable
-private fun WayRow(icon: ImageVector, title: String, about: @Composable () -> Unit, onOpen: () -> Unit) = Row(
+internal fun WayRow(icon: ImageVector, title: String, about: @Composable () -> Unit, onOpen: () -> Unit) = Row(
     Modifier.fillMaxWidth().clip(Card).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, Card).clickable(onClick = onOpen).padding(horizontal = 14.dp, vertical = 12.dp),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
 ) {
@@ -281,27 +294,74 @@ private fun WayRow(icon: ImageVector, title: String, about: @Composable () -> Un
     Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(20.dp))
 }
 
+/** One you have, as the Addons page's cards: its name, version and switch, then what it is and its settings. */
 @Composable
-private fun SourceCard(entry: SourceEntry, facts: List<String>, dim: Boolean = false, onClick: (() -> Unit)?, end: @Composable () -> Unit) {
+private fun InstalledSource(entry: SourceEntry, onClick: () -> Unit, toggle: (@Composable () -> Unit)?, actions: @Composable () -> Unit) {
     val e = entry.item
+    val shape = RoundedCornerShape(18.dp)
+    val dim = if (e.enabled) 1f else 0.5f
+    Column(
+        Modifier.fillMaxWidth().clip(shape).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, shape).clickable(onClick = onClick).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.alpha(dim)) { SourceIcon(e) }
+            Column(Modifier.weight(1f).alpha(dim), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                NameText(e.name, color = HarborColors.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val line = listOfNotNull(versionOf(e), if (e.enabled) e.about?.takeIf { it.isNotBlank() && !it.trim().equals(e.name, true) } else I18n.tr("Off"))
+                if (line.isNotEmpty()) NameText(line.joinToString("  ·  "), color = HarborColors.InkSubtle, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            toggle?.invoke()
+        }
+        e.error?.let { Text(it, color = Red, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+        Row(Modifier.fillMaxWidth().heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOfNotNull(e.kind ?: entry.set.name, e.lang.takeIf { it.isNotEmpty() }?.let(::langLabel)).forEach { InstallTag(it, HarborColors.InkMuted) }
+                if (e.nsfw) NsfwTag()
+            }
+            actions()
+        }
+    }
+}
+
+/** The Addons page's Configure button, for an extension's sheet. */
+@Composable
+private fun SettingsPill(onClick: () -> Unit) = Row(
+    Modifier.height(34.dp).clip(RoundedCornerShape(50)).background(HarborColors.Elevated).clickable(onClick = onClick).padding(horizontal = 13.dp),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+) {
+    Icon(Icons.Rounded.Tune, null, tint = HarborColors.Ink, modifier = Modifier.size(15.dp))
+    Text("Settings", color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+}
+
+/** An installed app's own icon; else its store's. */
+@Composable
+private fun SourceIcon(e: GItem) {
     val context = LocalContext.current
-    // An installed app's own icon; else its store's.
     val own = remember(e.pkg) { e.pkg?.let { runCatching { context.packageManager.getApplicationIcon(it) }.getOrNull() } }
+    if (e.glyph != null) Icon(e.glyph, null, tint = HarborColors.Accent, modifier = Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated).padding(12.dp))
+    else ExtensionIcon(own ?: e.iconUrl, 46.dp)
+}
+
+/** The version keeps its direction: in Arabic "3 → 4" turned into "4 → 3". */
+private fun versionOf(e: GItem): String? = e.version.removePrefix("v").takeIf { it.isNotBlank() }
+    ?.let { v -> "\u2066" + (if (e.newVersion != null) "$v \u2192 ${e.newVersion.removePrefix("v")}" else "v$v") + "\u2069" }
+
+@Composable
+private fun SourceCard(entry: SourceEntry, facts: List<String>, end: @Composable () -> Unit) {
+    val e = entry.item
     Row(
         Modifier.fillMaxWidth().heightIn(min = 76.dp).clip(Card).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, Card)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(start = 14.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+            .padding(start = 14.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(Modifier.weight(1f).alpha(if (dim) 0.5f else 1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            if (e.glyph != null) Icon(e.glyph, null, tint = HarborColors.Accent, modifier = Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Elevated).padding(12.dp))
-            else ExtensionIcon(own ?: e.iconUrl, 46.dp)
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            SourceIcon(e)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 NameText(e.name, color = HarborColors.Ink, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 e.about?.takeIf { it.isNotBlank() && !it.trim().equals(e.name, true) }?.let { Text(it, color = HarborColors.InkMuted, fontSize = 12.5.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    // The version keeps its direction: in Arabic "3 → 4" turned into "4 → 3".
-                    val version = e.version.removePrefix("v").takeIf { it.isNotBlank() }?.let { v -> "\u2066" + (if (e.newVersion != null) "$v \u2192 ${e.newVersion.removePrefix("v")}" else "v$v") + "\u2069" }
-                    NameText((facts.map { I18n.tr(it) } + listOfNotNull(version)).joinToString(" \u00b7 "), color = HarborColors.InkSubtle, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    NameText((facts.map { I18n.tr(it) } + listOfNotNull(versionOf(e))).joinToString(" \u00b7 "), color = HarborColors.InkSubtle, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     if (e.nsfw) NsfwTag()
                 }
                 e.error?.let { Text(it, color = Red, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }

@@ -56,7 +56,7 @@ internal fun heroSummary(outcomes: List<HeroActionOutcome>): String {
 }
 
 /** PC's border-edge: the soft edge colour at 55%. */
-internal val HeroMenuEdge = androidx.compose.ui.graphics.Color(0x8C505257)
+internal val HeroMenuEdge get() = androidx.compose.ui.graphics.lerp(HarborColors.Raised, HarborColors.InkSubtle, 0.34f).copy(alpha = 0.549f)
 
 /**
  * PC's hero "⋯" menu (hero-action-overflow.tsx): 224 wide, elevated, 12dp corners, a 1dp edge,

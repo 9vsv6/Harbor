@@ -8,7 +8,6 @@ import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
 import android.net.Uri
-import app.harbor.android.MainActivity
 import app.harbor.android.R
 import app.harbor.android.i18n.I18n
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -61,7 +60,7 @@ internal object SystemNotifications {
                 )
             }
         })
-        val intent = Intent(context, MainActivity::class.java).setAction(ACTION).putExtra(EXTRA, target.encode())
+        val intent = Intent(context, app.harbor.android.HarborActivity::class.java).setAction(ACTION).putExtra(EXTRA, target.encode())
         val open = PendingIntent.getActivity(context, "${channel.id}:$tag".hashCode(), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val notification = Notification.Builder(context, channel.id)
             .setSmallIcon(R.drawable.set_bell)

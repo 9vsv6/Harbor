@@ -2,6 +2,7 @@
 
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.harborPage
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -95,6 +96,7 @@ import app.harbor.android.data.Ready
 import app.harbor.android.data.Repository
 import app.harbor.android.data.Stream
 import app.harbor.android.data.StreamBatch
+import app.harbor.android.data.mediaserver.MediaServerSources
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
@@ -123,15 +125,19 @@ fun StreamsScreen(
     onBack: () -> Unit,
     /** Start the best source without asking (the play queue), whatever the auto-play setting says. */
     forceAutoPlay: Boolean = false,
+    /** Opened to look at the list: nothing starts by itself, whatever the auto-play setting says. */
+    browse: Boolean = false,
     /** Harbor PC: a plugin's links fill this same page, each as its server answers. */
     plugin: PluginLinks? = null,
     /** Opens Addons, from the page that says none of them has streams for this. */
     onOpenAddons: (() -> Unit)? = null,
+    /** Plays a copy from your own Plex, Jellyfin or Emby; without it those aren't listed. */
+    onPlayCopy: ((MediaServerSources.Opened) -> Unit)? = null,
     onPlay: (Ready) -> Unit,
 ) {
     // The rows' DUB/SUB pill is only for anime (PC's isAnime).
     androidx.compose.runtime.CompositionLocalProvider(LocalAnimeStreams provides app.harbor.android.data.AnimeDetect.isAnimeId(metaId)) {
-        StreamsScreenBody(repository, type, metaId, videoId, title, onBack, forceAutoPlay, plugin, onOpenAddons, onPlay)
+        StreamsScreenBody(repository, type, metaId, videoId, title, onBack, forceAutoPlay, browse, plugin, onOpenAddons, onPlayCopy, onPlay)
     }
 }
 
@@ -144,8 +150,10 @@ private fun StreamsScreenBody(
     title: String,
     onBack: () -> Unit,
     forceAutoPlay: Boolean,
+    browse: Boolean,
     plugin: PluginLinks?,
     onOpenAddons: (() -> Unit)?,
+    onPlayCopy: ((MediaServerSources.Opened) -> Unit)?,
     onPlay: (Ready) -> Unit,
 ) {
     val addons by repository.addons.collectAsState()
@@ -167,7 +175,10 @@ private fun StreamsScreenBody(
     }
     // Kept by stream: each new list has the same ones, and reading them all takes a slow TV seconds.
     val facetsRead = remember { java.util.IdentityHashMap<Stream, Map<Facet, String?>>() }
-    suspend fun showSources(list: List<RankedStream>) {
+    // Your own servers' copies: always first, and only played when you pick one.
+    var copies by remember { mutableStateOf<List<MediaServerSources.Copy>>(emptyList()) }
+    suspend fun showSources(found: List<RankedStream>) {
+        val list = MediaServerSources.rows(copies) + found
         // Prepare facets before publishing, without blocking input on Main.
         val prepared = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             java.util.IdentityHashMap<RankedStream, Map<Facet, String?>>().apply {
@@ -193,7 +204,7 @@ private fun StreamsScreenBody(
         restore = { l -> l.mapNotNull { e -> Facet.entries.firstOrNull { it.name == e.substringBefore('=') }?.let { it to e.substringAfter('=') } }.toMap() },
     )) { mutableStateOf<Map<Facet, String>>(emptyMap()) }
     // Auto-play once per visit: coming back from the player shows the list instead.
-    var autoPlayed by rememberSaveable(videoId) { mutableStateOf(false) }
+    var autoPlayed by rememberSaveable(videoId) { mutableStateOf(browse) }
 
     // TV: the source whose link is being fetched, for Big Picture's Connecting screen.
     var connecting by remember { mutableStateOf<RankedStream?>(null) }
@@ -203,6 +214,20 @@ private fun StreamsScreenBody(
         // You chose one: Instant play mustn't start another over it when the last addon answers.
         autoPlayed = true
         connecting = item
+        MediaServerSources.copyOf(stream, copies)?.let { copy ->
+            job?.cancel()
+            error = null
+            status = "Getting the link from ${copy.connection.name}…"
+            job = scope.launch {
+                val result = runCatching { MediaServerSources.open(downloadContext, copy, copy.item.progress?.positionMs ?: 0) }
+                if (!isActive) return@launch
+                result.onSuccess { onPlayCopy?.invoke(it) }.onFailure { if (it !is kotlinx.coroutines.CancellationException) error = it.message }
+                if (result.isSuccess && !app.harbor.android.perf.Perf.isTv) kotlinx.coroutines.delay(1500)
+                status = null
+                connecting = null
+            }
+            return
+        }
         repository.rememberRelease(metaId, videoId, stream, item.addon.manifest.id)
         if (plugin == null) repository.seasonPlayed(metaId, videoId, stream, item.addon.manifest.id, picked = true)
         job?.cancel()
@@ -282,6 +307,12 @@ private fun StreamsScreenBody(
             autoStart(ranked.orEmpty())
             return@LaunchedEffect
         }
+        if (onPlayCopy != null) {
+            copies = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                MediaServerSources.copies(downloadContext, repository.activeProfile.value?.id ?: app.harbor.android.data.MAIN_PROFILE, type, metaId, videoId)
+            }
+            if (copies.isNotEmpty()) showSources(emptyList())
+        }
         // In a room: the host's own file first, so everyone sees the same cut.
         val release = app.harbor.android.data.together.Together.hostSource(metaId, videoId) ?: repository.preferredRelease(metaId, videoId)
         val accounts = repository.debridAccounts()
@@ -308,7 +339,7 @@ private fun StreamsScreenBody(
             if ((autoPlay || forceAutoPlay) && !autoPlayed && Playback.autoReady(list, release, debrid != null || accounts.isNotEmpty(), videoId, localTorrent, waited)) autoStart(list)
         }
         // One addon that hangs (some may take a minute) doesn't hold back the rest.
-        val wait = launch { kotlinx.coroutines.delay(Playback.AUTO_WAIT_MS); waited = true; autoStartEarly(ranked.orEmpty()) }
+        val wait = launch { kotlinx.coroutines.delay(Playback.AUTO_WAIT_MS); waited = true; autoStartEarly(ranked.orEmpty().filterNot { MediaServerSources.isCopy(it.stream) }) }
         val list = Playback.ranked(addons, type, videoId, debrid, settings, prefer = remembered, preferred = release, onFailures = { failures = it }, onPartial = { showSources(it); autoStartEarly(it) }, accounts = accounts)
         wait.cancel()
         showSources(list)
@@ -379,8 +410,10 @@ private fun StreamsScreenBody(
         scope.launch {
             try {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    app.harbor.android.data.Downloads.enqueue(ctx, item.stream.url!!, metaId, type, videoId, title, null,
-                        item.stream.behaviorHints?.proxyHeaders?.request.orEmpty(), item.addon.manifest.id, Playback.streamKey(item.stream))
+                    val copy = MediaServerSources.copyOf(item.stream, copies)
+                    val stream = if (copy == null) item.stream else MediaServerSources.open(ctx, copy, original = true).ready.stream
+                    app.harbor.android.data.Downloads.enqueue(ctx, stream.url!!, metaId, type, videoId, title, null,
+                        stream.behaviorHints?.proxyHeaders?.request.orEmpty(), item.addon.manifest.id.takeIf { copy == null }, copy?.connection?.name ?: Playback.streamKey(stream))
                 }
                 app.harbor.android.i18n.I18n.toast(ctx, app.harbor.android.i18n.I18n.tr("It's in Downloads."), android.widget.Toast.LENGTH_SHORT).show()
             } catch (error: kotlinx.coroutines.CancellationException) {
@@ -423,7 +456,7 @@ private fun StreamsScreenBody(
         return
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
+    BoxWithConstraints(Modifier.fillMaxSize().harborPage()) {
         // A film's only video is the film itself.
         val episode = remember(meta, videoId) { meta?.videos?.firstOrNull { it.id == videoId && it.episode != null } }
         SourcesBackdrop(meta?.let { episode?.thumbnail ?: it.background ?: it.poster })
@@ -472,7 +505,7 @@ private fun StreamsScreenBody(
                         color = HarborColors.Ink,
                         fontSize = size.sp,
                         lineHeight = (size * 1.05f).sp,
-                        fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+                        fontFamily = HarborFonts.display(HarborDisplay.fontPair),
                         fontWeight = FontWeight.Medium,
                         letterSpacing = (-0.5).sp,
                         maxLines = 3,
@@ -486,19 +519,19 @@ private fun StreamsScreenBody(
             if (failures.isNotEmpty()) {
                 item(key = "outage") {
                     Row(
-                        gap.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Color(0x332A2000))
+                        gap.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(if (HarborColors.Tint == Color.Black) Color(0x24C9A227) else Color(0x332A2000))
                             .border(1.dp, Color(0x80C9A227), RoundedCornerShape(26.dp)).padding(start = 22.dp, end = 12.dp, top = 14.dp, bottom = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
                                 if (failures.size == 1) "A source couldn't be reached" else "${failures.size} sources couldn't be reached",
-                                color = Color(0xFFF3E7C5),
+                                color = Color(0xFFF3E7C5).onPage,
                                 fontSize = 14.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                             )
                             failures.take(3).forEach { (name, reason) ->
-                                Text("$name — ${reason.take(60).lowercase().ifBlank { "couldn't be reached" }}", color = Color(0xFFE2D3A6), fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("$name — ${reason.take(60).lowercase().ifBlank { "couldn't be reached" }}", color = Color(0xFFE2D3A6).onPage, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                         Box(
@@ -522,7 +555,7 @@ private fun StreamsScreenBody(
                 }
             }
             error?.let { message ->
-                item(key = "error") { Text(message, fontSize = 14.sp, color = Color(0xFFE57373), modifier = gap) }
+                item(key = "error") { Text(message, fontSize = 14.sp, color = Color(0xFFE57373).onPage, modifier = gap) }
             }
             if (!nothing && !condensed) item(key = "mode") {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
@@ -532,7 +565,7 @@ private fun StreamsScreenBody(
                             Box(
                                 Modifier.clip(RoundedCornerShape(50)).background(if (on) HarborColors.Accent else Color.Transparent)
                                     .clickable { mode = entry }.padding(horizontal = 14.dp, vertical = 8.dp),
-                            ) { Text(entry.label, color = if (on) Color(0xFF1A1206) else HarborColors.InkMuted, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold) }
+                            ) { Text(entry.label, color = if (on) HarborColors.OnAccent else HarborColors.InkMuted, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold) }
                         }
                     }
                 }
@@ -610,8 +643,8 @@ private fun StreamsScreenBody(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(Icons.Rounded.ArrowUpward, null, tint = Color(0xFF1A1206), modifier = Modifier.size(18.dp))
-                Text("Top", color = Color(0xFF1A1206), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Icon(Icons.Rounded.ArrowUpward, null, tint = HarborColors.OnAccent, modifier = Modifier.size(18.dp))
+                Text("Top", color = HarborColors.OnAccent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             }
         }
         // PC's Connecting screen while a link is fetched, or while auto-play finds the best source.
@@ -781,7 +814,7 @@ private fun SourceCard(repository: Repository, item: RankedStream, wide: Boolean
                     )
                 }
             }
-            stream.url?.takeIf { stream.direct }?.let { url ->
+            stream.url?.takeIf { stream.direct && !MediaServerSources.isCopy(stream) }?.let { url ->
                 Box(
                     Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).clickable { clipboard.setText(AnnotatedString(url)) },
                     contentAlignment = Alignment.Center,
@@ -791,7 +824,7 @@ private fun SourceCard(repository: Repository, item: RankedStream, wide: Boolean
                 Modifier.size(if (wide) 56.dp else 48.dp).clip(CircleShape).background(if (playable) HarborColors.Accent else HarborColors.Raised)
                     .clickable(enabled = playable, onClick = onPlay),
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Rounded.PlayArrow, "Play", tint = Color(0xFF121316), modifier = Modifier.size(if (wide) 30.dp else 26.dp)) }
+            ) { Icon(Icons.Rounded.PlayArrow, "Play", tint = if (playable) HarborColors.OnAccent else HarborColors.Canvas, modifier = Modifier.size(if (wide) 30.dp else 26.dp)) }
         }
     }
     Column(
@@ -845,7 +878,7 @@ private fun SourceCard(repository: Repository, item: RankedStream, wide: Boolean
                 if (!playable) {
                     Text(
                         if (stream.infoHash != null) "Torrent: enable Local P2P streaming or add a debrid account in Settings" else "Not playable in Harbor yet",
-                        color = Color(0xFFE57373),
+                        color = Color(0xFFE57373).onPage,
                         fontSize = 13.sp,
                     )
                 }

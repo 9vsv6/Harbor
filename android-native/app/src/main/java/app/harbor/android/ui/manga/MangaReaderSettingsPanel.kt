@@ -825,7 +825,7 @@ private fun IconCard(
                 Icon(
                     imageVector = Icons.Rounded.Check,
                     contentDescription = null,
-                    tint = HarborColors.Canvas,
+                    tint = HarborColors.OnAccent,
                     modifier = Modifier.size(12.dp),
                 )
             }
@@ -895,7 +895,7 @@ private fun SettingsToggleRow(
                 onCheckedChange = onToggle,
                 colors = SwitchDefaults.colors(
                     checkedTrackColor = HarborColors.Accent,
-                    checkedThumbColor = HarborColors.Canvas,
+                    checkedThumbColor = HarborColors.OnAccent,
                     uncheckedTrackColor = HarborColors.Elevated,
                     uncheckedThumbColor = HarborColors.InkMuted,
                     uncheckedBorderColor = HarborColors.EdgeSoft,

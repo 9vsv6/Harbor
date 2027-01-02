@@ -109,7 +109,7 @@ private fun StreamRowPreview(settings: AppSettings, caption: String, sample: Str
                 }
             }
             Box(Modifier.size(52.dp).clip(CircleShape).background(HarborColors.Accent), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.PlayArrow, null, tint = Color(0xFF121316), modifier = Modifier.size(26.dp))
+                Icon(Icons.Rounded.PlayArrow, null, tint = HarborColors.OnAccent, modifier = Modifier.size(26.dp))
             }
         }
         Text(caption, color = HarborColors.InkSubtle, fontSize = 13.sp, lineHeight = 18.sp)
@@ -234,7 +234,7 @@ private fun KindEditor(kind: BadgeKind, settings: AppSettings, set: ((AppSetting
                     if (custom != null || hidden) HGhostButton(onClick = {
                         set { it.copy(badgeArt = it.badgeArt - kind.id, hiddenBadges = it.hiddenBadges - kind.id) }
                         url = ""
-                    }) { Text("Reset to default", color = Color(0xFFE57373)) }
+                    }) { Text("Reset to default", color = Color(0xFFE57373).onPage) }
                 }
                 Text("Uploads stay on this device. Keep the file under 250 KB.", color = HarborColors.InkSubtle, fontSize = 13.sp)
             }
@@ -286,7 +286,7 @@ internal fun BadgeRulesPage(settings: AppSettings, set: ((AppSettings) -> AppSet
         else -> filtered.forEach { rule -> RuleRow(rule, set) }
     }
     if (rules.isNotEmpty()) HGhostButton(onClick = { set { it.copy(badgeRules = emptyList()) } }, Modifier.padding(top = 6.dp)) {
-        Text("Delete every rule", color = Color(0xFFE57373))
+        Text("Delete every rule", color = Color(0xFFE57373).onPage)
     }
 
     // Badge remaps: the built-in badges whose art you changed or hid.
@@ -309,7 +309,7 @@ internal fun BadgeRulesPage(settings: AppSettings, set: ((AppSettings) -> AppSet
                     )
                 }
                 HGhostButton(onClick = { editing = kind }) { Text("Edit") }
-                HGhostButton(onClick = { set { it.copy(badgeArt = it.badgeArt - kind.id, hiddenBadges = it.hiddenBadges - kind.id) } }) { Text("Reset", color = Color(0xFFE57373)) }
+                HGhostButton(onClick = { set { it.copy(badgeArt = it.badgeArt - kind.id, hiddenBadges = it.hiddenBadges - kind.id) } }) { Text("Reset", color = Color(0xFFE57373).onPage) }
             }
         }
     }
@@ -320,7 +320,7 @@ internal fun BadgeRulesPage(settings: AppSettings, set: ((AppSettings) -> AppSet
     HTextField(name, { name = it }, Modifier.widthIn(max = 520.dp).fillMaxWidth(), label = { Text("Name of the badge") }, singleLine = true)
     RowText("Pattern to match", "A regular expression Harbor tests against each stream title. Every stream that matches gets this badge.", Modifier.padding(top = 8.dp))
     HTextField(pattern, { pattern = it }, Modifier.widthIn(max = 520.dp).fillMaxWidth(), label = { Text("\\bremux\\b", fontFamily = FontFamily.Monospace) }, singleLine = true)
-    if (pattern.isNotBlank() && BadgePacks.compile(pattern.trim()) == null) Text("That pattern doesn't read as a regular expression.", color = Color(0xFFE57373), fontSize = 13.sp)
+    if (pattern.isNotBlank() && BadgePacks.compile(pattern.trim()) == null) Text("That pattern doesn't read as a regular expression.", color = Color(0xFFE57373).onPage, fontSize = 13.sp)
     RowText("Image address", "Optional. Point at a png, webp, or svg to show a picture instead of a text badge.", Modifier.padding(top = 8.dp))
     HTextField(image, { image = it.trim() }, Modifier.widthIn(max = 520.dp).fillMaxWidth(), label = { Text("https://example.com/remux.png") }, singleLine = true)
     val ready = name.isNotBlank() && pattern.isNotBlank()
@@ -387,8 +387,8 @@ private fun RuleRow(rule: BadgeRule, set: ((AppSettings) -> AppSettings) -> Unit
                 set { s -> s.copy(badgeRules = s.badgeRules.map { if (it.id == rule.id) it.copy(enabled = on) else it }) }
             }
             HGhostButton(onClick = { set { s -> s.copy(badgeRules = s.badgeRules.filter { it.id != rule.id }) } }) {
-                Icon(Icons.Outlined.Delete, null, Modifier.size(18.dp), tint = Color(0xFFE57373))
-                Text("Delete", color = Color(0xFFE57373))
+                Icon(Icons.Outlined.Delete, null, Modifier.size(18.dp), tint = Color(0xFFE57373).onPage)
+                Text("Delete", color = Color(0xFFE57373).onPage)
             }
         }
     }
@@ -490,7 +490,7 @@ internal fun BadgePacksPage(settings: AppSettings, set: ((AppSettings) -> AppSet
                 set { it.copy(badgeArt = emptyMap(), hiddenBadges = emptySet(), badgeRules = emptyList()) }
                 toast(context, "All badges back to default")
             }
-        }) { Text(if (armed) "Tap again to reset" else "Reset", color = Color(0xFFE57373)) }
+        }) { Text(if (armed) "Tap again to reset" else "Reset", color = Color(0xFFE57373).onPage) }
     }
 }
 

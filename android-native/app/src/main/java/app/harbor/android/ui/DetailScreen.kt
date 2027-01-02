@@ -1,5 +1,7 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.PageFade
+import app.harbor.android.ui.theme.harborPage
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.DropdownMenuItem
@@ -113,6 +115,8 @@ fun DetailScreen(
     onStreams: (videoId: String, title: String) -> Unit,
     onOpen: (Meta) -> Unit = {},
     onOpenProfile: ((String) -> Unit)? = null,
+    /** TV: the list of sources, even when the best one would start by itself. */
+    onSources: (videoId: String, title: String) -> Unit = onStreams,
 ) {
     // A reviewer's Harbor profile opens over the page, as the reviews section's own links do.
     var profileOf by remember(id) { mutableStateOf<String?>(null) }
@@ -126,6 +130,8 @@ fun DetailScreen(
     // once, rather than an empty page under the top bar while the addons answer a second time.
     var meta by remember { mutableStateOf(MetaPreview.full(id) ?: MetaPreview.get(id)) }
     var full by remember { mutableStateOf(MetaPreview.full(id) != null) }
+    // "Play now" from the Discovery Queue: this page starts the title once it knows what to play.
+    var playAsked by remember(id) { mutableStateOf(app.harbor.android.ui.tv.TvPlayRequest.take(id)) }
     // Asked the addons this time: a page shown from memory still refreshes (a new episode, say).
     var fetched by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
@@ -328,10 +334,10 @@ fun DetailScreen(
             kidRatingLoaded = true
         }
     }
-    Box(Modifier.fillMaxSize().then(if (app.harbor.android.perf.Perf.isTv) Modifier else Modifier.background(HarborColors.Canvas))) {
+    Box(Modifier.fillMaxSize().then(if (app.harbor.android.perf.Perf.isTv) Modifier else Modifier.harborPage())) {
         val current = meta
         if (activeKid != null && current != null && !kidRatingLoaded) {
-            Box(Modifier.fillMaxSize().background(HarborColors.Canvas), contentAlignment = Alignment.Center) { Loading() }
+            Box(Modifier.fillMaxSize().harborPage(), contentAlignment = Alignment.Center) { Loading() }
             return@Box
         }
         if (activeKid != null && current != null && !app.harbor.android.data.KidsFilter.isAllowed(current, activeKid, kidRating)) {
@@ -368,11 +374,12 @@ fun DetailScreen(
                 shownScores,
                 listState,
                 onStreams,
+                onSources,
                 onOpen,
-                network,
-                anime,
-                relatedKitsu,
-                holdText,
+                playNow = playAsked && full, onPlayed = { playAsked = false }, network = network,
+                anime = anime,
+                relatedKitsu = relatedKitsu,
+                holdText = holdText,
                 episodeOrder = episodeOrder,
                 onOpenProfile = openProfile,
             )
@@ -413,7 +420,10 @@ private fun DetailBody(
     scores: List<Score>,
     listState: LazyListState,
     onStreams: (String, String) -> Unit,
+    onSources: (String, String) -> Unit,
     onOpen: (Meta) -> Unit,
+    playNow: Boolean = false,
+    onPlayed: () -> Unit = {},
     network: String? = null,
     anime: AnimeExtra? = null,
     relatedKitsu: Map<Int, Int> = emptyMap(),
@@ -747,6 +757,7 @@ private fun DetailBody(
     val play: () -> Unit = {
         if (isSeries) next?.let { onStreams(it.id, "${meta.name} · ${episodeLabel(it)}") } else onStreams(meta.id, meta.name)
     }
+    LaunchedEffect(playNow, next?.id) { if (playNow && (!isSeries || next != null)) { onPlayed(); play() } }
 
     // Harbor's Season Explorer: with a TVDB or TMDB key, or Harbor's TVDB service for anime.
     val providerKeys by repository.providerKeys.collectAsState()
@@ -867,15 +878,15 @@ private fun DetailBody(
                     }
                     app.harbor.android.ui.tv.TvDetailHero(
                         meta, details?.logo ?: meta.logoUrl, details?.tagline, tvScores, facts, details?.overview ?: meta.description, holdText,
-                        height = (screenH * 0.74f).dp,
-                    ) {
-                        TvHeroActions(
-                            repository, meta, details, isSeries, playLabel, 0f, play,
+                        height = (screenH * 0.72f).dp, awards = awards, keyNote = tmdbKey == null,
+                    ) { readMore ->
+                        app.harbor.android.ui.tv.TvHeroActions(
+                            repository, meta, details, isSeries, playLabel, repository.progressFor(if (isSeries) next?.id ?: meta.id else meta.id, meta.id), play,
+                            sources = { onSources(meta.id, meta.name) },
                             trailer = { trailersOpen = true },
                             trailerOpen = trailersOpen,
                             prepareTrailer = { app.harbor.android.data.Trailers.prepare(meta, repository.tmdbKey.value, repository.metaAddons(), season, app.harbor.android.data.Trailers.height(HarborDisplay.settings.trailerQuality)) },
-                            download = { onStreams(meta.id, meta.name) },
-                            playFocus = tvPlay,
+                            playFocus = tvPlay, readMore = readMore,
                         )
                     }
                     LaunchedEffect(Unit) { runCatching { tvPlay.requestFocus() } }
@@ -908,6 +919,7 @@ private fun DetailBody(
                     onPlay = { video -> onStreams(video.id, "${meta.name} · ${episodeLabel(video)}") },
                     reviewMeta = meta,
                     page = episodePage, onPage = selectPage, next = next,
+                    watched = { it.id in shelves.watched }, progress = { repository.progressFor(it.id, meta.id) },
                 )
             }
             if (tv && isSeries && seasons.isNotEmpty()) item(key = "tv-episode-heatmap") {
@@ -941,7 +953,7 @@ private fun DetailBody(
                                     // Harbor's streaming-links chip: the service's own mark, else its name in brand colour.
                                     val brand = Color(app.harbor.android.data.ServiceLogos.brand(provider.name))
                                     Box(
-                                        Modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).background(Color(0x0FFFFFFF))
+                                        Modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).background(HarborColors.Tint.copy(alpha = 0.059f))
                                             .border(1.dp, brand.copy(alpha = 0.13f), RoundedCornerShape(12.dp))
                                             .then(if (provider.url != null) Modifier.clickable { uri.openUri(provider.url) } else Modifier)
                                             .padding(horizontal = 16.dp),
@@ -1029,7 +1041,7 @@ private fun DetailBody(
             if (details != null && (details.backdrops.isNotEmpty() || details.posters.isNotEmpty())) {
                 item(key = "media") { MediaGallery(details, side, wide) }
             }
-            if (awards.isNotEmpty()) item(key = "awards") { AwardsSection(awards, side) }
+            if (awards.isNotEmpty()) item(key = "awards") { if (tv) app.harbor.android.ui.tv.TvAwardsRow(awards) else AwardsSection(awards, side) }
             if (canon.isNotEmpty()) item(key = "canon") { CanonSection(canon, side) }
             if (titles.isNotEmpty()) item(key = "titles") { Titled("Titles", titles, if (wide) 3 else 2, side) }
             if (info.isNotEmpty()) item(key = "info") { Information(info, if (wide) 3 else 2, side) }
@@ -1140,7 +1152,8 @@ private fun Hero(
         HeroTrailer(meta, HarborDisplay.settings.detailTrailerAutoplay, youtubeId = meta.trailerYouTube ?: details?.trailerYouTube, underStatusBar = true, alternatives = true)
         // Harbor's scrims: down into the page, and from the left behind the text.
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color(0x33000000), 0.45f to Color.Transparent, 1f to HarborColors.Canvas)))
-        Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0f to Color(0xCC121316), if (wide) 0.55f to Color.Transparent else 0.9f to Color(0x33121316))))
+        Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0f to HarborColors.Canvas.copy(alpha = 0.8f), if (wide) 0.55f to Color.Transparent else 0.9f to HarborColors.Canvas.copy(alpha = 0.2f))))
+        PageFade(Modifier.matchParentSize())
         Column(
             Modifier.align(Alignment.BottomStart).padding(start = side, end = side, bottom = 8.dp, top = if (short) 96.dp else 0.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
@@ -1168,7 +1181,7 @@ private fun Hero(
             FlowRow(Modifier.widthIn(max = 760.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 meta.year?.let { Fact(it) }
                 meta.imdbRating?.takeIf { it.isNotBlank() }?.let { rating ->
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.align(Alignment.CenterVertically).clip(RoundedCornerShape(50)).background(Color(0xD9121316)).padding(horizontal = 12.dp, vertical = 6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.align(Alignment.CenterVertically).clip(RoundedCornerShape(50)).background(HarborColors.Canvas.copy(alpha = 0.851f)).padding(horizontal = 12.dp, vertical = 6.dp)) {
                         Box(Modifier.clip(RoundedCornerShape(3.dp)).background(Color(0xFFF5C518)).padding(horizontal = 4.dp, vertical = 1.dp)) {
                             Text("IMDb", color = Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Black)
                         }
@@ -1255,6 +1268,7 @@ private fun PhoneHero(
             0f to Color(0x66000000), 0.16f to Color.Transparent, 0.42f to Color.Transparent,
             0.66f to HarborColors.Canvas.copy(alpha = 0.86f), 0.8f to HarborColors.Canvas.copy(alpha = 0.96f), 0.98f to HarborColors.Canvas,
         )))
+        if (!tablet) PageFade(Modifier.matchParentSize())
         Column(
             Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = side, end = side, bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -1292,7 +1306,7 @@ private fun PhoneHero(
                     dot()
                     Box(Modifier.height(24.dp), contentAlignment = Alignment.Center) {
                         Text(rating, color = HarborColors.Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                            modifier = Modifier.border(1.dp, Color(0x59FFFFFF), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 1.dp))
+                            modifier = Modifier.border(1.dp, HarborColors.Tint.copy(alpha = 0.349f), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 1.dp))
                     }
                 }
             }
@@ -1300,7 +1314,7 @@ private fun PhoneHero(
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     genres.forEach { g ->
                         Text(g, color = HarborColors.Ink, fontSize = 13.sp, maxLines = 1,
-                            modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 6.dp))
+                            modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, HarborColors.Tint.copy(alpha = 0.251f), RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 6.dp))
                     }
                 }
             }
@@ -1344,10 +1358,10 @@ private fun HeroTitle(name: String, wide: Boolean) {
     val long = name.length > 30
     Text(
         name.uppercase(),
-        color = Color.White,
+        color = HarborColors.Tint,
         fontSize = size.sp,
         lineHeight = (size * 1.08f).sp,
-        fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+        fontFamily = HarborFonts.display(HarborDisplay.fontPair),
         fontWeight = FontWeight.Medium,
         // Wide letter spacing suits a short title; a long one would run on for lines.
         letterSpacing = if (long) 1.sp else if (wide) 10.sp else 5.sp,
@@ -1377,7 +1391,7 @@ private fun Fact(text: String) {
         fontSize = 14.sp,
         fontWeight = FontWeight.Medium,
         // Harbor's Pill: bg-canvas/85, px-3 py-1.
-        modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xD9121316)).padding(horizontal = 12.dp, vertical = 6.dp),
+        modifier = Modifier.clip(RoundedCornerShape(50)).background(HarborColors.Canvas.copy(alpha = 0.851f)).padding(horizontal = 12.dp, vertical = 6.dp),
     )
 }
 
@@ -1399,7 +1413,7 @@ private fun Synopsis(text: String, tagline: String?, side: Dp) {
             val rtl = it.any { c -> Character.getDirectionality(c).let { d -> d == Character.DIRECTIONALITY_RIGHT_TO_LEFT || d == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC } }
             Text(
                 it, color = HarborColors.Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium, style = byContent,
-                fontFamily = if (rtl) null else HarborFonts.display(HarborDisplay.settings.fontPair),
+                fontFamily = if (rtl) null else HarborFonts.display(HarborDisplay.fontPair),
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -1668,7 +1682,7 @@ private fun HeroAwards(awards: List<AwardEntry>, modifier: Modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 app.harbor.android.i18n.I18n.with(if (topWon) "{name} winner" else "{name} nominee", app.harbor.android.i18n.I18n.tr(top.title)).uppercase(),
-                color = Color(0xD9FFFFFF),
+                color = HarborColors.Tint.copy(alpha = 0.851f),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 2.sp,
@@ -1682,7 +1696,7 @@ private fun HeroAwards(awards: List<AwardEntry>, modifier: Modifier) {
                     val tr = app.harbor.android.i18n.I18n::tr
                     "$wins ${tr(if (wins == 1) type.single else type.plural)}  ·  ${tr("$total ${if (total == 1) "nomination" else "nominations"}")}"
                 } else "$total ${type.single} ${if (total == 1) "nomination" else "nominations"}"
-                Text(line, color = Color.White, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+                Text(line, color = HarborColors.Tint, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }

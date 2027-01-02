@@ -52,7 +52,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.nativeKeyCode
@@ -422,7 +421,7 @@ internal fun TvPageBlocks(repository: Repository, onBack: () -> Unit) {
                             color = HarborColors.Ink,
                             fontSize = s(22f),
                             fontWeight = FontWeight.SemiBold,
-                            fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+                            fontFamily = HarborFonts.display(HarborDisplay.fontPair),
                         )
                         Text(
                             "Move or hide the rows on Home, Movies, Shows and Anime.",
@@ -553,7 +552,7 @@ private fun PageTabCell(
             .background(
                 when {
                     focused -> HarborColors.Ink
-                    isSelected -> Color(0xFF414244)
+                    isSelected -> androidx.compose.ui.graphics.lerp(HarborColors.Rail, HarborColors.Ink, 0.22f)
                     else -> Panel
                 },
             )
@@ -597,12 +596,13 @@ private fun PageBlockRow(
 
     val bg = when {
         isMoving -> HarborColors.Accent
-        isChoices -> Color(0xFF23252A)
+        isChoices -> androidx.compose.ui.graphics.lerp(HarborColors.Surface, HarborColors.Elevated, 0.82f)
         focused -> HarborColors.Ink
         else -> Panel
     }
     val baseInk = when {
-        isMoving || (!isChoices && focused) -> HarborColors.Canvas
+        isMoving -> HarborColors.OnAccent
+        !isChoices && focused -> HarborColors.Canvas
         else -> HarborColors.Ink
     }
     val titleColor = if (hidden) baseInk.copy(alpha = if (isMoving) 0.65f else 0.52f) else baseInk
@@ -661,15 +661,15 @@ private fun PageBlockRow(
         )
 
         if (hidden) {
-            val badgeBg = if (isMoving || (!isChoices && focused)) {
-                HarborColors.Canvas.copy(alpha = 0.14f)
-            } else {
-                HarborColors.Ink.copy(alpha = 0.10f)
+            val badgeBg = when {
+                isMoving -> HarborColors.OnAccent.copy(alpha = 0.14f)
+                !isChoices && focused -> HarborColors.Canvas.copy(alpha = 0.14f)
+                else -> HarborColors.Ink.copy(alpha = 0.10f)
             }
-            val badgeInk = if (isMoving || (!isChoices && focused)) {
-                HarborColors.Canvas.copy(alpha = 0.78f)
-            } else {
-                HarborColors.InkSubtle
+            val badgeInk = when {
+                isMoving -> HarborColors.OnAccent.copy(alpha = 0.78f)
+                !isChoices && focused -> HarborColors.Canvas.copy(alpha = 0.78f)
+                else -> HarborColors.InkSubtle
             }
             Text(
                 "Hidden",
@@ -692,13 +692,13 @@ private fun PageBlockRow(
                 Icon(
                     Icons.Rounded.KeyboardArrowUp,
                     null,
-                    tint = HarborColors.Canvas.copy(alpha = if (canMoveUp) 1f else 0.28f),
+                    tint = HarborColors.OnAccent.copy(alpha = if (canMoveUp) 1f else 0.28f),
                     modifier = Modifier.size(u(13f)),
                 )
                 Icon(
                     Icons.Rounded.KeyboardArrowDown,
                     null,
-                    tint = HarborColors.Canvas.copy(alpha = if (canMoveDown) 1f else 0.28f),
+                    tint = HarborColors.OnAccent.copy(alpha = if (canMoveDown) 1f else 0.28f),
                     modifier = Modifier.size(u(13f)),
                 )
             }

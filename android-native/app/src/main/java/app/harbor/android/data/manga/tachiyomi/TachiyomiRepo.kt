@@ -153,6 +153,14 @@ object TachiyomiRepoManager {
         val base = repoBaseUrl(indexUrl)
         runCatching { parseV2(Net.get("$base/index.json", maxBytes = 32L * 1024 * 1024)) }.getOrNull()
             ?.takeIf { it.extensions.isNotEmpty() }?.let { return it }
+        // Some publish only its binary twin.
+        try {
+            RepoIndexFile.read(Net.bytes("$base/index.pb", 16L * 1024 * 1024))
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }?.let { file -> file.extensions.filterNot { it.pkg in PLACEHOLDERS }.takeIf { it.isNotEmpty() }?.let { return RepoIndex(file.name, ExtensionSigner.plain(file.signingKey), it) } }
         val body = Net.get(indexUrl, maxBytes = 16L * 1024 * 1024)
         val list = Net.json.decodeFromString(ListSerializer(TachiyomiRepoExtension.serializer()), body)
             .filterNot { it.pkg in PLACEHOLDERS }
@@ -167,6 +175,11 @@ object TachiyomiRepoManager {
     /** The "update your app" entries a Mihon 0.20 repo shows older apps; never real extensions. */
     private val PLACEHOLDERS = setOf("eu.kanade.tachiyomi.extension.all.keiyoushi", "eu.kanade.tachiyomi.extension.all.mihon")
 
+    /** The language is in the package name (eu.kanade.tachiyomi.extension.<lang>.<name>), as Mihon shows it. */
+    internal fun languageOf(pkg: String, sources: List<TachiyomiRepoSourceEntry>): String =
+        pkg.removePrefix("eu.kanade.tachiyomi.extension.").substringBefore('.').takeIf { it.isNotBlank() && it != pkg }
+            ?: sources.map { it.lang }.distinct().singleOrNull() ?: "all"
+
     private fun parseV2(body: String): RepoIndex? {
         val root = Net.json.parseToJsonElement(body) as? kotlinx.serialization.json.JsonObject ?: return null
         fun kotlinx.serialization.json.JsonElement?.obj() = this as? kotlinx.serialization.json.JsonObject
@@ -180,14 +193,11 @@ object TachiyomiRepoManager {
             val sources = (e["sources"] as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { s ->
                 s.obj()?.let { TachiyomiRepoSourceEntry(it.str("name").orEmpty(), it.str("language").orEmpty(), it.str("id").orEmpty(), it.str("homeUrl").orEmpty()) }
             }
-            // The language is in the package name (eu.kanade.tachiyomi.extension.<lang>.<name>), as Mihon shows it.
-            val lang = pkg.removePrefix("eu.kanade.tachiyomi.extension.").substringBefore('.').takeIf { it.isNotBlank() && it != pkg }
-                ?: sources.map { it.lang }.distinct().singleOrNull() ?: "all"
             TachiyomiRepoExtension(
                 name = e.str("name") ?: pkg,
                 pkg = pkg,
                 apk = apkUrl.substringAfterLast('/'),
-                lang = lang,
+                lang = languageOf(pkg, sources),
                 code = e.str("versionCode")?.toLongOrNull() ?: 0,
                 version = e.str("versionName") ?: "1.0",
                 nsfw = if (e.str("contentWarning") == "CONTENT_WARNING_NSFW" || e.str("contentWarning") == "CONTENT_WARNING_ADULT") 1 else 0,

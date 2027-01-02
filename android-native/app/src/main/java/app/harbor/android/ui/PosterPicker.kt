@@ -259,7 +259,7 @@ private fun PosterGridTile(
                     .background(HarborColors.Accent),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Rounded.Check, null, tint = HarborColors.Canvas, modifier = Modifier.size(15.dp))
+                Icon(Icons.Rounded.Check, null, tint = HarborColors.OnAccent, modifier = Modifier.size(15.dp))
             }
         }
     }

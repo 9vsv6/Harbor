@@ -1,5 +1,6 @@
 package app.harbor.android.ui.tv
 
+import app.harbor.android.ui.theme.harborPage
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -122,7 +123,7 @@ fun TvMidwinterScreen(
     val heroFocus = remember { FocusRequester() }
 
     CompositionLocalProvider(LocalUnit provides unit) {
-        Box(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
+        Box(Modifier.fillMaxSize().harborPage()) {
             // Read inside its own scope: a focus move changes the backdrop, not the whole page.
             MidwinterAmbient { focusedMeta ?: pick }
             if (data == null) {
@@ -294,7 +295,7 @@ private fun TvMidwinterHero(
     onOpen: () -> Unit,
     onToggleList: () -> Unit,
 ) {
-    val displayFont = HarborFonts.display(HarborDisplay.settings.fontPair)
+    val displayFont = HarborFonts.display(HarborDisplay.fontPair)
     Row(
         Modifier
             .fillMaxWidth()
@@ -476,7 +477,7 @@ private fun TvAdventRow(
     val px = with(LocalDensity.current) { TvInsets.Gutter.toPx() }
     val todayDoor = remember(advent.size, today) { Midwinter.todaysDoor(advent.size, today) }
     val dateFmt = remember(I18n.code) { DateTimeFormatter.ofPattern("d MMMM", I18n.locale) }
-    val displayFont = HarborFonts.display(HarborDisplay.settings.fontPair)
+    val displayFont = HarborFonts.display(HarborDisplay.fontPair)
     val shutNumberColor = remember { lerp(HarborColors.InkSubtle, XfIce, 0.55f) }
     val animationsOn = rememberMidwinterAnimationsEnabled()
 

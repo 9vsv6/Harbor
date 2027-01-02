@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.harborPage
 import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -108,7 +109,7 @@ fun SocialScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().harborPage().statusBarsPadding()) {
         val open = chat
         val account = harbor
         if (open != null && account != null) {
@@ -254,7 +255,7 @@ private fun FriendsTab(repository: Repository, harbor: HarborSession, onOpen: (S
             item { SectionLabel("Friend requests", pending.size) }
             items(pending, key = { "p" + it.edgeId }) { r ->
                 FriendRow(r.avatar, r.name, "@${r.handle}", null, onOpen = { onOpen(r.handle) }) {
-                    Pill(null, "Accept", color = HarborColors.Canvas, background = HarborColors.Accent) { act { HarborPeople.accept(r.edgeId, it); app.harbor.android.ui.discovery.DiscoveryProfileCache.publishFriendStatus(harbor.user.id, r.handle, "friends") } }
+                    Pill(null, "Accept", color = HarborColors.OnAccent, background = HarborColors.Accent) { act { HarborPeople.accept(r.edgeId, it); app.harbor.android.ui.discovery.DiscoveryProfileCache.publishFriendStatus(harbor.user.id, r.handle, "friends") } }
                     Pill(null, "Decline", color = HarborColors.InkMuted) { act { HarborPeople.decline(r.edgeId, it); app.harbor.android.ui.discovery.DiscoveryProfileCache.publishFriendStatus(harbor.user.id, r.handle, "none") } }
                 }
             }
@@ -377,7 +378,7 @@ private fun InboxTab(repository: Repository, harbor: HarborSession, onOpen: (Str
                                 Text((if (c.lastMine && c.last != "Message deleted") "You: " else "") + (c.last ?: "No messages yet"),
                                     color = if (c.unread > 0) HarborColors.InkMuted else HarborColors.InkSubtle, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                 if (c.unread > 0) Box(Modifier.padding(start = 6.dp).clip(CircleShape).background(HarborColors.Accent).padding(horizontal = 6.dp, vertical = 1.dp)) {
-                                    Text(if (c.unread > 99) "99+" else "${c.unread}", color = HarborColors.Canvas, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                                    Text(if (c.unread > 99) "99+" else "${c.unread}", color = HarborColors.OnAccent, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -467,7 +468,7 @@ private fun ChatView(repository: Repository, conversationId: String, name: Strin
             items(list.orEmpty(), key = { it.id }) { m ->
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = if (m.mine) Alignment.End else Alignment.Start) {
                     Column(Modifier.fillMaxWidth(0.8f), horizontalAlignment = if (m.mine) Alignment.End else Alignment.Start) {
-                        val ink = if (m.mine) HarborColors.Canvas else HarborColors.Ink
+                        val ink = if (m.mine) HarborColors.OnAccent else HarborColors.Ink
                         Column(
                             Modifier.clip(RoundedCornerShape(16.dp))
                                 .then(if (m.mine) Modifier.background(HarborColors.Accent) else Modifier.background(HarborColors.Elevated).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(16.dp)))
@@ -529,7 +530,7 @@ private fun ChatView(repository: Repository, conversationId: String, name: Strin
                         }
                     },
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Rounded.ArrowUpward, "Send", tint = HarborColors.Canvas, modifier = Modifier.size(18.dp)) }
+            ) { Icon(Icons.Rounded.ArrowUpward, "Send", tint = HarborColors.OnAccent, modifier = Modifier.size(18.dp)) }
         }
     }
 }

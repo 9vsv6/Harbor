@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.harborPage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -45,7 +46,7 @@ fun RowGridScreen(key: String, onBack: () -> Unit, onOpen: (Meta) -> Unit) {
     val metas = remember(row) { row?.metas.orEmpty().distinctBy { it.id } }
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 112.dp * HarborDisplay.settings.posterScale),
-        modifier = Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding(),
+        modifier = Modifier.fillMaxSize().harborPage().statusBarsPadding(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp + LocalRadioRoom.current),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),

@@ -2,6 +2,7 @@
 
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.harborPage
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.rounded.Refresh
@@ -104,9 +105,9 @@ private sealed interface InstallTarget {
     data class FromUrl(val url: String) : InstallTarget
 }
 
-/** Where the addons sit on a phone or tablet: under the header and tabs of SourcesHub.kt. */
+/** Where the addons sit on a phone or tablet: under the header of SourcesHub.kt. */
 internal class AddonsInHub(
-    val side: androidx.compose.ui.unit.Dp, val wide: Boolean,
+    val side: androidx.compose.ui.unit.Dp,
     /** An addon link from the Add sheet, to install now. */
     val install: String?, val onInstallTaken: () -> Unit,
     /** Whether an addon's own page is open, which covers the hub's header. */
@@ -126,7 +127,7 @@ internal fun AddonsScreen(repository: Repository, onBack: () -> Unit, hub: Addon
     val account by repository.account.collectAsState()
     val canUndo by repository.canUndoAddons.collectAsState()
     val pending by repository.pendingInstall.collectAsState()
-    var tab by rememberSaveable { mutableStateOf(if (hub == null) AddonTab.Discover else AddonTab.Installed) }
+    var tab by rememberSaveable { mutableStateOf(AddonTab.Discover) }
     var query by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf<String?>(null) }
     var sort by rememberSaveable { mutableStateOf(AddonCatalog.Sort.Top) }
@@ -161,13 +162,12 @@ internal fun AddonsScreen(repository: Repository, onBack: () -> Unit, hub: Addon
         scope.launch { toast = runCatching { block() }.getOrElse { it.message ?: "That didn't work" } }
     }
 
-    val browse = remember { AddonBrowseState() }
     BackHandler(enabled = pageOpen) {
         detail = null
         installedDetail = null
     }
 
-    Box(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
+    Box(Modifier.fillMaxSize().harborPage()) {
         when {
             detail != null -> CatalogDetail(
                 addon = detail!!,
@@ -188,31 +188,24 @@ internal fun AddonsScreen(repository: Repository, onBack: () -> Unit, hub: Addon
                 },
             )
             else -> Column(Modifier.fillMaxSize().then(if (hub == null) Modifier.statusBarsPadding() else Modifier)) {
-                if (hub != null) HubBar(
-                    hub.side, hub.wide, browsing = tab != AddonTab.Installed, installed = installed.size, onBrowsing = { tab = if (it) AddonTab.Browse else AddonTab.Installed },
-                    query = query, onQuery = { query = it }, hint = "Search addons",
-                ) else Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp)) {
+                if (hub == null) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp)) {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = HarborColors.Ink) }
                     Text("Addons", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = HarborColors.Ink, modifier = Modifier.weight(1f))
                     IconButton(onClick = { addByUrl = "" }) { Icon(Icons.Rounded.Link, contentDescription = "Add by URL", tint = HarborColors.Ink) }
                 }
-                if (hub == null) SearchField(query) {
+                val edge = Modifier.padding(horizontal = ((hub?.side ?: 16.dp) - 16.dp).coerceAtLeast(0.dp))
+                Box(edge) { SearchField(query) {
                     query = it
                     if (it.isNotBlank() && tab != AddonTab.Installed) tab = AddonTab.Browse
-                }
-                if (hub == null) Row(Modifier.padding(horizontal = 16.dp).padding(top = 6.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                } }
+                Row(edge.padding(horizontal = 16.dp).padding(top = 6.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AddonTab.entries.forEach { entry ->
                         val label = if (entry == AddonTab.Installed) "Installed · ${installed.size}" else entry.label
                         Segment(label, entry == tab) { tab = entry }
                     }
                 }
-                if (hub != null && tab != AddonTab.Installed) AddonBrowse(
-                    browse, query, hub.side,
-                    isInstalled = { repository.isInstalled(it.manifest.id, it.manifestUrl) },
-                    onOpen = { detail = it }, onInstall = { install = InstallTarget.FromCatalog(it) }, onClearSearch = { query = "" },
-                )
                 // Its lists keep 16 dp at their sides themselves.
-                else Box(Modifier.padding(horizontal = ((hub?.side ?: 16.dp) - 16.dp).coerceAtLeast(0.dp))) { when (tab) {
+                Box(edge) { when (tab) {
                     AddonTab.Discover -> DiscoverPane(
                         isInstalled = { repository.isInstalled(it.manifest.id, it.manifestUrl) },
                         onOpen = { detail = it },
@@ -280,13 +273,13 @@ internal fun AddonsScreen(repository: Repository, onBack: () -> Unit, hub: Addon
 }
 
 @Composable
-private fun SearchField(query: String, onChange: (String) -> Unit) {
+internal fun SearchField(query: String, hint: String = "Search addons", onChange: (String) -> Unit) {
     val keyboard = LocalSoftwareKeyboardController.current
     OutlinedTextField(
         value = query,
         onValueChange = onChange,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-        placeholder = { Text("Search addons") },
+        placeholder = { Text(hint) },
         leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
         trailingIcon = if (query.isNotEmpty()) ({ IconButton(onClick = { onChange("") }) { Icon(Icons.Rounded.Close, "Clear") } }) else null,
         singleLine = true,
@@ -303,14 +296,14 @@ private fun SearchField(query: String, onChange: (String) -> Unit) {
 }
 
 @Composable
-private fun Segment(label: String, selected: Boolean, onClick: () -> Unit) {
+internal fun Segment(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         Modifier.clip(RoundedCornerShape(50)).background(if (selected) HarborColors.Ink else HarborColors.Surface)
             .clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 9.dp),
     ) { Text(label, color = if (selected) HarborColors.Canvas else HarborColors.InkMuted, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold) }
 }
 
-// ---------------- Discover (TV; phones and tablets have AddonBrowse.kt) ----------------
+// ---------------- Discover ----------------
 
 @Composable
 private fun DiscoverPane(
@@ -337,7 +330,7 @@ private fun DiscoverPane(
         EmptyState("Couldn't reach the addon directory", "stremio-addons.net didn't answer. You can still add an addon by its URL (the link icon above).")
         return
     }
-    LazyColumn(contentPadding = PaddingValues(bottom = 32.dp + LocalRadioRoom.current), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+    LazyColumn(contentPadding = PaddingValues(bottom = 32.dp + LocalBarInset.current + LocalRadioRoom.current), verticalArrangement = Arrangement.spacedBy(24.dp)) {
         list.firstOrNull()?.let { hero ->
             item(key = "hero") { HeroAddon(hero, isInstalled(hero), { onOpen(hero) }, { onInstall(hero) }) }
         }
@@ -379,7 +372,7 @@ private fun HeroAddon(addon: CatalogAddon, installed: Boolean, onOpen: () -> Uni
                 }
             }
             addon.manifest.description?.let { Text(it, color = Color(0xCCFFFFFF), fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-            InstallPill(installed, onInstall)
+            InstallPill(installed, onInstall, overArt = true)
         }
     }
 }
@@ -451,7 +444,7 @@ private fun BrowsePane(
         more = first.size >= 30
         loading = false
     }
-    LazyColumn(contentPadding = PaddingValues(bottom = 32.dp + LocalRadioRoom.current), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(contentPadding = PaddingValues(bottom = 32.dp + LocalBarInset.current + LocalRadioRoom.current), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item(key = "sorts") {
             androidx.compose.foundation.layout.FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 AddonCatalog.Sort.entries.forEach { s -> ChoiceChip(s.label, s == sort) { onSort(s) } }
@@ -536,7 +529,7 @@ private fun InstalledPane(
     var reorder by rememberSaveable { mutableStateOf(false) }
     androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
         columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(minSize = 420.dp),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp + LocalRadioRoom.current),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp + LocalBarInset.current + LocalRadioRoom.current),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -609,7 +602,7 @@ private fun InstalledPane(
                         modifier = Modifier.semantics { contentDescription = app.harbor.android.i18n.I18n.with(if (on) "Turn {name} off" else "Turn {name} on", addon.manifest.name) },
                         colors = androidx.compose.material3.SwitchDefaults.colors(
                             checkedThumbColor = Color.White, checkedTrackColor = HarborColors.Accent, checkedBorderColor = HarborColors.Accent,
-                            uncheckedThumbColor = Color.White, uncheckedTrackColor = HarborColors.Elevated, uncheckedBorderColor = HarborColors.EdgeSoft,
+                            uncheckedThumbColor = HarborColors.Tint, uncheckedTrackColor = HarborColors.Elevated, uncheckedBorderColor = HarborColors.EdgeSoft,
                         ),
                     )
                     if (addon.manifest.configurable) {
@@ -699,7 +692,7 @@ private fun AddonSwitch(name: String, on: Boolean, onToggle: (Boolean) -> Unit) 
         modifier = Modifier.semantics { contentDescription = app.harbor.android.i18n.I18n.with(if (on) "Turn {name} off" else "Turn {name} on", name) },
         colors = androidx.compose.material3.SwitchDefaults.colors(
             checkedThumbColor = Color.White, checkedTrackColor = HarborColors.Accent, checkedBorderColor = HarborColors.Accent,
-            uncheckedThumbColor = Color.White, uncheckedTrackColor = HarborColors.Elevated, uncheckedBorderColor = HarborColors.EdgeSoft,
+            uncheckedThumbColor = HarborColors.Tint, uncheckedTrackColor = HarborColors.Elevated, uncheckedBorderColor = HarborColors.EdgeSoft,
         ),
     )
 }
@@ -737,10 +730,10 @@ private fun AddonPage(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     AddonLogo(manifest, 76)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        NameText(manifest.name, color = Color.White, fontSize = 23.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        NameText(manifest.name, color = HarborColors.Tint, fontSize = 23.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Stars(stars)
-                            Text(versionAndHost(manifest, url), color = Color(0xB3FFFFFF), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(versionAndHost(manifest, url), color = HarborColors.Tint.copy(alpha = 0.702f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -842,8 +835,8 @@ private fun DetailFrame(manifest: Manifest, background: String?, onBack: () -> U
             Row(Modifier.align(Alignment.BottomStart).padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 AddonLogo(manifest, 64)
                 Column {
-                    NameText(manifest.name, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
-                    Text(app.harbor.android.i18n.I18n.with("Version {name}", manifest.version.toString()), color = Color(0xCCFFFFFF), fontSize = 13.sp)
+                    NameText(manifest.name, color = HarborColors.Tint, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+                    Text(app.harbor.android.i18n.I18n.with("Version {name}", manifest.version.toString()), color = HarborColors.Tint.copy(alpha = 0.8f), fontSize = 13.sp)
                 }
             }
         }
@@ -924,7 +917,7 @@ private fun InstalledDetail(addon: Addon, protected: Boolean, on: Boolean, onTog
             }
             if (addon.manifest.configurable || !protected) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (addon.manifest.configurable) PageButton("Configure", Icons.Rounded.Tune, Modifier.weight(1f), main = true) { uri.openAddonUrl(AddonCatalog.configureUrl(addon.transportUrl)) }
-                if (!protected) PageButton("Remove", Icons.Rounded.DeleteOutline, Modifier.weight(1f), tint = Color(0xFFE57373)) { confirm = true }
+                if (!protected) PageButton("Remove", Icons.Rounded.DeleteOutline, Modifier.weight(1f), tint = Color(0xFFE57373).onPage) { confirm = true }
             }
             if (protected) InstallNote(Icons.Rounded.Check, "Protected Stremio addon", HarborColors.InkMuted)
         }
@@ -932,11 +925,11 @@ private fun InstalledDetail(addon: Addon, protected: Boolean, on: Boolean, onTog
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (addon.manifest.configurable) {
                 Box(
-                    Modifier.clip(RoundedCornerShape(50)).background(Color.White).clickable { uri.openAddonUrl(AddonCatalog.configureUrl(addon.transportUrl)) }
+                    Modifier.clip(RoundedCornerShape(50)).background(HarborColors.Tint).clickable { uri.openAddonUrl(AddonCatalog.configureUrl(addon.transportUrl)) }
                         .padding(horizontal = 20.dp, vertical = 11.dp),
-                ) { Text("Configure", color = Color.Black, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+                ) { Text("Configure", color = HarborColors.OnTint, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
             }
-            if (!protected) TextButton(onClick = { confirm = true }) { Text("Remove", color = Color(0xFFE57373)) }
+            if (!protected) TextButton(onClick = { confirm = true }) { Text("Remove", color = Color(0xFFE57373).onPage) }
             else Text("Protected Stremio addon", color = HarborColors.InkSubtle, fontSize = 13.sp)
         }
         // The host only: the full link can hold a debrid key.
@@ -1095,7 +1088,7 @@ private fun InstallBottomSheet(
 }
 
 @Composable
-private fun InstallTag(text: String, color: Color) {
+internal fun InstallTag(text: String, color: Color) {
     Text(
         text, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
         modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(50)).padding(horizontal = 11.dp, vertical = 5.dp),
@@ -1135,25 +1128,27 @@ internal fun Stars(stars: Int) {
 }
 
 @Composable
-private fun InstallPill(installed: Boolean, onClick: () -> Unit, large: Boolean = false) {
+private fun InstallPill(installed: Boolean, onClick: () -> Unit, large: Boolean = false, overArt: Boolean = false) {
+    val bg = if (installed) HarborColors.Raised else if (overArt) Color.White else HarborColors.Tint
+    val fg = if (installed) HarborColors.Ink else if (overArt) Color.Black else HarborColors.OnTint
     Row(
-        Modifier.clip(RoundedCornerShape(50)).background(if (installed) HarborColors.Raised else Color.White)
+        Modifier.clip(RoundedCornerShape(50)).background(bg)
             .clickable(onClick = onClick).padding(horizontal = if (large) 20.dp else 14.dp, vertical = if (large) 11.dp else 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Icon(if (installed) Icons.Rounded.Check else Icons.Rounded.Add, null, tint = if (installed) HarborColors.Ink else Color.Black, modifier = Modifier.size(16.dp))
-        Text(if (installed) "Installed" else "Install", color = if (installed) HarborColors.Ink else Color.Black, fontSize = if (large) 14.sp else 12.5.sp, fontWeight = FontWeight.SemiBold)
+        Icon(if (installed) Icons.Rounded.Check else Icons.Rounded.Add, null, tint = fg, modifier = Modifier.size(16.dp))
+        Text(if (installed) "Installed" else "Install", color = fg, fontSize = if (large) 14.sp else 12.5.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
 @Composable
 private fun ChoiceChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
-        Modifier.clip(RoundedCornerShape(50)).background(if (selected) Color.White else HarborColors.Surface)
-            .border(1.dp, if (selected) Color.White else HarborColors.EdgeSoft, RoundedCornerShape(50))
+        Modifier.clip(RoundedCornerShape(50)).background(if (selected) HarborColors.Tint else HarborColors.Surface)
+            .border(1.dp, if (selected) HarborColors.Tint else HarborColors.EdgeSoft, RoundedCornerShape(50))
             .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
-    ) { Text(label, color = if (selected) Color.Black else HarborColors.InkMuted, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
+    ) { Text(label, color = if (selected) HarborColors.OnTint else HarborColors.InkMuted, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
 }
 
 internal fun resourceLabel(name: String) = when (name) {

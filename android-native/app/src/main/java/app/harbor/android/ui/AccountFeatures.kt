@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.harborPage
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
@@ -157,7 +158,7 @@ internal fun AccountPinPrompt(title: String, onDismiss: () -> Unit, onVerify: su
                         )
                     }
                 }
-                error?.let { Text(it, color = Color(0xFFFCA5A5), fontSize = 12.5.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center) }
+                error?.let { Text(it, color = Color(0xFFFCA5A5).onPage, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center) }
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9")).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -591,7 +592,7 @@ internal fun AccountTabLock(repository: Repository, tab: String?, onCancel: () -
     val locked = if (cloud) nuvio.profiles.any { it.profileIndex == slot && it.pinEnabled } && tab in shared.nuvioLockedTabs["${nuvio.session?.userId}:$slot"].orEmpty()
         else profile?.passwordHash != null && tab in profile?.lockedTabs.orEmpty()
     if (tab != null && locked && !unlocked) {
-        Box(Modifier.fillMaxSize().background(HarborColors.Canvas).clickable {})
+        Box(Modifier.fillMaxSize().harborPage().clickable {})
         AccountPinPrompt("Unlock ${AccountLockableTabs.firstOrNull { it.first == tab }?.second ?: tab}", { if (!unlocked) onCancel() }) { pin ->
             if (cloud) repository.accounts.verifyNuvioPin(slot, pin)
             else repository.unlockProfile(checkNotNull(profile).id, pin)
@@ -721,5 +722,5 @@ internal fun TrackerAvatarButtons(repository: Repository, enabled: Boolean, onPi
             }
         }) { Text(if (loading == "simkl") "Loading Simkl…" else "Use Simkl avatar") }
     }
-    error?.let { Text(it, color = Color(0xFFFDE68A), fontSize = 13.5.sp) }
+    error?.let { Text(it, color = Color(0xFFFDE68A).onPage, fontSize = 13.5.sp) }
 }

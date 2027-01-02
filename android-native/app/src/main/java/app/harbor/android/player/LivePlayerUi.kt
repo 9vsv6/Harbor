@@ -233,7 +233,7 @@ private fun Labelled(icon: ImageVector?, label: String, modifier: Modifier, onCl
 private fun TrackMenu(menu: LiveMenu, state: LivePlayerState, actions: LivePlayerActions, modifier: Modifier) {
     val first = remember { FocusRequester() }
     val tracks = if (menu == LiveMenu.Audio) state.audio else state.text
-    LazyColumn(modifier.width(280.dp).heightIn(max = 220.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xF2191A1D)).padding(6.dp)) {
+    LazyColumn(modifier.width(280.dp).heightIn(max = 220.dp).clip(RoundedCornerShape(14.dp)).background(PlayerMenuColors.Surface.copy(alpha = 0.949f)).padding(6.dp)) {
         if (menu == LiveMenu.Subtitles) item { TrackRow("Off", tracks.none { it.selected }, Modifier.focusRequester(first)) { actions.selectText(null) } }
         items(tracks.size) { i ->
             val t = tracks[i]
@@ -248,11 +248,11 @@ private fun TrackRow(label: String, on: Boolean, modifier: Modifier, onClick: ()
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp)).background(if (focused) Color.White else Color.Transparent).clickable(source, null, onClick = onClick).padding(horizontal = 12.dp, vertical = 11.dp),
+        modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp)).background(if (focused) HarborColors.Tint else Color.Transparent).clickable(source, null, onClick = onClick).padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, color = if (focused) Color.Black else Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        if (on) Icon(Icons.Rounded.Check, null, tint = if (focused) Color.Black else HarborColors.Accent, modifier = Modifier.size(17.dp))
+        Text(label, color = if (focused) HarborColors.OnTint else HarborColors.Tint, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        if (on) Icon(Icons.Rounded.Check, null, tint = if (focused) HarborColors.OnTint else HarborColors.Accent, modifier = Modifier.size(17.dp))
     }
 }
 
@@ -284,7 +284,7 @@ private fun Failed(state: LivePlayerState, actions: LivePlayerActions) {
 private fun Browser(state: LivePlayerState, actions: LivePlayerActions) {
     val playing = state.channel
     if (state.tv) {
-        Box(Modifier.fillMaxSize().background(Color(0xFA0E0F11))) { withUnit { TvLivePage(playing?.id, TvInsets.SafeY) { actions.tune(it) } } }
+        Box(Modifier.fillMaxSize().background(HarborColors.Rail.copy(alpha = 0.98f))) { withUnit { TvLivePage(playing?.id, TvInsets.SafeY) { actions.tune(it) } } }
         return
     }
     OpenActiveSource()
@@ -298,7 +298,7 @@ private fun Browser(state: LivePlayerState, actions: LivePlayerActions) {
     var mode by remember { mutableStateOf(LiveMode.Guide) }
     var picking by remember { mutableStateOf(false) }
     val shown by rememberShown(lineup, group, query, mode == LiveMode.Guide)
-    Column(Modifier.fillMaxSize().background(Color(0xF5121316)).pointerInput(Unit) { detectTapGestures {} }.windowInsetsPadding(WindowInsets.displayCutout)) {
+    Column(Modifier.fillMaxSize().background(HarborColors.Canvas.copy(alpha = 0.961f)).pointerInput(Unit) { detectTapGestures {} }.windowInsetsPadding(WindowInsets.displayCutout)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 Modifier.height(44.dp).clip(CircleShape).background(HarborColors.Raised).clickable { state.browsing = false; actions.wake() }.padding(horizontal = 14.dp),

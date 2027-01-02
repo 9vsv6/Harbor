@@ -1,5 +1,6 @@
 package app.harbor.android.ui.ebook
 
+import app.harbor.android.ui.theme.harborPage
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -194,7 +195,7 @@ private fun EbookProfileScreen(
     }
 
     val import = rememberBookImport(rememberEbookEditor(repository) { busy = it })
-    // A source picked on the Addons & sources page of Settings.
+    // A source picked on the eBook sources page of Settings.
     val jump by EbookSourceJump.collectAsState()
     fun openSource(id: String) { catalog.sourceId = id; catalog.page = 1; catalog.query = ""; catalog.toBrowse = true; subScreen = "browse"; selectedId = null }
     LaunchedEffect(jump) {
@@ -207,7 +208,7 @@ private fun EbookProfileScreen(
         // PC ebook-reader.tsx is a full-window layer (rail/top bar hidden via onFullscreenChange).
         EbookReader(repository, client, selected, onClose = { reading = false })
     } else pages.SaveableStateProvider("pages") {
-        Column(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
+        Column(Modifier.fillMaxSize().harborPage()) {
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = HarborColors.Accent)
             // Animated nav page transition mirroring PC's 280ms slide/fade page navigation
             AnimatedContent(
@@ -274,9 +275,9 @@ private fun EbookProfileScreen(
     if (sourcesOpen) {
         BackHandler { sourcesOpen = false }
         // Drawn over the eBooks page, not in a window of its own: a full-screen dialog window took taps a row lower than it drew them.
-        Box(Modifier.fillMaxSize().background(HarborColors.Canvas).clickable(indication = null, interactionSource = null) {}) {
+        Box(Modifier.fillMaxSize().harborPage().clickable(indication = null, interactionSource = null) {}) {
             app.harbor.android.ui.SourcesHub(
-                repository, start = app.harbor.android.ui.HubTab.Books, onBack = { sourcesOpen = false },
+                repository, tab = app.harbor.android.ui.HubTab.Books, onBack = { sourcesOpen = false },
                 onOpenBook = { id -> openSource(id); sourcesOpen = false },
             )
         }
@@ -630,7 +631,7 @@ private fun EbookCatalog(
                                         .clickable { shelfTab = tabName }
                                         .padding(horizontal = 14.dp, vertical = 7.dp),
                                 ) {
-                                    Text(tabName, color = if (selected) HarborColors.Canvas else HarborColors.InkMuted, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(tabName, color = if (selected) HarborColors.OnAccent else HarborColors.InkMuted, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }
@@ -896,7 +897,7 @@ private fun EbookCatalog(
                             Button(
                                 onClick = onSources,
                                 shape = RoundedCornerShape(50),
-                                colors = ButtonDefaults.buttonColors(containerColor = HarborColors.Accent, contentColor = Color(0xFF1A1206)),
+                                colors = ButtonDefaults.buttonColors(containerColor = HarborColors.Accent, contentColor = HarborColors.OnAccent),
                             ) { Text("Set up eBooks", fontWeight = FontWeight.SemiBold) }
                         }
                     }
@@ -1014,7 +1015,7 @@ private fun EbookCollectionsCta(covers: List<String>, modifier: Modifier, onClic
                     .width(26.dp).height(38.dp)
                     .clip(RoundedCornerShape(5.dp))
                     .background(Brush.linearGradient(listOf(HarborColors.Accent, HarborColors.Accent.copy(alpha = 0.6f))))
-                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(5.dp)),
+                    .border(1.dp, HarborColors.Tint.copy(alpha = 0.14f), RoundedCornerShape(5.dp)),
             ) {
                 covers.getOrNull(0)?.let { AsyncImage(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
             }

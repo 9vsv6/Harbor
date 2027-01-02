@@ -150,7 +150,7 @@ internal fun GenreTileFace(genre: String, fontSize: androidx.compose.ui.unit.Tex
                 color = ink,
                 fontSize = fontSize,
                 fontWeight = FontWeight.Medium,
-                fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+                fontFamily = HarborFonts.display(HarborDisplay.fontPair),
                 style = TextStyle(shadow = Shadow(Color(0x66000000), blurRadius = 18f)),
                 modifier = Modifier.weight(1f),
             )

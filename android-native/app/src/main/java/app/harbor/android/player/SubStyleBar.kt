@@ -50,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -64,15 +65,15 @@ import app.harbor.android.ui.HarborColors
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
-private val BarBg = PlayerMenuColors.back(Color(0xFF1C1E22))
+private val BarBg get() = PlayerMenuColors.back(lerp(HarborColors.Surface, HarborColors.Elevated, 0.2f))
 
 /** The styled-subtitle mode before "Override embedded styles" was switched on, to go back to. */
 @Volatile private var assLookBefore = "no"
-private val GroupBg = PlayerMenuColors.raised(Color(0xFF2A2C31))
-private val Edge = Color(0x24FFFFFF)
-private val Ink = Color(0xFFF2F2F3)
-private val InkMuted = Color(0xFFB4B6BC)
-private val InkSubtle = Color(0xFF7D8088)
+private val GroupBg get() = PlayerMenuColors.raised(lerp(HarborColors.Elevated, HarborColors.Raised, 0.4f))
+private val Edge get() = HarborColors.Tint.copy(alpha = 0.141f)
+private val Ink get() = PlayerMenuColors.Ink
+private val InkMuted get() = PlayerMenuColors.InkMuted
+private val InkSubtle get() = PlayerMenuColors.InkSubtle
 
 /** sub-style-bar/controls.tsx: the six swatches. */
 private val SWATCHES = listOf(0xFFFFFFFF, 0xFFFFE45E, 0xFF9AE6B4, 0xFF93C5FD, 0xFFFCA5A5, 0xFFC4B5FD)
@@ -316,8 +317,8 @@ private fun Looks(
                 Modifier.height(32.dp).clip(RoundedCornerShape(8.dp)).background(if (ok) HarborColors.Accent else Color.Transparent).clickable(enabled = ok) { create() }.padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Icon(Icons.Rounded.Check, null, tint = if (ok) HarborColors.Canvas else InkSubtle, modifier = Modifier.size(13.dp))
-                Text("Save", color = if (ok) HarborColors.Canvas else InkSubtle, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Icon(Icons.Rounded.Check, null, tint = if (ok) HarborColors.OnAccent else InkSubtle, modifier = Modifier.size(13.dp))
+                Text("Save", color = if (ok) HarborColors.OnAccent else InkSubtle, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
             Box(Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).clickable { setNaming(false) }, contentAlignment = Alignment.Center) {
                 Icon(Icons.Rounded.Close, "Cancel", tint = InkSubtle, modifier = Modifier.size(15.dp))
@@ -364,7 +365,7 @@ private fun Looks(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            val tint = if (saved) InkSubtle else HarborColors.Canvas
+            val tint = if (saved) InkSubtle else HarborColors.OnAccent
             Icon(if (selected != null) Icons.Rounded.Check else Icons.Rounded.Add, null, tint = tint, modifier = Modifier.size(14.dp))
             Text(if (saved) "Saved" else if (selected != null) "Override ${selected.name}" else "Save look", color = tint, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }

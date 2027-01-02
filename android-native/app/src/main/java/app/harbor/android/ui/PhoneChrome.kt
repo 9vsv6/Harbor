@@ -133,14 +133,14 @@ fun ServiceTiles(tiles: List<ServiceTile>, modifier: Modifier = Modifier) {
                 row.forEach { t ->
                     Box(
                         Modifier.weight(1f).height(54.dp).clip(RoundedCornerShape(12.dp))
-                            .background(t.tint.copy(alpha = if (t.tint == Color.White) 0.16f else 0.55f).compositeOver(HarborColors.Surface))
+                            .background((if (t.tint == Color.White) HarborColors.Tint.copy(alpha = 0.16f) else t.tint.copy(alpha = 0.55f)).compositeOver(HarborColors.Surface))
                             .border(1.dp, HarborColors.Ink.copy(alpha = 0.10f), RoundedCornerShape(12.dp))
                             .clickable(onClick = t.onOpen),
                         contentAlignment = Alignment.Center,
                     ) {
                         coil.compose.AsyncImage(
                             "file:///android_asset/${t.logo}", t.name, contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                            colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color.White),
+                            colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(if (t.tint == Color.White) HarborColors.Tint else Color.White),
                             modifier = Modifier.fillMaxWidth(0.62f).height(22.dp),
                         )
                     }

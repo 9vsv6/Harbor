@@ -1,5 +1,6 @@
 package app.harbor.android.ui.manga.cloudflare
 
+import app.harbor.android.ui.theme.harborPage
 import android.annotation.SuppressLint
 import android.webkit.CookieManager
 import android.webkit.WebView
@@ -20,6 +21,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.foundation.layout.Column
@@ -199,7 +201,7 @@ private fun CloudflareBanner(host: String, onIgnore: () -> Unit, onOpen: () -> U
                 Modifier.statusBarsPadding().padding(top = if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600) 56.dp else 0.dp)
                     .padding(horizontal = 12.dp, vertical = 8.dp).widthIn(max = 520.dp).fillMaxWidth()
                     .shadow(12.dp, RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp))
-                    .background(Color(0xF2232427)).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(18.dp))
+                    .background(lerp(HarborColors.Surface, HarborColors.Elevated, 0.78f).copy(alpha = 0.949f)).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(18.dp))
                     .padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -322,7 +324,7 @@ private fun MangaCloudflareDialog(request: MangaCloudflare.Request, solver: Clou
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = true, dismissOnClickOutside = false),
     ) {
         Column(
-            modifier = Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding().navigationBarsPadding(),
+            modifier = Modifier.fillMaxSize().harborPage().statusBarsPadding().navigationBarsPadding(),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth().background(HarborColors.Surface).padding(horizontal = 4.dp, vertical = 6.dp),

@@ -2,6 +2,7 @@
 // manga-universes.tsx, manga-downloads.tsx, and manga-individual-pages.tsx.
 package app.harbor.android.ui.manga
 
+import app.harbor.android.ui.theme.harborPage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -105,11 +106,12 @@ fun MangaLibraryScreen(
     val bookmarks by MangaState.bookmarks.collectAsState()
     val progress by MangaState.progress.collectAsState()
     val savedPages by MangaState.savedPages.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.harbor.android.data.manga.suwayomi.SuwayomiServers.readHistory() } }
     val completed = remember(progress) { progress.filter { it.titleStatus == MangaTitleStatus.COMPLETED } }
     var tab by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
     val barInset = LocalBarInset.current
 
-    Column(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
+    Column(Modifier.fillMaxSize().harborPage()) {
         SubScreenHeader("Manga Library", onBack)
         Row(
             Modifier
@@ -408,7 +410,7 @@ fun MangaCollectionsScreen(
     onOpenManga: (String) -> Unit,
 ) {
     val barInset = LocalBarInset.current
-    Column(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
+    Column(Modifier.fillMaxSize().harborPage()) {
         SubScreenHeader("Manga Collections", onBack)
         val coverWidth = if (app.harbor.android.ui.tabletLayout()) 138.dp else 112.dp
         LazyColumn(
@@ -449,7 +451,7 @@ fun MangaUniversesScreen(
     onOpenManga: (String) -> Unit,
 ) {
     val barInset = LocalBarInset.current
-    Column(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
+    Column(Modifier.fillMaxSize().harborPage()) {
         SubScreenHeader("Manga Universes", onBack)
         LazyVerticalGrid(
             columns = GridCells.Adaptive(164.dp),
@@ -503,7 +505,7 @@ fun MangaDownloadsScreen(
     val appSettings = app.harbor.android.ui.HarborDisplay.settings
     val barInset = LocalBarInset.current
 
-    Column(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
+    Column(Modifier.fillMaxSize().harborPage()) {
         SubScreenHeader("Manga Downloads", onBack)
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),

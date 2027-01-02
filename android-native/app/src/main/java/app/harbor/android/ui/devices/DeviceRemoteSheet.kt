@@ -1,5 +1,6 @@
 package app.harbor.android.ui.devices
 
+import app.harbor.android.ui.theme.harborPage
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -200,7 +201,7 @@ fun DeviceRemoteHost() {
     val config = LocalConfiguration.current
     val landscapeCompact = config.screenWidthDp > config.screenHeightDp && config.screenHeightDp < 520
 
-    Box(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
+    Box(Modifier.fillMaxSize().harborPage()) {
         // Consume every unconsumed pointer event so no touch or swipe falls through to the page behind.
         Box(
             Modifier.fillMaxSize().pointerInput(Unit) {

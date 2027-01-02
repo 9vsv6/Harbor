@@ -36,6 +36,7 @@ import app.harbor.android.i18n.NameText
 import app.harbor.android.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,8 +47,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -93,10 +94,10 @@ object SearchBridge {
 
 /** Harbor's top bar search: a wide pill, the placeholder, and its "/" key hint. */
 @Composable
-fun TopSearchBar(modifier: Modifier = Modifier, widthFraction: Float = 0.62f, onOpen: () -> Unit) {
+fun TopSearchBar(modifier: Modifier = Modifier, onOpen: () -> Unit) {
     Row(
-        modifier.statusBarsPadding().padding(top = 10.dp).widthIn(max = 520.dp).fillMaxWidth(widthFraction).height(48.dp)
-            .clip(CircleShape).background(Color(0xE61A1B1E)).border(1.dp, HarborColors.EdgeSoft, CircleShape)
+        modifier.statusBarsPadding().padding(top = 10.dp).widthIn(max = 450.dp).fillMaxWidth().height(48.dp)
+            .clip(CircleShape).background(HarborColors.Surface.copy(alpha = 0.902f)).border(1.dp, HarborColors.EdgeSoft, CircleShape)
             .clickable(onClick = onOpen).padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -105,6 +106,35 @@ fun TopSearchBar(modifier: Modifier = Modifier, widthFraction: Float = 0.62f, on
         Text("Search movies, shows, people...", color = HarborColors.InkSubtle, fontSize = 15.sp, modifier = Modifier.weight(1f), maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         Box(Modifier.size(24.dp).clip(CircleShape).background(HarborColors.Elevated), contentAlignment = Alignment.Center) {
             Text("/", color = HarborColors.InkSubtle, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+/** The end of PC's top bar on tablets: your notifications and Watch Together, with the room's code while you're in one. */
+@Composable
+fun TopBarActions(modifier: Modifier = Modifier) {
+    val bell by app.harbor.android.data.notifications.NotificationCenter.state.collectAsState()
+    val room by app.harbor.android.data.together.Together.client.snapshot.collectAsState()
+    val talk by app.harbor.android.data.together.Together.unread.collectAsState()
+    Row(modifier.statusBarsPadding().padding(top = 10.dp, end = 24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // As on PC, there's no bell without a Harbor account.
+        if (bell.account != null) Box {
+            Box(
+                Modifier.size(48.dp).clip(CircleShape).clickable { app.harbor.android.data.notifications.NotificationCenter.open = true },
+                contentAlignment = Alignment.Center,
+            ) { Icon(painterResource(R.drawable.set_bell), "Notifications", tint = HarborColors.Ink, modifier = Modifier.size(20.dp)) }
+            UnreadBadge(bell.unread, Modifier.align(Alignment.TopEnd))
+        }
+        Box {
+            Row(
+                Modifier.height(48.dp).widthIn(min = 48.dp).clip(CircleShape).background(HarborColors.Elevated.copy(alpha = 0.85f))
+                    .clickable { app.harbor.android.data.together.Together.sheet.value = true }.padding(horizontal = if (room.inRoom) 16.dp else 0.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally),
+            ) {
+                Icon(painterResource(R.drawable.nav_together), "Watch together", tint = if (room.inRoom) HarborColors.Accent else HarborColors.Ink, modifier = Modifier.size(20.dp))
+                if (room.inRoom) app.harbor.android.i18n.NameText("${room.room.orEmpty()} · ${room.participants.size}", color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+            if (talk) NewDot(Modifier.align(Alignment.TopEnd).padding(top = 3.dp, end = 3.dp))
         }
     }
 }
@@ -153,7 +183,7 @@ fun SearchOverlay(jumps: List<JumpTo>, onSearch: (String) -> Unit, onGenre: (Str
         }
         Box(Modifier.fillMaxSize().clickable(onClick = onClose).systemBarsPadding().displayCutoutPadding().imePadding().padding(horizontal = if (narrow) 10.dp else 48.dp, vertical = if (narrow) 10.dp else 40.dp), contentAlignment = Alignment.TopCenter) {
             Column(
-                Modifier.widthIn(max = 1100.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Color(0xF2232427))
+                Modifier.widthIn(max = 1100.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(lerp(HarborColors.Surface, HarborColors.Elevated, 0.78f).copy(alpha = 0.949f))
                     .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(28.dp)).clickable(enabled = false) {},
             ) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = side, vertical = if (narrow) 16.dp else 22.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (narrow) 12.dp else 16.dp)) {

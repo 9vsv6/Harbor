@@ -201,7 +201,7 @@ internal fun MoreShadersPage(settings: AppSettings, set: ((AppSettings) -> AppSe
             }
         }
     }
-    error?.let { Text(it, color = Color(0xFFE57373), fontSize = 14.sp) }
+    error?.let { Text(it, color = Color(0xFFE57373).onPage, fontSize = 14.sp) }
     Text("hdr-toys tone-mapping is desktop only: it needs mpv's gpu-next renderer.", color = HarborColors.InkSubtle, fontSize = 13.5.sp, modifier = Modifier.padding(top = 8.dp))
 }
 

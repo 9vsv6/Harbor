@@ -318,7 +318,7 @@ internal fun MatchEpgDialog(ch: IptvChannel, guide: LiveGuide, onClose: () -> Un
     val epg = guide.epg ?: return
     val overrides by LiveTv.store.epgOverrides.collectAsState()
     var query by remember { mutableStateOf("") }
-    val found by produceState(emptyList<Pair<String, String>>(), epg, query) {
+    val found by produceState(emptyList<Pair<String, String>>(), guide, query) {
         value = withContext(Dispatchers.Default) {
             val q = query.trim().lowercase()
             (epg.byChannel.keys.asSequence() + epg.channelMeta.keys.asSequence()).distinct().map { it to (epg.channelMeta[it]?.displayName ?: it) }

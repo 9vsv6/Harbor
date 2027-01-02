@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import app.harbor.android.data.AppSettings
 import app.harbor.android.data.Meta
 import app.harbor.android.data.PosterService
@@ -19,6 +20,9 @@ import app.harbor.android.data.TitlePosters
  */
 object HarborDisplay {
     var settings by mutableStateOf(AppSettings())
+
+    /** The font pair on screen: a theme may bring its own. */
+    val fontPair: String get() = app.harbor.android.ui.theme.HarborLook.fontPair
 
     /** Changes when any language of titles, descriptions or posters does: a key for what shows them. */
     val textLanguages: String
@@ -46,24 +50,40 @@ object HarborDisplay {
     }
 }
 
-/** Harbor's dark palette (`src/index.css` tokens, converted from OKLCH to sRGB). */
+/** The theme's colours (theme.ts tokens): Harbor's cool grey unless you pick another in Theme & appearance. */
 object HarborColors {
-    val Canvas = Color(0xFF121316)
-    val Surface = Color(0xFF1A1B1E)
-    val Elevated = Color(0xFF25262A)
-    val Raised = Color(0xFF323337)
-    val Ink = Color(0xFFF4F5F7)
-    val InkMuted = Color(0xFFA3A4A7)
-    val InkSubtle = Color(0xFF8E8F92)
-    val EdgeSoft = Color(0x40505257)
-    /** Harbor's amber by default; Settings → Appearance changes it. */
-    val Accent: Color get() = Color(HarborDisplay.settings.accent.toInt())
+    private val now get() = app.harbor.android.ui.theme.HarborLook.palette
+    val Canvas: Color get() = now.canvas
+    val Surface: Color get() = now.surface
+    val Elevated: Color get() = now.elevated
+    val Raised: Color get() = now.raised
+    val Ink: Color get() = now.ink
+    val InkMuted: Color get() = now.inkMuted
+    val InkSubtle: Color get() = now.inkSubtle
+    val Edge: Color get() = now.edge
+    val EdgeSoft: Color get() = now.edgeSoft
+    val Accent: Color get() = now.accent
+    /** Writing and icons on [Accent]. */
+    val OnAccent: Color get() = now.onAccent
+    val Danger: Color get() = now.danger
+    /** The side rail, and Big Picture's page. */
+    val Rail: Color get() = now.rail
+    /** White on a dark theme, black on a light one: for thin veils over the theme's own surfaces, and writing on them. */
+    val Tint: Color get() = if (now.light) Color.Black else Color.White
+    /** Writing and icons on a [Tint] or [Ink] button. */
+    val OnTint: Color get() = if (now.light) Color.White else Color(0xFF121316)
 }
 
-private fun scheme(accent: Color) = darkColorScheme(
-    primary = accent,
-    onPrimary = Color(0xFF1A1206),
-    secondary = accent,
+/** Pale red, amber or green writing picked for Harbor's dark pages: on a light theme, dark enough to read there. */
+internal val Color.onPage: Color
+    get() = if (!app.harbor.android.ui.theme.HarborLook.palette.light) this
+    else Color(app.harbor.android.data.theme.CssColor.legible(toArgb(), HarborColors.Canvas.toArgb(), HarborColors.Ink.toArgb(), 4.5))
+
+private fun scheme() = darkColorScheme(
+    primary = HarborColors.Accent,
+    onPrimary = HarborColors.OnAccent,
+    secondary = HarborColors.Accent,
+    onSecondary = HarborColors.OnAccent,
     // Unset, these are Material's own purples: a slider's empty track, a selected chip.
     secondaryContainer = HarborColors.Raised,
     onSecondaryContainer = HarborColors.Ink,
@@ -79,15 +99,21 @@ private fun scheme(accent: Color) = darkColorScheme(
     surfaceContainerLow = HarborColors.Surface,
     outline = HarborColors.InkSubtle,
     outlineVariant = HarborColors.Raised,
+    inverseSurface = HarborColors.Ink,
+    inverseOnSurface = HarborColors.Canvas,
+    error = HarborColors.Danger,
 )
 
 @Composable
 fun HarborTheme(content: @Composable () -> Unit) {
-    val accent = HarborColors.Accent
-    val colors = remember(accent) { scheme(accent) }
+    val colors = remember(app.harbor.android.ui.theme.HarborLook.palette) { scheme() }
+    app.harbor.android.ui.theme.HarborBackdrop.Follow()
     // Harbor's typography: the chosen body face for all text.
-    val sans = HarborFonts.sans(HarborDisplay.settings.fontPair)
+    val sans = HarborFonts.sans(HarborDisplay.fontPair)
     val base = androidx.compose.material3.Typography()
+    val screen = androidx.compose.ui.platform.LocalDensity.current
+    val scale = HarborDisplay.settings.uiScale
+    val density = remember(screen, scale) { if (scale == 1f) screen else androidx.compose.ui.unit.Density(screen.density * scale, screen.fontScale) }
     val typography = remember(sans) {
         base.copy(
             displayLarge = base.displayLarge.copy(fontFamily = sans), displayMedium = base.displayMedium.copy(fontFamily = sans), displaySmall = base.displaySmall.copy(fontFamily = sans),
@@ -105,6 +131,8 @@ fun HarborTheme(content: @Composable () -> Unit) {
             androidx.compose.material3.LocalContentColor provides HarborColors.Ink,
             // Every clickable shows where a TV remote's focus is (TvFocus.kt).
             androidx.compose.foundation.LocalIndication provides HarborIndication,
+            // Interface scale: everything grows together, as PC's zoom.
+            androidx.compose.ui.platform.LocalDensity provides density,
             content = content,
         )
     }

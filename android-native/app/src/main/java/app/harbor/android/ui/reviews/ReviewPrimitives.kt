@@ -1,5 +1,6 @@
 package app.harbor.android.ui.reviews
 
+import app.harbor.android.ui.theme.harborPage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -43,7 +44,7 @@ internal fun ReviewWindow(onClose: () -> Unit, content: @Composable ColumnScope.
         app.harbor.android.ui.FillDialogWindow(underSystemBars = true)
         // A phone's page fills the screen, under the status bar too: its content keeps clear of the bars
         // itself (safeDrawingPadding). A tablet's card is already inside them.
-        Box(if (tablet) Modifier.fillMaxSize().safeDrawingPadding() else Modifier.fillMaxSize().background(HarborColors.Canvas), contentAlignment = Alignment.Center) {
+        Box(if (tablet) Modifier.fillMaxSize().safeDrawingPadding() else Modifier.fillMaxSize().harborPage(), contentAlignment = Alignment.Center) {
             val shape = RoundedCornerShape(24.dp)
             Column(
                 if (tablet) Modifier.widthIn(max = 620.dp).fillMaxWidth().fillMaxHeight(0.9f).clip(shape).background(HarborColors.Canvas).border(1.dp, HarborColors.EdgeSoft, shape)

@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.harborPage
 import kotlinx.coroutines.flow.first
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -193,7 +194,7 @@ fun PluginsScreen(repository: app.harbor.android.data.Repository, onResume: (app
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
     // A phone's Search and picture float where the plugins stay as the page scrolls: those end before them then.
     val beside by remember { androidx.compose.runtime.derivedStateOf { list.firstVisibleItemIndex > 0 } }
-    LazyColumn(Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding(), state = list, contentPadding = PaddingValues(top = topInset, bottom = 32.dp + LocalBarInset.current)) {
+    LazyColumn(Modifier.fillMaxSize().harborPage().statusBarsPadding(), state = list, contentPadding = PaddingValues(top = topInset, bottom = 32.dp + LocalBarInset.current)) {
         item(key = "head") {
             Row(Modifier.fillMaxWidth().padding(horizontal = side, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (onBack != null) app.harbor.android.ui.manga.HeaderIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
@@ -231,7 +232,7 @@ fun PluginsScreen(repository: app.harbor.android.data.Repository, onResume: (app
         stickyHeader(key = "tabs") {
             if (current != null) PluginSwitcher(
                 installed, current, arrangement.recent, loadingIds, showing = asked.isBlank(),
-                Modifier.background(HarborColors.Canvas).padding(start = side, end = if (beside && topInset > 0.dp) 112.dp else side, top = 8.dp, bottom = 8.dp),
+                Modifier.harborPage().padding(start = side, end = if (beside && topInset > 0.dp) 112.dp else side, top = 8.dp, bottom = 8.dp),
             ) { arrangement.pick(it); asked = ""; query = "" }
         }
         if (asked.isBlank() && shownRows.isNotEmpty()) item(key = "hero:${current?.id}") {
@@ -460,7 +461,7 @@ internal fun PluginGrid(source: GridSource, onOpen: (PluginBrowse.Item) -> Unit,
     }
     androidx.compose.ui.window.Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
         app.harbor.android.ui.FillDialogWindow()
-        Column(Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding()) {
+        Column(Modifier.fillMaxSize().harborPage().statusBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = HarborColors.Ink) }
                 Text(source.title, color = HarborColors.Ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
@@ -584,7 +585,7 @@ fun PluginTitleScreen(key: String, onBack: () -> Unit, onLinks: (label: String, 
         if (item == null) return
         onLinks(label, data)
     }
-    LazyColumn(Modifier.fillMaxSize().background(HarborColors.Canvas), contentPadding = PaddingValues(bottom = 40.dp + LocalRadioRoom.current)) {
+    LazyColumn(Modifier.fillMaxSize().harborPage(), contentPadding = PaddingValues(bottom = 40.dp + LocalRadioRoom.current)) {
         item(key = "hero") {
             Box(Modifier.fillMaxWidth().height(300.dp)) {
                 PluginImage(title?.background ?: title?.poster ?: item?.poster, item?.posterHeaders.orEmpty(), Modifier.fillMaxSize())

@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.harborPage
 import android.os.StatFs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,6 +33,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.CircularProgressIndicator
@@ -59,7 +61,7 @@ import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private val Red = Color(0xFFF87171)
+private val Red get() = Color(0xFFF87171).onPage
 private val EPISODE = Regex("""\s*·?\s*(S\d+\s?·?\s?E\d+.*)$""")
 
 /** A title on its own, or a show's episodes together (views/downloads.tsx buildGroups). */
@@ -92,6 +94,8 @@ internal fun DownloadsPage(
     onPlay: (DownloadState) -> Unit,
     onDelete: (DownloadState) -> Unit,
     onRetry: (List<SavedDownload>) -> Unit,
+    /** Pauses it, or starts it again. */
+    onPause: (DownloadState) -> Unit,
     onDeleteSelected: () -> Unit,
 ) {
     val counts = mapOf(
@@ -114,7 +118,7 @@ internal fun DownloadsPage(
     val tablet = tabletLayout()
     val savedBytes = states.filter { it.finished }.sumOf { it.total }
     LazyColumn(
-        Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding(),
+        Modifier.fillMaxSize().harborPage().statusBarsPadding(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 110.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -162,7 +166,7 @@ internal fun DownloadsPage(
                 val id = state.item.downloadId
                 DownloadItemRow(
                     state, inShow, selecting, id in selected, retrying, onSelect = { onSelect(if (id in selected) selected - id else selected + id) },
-                    onPlay = { onPlay(state) }, onDelete = { onDelete(state) }, onRetry = { onRetry(listOf(state.item)) },
+                    onPlay = { onPlay(state) }, onDelete = { onDelete(state) }, onRetry = { onRetry(listOf(state.item)) }, onPause = { onPause(state) },
                 )
             }
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(18.dp))) {
@@ -303,7 +307,7 @@ private fun DownloadPoster(poster: String?, title: String) {
 @Composable
 private fun DownloadItemRow(
     state: DownloadState, inShow: Boolean, selecting: Boolean, selected: Boolean, retrying: Boolean,
-    onSelect: () -> Unit, onPlay: () -> Unit, onDelete: () -> Unit, onRetry: () -> Unit,
+    onSelect: () -> Unit, onPlay: () -> Unit, onDelete: () -> Unit, onRetry: () -> Unit, onPause: () -> Unit,
 ) {
     val item = state.item
     Row(
@@ -336,6 +340,9 @@ private fun DownloadItemRow(
                 Icon(Icons.Rounded.PlayArrow, "Play", tint = HarborColors.Canvas, modifier = Modifier.size(23.dp))
             }
             if (state.failed && !item.deletePending) IconButton(onClick = onRetry, enabled = !retrying) { Icon(Icons.Rounded.Refresh, "Retry", tint = HarborColors.Ink) }
+            if (!state.finished && !state.failed && item.downloadId < 0) IconButton(onClick = onPause) {
+                Icon(if (state.held) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, if (state.held) "Resume" else "Pause", tint = HarborColors.Ink)
+            }
             IconButton(onClick = onDelete) {
                 Icon(if (state.finished || state.failed) Icons.Rounded.Delete else Icons.Rounded.Close, if (state.finished) "Delete" else "Cancel", tint = HarborColors.InkSubtle)
             }

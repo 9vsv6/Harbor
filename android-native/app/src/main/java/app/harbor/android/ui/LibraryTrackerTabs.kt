@@ -701,8 +701,8 @@ private fun TrackerMangaTab(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                Text(rail.title, color = if (selected) HarborColors.Canvas else HarborColors.InkMuted, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
-                                Text(rail.items.size.toString(), color = if (selected) HarborColors.Canvas.copy(alpha = 0.78f) else HarborColors.InkSubtle, fontSize = 11.5.sp)
+                                Text(rail.title, color = if (selected) HarborColors.OnAccent else HarborColors.InkMuted, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                                Text(rail.items.size.toString(), color = if (selected) HarborColors.OnAccent.copy(alpha = 0.78f) else HarborColors.InkSubtle, fontSize = 11.5.sp)
                             }
                         }
                     }
@@ -1074,7 +1074,7 @@ internal fun TrackerTorboxTab(repository: Repository, onConnect: () -> Unit, onP
                 }
                 if (error.isNotEmpty()) {
                     Text(
-                        error, color = Color(0xFFFCA5A5), fontSize = 14.sp,
+                        error, color = Color(0xFFFCA5A5).onPage, fontSize = 14.sp,
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0x1AEF4444)).padding(16.dp),
                     )
                 }

@@ -111,7 +111,7 @@ internal fun DiscoverySearch(options: DiscoveryOptions, onChange: (DiscoveryOpti
             if (count > 0) Box(
                 Modifier.align(Alignment.TopEnd).offset(x = 5.dp, y = (-5).dp).size(19.dp).clip(CircleShape).background(HarborColors.Accent),
                 contentAlignment = Alignment.Center,
-            ) { Text("$count", color = HarborColors.Canvas, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold) }
+            ) { Text("$count", color = HarborColors.OnAccent, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold) }
         }
     }
 }

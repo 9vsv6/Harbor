@@ -94,7 +94,7 @@ internal fun RemoteServicesOverlay(
                     color = HarborColors.Ink,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Medium,
-                    fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+                    fontFamily = HarborFonts.display(HarborDisplay.fontPair),
                 )
             }
 

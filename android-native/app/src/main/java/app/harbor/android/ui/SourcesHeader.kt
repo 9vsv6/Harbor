@@ -53,7 +53,7 @@ internal fun SourcesEpisodeHeader(show: String?, episode: Video, titleSize: Floa
         val size = fitTitleSize(name, titleSize)
         NameText(
             name, color = HarborColors.Ink, fontSize = size.sp, lineHeight = (size * 1.05f).sp, fontWeight = FontWeight.Medium,
-            fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair), letterSpacing = (-0.5).sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
+            fontFamily = HarborFonts.display(HarborDisplay.fontPair), letterSpacing = (-0.5).sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
         )
         episode.overview?.takeIf { it.isNotBlank() }?.let { FoldedText(it) }
     }

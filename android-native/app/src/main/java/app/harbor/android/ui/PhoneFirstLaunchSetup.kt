@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.harborPage
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
@@ -46,6 +47,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalUriHandler
@@ -153,12 +155,12 @@ internal fun PhoneFirstLaunchSetup(repository: Repository, step: Int) {
     // Only where setup begins: coming back to a later step goes straight to it.
     var opening by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(step == LANGUAGE) }
     if (opening) {
-        SetupSplash(Modifier.fillMaxSize().background(HarborColors.Canvas)) { opening = false }
+        SetupSplash(Modifier.fillMaxSize().harborPage()) { opening = false }
         return
     }
 
     Box(
-        Modifier.fillMaxSize().background(HarborColors.Canvas).safeDrawingPadding().imePadding()
+        Modifier.fillMaxSize().harborPage().safeDrawingPadding().imePadding()
             .padding(if (short) 6.dp else if (compact) 10.dp else 24.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -368,7 +370,7 @@ private fun Dots(step: Int, visible: List<Int>, onJump: (Int) -> Unit) {
 private fun StepTitle(text: String, size: Int = 34) {
     Text(
         text, color = HarborColors.Ink, fontSize = size.sp, lineHeight = (size * 1.12f).sp, fontWeight = FontWeight.Medium,
-        fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+        fontFamily = HarborFonts.display(HarborDisplay.fontPair),
     )
 }
 
@@ -400,7 +402,7 @@ private fun LanguageStep(repository: Repository, columns: Int) {
     ) { lang ->
         androidx.compose.material3.Text(
             lang.greeting, color = HarborColors.InkMuted, fontSize = 36.sp, lineHeight = 44.sp, fontWeight = FontWeight.Medium,
-            fontFamily = if (lang.rtl) null else HarborFonts.display(HarborDisplay.settings.fontPair),
+            fontFamily = if (lang.rtl) null else HarborFonts.display(HarborDisplay.fontPair),
         )
     }
     Spacer(Modifier.height(10.dp))
@@ -554,7 +556,7 @@ private fun TmdbStep(repository: Repository) {
         val fieldShape = RoundedCornerShape(12.dp)
         Row(
             Modifier.weight(1f).height(48.dp).clip(fieldShape).background(HarborColors.Canvas)
-                .border(1.dp, if (status == "ok") HarborColors.Accent.copy(alpha = 0.6f) else Color(0x66505257), fieldShape).padding(horizontal = 14.dp),
+                .border(1.dp, if (status == "ok") HarborColors.Accent.copy(alpha = 0.6f) else lerp(HarborColors.Raised, HarborColors.InkSubtle, 0.34f).copy(alpha = 0.4f), fieldShape).padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(Icons.Outlined.Key, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(15.dp))
@@ -574,7 +576,7 @@ private fun TmdbStep(repository: Repository) {
             }
             when (status) {
                 "ok" -> Icon(Icons.Rounded.Check, null, tint = HarborColors.Accent, modifier = Modifier.size(16.dp))
-                "bad" -> Icon(Icons.Rounded.Close, I18n.tr("That key didn't work"), tint = Color(0xFFE57373), modifier = Modifier.size(16.dp))
+                "bad" -> Icon(Icons.Rounded.Close, I18n.tr("That key didn't work"), tint = Color(0xFFE57373).onPage, modifier = Modifier.size(16.dp))
             }
         }
         val enabled = draft.isNotBlank() && status != "checking" && status != "ok"
@@ -599,7 +601,7 @@ private fun TmdbStep(repository: Repository) {
             }
         }
     }
-    if (status == "bad") Text("That key didn't work. Check it and try again.", color = Color(0xFFE57373), fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
+    if (status == "bad") Text("That key didn't work. Check it and try again.", color = Color(0xFFE57373).onPage, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
     Text(
         "Skip if you'd rather use the built-in metadata. Harbor still works, you'll just see fewer rows.",
         color = HarborColors.InkSubtle, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 18.dp),
@@ -631,7 +633,7 @@ private fun LibraryStep(repository: Repository, onMore: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.size(40.dp).clip(CircleShape).background(HarborColors.Accent), contentAlignment = Alignment.Center) {
-                androidx.compose.material3.Text(email.trim().firstOrNull()?.uppercase() ?: "?", color = HarborColors.Canvas, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                androidx.compose.material3.Text(email.trim().firstOrNull()?.uppercase() ?: "?", color = HarborColors.OnAccent, fontSize = 15.sp, fontWeight = FontWeight.Medium)
             }
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 androidx.compose.material3.Text(email.substringBefore('@'), color = HarborColors.Ink, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
@@ -666,7 +668,7 @@ private fun SignInTile(onClick: () -> Unit, logo: @Composable RowScope.() -> Uni
     val shape = RoundedCornerShape(16.dp)
     Row(
         Modifier.fillMaxWidth().height(56.dp).clip(shape).background(HarborColors.Canvas.copy(alpha = 0.6f))
-            .border(1.dp, Color(0x66505257), shape).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 22.dp),
+            .border(1.dp, lerp(HarborColors.Raised, HarborColors.InkSubtle, 0.34f).copy(alpha = 0.4f), shape).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 22.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
@@ -702,7 +704,7 @@ private fun StreamingStep(repository: Repository, compact: Boolean, onSources: (
                     ) {
                         coil.compose.AsyncImage(
                             "file:///android_asset/${svc.logo}", svc.name, contentScale = ContentScale.Fit,
-                            colorFilter = ColorFilter.tint(Color.White), modifier = Modifier.padding(horizontal = 10.dp).height(22.dp).fillMaxWidth(),
+                            colorFilter = ColorFilter.tint(HarborColors.Tint), modifier = Modifier.padding(horizontal = 10.dp).height(22.dp).fillMaxWidth(),
                         )
                         if (on) Box(
                             Modifier.align(Alignment.TopEnd).padding(6.dp).size(14.dp).clip(CircleShape).background(HarborColors.Ink),
@@ -756,7 +758,7 @@ private fun DoneStep(repository: Repository) {
         Spacer(Modifier.height(16.dp))
         Text(
             "You're set.", color = HarborColors.Ink, fontSize = 38.sp, lineHeight = 42.sp, fontWeight = FontWeight.Medium,
-            fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair), textAlign = TextAlign.Center,
+            fontFamily = HarborFonts.display(HarborDisplay.fontPair), textAlign = TextAlign.Center,
         )
         Text(
             if (tmdb != null) I18n.tr("TMDB connected. {n} streaming services on. Welcome aboard.").replace("{n}", services.toString())

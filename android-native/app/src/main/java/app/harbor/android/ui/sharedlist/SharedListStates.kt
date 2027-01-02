@@ -176,7 +176,7 @@ fun SharedListMissing(
                 if (isError) "Could not load this list" else "List not found",
                 color = HarborColors.Ink,
                 fontSize = 22.sp,
-                fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+                fontFamily = HarborFonts.display(HarborDisplay.fontPair),
                 textAlign = TextAlign.Center,
             )
             Text(

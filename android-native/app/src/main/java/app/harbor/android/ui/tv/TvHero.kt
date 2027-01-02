@@ -197,7 +197,7 @@ private fun TvHeroSlide(
             Spacer(Modifier.height(20.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(
-                    Modifier.height(42.dp).focusRequester(playFocus).clip(PillShape).background(Color.White)
+                    Modifier.height(42.dp).focusRequester(playFocus).clip(PillShape).background(HarborColors.Tint)
                         .clickable {
                             onPlay(meta)
                             TvReturnFocus.mark(TvReturnFocus.HERO)
@@ -206,8 +206,8 @@ private fun TvHeroSlide(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Icon(Icons.Rounded.PlayArrow, null, tint = Color.Black, modifier = Modifier.size(22.dp))
-                    Text("Play", color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Icon(Icons.Rounded.PlayArrow, null, tint = HarborColors.OnTint, modifier = Modifier.size(22.dp))
+                    Text("Play", color = HarborColors.OnTint, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 }
                 val listed = inMyList(meta)
                 TvIconButton(if (listed) Icons.Rounded.Check else Icons.Rounded.Add, if (listed) "In My List" else "Add to My List", if (listed) HarborColors.Accent else Color.White) {

@@ -117,7 +117,7 @@ internal fun HeroAvatar(p: HarborProfile.Summary) {
             if (!failed && !p.avatarUrl.isNullOrBlank()) AsyncImage(HarborProfile.image(p.avatarUrl), p.alias,
                 onError = { failed = true }, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             else Text(p.alias.trim().take(1).uppercase(Locale.getDefault()), color = HarborColors.InkMuted,
-                fontSize = 52.sp, fontWeight = FontWeight.Medium, fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair))
+                fontSize = 52.sp, fontWeight = FontWeight.Medium, fontFamily = HarborFonts.display(HarborDisplay.fontPair))
         }
         Box(Modifier.align(Alignment.BottomEnd).size(31.28.dp)
             .border(2.dp, HarborColors.Canvas, CircleShape).padding(2.dp).clip(CircleShape).background(heroPresenceColor(p)))
@@ -281,7 +281,7 @@ private fun HeroEditHint(onEdit: () -> Unit) {
 }
 
 // PC --color-edge (oklch(0.36 0.004 260 / .55)); Theme currently exposes only EdgeSoft.
-private val HeroEdge = Color(0x8C3C3D3F)
+private val HeroEdge get() = HarborColors.Edge
 
 internal fun copyHeroText(context: Context, value: String) {
     (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Harbor", value))

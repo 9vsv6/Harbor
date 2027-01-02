@@ -1,5 +1,6 @@
 package app.harbor.android.player
 
+import app.harbor.android.ui.theme.harborPage
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -154,7 +155,7 @@ internal fun EndScreen(state: PlayerState, actions: PlayerActions) {
                 }
             },
         ) {
-            Box(Modifier.fillMaxSize().background(HarborColors.Canvas))
+            Box(Modifier.fillMaxSize().harborPage())
             backdrop?.let { AsyncImage(it, null, contentScale = ContentScale.Crop, alpha = 0.55f, modifier = Modifier.fillMaxSize()) }
             Box(
                 Modifier.fillMaxSize().background(
@@ -192,7 +193,7 @@ internal fun EndScreen(state: PlayerState, actions: PlayerActions) {
                     val isFocused = index == focused
                     Column(
                         Modifier.width(168.dp).clip(RoundedCornerShape(10.dp))
-                            .border(2.dp, if (isFocused) Color.White else Color.Transparent, RoundedCornerShape(10.dp))
+                            .border(2.dp, if (isFocused) HarborColors.Tint else Color.Transparent, RoundedCornerShape(10.dp))
                             .clickable {
                                 interact()
                                 if (isFocused) actions.endScreenPlay(meta) else state.endFocused = index
@@ -208,7 +209,7 @@ internal fun EndScreen(state: PlayerState, actions: PlayerActions) {
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.fillMaxWidth().background(Color(0xFF12141C)).padding(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier.fillMaxWidth().background(HarborColors.Canvas).padding(horizontal = 12.dp, vertical = 8.dp),
                         )
                     }
                 }
@@ -267,7 +268,7 @@ private fun FocusedDetail(meta: Meta, actions: PlayerActions, onInteract: () -> 
         Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
                 "Play",
-                color = HarborColors.Canvas,
+                color = HarborColors.OnAccent,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(HarborColors.Accent).clickable { onInteract(); actions.endScreenPlay(meta) }.padding(horizontal = 16.dp, vertical = 9.dp),
@@ -277,7 +278,7 @@ private fun FocusedDetail(meta: Meta, actions: PlayerActions, onInteract: () -> 
                 color = HarborColors.Ink,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Color(0x0DFFFFFF)).border(1.dp, Color(0x26FFFFFF), RoundedCornerShape(8.dp))
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(HarborColors.Tint.copy(alpha = 0.051f)).border(1.dp, HarborColors.Tint.copy(alpha = 0.149f), RoundedCornerShape(8.dp))
                     .clickable { onInteract(); actions.endScreenInfo(meta) }.padding(horizontal = 16.dp, vertical = 9.dp),
             )
         }
@@ -306,13 +307,14 @@ private fun NowPlayingLines(label: String, state: PlayerState, modifier: Modifie
 private fun CountdownRing(left: Int, total: Int) {
     val progress by animateFloatAsState(left.toFloat() / total, tween(1_000, easing = LinearEasing), label = "countdown")
     val accent = HarborColors.Accent
+    val track = HarborColors.Tint.copy(alpha = 0.161f)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
                 val stroke = 3.4f / 36f * size.width
                 val inset = stroke / 2 + size.width * 0.06f
                 val arc = Size(size.width - inset * 2, size.height - inset * 2)
-                drawArc(Color(0x29FFFFFF), 0f, 360f, false, Offset(inset, inset), arc, style = Stroke(stroke))
+                drawArc(track, 0f, 360f, false, Offset(inset, inset), arc, style = Stroke(stroke))
                 drawArc(accent, -90f, 360f * progress, false, Offset(inset, inset), arc, style = Stroke(stroke, cap = StrokeCap.Round))
             }
             Text("$left", color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -324,7 +326,7 @@ private fun CountdownRing(left: Int, total: Int) {
 @Composable
 private fun EndButton(label: String, onClick: () -> Unit) {
     Box(
-        Modifier.height(44.dp).clip(RoundedCornerShape(10.dp)).background(Color(0x0DFFFFFF)).border(1.dp, Color(0x26FFFFFF), RoundedCornerShape(10.dp))
+        Modifier.height(44.dp).clip(RoundedCornerShape(10.dp)).background(HarborColors.Tint.copy(alpha = 0.051f)).border(1.dp, HarborColors.Tint.copy(alpha = 0.149f), RoundedCornerShape(10.dp))
             .clickable(onClick = onClick).padding(horizontal = 20.dp),
         contentAlignment = Alignment.Center,
     ) { Text(label, color = HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }

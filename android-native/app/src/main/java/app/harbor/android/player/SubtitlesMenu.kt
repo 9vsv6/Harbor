@@ -56,10 +56,10 @@ import app.harbor.android.i18n.Text
 import app.harbor.android.ui.HarborColors
 import java.util.Locale
 
-private val Ink = PlayerMenuColors.Ink
-private val InkMuted = PlayerMenuColors.InkMuted
-private val InkSubtle = PlayerMenuColors.InkSubtle
-private val Line = PlayerMenuColors.Line
+private val Ink get() = PlayerMenuColors.Ink
+private val InkMuted get() = PlayerMenuColors.InkMuted
+private val InkSubtle get() = PlayerMenuColors.InkSubtle
+private val Line get() = PlayerMenuColors.Line
 private val Item = RoundedCornerShape(10.dp)
 
 private enum class SubTab(val label: String) { All("All"), Embedded("Embedded"), External("External") }
@@ -104,7 +104,7 @@ internal fun ColumnScope.SubtitlesMenu(state: PlayerState, prefs: PlayerPrefs, a
         .filter { it.isNotEmpty() }.map(::languageKey).toSet()
     val choice = state.subChoice
     val place = state.videoId.split(':')
-    val every = remember(state.embeddedSubs, state.addonSubs, state.videoRelease, state.matchingSubs) {
+    val every = remember(state.embeddedSubs, state.addonSubs, state.videoRelease) {
         state.embeddedSubs.map { track ->
             val words = "${track.label} ${track.detail.orEmpty()}"
             MenuSub("e" + track.key, track.label, known(track.language), "Embedded", track.detail, true, SdhWords.containsMatchIn(words), ForcedWord.containsMatchIn(words), null, SubChoice.Embedded(track.key))
@@ -113,8 +113,8 @@ internal fun ColumnScope.SubtitlesMenu(state: PlayerState, prefs: PlayerPrefs, a
             MenuSub(
                 "a" + sub.url, title, sub.lang, SubtitleNames.provider(sub) ?: "External", SubtitleNames.format(sub), false,
                 sub.hearingImpaired || SdhWords.containsMatchIn(sub.label.orEmpty()), sub.forced || ForcedWord.containsMatchIn(title),
-                if (sub.url in state.matchingSubs) 100
-                else SubtitlePicker.percent(sub, state.videoRelease, place.getOrNull(1)?.toIntOrNull(), place.getOrNull(2)?.toIntOrNull()).takeIf { it > 0 && state.videoRelease.isNotBlank() },
+                if (state.videoRelease.isBlank()) null
+                else SubtitlePicker.menuPercent(sub, state.videoRelease, place.getOrNull(1)?.toIntOrNull(), place.getOrNull(2)?.toIntOrNull()),
                 SubChoice.Addon(sub),
             )
         }
@@ -315,7 +315,7 @@ private fun TabPill(label: String, count: Int, on: Boolean, enabled: Boolean, on
 @Composable
 private fun SwitchChip(label: String, on: Boolean, onClick: () -> Unit) =
     Box(Modifier.height(25.dp).clip(CircleShape).background(if (on) HarborColors.Accent else PlayerMenuColors.Raised).clickable(onClick = onClick).padding(horizontal = 9.dp), contentAlignment = Alignment.Center) {
-        Text(label, color = if (on) PlayerMenuColors.Canvas else InkMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+        Text(label, color = if (on) HarborColors.OnAccent else InkMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
     }
 
 @Composable

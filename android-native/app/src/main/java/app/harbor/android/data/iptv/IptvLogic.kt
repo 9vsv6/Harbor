@@ -19,7 +19,18 @@ object IptvLogic {
     fun isLive(channel: IptvChannel): Boolean {
         val declared = (channel.attrs["tvg-type"] ?: channel.attrs["type"] ?: "").lowercase(Locale.ROOT)
         if (declared == "movie" || declared == "series") return false
-        return !LIVE_PATH_REJECT_RE.containsMatchIn(channel.url)
+        return !mayBeVod(channel.url) || !LIVE_PATH_REJECT_RE.containsMatchIn(channel.url)
+    }
+
+    /** False only when [url] can't hold what [LIVE_PATH_REJECT_RE] looks for: two slashes as far apart as around those words. */
+    private fun mayBeVod(url: String): Boolean {
+        var i = url.indexOf('/')
+        while (i >= 0) {
+            val next = url.getOrNull(i + 1) ?: return false
+            if ((next in "mMsS" || next.code >= 128) && (url.getOrNull(i + 6) == '/' || url.getOrNull(i + 7) == '/')) return true
+            i = url.indexOf('/', i + 1)
+        }
+        return false
     }
 
     /** epg-resolver.ts computeTvgIdCounts */
@@ -119,21 +130,32 @@ object IptvLogic {
         region: String,
         languages: List<String>,
     ): List<IptvChannel> {
-        val scoreCache = HashMap<String, Int>()
-        fun scoreOf(group: String?): Int {
-            if (group.isNullOrEmpty()) return -1
-            return scoreCache.getOrPut(group) { scoreGroupForUser(group, region, languages) }
+        val ranks = HashMap<String, Int>()
+        var rank = -1
+        var last: RankedGroup? = null
+        val byRelevance = groupRelevance()
+        for (group in rankGroups(channels.mapTo(LinkedHashSet()) { it.group ?: "" }, region, languages, byRelevance)) {
+            // Names the collator can't tell apart share a rank, so their channels stay mixed as the playlist has them.
+            if (last == null || byRelevance.compare(last, group) != 0) rank++
+            ranks[group.name] = rank
+            last = group
         }
-        val collator = Collator.getInstance(Locale.ROOT)
-        return channels.sortedWith { a, b ->
-            val sa = scoreOf(a.group)
-            val sb = scoreOf(b.group)
-            if (sa != sb) return@sortedWith sb.compareTo(sa)
-            val ga = a.group ?: ""
-            val gb = b.group ?: ""
-            if (ga != gb) collator.compare(ga, gb) else 0
-        }
+        val byRank = List(rank + 1) { ArrayList<IptvChannel>() }
+        for (ch in channels) byRank[ranks.getValue(ch.group ?: "")].add(ch)
+        return byRank.flatten()
     }
+
+    private class RankedGroup(val name: String, val score: Int)
+
+    private fun groupRelevance(): Comparator<RankedGroup> {
+        val collator = Collator.getInstance(Locale.ROOT)
+        return Comparator { a, b -> if (a.score != b.score) b.score.compareTo(a.score) else collator.compare(a.name, b.name) }
+    }
+
+    private fun rankGroups(
+        groups: Collection<String>, region: String, languages: List<String>, order: Comparator<RankedGroup>,
+    ): List<RankedGroup> =
+        groups.map { RankedGroup(it, if (it.isEmpty()) -1 else scoreGroupForUser(it, region, languages)) }.sortedWith(order)
 
     private fun applyUserChannelOrder(
         channels: List<IptvChannel>,
@@ -189,12 +211,7 @@ object IptvLogic {
             val g = ch.group
             if (!g.isNullOrEmpty()) liveGroups.add(g)
         }
-        val collator = Collator.getInstance(Locale.ROOT)
-        val sorted = liveGroups.sortedWith { a, b ->
-            val sa = scoreGroupForUser(a, region, languages)
-            val sb = scoreGroupForUser(b, region, languages)
-            if (sa != sb) sb.compareTo(sa) else collator.compare(a, b)
-        }
+        val sorted = rankGroups(liveGroups, region, languages, groupRelevance()).map { it.name }
         if (prefs.pinned.isEmpty() && prefs.hidden.isEmpty()) return sorted
         val hidden = prefs.hidden.toHashSet()
         val pinRank = HashMap<String, Int>(prefs.pinned.size)

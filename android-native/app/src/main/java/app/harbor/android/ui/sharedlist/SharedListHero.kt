@@ -120,7 +120,7 @@ fun SharedListHero(
                 color = HarborColors.Ink,
                 fontSize = if (wide) 46.sp else 36.sp,
                 lineHeight = if (wide) 48.sp else 38.sp,
-                fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+                fontFamily = HarborFonts.display(HarborDisplay.fontPair),
                 textAlign = TextAlign.Center,
             )
             list.description?.takeIf { it.isNotBlank() }?.let { desc ->

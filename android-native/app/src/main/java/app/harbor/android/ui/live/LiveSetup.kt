@@ -1,5 +1,6 @@
 package app.harbor.android.ui.live
 
+import app.harbor.android.ui.theme.harborPage
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -126,7 +127,7 @@ internal fun saveSource(form: PlaylistForm, editing: PlaylistSource?) {
     }
 }
 
-/** A playlist's link from the Add sheet of Addons & sources; the name it was given. */
+/** A playlist's link from the Add sheet; the name it was given. */
 internal fun addPlaylist(url: String): String = PlaylistForm(kind = PlaylistKind.M3u, url = url).named().also { saveSource(it, null) }.name
 
 internal fun removeSource(source: PlaylistSource) {
@@ -142,7 +143,7 @@ internal fun LiveStart(topInset: Dp, onRadio: () -> Unit) {
     var form by rememberSaveable { mutableStateOf(false) }
     BackHandler(form) { form = false }
     Column(
-        Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding().padding(top = topInset).imePadding().verticalScroll(rememberScrollState())
+        Modifier.fillMaxSize().harborPage().statusBarsPadding().padding(top = topInset).imePadding().verticalScroll(rememberScrollState())
             .padding(top = 24.dp, bottom = 40.dp + LocalBarInset.current, start = 24.dp, end = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -305,7 +306,7 @@ internal fun SourcesSheet(onClose: () -> Unit) {
     }
 }
 
-/** Your playlists in Addons & sources: the same list as Live TV's own sheet, on a page. */
+/** Your playlists in Settings: the same list as Live TV's own sheet, on a page. */
 @Composable
 internal fun LivePlaylists(side: Dp, onOpen: () -> Unit) {
     Column(

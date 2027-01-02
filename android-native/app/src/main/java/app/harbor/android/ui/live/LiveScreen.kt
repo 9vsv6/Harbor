@@ -1,5 +1,6 @@
 package app.harbor.android.ui.live
 
+import app.harbor.android.ui.theme.harborPage
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -95,7 +96,7 @@ internal fun rememberShown(lineup: LiveLineup, group: String?, query: String, gu
         if (query.isNotBlank() && value != null) delay(180)
         value = withContext(Dispatchers.Default) {
             val base = when (group) {
-                null -> if (guide && query.isBlank()) IptvLogic.promoteTopNetworks(lineup.channels, LiveTv.region) else lineup.channels
+                null -> if (guide && query.isBlank()) lineup.networksFirst(LiveTv.region) else lineup.channels
                 FAVORITES -> LiveTv.favoriteChannels(lineup, favorites)
                 else -> lineup.channels.filter { it.group == group }
             }
@@ -120,7 +121,7 @@ fun LiveScreen(wide: Boolean) {
     val jump by LiveRadioJump.collectAsState()
     LaunchedEffect(jump) { if (jump) { setMode(LiveMode.Radio); LiveRadioJump.value = false } }
 
-    Box(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
+    Box(Modifier.fillMaxSize().harborPage()) {
         when {
             !ready -> {}
             sources.isEmpty() && mode != LiveMode.Radio -> LiveStart(top) { setMode(LiveMode.Radio) }

@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.harborPage
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,6 +27,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Settings
@@ -42,7 +46,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -70,11 +73,9 @@ import app.harbor.android.ui.live.LivePlaylists
 import app.harbor.android.ui.manga.ExtensionStoresScreen
 import app.harbor.android.ui.manga.GItem
 import app.harbor.android.ui.manga.HeaderIcon
-import app.harbor.android.ui.manga.LocalAndHtmlTab
 import app.harbor.android.ui.manga.MangaChrome
 import app.harbor.android.ui.manga.MangaSourceJump
 import app.harbor.android.ui.manga.RefreshIcon
-import app.harbor.android.ui.manga.SegmentedTabs
 import app.harbor.android.ui.manga.StoreTrouble
 import app.harbor.android.ui.manga.mangaSources
 import app.harbor.android.ui.manga.tabSelectable
@@ -82,13 +83,13 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 
-/** The parts of the Addons & sources page. */
-enum class HubTab(val label: String, @DrawableRes val icon: Int, /** On its narrow tile. */ val short: String = label) {
-    Video("Stremio addons", R.drawable.nav_movies),
-    Plugins("Plugins", R.drawable.set_puzzle),
-    Live("Live TV", R.drawable.nav_live, "Live"),
-    Manga("Manga", R.drawable.nav_manga),
-    Books("eBooks", R.drawable.nav_ebook);
+/** What brings Harbor content, a page each. [add] says what link its Add takes; null when the page adds its own. */
+enum class HubTab(val label: String, @DrawableRes val icon: Int, val add: String?) {
+    Video("Addons", R.drawable.nav_movies, "Paste an addon's manifest link (…/manifest.json, or a stremio:// link)."),
+    Plugins("Plugins", R.drawable.set_puzzle, "Paste a CloudStream repository's link."),
+    Live("Live TV playlists", R.drawable.nav_live, null),
+    Manga("Manga sources", R.drawable.nav_manga, "Paste a Mihon, Harbor or Mangayomi store's link."),
+    Books("eBook sources", R.drawable.nav_ebook, "Paste a novel store's link.");
 
     companion object {
         /** The ones for the sections that are on. */
@@ -107,7 +108,7 @@ enum class HubTab(val label: String, @DrawableRes val icon: Int, /** On its narr
     }
 }
 
-/** The tab a kind of link is added under. */
+/** The page a kind of link is added on. */
 internal val SourceKind.tab get() = when (this) {
     SourceKind.Addon -> HubTab.Video
     SourceKind.Plugins -> HubTab.Plugins
@@ -116,19 +117,21 @@ internal val SourceKind.tab get() = when (this) {
     SourceKind.Novels -> HubTab.Books
 }
 
-private const val STORES = "stores"
+internal const val STORES = "stores"
 private const val OPTIONS = "options"
 private const val OWN = "own"
+private const val ServerForm = "server"
+private const val SiteForm = "site"
 
 /**
- * Everything that brings Harbor content, on phones and tablets: Stremio addons, CloudStream plugins, Live TV
- * playlists, and manga and eBook extensions, a tab each and all laid out alike, with one Add for any link. In [pane] it is a page
- * beside Settings' sidebar, with that much room at its sides. TV has AddonsScreen and PluginExtensionsScreen.
+ * One kind of source on phones and tablets, all laid out alike: Stremio addons, CloudStream plugins, Live TV
+ * playlists, or manga or eBook extensions. In [pane] it is a page beside Settings' sidebar, with that much
+ * room at its sides. TV has AddonsScreen and PluginExtensionsScreen.
  */
 @Composable
 internal fun SourcesHub(
     repository: Repository,
-    start: HubTab = HubTab.Video,
+    tab: HubTab = HubTab.Video,
     onBack: () -> Unit,
     pane: Dp? = null,
     startOnStores: Boolean = false,
@@ -138,18 +141,17 @@ internal fun SourcesHub(
     onOpenManga: ((String) -> Unit)? = null,
     onOpenBook: ((String) -> Unit)? = null,
 ) {
-    val tabs = HubTab.shown()
-    var tabName by rememberSaveable { mutableStateOf(start.name) }
-    val tab = tabs.firstOrNull { it.name == tabName } ?: HubTab.Video
-    // The page open over a tab ("" for none), and whether an addon's own page is.
+    // The page open over this one ("" for none), and whether an addon's own page is.
     var sub by rememberSaveable { mutableStateOf(if (startOnStores) STORES else "") }
+    // Settings' own page of stores: Back leaves it, not to the plugins.
+    val showSub = { page: String -> if (page.isEmpty() && startOnStores && pane == null) onBack() else sub = page }
     var addonOpen by remember { mutableStateOf(false) }
     var adding by rememberSaveable { mutableStateOf<String?>(null) }
+    var form by remember { mutableStateOf("") }
+    var server by remember { mutableStateOf<app.harbor.android.data.manga.suwayomi.SuwayomiServer?>(null) }
     var installAddon by remember { mutableStateOf<String?>(null) }
-    val pages = rememberSaveableStateHolder()
     val openPage = LocalOpenPage.current
     val books = rememberEbookEditor(repository)
-    fun go(to: HubTab) { sub = ""; addonOpen = false; tabName = to.name }
 
     // A tablet's floating search bar steps aside: this page has its own buttons in that corner.
     DisposableEffect(Unit) {
@@ -162,7 +164,7 @@ internal fun SourcesHub(
         if (takesLinks) pending?.let { adding = it; repository.pendingInstall.value = null }
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
+    BoxWithConstraints(Modifier.fillMaxSize().harborPage()) {
         val wide = maxWidth >= 600.dp
         val side = pane ?: if (wide) 24.dp else 16.dp
         val covered = sub.isNotEmpty() || (tab == HubTab.Video && addonOpen)
@@ -174,64 +176,70 @@ internal fun SourcesHub(
                 ) {
                     if (pane == null) HeaderIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
                     Text(
-                        "Addons & sources", color = HarborColors.Ink, fontSize = if (pane == null) 22.sp else if (pane < 40.dp) 28.sp else 36.sp, fontWeight = FontWeight.SemiBold,
+                        tab.label, color = HarborColors.Ink, fontSize = if (pane == null) 22.sp else if (pane < 40.dp) 28.sp else 36.sp, fontWeight = FontWeight.SemiBold,
                         letterSpacing = (-0.4).sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                     )
-                    AddButton { adding = "" }
+                    if (tab.add != null) AddButton { adding = "" }
                 }
-                // Beside its icon, a label needs this much not to break in two.
-                HubTabs(tabs, tab, this@BoxWithConstraints.maxWidth - side * 2 >= 800.dp, Modifier.padding(horizontal = side), ::go)
             }
-            pages.SaveableStateProvider(tab.name) {
-                when (tab) {
-                    HubTab.Video -> AddonsScreen(
-                        repository, onBack,
-                        AddonsInHub(side, wide, installAddon, onInstallTaken = { installAddon = null }, onPage = { addonOpen = it }),
+            when (tab) {
+                HubTab.Video -> AddonsScreen(
+                    repository, onBack,
+                    AddonsInHub(side, installAddon, onInstallTaken = { installAddon = null }, onPage = { addonOpen = it }),
+                )
+                HubTab.Plugins -> {
+                    var checked by remember { mutableStateOf<InstalledPlugin?>(null) }
+                    val set = pluginSources({ openPage("plugins") }) { checked = it }
+                    ExtensionsTab(
+                        listOf(set), side, sub, showSub, { adding = "" }, hint = "Search plugins...", notices = pluginNotices(set),
+                        optionsTitle = "Plugin settings", options = {
+                            val prefs = Plugins.state.collectAsState().value.prefs
+                            SettingsFlow {
+                                PluginUseSettings(prefs)
+                                SettingsLabel("Updates")
+                                PluginAutoCheck(prefs)
+                            }
+                        },
                     )
-                    HubTab.Plugins -> {
-                        var checked by remember { mutableStateOf<InstalledPlugin?>(null) }
-                        val set = pluginSources({ openPage("plugins") }) { checked = it }
-                        ExtensionsTab(
-                            listOf(set), side, wide, sub, { sub = it }, { adding = "" }, hint = "Search plugins...", notices = pluginNotices(set),
-                            optionsTitle = "Plugin settings", options = {
-                                val prefs = Plugins.state.collectAsState().value.prefs
-                                SettingsFlow {
-                                    PluginUseSettings(prefs)
-                                    SettingsLabel("Updates")
-                                    PluginAutoCheck(prefs)
-                                }
-                            },
-                        )
-                        checked?.let { PluginCheckSheet(it) { checked = null } }
-                    }
-                    HubTab.Live -> LivePlaylists(side) { openPage("live") }
-                    HubTab.Manga -> {
-                        val open = onOpenManga ?: { id -> MangaSources.setActiveSource(id); MangaSourceJump.value = true; openPage("manga") }
-                        // Multi first, as Mihon does (the user's pick); a search looks through every language.
-                        ExtensionsTab(
-                            mangaSources(open), side, wide, sub, { sub = it }, { adding = "" }, startLang = "all",
-                            ownTitle = "Your folders and sites", ownAbout = "Manga on this device, or a site you describe", own = { LocalAndHtmlTab(side, LocalBarInset.current, open) },
-                        )
-                    }
-                    HubTab.Books -> {
-                        var busy by remember { mutableStateOf(false) }
-                        val editor = rememberEbookEditor(repository) { busy = it }
-                        ExtensionsTab(
-                            ebookSources(editor, onOpenBook ?: { id -> EbookSourceJump.value = id; openPage("ebooks") }), side, wide, sub, { sub = it }, { adding = "" },
-                            ownTitle = "Your files and sites", ownAbout = "EPUB, PDF and more from this device, or a site you describe", own = { EbookOwnSources(editor, busy, side) },
-                            optionsTitle = "Metadata & translation", options = { EbookMetadataAndTranslation(repository) },
-                        )
-                    }
+                    checked?.let { PluginCheckSheet(it) { checked = null } }
+                }
+                HubTab.Live -> LivePlaylists(side) { openPage("live") }
+                HubTab.Manga -> {
+                    val open = onOpenManga ?: { id -> MangaSources.setActiveSource(id); MangaSourceJump.value = true; openPage("manga") }
+                    // Multi first, as Mihon does (the user's pick); a search looks through every language.
+                    ExtensionsTab(mangaSources(open) { server = it; form = ServerForm }, side, sub, showSub, { adding = "" }, startLang = "all")
+                }
+                HubTab.Books -> {
+                    var busy by remember { mutableStateOf(false) }
+                    val editor = rememberEbookEditor(repository) { busy = it }
+                    ExtensionsTab(
+                        ebookSources(editor, onOpenBook ?: { id -> EbookSourceJump.value = id; openPage("ebooks") }), side, sub, showSub, { adding = "" },
+                        ownTitle = "Your files and sites", ownAbout = "EPUB, PDF and more from this device, or a site you describe", own = { EbookOwnSources(editor, busy, side) },
+                        optionsTitle = "Metadata & translation", options = { EbookMetadataAndTranslation(repository) },
+                    )
                 }
             }
         }
     }
+    // What else the manga page's Add takes, each with a form of its own.
+    val addFolder = if (tab == HubTab.Manga) app.harbor.android.ui.manga.rememberFolderAdder { adding = null } else null
+    when (form) {
+        ServerForm -> app.harbor.android.ui.manga.ServerSheet(server) { form = ""; server = null }
+        SiteForm -> app.harbor.android.ui.manga.SiteSheet { form = "" }
+    }
+    val servers by app.harbor.android.data.manga.suwayomi.SuwayomiServers.servers.collectAsState()
     adding?.let { link ->
         AddSourceSheet(
-            link, tabs, onClose = { adding = null },
-            onAddon = { url -> adding = null; go(HubTab.Video); installAddon = url },
-            onAdded = { kind -> adding = null; go(kind.tab) },
+            link, tab, onClose = { adding = null },
+            onAddon = { url -> adding = null; installAddon = url },
+            onAdded = { adding = null; if (!startOnStores) sub = "" },
             addNovels = books::addStore,
+            more = if (addFolder == null) emptyList() else listOf(
+                SourceWay(Icons.Rounded.Dns, "Suwayomi server", "Your self-hosted library: its extensions, chapters and reading progress.") { adding = null; form = ServerForm },
+                SourceWay(Icons.Rounded.FolderOpen, "Folder on this device", "A subfolder for each manga, or .cbz and .zip files.", addFolder),
+                SourceWay(Icons.Rounded.Code, "Your own site", "For a site with no extension.") { adding = null; form = SiteForm },
+            ),
+            servers = if (tab == HubTab.Manga) servers.map { it.id to it.name } else emptyList(),
         )
     }
 }
@@ -245,37 +253,20 @@ private fun AddButton(onClick: () -> Unit) = Row(
     Text("Add", color = OnAccent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
 }
 
-private val OnAccent = Color(0xFF1A1206)
+private val OnAccent get() = HarborColors.OnAccent
 
-/** The tabs: icon over label on a phone, beside it where there's room. */
+/** As the Addons page: the search, then Browse and Installed with the page's own buttons beside them. */
 @Composable
-private fun HubTabs(tabs: List<HubTab>, current: HubTab, wide: Boolean, modifier: Modifier, onPick: (HubTab) -> Unit) = Row(
-    modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp),
-) {
-    tabs.forEach { t ->
-        val on = t == current
-        val shape = RoundedCornerShape(14.dp)
-        val ink = if (on) HarborColors.Accent else HarborColors.InkMuted
-        val tile = Modifier.weight(1f).fillMaxHeight().clip(shape).background(if (on) HarborColors.Accent.copy(alpha = 0.13f) else HarborColors.Surface)
-            .border(1.dp, if (on) HarborColors.Accent.copy(alpha = 0.7f) else HarborColors.EdgeSoft, shape).tabSelectable(on) { onPick(t) }
-        val icon = @Composable { Icon(painterResource(t.icon), null, tint = ink, modifier = Modifier.size(21.dp)) }
-        val label = @Composable { size: Int -> Text(if (wide) t.label else t.short, color = ink, fontSize = size.sp, lineHeight = (size + 3).sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-        if (wide) Row(tile.padding(horizontal = 10.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally)) { icon(); label(14) }
-        else Column(tile.padding(horizontal = 4.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically)) { icon(); label(12) }
-    }
-}
-
-/** Installed or Browse, the search, and a tab's own buttons: one row where there's room. */
-@Composable
-internal fun HubBar(side: Dp, wide: Boolean, browsing: Boolean, installed: Int, onBrowsing: (Boolean) -> Unit, query: String, onQuery: (String) -> Unit, hint: String, buttons: @Composable RowScope.() -> Unit = {}) {
-    val segments = @Composable { modifier: Modifier -> SegmentedTabs(listOf("${I18n.tr("Installed")} · $installed" to null, "Browse" to null), if (browsing) 1 else 0, modifier) { onBrowsing(it == 1) } }
-    val search = @Composable { modifier: Modifier -> PluginSearchBox(query, onQuery, modifier, onSubmit = {}, onClear = { onQuery("") }, hint = hint) }
-    Column(Modifier.fillMaxWidth().padding(start = side, end = side, top = 12.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (wide) { segments(Modifier.width(300.dp)); search(Modifier.weight(1f)) } else segments(Modifier.weight(1f))
+private fun HubBar(side: Dp, browsing: Boolean, installed: Int, onBrowsing: (Boolean) -> Unit, query: String, onQuery: (String) -> Unit, hint: String, buttons: @Composable RowScope.() -> Unit = {}) {
+    // The search keeps 16 dp at its sides itself.
+    Column(Modifier.fillMaxWidth().padding(horizontal = (side - 16.dp).coerceAtLeast(0.dp))) {
+        SearchField(query, hint, onQuery)
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Segment("Browse", browsing) { onBrowsing(true) }
+            Segment("Installed · $installed", !browsing) { onBrowsing(false) }
+            Spacer(Modifier.weight(1f))
             buttons()
         }
-        if (!wide) search(Modifier)
     }
 }
 
@@ -305,10 +296,10 @@ private fun pluginNotices(set: SourceSet): List<@Composable () -> Unit> {
     }
 }
 
-/** A tab of extensions: what you have, what your stores offer, and its own pages ([sub] is the one that's open). */
+/** A page of extensions: what you have, what your stores offer, and its own pages ([sub] is the one that's open). */
 @Composable
-private fun ExtensionsTab(
-    sets: List<SourceSet>, side: Dp, wide: Boolean, sub: String, onSub: (String) -> Unit, onAdd: () -> Unit,
+internal fun ExtensionsTab(
+    sets: List<SourceSet>, side: Dp, sub: String, onSub: (String) -> Unit, onAdd: () -> Unit,
     hint: String = "Search extensions…", startLang: String = "any", notices: List<@Composable () -> Unit> = emptyList(),
     ownTitle: String = "", ownAbout: String = "", own: (@Composable () -> Unit)? = null,
     optionsTitle: String = "", options: (@Composable () -> Unit)? = null,
@@ -338,7 +329,7 @@ private fun ExtensionsTab(
             own()
         }
         else -> Column(Modifier.fillMaxSize()) {
-            HubBar(side, wide, browsing, installed, { browsing = it }, query, { query = it }, hint) {
+            HubBar(side, browsing, installed, { browsing = it }, query, { query = it }, hint) {
                 RefreshIcon(sets.any { it.loading }) { scope.launch { sets.map { set -> async { set.refresh() } }.awaitAll() } }
                 if (options != null) HeaderIcon(Icons.Rounded.Settings, optionsTitle) { onSub(OPTIONS) }
             }
@@ -356,7 +347,7 @@ private fun ExtensionsTab(
 }
 
 @Composable
-private fun SubHeader(title: String, side: Dp, onBack: () -> Unit) = Row(
+internal fun SubHeader(title: String, side: Dp, onBack: () -> Unit) = Row(
     Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = side, vertical = 12.dp),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
 ) {

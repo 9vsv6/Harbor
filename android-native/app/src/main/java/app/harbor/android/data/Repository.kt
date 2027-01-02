@@ -188,6 +188,30 @@ class Repository(private val context: Context) {
         applied?.let { pendingProfileWrites.remove(name, it) }
     }
 
+    private val checkpoints = ResumeCheckpoints(java.io.File(context.filesDir, "resume-checkpoints"))
+
+    private fun queueResumeWrite(key: Preferences.Key<String>, next: Map<String, Resume>) {
+        checkpoints.cancel(key.name)
+        queueProfileWrite(key.name) {
+            checkpoints.keepOnly(key.name, next.keys)
+            it[key] = Net.json.encodeToString(resumeSerializer, next)
+        }
+    }
+
+    private fun readResume(text: String?): Map<String, Resume> =
+        text?.let { runCatching { Net.json.decodeFromString(resumeSerializer, it) }.getOrNull() } ?: emptyMap()
+
+    /** Moves every checkpoint into the store, for work that copies the store itself. */
+    private suspend fun settleCheckpoints() {
+        val names = checkpoints.stores().ifEmpty { return }
+        context.store.edit { prefs ->
+            for (name in names) {
+                val key = stringPreferencesKey(name)
+                checkpoints.over(name, prefs[key])?.let { prefs[key] = Net.json.encodeToString(resumeSerializer, readResume(prefs[key]) + it) }
+            }
+        }
+    }
+
 
     private val _account = MutableStateFlow<Account?>(null)
     val account: StateFlow<Account?> = _account.asStateFlow()
@@ -253,6 +277,9 @@ class Repository(private val context: Context) {
     private val _setupStep = MutableStateFlow(SetupProgress.COMPLETE)
     val setupStep: StateFlow<Int> = _setupStep.asStateFlow()
     private val setupLock = kotlinx.coroutines.sync.Mutex()
+
+    /** "Finish later": setup steps aside until Harbor is opened again, at the step it was left on. */
+    fun leaveSetupForNow() { _setupStep.value = SetupProgress.COMPLETE }
 
     /** Persist before leaving a step, so closing the app resumes the setup safely. */
     suspend fun setSetupStep(step: Int) = setupLock.withLock {
@@ -355,7 +382,7 @@ class Repository(private val context: Context) {
         // As PC's advancer: an episode finished elsewhere (Stremio's "1m left" from another device)
         // becomes the next one, Up next, from the show's episode list.
         val trackers = trackerWatched()
-        val advancedCards = ready.mapNotNull { item -> advanceFinished(item, trackers) }
+        val advancedCards = advanceFinished(ready, trackers)
             .filterNot(CwDismissals(_dismissed.value)::hides)
         val advanced = advancedCards + resurfaced(advancedCards.map { it.meta.id }.toSet(), _dismissed.value, trackers)
         if (advanced != ready) emit(ContinueWatching.merge(advanced + confirmed))
@@ -369,25 +396,8 @@ class Repository(private val context: Context) {
         emit(ContinueWatching.merge(repaired))
     }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
-    /** Episode lists for Continue watching's advancer, per series, with when they were fetched. */
-    private val cwEpisodes = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<Video>>>()
-
-    private suspend fun cwEpisodeList(metaId: String): List<Video> {
-        val now = System.currentTimeMillis()
-        cwEpisodes[metaId]?.let { (at, list) ->
-            val ttl = if (list.isEmpty()) CwResurface.NEGATIVE_TTL_MS else CwResurface.TTL_MS
-            if (now - at < ttl) return list
-        }
-        val meta = try {
-            kotlinx.coroutines.withTimeoutOrNull(8_000L) { AddonClient.meta(metaAddons(), "series", metaId) }
-        } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
-            null
-        } ?: return cwEpisodes[metaId]?.second.orEmpty() // a failed lookup is tried again next time
-        val list: List<Video> = meta.videos.orEmpty().filter { v: Video -> (v.season ?: 0) >= 1 && v.episode != null }
-        cwEpisodes[metaId] = now to list
-        return list
-    }
+    /** Episode lists for Continue watching's advancer and the bell's new episodes. */
+    private val cwEpisodes = CwEpisodeLists { id -> AddonClient.meta(metaAddons(), "series", id)?.let { it.videos.orEmpty() } }
 
     /** Your Trakt and Simkl watched shows, kept 10 minutes (PC's traktWatched / simklWatched). */
     private data class TrackerWatched(val trakt: Map<String, TrackedShow>, val simkl: Map<String, TrackedShow>)
@@ -447,22 +457,19 @@ class Repository(private val context: Context) {
     /**
      * Harbor PC's advancer (cw-resurface.ts): a series card whose episode is finished (90%, here or on
      * another device) becomes its next aired, unwatched episode; with none, the card goes.
-     * Returns the card unchanged when it isn't a finished series episode.
+     * A card that isn't a finished series episode stays unchanged.
      */
-    private suspend fun advanceFinished(item: CwItem, trackers: TrackerWatched): CwItem? {
-        if (!_settings.value.cwAdvanceNext) return item
-        if (item.upNext || ContinueWatching.kind(item) != "series") return item
-        val season = item.season ?: return item
-        val episode = item.episode ?: return item
-        if (season < 1 || !item.meta.id.startsWith("tt")) return item
-        val done = item.fraction?.toDouble() ?: if (item.durationMs > 0) item.positionMs.toDouble() / item.durationMs else 0.0
-        if (done < LibraryProgress.FINISHED) return item
+    private suspend fun advanceFinished(items: List<CwItem>, trackers: TrackerWatched): List<CwItem> {
+        if (!_settings.value.cwAdvanceNext) return items
         val now = System.currentTimeMillis()
-        if (item.updatedAt > 0 && now - item.updatedAt > CwResurface.RECENT_MS) return null
-        val episodes = cwEpisodeList(item.meta.id)
-        if (episodes.isEmpty()) return item
-        val watched = cwWatched(item.meta.id, episodes, season, episode, currentFinished = true, trackers)
-        return cardFor(item, CwResurface.resolve(episodes, season, episode, watched, now, cwMode()), season, episode)
+        val lists = cwEpisodes.all(items.filter { CwResurface.finishedEpisode(it) != null && !CwResurface.tooOld(it, now) }.map { it.meta.id })
+        return items.mapNotNull { item ->
+            val (season, episode) = CwResurface.finishedEpisode(item) ?: return@mapNotNull item
+            if (CwResurface.tooOld(item, now)) return@mapNotNull null
+            val episodes = lists[item.meta.id].orEmpty().ifEmpty { return@mapNotNull item }
+            val watched = cwWatched(item.meta.id, episodes, season, episode, currentFinished = true, trackers)
+            cardFor(item, CwResurface.resolve(episodes, season, episode, watched, now, cwMode()), season, episode)
+        }
     }
 
     /** An episode that came out since you last watched its show. */
@@ -471,19 +478,19 @@ class Repository(private val context: Context) {
     /** PC lib/new-episodes.ts: the unwatched episodes your library's shows got since you last watched them, newest first. */
     internal suspend fun newEpisodes(): List<NewEpisode> {
         val now = System.currentTimeMillis()
-        val shows = _library.value
-            .filter { it.type == "series" && it.id.startsWith("tt") && !it.removed && !it.temp && parseTime(it.state?.lastWatched ?: it.mtime) > 0 }
-            .sortedByDescending { parseTime(it.state?.lastWatched ?: it.mtime) }.take(CwResurface.BELL_SHOWS)
+        val library = _library.value
+        // The bell asks from the main thread: reading a big library's dates there would drop frames.
+        val shows = withContext(Dispatchers.Default) { CwResurface.bellShows(library) }
         if (shows.isEmpty()) return emptyList()
         val trackers = trackerWatched()
         val gate = kotlinx.coroutines.sync.Semaphore(4)
         return kotlinx.coroutines.coroutineScope {
-            shows.map { item ->
-                async {
-                    val episodes = gate.withPermit { cwEpisodeList(item.id) }
+            shows.map { (item, lastWatched) ->
+                async(Dispatchers.Default) {
+                    val episodes = gate.withPermit { cwEpisodes.get(item.id) }
                     // Season 0 is no episode's: only what is really marked counts as watched here.
                     val watched = cwWatched(item.id, episodes, 0, 0, currentFinished = false, trackers)
-                    CwResurface.since(episodes, parseTime(item.state?.lastWatched ?: item.mtime), now, watched).map { (video, at) -> NewEpisode(item.toMeta(), video, at) }
+                    CwResurface.since(episodes, lastWatched, now, watched).map { (video, at) -> NewEpisode(item.toMeta(), video, at) }
                 }
             }.awaitAll()
         }.flatten().sortedByDescending { it.at }.take(CwResurface.BELL_EPISODES)
@@ -497,16 +504,20 @@ class Repository(private val context: Context) {
         if (!_settings.value.cwAdvanceNext) return emptyList()
         val now = System.currentTimeMillis()
         val removed = CwDismissals(dismissed)
-        return _library.value.filter { item ->
+        val shows = _library.value.filter { item ->
             val state = item.state ?: return@filter false
             item.type == "series" && item.id.startsWith("tt") && (!item.removed || item.temp) && item.id !in inRow &&
                 state.timeOffset <= 0 && now - parseTime(state.lastWatched ?: item.mtime) in 0..CwResurface.RECENT_MS
         }.mapNotNull { item ->
-            val state = item.state!!
-            val parts = state.videoId?.split(':').orEmpty()
+            val parts = item.state?.videoId?.split(':').orEmpty()
             val season = parts.getOrNull(1)?.toIntOrNull()?.takeIf { parts.size >= 3 } ?: return@mapNotNull null
             val episode = parts.getOrNull(2)?.toIntOrNull() ?: return@mapNotNull null
-            val episodes = cwEpisodeList(item.id).ifEmpty { return@mapNotNull null }
+            Triple(item, season, episode)
+        }
+        val lists = cwEpisodes.all(shows.map { it.first.id })
+        return shows.mapNotNull { (item, season, episode) ->
+            val state = item.state!!
+            val episodes = lists[item.id].orEmpty().ifEmpty { return@mapNotNull null }
             val current = episodes.firstOrNull { it.season == season && it.episode == episode }
             val seen = cwWatched(item.id, episodes, season, episode, currentFinished = false, trackers)
             val finished = state.flaggedWatched > 0 || (current != null && seen(current))
@@ -528,7 +539,10 @@ class Repository(private val context: Context) {
             ?.let { runCatching { Net.json.decodeFromString(PlayerPrefs.serializer(), it) }.getOrNull() }
             ?.let { it.copy(subLanguage = LanguageCodes.code(it.subLanguage)) }
             ?: PlayerPrefs()
-        _resume.value = prefs[keyResume]?.let { runCatching { Net.json.decodeFromString(resumeSerializer, it) }.getOrNull() } ?: emptyMap()
+        val resumeKey = keyResume
+        val checkpoint = checkpoints.over(resumeKey.name, prefs[resumeKey])
+        _resume.value = readResume(prefs[resumeKey]).let { if (checkpoint == null) it else it + checkpoint }
+        if (checkpoint != null) queueResumeWrite(resumeKey, _resume.value)
         _myList.value = prefs[keyMyList]?.let { runCatching { Net.json.decodeFromString(metaListSerializer, it) }.getOrNull() } ?: emptyList()
         _shelves.value = prefs[keyShelves]?.let { runCatching { Net.json.decodeFromString(Shelves.serializer(), it) }.getOrNull() } ?: Shelves()
         _reminders.value = prefs[keyReminders]?.let { runCatching { Net.json.decodeFromString(reminderList, it) }.getOrNull() } ?: emptyList()
@@ -1400,7 +1414,7 @@ class Repository(private val context: Context) {
         if (id != previous) {
             // PC rebuilds Home on harbor:active-profile-changed. Without this the last profile's Stremio
             // library (and its Continue watching) and addons stayed until a restart, kids profiles included.
-            if (libraryAuth != _account.value?.authKey) { _library.value = emptyList(); libraryAuth = null; libraryMark = null }
+            if (libraryAuth != _account.value?.authKey) { _library.value = emptyList(); libraryAuth = null; libraryMark = null; libraryCopy.clear() }
             libraryLoadedAt = 0L
             traktLoadedAt = 0L
             scope.launch { runCatching { refresh() } }
@@ -1538,6 +1552,7 @@ class Repository(private val context: Context) {
         val next = _profiles.value.filterNot { it.id == id }
         _profiles.value = next
         pendingProfileWrites.keys.filter { it.endsWith("@$id") }.forEach { pendingProfileWrites.remove(it) }
+        profileKeyFor(id, "resume").let { checkpoints.cancel(it); checkpoints.keepOnly(it, emptySet()) }
         titlePostersPrefs.edit().remove(profileKeyFor(id, "titlePosters")).apply()
         app.harbor.android.data.plugins.PluginHistory.forget(id)
         val updated = context.store.edit { prefs ->
@@ -1585,6 +1600,7 @@ class Repository(private val context: Context) {
             "progress" -> listOf("resume", "cwDismissed")
             else -> emptyList()
         } }
+        settleCheckpoints()
         // One store transaction: other profiles' credentials are copied only for the selected tracker domain.
         context.store.edit { prefs -> names.forEach { name ->
             val from = stringPreferencesKey(profileKeyFor(source, name))
@@ -1640,6 +1656,8 @@ class Repository(private val context: Context) {
     private val leaving: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     /** Stremio's mark of the library in [_library], and whose it is: the same mark isn't fetched again. */
     @Volatile private var libraryMark: Pair<String, kotlinx.serialization.json.JsonElement>? = null
+    /** What Stremio last sent, without what changed here since, so the next read asks only for what is new. */
+    private val libraryCopy = LibraryCopy()
 
     /** The titles that were saved in Stremio when this profile last looked, kept over restarts. */
     private val stremioKnown by lazy { context.getSharedPreferences("harbor-stremio-saved", android.content.Context.MODE_PRIVATE) }
@@ -1664,7 +1682,7 @@ class Repository(private val context: Context) {
         repeat(3) {
             val edits = libraryEdits.get()
             val seen = libraryMark?.takeIf { it.first == authKey && libraryAuth == authKey }?.second
-            val (mark, items) = runCatching { StremioApi.libraryIfChanged(authKey, seen) }.getOrNull() ?: return false
+            val (mark, items) = runCatching { libraryCopy.read(authKey, seen) }.getOrNull() ?: return false
             if (_account.value?.authKey != authKey) return true
             if (edits == libraryEdits.get()) {
                 if (items != null) { _library.value = items.map { if (it.id in leaving) it.copy(removed = true, temp = true) else it }; libraryAuth = authKey; followRemovals(authKey, items) }
@@ -1740,7 +1758,7 @@ class Repository(private val context: Context) {
         if (fetched.isNotEmpty() || (accounts.nuvioActive && remote != null)) runCatching { cache.writeText(kotlinx.serialization.json.JsonArray(fetched).toString()) }
         _addons.value = decodeCollection(rawCollection)
         // A failed library fetch keeps the library you had (same account), instead of emptying it.
-        if (libraryAuth != account?.authKey) { _library.value = emptyList(); libraryAuth = account?.authKey; libraryMark = null }
+        if (libraryAuth != account?.authKey) { _library.value = emptyList(); libraryAuth = account?.authKey; libraryMark = null; libraryCopy.clear() }
         if (account != null && loadLibrary(account.authKey)) libraryLoadedAt = System.currentTimeMillis()
         if (remote != null) _addonsSyncedAt.value = System.currentTimeMillis()
     }
@@ -2000,7 +2018,8 @@ class Repository(private val context: Context) {
     fun clearResumeHistory() {
         _resume.value = emptyMap()
         val key = keyResume
-        queueProfileWrite(key.name) { it.remove(key) }
+        checkpoints.cancel(key.name)
+        queueProfileWrite(key.name) { checkpoints.keepOnly(key.name, emptySet()); it.remove(key) }
     }
 
     /** Cinemeta and Kitsu, from the network or, offline, as they were last time. */
@@ -2125,9 +2144,9 @@ class Repository(private val context: Context) {
     }
 
     /** Checks the key with TMDB first. */
-    suspend fun setTmdbKey(key: String?) {
+    suspend fun setTmdbKey(key: String?, verify: Boolean = true) {
         val clean = key?.trim()?.takeIf { it.isNotEmpty() }
-        if (clean != null) Tmdb.verify(clean)
+        if (clean != null && verify) Tmdb.verify(clean)
         context.store.edit { if (clean == null) it.remove(KEY_TMDB) else it[KEY_TMDB] = clean }
         _tmdbKey.value = clean
         profileSync.keyEdited("tmdbKey", clean == null)
@@ -2351,8 +2370,7 @@ class Repository(private val context: Context) {
                     }
                     if (next.resume != _resume.value) {
                         _resume.value = next.resume
-                        val key = keyResume
-                        queueProfileWrite(key.name) { it[key] = Net.json.encodeToString(resumeSerializer, next.resume) }
+                        queueResumeWrite(keyResume, next.resume)
                     }
                     if (next.watched != _shelves.value.watched) editShelves { it.copy(watched = next.watched) }
                 }
@@ -2440,7 +2458,7 @@ class Repository(private val context: Context) {
             resume.metaId == id || videoId == id || videoId.startsWith("$id:")
         }
         _resume.value = remaining
-        queueProfileWrite(resumeKey.name) { it[resumeKey] = Net.json.encodeToString(resumeSerializer, remaining) }
+        queueResumeWrite(resumeKey, remaining)
         _library.value = _library.value.map { if (it.id == id) it.copy(state = it.state?.copy(timeOffset = 0, timesWatched = 0, flaggedWatched = 0, watched = "", lastWatched = null, videoId = null, season = null, episode = null)) else it }
     }
 
@@ -2604,6 +2622,13 @@ class Repository(private val context: Context) {
         return if (parseTime(remote.lastWatched ?: item.mtime) > local.updatedAt) remote.timeOffset else local.positionMs
     }
 
+    /** How far into `videoId` its resume point is, 0 to 1; 0 when there is none or its length isn't known. */
+    fun progressFor(videoId: String, metaId: String): Float {
+        val at = resumeFor(videoId, metaId)
+        val left = remainingFor(videoId, metaId) ?: return 0f
+        return at.toFloat() / (at + left)
+    }
+
     /** How long is left from where `videoId` resumes, when its length is known; null otherwise. */
     fun remainingFor(videoId: String, metaId: String): Long? {
         val at = resumeFor(videoId, metaId).takeIf { it > 0 } ?: return null
@@ -2714,8 +2739,7 @@ class Repository(private val context: Context) {
                 queueProfileWrite(dismissedKey.name) { it[dismissedKey] = Net.json.encodeToString(stringSet, dismissed) }
             }
         }
-        val key = keyResume
-        queueProfileWrite(key.name) { it[key] = Net.json.encodeToString(resumeSerializer, next) }
+        queueResumeWrite(keyResume, next)
     }
 
     /**
@@ -2724,26 +2748,28 @@ class Repository(private val context: Context) {
      * [saveResume] runs only when the player stops. It changes nothing on screen and syncs nothing:
      * marking watched, Up next and account sync still wait for [saveResume]. The in-memory map is left
      * alone so Continue watching isn't rebuilt every few seconds; the next [saveResume] writes over it.
+     * It goes to [checkpoints] and not the store, which would be rewritten whole each time.
      */
     fun checkpointResume(videoId: String, positionMs: Long, durationMs: Long, meta: Meta? = null, video: Video? = null) {
         if (videoId.isEmpty() || durationMs <= 0 || positionMs < 10_000 || positionMs >= durationMs * 0.95) return
-        val current = _resume.value
-        val previous = current[videoId]
-        val next = current + (
-            videoId to Resume(
-                positionMs, durationMs, System.currentTimeMillis(),
-                metaId = meta?.id ?: previous?.metaId,
-                type = meta?.type ?: previous?.type,
-                name = meta?.name ?: previous?.name,
-                poster = meta?.poster ?: previous?.poster,
-                background = meta?.background ?: previous?.background,
-                season = video?.season ?: previous?.season,
-                episode = video?.episode ?: previous?.episode,
-                releaseInfo = meta?.releaseInfo ?: previous?.releaseInfo,
-            )
+        val previous = _resume.value[videoId]
+        val next = Resume(
+            positionMs, durationMs, System.currentTimeMillis(),
+            metaId = meta?.id ?: previous?.metaId,
+            type = meta?.type ?: previous?.type,
+            name = meta?.name ?: previous?.name,
+            poster = meta?.poster ?: previous?.poster,
+            background = meta?.background ?: previous?.background,
+            season = video?.season ?: previous?.season,
+            episode = video?.episode ?: previous?.episode,
+            releaseInfo = meta?.releaseInfo ?: previous?.releaseInfo,
         )
         val key = keyResume
-        queueProfileWrite(key.name) { it[key] = Net.json.encodeToString(resumeSerializer, next) }
+        checkpoints.put(key.name, videoId, next)
+        scope.launch {
+            flushProfileWrite(key.name)
+            checkpoints.flush(key.name, context.store.data.first()[key])
+        }
     }
 
     /** "Also clear provider playback progress": what a dismissed card clears on Trakt, Simkl and PublicMetaDB. */
@@ -2828,6 +2854,7 @@ class Repository(private val context: Context) {
      * [forAnother]: for a device used beside this one, so the tracker sign-ins go as [TrackerCopies.forAnother].
      */
     suspend fun exportBackup(forAnother: Boolean = false): String {
+        settleCheckpoints()
         val prefs = context.store.data.first().asMap()
         val entries = buildJsonObject {
             for ((key, value) in prefs) {
@@ -2910,6 +2937,7 @@ class Repository(private val context: Context) {
             }
         }
         pendingProfileWrites.clear()
+        checkpoints.clear()
         context.store.edit { prefs ->
             // This device's own tracker sign-ins outlive the replacement (TrackerCopies.merge).
             val own = prefs.asMap().entries.filter { TrackerCopies.isKey(it.key.name) }.associate { it.key.name to it.value as? String }
@@ -2933,7 +2961,7 @@ class Repository(private val context: Context) {
     private suspend fun loadAll() {
         run {
             val prefs = context.store.data.first()
-            val setup = SetupProgress.restore(prefs[KEY_SETUP_STEP], prefs.asMap().isNotEmpty())
+            val setup = SetupProgress.restore(prefs[KEY_SETUP_STEP], prefs.asMap().isNotEmpty(), app.harbor.android.perf.Perf.isTv)
             context.store.edit { it[KEY_SETUP_STEP] = SetupProgress.save(setup) }
             _setupStep.value = setup
             val authKey = prefs[KEY_AUTH]

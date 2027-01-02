@@ -87,7 +87,7 @@ private fun SheetHeading(title: String, body: String?, mark: @Composable () -> U
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(u(3f))) {
             Text(
                 title, color = HarborColors.Ink, fontSize = s(19f), lineHeight = s(22f), fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp,
-                fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                fontFamily = HarborFonts.display(HarborDisplay.fontPair), maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
             if (!body.isNullOrBlank()) Text(body, color = HarborColors.InkSubtle, fontSize = s(10.5f), lineHeight = s(15f), maxLines = 2, overflow = TextOverflow.Ellipsis)
         }

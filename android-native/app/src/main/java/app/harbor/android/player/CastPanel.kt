@@ -63,8 +63,8 @@ private data class CastDevice(val id: String, val name: String, val detail: Stri
 
 /** How long an empty search runs before it says nothing was found. */
 private const val SCAN_MS = 12_000L
-private val Tile = PlayerMenuColors.raised(Color(0xFF323337))
-private val Faint = Color(0x73FFFFFF)
+private val Tile get() = PlayerMenuColors.raised(HarborColors.Raised)
+private val Faint get() = HarborColors.Tint.copy(alpha = 0.451f)
 
 /**
  * PC cast-menu.tsx: the devices on your network in Harbor's own popover, in place of the system's
@@ -113,7 +113,7 @@ internal fun ColumnScope.CastPanel(onClose: () -> Unit) {
         if (scanning) Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
             CircularProgressIndicator(color = HarborColors.Accent, strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
         } else if (devices.isNotEmpty()) Box(Modifier.size(32.dp).clip(CircleShape).clickable { scan++ }, contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.Refresh, "Scan again", tint = Color(0x99FFFFFF), modifier = Modifier.size(17.dp))
+            Icon(Icons.Rounded.Refresh, "Scan again", tint = HarborColors.Tint.copy(alpha = 0.6f), modifier = Modifier.size(17.dp))
         }
     }) {
         when {
@@ -145,12 +145,12 @@ private fun DeviceRow(device: CastDevice, modifier: Modifier, onStop: () -> Unit
         Box(Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(Tile), contentAlignment = Alignment.Center) {
             Icon(
                 when { device.connected -> Icons.Rounded.CastConnected; device.speaker -> Icons.Rounded.Speaker; else -> Icons.Rounded.Tv },
-                null, tint = if (active) HarborColors.Accent else Color(0xD9FFFFFF), modifier = Modifier.size(20.dp),
+                null, tint = if (active) HarborColors.Accent else HarborColors.Tint.copy(alpha = 0.851f), modifier = Modifier.size(20.dp),
             )
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             // The owner's own name for it: never translated.
-            Text(AnnotatedString(device.name), color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(AnnotatedString(device.name), color = HarborColors.Tint, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             when {
                 device.connecting -> Text("Connecting…", color = HarborColors.Accent, fontSize = 11.5.sp, maxLines = 1)
                 device.connected -> Text("Connected", color = HarborColors.Accent, fontSize = 11.5.sp, maxLines = 1)
@@ -159,7 +159,7 @@ private fun DeviceRow(device: CastDevice, modifier: Modifier, onStop: () -> Unit
         }
         if (device.connecting) CircularProgressIndicator(color = HarborColors.Accent, strokeWidth = 2.dp, modifier = Modifier.padding(end = 6.dp).size(16.dp))
         if (device.connected) Text(
-            "Stop", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+            "Stop", color = HarborColors.Tint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.clip(RoundedCornerShape(50)).background(Tile).clickable(onClick = onStop).padding(horizontal = 14.dp, vertical = 7.dp),
         )
     }
@@ -170,7 +170,7 @@ private fun DeviceRow(device: CastDevice, modifier: Modifier, onStop: () -> Unit
 private fun Searching() {
     val pulse by rememberInfiniteTransition(label = "cast search").animateFloat(0.45f, 1f, infiniteRepeatable(tween(750), RepeatMode.Reverse), label = "cast search")
     Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Scanning your network…", color = Color(0x99FFFFFF), fontSize = 12.5.sp)
+        Text("Scanning your network…", color = HarborColors.Tint.copy(alpha = 0.6f), fontSize = 12.5.sp)
         listOf(0.62f, 0.46f).forEach { width ->
             Row(Modifier.graphicsLayer { alpha = pulse }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(Tile))
@@ -192,12 +192,12 @@ private fun NothingFound(modifier: Modifier, onScan: () -> Unit) {
             }
             Text(
                 "No Chromecast devices found. Make sure your TV is on, woken up, and on the same Wi-Fi.",
-                color = Color(0x99FFFFFF), fontSize = 12.5.sp, lineHeight = 17.5.sp, modifier = Modifier.weight(1f),
+                color = HarborColors.Tint.copy(alpha = 0.6f), fontSize = 12.5.sp, lineHeight = 17.5.sp, modifier = Modifier.weight(1f),
             )
         }
         Text(
-            "Scan again", color = HarborColors.Canvas, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-            modifier = modifier.clip(RoundedCornerShape(50)).background(Color.White).clickable(onClick = onScan).padding(horizontal = 18.dp, vertical = 9.dp),
+            "Scan again", color = HarborColors.OnTint, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            modifier = modifier.clip(RoundedCornerShape(50)).background(HarborColors.Tint).clickable(onClick = onScan).padding(horizontal = 18.dp, vertical = 9.dp),
         )
     }
 }

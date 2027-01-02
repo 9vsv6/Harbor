@@ -140,7 +140,7 @@ private fun PickerLayoutPreview(layout: String, modifier: Modifier) {
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { FormatBadge(kind, 12.dp); FormatBadge(BadgeKind.WebDl, 12.dp) }
                         }
                         Box(Modifier.size(24.dp).clip(CircleShape).background(HarborColors.Accent), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Rounded.PlayArrow, null, tint = HarborColors.Canvas, modifier = Modifier.size(14.dp))
+                            Icon(Icons.Rounded.PlayArrow, null, tint = HarborColors.OnAccent, modifier = Modifier.size(14.dp))
                         }
                     }
                 }

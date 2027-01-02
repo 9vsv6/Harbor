@@ -80,10 +80,10 @@ fun ContentAdvisorySection(repository: Repository, meta: Meta, modifier: Modifie
                 }, on = settings.contentAdvisoryKeepExpanded) {
                     Box(
                         Modifier.size(14.dp).clip(RoundedCornerShape(3.dp)).then(
-                            if (settings.contentAdvisoryKeepExpanded) Modifier.background(HarborColors.Accent) else Modifier.border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(3.dp)),
+                            if (settings.contentAdvisoryKeepExpanded) Modifier.background(HarborColors.Accent) else Modifier.border(1.dp, HarborColors.Tint.copy(alpha = 0.251f), RoundedCornerShape(3.dp)),
                         ),
                         contentAlignment = Alignment.Center,
-                    ) { if (settings.contentAdvisoryKeepExpanded) Icon(Icons.Rounded.Check, null, tint = HarborColors.Canvas, modifier = Modifier.size(11.dp)) }
+                    ) { if (settings.contentAdvisoryKeepExpanded) Icon(Icons.Rounded.Check, null, tint = HarborColors.OnAccent, modifier = Modifier.size(11.dp)) }
                     PillText("Keep expanded")
                 }
                 PanelPill(onClick = { expanded = !expanded }) {
@@ -113,7 +113,7 @@ fun ContentAdvisorySection(repository: Repository, meta: Meta, modifier: Modifie
 @Composable
 private fun PanelPill(onClick: () -> Unit, on: Boolean = false, content: @Composable () -> Unit) {
     Row(
-        Modifier.heightIn(min = 34.dp).clip(RoundedCornerShape(8.dp)).background(if (on) Color(0x1FFFFFFF) else Color(0x0FFFFFFF)).clickable(onClick = onClick).padding(horizontal = 12.dp),
+        Modifier.heightIn(min = 34.dp).clip(RoundedCornerShape(8.dp)).background(if (on) HarborColors.Tint.copy(alpha = 0.122f) else HarborColors.Tint.copy(alpha = 0.059f)).clickable(onClick = onClick).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) { content() }
@@ -129,7 +129,7 @@ private fun AdvisoryCategory(category: ContentAdvisory.Category) {
     val style = app.harbor.android.player.severityStyle(category.severity, HarborDisplay.settings.contentAdvisoryTheme != "colored")
     val rank = app.harbor.android.player.SEVERITY_RANK[category.severity] ?: 0
     val shape = RoundedCornerShape(10.dp)
-    Column(Modifier.fillMaxWidth().clip(shape).background(Color(0x0AFFFFFF)).border(1.dp, HarborColors.EdgeSoft, shape)) {
+    Column(Modifier.fillMaxWidth().clip(shape).background(HarborColors.Tint.copy(alpha = 0.039f)).border(1.dp, HarborColors.EdgeSoft, shape)) {
         Row(
             Modifier.fillMaxWidth().clickable { expanded = !expanded }.heightIn(min = 50.dp).padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -142,20 +142,20 @@ private fun AdvisoryCategory(category: ContentAdvisory.Category) {
                 modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(style.bar.copy(alpha = 0.15f)).border(1.dp, style.bar.copy(alpha = 0.3f), RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                for (level in 1..3) Box(Modifier.size(4.dp, 14.dp).clip(RoundedCornerShape(2.dp)).background(if (level <= rank) style.bar else Color(0x14FFFFFF)))
+                for (level in 1..3) Box(Modifier.size(4.dp, 14.dp).clip(RoundedCornerShape(2.dp)).background(if (level <= rank) style.bar else HarborColors.Tint.copy(alpha = 0.078f)))
             }
             Icon(Icons.Rounded.KeyboardArrowDown, null, tint = HarborColors.InkMuted, modifier = Modifier.size(18.dp).rotate(if (expanded) 180f else 0f))
         }
         if (expanded) {
             Box(Modifier.fillMaxWidth().height(1.dp).background(HarborColors.EdgeSoft))
-            Column(Modifier.fillMaxWidth().background(Color(0x05FFFFFF)).padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.fillMaxWidth().background(HarborColors.Tint.copy(alpha = 0.02f)).padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (category.totalVotes > 0 && category.severity != "Unrated") Text(
                     "${category.severityVotes} of ${category.totalVotes} users rated ${category.severity.lowercase()}", color = HarborColors.InkSubtle, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
                 category.notes.filterNot { it.spoiler }.forEach { NoteLine(it.text, HarborColors.InkSubtle) }
                 val hidden = category.notes.filter { it.spoiler }
                 if (hidden.isNotEmpty()) {
                     Text(
-                        if (spoilers) "Hide spoilers" else if (hidden.size == 1) "1 spoiler hidden. Show" else "${hidden.size} spoilers hidden. Show", color = Color(0xFFFBBF24), fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold,
+                        if (spoilers) "Hide spoilers" else if (hidden.size == 1) "1 spoiler hidden. Show" else "${hidden.size} spoilers hidden. Show", color = Color(0xFFFBBF24).onPage, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(50)).clickable { spoilers = !spoilers }.padding(horizontal = 12.dp, vertical = 7.dp),
                     )
                     if (spoilers) hidden.forEach { NoteLine(it.text, Color(0x99FBBF24)) }

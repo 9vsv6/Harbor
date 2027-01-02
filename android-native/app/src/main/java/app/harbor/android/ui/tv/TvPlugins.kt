@@ -373,7 +373,7 @@ fun TvPluginTitle(key: String, onLinks: (label: String, data: String) -> Unit) =
             ) {
                 NameText(
                     name, color = HarborColors.Ink, fontSize = s(30f), lineHeight = s(34f), fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair), modifier = Modifier.widthIn(max = u(480f)),
+                    fontFamily = HarborFonts.display(HarborDisplay.fontPair), modifier = Modifier.widthIn(max = u(480f)),
                 )
                 val facts = listOfNotNull(shown?.year?.toString(), item?.quality, item?.apiName).plus(shown?.tags.orEmpty().take(3)).joinToString("  ·  ")
                 Text(facts, color = HarborColors.InkSubtle, fontSize = s(9.5f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)

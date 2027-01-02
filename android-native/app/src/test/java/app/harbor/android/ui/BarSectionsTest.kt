@@ -26,6 +26,15 @@ class BarSectionsTest {
     }
 
     @Test
+    fun aSideRailHasRoomForMoreOnATallerScreen() {
+        assertEquals(listOf(4, 5, 7, 7), listOf(480, 600, 800, 1200).map(BarSections::railPlaces))
+        val all = BarSections.arranged(emptyList()).let { (bar, menu) -> bar + menu }
+        val (rail, more) = BarSections.split(all, 7)
+        assertEquals(listOf(Home, Discover, Movies, Shows, Anime, Manga, Ebooks), rail)
+        assertEquals(all, rail + more)
+    }
+
+    @Test
     fun anOrderFromBeforeTheMenuHadOneStillHolds() {
         val old = settings(listOf("home", "library", "discover", "movies", "shows", "anime", "manga", "ebook", "plugins", "live"))
         assertEquals(listOf(Home, Library, Discover), BarSections.shown(old).take(3))

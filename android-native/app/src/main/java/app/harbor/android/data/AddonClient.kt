@@ -258,7 +258,7 @@ object AddonClient {
                                 val hints = listOf(text("provider"), text("source"), text("name"), text("addon"), sub.id, sub.url)
                                 sub.copy(
                                     label = text("label"),
-                                    release = text("m") ?: text("release"),
+                                    release = text("subtitleFileName") ?: text("m") ?: text("release"),
                                     format = text("SubFormat") ?: text("format"),
                                     from = addon.manifest.name,
                                     upstream = SubtitleNames.upstream(hints),

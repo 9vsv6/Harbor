@@ -417,7 +417,7 @@ private fun SegmentedPad(size: Dp, enabled: Boolean) {
                     .background(HarborColors.Raised)
                     .border(
                         1.dp,
-                        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.14f), Color.Transparent)),
+                        Brush.verticalGradient(listOf(HarborColors.Tint.copy(alpha = 0.14f), Color.Transparent)),
                         CircleShape,
                     )
                     .semantics {
@@ -531,7 +531,7 @@ private fun UtilButton(icon: ImageVector, label: String, enabled: Boolean, onCli
 private fun VoiceUtilButton(enabled: Boolean, onClick: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     val desc = I18n.tr("Voice")
-    val ink = HarborColors.Canvas
+    val ink = HarborColors.OnAccent
     Box(
         Modifier.size(56.dp)
             .shadow(10.dp, CircleShape)
@@ -716,7 +716,7 @@ private fun CircleControl(
     label: String,
     enabled: Boolean,
     big: Boolean = false,
-    tint: Color = if (big) HarborColors.Canvas else HarborColors.Ink,
+    tint: Color = if (big) HarborColors.OnAccent else HarborColors.Ink,
     onClick: () -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current

@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -203,11 +204,11 @@ private fun BoxScope.Lobby(sync: RoomSync, hosting: Boolean) {
     var longWait by remember(sync) { mutableStateOf(false) }
     LaunchedEffect(sync) { delay(45_000); longWait = true }
     Column(
-        Modifier.align(Alignment.Center).padding(20.dp).widthIn(max = 460.dp).clip(RoundedCornerShape(24.dp)).background(Color(0xF217181B))
+        Modifier.align(Alignment.Center).padding(20.dp).widthIn(max = 460.dp).clip(RoundedCornerShape(24.dp)).background(lerp(HarborColors.Canvas, HarborColors.Surface, 0.625f).copy(alpha = 0.949f))
             .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(24.dp)).clickable(enabled = false) {}.padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(if (hosting) "Ready when you are" else "Waiting for the host to start", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        Text(if (hosting) "Ready when you are" else "Waiting for the host to start", color = HarborColors.Tint, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         val slow = room.participants.filter { !it.ready }.map { it.name }
         NameText(
             when {
@@ -224,7 +225,7 @@ private fun BoxScope.Lobby(sync: RoomSync, hosting: Boolean) {
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
                 ) {
                     Box(Modifier.size(8.dp).clip(CircleShape).background(if (person.ready) app.harbor.android.ui.Success else HarborColors.InkSubtle))
-                    NameText(person.name + if (person.id == me) " " + say("(you)") else "", color = Color.White, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 150.dp))
+                    NameText(person.name + if (person.id == me) " " + say("(you)") else "", color = HarborColors.Tint, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 150.dp))
                 }
             }
         }
@@ -299,11 +300,11 @@ private fun BoxScope.HostLeft(session: RoomSession) {
     val name = session.hostLeft.collectAsState().value ?: return
     val context = LocalContext.current
     Column(
-        Modifier.align(Alignment.Center).padding(20.dp).widthIn(max = 420.dp).clip(RoundedCornerShape(24.dp)).background(Color(0xF217181B))
+        Modifier.align(Alignment.Center).padding(20.dp).widthIn(max = 420.dp).clip(RoundedCornerShape(24.dp)).background(lerp(HarborColors.Canvas, HarborColors.Surface, 0.625f).copy(alpha = 0.949f))
             .border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(24.dp)).clickable(enabled = false) {}.padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        NameText(say("{name} left the video", "name" to name), color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+        NameText(say("{name} left the video", "name" to name), color = HarborColors.Tint, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
         Text("You'll stay in the room either way. Keep watching alone, or step out of the player.", color = HarborColors.InkMuted, fontSize = 14.5.sp, lineHeight = 20.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             HButton({ session.hostLeft.value = null }) { Text("Keep watching") }

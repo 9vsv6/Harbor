@@ -50,11 +50,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.material.icons.rounded.Smartphone
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -99,7 +106,7 @@ internal fun TvPill(label: String, on: Boolean, count: Int? = null, icon: ImageV
     val ink = if (focused) HarborColors.Canvas else if (on) HarborColors.Ink else HarborColors.InkMuted
     Row(
         Modifier.height(u(22f)).then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
-            .clip(RoundedCornerShape(50)).background(if (focused) HarborColors.Ink else if (on) Color(0xFF414244) else Color.Transparent)
+            .clip(RoundedCornerShape(50)).background(if (focused) HarborColors.Ink else if (on) lerp(HarborColors.Raised, HarborColors.InkSubtle, 0.16f) else Color.Transparent)
             .then(if (!focused && !on) Modifier.border(1.dp, HarborColors.Ink.copy(alpha = 0.12f), RoundedCornerShape(50)) else Modifier)
             .clickable(interactionSource = source, indication = null, onClick = onClick)
             .padding(horizontal = u(10f)),
@@ -114,7 +121,7 @@ internal fun TvPill(label: String, on: Boolean, count: Int? = null, icon: ImageV
 
 /** A wide card: the title's backdrop with its name over a fade (bp-result-card). */
 @Composable
-internal fun TvWideCard(meta: Meta, width: Dp, focus: FocusRequester? = null, onClick: () -> Unit) {
+internal fun TvWideCard(meta: Meta, width: Dp, focus: FocusRequester? = null, showLogo: Boolean = false, onClick: () -> Unit) {
     val service = app.harbor.android.ui.rememberServiceArtworkState(meta, landscape = true)
     var serviceFailed by remember(service.url) { mutableStateOf(false) }
     val artwork = if (serviceFailed) meta.background ?: meta.poster else if (service.pending) null else service.url ?: meta.background ?: meta.poster
@@ -125,12 +132,21 @@ internal fun TvWideCard(meta: Meta, width: Dp, focus: FocusRequester? = null, on
         delay(60)
         if (TvReturnFocus.consume(meta.id)) runCatching { requester.requestFocus() }
     }
-    TvTileBox(width, 16f / 9f, u(6f), requester, onFocused = {}, onClick = { TvReturnFocus.mark(meta.id); onClick() }) { _ ->
+    // Search's cards wear the title's logo; under the ring the name takes its place (bp-result-card.tsx).
+    val logo = if (showLogo) meta.logoUrl else null
+    var badLogo by remember(logo) { mutableStateOf(false) }
+    TvTileBox(width, 16f / 9f, u(6f), requester, onFocused = {}, onClick = { TvReturnFocus.mark(meta.id); onClick() }) { focused ->
         artwork?.let { AsyncImage(it, meta.name, contentScale = ContentScale.Crop, onError = { serviceFailed = true }, modifier = Modifier.fillMaxSize()) }
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Void.copy(alpha = 0.9f))))
-        NameText(
+        if (logo != null && !badLogo && !focused) {
+            val tone = app.harbor.android.ui.rememberToneLogo(logo)
+            AsyncImage(
+                tone.request, meta.name, contentScale = ContentScale.Fit, alignment = Alignment.BottomStart, colorFilter = tone.filter, onSuccess = tone.onSuccess, onError = { badLogo = true },
+                modifier = Modifier.align(Alignment.BottomStart).padding(u(8f)).heightIn(max = u(18.4f)).widthIn(max = width * 0.76f),
+            )
+        } else NameText(
             meta.name, color = HarborColors.Ink, fontSize = s(9.5f), fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+            fontFamily = HarborFonts.display(HarborDisplay.fontPair),
             modifier = Modifier.align(Alignment.BottomStart).padding(u(7f)),
         )
     }
@@ -154,6 +170,7 @@ private object RecentSearches {
         val next = (listOf(q.trim()) + read(context).filterNot { it.equals(q.trim(), true) }).take(8)
         context.getSharedPreferences("harbor_tv", 0).edit().putString(KEY, next.joinToString("\n")).apply()
     }
+    fun clear(context: android.content.Context) = context.getSharedPreferences("harbor_tv", 0).edit().remove(KEY).apply()
 }
 
 private enum class SearchKind(val label: String) { All("All"), Movies("Movies"), Series("Series") }
@@ -196,12 +213,14 @@ fun TvSearch(repository: Repository, onOpen: (Meta) -> Unit) = withUnit {
     val suggestionKey = listOf(repository, repository.activeProfile.value?.id, sources, app.harbor.android.data.Tmdb.languageKey)
     var suggested by remember(suggestionKey) { mutableStateOf(tvSuggestions.cached(suggestionKey).orEmpty()) }
     val field = remember { FocusRequester() }
+    var onField by remember { mutableStateOf(false) }
+    var phone by remember { mutableStateOf(false) }
     LaunchedEffect(suggestionKey) {
         // Suggestions: what's popular now, from the first catalog that needs nothing typed.
         suggested = tvSuggestions.get(suggestionKey) {
             sources.firstNotNullOfOrNull { a -> a.manifest.catalogs.firstOrNull { !it.requiresExtra && it.type == "movie" }?.let { a to it } }
                 ?.let { (a, c) -> app.harbor.android.data.AddonClient.catalog(a, c) }
-                ?.take(12)?.takeIf { it.isNotEmpty() }
+                ?.take(24)?.takeIf { it.isNotEmpty() }
         }.orEmpty()
     }
     LaunchedEffect(submitted, runs) {
@@ -268,9 +287,11 @@ fun TvSearch(repository: Repository, onOpen: (Meta) -> Unit) = withUnit {
     val topPx = with(LocalDensity.current) { u(24f).toPx() }
     val bottomPx = with(LocalDensity.current) { u(56f).toPx() }
     val follow = remember(topPx, bottomPx) { tvPageScroll(topPx, bottomPx) }
+    if (phone) PhoneTyping { phone = false }
     Box(Modifier.fillMaxSize()) {
+        SearchMosaic(suggested)
         CompositionLocalProvider(LocalBringIntoViewSpec provides follow) { Column(Modifier.fillMaxSize().padding(top = u(6f))) {
-            SearchField(query, typing, field) { typing = true }
+            BigSearchField(query, typing, field, onType = { typing = !typing }, onFocus = { onField = it }) { phone = true }
             val shown = results
             if (typing) {
                 // Lined up with the keyboard under it.
@@ -293,13 +314,14 @@ fun TvSearch(repository: Repository, onOpen: (Meta) -> Unit) = withUnit {
                             Text("RECENT", color = HarborColors.InkSubtle, fontSize = s(6.5f), fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(u(5f))) {
                                 items(recent, key = { it }) { r -> TvPill(r, false) { submit(r) } }
+                                item(key = "clear") { TvPill("Clear recent searches", false, icon = Icons.Rounded.Delete) { runCatching { field.requestFocus() }; RecentSearches.clear(context); recent = emptyList() } }
                             }
                         }
                     }
                     if (suggested.isNotEmpty()) {
                         item(key = "suggested") { Text("SUGGESTED", color = HarborColors.InkSubtle, fontSize = s(6.5f), fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp) }
                         itemsIndexed(suggestedRows, key = { i, row -> "s-$i-${row.first().id}" }, contentType = { _, _ -> "suggested-row" }) { _, row ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(u(10f))) { row.forEach { m -> TvWideCard(m, card) { open(m) } } }
+                            Row(horizontalArrangement = Arrangement.spacedBy(u(10f))) { row.forEach { m -> TvWideCard(m, card, showLogo = true) { open(m) } } }
                         }
                     }
                 }
@@ -327,7 +349,7 @@ fun TvSearch(repository: Repository, onOpen: (Meta) -> Unit) = withUnit {
                     if (top != null) item(key = "top") {
                         Column(verticalArrangement = Arrangement.spacedBy(u(6f))) {
                             SectionTitle("Top match")
-                            TvWideCard(top, u(200f)) { open(top) }
+                            TvWideCard(top, u(200f), showLogo = true) { open(top) }
                         }
                     }
                     // Keyed, so switching All, Movies and Series never hands one row's place in the list to the other.
@@ -348,11 +370,13 @@ fun TvSearch(repository: Repository, onOpen: (Meta) -> Unit) = withUnit {
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(u(64f))
                 .background(Brush.verticalGradient(0f to HarborColors.Canvas.copy(alpha = 0f), 0.55f to HarborColors.Canvas.copy(alpha = 0.85f), 1f to HarborColors.Canvas)),
         )
-        HintBar(Modifier.align(Alignment.BottomEnd), if (typing) TypingHints else BrowsingHints)
+        HintBar(Modifier.align(Alignment.BottomEnd), if (typing || onField) TypingHints else BrowsingHints)
     }
 }
 
-private val TypingHints = listOf("OK" to "Type", "Back" to "Back")
+/** "Type" on its own is the kind of a title in the tables, so pressing keys has an entry of its own. */
+private val typeKeys: String get() = app.harbor.android.i18n.I18n.tr("Type (keys)").takeIf { it != "Type (keys)" } ?: "Type"
+private val TypingHints get() = listOf("OK" to typeKeys, "Back" to "Back")
 private val BrowsingHints = listOf("OK" to "Select", "Back" to "Back")
 
 /** One text suggestion while typing: OK searches for it. */
@@ -392,7 +416,7 @@ private fun ResultRow(title: String, metas: List<Meta>, open: (Meta) -> Unit) {
         SectionTitle(title, metas.size)
         CompositionLocalProvider(LocalBringIntoViewSpec provides TvDefaultScroll) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(u(10f)), contentPadding = PaddingValues(vertical = u(4f))) {
-                items(shown, key = { it.id }) { m -> TvWideCard(m, u(160f)) { open(m) } }
+                items(shown, key = { it.id }) { m -> TvWideCard(m, u(160f), showLogo = true) { open(m) } }
             }
         }
     }
@@ -418,12 +442,90 @@ internal fun SearchField(query: String, typing: Boolean, focus: FocusRequester, 
             maxLines = 1, modifier = Modifier.weight(1f),
         )
         Row(
-            Modifier.clip(RoundedCornerShape(u(4f))).background(if (typing) Color(0xFF414244) else Color.Transparent).padding(horizontal = u(6f), vertical = u(2f)),
+            Modifier.clip(RoundedCornerShape(u(4f))).background(if (typing) lerp(HarborColors.Raised, HarborColors.InkSubtle, 0.16f) else Color.Transparent).padding(horizontal = u(6f), vertical = u(2f)),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u(3f)),
         ) {
             Icon(Icons.Rounded.Keyboard, null, tint = HarborColors.InkMuted, modifier = Modifier.size(u(9f)))
-            Text("Type", color = HarborColors.InkMuted, fontSize = s(7.5f), fontWeight = FontWeight.SemiBold)
+            Text(typeKeys, color = HarborColors.InkMuted, fontSize = s(7.5f), fontWeight = FontWeight.SemiBold)
         }
+    }
+}
+
+/** Search's own field (bp-search.tsx): large, with Type and Phone at its end. */
+@Composable
+private fun BigSearchField(query: String, typing: Boolean, focus: FocusRequester, onType: () -> Unit, onFocus: (Boolean) -> Unit, onPhone: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    LaunchedEffect(focused) { onFocus(focused) }
+    val shape = RoundedCornerShape(u(8f))
+    Row(
+        Modifier.fillMaxWidth().height(u(37f)).clip(shape).background(Panel).border(if (focused) 2.dp else 1.dp, if (focused || typing) FocusStroke else Edge2, shape).padding(end = u(6f)),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u(5f)),
+    ) {
+        Row(
+            Modifier.weight(1f).fillMaxHeight().focusRequester(focus).clickable(interactionSource = source, indication = null, onClick = onType).padding(start = u(13f)),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u(9f)),
+        ) {
+            Icon(Icons.Rounded.Search, null, tint = HarborColors.InkSubtle, modifier = Modifier.size(u(14.5f)))
+            Text(
+                query.ifEmpty { app.harbor.android.i18n.I18n.tr("Search Harbor") } + if (typing) "|" else "",
+                color = if (query.isEmpty()) HarborColors.InkSubtle else HarborColors.Ink, fontSize = s(13f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        FieldChip(typeKeys, Icons.Rounded.Keyboard, typing, onType)
+        FieldChip("Phone", Icons.Rounded.Smartphone, false, onPhone)
+    }
+}
+
+@Composable
+private fun FieldChip(label: String, icon: ImageVector, on: Boolean, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    val ink = if (focused) HarborColors.Canvas else HarborColors.Ink
+    val shape = RoundedCornerShape(u(5f))
+    Row(
+        Modifier.height(u(25f)).clip(shape).background(if (focused) HarborColors.Ink else if (on) SetupOn else Color.Transparent)
+            .border(1.dp, if (focused || on) Color.Transparent else Edge2, shape).clickable(interactionSource = source, indication = null, onClick = onClick).padding(horizontal = u(9f)),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(u(4.5f)),
+    ) {
+        Icon(icon, null, tint = ink, modifier = Modifier.size(u(11f)))
+        Text(label, color = ink, fontSize = s(9f), fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+/** The suggestions' posters, far back behind the page. */
+@Composable
+private fun SearchMosaic(metas: List<Meta>) {
+    val posters = remember(metas) { metas.mapNotNull { it.poster }.take(16) }
+    if (posters.size < 8) return
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().graphicsLayer { alpha = 0.07f }, verticalArrangement = Arrangement.spacedBy(u(8f))) {
+            posters.chunked(8).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(u(8f))) {
+                    row.forEach { AsyncImage(it, null, contentScale = ContentScale.Crop, modifier = Modifier.weight(1f).aspectRatio(2f / 3f).clip(RoundedCornerShape(u(5f)))) }
+                }
+            }
+        }
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.7f to HarborColors.Canvas)))
+    }
+}
+
+/** How to type here from a phone: Your Devices' remote, which this field answers to. */
+@Composable
+private fun PhoneTyping(onClose: () -> Unit) {
+    val first = remember { FocusRequester() }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(Modifier.fillMaxSize().background(Void.copy(alpha = 0.78f)), contentAlignment = Alignment.Center) {
+            Column(Modifier.width(u(310f)).clip(RoundedCornerShape(u(12f))).background(Panel).padding(u(23f)), verticalArrangement = Arrangement.spacedBy(u(9f))) {
+                Text("Type with your phone", color = HarborColors.Ink, fontSize = s(17f), fontWeight = FontWeight.SemiBold, fontFamily = HarborFonts.display(HarborDisplay.fontPair))
+                Text(
+                    "Open Harbor on your phone, go to Your Devices, choose this TV and open its remote. What you type there shows up in this search.",
+                    color = HarborColors.InkMuted, fontSize = s(9.5f), lineHeight = s(14.5f), modifier = Modifier.padding(bottom = u(5f)),
+                )
+                PickerRow(Modifier.focusRequester(first), "Close", null, picked = false, centered = true, onClick = onClose)
+            }
+        }
+        LaunchedEffect(Unit) { repeat(15) { delay(40); if (runCatching { first.requestFocus() }.isSuccess) return@LaunchedEffect } }
     }
 }
 
@@ -439,7 +541,7 @@ internal fun TvKeyboard(modifier: Modifier, onKey: (String) -> Unit, onBackspace
     // Latin keys keep their places in Arabic and Hebrew too.
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) { Column(
         // Across the screen, keys big enough to read from the sofa.
-        modifier.fillMaxWidth().clip(RoundedCornerShape(u(12f))).background(Color(0xF2141517)).padding(u(12f)),
+        modifier.fillMaxWidth().clip(RoundedCornerShape(u(12f))).background(lerp(HarborColors.Canvas, HarborColors.Surface, 0.25f).copy(alpha = 0.949f)).padding(u(12f)),
         verticalArrangement = Arrangement.spacedBy(u(6f)),
     ) {
         rows.forEachIndexed { r, keys ->
@@ -483,13 +585,13 @@ private fun Key(text: String, modifier: Modifier, focus: FocusRequester? = null,
                 when {
                     focused -> HarborColors.Ink
                     accent -> HarborColors.Accent
-                    else -> Color(0xFF26272B)
+                    else -> lerp(HarborColors.Elevated, HarborColors.Raised, 0.077f)
                 },
             )
             .clickable(interactionSource = source, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        val ink = if (focused || accent) HarborColors.Canvas else HarborColors.Ink
+        val ink = if (focused) HarborColors.Canvas else if (accent) HarborColors.OnAccent else HarborColors.Ink
         if (icon != null) Icon(icon, text, tint = ink, modifier = Modifier.size(u(17f)))
         else Text(label ?: text, color = ink, fontSize = s(15f), fontWeight = FontWeight.SemiBold)
     }

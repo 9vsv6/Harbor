@@ -64,16 +64,11 @@
             android:name="com.google.android.gms.car.application"
             android:resource="@xml/automotive_app_desc" />
         <activity
-            android:name=".MainActivity"
+            android:name=".HarborActivity"
             android:exported="true"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density|uiMode"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
-            </intent-filter>
             <!-- Android Auto parked app mode: dedicated filter so it is listed only while parked.
                  No distractionOptimized metadata: Android Auto enforces the parked state. -->
             <intent-filter>
@@ -137,6 +132,222 @@
                 <data android:scheme="https" android:host="harborcommunity.site" android:pathPrefix="/list/" />
             </intent-filter>
         </activity>
+        <!-- The home screen's Harbor, one per app icon (AppIcons.kt turns on the one you pick). The usual one keeps
+             the activity's old name, so shortcuts from before stay where they were put. -->
+        <activity-alias
+            android:name=".MainActivity"
+            android:targetActivity=".HarborActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".icon.diamond"
+            android:targetActivity=".HarborActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_app_diamond"
+            android:roundIcon="@mipmap/ic_app_diamond">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".icon.liquid_glass"
+            android:targetActivity=".HarborActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_app_liquid_glass"
+            android:roundIcon="@mipmap/ic_app_liquid_glass">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".icon.dark_lumina"
+            android:targetActivity=".HarborActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_app_dark_lumina"
+            android:roundIcon="@mipmap/ic_app_dark_lumina">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".icon.fluent_blue"
+            android:targetActivity=".HarborActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_app_fluent_blue"
+            android:roundIcon="@mipmap/ic_app_fluent_blue">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".icon.flat_teal"
+            android:targetActivity=".HarborActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_app_flat_teal"
+            android:roundIcon="@mipmap/ic_app_flat_teal">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".icon.chrome"
+            android:targetActivity=".HarborActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_app_chrome"
+            android:roundIcon="@mipmap/ic_app_chrome">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".icon.watercolor"
+            android:targetActivity=".HarborActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_app_watercolor"
+            android:roundIcon="@mipmap/ic_app_watercolor">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".icon.mahogany"
+            android:targetActivity=".HarborActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_app_mahogany"
+            android:roundIcon="@mipmap/ic_app_mahogany">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".icon.origami"
+            android:targetActivity=".HarborActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_app_origami"
+            android:roundIcon="@mipmap/ic_app_origami">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".icon.clay"
+            android:targetActivity=".HarborActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_app_clay"
+            android:roundIcon="@mipmap/ic_app_clay">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".icon.monochrome"
+            android:targetActivity=".HarborActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_app_monochrome"
+            android:roundIcon="@mipmap/ic_app_monochrome">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".icon.white"
+            android:targetActivity=".HarborActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_app_white"
+            android:roundIcon="@mipmap/ic_app_white">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".icon.blueprint"
+            android:targetActivity=".HarborActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_app_blueprint"
+            android:roundIcon="@mipmap/ic_app_blueprint">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".icon.terminal"
+            android:targetActivity=".HarborActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_app_terminal"
+            android:roundIcon="@mipmap/ic_app_terminal">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".icon.pixel"
+            android:targetActivity=".HarborActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_app_pixel"
+            android:roundIcon="@mipmap/ic_app_pixel">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".icon.anime_ink"
+            android:targetActivity=".HarborActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_app_anime_ink"
+            android:roundIcon="@mipmap/ic_app_anime_ink">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".icon.ink_bw"
+            android:targetActivity=".HarborActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_app_ink_bw"
+            android:roundIcon="@mipmap/ic_app_ink_bw">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
         <activity
             android:name=".ui.TrailerActivity"
             android:theme="@style/Theme.Harbor.Trailer"
@@ -174,6 +385,9 @@
             android:name=".data.DownloadJobService"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+        <receiver
+            android:name=".data.DownloadNotifications$Buttons"
+            android:exported="false" />
         <receiver
             android:name=".data.AppUpdate$InstallResultReceiver"
             android:exported="false" />

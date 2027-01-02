@@ -225,7 +225,7 @@ fun TvSettings(repository: Repository, onOpenAddons: () -> Unit, onExit: () -> U
                     // The others open with a heading of their own.
                     if (page == "Profiles" || page == "YourProfile") Text(
                         app.harbor.android.ui.settingsPageTitle(page).orEmpty(), color = HarborColors.Ink, fontSize = s(22f), fontWeight = FontWeight.SemiBold,
-                        fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+                        fontFamily = HarborFonts.display(HarborDisplay.fontPair),
                     )
                     app.harbor.android.ui.SettingsPage(repository, page, onOpenAddons) { pane = "page:$it" }
                 }
@@ -870,7 +870,7 @@ private fun Cell(text: String, on: Boolean, focus: FocusRequester?, modifier: Mo
             .clip(shape).background(
                 when {
                     focused -> HarborColors.Ink
-                    on -> Color(0xFF414244)
+                    on -> androidx.compose.ui.graphics.lerp(HarborColors.Raised, HarborColors.InkSubtle, 0.16f)
                     else -> Panel
                 },
             )
@@ -914,7 +914,7 @@ private fun SwitchRow(control: Control.Options, focus: FocusRequester?, onPick: 
         Text(if (on) "On" else "Off", color = ink.copy(alpha = if (on) 1f else 0.6f), fontSize = s(9.5f), fontWeight = FontWeight.SemiBold)
         val track = if (on) (if (focused) HarborColors.Canvas else HarborColors.Accent) else ink.copy(alpha = 0.25f)
         Box(Modifier.width(u(26f)).height(u(15f)).clip(CircleShape).background(track).padding(u(2f)), contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart) {
-            Box(Modifier.size(u(11f)).clip(CircleShape).background(if (focused) HarborColors.Ink else if (on) HarborColors.Canvas else HarborColors.Ink))
+            Box(Modifier.size(u(11f)).clip(CircleShape).background(if (focused) HarborColors.Ink else if (on) HarborColors.OnAccent else HarborColors.Ink))
         }
     }
 }
@@ -1011,7 +1011,7 @@ internal fun HeadingRow(control: Control.Heading) {
     Column(Modifier.padding(top = u(14f))) {
         Text(
             control.label, color = HarborColors.Ink, fontSize = s(13f), fontWeight = FontWeight.SemiBold,
-            fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+            fontFamily = HarborFonts.display(HarborDisplay.fontPair),
         )
         control.detail?.let { Text(it, color = HarborColors.InkSubtle, fontSize = s(8.5f)) }
     }
@@ -1049,7 +1049,7 @@ private fun SettingsPane(
     Column(modifier.fillMaxHeight(), verticalArrangement = Arrangement.Center) {
         Text(
             cat.label, color = HarborColors.Ink, fontSize = s(17f), fontWeight = FontWeight.SemiBold,
-            fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair), modifier = Modifier.padding(bottom = u(10f)),
+            fontFamily = HarborFonts.display(HarborDisplay.fontPair), modifier = Modifier.padding(bottom = u(10f)),
         )
         when (cat) {
             Cat.Picture -> Preview(art) {
@@ -1184,7 +1184,7 @@ private fun TvConnect(repository: Repository, anyConnected: Boolean, hasTmdb: Bo
             Column(Modifier.width(u(150f)), verticalArrangement = Arrangement.spacedBy(u(12f))) {
                 Text(
                     "Finish setting up Harbor", color = HarborColors.Ink, fontSize = s(22f), lineHeight = s(26f), fontWeight = FontWeight.SemiBold,
-                    fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+                    fontFamily = HarborFonts.display(HarborDisplay.fontPair),
                 )
                 Status("TMDB", if (hasTmdb) "Connected" else "Artwork, rows and collections", hasTmdb)
                 // The address hidden as on the phone and PC: a TV screen is seen by the whole room.
@@ -1206,7 +1206,7 @@ private fun TvConnect(repository: Repository, anyConnected: Boolean, hasTmdb: Bo
                     val o = offer
                     Text(
                         o?.code ?: "", color = HarborColors.Ink, fontSize = s(20f), fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp,
-                        fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+                        fontFamily = HarborFonts.display(HarborDisplay.fontPair),
                     )
                     Text(
                         when {
@@ -1288,7 +1288,7 @@ private fun Button(label: String, primary: Boolean = false, icon: Boolean = fals
     val shape = RoundedCornerShape(u(8f))
     Row(
         Modifier.height(u(38f)).then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
-            .clip(shape).background(if (focused) HarborColors.Ink else if (primary) Color(0xFF414244) else Panel)
+            .clip(shape).background(if (focused) HarborColors.Ink else if (primary) androidx.compose.ui.graphics.lerp(HarborColors.Raised, HarborColors.InkSubtle, 0.16f) else Panel)
             .then(if (!focused) Modifier.border(1.dp, HarborColors.Ink.copy(alpha = 0.18f), shape) else Modifier)
             .clickable(interactionSource = source, indication = null, onClick = onClick)
             .padding(horizontal = u(20f)),
@@ -1302,7 +1302,7 @@ private fun Button(label: String, primary: Boolean = false, icon: Boolean = fals
 }
 
 /** A QR code for [text], dark on white, as an image. */
-private fun qrBitmap(text: String, size: Int): androidx.compose.ui.graphics.ImageBitmap? = runCatching {
+internal fun qrBitmap(text: String, size: Int): androidx.compose.ui.graphics.ImageBitmap? = runCatching {
     val matrix = com.google.zxing.qrcode.QRCodeWriter().encode(
         text, com.google.zxing.BarcodeFormat.QR_CODE, size, size,
         mapOf(com.google.zxing.EncodeHintType.MARGIN to 0, com.google.zxing.EncodeHintType.ERROR_CORRECTION to com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.M),
@@ -1310,20 +1310,6 @@ private fun qrBitmap(text: String, size: Int): androidx.compose.ui.graphics.Imag
     val pixels = IntArray(size * size) { i -> if (matrix.get(i % size, i / size)) 0xFF121316.toInt() else 0xFFFFFFFF.toInt() }
     android.graphics.Bitmap.createBitmap(pixels, size, size, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
 }.getOrNull()
-
-@Composable
-internal fun TvSetupConnection(repository: Repository, onBack: () -> Unit) {
-    val tmdb by repository.tmdbKey.collectAsState()
-    val account by repository.account.collectAsState()
-    val harbor by repository.accounts.harbor.collectAsState()
-    val unit = (LocalConfiguration.current.screenHeightDp / 540f).coerceIn(0.8f, 2.2f)
-    BackHandler(onBack = onBack)
-    CompositionLocalProvider(LocalUnit provides unit) {
-        Box(Modifier.fillMaxSize().background(HarborColors.Canvas).padding(start = u(48f), end = u(48f), top = u(40f))) {
-            TvConnect(repository, tmdb != null || account != null || harbor != null, tmdb != null, account?.email, harbor?.user?.username, backLabel = "Back to setup", onBack = onBack)
-        }
-    }
-}
 
 // ---- Trackers (the phone's Settings → Trackers, as a Big Picture page) ----
 
@@ -1511,7 +1497,7 @@ private fun TvTrackerPage(repository: Repository, tracker: app.harbor.android.ui
                 Column(Modifier.widthIn(max = u(520f)), verticalArrangement = Arrangement.spacedBy(u(3f))) {
                     Text(
                         tracker.label, color = HarborColors.Ink, fontSize = s(22f), fontWeight = FontWeight.SemiBold,
-                        fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+                        fontFamily = HarborFonts.display(HarborDisplay.fontPair),
                     )
                     Status(
                         if (signedIn) auth?.user?.let { "@$it" } ?: "Connected" else "Not connected",
@@ -1643,7 +1629,7 @@ private fun TvScreensaverPicturesPage(
                     Row { Button("Settings", icon = true, onClick = onBack) }
                     Text(
                         "My pictures", color = HarborColors.Ink, fontSize = s(22f), fontWeight = FontWeight.SemiBold,
-                        fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+                        fontFamily = HarborFonts.display(HarborDisplay.fontPair),
                     )
                     Text(
                         "Add http or https image addresses. Pictures that fail to load are skipped.",

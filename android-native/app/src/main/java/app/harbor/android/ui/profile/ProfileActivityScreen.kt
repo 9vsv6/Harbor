@@ -1,5 +1,6 @@
 package app.harbor.android.ui.profile
 
+import app.harbor.android.ui.theme.harborPage
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -104,7 +105,7 @@ internal fun ProfileActivityScreen(actor: ProfileAccount, handle: String, onBack
         loading = false
     }
     BackHandler(onBack = onBack)
-    Column(Modifier.fillMaxSize().background(HarborColors.Canvas).systemBarsPadding().displayCutoutPadding()) {
+    Column(Modifier.fillMaxSize().harborPage().systemBarsPadding().displayCutoutPadding()) {
         ProfileBar("Recent activity", onBack)
         LazyColumn(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 672.dp).fillMaxSize(),
             contentPadding = PaddingValues(horizontal = 28.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

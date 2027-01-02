@@ -15,10 +15,11 @@ class StremioException(message: String) : Exception(message)
 
 /** The Stremio account API (api.strem.io): sign-in, the addon collection and the library. */
 object StremioApi {
-    private const val API = "https://api.strem.io/api/"
+    /** Changed only by tests, to a server of their own. */
+    internal var api = "https://api.strem.io/api/"
 
     private suspend fun call(method: String, payload: JsonObject): JsonElement {
-        val text = Net.postJson(API + method, payload.toString())
+        val text = Net.postJson(api + method, payload.toString())
         val response = Net.json.parseToJsonElement(text).jsonObject
         val error = response["error"]
         if (error != null && error !is JsonNull) {
@@ -96,8 +97,8 @@ object StremioApi {
 
     internal suspend fun library(authKey: String, strict: Boolean): List<LibraryItem> = libraryIfChanged(authKey, null, strict).second.orEmpty()
 
-    /** The library with its mark (every id and when it changed); null in place of the titles while the mark is still [seen]. */
-    internal suspend fun libraryIfChanged(authKey: String, seen: JsonElement?, strict: Boolean = true): Pair<JsonElement, List<LibraryItem>?> {
+    /** The library with its mark (every id and when it changed); null in place of the titles while the mark is still [seen]. With [held], an earlier read of this account, only what changed since is downloaded. */
+    internal suspend fun libraryIfChanged(authKey: String, seen: JsonElement?, strict: Boolean = true, held: StremioLibrary? = null): Pair<JsonElement, List<LibraryItem>?> {
         val meta = call(
             "datastoreMeta",
             buildJsonObject {
@@ -109,6 +110,7 @@ object StremioApi {
             ?: if (strict) throw StremioException("Couldn't read the library.") else return meta to emptyList()
         if (meta == seen) return meta to null
         if (ids.isEmpty()) return meta to emptyList()
+        held?.let { changedLibrary(authKey, it, meta) }?.let { return meta to it }
         val items = call(
             "datastoreGet",
             buildJsonObject {
@@ -118,9 +120,25 @@ object StremioApi {
                 putJsonArray("ids") { ids.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } }
             },
         )
-        return meta to ((items as? JsonArray)?.mapNotNull {
-            runCatching { Net.json.decodeFromJsonElement(LibraryItem.serializer(), it) }.getOrNull()
-        } ?: if (strict) throw StremioException("Couldn't read the library.") else emptyList())
+        return meta to ((items as? JsonArray)?.mapNotNull(::decodeLibraryItem)
+            ?: if (strict) throw StremioException("Couldn't read the library.") else emptyList())
+    }
+
+    internal fun decodeLibraryItem(item: JsonElement): LibraryItem? =
+        runCatching { Net.json.decodeFromJsonElement(LibraryItem.serializer(), item) }.getOrNull()
+
+    /** The library for [mark] out of [held] and the titles that changed since; null when it has to be downloaded whole. */
+    private suspend fun changedLibrary(authKey: String, held: StremioLibrary, mark: JsonElement): List<LibraryItem>? {
+        val changed = held.changedIn(mark) ?: return null
+        return try {
+            held.with(mark, changed, if (changed.isEmpty()) emptyList() else libraryItems(authKey, changed))
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // No connection: the whole library wouldn't get through either.
+            if (e is java.io.IOException && e !is Net.HttpError) throw e
+            null
+        }
     }
 
     /** One library item as Stremio stores it, every field kept (PC stremio.ts libraryGetOneStrict). */

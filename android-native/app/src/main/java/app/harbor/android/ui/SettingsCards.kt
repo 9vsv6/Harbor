@@ -86,7 +86,7 @@ internal fun rememberFlowSlot(kind: FlowKind): FlowSlot = remember { FlowSlot(ki
 
 private val CardCorner = 18.dp
 private val CardInset = 16.dp
-private val CardLine = Color.White.copy(alpha = 0.06f)
+private val CardLine get() = HarborColors.Tint.copy(alpha = 0.06f)
 
 private class CardShape(val top: Int, val bottom: Int, val lines: List<Int>)
 
@@ -268,7 +268,7 @@ internal fun ChoiceMark(on: Boolean) {
         Modifier.size(24.dp).clip(CircleShape).background(if (on) HarborColors.Accent else Color.Transparent)
             .then(if (on) Modifier else Modifier.border(1.5.dp, HarborColors.InkSubtle.copy(alpha = 0.6f), CircleShape)),
         contentAlignment = Alignment.Center,
-    ) { if (on) Icon(Icons.Rounded.Check, "Selected", tint = HarborColors.Canvas, modifier = Modifier.size(16.dp)) }
+    ) { if (on) Icon(Icons.Rounded.Check, "Selected", tint = HarborColors.OnAccent, modifier = Modifier.size(16.dp)) }
 }
 
 /** The accent when on inside a card; Harbor PC's ink switch elsewhere. */

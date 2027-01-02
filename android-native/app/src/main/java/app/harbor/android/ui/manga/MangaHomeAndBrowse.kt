@@ -4,6 +4,7 @@
 // manga.tsx (Collections/Library CTAs), collection-badge.tsx, and private-reading-toggle.tsx.
 package app.harbor.android.ui.manga
 
+import app.harbor.android.ui.theme.PageFade
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -355,6 +356,8 @@ fun MangaHeroBanner(
                 ),
         )
 
+        PageFade(Modifier.fillMaxSize())
+
         // Foreground content
         Row(
             Modifier
@@ -601,7 +604,7 @@ private fun FannedMiniCovers(covers: List<String>) {
                 .height(38.dp)
                 .clip(RoundedCornerShape(5.dp))
                 .background(Brush.linearGradient(listOf(HarborColors.Accent, HarborColors.Accent.copy(alpha = 0.6f))))
-                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(5.dp)),
+                .border(1.dp, HarborColors.Tint.copy(alpha = 0.14f), RoundedCornerShape(5.dp)),
         ) {
             if (c0 != null) AsyncImage(c0, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         }
@@ -900,13 +903,13 @@ private fun TrackerMangaRailBlock(
                     ) {
                         Text(
                             rail.title,
-                            color = if (selected) HarborColors.Canvas else HarborColors.InkMuted,
+                            color = if (selected) HarborColors.OnAccent else HarborColors.InkMuted,
                             fontSize = 12.5.sp,
                             fontWeight = FontWeight.Medium,
                         )
                         Text(
                             rail.items.size.toString(),
-                            color = if (selected) HarborColors.Canvas.copy(alpha = 0.78f) else HarborColors.InkSubtle,
+                            color = if (selected) HarborColors.OnAccent.copy(alpha = 0.78f) else HarborColors.InkSubtle,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Medium,
                         )
@@ -964,8 +967,16 @@ fun MangaContinueRail(
         entries.filter { it.titleStatus != MangaTitleStatus.COMPLETED && it.chapterId.isNotBlank() }.take(20)
     }
     if (visible.isEmpty()) return
+    // A row at its start stays there: a title read on a server just now comes in front of the first one, out of view otherwise.
+    val row = androidx.compose.foundation.lazy.rememberLazyListState()
+    val first = visible.first().id
+    val shownFirst = remember { arrayOf(first) }
+    if (shownFirst[0] != first) {
+        shownFirst[0] = first
+        if (row.firstVisibleItemIndex == 0) row.requestScrollToItem(0)
+    }
     MangaCollapsibleSection(title = "Continue Reading") {
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyRow(state = row, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(visible, key = { it.id }) { entry ->
                 val isCaughtUp = entry.titleStatus == MangaTitleStatus.CAUGHT_UP
                 val showProgressBar = !entry.upNext && !entry.completed && !isCaughtUp
@@ -1071,7 +1082,11 @@ fun MangaBrowseHeader(
     onOpenDownloads: () -> Unit,
 ) {
     val sourcesRevision by MangaSources.revision.collectAsState()
-    val sources = remember(sourcesRevision) { MangaSources.listSources() }
+    val servers by app.harbor.android.data.manga.suwayomi.SuwayomiServers.sources.collectAsState()
+    val listed = remember(sourcesRevision) { MangaSources.listSources() }
+    // A server's extensions stand among the others, each marked as the server's.
+    val sources = remember(listed, servers) { withServerSources(listed, servers, app.harbor.android.data.AdultContent.hidden) }
+    val libraries = remember(listed) { libraryPicks(listed) }
     val langFilter by MangaSources.langFilter.collectAsState()
     val prefs by MangaState.prefs.collectAsState()
     val downloads by MangaState.downloads.collectAsState()
@@ -1248,20 +1263,21 @@ fun MangaBrowseHeader(
         ) {
             if (!narrowControls) searchBox(Modifier.weight(1f).widthIn(min = 140.dp, max = 320.dp))
 
-            val chosen = sources.firstOrNull { it.id == activeSourceId }
+            val chosen = (sources + listed).firstOrNull { it.id == activeSourceId }
+            val library = libraries.firstOrNull { it.id == activeSourceId }
             Box(if (narrowControls) Modifier.weight(1f) else Modifier.widthIn(max = 260.dp)) {
                 BrowseDropdownTrigger(
                     fill = narrowControls,
-                    icon = Icons.Rounded.Public,
-                    label = chosen?.name ?: "All Sources",
+                    icon = library?.icon ?: Icons.Rounded.Public,
+                    label = library?.label ?: chosen?.let { s -> s.via?.let { "${s.name} \u00b7 $it" } ?: s.name } ?: "All Sources",
                     source = chosen,
                     onClick = { sourceMenu = true },
                 )
-                if (sourceMenu) SourcePickerSheet("Sources", "All Sources", Icons.Rounded.Public, sources, chosen?.id, onClose = { sourceMenu = false }) {
+                if (sourceMenu) SourcePickerSheet("Sources", "All Sources", Icons.Rounded.Public, sources, library?.id ?: chosen?.id, onClose = { sourceMenu = false }, before = libraries) {
                     onSelectSource(it ?: MangaSources.ALL_SOURCE_ID)
                 }
             }
-            app.harbor.android.ui.manga.cloudflare.CloudflareButton(chosen, sources, blocked = { problems[it.id] == app.harbor.android.data.manga.SITE_BLOCKS }, site = { sourceSite(context, it) })
+            if (library == null) app.harbor.android.ui.manga.cloudflare.CloudflareButton(chosen, sources, blocked = { problems[it.id] == app.harbor.android.data.manga.SITE_BLOCKS }, site = { sourceSite(context, it) })
             if (!narrowControls) tools()
         }
         }
@@ -1461,8 +1477,8 @@ fun MangaEmptySourcesCard(onManageSources: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text("Manage Sources & Extensions", color = Color(0xFF1A1206), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, tint = Color(0xFF1A1206), modifier = Modifier.size(16.dp))
+            Text("Manage Sources & Extensions", color = HarborColors.OnAccent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, tint = HarborColors.OnAccent, modifier = Modifier.size(16.dp))
         }
     }
 }
@@ -1473,6 +1489,6 @@ private fun WithUpdates(icon: @Composable () -> Unit) {
     val count = app.harbor.android.data.manga.MangaCatalogs.updates.collectAsState(emptyList()).value.sum()
     if (count == 0) icon()
     else androidx.compose.material3.BadgedBox({
-        androidx.compose.material3.Badge(containerColor = HarborColors.Accent, contentColor = HarborColors.Canvas) { Text(if (count > 99) "99+" else "$count", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+        androidx.compose.material3.Badge(containerColor = HarborColors.Accent, contentColor = HarborColors.OnAccent) { Text(if (count > 99) "99+" else "$count", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
     }) { icon() }
 }

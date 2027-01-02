@@ -167,7 +167,7 @@ internal fun LibraryListsTab(repository: Repository, onOpen: (Meta) -> Unit) {
                             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(64.dp).background(Brush.verticalGradient(listOf(Color.Transparent, HarborColors.Surface))))
                         }
                         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(list.name, color = HarborColors.Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium, fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(list.name, color = HarborColors.Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium, fontFamily = HarborFonts.display(HarborDisplay.fontPair), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (list.description.isNotEmpty()) Text(list.description, color = HarborColors.InkMuted, fontSize = 12.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text("${list.items.size} ${if (list.items.size == 1) "item" else "items"}" + listUpdated(list), color = HarborColors.InkSubtle, fontSize = 12.sp)
                         }
@@ -255,7 +255,7 @@ private fun LibraryListDetail(
     if (renaming) LibraryListEditor(list, { renaming = false }) { name, description -> repository.renameList(list.id, name, description); renaming = false }
     if (deleting) Dialog(onDismissRequest = { deleting = false }) {
         Column(Modifier.clip(RoundedCornerShape(16.dp)).background(HarborColors.Elevated).padding(28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text("Delete this list?", color = HarborColors.Ink, fontSize = 22.sp, fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair))
+            Text("Delete this list?", color = HarborColors.Ink, fontSize = 22.sp, fontFamily = HarborFonts.display(HarborDisplay.fontPair))
             Text("\"${list.name}\" and everything in it will be removed. This cannot be undone.", color = HarborColors.InkMuted, fontSize = 13.sp)
             Text("Shared copies on your profile are preserved.", color = HarborColors.InkMuted, fontSize = 12.sp)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
@@ -275,7 +275,7 @@ private fun LibraryListDetail(
                 }
                 Row(verticalAlignment = Alignment.Top) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(list.name, color = HarborColors.Ink, fontSize = 34.sp, lineHeight = 36.sp, fontWeight = FontWeight.Medium, fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair))
+                        Text(list.name, color = HarborColors.Ink, fontSize = 34.sp, lineHeight = 36.sp, fontWeight = FontWeight.Medium, fontFamily = HarborFonts.display(HarborDisplay.fontPair))
                         if (list.description.isNotEmpty()) Text(list.description, color = HarborColors.InkMuted, fontSize = 14.sp, lineHeight = 22.sp)
                         Text("${list.items.size} / $MaxListItems items" + listUpdated(list), color = HarborColors.InkMuted, fontSize = 12.5.sp)
                     }
@@ -303,7 +303,7 @@ private fun LibraryListDetail(
                             DropdownMenu(menu, { menu = false }, containerColor = HarborColors.Elevated) {
                                 DropdownMenuItem(text = { Text("Share list") }, onClick = { menu = false; onShare() })
                                 DropdownMenuItem(text = { Text("Rename list") }, onClick = { menu = false; renaming = true })
-                                DropdownMenuItem(text = { Text("Delete list", color = Color(0xFFF87171)) }, onClick = { menu = false; deleting = true })
+                                DropdownMenuItem(text = { Text("Delete list", color = Color(0xFFF87171).onPage) }, onClick = { menu = false; deleting = true })
                             }
                         }
                     }
@@ -312,7 +312,7 @@ private fun LibraryListDetail(
                 if (query.isNotBlank()) {
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(16.dp)).background(HarborColors.Surface)) {
                         when {
-                            error.isNotEmpty() -> Text(error, color = Color(0xFFF87171), modifier = Modifier.padding(16.dp))
+                            error.isNotEmpty() -> Text(error, color = Color(0xFFF87171).onPage, modifier = Modifier.padding(16.dp))
                             loading && results.isEmpty() -> Text("Searching...", color = HarborColors.InkMuted, modifier = Modifier.padding(16.dp))
                             results.isEmpty() -> Text("No matches. Try another title.", color = HarborColors.InkMuted, modifier = Modifier.padding(16.dp))
                             else -> LazyColumn(Modifier.heightIn(max = 360.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
@@ -357,7 +357,7 @@ private fun LibraryListEditor(list: UserList? = null, onClose: () -> Unit, onSav
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         FillDialogWindow()
         Column(Modifier.padding(16.dp).widthIn(max = 380.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(16.dp)).background(HarborColors.Elevated).verticalScroll(rememberScrollState()).padding(28.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            Text(if (list == null) "New list" else "Rename list", color = HarborColors.Ink, fontSize = 22.sp, fontWeight = FontWeight.Medium, fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair))
+            Text(if (list == null) "New list" else "Rename list", color = HarborColors.Ink, fontSize = 22.sp, fontWeight = FontWeight.Medium, fontFamily = HarborFonts.display(HarborDisplay.fontPair))
             if (list == null) Text("Group the movies and shows you want to keep close.", color = HarborColors.InkMuted, fontSize = 13.sp)
             ListEditorField("List name", name, { name = it.take(60) }, "Weekend watchlist")
             ListEditorField("Description", description, { description = it.take(240) }, "A short note about this list", multiline = true)

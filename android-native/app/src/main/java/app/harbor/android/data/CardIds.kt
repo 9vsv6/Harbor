@@ -48,6 +48,9 @@ object CardIds {
         return true
     }
 
+    /** Grows with each id learned: [knownImdb] can only answer differently once it has. */
+    val learned: Int get() = imdb.size
+
     fun knownImdb(meta: Meta): String? =
         meta.id.substringBefore(':').takeIf { it.startsWith("tt") } ?: imdb[meta.id]?.ifEmpty { null }
 

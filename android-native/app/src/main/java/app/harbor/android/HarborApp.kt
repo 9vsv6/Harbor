@@ -29,7 +29,7 @@ class HarborApp : Application(), coil.ImageLoaderFactory {
     // Posters and backdrops stay on disk between launches: art at a given address never changes,
     // so the cache is used as is instead of asking each server whether it still may.
     override fun newImageLoader(): coil.ImageLoader = coil.ImageLoader.Builder(this)
-        .okHttpClient(app.harbor.android.data.Net.client)
+        .okHttpClient { app.harbor.android.data.Net.client.newBuilder().addInterceptor(app.harbor.android.data.manga.suwayomi.SuwayomiServers).build() }
         .memoryCache { coil.memory.MemoryCache.Builder(this).maxSizePercent(if (smallerImageCache) 0.10 else 0.25).build() }
         .diskCache {
             coil.disk.DiskCache.Builder()
@@ -127,6 +127,7 @@ class HarborApp : Application(), coil.ImageLoaderFactory {
         app.harbor.android.data.Awards.init(this)
         app.harbor.android.data.AwardHistory.init(this)
         app.harbor.android.ui.HarborFonts.assets = assets
+        app.harbor.android.data.theme.ThemeLibrary.load(this)
         app.harbor.android.data.PlayQueue.init(this)
         app.harbor.android.data.StremioSync.init(this)
         app.harbor.android.data.CardIds.init(this)

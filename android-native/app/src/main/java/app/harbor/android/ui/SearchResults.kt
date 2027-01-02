@@ -222,7 +222,7 @@ internal fun TopMatchCard(found: Meta, repository: Repository, wide: Boolean, on
                 Text("TOP MATCH", color = HarborColors.Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp, maxLines = 1)
                 Words(
                     words.name, color = HarborColors.Ink, fontSize = if (wide) 30.sp else 22.sp, lineHeight = if (wide) 34.sp else 26.sp,
-                    fontWeight = FontWeight.Medium, fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    fontWeight = FontWeight.Medium, fontFamily = HarborFonts.display(HarborDisplay.fontPair), maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(kindAndYear(meta), color = HarborColors.InkMuted, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))

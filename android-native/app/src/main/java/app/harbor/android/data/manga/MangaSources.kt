@@ -5,6 +5,8 @@ package app.harbor.android.data.manga
 import eu.kanade.tachiyomi.source.model.FilterList
 import android.content.Context
 import app.harbor.android.data.Net
+import app.harbor.android.data.manga.suwayomi.SuwayomiProvider
+import app.harbor.android.data.manga.suwayomi.SuwayomiServers
 import app.harbor.android.data.manga.tachiyomi.TachiyomiLoader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -51,6 +53,7 @@ object MangaSources {
         appContext = context.applicationContext
         dir = File(appContext.filesDir, "manga_sources").apply { mkdirs() }
         MangaPluginStore.init(appContext)
+        SuwayomiServers.init(appContext)
         _localConfigs.value = readList("local.json", LocalMangaSourceConfig.serializer())
         _htmlConfigs.value = readList("html.json", HtmlSourceConfig.serializer())
         _sourceOrder.value = readList("order.json", String.serializer())
@@ -133,7 +136,7 @@ object MangaSources {
         val mangayomi = MangaPluginStore.mangayomiSources.value.filter { it.enabled }.map { MangayomiJsProvider(it) }
         val locals = if (::appContext.isInitialized) _localConfigs.value.map { LocalMangaProvider(appContext, it) } else emptyList()
         val htmls = _htmlConfigs.value.map { HtmlMangaProvider(it) }
-        val raw = (tachi + plugins + mangayomi + locals + htmls).filterNot { app.harbor.android.data.AdultContent.hidden && it.nsfw }
+        val raw = (tachi + SuwayomiServers.providers() + plugins + mangayomi + locals + htmls).filterNot { app.harbor.android.data.AdultContent.hidden && it.nsfw }
         val order = _sourceOrder.value
         if (order.isEmpty()) return raw
         val rank = order.withIndex().associate { it.value to it.index }
@@ -158,6 +161,9 @@ object MangaSources {
         val out = mutableListOf<MangaSource>()
         TachiyomiLoader.providers.value.forEach { p ->
             out += MangaSource(p.id, p.name, p.baseUrl, MangaSourceKind.TACHIYOMI, p.lang, p.iconUrl, p.nsfw)
+        }
+        SuwayomiServers.servers.value.forEach { s ->
+            out += MangaSource(s.id, SuwayomiServers.label(s.id) ?: s.name, s.baseUrl, MangaSourceKind.SUWAYOMI, "all")
         }
         MangaPluginStore.plugins.value.filter { it.enabled }.forEach { p ->
             out += MangaSource(p.id, p.name, p.baseUrl, MangaSourceKind.PLUGIN, p.lang, p.icon, p.nsfw)
@@ -199,6 +205,8 @@ object MangaSources {
 /** High-level cached Manga API mirroring PC src/lib/manga/api.ts. */
 object MangaApi {
     private const val CALL_TIMEOUT_MS = 14_000L
+    /** A server asks the site itself first. */
+    private const val SHELF_TIMEOUT_MS = 40_000L
     private const val PAGES_TIMEOUT_MS = 25_000L
 
     private data class CacheEntry<T>(val at: Long, val value: T)
@@ -253,6 +261,31 @@ object MangaApi {
 
     /** What the sources updated last; with all of them, only those that tell. */
     suspend fun latest(sourceId: String, offset: Int): List<MangaSummary> = listed(sourceId, { it.hasLatest }) { it.latest(offset) }
+
+    /** A Suwayomi server's library and sources; null for another kind of source, or while it can't be reached. */
+    suspend fun shelves(sourceId: String): SuwayomiProvider.Shelves? = withContext(Dispatchers.IO) {
+        val p = MangaSources.providerById(sourceId) as? SuwayomiProvider ?: return@withContext null
+        quietly { p.shelves() }?.let { s -> SuwayomiProvider.Shelves(s.library.map { it.of(p) }, s.sources).also { rememberSeeds(it.library) } }
+    }
+
+    /** The first page of a server's source, beside its others; null when it didn't come. */
+    suspend fun shelf(sourceId: String, tagId: String, latest: Boolean): List<MangaSummary>? = withContext(Dispatchers.IO) {
+        val p = MangaSources.providerById(sourceId) as? SuwayomiProvider ?: return@withContext null
+        quietly { if (latest) p.latest(0, tagId) else p.popular(0, tagId) }?.map { it.of(p) }?.distinctBy { it.id }?.also(::rememberSeeds)
+    }
+
+    private fun MangaSummary.of(p: MangaProvider) = copy(id = MangaSources.tagId(p.id, id), sourceId = p.id)
+
+    private suspend fun <T> quietly(ask: suspend () -> T): T? = withTimeoutOrNull(SHELF_TIMEOUT_MS) {
+        try {
+            ask()
+        } catch (t: Throwable) {
+            currentCoroutineContext().ensureActive()
+            null
+        }
+    }
+
+    suspend fun latestIn(sourceId: String, offset: Int, tagId: String): List<MangaSummary> = listed(sourceId) { (it as? SuwayomiProvider)?.latest(offset, tagId).orEmpty() }
 
     fun hasLatest(sourceId: String): Boolean =
         if (sourceId == MangaSources.ALL_SOURCE_ID) MangaSources.filteredProviders().any { it.hasLatest } else MangaSources.providerById(sourceId)?.hasLatest == true

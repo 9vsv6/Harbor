@@ -327,7 +327,7 @@ internal fun EbookDetail(
                                 when (item.kind) { "anime" -> "ANIME"; "manga" -> "MANGA"; else -> "SCREEN" },
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = HarborColors.Canvas,
+                                color = HarborColors.OnAccent,
                                 modifier = Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(4.dp)).background(HarborColors.Accent).padding(horizontal = 5.dp, vertical = 2.dp),
                             )
                         }
@@ -448,7 +448,7 @@ private fun SourcesHeader(title: String) =
 
 @Composable
 private fun SourcesPill(label: String, enabled: Boolean, onClick: () -> Unit) {
-    Text(label, color = Color(0xFF1A1206), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+    Text(label, color = HarborColors.OnAccent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
         modifier = Modifier.alpha(if (enabled) 1f else 0.45f).clip(RoundedCornerShape(50)).background(HarborColors.Accent)
             .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 14.dp, vertical = 7.dp))
 }

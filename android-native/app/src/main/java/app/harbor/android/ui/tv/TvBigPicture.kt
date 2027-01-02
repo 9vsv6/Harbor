@@ -156,11 +156,11 @@ val TvServiceTints: Map<String, Color> = mapOf(
 ).mapValues { Color(it.value) }
 
 // --bp-void: the canvas a step darker, behind the focus ring and under the scrims.
-internal val Void = Color(0xFF0E0F11)
-internal val FocusStroke = HarborColors.Ink.copy(alpha = 0.86f)
-internal val Panel = Color(0xFF17181B)
-private val PanelPainter = androidx.compose.ui.graphics.painter.ColorPainter(Panel)
-internal val Edge2 = HarborColors.Ink.copy(alpha = 0.18f)
+internal val Void get() = HarborColors.Rail
+internal val FocusStroke get() = HarborColors.Ink.copy(alpha = 0.86f)
+internal val Panel get() = androidx.compose.ui.graphics.lerp(HarborColors.Canvas, HarborColors.Surface, 0.6f)
+private val PanelPainter get() = androidx.compose.ui.graphics.painter.ColorPainter(Panel)
+internal val Edge2 get() = HarborColors.Ink.copy(alpha = 0.18f)
 
 /** One unit of the 540 dp design height, so a 720 dp television draws the same picture larger. */
 internal val LocalUnit = staticCompositionLocalOf { 1f }
@@ -486,7 +486,7 @@ internal fun TvAmbient(meta: Meta?, headers: Map<String, String> = emptyMap(), w
         // The art takes the right 76 % of the screen.
         Box(Modifier.fillMaxHeight().fillMaxWidth(0.76f).align(Alignment.TopEnd)) {
             val layer: @Composable (String, Modifier, () -> Unit) -> Unit = { url, modifier, onLoaded ->
-                val request = remember(url) { ImageRequest.Builder(context).data(url).size(1280, 720).precision(Precision.INEXACT).apply { headers.forEach { (k, v) -> addHeader(k, v) } }.build() }
+                val request = remember(url) { ambientRequest(context, url, headers) }
                 AsyncImage(request, null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, onSuccess = { onLoaded() }, modifier = modifier.fillMaxSize())
             }
             if (Perf.motion) AmbientFade(art, layer) else art?.let { androidx.compose.runtime.key(it) { layer(it, Modifier) {} } }
@@ -829,7 +829,7 @@ internal fun PosterTile(meta: Meta, focus: FocusRequester?, onFocused: () -> Uni
         width ?: u(121f), 2f / 3f, u(5f), requester, onFocused, onClick = { TvReturnFocus.mark(meta.id); onClick() },
         background = if (poster == null) Panel else Color.Transparent,
     ) { focused ->
-        val request = remember(poster) { poster?.let { ImageRequest.Builder(context).data(it).size(Perf.posterWidthPx, (Perf.posterWidthPx * 1.5f).toInt()).build() } }
+        val request = remember(poster) { poster?.let { posterRequest(context, it) } }
         val swap = app.harbor.android.ui.rememberPosterSwap(meta.id, poster) { size(Perf.posterWidthPx, (Perf.posterWidthPx * 1.5f).toInt()) }
         if (request != null) AsyncImage(
             swap ?: request, title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
@@ -855,7 +855,7 @@ internal fun PosterTile(meta: Meta, focus: FocusRequester?, onFocused: () -> Uni
 }
 
 /** The fade under a card's title, made once rather than on every recomposition of a card. */
-private val PosterTitleFade = Brush.verticalGradient(0.5f to Color.Transparent, 1f to Void)
+private val PosterTitleFade get() = Brush.verticalGradient(0.5f to Color.Transparent, 1f to Void)
 
 @Composable
 internal fun CwTile(item: CwItem, focus: FocusRequester?, onFocused: () -> Unit, onClick: () -> Unit) {
@@ -907,7 +907,7 @@ internal fun CwTile(item: CwItem, focus: FocusRequester?, onFocused: () -> Unit,
                 NameText(title, color = HarborColors.Ink, fontSize = s(11.5f), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Row(
-                Modifier.clip(RoundedCornerShape(u(4f))).background(Color(0xB30E0F11)).padding(horizontal = u(6f), vertical = u(2.5f)),
+                Modifier.clip(RoundedCornerShape(u(4f))).background(Void.copy(alpha = 0.702f)).padding(horizontal = u(6f), vertical = u(2.5f)),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(u(5f)),
             ) {
@@ -1030,16 +1030,16 @@ internal fun startAligned(@Suppress("UNUSED_PARAMETER") leadPx: Float) = object 
 
 // ---- Card marks (bp-card-state-marks: the top-start ribbon) ----
 
-/** "In cinema" for a movie now playing (not a re-run), "New" for this year's titles: a white tag at the top-start. */
+/** "In cinema" for a movie now playing (not a re-run), "New" for the last half year's titles: a white tag at the top-start. */
 @Composable
 private fun CardTag(meta: Meta, modifier: Modifier) {
     if (!app.harbor.android.ui.HarborDisplay.settings.showCardBadges) return
-    val label = remember(meta.id, meta.releaseDate, meta.inTheaters) {
+    val label = remember(meta.id, meta.releaseDate, meta.released, meta.releaseInfo, meta.inTheaters) {
         val rerun = meta.releaseDate?.let { runCatching { java.time.LocalDate.parse(it.take(10)) }.getOrNull() }
             ?.let { java.time.temporal.ChronoUnit.DAYS.between(it, java.time.LocalDate.now()) > 274 } ?: false
         when {
             meta.type == "movie" && meta.inTheaters && !rerun -> "IN CINEMA"
-            meta.year == java.time.Year.now().value.toString() -> "NEW"
+            meta.isNew() -> "NEW"
             else -> null
         }
     } ?: return
@@ -1060,7 +1060,7 @@ private fun ServiceSpotlight(service: TvService, modifier: Modifier) {
             Box(Modifier.width(u(39f)).height(1.dp).background(HarborColors.Ink.copy(alpha = 0.4f)))
             AsyncImage(
                 "file:///android_asset/${service.logo}", service.name, contentScale = ContentScale.Fit, alignment = Alignment.BottomStart,
-                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color.White),
+                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(HarborColors.Tint),
                 modifier = Modifier.padding(top = u(4f)).height(u(48f)).widthIn(max = u(175f)),
             )
             Text("Straight into the apps you already pay for.", color = HarborColors.InkMuted, fontSize = s(9f), fontWeight = FontWeight.Medium)

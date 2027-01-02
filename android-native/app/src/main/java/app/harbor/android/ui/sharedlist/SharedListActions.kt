@@ -369,7 +369,7 @@ fun ListShareDialog(
                         "Share list",
                         color = HarborColors.Ink,
                         fontSize = 19.sp,
-                        fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+                        fontFamily = HarborFonts.display(HarborDisplay.fontPair),
                         modifier = Modifier.weight(1f),
                     )
                     IconButton(onClick = onClose, modifier = Modifier.size(36.dp)) {

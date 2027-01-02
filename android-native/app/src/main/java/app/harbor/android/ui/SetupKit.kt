@@ -90,7 +90,7 @@ import kotlinx.serialization.json.contentOrNull
 /** The mark and "Harbor", its "o" tipped over as on PC. */
 @Composable
 internal fun HarborWordmark(size: Int, modifier: Modifier = Modifier, weight: FontWeight = FontWeight.Medium) {
-    val font = HarborFonts.display(HarborDisplay.settings.fontPair)
+    val font = HarborFonts.display(HarborDisplay.fontPair)
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Row(modifier.clearAndSetSemantics { contentDescription = "Harbor" }, verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(R.drawable.harbor_mark), null, tint = HarborColors.Ink, modifier = Modifier.padding(end = (size * 0.2f).dp).size((size * 1.05f).dp))
@@ -248,7 +248,7 @@ internal fun SetupHarborDialog(repository: Repository, onClose: () -> Unit) {
                 Icon(painterResource(R.drawable.harbor_mark), null, tint = HarborColors.Ink, modifier = Modifier.size(32.dp))
                 Text(
                     "Harbor account", color = HarborColors.Ink, fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.5).sp,
-                    fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair), modifier = Modifier.padding(horizontal = 12.dp).weight(1f),
+                    fontFamily = HarborFonts.display(HarborDisplay.fontPair), modifier = Modifier.padding(horizontal = 12.dp).weight(1f),
                 )
                 Box(Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button) { dismiss() }, contentAlignment = Alignment.Center) {
                     Icon(Icons.Rounded.Close, "Close", tint = HarborColors.InkMuted, modifier = Modifier.size(19.dp))
@@ -359,7 +359,7 @@ private val Wall = listOf(
 ).map { "https://image.tmdb.org/t/p/w342/$it.jpg" }
 
 @Composable
-private fun SetupBackdrop() {
+internal fun SetupBackdrop() {
     Box(Modifier.fillMaxSize().clipToBounds()) {
         Row(Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.46f).alpha(0.07f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Wall.chunked(3).forEachIndexed { i, column -> PosterColumn(column, 10.dp, 8.dp, 1, up = i == 0, moving = false, Modifier.weight(1f)) }
@@ -377,95 +377,4 @@ private fun SetupBackdrop() {
             },
         )
     }
-}
-
-/**
- * bp-onboarding-frame.tsx: the progress bars, the question at the left with what it is about, the choices at the
- * right, and the actions along the bottom. [step] is null on a page that isn't one of the steps. The heading and
- * the actions make way while the keyboard is up.
- */
-@Composable
-internal fun SetupTvFrame(
-    step: Int?,
-    steps: List<Int>,
-    /** Where the remote lands coming down from the choices: going on, never "Skip setup" because it was nearer. */
-    railFocus: FocusRequester,
-    eyebrow: String,
-    headline: String,
-    body: String,
-    typing: Boolean = false,
-    mark: Int? = null,
-    aside: (@Composable ColumnScope.() -> Unit)? = null,
-    rail: @Composable RowScope.() -> Unit,
-    decision: @Composable ColumnScope.() -> Unit,
-) {
-    Box(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
-        SetupBackdrop()
-        Column(Modifier.fillMaxSize().imePadding().padding(horizontal = TvInsets.Gutter)) {
-            if (!typing) Column(Modifier.padding(top = maxOf(28.dp, TvInsets.SafeY + 8.dp)), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (step != null) SetupProgressBars(steps.indexOf(step), steps.size)
-                Text(I18n.tr(eyebrow).uppercase(), color = HarborColors.InkMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.2.sp)
-            }
-            Row(Modifier.weight(1f).padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(36.dp)) {
-                Column(Modifier.fillMaxWidth(0.36f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(
-                            headline, color = HarborColors.Ink, fontSize = 28.sp, lineHeight = 31.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp,
-                            fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair), modifier = Modifier.weight(1f, fill = false),
-                        )
-                        mark?.let {
-                            Box(Modifier.size(30.dp).clip(CircleShape).background(HarborColors.Elevated).border(1.dp, HarborColors.Ink.copy(alpha = 0.18f), CircleShape), contentAlignment = Alignment.Center) {
-                                androidx.compose.foundation.Image(painterResource(it), null, Modifier.size(18.dp).clip(RoundedCornerShape(4.dp)))
-                            }
-                        }
-                    }
-                    Text(body, color = HarborColors.InkSubtle, fontSize = 14.sp, lineHeight = 21.sp)
-                    aside?.invoke(this)
-                }
-                Column(
-                    Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp), content = decision,
-                )
-            }
-            if (!typing) Row(
-                Modifier.fillMaxWidth().padding(top = 14.dp, bottom = maxOf(28.dp, TvInsets.SafeY + 8.dp)),
-                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
-            ) {
-                HarborWordmark(24, Modifier.alpha(0.4f))
-                Spacer(Modifier.weight(1f))
-                @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
-                Row(
-                    Modifier.focusProperties { enter = { railFocus } }.focusGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically, content = rail,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SetupProgressBars(at: Int, total: Int) {
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        repeat(total) { i ->
-            val width by animateDpAsState(if (i == at) 32.dp else 15.dp, tween(240), label = "setup-bar")
-            val ink by animateColorAsState(HarborColors.Ink.copy(alpha = if (i == at) 1f else if (i < at) 0.42f else 0.12f), tween(240), label = "setup-ink")
-            Box(Modifier.width(width).height(3.dp).clip(RoundedCornerShape(50)).background(ink))
-        }
-    }
-}
-
-/** One of the bottom row's actions. Only the one under the remote is filled, so there is never a second pill to mistake for it. */
-@Composable
-internal fun SetupRailButton(text: String, enabled: Boolean, modifier: Modifier = Modifier, primary: Boolean = false, onClick: () -> Unit) {
-    val source = remember { MutableInteractionSource() }
-    val focused by source.collectIsFocusedAsState()
-    val shape = RoundedCornerShape(8.dp)
-    Box(
-        modifier.height(40.dp).clip(shape)
-            .background(if (focused) HarborColors.Ink else HarborColors.Ink.copy(alpha = if (primary) 0.16f else 0.06f))
-            .border(1.dp, if (focused || primary) Color.Transparent else HarborColors.Ink.copy(alpha = 0.18f), shape)
-            // Stays in reach while it saves: a disabled button would drop the ring.
-            .clickable(source, null, role = Role.Button) { if (enabled) onClick() }.padding(horizontal = 20.dp),
-        contentAlignment = Alignment.Center,
-    ) { Text(text, color = if (focused) HarborColors.Canvas else HarborColors.Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
 }

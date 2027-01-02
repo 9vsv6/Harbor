@@ -267,7 +267,7 @@ internal fun ProfileOrderBadge(place: Int, modifier: Modifier = Modifier) {
     val on = place > 0
     Box(modifier.size(24.dp).clip(CircleShape).background(if (on) HarborColors.Accent else Color(0x66000000))
         .border(1.5.dp, if (on) Color.Transparent else Color(0x80FFFFFF), CircleShape), contentAlignment = Alignment.Center) {
-        if (on) Text("$place", color = HarborColors.Canvas, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold)
+        if (on) Text("$place", color = HarborColors.OnAccent, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold)
     }
 }
 

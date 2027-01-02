@@ -1,5 +1,7 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.PageFade
+import app.harbor.android.ui.theme.harborPage
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -88,7 +90,7 @@ private fun BackBar(onBack: () -> Unit) {
     if (Perf.isTv) return
     // A shade behind the status bar, so the page doesn't scroll under the clock.
     Column {
-        Box(Modifier.fillMaxWidth().windowInsetsTopHeight(androidx.compose.foundation.layout.WindowInsets.statusBars).background(HarborColors.Canvas))
+        Box(Modifier.fillMaxWidth().windowInsetsTopHeight(androidx.compose.foundation.layout.WindowInsets.statusBars).harborPage())
         Box(Modifier.fillMaxWidth().height(14.dp).background(Brush.verticalGradient(0f to HarborColors.Canvas, 1f to Color.Transparent)))
     }
     IconButton(onClick = onBack, modifier = Modifier.statusBarsPadding().padding(4.dp)) {
@@ -123,7 +125,7 @@ fun PersonScreen(repository: Repository, id: Int?, name: String, onBack: () -> U
     val wide = pageWide()
     val side = if (wide) 40.dp else 16.dp
     var sort by rememberSaveable { mutableStateOf(CreditSort.Popularity) }
-    Box(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
+    Box(Modifier.fillMaxSize().harborPage()) {
         when {
             key == null -> Column(Modifier.fillMaxSize().padding(top = 120.dp, start = 24.dp, end = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 NameText(name, color = HarborColors.Ink, fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
@@ -167,6 +169,7 @@ private fun PersonHead(p: PersonDetail, awards: List<AwardEntry>, side: Dp, wide
         if (backdrop != null) {
             AsyncImage(backdrop, null, contentScale = ContentScale.Crop, alpha = 0.35f, modifier = Modifier.fillMaxWidth().height(if (wide) 360.dp else 300.dp))
             Box(Modifier.fillMaxWidth().height(if (wide) 360.dp else 300.dp).background(Brush.verticalGradient(0f to HarborColors.Canvas.copy(alpha = 0.3f), 1f to HarborColors.Canvas)))
+            PageFade(Modifier.fillMaxWidth().height(if (wide) 360.dp else 300.dp))
         }
         val info: @Composable () -> Unit = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -177,7 +180,7 @@ private fun PersonHead(p: PersonDetail, awards: List<AwardEntry>, side: Dp, wide
                 val nameSize = fitTitleSize(p.name, if (wide) 48f else 34f)
                 NameText(
                     p.name, color = HarborColors.Ink, fontSize = nameSize.sp, lineHeight = (nameSize * 1.08f).sp, maxLines = 3,
-                    fontWeight = FontWeight.Medium, fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+                    fontWeight = FontWeight.Medium, fontFamily = HarborFonts.display(HarborDisplay.fontPair),
                 )
                 val facts = listOfNotNull(
                     p.birthday?.let { b -> app.harbor.android.i18n.I18n.with("Born {name}", prettyDate(b)) + (age(b, p.deathday)?.let { if (p.deathday == null) " · age $it" else "" } ?: "") },
@@ -250,7 +253,7 @@ private fun AwardChip(label: String, won: Boolean, onClick: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text("🏆", fontSize = 12.sp)
-        Text(label, color = if (won) Color(0xFFE8C374) else HarborColors.InkMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = if (won) Color(0xFFE8C374).onPage else HarborColors.InkMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -364,14 +367,14 @@ fun AwardsScreen(onBack: () -> Unit, onRoute: (String) -> Unit) {
     if (Perf.isTv && awards?.isNotEmpty() == true) LaunchedEffect(Unit) { kotlinx.coroutines.delay(150); runCatching { first.requestFocus() } }
     val wide = pageWide()
     val side = if (wide) 40.dp else 16.dp
-    Box(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
+    Box(Modifier.fillMaxSize().harborPage()) {
         val list = awards
         if (list == null) Loading(Modifier.padding(top = 160.dp))
         else LazyColumn(contentPadding = PaddingValues(start = side, end = side, top = if (Perf.isTv) 12.dp else 116.dp, bottom = 48.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("AWARDS", color = HarborColors.InkSubtle, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp)
-                    Text("The honours", color = HarborColors.Ink, fontSize = 34.sp, fontWeight = FontWeight.Medium, fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair))
+                    Text("The honours", color = HarborColors.Ink, fontSize = 34.sp, fontWeight = FontWeight.Medium, fontFamily = HarborFonts.display(HarborDisplay.fontPair))
                     Text("Winners and nominees by year, from the Oscars to the Golden Bear.", color = HarborColors.InkMuted, fontSize = 15.sp)
                 }
             }
@@ -410,7 +413,7 @@ fun AwardScreen(key: String, onBack: () -> Unit, onOpen: (Meta) -> Unit, onRoute
     }
     val wide = pageWide()
     val side = if (wide) 40.dp else 16.dp
-    Box(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
+    Box(Modifier.fillMaxSize().harborPage()) {
         val a = award
         when {
             missing -> EmptyState("No history for this award", "Harbor has no winners on record for it yet.", Modifier.padding(top = 120.dp))
@@ -426,7 +429,7 @@ fun AwardScreen(key: String, onBack: () -> Unit, onOpen: (Meta) -> Unit, onRoute
                     item(key = "head") {
                         Column(Modifier.padding(horizontal = side), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("🏆  ${app.harbor.android.i18n.I18n.tr(a.shorthand.ifEmpty { a.title })}".uppercase(), color = tint, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.5.sp)
-                            Text(a.title, color = HarborColors.Ink, fontSize = if (wide) 46.sp else 34.sp, lineHeight = if (wide) 48.sp else 37.sp, fontWeight = FontWeight.Medium, fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair))
+                            Text(a.title, color = HarborColors.Ink, fontSize = if (wide) 46.sp else 34.sp, lineHeight = if (wide) 48.sp else 37.sp, fontWeight = FontWeight.Medium, fontFamily = HarborFonts.display(HarborDisplay.fontPair))
                             if (a.tagline.isNotEmpty()) Text(a.tagline, color = HarborColors.InkSubtle, fontSize = 13.sp)
                             if (a.description.isNotEmpty()) Text(a.description, color = HarborColors.InkMuted, fontSize = 15.sp, lineHeight = 23.sp, modifier = Modifier.padding(top = 4.dp))
                         }

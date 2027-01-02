@@ -1,5 +1,6 @@
 package app.harbor.android.ui.devices
 
+import app.harbor.android.ui.theme.harborPage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -65,6 +66,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.harbor.android.data.devices.DeviceCard
@@ -113,9 +115,9 @@ internal fun deviceState(card: DeviceCard, options: DeviceOptions): String = whe
 internal fun pairedOn(at: Long): String = I18n.tr("Paired through your Harbor account on {date}")
     .replace("{date}", java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(at)))
 
-/** Harbor's Your Devices page (views/devices.tsx) on phones and tablets. */
+/** Harbor's Your Devices page (views/devices.tsx) on phones and tablets. [top]: over the title when it has no Back. */
 @Composable
-fun DevicesPage(onBack: (() -> Unit)?) {
+fun DevicesPage(onBack: (() -> Unit)?, top: Dp = 64.dp) {
     val network = DeviceNetwork.instance ?: return
     val cards by network.cards.collectAsState(emptyList())
     val records by network.records.collectAsState()
@@ -132,7 +134,7 @@ fun DevicesPage(onBack: (() -> Unit)?) {
     Box(Modifier.fillMaxSize()) {
     LazyVerticalGrid(
         GridCells.Adaptive(320.dp),
-        Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding(),
+        Modifier.fillMaxSize().harborPage().statusBarsPadding(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = if (remote?.visible == false) maxOf(LocalBarInset.current, 84.dp) + 74.dp else maxOf(LocalBarInset.current, 40.dp) + 16.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -140,10 +142,10 @@ fun DevicesPage(onBack: (() -> Unit)?) {
         fun full(key: String, content: @Composable () -> Unit) = item(key = key, span = { GridItemSpan(maxLineSpan) }) { content() }
         full("header") {
             // On tablets the app's search bar sits at the top, so the title starts under it.
-            Row(Modifier.fillMaxWidth().padding(top = if (onBack == null) 64.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(top = if (onBack == null) top else 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (onBack != null) IconButton(onClick = onBack, modifier = Modifier.offset(x = (-8).dp)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = HarborColors.Ink) }
                 Text("Your Devices", color = HarborColors.Ink, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.4).sp, modifier = Modifier.weight(1f))
-                Pill(if (adding) "Cancel" else "Pair device", if (adding) Icons.Rounded.Close else Icons.Rounded.Add, HarborColors.Accent, HarborColors.Canvas) { adding = !adding }
+                Pill(if (adding) "Cancel" else "Pair device", if (adding) Icons.Rounded.Close else Icons.Rounded.Add, HarborColors.Accent, HarborColors.OnAccent) { adding = !adding }
             }
         }
         if (adding) full("pair") { PageCard { PairDevice(network) { adding = false } } }
@@ -208,7 +210,7 @@ fun DevicesPage(onBack: (() -> Unit)?) {
 private fun SetupPage(network: DeviceNetwork, options: DeviceOptions, onClose: () -> Unit) {
     androidx.activity.compose.BackHandler(onBack = onClose)
     Box(
-        Modifier.fillMaxSize().background(HarborColors.Canvas).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {}.statusBarsPadding(),
+        Modifier.fillMaxSize().harborPage().clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {}.statusBarsPadding(),
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(
@@ -273,7 +275,7 @@ private fun Device(network: DeviceNetwork, card: DeviceCard, options: DeviceOpti
                     Pill(if (synced == null) "Forget" else "Forget on this device", ink = Danger) { onConfirm(false); network.forget(card.id, everywhere = false) }
                     if (synced != null) Pill("Forget on all my devices", ink = Danger) { onConfirm(false); network.forget(card.id, everywhere = true) }
                 } else {
-                    if (card.remote && !card.external) Pill("Remote", back = HarborColors.Accent, ink = HarborColors.Canvas) { RemoteSession.open(card.id, card.name) }
+                    if (card.remote && !card.external) Pill("Remote", back = HarborColors.Accent, ink = HarborColors.OnAccent) { RemoteSession.open(card.id, card.name) }
                     if (card.manage && !card.external) Pill("Settings", onClick = onSettings)
                     if (card.canConnect) Pill("Connect") { network.connect(card.id) }
                     Pill("Forget", ink = HarborColors.InkMuted) { onConfirm(true) }
@@ -313,7 +315,7 @@ private fun PairDevice(network: DeviceNetwork, external: Boolean = false, onPair
         )
         Error(state.error)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Pill("Pair", back = HarborColors.Accent, ink = HarborColors.Canvas, enabled = !state.busy && code.length == DeviceCrypto.CODE_LENGTH) { flow.submit(code) }
+            Pill("Pair", back = HarborColors.Accent, ink = HarborColors.OnAccent, enabled = !state.busy && code.length == DeviceCrypto.CODE_LENGTH) { flow.submit(code) }
             Pill("Back") { flow.back() }
             if (state.busy) Spinner()
         }

@@ -101,7 +101,7 @@ internal fun UnreadBadge(count: Int, modifier: Modifier = Modifier) {
         modifier.defaultMinSize(minWidth = 18.dp).height(18.dp).clip(CircleShape).background(HarborColors.Accent).padding(horizontal = 5.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(if (count > 99) "99+" else count.toString(), color = HarborColors.Canvas, fontSize = 11.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold)
+        Text(if (count > 99) "99+" else count.toString(), color = HarborColors.OnAccent, fontSize = 11.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -146,7 +146,7 @@ internal fun NotificationPanel(repository: Repository, tablet: Boolean, onOpenPr
             val sideways = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
             val shape = if (tablet) RoundedCornerShape(20.dp) else RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
             Column(
-                (if (tablet) Modifier.align(Alignment.BottomStart).padding(start = 100.dp, top = 16.dp, bottom = 16.dp).width(420.dp).heightIn(max = 680.dp)
+                (if (tablet) Modifier.align(Alignment.TopEnd).padding(end = 24.dp, top = 66.dp, bottom = 16.dp).width(420.dp).heightIn(max = 680.dp)
                 else Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(if (sideways) 0.94f else 0.86f))
                     .clip(shape).background(HarborColors.Surface).border(1.dp, HarborColors.EdgeSoft, shape)
                     // Taps on the panel stay on it.
@@ -205,7 +205,7 @@ private fun PanelPill(label: String, primary: Boolean = false, onClick: () -> Un
     Box(
         Modifier.heightIn(min = 36.dp).clip(CircleShape).background(if (primary) HarborColors.Accent else HarborColors.Elevated).clickable(onClick = onClick).padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(label, color = if (primary) HarborColors.Canvas else HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+    ) { Text(label, color = if (primary) HarborColors.OnAccent else HarborColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
 }
 
 @Composable

@@ -1,5 +1,7 @@
 package app.harbor.android.ui.devices
 
+import app.harbor.android.ui.onPage
+import app.harbor.android.ui.theme.harborPage
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -74,8 +76,8 @@ import kotlin.math.abs
 import kotlin.math.round
 
 private val CardShape = RoundedCornerShape(18.dp)
-private val RowDivider = Color.White.copy(alpha = 0.06f)
-private val DangerInk = Color(0xFFF87171)
+private val RowDivider get() = HarborColors.Tint.copy(alpha = 0.06f)
+private val DangerInk get() = Color(0xFFF87171).onPage
 
 private val NULLABLE_RANGES = setOf(
     "animeWatchedThreshold",
@@ -134,7 +136,7 @@ fun DeviceSettingsPage(id: String, name: String, onClose: () -> Unit) {
     Box(
         Modifier
             .fillMaxSize()
-            .background(HarborColors.Canvas)
+            .harborPage()
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -270,7 +272,7 @@ private fun ActionPill(
     onClick: () -> Unit,
 ) {
     val bg = if (accent) HarborColors.Accent else HarborColors.Elevated
-    val ink = if (accent) HarborColors.Canvas else HarborColors.Ink
+    val ink = if (accent) HarborColors.OnAccent else HarborColors.Ink
     Row(
         Modifier
             .clip(CircleShape)
@@ -671,7 +673,7 @@ private fun ColorSettingRow(
             swatches.forEach { hex ->
                 val color = parseHexColor(hex) ?: return@forEach
                 val selected = hex.equals(current, ignoreCase = true)
-                val checkTint = if (isLightColor(color)) HarborColors.Canvas else Color.White
+                val checkTint = if (isLightColor(color)) Color(0xFF121316) else Color.White
                 val swatchLabel = if (selected) "$hex, ${I18n.tr("Selected")}" else hex
                 Box(
                     Modifier

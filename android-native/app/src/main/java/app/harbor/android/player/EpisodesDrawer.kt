@@ -79,9 +79,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-private val Ink = PlayerMenuColors.Ink
-private val InkMuted = PlayerMenuColors.InkMuted
-private val InkSubtle = PlayerMenuColors.InkSubtle
+private val Ink get() = PlayerMenuColors.Ink
+private val InkMuted get() = PlayerMenuColors.InkMuted
+private val InkSubtle get() = PlayerMenuColors.InkSubtle
 
 /** The release's play button: the accent laid over the page's black. */
 private val PlayFill get() = HarborColors.Accent.copy(alpha = 0.82f).compositeOver(PlayerMenuColors.Canvas)
@@ -155,9 +155,9 @@ internal fun EpisodesDrawer(state: PlayerState, actions: PlayerActions, modifier
                 androidx.compose.material3.Text(label, color = InkSubtle, fontSize = 10.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold,
                     letterSpacing = if (I18n.rtl) androidx.compose.ui.unit.TextUnit.Unspecified else 3.sp)
                 NameText(browsing?.name ?: state.title, color = Ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair))
+                    fontFamily = HarborFonts.display(HarborDisplay.fontPair))
             }
-            Box(Modifier.size(38.dp).clip(CircleShape).background(Color(0x1AFFFFFF)).clickable { state.panel = null }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(38.dp).clip(CircleShape).background(HarborColors.Tint.copy(alpha = 0.102f)).clickable { state.panel = null }, contentAlignment = Alignment.Center) {
                 Icon(painterResource(R.drawable.player_close), "Close", tint = InkMuted, modifier = Modifier.size(18.dp))
             }
         }
@@ -229,7 +229,7 @@ private fun Picker(label: String, choices: List<Pair<String, Boolean>>, onPick: 
     var open by remember { mutableStateOf(false) }
     Box {
         Row(
-            Modifier.height(32.dp).widthIn(max = 150.dp).clip(CircleShape).background(Color(0x1AFFFFFF)).clickable { open = true }.padding(start = 13.dp, end = 9.dp),
+            Modifier.height(32.dp).widthIn(max = 150.dp).clip(CircleShape).background(HarborColors.Tint.copy(alpha = 0.102f)).clickable { open = true }.padding(start = 13.dp, end = 9.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             NameText(label, color = Ink, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
@@ -238,7 +238,7 @@ private fun Picker(label: String, choices: List<Pair<String, Boolean>>, onPick: 
         DropdownMenu(open, onDismissRequest = { open = false }, containerColor = PlayerMenuColors.Elevated, modifier = Modifier.heightIn(max = 260.dp)) {
             choices.forEachIndexed { index, (name, on) ->
                 NameText(
-                    name, color = if (on) PlayerMenuColors.Canvas else InkMuted, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    name, color = if (on) HarborColors.OnAccent else InkMuted, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = 6.dp).widthIn(min = 140.dp, max = 260.dp).clip(RoundedCornerShape(8.dp)).background(if (on) HarborColors.Accent else Color.Transparent)
                         .clickable { open = false; onPick(index) }.padding(horizontal = 12.dp, vertical = 9.dp),
                 )
@@ -278,7 +278,7 @@ private fun NextDownload(state: PlayerState, actions: PlayerActions, saved: Map<
 internal fun MenuSwitch(on: Boolean) = Box(
     Modifier.size(width = 38.dp, height = 22.dp).clip(CircleShape).background(if (on) HarborColors.Accent else PlayerMenuColors.Raised).padding(3.dp),
     contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
-) { Box(Modifier.size(16.dp).clip(CircleShape).background(if (on) PlayerMenuColors.Canvas else Color.White)) }
+) { Box(Modifier.size(16.dp).clip(CircleShape).background(if (on) HarborColors.OnAccent else HarborColors.Tint)) }
 
 @Composable
 private fun EpisodeCard(
@@ -314,9 +314,9 @@ private fun EpisodeCard(
                         Modifier.weight(1f).height(34.dp).clip(CircleShape).background(PlayFill).clickable(onClick = onPlay),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                     ) {
-                        if (playing) Icon(painterResource(R.drawable.player_restart), null, tint = PlayerMenuColors.Canvas, modifier = Modifier.size(14.dp))
-                        else Icon(Icons.Rounded.PlayArrow, null, tint = PlayerMenuColors.Canvas, modifier = Modifier.size(19.dp))
-                        Text(if (playing) "Restart" else "Play", color = PlayerMenuColors.Canvas, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        if (playing) Icon(painterResource(R.drawable.player_restart), null, tint = HarborColors.OnAccent, modifier = Modifier.size(14.dp))
+                        else Icon(Icons.Rounded.PlayArrow, null, tint = HarborColors.OnAccent, modifier = Modifier.size(19.dp))
+                        Text(if (playing) "Restart" else "Play", color = HarborColors.OnAccent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }
                     if (canDownload) Round(onDownload) {
                         when {
@@ -331,7 +331,7 @@ private fun EpisodeCard(
         }
         if (expanded) {
             val story = video.overview?.takeIf { it.isNotBlank() }
-            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0x66111214)).padding(10.dp)) {
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(PlayerMenuColors.Canvas.copy(alpha = 0.4f)).padding(10.dp)) {
                 if (story == null) Text("No description available.", color = InkSubtle, fontSize = 12.sp)
                 else NameText(story, color = InkMuted, fontSize = 12.5.sp, lineHeight = 18.sp, modifier = if (hidden) Modifier.blur(8.dp) else Modifier)
             }

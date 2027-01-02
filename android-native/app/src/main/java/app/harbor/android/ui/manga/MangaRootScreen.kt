@@ -2,6 +2,8 @@
 // Phones and tablets ONLY (never shown on Android TV / Perf.isTv).
 package app.harbor.android.ui.manga
 
+import androidx.lifecycle.repeatOnLifecycle
+import app.harbor.android.ui.theme.harborPage
 import androidx.compose.runtime.mutableIntStateOf
 import eu.kanade.tachiyomi.source.model.FilterList
 import androidx.activity.compose.BackHandler
@@ -35,6 +37,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.remember
@@ -51,6 +54,8 @@ import app.harbor.android.data.manga.MangaApi
 import app.harbor.android.data.manga.MangaChapter
 import app.harbor.android.data.manga.MangaCompletionContext
 import app.harbor.android.data.manga.MangaSources
+import app.harbor.android.data.manga.suwayomi.SuwayomiProvider
+import app.harbor.android.data.manga.suwayomi.SuwayomiServers
 import app.harbor.android.data.manga.MangaState
 import app.harbor.android.data.manga.MangaSummary
 import app.harbor.android.data.manga.MangaTitleStatus
@@ -61,9 +66,11 @@ import app.harbor.android.ui.follow
 import app.harbor.android.ui.HarborColors
 import app.harbor.android.ui.LocalBarInset
 import app.harbor.android.ui.PhoneTopBar
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.size
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private sealed interface MangaScreenMode {
     data object Browse : MangaScreenMode
@@ -106,7 +113,10 @@ fun MangaRootScreen(
     // Issues finished offline go out now.
     LaunchedEffect(trackers.metron?.token) { trackers.metron?.let(app.harbor.android.data.manga.MetronSync::send) }
     val progressList by MangaState.progress.collectAsState()
-    val activeSourceId by MangaSources.activeSourceId.collectAsState()
+    // A Suwayomi server and, after it, the one of its sources that's listed, or its library.
+    val picked by MangaSources.activeSourceId.collectAsState()
+    val activeSourceId = picked.substringBefore(SuwayomiServers.SHELF)
+    val shelf = picked.substringAfter(SuwayomiServers.SHELF, "").ifEmpty { null }
     val sourcesRevision by MangaSources.revision.collectAsState()
     val syncToast by MangaState.syncToast.collectAsState()
 
@@ -173,17 +183,46 @@ fun MangaRootScreen(
     }
 
     // Another source starts again at what's popular, without the last one's filters.
-    var listing by remember(activeSourceId) { mutableStateOf("popular") }
-    var statusFilter by remember(activeSourceId) { mutableStateOf("all") }
+    var listing by remember(picked) { mutableStateOf("popular") }
+    var statusFilter by remember(picked) { mutableStateOf("all") }
     // The sheet's filters (null until they're there) and the ones the list was asked for with.
     var filters by remember(activeSourceId, sourcesRevision) { mutableStateOf<FilterList?>(null) }
-    var applied by remember(activeSourceId, sourcesRevision) { mutableStateOf<FilterList?>(null) }
+    var applied by remember(picked, sourcesRevision) { mutableStateOf<FilterList?>(null) }
     var asked by remember { mutableIntStateOf(0) }
     var filtersOpen by remember { mutableStateOf(false) }
-    val hasLatest = remember(activeSourceId, sourcesRevision) { MangaApi.hasLatest(activeSourceId) }
+    // A whole Suwayomi server, opened from its card: its library and extensions on a row each.
+    var shelves by remember(activeSourceId) { mutableStateOf<SuwayomiProvider.Shelves?>(null) }
+    var readingShelves by remember(activeSourceId) { mutableStateOf(false) }
+    val libraryChanges by SuwayomiServers.libraryChanges.collectAsState()
+    val serverSources by SuwayomiServers.sources.collectAsState()
+    LaunchedEffect(sourcesRevision, asked) { withContext(Dispatchers.IO) { SuwayomiServers.readSources() } }
+    // What you read on a server in another app, each time Harbor comes back to the front too.
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(sourcesRevision, asked, owner) {
+        owner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) { withContext(Dispatchers.IO) { SuwayomiServers.readHistory() } }
+    }
+    // The extension picked was removed on its server.
+    LaunchedEffect(picked, serverSources) {
+        val its = serverSources[activeSourceId].orEmpty()
+        if (shelf != null && shelf != LIBRARY_SHELF && its.isNotEmpty() && its.none { it.id == shelf }) MangaSources.setActiveSource(MangaSources.ALL_SOURCE_ID)
+    }
+    LaunchedEffect(activeSourceId, shelf == null || shelf == LIBRARY_SHELF, sourcesRevision, asked, libraryChanges) {
+        if (shelf != null && shelf != LIBRARY_SHELF) return@LaunchedEffect
+        readingShelves = true
+        MangaApi.shelves(activeSourceId)?.let { shelves = it }
+        readingShelves = false
+    }
+    val favorites by MangaState.favorites.collectAsState()
+    val serverLibrary = remember(shelves, favorites) {
+        shelves?.let { s -> (s.library + favorites.filter { it.sourceId == activeSourceId }.mapNotNull { MangaState.savedSummary(it.id) }).distinctBy { it.id } }.orEmpty()
+    }
+    val hasLatest = remember(picked, sourcesRevision, serverSources) {
+        MangaApi.hasLatest(activeSourceId) && (shelf == null || serverSources[activeSourceId]?.firstOrNull { it.id == shelf }?.supportsLatest == true)
+    }
+    val shelfRows = remember(activeSourceId, sourcesRevision, listing, asked) { mutableStateMapOf<String, List<MangaSummary>?>() }
     LaunchedEffect(filtersOpen, filters, activeSourceId) { if (filtersOpen && filters == null) filters = MangaApi.filters(activeSourceId) }
 
-    LaunchedEffect(activeSourceId, query, sourcesRevision, listing, applied, asked) {
+    LaunchedEffect(activeSourceId, query, sourcesRevision, listing, applied, asked, shelf) {
         if (!MangaSources.hasAnySource()) {
             items = emptyList()
             popularItems = emptyList()
@@ -198,13 +237,21 @@ fun MangaRootScreen(
         pagesLoaded = 1
         hasMore = false
         loadingMore = false
-        if (q.isNotEmpty() && activeSourceId == MangaSources.ALL_SOURCE_ID) {
+        val at = shelf
+        if (at == LIBRARY_SHELF) {
+            // Listed from what's already here.
+            searchGroups = emptyList()
+            items = emptyList()
+        } else if (q.isNotEmpty() && activeSourceId == MangaSources.ALL_SOURCE_ID) {
             searchGroups = MangaApi.searchGrouped(q)
             items = searchGroups.flatMap { it.items }
         } else {
             searchGroups = emptyList()
             val chosen = applied
             val loaded = when {
+                at != null && q.isNotEmpty() -> MangaApi.search(activeSourceId, q, 0, at)
+                at != null && listing == "latest" -> MangaApi.latestIn(activeSourceId, 0, at)
+                at != null -> MangaApi.popular(activeSourceId, 0, at)
                 chosen != null -> MangaApi.filtered(activeSourceId, q, chosen)
                 q.isNotEmpty() -> MangaApi.search(activeSourceId, q, 0)
                 listing == "latest" -> MangaApi.latest(activeSourceId, 0)
@@ -225,10 +272,14 @@ fun MangaRootScreen(
         val q = query.trim()
         val chosen = applied
         val offset = pagesLoaded * PAGE_STEP
+        val at = shelf
         loadingMore = true
         scope.launch {
             val next = runCatching {
                 when {
+                    at != null && q.isNotEmpty() -> MangaApi.search(activeSourceId, q, offset, at)
+                    at != null && listing == "latest" -> MangaApi.latestIn(activeSourceId, offset, at)
+                    at != null -> MangaApi.popular(activeSourceId, offset, at)
                     chosen != null -> MangaApi.filtered(activeSourceId, q, chosen, offset)
                     q.isNotEmpty() -> MangaApi.search(activeSourceId, q, offset)
                     listing == "latest" -> MangaApi.latest(activeSourceId, offset)
@@ -246,9 +297,9 @@ fun MangaRootScreen(
         }
     }
 
-    val displayItems = remember(items, statusFilter) {
+    val displayItems = remember(items, statusFilter, shelf, if (shelf == LIBRARY_SHELF) serverLibrary to query else null) {
         // Its rows are told apart by their first title.
-        val items = items.distinctBy { it.id }
+        val items = if (shelf == LIBRARY_SHELF) serverLibrary.filter { query.isBlank() || it.title.contains(query.trim(), ignoreCase = true) } else items.distinctBy { it.id }
         when (statusFilter) {
             "ongoing" -> items.filter { it.status?.contains("ongoing", ignoreCase = true) == true || it.status?.contains("publishing", ignoreCase = true) == true }
             "completed" -> items.filter { it.status?.contains("complete", ignoreCase = true) == true || it.status?.contains("finish", ignoreCase = true) == true }
@@ -284,7 +335,7 @@ fun MangaRootScreen(
         try { browseList.follow { rowsBefore to (if (wide && popularItems.isNotEmpty()) -barRoom else 0) } } finally { MangaSourceJump.value = false }
     }
 
-    Box(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
+    Box(Modifier.fillMaxSize().harborPage()) {
         pages.SaveableStateProvider(pageKey(trail.lastIndex)) { when (val m = mode) {
             is MangaScreenMode.Reader -> {
                 MangaReaderScreen(
@@ -351,7 +402,7 @@ fun MangaRootScreen(
             }
             MangaScreenMode.Sources -> {
                 app.harbor.android.ui.SourcesHub(
-                    repository, start = app.harbor.android.ui.HubTab.Manga,
+                    repository, tab = app.harbor.android.ui.HubTab.Manga,
                     onBack = ::back,
                     onOpenManga = { sid ->
                         MangaSources.setActiveSource(sid)
@@ -483,7 +534,7 @@ fun MangaRootScreen(
                                 MangaBrowseHeader(
                                     query = query,
                                     onQueryChange = ::type,
-                                    activeSourceId = activeSourceId,
+                                    activeSourceId = picked,
                                     onSelectSource = {
                                         MangaSources.setActiveSource(it)
                                     },
@@ -507,7 +558,13 @@ fun MangaRootScreen(
                                     }
                                 }
                             }
-                            loading -> {
+                            shelves?.sources?.isNotEmpty() == true && shelf == null && query.isBlank() && applied == null && statusFilter == "all" -> {
+                                if (serverLibrary.isNotEmpty()) item(key = "shelf-library") { LibraryShelfRow(serverLibrary, hPad, onAll = { MangaSources.setActiveSource(activeSourceId + SuwayomiServers.SHELF + LIBRARY_SHELF) }) { id -> go(MangaScreenMode.Detail(id)) } }
+                                items(shelves?.sources.orEmpty().filter { listing != "latest" || it.supportsLatest }, key = { "shelf-${it.id}" }) { source ->
+                                    ShelfRow(activeSourceId, source, listing == "latest", shelfRows, hPad, onAll = { MangaSources.setActiveSource(activeSourceId + SuwayomiServers.SHELF + source.id) }) { id -> go(MangaScreenMode.Detail(id)) }
+                                }
+                            }
+                            if (shelf == LIBRARY_SHELF) readingShelves && shelves == null else loading -> {
                                 item {
                                     Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
                                         CircularProgressIndicator(color = HarborColors.Accent)
@@ -541,7 +598,7 @@ fun MangaRootScreen(
                                         MangaSources.allProviders().filter { it.id in problems && (activeSourceId.isNullOrEmpty() || it.id == activeSourceId) }.take(3).map { it to problems.getValue(it.id) }
                                     }.ifEmpty {
                                         // Its own list, nothing typed or filtered: an answer with no titles in it means the extension no longer reads the site.
-                                        val asIs = items.isEmpty() && query.isBlank() && applied == null
+                                        val asIs = items.isEmpty() && query.isBlank() && applied == null && shelf == null
                                         MangaSources.allProviders().filter { asIs && it.id == activeSourceId && it.id != MangaSources.ALL_SOURCE_ID }
                                             .map { it to "Its site answered, but the extension found no manga there. The site may have changed: look for an update to the extension." }
                                     }

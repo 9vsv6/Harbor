@@ -10,8 +10,11 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -24,6 +27,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -262,8 +266,27 @@ object LaunchGate {
     internal var dismissed by mutableStateOf(false)
         private set
 
+    /** How much of what the TV loads behind the launch screen is there; null until that starts. */
+    internal var loaded by mutableStateOf<Float?>(null)
+        private set
+
     fun open() {
         ready = true
+    }
+
+    internal fun progress(part: Float) {
+        loaded = maxOf(loaded ?: 0f, part.coerceIn(0f, 1f))
+    }
+
+    private val opened = mutableSetOf<String>()
+
+    /** TV: a profile chosen in Who's watching gets the launch screen too, the first time its Home loads. */
+    internal fun openProfile(profile: String) {
+        if (!opened.add(profile) || !dismissed) return
+        loaded = null
+        skipped = false
+        ready = false
+        dismissed = false
     }
 
     /** Folds what is left of the sail-in into 150 ms. */
@@ -381,7 +404,10 @@ fun LaunchSplash() {
 
     val density = LocalDensity.current
     val markPainter = painterResource(R.drawable.harbor_mark)
-    val displayFont = HarborFonts.display(HarborDisplay.settings.fontPair)
+    // Your own mark or name, or the theme's, sails in alone: Harbor's coloured trails are cut to its own shapes.
+    var ownMark by remember { mutableStateOf(app.harbor.android.ui.theme.HarborLogo.mark) }
+    var ownWord by remember { mutableStateOf(app.harbor.android.ui.theme.HarborLogo.wordmark) }
+    val displayFont = HarborFonts.display(HarborDisplay.fontPair)
 
     BoxWithConstraints(
         Modifier
@@ -415,11 +441,7 @@ fun LaunchSplash() {
                     val boatIndices = if (showTrails) SPLASH_BOATS.indices else (SPLASH_BOATS.lastIndex..SPLASH_BOATS.lastIndex)
                     for (i in boatIndices) {
                         val spec = SPLASH_BOATS[i]
-                        Icon(
-                            painter = markPainter,
-                            contentDescription = if (spec.tint == null) "Harbor" else null,
-                            tint = spec.tint ?: HarborColors.Ink,
-                            modifier = Modifier
+                        val boat = Modifier
                                 .fillMaxSize()
                                 .graphicsLayer {
                                     val m = currentPose().marks[i]
@@ -432,7 +454,14 @@ fun LaunchSplash() {
                                     scaleY = m.scale
                                     rotationZ = rockRotationDeg(rockT) * settle
                                     alpha = m.opacity
-                                },
+                                }
+                        if (ownMark != null) {
+                            if (i == SPLASH_BOATS.lastIndex) coil.compose.AsyncImage(ownMark, "Harbor", boat, contentScale = androidx.compose.ui.layout.ContentScale.Fit, onError = { ownMark = null })
+                        } else Icon(
+                            painter = markPainter,
+                            contentDescription = if (spec.tint == null) "Harbor" else null,
+                            tint = spec.tint ?: HarborColors.Ink,
+                            modifier = boat,
                         )
                     }
                 }
@@ -455,7 +484,16 @@ fun LaunchSplash() {
                     val wordIndices = if (showTrails) SPLASH_WORDS.indices else (SPLASH_WORDS.lastIndex..SPLASH_WORDS.lastIndex)
                     for (i in wordIndices) {
                         val spec = SPLASH_WORDS[i]
-                        NameText(
+                        val word = Modifier.graphicsLayer {
+                                val w = currentPose().words[i]
+                                translationX = w.x
+                                alpha = w.opacity
+                            }
+                        if (ownWord != null) {
+                            if (i == SPLASH_WORDS.lastIndex) coil.compose.AsyncImage(
+                                ownWord, null, word.height(markHeight).widthIn(max = markWidth * 3f), contentScale = androidx.compose.ui.layout.ContentScale.Fit, onError = { ownWord = null },
+                            )
+                        } else NameText(
                             "Harbor",
                             color = spec.tint ?: HarborColors.Ink,
                             fontSize = wordFontSize,
@@ -463,15 +501,30 @@ fun LaunchSplash() {
                             fontFamily = displayFont,
                             maxLines = 1,
                             softWrap = false,
-                            modifier = Modifier.graphicsLayer {
-                                val w = currentPose().words[i]
-                                translationX = w.x
-                                alpha = w.opacity
-                            },
+                            modifier = word,
                         )
                     }
                 }
             }
         }
+        // A TV loads Home's pictures behind this, so it shows how far along that is.
+        if (Perf.isTv && !showTrails) LaunchProgress(Modifier.padding(top = markHeight + 72.dp))
     }
+}
+
+/** A thin line under the mark, as wide as the name and mark together. */
+@Composable
+private fun LaunchProgress(modifier: Modifier) {
+    val part by androidx.compose.animation.core.animateFloatAsState(
+        0.08f + 0.92f * if (LaunchGate.ready) 1f else LaunchGate.loaded ?: 0f, androidx.compose.animation.core.tween(220), label = "launch progress",
+    )
+    Box(
+        modifier.width(220.dp).height(3.dp).drawBehind {
+            val round = androidx.compose.ui.geometry.CornerRadius(size.height / 2f)
+            drawRoundRect(HarborColors.Ink.copy(alpha = 0.14f), cornerRadius = round)
+            val filled = size.width * part
+            val start = if (layoutDirection == LayoutDirection.Rtl) size.width - filled else 0f
+            drawRoundRect(HarborColors.Accent, topLeft = androidx.compose.ui.geometry.Offset(start, 0f), size = androidx.compose.ui.geometry.Size(filled, size.height), cornerRadius = round)
+        },
+    )
 }

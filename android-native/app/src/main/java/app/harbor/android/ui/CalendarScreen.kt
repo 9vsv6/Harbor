@@ -1,5 +1,6 @@
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.harborPage
 import androidx.compose.foundation.layout.fillMaxHeight
 import android.content.Context
 import androidx.compose.animation.core.animateFloat
@@ -70,6 +71,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -84,6 +86,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.harbor.android.data.CalendarItem
 import app.harbor.android.data.Discover
+import app.harbor.android.data.LibraryItem
 import app.harbor.android.data.Meta
 import app.harbor.android.data.Repository
 import app.harbor.android.data.SimklSchedule
@@ -124,7 +127,21 @@ internal fun CalendarFilter.keeps(item: CalendarItem) = when (this) {
 /** A heading and a line in place of the releases, with what to do about it. */
 internal class CalendarNotice(val heading: String, val body: String, val action: String? = null, val onAction: () -> Unit = {})
 
-private fun normalizeName(s: String) = s.lowercase().replace(Regex("[’‘“”'\"`]"), "").replace(Regex("[^a-z0-9]+"), " ").trim()
+private val quoteMarks = Regex("[’‘“”'\"`]")
+private val nameBreaks = Regex("[^a-z0-9]+")
+
+private fun releaseKey(name: String, movie: Boolean) =
+    "${name.lowercase().replace(quoteMarks, "").replace(nameBreaks, " ").trim()}::${if (movie) "movie" else "tv"}"
+
+/** What "Watchlist only" looks for: the titles in your library and on your list, by name and kind. */
+internal fun savedReleaseKeys(library: List<LibraryItem>, myList: List<Meta>): Set<String> =
+    (library.filter { !it.removed || it.temp }.map { it.name to it.type } + myList.map { it.name to it.type })
+        .map { (name, type) -> releaseKey(name, movie = type != "series") }.toSet()
+
+/** All upcoming, narrowed by its filters. [saved] is null unless "Watchlist only" is on, and read only then. */
+internal fun upcomingReleases(items: List<CalendarItem>, filter: CalendarFilter, saved: Lazy<Set<String>>?) = items.filter { item ->
+    filter.keeps(item) && item.kind != "anime" && (saved == null || releaseKey(item.meta.name, item.kind == "movie") in saved.value)
+}
 
 /**
  * Harbor's Calendar (views/calendar.tsx): "Releases" over the title with month controls, the
@@ -251,16 +268,11 @@ fun CalendarScreen(repository: Repository, onBack: (() -> Unit)?, onOpen: (Meta)
         }.getOrDefault(emptyList())
     }
 
-    val savedNames = remember(library, myList) {
-        (library.filter { !it.removed || it.temp }.map { it.name to it.type } + myList.map { it.name to it.type })
-            .map { (name, type) -> "${normalizeName(name)}::${if (type == "series") "tv" else "movie"}" }.toSet()
-    }
+    // Costly with a big library, so made only when "Watchlist only" first asks for it.
+    val saved = remember(library, myList) { lazy(LazyThreadSafetyMode.NONE) { savedReleaseKeys(library, myList) } }
     val all = items.orEmpty().filter { !hideAnime || it.kind != "anime" }
     val filtered = when (source) {
-        CalendarSource.All -> all.filter { item ->
-            filter.keeps(item) && item.kind != "anime" &&
-                (!watchlistOnly || "${normalizeName(item.meta.name)}::${if (item.kind == "movie") "movie" else "tv"}" in savedNames)
-        }
+        CalendarSource.All -> upcomingReleases(all, filter, saved.takeIf { watchlistOnly })
         CalendarSource.SimklPremieres -> all.filter(premiereFilter::keeps)
         else -> all
     }
@@ -330,7 +342,7 @@ fun CalendarScreen(repository: Repository, onBack: (() -> Unit)?, onOpen: (Meta)
         return
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(HarborColors.Canvas)) {
+    BoxWithConstraints(Modifier.fillMaxSize().harborPage()) {
         val wide = maxWidth >= 720.dp && tabletLayout()
         val gutter = if (wide) 32.dp else 16.dp
         Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 110.dp)) {
@@ -357,7 +369,7 @@ fun CalendarScreen(repository: Repository, onBack: (() -> Unit)?, onOpen: (Meta)
                             color = HarborColors.Ink,
                             fontSize = if (wide) 44.sp else 34.sp,
                             lineHeight = if (wide) 44.sp else 36.sp,
-                            fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+                            fontFamily = HarborFonts.display(HarborDisplay.fontPair),
                             fontWeight = FontWeight.Medium,
                             letterSpacing = (-0.6).sp,
                         )
@@ -492,7 +504,7 @@ private fun emptyBody(source: CalendarSource, dub: Boolean, filter: CalendarFilt
 
 // ---------------- Header controls ----------------
 
-private val PillBorder = Color(0x40505257)
+private val PillBorder get() = lerp(HarborColors.Raised, HarborColors.InkSubtle, 0.33f).copy(alpha = 0.251f)
 
 @Composable
 private fun MonthControls(month: YearMonth, onPrev: () -> Unit, onToday: () -> Unit, onNext: () -> Unit, fill: Boolean, modifier: Modifier = Modifier) {
@@ -686,9 +698,9 @@ private fun DayCell(
 private data class TypeTag(val label: String, val fill: Color, val ink: Color)
 
 private fun typeTag(item: CalendarItem) = when {
-    item.kind == "anime" -> TypeTag("Anime", Color(0x33FB7185), Color(0xFFFECDD3))
-    item.kind == "movie" -> TypeTag("Movie", Color(0x33FBBF24), Color(0xFFFDE68A))
-    else -> TypeTag("TV", Color(0x3360A5FA), Color(0xFFBFDBFE))
+    item.kind == "anime" -> TypeTag("Anime", Color(0x33FB7185), Color(0xFFFECDD3).onPage)
+    item.kind == "movie" -> TypeTag("Movie", Color(0x33FBBF24), Color(0xFFFDE68A).onPage)
+    else -> TypeTag("TV", Color(0x3360A5FA), Color(0xFFBFDBFE).onPage)
 }
 
 @Composable
@@ -755,13 +767,13 @@ private fun DayModal(date: LocalDate, items: List<CalendarItem>, large: Boolean,
             val maxH = maxHeight * 0.8f
             Column(
                 Modifier.widthIn(max = 560.dp).fillMaxWidth(0.92f).heightIn(max = maxH).clip(RoundedCornerShape(18.dp))
-                    .border(1.dp, Color(0x66505257), RoundedCornerShape(18.dp)).background(HarborColors.Elevated)
+                    .border(1.dp, PillBorder.copy(alpha = 0.4f), RoundedCornerShape(18.dp)).background(HarborColors.Elevated)
                     .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {},
             ) {
                 Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 12.dp, top = 18.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("RELEASES", color = HarborColors.InkSubtle, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.3.sp)
-                        Text(date.format(longDate.withLocale(app.harbor.android.i18n.I18n.locale)), color = HarborColors.Ink, fontSize = 22.sp, lineHeight = 28.sp, fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair), fontWeight = FontWeight.Medium)
+                        Text(date.format(longDate.withLocale(app.harbor.android.i18n.I18n.locale)), color = HarborColors.Ink, fontSize = 22.sp, lineHeight = 28.sp, fontFamily = HarborFonts.display(HarborDisplay.fontPair), fontWeight = FontWeight.Medium)
                         Text(if (items.size == 1) "1 title" else "${items.size} titles", color = HarborColors.InkMuted, fontSize = 12.5.sp, modifier = Modifier.padding(top = 2.dp))
                     }
                     IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Close", tint = HarborColors.InkSubtle, modifier = Modifier.size(18.dp)) }
@@ -794,7 +806,7 @@ private fun DayRow(item: CalendarItem, large: Boolean, hideTypeTag: Boolean, onC
             if (item.kind == "episode" || item.kind == "anime") Text(item.label, color = HarborColors.InkMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             item.time?.let { time ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Icon(Icons.Outlined.Schedule, null, tint = Color(0xFFFDA4AF), modifier = Modifier.size(11.dp))
+                    Icon(Icons.Outlined.Schedule, null, tint = Color(0xFFFDA4AF).onPage, modifier = Modifier.size(11.dp))
                     Text(time + (countdown(item.atMs) ?: ""), color = HarborColors.InkSubtle, fontSize = 11.sp, fontWeight = FontWeight.Medium)
                 }
             }
@@ -839,7 +851,7 @@ private fun ErrorShell(message: String) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text("Couldn't load the calendar", color = Color(0xFFFFE4E6), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text("Couldn't load the calendar", color = Color(0xFFFFE4E6).onPage, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         Text(message, color = Color(0xD9FFE4E6), fontSize = 12.5.sp, textAlign = TextAlign.Center)
     }
 }

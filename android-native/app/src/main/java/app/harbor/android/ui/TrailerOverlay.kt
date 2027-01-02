@@ -405,7 +405,7 @@ private fun TrailerOverlay(
                 val loader = rememberInfiniteTransition(label = "trailer loader")
                 val pulse by loader.animateFloat(0.42f, 1f, infiniteRepeatable(tween(1200), RepeatMode.Reverse), label = "trailer pulse")
                 if (logo != null) AsyncImage(logo, title, modifier = Modifier.graphicsLayer { alpha = pulse }.widthIn(max = cardWidth * 0.6f).heightIn(max = if (compact) 48.dp else 128.dp))
-                else NameText(title, modifier = Modifier.graphicsLayer { alpha = pulse }, fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair), color = Color.White, fontSize = if (compact) 24.sp else 56.sp, maxLines = 2)
+                else NameText(title, modifier = Modifier.graphicsLayer { alpha = pulse }, fontFamily = HarborFonts.display(HarborDisplay.fontPair), color = Color.White, fontSize = if (compact) 24.sp else 56.sp, maxLines = 2)
                 Text("LOADING TRAILER", color = Color.White.copy(alpha = 0.45f), fontSize = 11.sp, letterSpacing = 3.52.sp)
             }
         }
@@ -422,7 +422,7 @@ private fun TrailerOverlay(
             if (castOpen) {
                 Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null) { castOpen = false })
                 Column(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(start = 18.dp, end = 28.dp, top = 94.dp, bottom = 18.dp).widthIn(max = 360.dp).clip(RoundedCornerShape(14.dp))
-                    .background(HarborColors.Elevated).border(1.dp, Color(0x14FFFFFF), RoundedCornerShape(14.dp)).clickable(remember { MutableInteractionSource() }, null) {}) {
+                    .background(HarborColors.Elevated).border(1.dp, HarborColors.Tint.copy(alpha = 0.078f), RoundedCornerShape(14.dp)).clickable(remember { MutableInteractionSource() }, null) {}) {
                     CastPanel { castOpen = false }
                 }
             }

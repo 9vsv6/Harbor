@@ -41,8 +41,8 @@ import kotlinx.coroutines.launch
  * - `src/views/settings/player-panel/p2p-advanced-section.tsx`
  */
 
-private val StatusSuccess = Color(0xFF34D399)
-private val StatusDanger = Color(0xFFE57373)
+private val StatusSuccess get() = Color(0xFF34D399).onPage
+private val StatusDanger get() = Color(0xFFE57373).onPage
 
 private val RETENTIONS: List<Pair<Int, String>> = listOf(
     0 to "Off",

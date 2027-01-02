@@ -295,7 +295,7 @@ internal fun NsfwTag() = Text(
 
 @Composable
 private fun switchColors() = androidx.compose.material3.SwitchDefaults.colors(
-    checkedTrackColor = HarborColors.Accent, checkedThumbColor = Color.White, uncheckedThumbColor = Color.White,
+    checkedTrackColor = HarborColors.Accent, checkedThumbColor = Color.White, uncheckedThumbColor = HarborColors.Tint,
     uncheckedTrackColor = HarborColors.Raised, uncheckedBorderColor = Color.Transparent,
 )
 
@@ -432,7 +432,7 @@ internal fun OptionRow(label: String, on: Boolean, round: Boolean, onPick: () ->
         Box(
             Modifier.size(20.dp).clip(shape).then(if (on) Modifier.background(HarborColors.Accent) else Modifier.border(1.5.dp, HarborColors.InkSubtle, shape)),
             contentAlignment = Alignment.Center,
-        ) { if (on) Icon(Icons.Rounded.Check, null, tint = HarborColors.Canvas, modifier = Modifier.size(14.dp)) }
+        ) { if (on) Icon(Icons.Rounded.Check, null, tint = HarborColors.OnAccent, modifier = Modifier.size(14.dp)) }
         NameText(label, color = if (on) HarborColors.Ink else HarborColors.InkMuted, fontSize = 14.5.sp, modifier = Modifier.weight(1f))
     }
 }

@@ -242,7 +242,7 @@ internal fun SpeedSleepSheet(
 
 @Composable
 private fun SheetChip(active: Boolean, rawLabel: Boolean, label: String, onClick: () -> Unit) {
-    val ink = if (active) HarborColors.Canvas else HarborColors.InkMuted
+    val ink = if (active) HarborColors.OnAccent else HarborColors.InkMuted
     Row(
         Modifier.heightIn(min = 44.dp)
             .clip(CircleShape)
@@ -532,7 +532,7 @@ internal fun RemoteKeyboardOverlay(
         var value by remember { mutableStateOf(initialText) }
         val focusRequester = remember { FocusRequester() }
         val keyboard = LocalSoftwareKeyboardController.current
-        val displayFont = HarborFonts.display(HarborDisplay.settings.fontPair)
+        val displayFont = HarborFonts.display(HarborDisplay.fontPair)
         val wide = LocalConfiguration.current.screenWidthDp >= 600
         val inputSize = if (wide) 36.sp else 28.sp
         val inputLineHeight = if (wide) 44.sp else 34.sp

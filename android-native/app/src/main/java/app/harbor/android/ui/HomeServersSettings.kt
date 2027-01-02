@@ -123,7 +123,7 @@ internal fun HomeServersSettingsSection(repository: Repository) {
                 TextButton(onClick = {
                     MediaServerStore.removeConnection(context, profileId, target.id)
                     removeTarget = null
-                }) { Text("Remove", color = Color(0xFFFCA5A5)) }
+                }) { Text("Remove", color = Color(0xFFFCA5A5).onPage) }
             },
             dismissButton = {
                 TextButton(onClick = { removeTarget = null }) { Text("Cancel") }
@@ -190,7 +190,7 @@ internal fun HomeServersSettingsSection(repository: Repository) {
                 }
 
                 conn.lastSyncMessage?.let { msg ->
-                    Text(msg, color = if (conn.lastSyncOk) HarborColors.InkMuted else Color(0xFFFCA5A5), fontSize = 12.sp)
+                    Text(msg, color = if (conn.lastSyncOk) HarborColors.InkMuted else Color(0xFFFCA5A5).onPage, fontSize = 12.sp)
                 }
 
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -256,8 +256,8 @@ internal fun HomeServersSettingsSection(repository: Repository) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Icon(Icons.Rounded.DeleteOutline, null, tint = Color(0xFFFCA5A5), modifier = Modifier.size(14.dp))
-                        Text("Remove", color = Color(0xFFFCA5A5), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                        Icon(Icons.Rounded.DeleteOutline, null, tint = Color(0xFFFCA5A5).onPage, modifier = Modifier.size(14.dp))
+                        Text("Remove", color = Color(0xFFFCA5A5).onPage, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }

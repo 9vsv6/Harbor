@@ -256,7 +256,7 @@ class HarborImport(private val repository: Repository, private val context: Cont
                 ),
                 showTop10 = s.bool("top10Ribbon") ?: a.showTop10,
                 hideUnreleased = s.bool("hideUnreleased") ?: a.hideUnreleased,
-                homeGroup = a.homeGroup.copy(cwPreferEpisodeStill = s.bool("cwPreferEpisodeStill") ?: a.cwPreferEpisodeStill, libraryBookmarkedOnly = s.bool("libraryBookmarkedOnly") ?: a.libraryBookmarkedOnly),
+                homeGroup = a.homeGroup.copy(tvClassicHome = s.string("homeMode")?.let { it == "classic" } ?: a.homeGroup.tvClassicHome, cwPreferEpisodeStill = s.bool("cwPreferEpisodeStill") ?: a.cwPreferEpisodeStill, libraryBookmarkedOnly = s.bool("libraryBookmarkedOnly") ?: a.libraryBookmarkedOnly),
                 hideSpoilers = s.bool("hideSpoilers") ?: a.hideSpoilers,
                 spoilerThumbnails = s.bool("spoilerHideThumbnails") ?: a.spoilerThumbnails,
                 spoilerTitles = s.bool("spoilerHideTitles") ?: a.spoilerTitles,
@@ -272,7 +272,12 @@ class HarborImport(private val repository: Repository, private val context: Cont
                 deleteAfterWatching = s.bool("deleteWatchedDownloads") ?: a.deleteAfterWatching,
                 episodesNewestFirst = s.str("episodeSort")?.let { it == "desc" || it == "newest" } ?: a.episodesNewestFirst,
                 accent = ((s["theme"] as? JsonObject)?.str("accent"))?.let(::parseColor) ?: a.accent,
-            )
+            ).withTheme { t -> t.copy(
+                // Themes added on the PC aren't in its backup, only their ids: those leave this device's look alone.
+                themePreset = (s["theme"] as? JsonObject)?.str("preset")?.takeIf { app.harbor.android.data.theme.ThemePresets.find(it) != null } ?: t.themePreset,
+                rowTitleScale = s.num("rowTitleScale")?.toFloat()?.takeIf { it in 0.8f..1.6f } ?: t.rowTitleScale,
+                playerTitleScale = s.num("playerTitleScale")?.toFloat()?.takeIf { it in 0.8f..1.6f } ?: t.playerTitleScale,
+            ) }
         }
         count("settings")
     }

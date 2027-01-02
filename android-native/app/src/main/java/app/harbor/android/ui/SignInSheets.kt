@@ -214,8 +214,8 @@ private fun SignInError(message: String?) {
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0x1FE57373)).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Icon(Icons.Rounded.ErrorOutline, null, tint = Color(0xFFE57373), modifier = Modifier.size(18.dp))
-        Text(message, color = Color(0xFFF0A0A0), fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.weight(1f))
+        Icon(Icons.Rounded.ErrorOutline, null, tint = Color(0xFFE57373).onPage, modifier = Modifier.size(18.dp))
+        Text(message, color = Color(0xFFF0A0A0).onPage, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.weight(1f))
     }
 }
 

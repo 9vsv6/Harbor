@@ -116,7 +116,7 @@ internal fun TvPosterPickerDialog(repository: Repository, meta: Meta, onClose: (
                         fontSize = s(16f),
                         fontWeight = FontWeight.SemiBold,
                         letterSpacing = (-0.3).sp,
-                        fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+                        fontFamily = HarborFonts.display(HarborDisplay.fontPair),
                         maxLines = 1,
                     )
                     NameText(
@@ -268,7 +268,7 @@ private fun TvPosterOptionTile(
                     .background(HarborColors.Accent),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Rounded.Check, null, tint = HarborColors.Canvas, modifier = Modifier.size(u(11f)))
+                Icon(Icons.Rounded.Check, null, tint = HarborColors.OnAccent, modifier = Modifier.size(u(11f)))
             }
         }
     }

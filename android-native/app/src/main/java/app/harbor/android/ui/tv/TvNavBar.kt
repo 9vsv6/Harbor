@@ -107,7 +107,7 @@ private val RailWidth = 56.dp
 private val PanelWidth = 226.dp
 private val RowHeight = 40.dp
 private val RowShape = RoundedCornerShape(10.dp)
-private val RailColor = Color(0xFF0E0F11)
+private val RailColor get() = HarborColors.Rail
 private val Danger = Color(0xFFE5484D)
 
 /**
@@ -308,7 +308,7 @@ internal fun TvSideBar(
             if (open) {
                 NameText(
                     "Harbor", color = HarborColors.Ink, fontSize = 19.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.4).sp, maxLines = 1, softWrap = false,
-                    fontFamily = app.harbor.android.ui.HarborFonts.display(HarborDisplay.settings.fontPair), modifier = Modifier.padding(start = 6.dp).weight(1f),
+                    fontFamily = app.harbor.android.ui.HarborFonts.display(HarborDisplay.fontPair), modifier = Modifier.padding(start = 6.dp).weight(1f),
                 )
                 Clock()
                 Spacer(Modifier.width(10.dp))

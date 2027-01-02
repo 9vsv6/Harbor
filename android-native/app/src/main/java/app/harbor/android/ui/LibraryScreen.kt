@@ -2,6 +2,7 @@
 
 package app.harbor.android.ui
 
+import app.harbor.android.ui.theme.harborPage
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
@@ -101,6 +102,7 @@ import app.harbor.android.data.SimklListKind
 import app.harbor.android.data.SimklListStatus
 import app.harbor.android.data.TrackerAuth
 import app.harbor.android.data.Trakt
+import app.harbor.android.data.WatchlistFilter
 import app.harbor.android.data.watched
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -185,22 +187,15 @@ fun LibraryScreen(
     var finishedSeries by remember(library, shelves.watched, myList, nuvioLibrary) { mutableStateOf<Set<String>>(emptySet()) }
     LaunchedEffect(tab, library, shelves.watched, myList, nuvioLibrary, traktWatchlist, addons, builtins) {
         if (tab != LibTab.Watchlist) return@LaunchedEffect
-        val candidates = (library.filter { !it.removed || it.temp }.map { it.toMeta() } + myList + nuvioLibrary + traktWatchlist).distinctBy { it.id }
-            .filter { it.type in setOf("series", "anime") && (it.id in shelves.watched ||
-                shelves.watched.any { watched -> watched.startsWith(it.id + ":") } ||
-                library.firstOrNull { entry -> entry.id == it.id }?.state?.let { state -> !state.watched.isNullOrEmpty() } == true) }
-        val finished = mutableSetOf<String>()
-        for (meta in candidates) {
-            if (meta.id in shelves.watched) { finished += meta.id; continue }
-            val remote = library.firstOrNull { it.id == meta.id }?.state?.watched
+        val metaAddons = repository.metaAddons()
+        val cinemeta = (builtins + addons).filter { it.manifest.id == app.harbor.android.data.AddonClient.CINEMETA_ID }
+        // Trakt's watchlist can arrive after this: its finished shows are then known already and never flash up.
+        val withHistory = trackers.trakt != null
+        finishedSeries = WatchlistFilter.finished(library, myList + nuvioLibrary + traktWatchlist, shelves.watched, withHistory) { show ->
             // Bitfields belong to Cinemeta's list, never an addon's alternate episode order.
-            val sources = if (remote != null && meta.id.startsWith("tt")) (builtins + addons).filter { it.manifest.id == app.harbor.android.data.AddonClient.CINEMETA_ID } else repository.metaAddons()
-            val full = kotlinx.coroutines.withTimeoutOrNull(10_000) { app.harbor.android.data.AddonClient.meta(sources, meta.type, meta.id) } ?: continue
-            val videos = full.videos.orEmpty()
-            val watched = shelves.watched + app.harbor.android.data.LibraryProgress.watched(remote, videos)
-            if (app.harbor.android.data.LibraryProgress.seriesFinished(videos, watched)) finished += meta.id
+            val sources = if (show.remote != null && show.meta.id.startsWith("tt")) cinemeta else metaAddons
+            app.harbor.android.data.AddonClient.meta(sources, show.meta.type, show.meta.id)
         }
-        finishedSeries = finished
     }
     // Library: what you saved, in Stremio, on Trakt or on this device (watchlist-tab.tsx filterLibrary).
     // What you only played is in History. In Nuvio mode the watchlist is the Nuvio profile's library.
@@ -236,7 +231,7 @@ fun LibraryScreen(
         }
     }
     Column(
-        Modifier.fillMaxSize().background(HarborColors.Canvas).statusBarsPadding()
+        Modifier.fillMaxSize().harborPage().statusBarsPadding()
             .then(if (collapse) Modifier.nestedScroll(headerScroll) else Modifier),
     ) {
         Box(
@@ -259,13 +254,15 @@ fun LibraryScreen(
         key(activeProfile?.id) {
         when (tab) {
             LibTab.Library -> LibraryCollectionTab(repository, all.map { LibraryTitle(it.meta, it.at) }, "library", onOpen)
-            LibTab.Watchlist -> LibraryCollectionTab(repository, all.filter { entry ->
-                val meta = entry.meta
+            LibTab.Watchlist -> {
                 // Only ever what you saved, also while the Library tab lists more.
-                (settings.libraryBookmarkedOnly || repository.isSaved(meta)) &&
-                if (meta.type == "movie") meta.id !in watchedIds && !app.harbor.android.data.LibraryProgress.movieFinished(library.firstOrNull { it.id == meta.id })
-                else meta.id !in shelves.watched && meta.id !in finishedSeries
-            }.map { LibraryTitle(it.meta, it.at) }, "watchlist", onOpen)
+                val savedIds by repository.savedIds.collectAsState()
+                val saved = if (settings.libraryBookmarkedOnly) null else savedIds
+                val titles = remember(all, library, saved, app.harbor.android.data.CardIds.learned, watchedIds, shelves.watched, finishedSeries) {
+                    WatchlistFilter.unwatched(all, { it.meta }, library, saved, watchedIds, shelves.watched, finishedSeries).map { LibraryTitle(it.meta, it.at) }
+                }
+                LibraryCollectionTab(repository, titles, "watchlist", onOpen)
+            }
             LibTab.History -> LibraryHistoryTab(repository, onOpen)
             LibTab.Local -> LibraryLocalTab(repository, onPlayLocalFile, onOpen)
             LibTab.MediaServers -> LibraryTrackerTab("media-servers", repository, onOpen, onPlayStream = onPlayStream)
@@ -304,10 +301,12 @@ private fun Header(tab: LibTab, tabs: List<LibTab>, hidden: Set<String>, onToggl
     @Composable
     fun Title() {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("MY LIBRARY", color = HarborColors.InkSubtle, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+        Text("MY LIBRARY", color = HarborColors.InkSubtle, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp,
+            // Beside a side rail the search bar floats over the page: the title stays under it.
+            modifier = Modifier.padding(bottom = if (!app.harbor.android.perf.Perf.isTv && sideRailLayout()) 14.dp else 0.dp))
         Text(
             "Your collection.", color = HarborColors.Ink, fontSize = if (tablet) 44.sp else if (compact) 28.sp else 36.sp, lineHeight = if (tablet) 46.sp else if (compact) 30.sp else 38.sp, fontWeight = FontWeight.Medium,
-            fontFamily = HarborFonts.display(HarborDisplay.settings.fontPair),
+            fontFamily = HarborFonts.display(HarborDisplay.fontPair),
         )
         Text(
             "Library is everything from Stremio, Trakt, and this device. Watchlist is only titles you haven't watched yet. History is what you've watched. Local is files on your device.",
@@ -331,7 +330,7 @@ private fun Header(tab: LibTab, tabs: List<LibTab>, hidden: Set<String>, onToggl
                         text = { Text(app.harbor.android.i18n.I18n.sense(t.label, "watched"), fontSize = 13.sp) },
                         leadingIcon = {
                             Box(Modifier.size(18.dp).clip(RoundedCornerShape(4.dp)).background(if (t.id !in hidden) HarborColors.Accent else HarborColors.Canvas).border(1.dp, HarborColors.EdgeSoft, RoundedCornerShape(4.dp)), contentAlignment = Alignment.Center) {
-                                if (t.id !in hidden) Icon(Icons.Rounded.Check, null, tint = HarborColors.Canvas, modifier = Modifier.size(12.dp))
+                                if (t.id !in hidden) Icon(Icons.Rounded.Check, null, tint = HarborColors.OnAccent, modifier = Modifier.size(12.dp))
                             }
                         },
                         onClick = { onToggle(t) },
@@ -464,7 +463,7 @@ private fun LazyGridScope.posters(group: String, list: List<Entry>, onOpen: (Met
             PosterTile(e.meta) { onOpen(e.meta) }
             // Harbor's watchlist marker at the poster's corner.
             if (inList(e.meta.id)) {
-                Box(Modifier.padding(8.dp).size(24.dp).clip(CircleShape).background(Color(0xCC121316)), contentAlignment = Alignment.Center) {
+                Box(Modifier.padding(8.dp).size(24.dp).clip(CircleShape).background(HarborColors.Canvas.copy(alpha = 0.8f)), contentAlignment = Alignment.Center) {
                     Icon(Icons.Rounded.Bookmark, "In watchlist", tint = HarborColors.Ink, modifier = Modifier.size(14.dp))
                 }
             }
@@ -740,7 +739,7 @@ private fun EntriesTab(
                         PosterTile(e.meta) { onOpen(e.meta) }
                         // Harbor's private marker at the poster's corner.
                         if (e.isPrivate) {
-                            Box(Modifier.padding(8.dp).size(28.dp).clip(CircleShape).background(Color(0xD9121316)), contentAlignment = Alignment.Center) {
+                            Box(Modifier.padding(8.dp).size(28.dp).clip(CircleShape).background(HarborColors.Canvas.copy(alpha = 0.851f)), contentAlignment = Alignment.Center) {
                                 Icon(Icons.Rounded.Lock, "Private", tint = HarborColors.Ink, modifier = Modifier.size(13.dp))
                             }
                         }
