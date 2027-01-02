@@ -160,7 +160,7 @@ internal fun LibrarySplitButton(repository: Repository, meta: Meta, listed: Bool
         }
     }
     Box {
-        Row(Modifier.height(48.dp).clip(CircleShape).background(if (listed) HarborColors.Ink.copy(alpha = 0.15f) else HarborColors.Elevated), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.height(48.dp).heroButton(on = listed), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f, fill = false).fillMaxHeight().clickable(enabled = !busy) { if (listed) open = !open else run(true, scope) }.padding(horizontal = if (compact) 16.dp else 20.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = HarborColors.Ink, strokeWidth = 2.dp)
@@ -379,7 +379,7 @@ private fun HeroTrackerControl(
         if (provider == "AniList" && asMenu) {
             if (error != null) HeroMenuItem("Retry AniList", logo = R.drawable.logo_anilist) { attempt++ }
         } else if (provider == "AniList") Row(
-            Modifier.height(48.dp).glass(CircleShape, HarborColors.Elevated).clickable(enabled = error != null) { attempt++ }.padding(horizontal = 20.dp),
+            Modifier.height(48.dp).heroButton().clickable(enabled = error != null) { attempt++ }.padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Image(painterResource(R.drawable.logo_anilist), null, Modifier.size(18.dp))
@@ -460,7 +460,7 @@ private fun HeroTrackerControl(
         error?.let { Text(it, color = HeroActionDanger, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp)) }
     } else Box {
         val on = current.status != null
-        Row(Modifier.height(48.dp).clip(CircleShape).background(if (on) HarborColors.Ink.copy(alpha = 0.1f) else HarborColors.Elevated)
+        Row(Modifier.height(48.dp).heroButton(on)
             .then(if (on) Modifier.border(1.dp, HarborColors.Ink, CircleShape) else Modifier)
             .semantics { contentDescription = "$provider · $title" }
             .clickable(enabled = !busy) { activate() }.padding(horizontal = 20.dp),
