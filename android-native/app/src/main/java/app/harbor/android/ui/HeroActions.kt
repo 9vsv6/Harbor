@@ -47,8 +47,6 @@ import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import app.harbor.android.i18n.Icon
 import app.harbor.android.ui.theme.DropdownMenu
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.automirrored.rounded.Send
 import app.harbor.android.i18n.I18n
@@ -133,8 +131,6 @@ fun HeroActions(
     androidx.compose.runtime.LaunchedEffect(moreOpen) { if (moreOpen && trailer != null) prepareTrailer() }
     var shareOpen by remember(meta.id) { mutableStateOf(false) }
     var trackerVersion by remember(meta.id) { mutableIntStateOf(0) }
-    val trackers by repository.trackers.collectAsState()
-    val hasTrakt = trackers.trakt?.accessToken != null && meta.id.startsWith("tt")
     var actionStage by remember(meta.id) { mutableIntStateOf(0) }
     var shareInMenu by remember(meta.id) { mutableStateOf(false) }
     val poster = HarborDisplay.posterFor(meta) ?: details?.posters?.firstOrNull()
@@ -230,11 +226,6 @@ fun HeroActions(
         }
         if (harborRateOpen && reviewTarget != null) app.harbor.android.ui.reviews.HarborRatingDialog(repository, reviewTarget, onClose = { harborRateOpen = false }, onSaved = {})
         if (moreOpen) PhoneActionSheet(meta.name, onDismiss = { moreOpen = false }) {
-            var trackerRows by remember { mutableStateOf(false) }
-            Column(Modifier.onSizeChanged { trackerRows = it.height > 0 }) {
-                HeroTrackerControls(repository, meta, trackerVersion, asMenu = true, allowRatings = true) { trackerVersion++ }
-            }
-            if (trackerRows) HorizontalDivider(Modifier.padding(vertical = 4.dp), color = HarborColors.EdgeSoft)
             val tall = 48.dp
             HeroMenuItem(if (favourite) "Favorited" else "Favorite", favourite, icon = painterResource(if (favourite) R.drawable.ui_unfavorite else R.drawable.ui_favorite), height = tall) { repository.toggleFavorite(meta) }
             HeroMenuItem("Add to list", icon = painterResource(R.drawable.ui_list), height = tall) { moreOpen = false; listOpen = true }
@@ -248,7 +239,7 @@ fun HeroActions(
         if (remindOpen && !remindAlone) PhoneActionSheet(meta.name, onDismiss = { remindOpen = false }) {
             ReminderPanel(repository, meta, poster) { remindOpen = false }
         }
-    } else HeroActionLayout(onStage = { actionStage = it }, onShareHidden = { shareInMenu = it }, keepOverflow = hasTrakt, play = {
+    } else HeroActionLayout(onStage = { actionStage = it }, onShareHidden = { shareInMenu = it }, play = {
         Row(
             Modifier.height(48.dp).solid(CircleShape, HarborColors.Solid).clickable(onClick = play).padding(horizontal = 28.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -260,7 +251,7 @@ fun HeroActions(
     }, library = {
         LibrarySplitButton(repository, meta, listed) { trackerVersion++ }
     }, trackers = {
-        HeroTrackerControls(repository, meta, trackerVersion, asMenu = false, allowRatings = true, trakt = false) { trackerVersion++ }
+        HeroTrackerControls(repository, meta, trackerVersion, asMenu = false, allowRatings = true, withTrakt = false) { trackerVersion++ }
     }, rate = {
         // Rate: the star, or your score once you've rated it.
         Box(
@@ -293,16 +284,6 @@ fun HeroActions(
         Box {
             RoundButton(rememberVectorPainter(Icons.Rounded.MoreHoriz), "More actions", false) { moreOpen = !moreOpen }
             HeroOverflowMenu(moreOpen, { moreOpen = false }) {
-                if (actionStage >= 2 || hasTrakt) {
-                    // The divider only under tracker rows that are actually there.
-                    var trackerRows by remember { mutableStateOf(false) }
-                    Column(Modifier.onSizeChanged { trackerRows = it.height > 0 }) {
-                        HeroTrackerControls(repository, meta, trackerVersion, asMenu = true, allowRatings = true, trakt = if (actionStage >= 2) null else true) { trackerVersion++; moreOpen = false }
-                    }
-                    if (trackerRows && actionStage > 0) HorizontalDivider(Modifier.padding(vertical = 4.dp), color = HarborColors.EdgeSoft)
-                }
-                // Every other action has its own button already.
-                if (actionStage == 0) return@HeroOverflowMenu
                 // PC's rows and icons (hero-action-overflow.tsx), in its order.
                 HeroMenuItem(if (favourite) "Favorited" else "Favorite", favourite, icon = painterResource(if (favourite) R.drawable.ui_unfavorite else R.drawable.ui_favorite)) { repository.toggleFavorite(meta); moreOpen = false }
                 HeroMenuItem("Add to list", icon = painterResource(R.drawable.ui_list)) { moreOpen = false; listOpen = true }

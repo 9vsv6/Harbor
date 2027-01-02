@@ -16,8 +16,6 @@ internal fun HeroActionLayout(
     onStage: (Int) -> Unit,
     /** Send to a friend didn't fit on the buttons' line, so ⋯ offers it instead. */
     onShareHidden: (Boolean) -> Unit = {},
-    /** ⋯ stays even when every button fits: Trakt is only in there. */
-    keepOverflow: Boolean = false,
     play: @Composable () -> Unit,
     library: @Composable () -> Unit,
     trackers: @Composable () -> Unit,
@@ -40,7 +38,7 @@ internal fun HeroActionLayout(
         }
         fun visible(indices: List<Int>) = indices.filter { children[it].width > 0 }
         fun width(indices: List<Int>): Int = visible(indices).let { slots -> slots.sumOf { children[it].width } + gap * (slots.size - 1).coerceAtLeast(0) }
-        val expanded = if (keepOverflow) listOf(0, 1, 2, 3, 4, 5, 8, 6) else listOf(0, 1, 2, 3, 4, 8, 6)
+        val expanded = listOf(0, 1, 2, 3, 4, 8, 6)
         val folded = listOf(0, 1, 2, 3, 5, 8, 6)
         // The trackers come before Send to a friend, which moves into ⋯ when both don't fit.
         val stage = heroActionStage(constraints.maxWidth, width(expanded), width(folded - 6))
