@@ -319,6 +319,9 @@ class Repository(private val context: Context) {
     private val metaListSerializer = ListSerializer(Meta.serializer())
     private val stringSet = SetSerializer(String.serializer())
 
+    /** Episode lists for Continue watching's advancer and the bell's new episodes. Above [continueWatching], which starts using it on another thread before the rest of this is set up. */
+    private val cwEpisodes = CwEpisodeLists { id -> AddonClient.meta(metaAddons(), "series", id)?.let { it.videos.orEmpty() } }
+
     /** Newest first; one card per title. */
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val continueWatching: StateFlow<List<CwItem>> = combine(
@@ -395,9 +398,6 @@ class Repository(private val context: Context) {
         } else resolved
         emit(ContinueWatching.merge(repaired))
     }.stateIn(scope, SharingStarted.Eagerly, emptyList())
-
-    /** Episode lists for Continue watching's advancer and the bell's new episodes. */
-    private val cwEpisodes = CwEpisodeLists { id -> AddonClient.meta(metaAddons(), "series", id)?.let { it.videos.orEmpty() } }
 
     /** Your Trakt and Simkl watched shows, kept 10 minutes (PC's traktWatched / simklWatched). */
     private data class TrackerWatched(val trakt: Map<String, TrackedShow>, val simkl: Map<String, TrackedShow>)
